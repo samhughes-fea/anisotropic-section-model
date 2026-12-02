@@ -16,15 +16,15 @@
   tip closure) instead of refusing them, so a kernel blade can be cut at its tip. On a
   model of the geometry kernel's shell mesh its walls take the kernel's region names
   (`spar_cap_suction_surface`, `skin_pressure_surface:leading_edge`, ...), not the
-  longest element set name, which was a layer label such as `skin_suction_surface:bay_0`.
+  longest element set name, which was a layer label such as `skin_suction_surface:bay_0`. (#50)
 - `SectionMesh.from_thin_walled` meshes a wall laminate with an `offset` where its plies
   are, from `offset - h/2` to `offset + h/2` along the wall normal. It centred every
-  stack on the mid-line, so a spar cap stacked on a skin sat too far out.
+  stack on the mid-line, so a spar cap stacked on a skin sat too far out. (#50)
 
 - `SectionModes` and `GeneralizedBeam` (GBT) build each wall's stiffness about the wall's
   reference line, keeping a laminate's `offset` (B = e A, D = D0 + e^2 A). They took it
   about the laminate's own mid-plane, so a spar cap stacked on a skin was too soft in
-  bending and distortion.
+  bending and distortion. (#50)
 
 ### Changed
 
@@ -38,7 +38,7 @@
   Examples 02 and 05 move too, now that `GeneralizedBeam` carries the cap offsets: the
   shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
   matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
-  station mesher; it needs the kernel's stepped sub-partitions to move.
+  station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
 
 - The section-from-geometry tests check sections against shell-fem on the kernel's
   curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)
