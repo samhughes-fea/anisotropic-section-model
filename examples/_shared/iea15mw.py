@@ -96,7 +96,7 @@ def _chord_fraction(points, te, le):
     return (points - le) @ d / (d @ d)
 
 
-def _sector_bands(geo, st):
+def _sector_bands(geo, st, merge_chord=MERGE_CHORD):
     """The PreComp sectors as kernel sub-partitions: one band per sector piece on each skin partition.
 
     A band's window is in the partition's normalised arc length; its edges become mesh lines
@@ -117,7 +117,7 @@ def _sector_bands(geo, st):
         order = np.argsort(xc)
         loc = np.asarray(st[side]["loc"], float)
         cuts = [0.0, 1.0] + [float(np.interp(v, xc[order], t[order])) for v in loc
-                             if xc.min() + MERGE_CHORD < v < xc.max() - MERGE_CHORD]
+                             if xc.min() + merge_chord < v < xc.max() - merge_chord]
         cuts = sorted(cuts)
         for n, (a, b) in enumerate(zip(cuts[:-1], cuts[1:])):
             middle = np.array([np.interp(0.5 * (a + b), t, p[:, 0]), np.interp(0.5 * (a + b), t, p[:, 1])])
@@ -127,7 +127,8 @@ def _sector_bands(geo, st):
     return bands
 
 
-def build_segment(st, length, n_span, h_perimeter, element="quad8_curved", tip_chord=None, twist=(0.0, 0.0)):
+def build_segment(st, length, n_span, h_perimeter, element="quad8_curved", tip_chord=None, twist=(0.0, 0.0),
+                  merge_chord=MERGE_CHORD):
     """A shell segment with the section of station ``st``, on the geometry kernel's mesh.
 
     The segment runs ``length`` along z with the station's airfoil and layup; the chord
@@ -137,6 +138,7 @@ def build_segment(st, length, n_span, h_perimeter, element="quad8_curved", tip_c
     partition mesher, with a mesh line on every PreComp sector boundary (sub-partitions).
     ``h_perimeter`` is the element size as a fraction of the section perimeter;
     ``element`` is ``"quad8_curved"`` (the kernel's curved 8-node mesh) or ``"quad4"``.
+    Sector boundaries closer than ``merge_chord`` chords to a partition end are dropped.
 
     Every skin element gets its sector's laminae, laid from the outer mould line inward
     (``kernel_blade.mould_line_assignments``); webs get theirs, centred. The tip is open.
@@ -162,7 +164,7 @@ def build_segment(st, length, n_span, h_perimeter, element="quad8_curved", tip_c
 
     xs = np.linspace(0.0, 1.0, 2001)
     perimeter = sum(np.sum(np.hypot(np.diff(xs), np.diff(af.surface(side, xs)))) for side in ("upper", "lower"))
-    bands = _sector_bands(geo, st)
+    bands = _sector_bands(geo, st, merge_chord)
     zs = list(np.linspace(0.0, length, n_span + 1))
     linear = shell_mesh(geo, h=h_perimeter * perimeter * chord, zs=zs, method="partition", sub_partitions=bands)
     band = assign_sub_partitions(linear, geo, bands).band
