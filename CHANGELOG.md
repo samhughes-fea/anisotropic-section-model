@@ -10,7 +10,7 @@
   mould line with `build_pcomp`, in place of shell-fem's station mesher, which goes in
   shell-fem 0.3.0. The kernel has no flatback trailing-edge web. Results and figures
   regenerated; thin-wall theory and the shell now agree within 1% in GJ and EA and
-  within 1.3% in edgewise shear, but 2–9% apart in flapwise shear. (#PR)
+  within 1.3% in edgewise shear, but 2–9% apart in flapwise shear. (#52)
 
 ### Documentation
 
