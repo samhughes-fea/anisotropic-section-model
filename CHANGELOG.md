@@ -17,7 +17,7 @@
   Annotations only widen: `TimoshenkoBeam(z_nodes=)` takes any array-like,
   `section_mesh_from_cut` and `compare_cut` take any laminate mapping. No behaviour
   changes, except that a section derivative without warping fields now raises
-  `ValueError` where it raised `TypeError`.
+  `ValueError` where it raised `TypeError`. (#48)
 
 - CI lints with a pinned ruff (`requirements/lint.txt`, syntax errors and pyflakes):
   unused imports and four unused locals removed, and the VABS/BECAS benchmark cases
