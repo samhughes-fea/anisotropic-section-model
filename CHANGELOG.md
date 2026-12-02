@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- CI and the README pin implicit-geometry-kernel at the `v0.9.6` release tag instead of
+  commit `9c0cccf` (which 0.9.6 contains).
+
 ### Documentation
 
 - `docs/package_boundary.md` lists the section and taper derivatives in the contract
