@@ -13,8 +13,9 @@ a flapwise and an edgewise one, each with a torque:
 3. **Failure exposures.** Maximum stress, Tsai-Wu, Hashin and Puck at every point
    (``ply_failure``), the critical ply and where it is, and the envelope over the two cases.
 
-Each step is checked against a shell model of the same blade (curved Quad8 FSDT, skins on
-their mid-surface, a tip rib through the shear centre): the ply stresses point by point at
+Each step is checked against a shell model of the same blade (the geometry kernel's curved
+8-node shell mesh, FSDT, skins on their mid-surface, spar caps stacked on the skin, a tip rib
+through the shear centre): the ply stresses point by point at
 mid-span, the largest exposure at every element row along the span, and the critical part,
 ply and criterion. Then the same section meshed in 2D (``SectionStrength.from_solid``)
 gives the same critical exposure away from the wall junctions.
@@ -43,6 +44,7 @@ from _shared.torsion import add_rib  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
 CHORD, LENGTH, N_SPAN = 1.0, 3.0, 16
+H = 0.06  # element size round the section [m]
 #: tip loads [Fx, Fy, N, Mx, My, Mz] through the tip rib at the shear centre (x to the trailing
 #: edge, y to the suction side): a flapwise and an edgewise case, each with a torque
 CASES = {
@@ -51,26 +53,51 @@ CASES = {
 }
 MID = 1.5            # station of the point-by-point comparison
 VALID = (0.5, 2.6)   # rows away from the clamp and the tip rib, where Saint-Venant holds
+JUNCTION = 0.05      # [m] 'away from the junctions': about five cap-and-skin stack thicknesses
+SKIN_ANGLES = (0, 45, -45, -45, 45, 0)  # plies 2 and 3 are one -45 double ply
 
 
 def blade_model(lib):
-    from shell_fem import Airfoil, BladeBuilder, FSDTModel, Laminate, ShearWeb, SkinRegion, Station
+    """The kernel's curved shell mesh of the blade (8-node quads on the mid-surfaces) as a shell-fem model.
 
-    glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
-    skin = Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3)
-    web = Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3)
-    cap = Laminate.from_angles(carbon, [0] * 16, 0.5e-3)
-    lams = {"le_panel": skin, "te_panel": skin, "web_fwd": web, "web_aft": web, "spar_cap": cap}
-    regions = [SkinRegion("le_panel", 0.0, 0.18, 4), SkinRegion("spar_cap", 0.18, 0.48, 6),
-               SkinRegion("te_panel", 0.48, 1.0, 8)]
-    webs = [ShearWeb("web_fwd", 0.18, 4), ShearWeb("web_aft", 0.48, 4)]
+    The spar caps are stacked on the skin, offset inward, as the kernel builds them. The
+    tip is left open: the tip rib is added per load case.
+    """
+    from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
+    from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
+    from shell_fem import BladeBuilder, FSDTModel
+
+    lams = laminates(lib)
+    skin, web, cap = lams["skin"], lams["web"], lams["cap"]
     airfoil = Airfoil.naca4("0024")
     stations = [Station(0.0, CHORD, airfoil, pitch_axis=0.3), Station(LENGTH, CHORD, airfoil, pitch_axis=0.3)]
-    return BladeBuilder(stations, regions, webs, n_span=N_SPAN, mesh_surface="mid").build(lams, FSDTModel())
+    geo = BladeGeometry(stations, "2D-F-LC-0R", skin.thickness, spar_cap_thickness=cap.thickness,
+                        shear_web_thickness=web.thickness, web_positions=(0.18, 0.48), pivot_fraction=0.3)
+    mesh = quadratic_shell_mesh(shell_mesh(geo, h=H, zs=list(np.linspace(0.0, LENGTH, N_SPAN + 1))), geo)
+    builder = BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",))
+    return builder.build(lams, FSDTModel())
+
+
+def laminates(lib):
+    """Glass skins and webs, carbon spar caps (stacked on the skin by the kernel)."""
+    from shell_fem import Laminate
+
+    glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
+    return {"skin": Laminate.from_angles(glass, list(SKIN_ANGLES), 0.5e-3),
+            "web": Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3),
+            "cap": Laminate.from_angles(carbon, [0] * 16, 0.5e-3)}
+
+
+#: the kernel's wall names, grouped into the parts the checks and figures report
+PARTS = {"spar_cap": "spar_cap", "shear_web_0": "web_fwd", "shear_web_1": "web_aft",
+         ":leading_edge": "le_panel", ":trailing_edge": "te_panel"}
 
 
 def part(name):
-    return name.replace("_ss", "").replace("_ps", "")
+    for key, label in PARTS.items():
+        if name.startswith(key) or name.endswith(key):
+            return label
+    return name
 
 
 def cut_forces(z, tip, centre):
@@ -106,12 +133,17 @@ def solve(lib):
         zc = float(np.mean([mesh0.node_coordinates(n)[2] for n in e.node_ids]))
         row_elements[int(np.clip(np.floor(zc / dz), 0, N_SPAN - 1))].append(e)
     def points_of(e):
-        """(ply, height, index of the same point in the section check) at an element's centre."""
+        """(ply, height, index of the same point in the section check) at an element's centre.
+
+        The kernel's curved mid-side nodes follow the surface at each station, so an element
+        centre lies within 0.02 mm of its section point: points match to 0.1 mm (they are
+        10 mm apart).
+        """
         xy = e.global_coordinates(0.0, 0.0)[:2]
         d = np.linalg.norm(check.position - xy, axis=1)
         out_ = []
         for k, (zb, zt) in enumerate(e.laminate.ply_bounds()):
-            j = np.where((d < 1e-9) & (check.ply == k) & np.isclose(check.n, 0.5 * (zb + zt)))[0]
+            j = np.where((d < 1e-4) & (check.ply == k) & np.isclose(check.n, 0.5 * (zb + zt)))[0]
             if j.size:
                 out_.append((k, 0.5 * (zb + zt), int(j[0])))
         return out_
@@ -191,7 +223,7 @@ def solve(lib):
 
     def away(c):
         d = np.min(np.linalg.norm(c.position[:, None, :] - jp[None, :, :], axis=2), axis=1)
-        return d > 0.03
+        return d > JUNCTION
 
     out["solid"] = {}
     for name in CASES:
@@ -259,14 +291,25 @@ def check(r):
                value=float(np.mean(same)))
         # the skins' two middle plies are both -45: near the tip the shell and the check pick
         # one or the other of the pair, with exposures 0.1 % apart
-        ply = [s["ply"] == a["ply"] for s, a in pairs]
-        c.true(f"{name}: same critical ply at three quarters of the valid rows or more", np.mean(ply) >= 0.75,
+        # the two plies of a double ply (adjacent, same angle) count as one: their exposures
+        # differ only by the bending gradient across 0.5 mm
+        def same_ply(s, a):
+            if s["ply"] == a["ply"]:
+                return True
+            lo, hi = sorted((s["ply"], a["ply"]))
+            return (s["part"] in ("le_panel", "te_panel") and hi == lo + 1 and hi < len(SKIN_ANGLES)
+                    and SKIN_ANGLES[lo] == SKIN_ANGLES[hi])
+        ply = [same_ply(s, a) for s, a in pairs]
+        c.true(f"{name}: same critical ply (or double ply) at three quarters of the valid rows or more",
+               np.mean(ply) >= 0.75,
                ref="shell", value=float(np.mean(ply)))
         # the root governs a cantilever
         c.true(f"{name}: critical cut is the root", r["cases"][name]["summary"]["critical"]["z"] == 0.0)
         s = r["solid"][name]
+        # 5 %: where a web meets a spar cap its strip overlaps the 11 mm cap-and-skin stack, which
+        # stiffens the solid section in bending a little
         c.close(f"{name}: solid section, critical exposure away from the junctions", s["solid_away"]["exposure"],
-                s["thin_away"]["exposure"], 0.03, ref="thin-walled")
+                s["thin_away"]["exposure"], 0.05, ref="thin-walled")
         c.true(f"{name}: solid section, same governing criterion", s["solid_away"]["criterion"] == s["thin_away"]["criterion"],
                ref="thin-walled")
     env = np.maximum(r["cases"]["flapwise"]["asm_all"], r["cases"]["edgewise"]["asm_all"])
