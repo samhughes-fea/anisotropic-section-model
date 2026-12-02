@@ -83,7 +83,7 @@ shear centre, orthogonal to extension and bending, so the bimoment is uncoupled.
 | Box spar | Example 01's box: 0.5 × 0.25 m wall mid-lines, carbon caps [0₂/45/−45/−45/45/0₂] (8 × 0.5 mm), glass webs [±45]s (4 × 0.5 mm); a variant with 20° in place of the caps' 0° plies |
 | Box shell | Flat Quad8 FSDT, 6 across each cap, 3 up each web, 8 elements per metre along the span (12 at least); 4 m segment for the section stiffness |
 | Cantilevers | 0.5 to 6 m, root clamped, unit tip force through a rigid tip diaphragm |
-| IEA 15 MW | The six stations of shell-fem's [example 24](https://github.com/samhughes-fea/shell-fem/tree/main/examples/24_iea15mw_section_properties) as prismatic segments 8 chords long, curved Quad8 FSDT on the mid-surface (`mesh_surface="mid"`), chordwise size 1.5% of the perimeter, 32 along the span |
+| IEA 15 MW | The six stations of shell-fem's [example 24](https://github.com/samhughes-fea/shell-fem/tree/main/examples/24_iea15mw_section_properties) as prismatic segments 8 chords long, curved Quad8 FSDT on the geometry kernel's curved mesh of the skin mid-surfaces (PreComp sectors as kernel sub-partitions, flatback trailing-edge web left out), chordwise size 1.5% of the perimeter, 32 along the span |
 | Published data | The windIO `elastic_properties` 6 × 6 of the IEA 15 MW yaml, turned into the shell's axes |
 
 The published axes are x flapwise and y chordwise aft, both from the pitch axis: a
@@ -165,29 +165,35 @@ thin-wall and published values against the shell.
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | | thin-wall | published | thin-wall | published | thin-wall | published | thin-wall | published | thin-wall |
 | 4.0 | −7.3% | −7.3% | −7.3% | −7.4% | −0.1% | −0.1% | 0.0% | 0.0% | (tube) |
-| 28.2 | −0.9% | +6.9% | +0.5% | +3.7% | 0.0% | +10.5% | +0.1% | −5.5% | +7.4% |
-| 44.3 | +0.2% | +6.4% | +1.2% | −2.8% | +0.4% | +1.7% | +0.4% | −7.2% | +4.6% |
-| 64.5 | +0.4% | +8.7% | +0.3% | −3.2% | +0.3% | +5.7% | +0.5% | −7.8% | +3.7% |
-| 84.7 | +0.6% | +12.7% | +2.0% | −15.5% | +0.1% | +10.5% | +0.5% | −6.3% | +1.6% |
-| 104.8 | −0.8% | +7.2% | +1.5% | −10.9% | −0.4% | +21.5% | +0.1% | +1.0% | −2.4% |
+| 28.2 | −1.8% | +7.0% | +0.7% | +4.3% | +0.9% | +11.2% | 0.0% | −5.0% | +7.8% |
+| 44.3 | −3.4% | +5.7% | +0.9% | −2.7% | +1.0% | +1.9% | 0.0% | −7.4% | +3.7% |
+| 64.5 | −5.4% | +6.9% | +0.2% | −3.2% | +0.4% | +5.6% | 0.0% | −8.4% | +2.2% |
+| 84.7 | −8.7% | +8.9% | +1.1% | −13.9% | +0.2% | +10.5% | 0.0% | −4.9% | +1.3% |
+| 104.8 | −3.9% | +6.0% | +1.3% | −9.1% | +0.3% | +22.8% | 0.0% | +2.6% | −4.2% |
 
-- **The package's two methods agree.** Outboard of the root, thin-wall theory and
-  the shell agree within 1% on flapwise shear, GJ and EA, within 2% on
-  edgewise shear, and within 8% on EΓ, on real blade sections with sandwich panels,
-  three cells and a flatback.
+- **The package's two methods agree on torsion, extension and edgewise shear.**
+  Outboard of the root, thin-wall theory and the shell agree within 1% on GJ and EA,
+  within 1.3% on edgewise shear, and within 8% on EΓ, on real blade sections with
+  sandwich panels and three cells. Flapwise shear is 2–9% softer in thin-wall theory.
+  The shell sections now come from the geometry kernel's mesh, where each skin
+  laminate is laid from the mould line and so sits off the mesh surface by up to half
+  the spar cap's thickness. With the earlier smoothed mid-surface mesh the two agreed
+  within 1% in flapwise shear too, so the gap is most likely those cap offsets, which
+  the thin-wall section takes with the laminate but whose through-thickness shear
+  flow it does not resolve.
 - **The root tube** is where the shell is 7% stiffer in shear than both thin-wall
   theory and the published data: its triax glass has ν ≈ 0.4, and Cowper's thin-tube
   shear factor 2(1 + ν)/(4 + 3ν) is 7.5% above the energy value of 1/2. The published
   data sides with the energy definition. Torsion and EA agree to 0.1%.
-- **The published 6 × 6** is 7–13% stiffer than both in flapwise shear, between 4%
-  stiffer and 16% softer edgewise, and 2–22% stiffer in GJ outboard, with EA 5–8% lower
+- **The published 6 × 6** is 6–9% stiffer than the shell in flapwise shear, between 4%
+  stiffer and 14% softer edgewise, and 2–23% stiffer in GJ outboard, with EA 5–8% lower
   except at the outermost station. Its couplings match the shell's in sign and size (at
   r = 64.5 m: shear-twist −0.25 against −0.26, the γx–γy coupling small in all three).
   The published data came from a different section model of the same layup, so these
   are the differences between section codes, not errors of one of them.
-- The shear centre follows the published data at the root and r = 64.5 m (within
-  0.4% of the chord), and sits 1–3% of the chord further forward outboard; the
-  two package methods agree within 0.2% of the chord.
+- The shear centre follows the published data at the root and from r = 44.3 to
+  64.5 m (within 0.6% of the chord), and sits 0.8–3% of the chord further forward at
+  r = 28.2 m and outboard; the two package methods agree within 0.3% of the chord.
 - **EΓ** is not in the published data. The shell's rigid-section fit and thin-wall
   theory agree within 8% at every station.
 

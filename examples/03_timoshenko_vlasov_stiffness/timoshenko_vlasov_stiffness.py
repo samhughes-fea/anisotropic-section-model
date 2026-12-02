@@ -201,7 +201,7 @@ def solve_iea():
     rows = []
     for st in DATA["stations"]:
         t = time.perf_counter()
-        blade = build_segment(st, 8 * st["chord"], 32, 0.015, "quad8_curved", mesh_surface="mid")
+        blade = build_segment(st, 8 * st["chord"], 32, 0.015, "quad8_curved")
         tube = st["index"] == DATA["stations"][0]["index"]
         props = beam_section_properties(blade, end_ribs=0.2, warping=not tube)
         sec = ThinWalledSection.from_blade_mesh(blade)
