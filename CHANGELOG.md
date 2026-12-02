@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Example 03's IEA 15 MW shell models are built on the geometry kernel's curved shell
+  mesh (`examples/_shared/iea15mw.py`, shared with shell-fem's examples 24 and 25):
+  PreComp sectors are kernel sub-partitions and every skin laminate is laid from the
+  mould line with `build_pcomp`, in place of shell-fem's station mesher, which goes in
+  shell-fem 0.3.0. The kernel has no flatback trailing-edge web. Results and figures
+  regenerated; thin-wall theory and the shell now agree within 1% in GJ and EA and
+  within 1.3% in edgewise shear, but 2–9% apart in flapwise shear. (#PR)
+
 ### Documentation
 
 - `docs/package_boundary.md` lists the section and taper derivatives in the contract
