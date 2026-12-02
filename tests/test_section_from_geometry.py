@@ -1,13 +1,14 @@
 """ThinWalledSection.from_geometry on cuts of the implicit geometry, checked against the
-shell-mesh route (BladeBuilder, region-based and from the geometry)."""
+shell-mesh route: the kernel's shell mesh (curved 8-node, and 4-node) as a shell-fem model."""
 
 import numpy as np
 import pytest
 
 from anisotropic_section_model import ThinWalledSection
 from shell_fem import BladeBuilder, FSDTModel, Laminate, create_default_library
-from implicit_geometry_kernel import Airfoil, BladeGeometry, ShearWeb, SkinRegion, Station
+from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel import SYSTEM_TYPE_LAYOUT_KEYS
+from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
 
 
 AIRFOIL = Airfoil.naca4("0024")
@@ -22,6 +23,20 @@ def _cut(stations=None, z=1.0, layout="2D-F-LC-0R", **kw):
     options = dict(spar_cap_thickness=0.008, shear_web_thickness=0.002, web_positions=(0.18, 0.48))
     options.update(kw)
     return BladeGeometry(stations or _prismatic(), layout, 0.003, pivot_fraction=0.3, **options).section_at(z)
+
+
+def _geometry(stations=None, layout="2D-F-LC-0R", **kw):
+    options = dict(spar_cap_thickness=0.008, shear_web_thickness=0.002, web_positions=(0.18, 0.48))
+    options.update(kw)
+    return BladeGeometry(stations or _prismatic(), layout, 0.003, pivot_fraction=0.3, **options)
+
+
+def _kernel_blade(geo, laminates, h=0.05, zs=(0.0, 1.0, 2.0, 3.0, 4.0), curved=True):
+    """The kernel's shell mesh of ``geo`` as a shell-fem blade: curved 8-node quads, or 4-node."""
+    mesh = shell_mesh(geo, h=h, zs=list(zs))
+    if curved:
+        mesh = quadratic_shell_mesh(mesh, geo)
+    return BladeBuilder.from_shell_mesh(mesh, geo).build(laminates, FSDTModel())
 
 
 @pytest.fixture(scope="module")
@@ -43,14 +58,7 @@ def laminates():
 @pytest.fixture(scope="module")
 def sections(cut, laminates):
     from_geometry = ThinWalledSection.from_geometry(cut, laminates)
-    skin, web, cap = laminates["skin"], laminates["web"], laminates["cap"]
-    regions = [SkinRegion("le_panel", 0.0, 0.18, 8), SkinRegion("spar_cap", 0.18, 0.48, 12),
-               SkinRegion("te_panel", 0.48, 1.0, 16)]
-    webs = [ShearWeb("web_fwd", 0.18, 6), ShearWeb("web_aft", 0.48, 6)]
-    # in a shell model the spar cap region's laminate is the cap and skin stacked
-    lams = {"le_panel": skin, "te_panel": skin, "spar_cap": Laminate(cap.plies + skin.plies), "web_fwd": web,
-            "web_aft": web}
-    blade = BladeBuilder(_prismatic(), regions, webs, n_span=2, mesh_surface="mid").build(lams, FSDTModel())
+    blade = _kernel_blade(_geometry(), laminates)
     return from_geometry, ThinWalledSection.from_blade_mesh(blade, z=2.0)
 
 
@@ -92,15 +100,9 @@ def test_from_geometry_laminate_lookup_and_checks(cut, laminates):
     assert one.EA > base.EA
 
 
-def _geometry(stations=None, **kw):
-    options = dict(spar_cap_thickness=0.008, shear_web_thickness=0.002, web_positions=(0.18, 0.48))
-    options.update(kw)
-    return BladeGeometry(stations or _prismatic(), "2D-F-LC-0R", 0.003, pivot_fraction=0.3, **options)
-
-
 @pytest.fixture(scope="module")
 def geometry_blade(laminates):
-    return BladeBuilder.from_geometry(_geometry(), n_span=4).build(laminates, FSDTModel())
+    return _kernel_blade(_geometry(), laminates)
 
 
 def test_geometry_mesh_section_matches_the_thin_wall_section(geometry_blade, laminates):
@@ -111,13 +113,13 @@ def test_geometry_mesh_section_matches_the_thin_wall_section(geometry_blade, lam
     assert np.allclose(mesh_section.shear_centre, direct.shear_centre, atol=1e-3)
 
 
-def test_geometry_mesh_matches_the_region_mesh(sections, laminates):
-    """The geometry's shell model against BladeBuilder's on the example 20 section."""
-    _, region_section = sections
-    blade = BladeBuilder.from_geometry(_geometry(), n_span=2).build(laminates, FSDTModel())
-    geometry_section = ThinWalledSection.from_blade_mesh(blade, z=2.0)
-    for name in ("EA", "EI_xx", "EI_yy", "GJ"):
-        assert getattr(geometry_section, name) == pytest.approx(getattr(region_section, name), rel=0.015), name
+def test_curved_mesh_is_closer_than_the_flat_mesh(sections, laminates):
+    """Curved 8-node elements follow the section; 4-node facets cut its corners."""
+    direct, curved = sections
+    flat = ThinWalledSection.from_blade_mesh(_kernel_blade(_geometry(), laminates, curved=False), z=2.0)
+    for name in ("EI_xx", "GJ"):
+        exact = getattr(direct, name)
+        assert abs(getattr(curved, name) - exact) < abs(getattr(flat, name) - exact), name
 
 
 @pytest.mark.parametrize("layout", SYSTEM_TYPE_LAYOUT_KEYS)
@@ -134,7 +136,7 @@ def test_every_layout_gives_a_section(layout, laminates):
 def test_layouts_mesh(layout, laminates):
     geo = BladeGeometry(_prismatic(), layout, 0.003, spar_cap_thickness=0.008, shear_web_thickness=0.002,
                         pivot_fraction=0.3)
-    blade = BladeBuilder.from_geometry(geo, n_span=1, element="quad4").build(laminates, FSDTModel())
+    blade = _kernel_blade(geo, laminates, zs=(0.0, 1.0), curved=False)
     from_mesh = ThinWalledSection.from_blade_mesh(blade, z=0.0)
     direct = ThinWalledSection.from_geometry(geo.section_at(0.0), laminates)
     assert from_mesh.n_cells == direct.n_cells

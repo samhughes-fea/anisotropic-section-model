@@ -12,6 +12,12 @@
 
 ### Changed
 
+- The section-from-geometry tests check sections against shell-fem on the kernel's
+  curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)
+  instead of `BladeBuilder`'s deprecated station mesher. At h = 0.05 m the curved mesh
+  matches the direct section to 0.1 %. CI pins the kernel and shell-fem to the commits
+  that add the curved mesh. Test-only: no package code changes. (#49)
+
 - CI typechecks the package with a pinned mypy (2.4.1, in the `lint` job) at level 2:
   function bodies are checked even where unannotated (`docs/conventions/TYPING.md`).
   Annotations only widen: `TimoshenkoBeam(z_nodes=)` takes any array-like,
