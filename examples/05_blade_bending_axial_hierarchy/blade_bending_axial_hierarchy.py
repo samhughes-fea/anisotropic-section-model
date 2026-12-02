@@ -4,8 +4,9 @@ Example 04 took bending and axial load beyond Euler-Bernoulli on a rectangular b
 This example does the same on the three-cell blade section of shell-fem's example 20 and example 02
 (NACA 0024, 1 m chord: glass skins, carbon spar caps, two glass shear webs), where
 the caps are much stiffer than the skins and the section is far from rigid in its
-plane. Each layer is checked against a shell model of the same blade (curved Quad8
-FSDT, skins on their mid-surface):
+plane. Each layer is checked against a shell model of the same blade (the geometry
+kernel's curved 8-node shell mesh, FSDT, skins on their mid-surface, caps stacked on the
+skin):
 
 1. Euler-Bernoulli and Timoshenko: a flapwise tip force through a tip rib, with the
    4 x 4 and the 6 x 6 section stiffness (thin-wall theory and the shell's own 6 x 6
@@ -37,14 +38,14 @@ from _shared.checks import Checks
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save
 from _shared.torsion import add_rib, contour_coordinate, loop_order, shell_section_motion
 from anisotropic_section_model import GeneralizedBeam, ThinWalledSection, TimoshenkoBeam
-from shell_fem import (Airfoil, BladeBuilder, BoundaryConditions, FSDTModel,
-    Laminate, LoadCase, ResultsExtractor, ShearWeb, SkinRegion, Station, StructuralGlobalSolver,
-    beam_section_properties, create_default_library)
+from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
+from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
+from shell_fem import (BladeBuilder, BoundaryConditions, FSDTModel, Laminate, LoadCase, ResultsExtractor,
+    StructuralGlobalSolver, beam_section_properties, create_default_library)
 
 CHORD, LENGTH, N_SPAN = 1.0, 3.0, 16
-REGIONS = [SkinRegion("le_panel", 0.0, 0.18, 4), SkinRegion("spar_cap", 0.18, 0.48, 6),
-           SkinRegion("te_panel", 0.48, 1.0, 8)]
-WEBS = [ShearWeb("web_fwd", 0.18, 4), ShearWeb("web_aft", 0.48, 4)]
+H = 0.06  # element size round the section [m]
+WEBS = (0.18, 0.48)  # chordwise web positions; the spar caps span between them
 TIP_FORCE = 5.0e3    # N, flapwise, through a tip rib
 SUCTION = 2.0e3      # Pa, up on the upper skin
 CAP_FORCE = 50.0e3   # N, axial, into the caps only
@@ -58,13 +59,22 @@ def laminates(lib):
     skin = Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3)
     web = Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3)
     cap = Laminate.from_angles(carbon, [0] * 16, 0.5e-3)
-    return {"le_panel": skin, "te_panel": skin, "web_fwd": web, "web_aft": web, "spar_cap": cap}
+    return {"skin": skin, "web": web, "cap": cap}
 
 
 def build(lib):
+    """The kernel's curved shell mesh of the blade (8-node quads on the mid-surfaces), as a shell-fem model.
+
+    The caps are stacked on the skin, offset inward. The segment's tip is left open (no tip
+    closure): a tip rib is added where a case needs one.
+    """
+    lams = laminates(lib)
     airfoil = Airfoil.naca4("0024")
     stations = [Station(0.0, CHORD, airfoil, pitch_axis=0.3), Station(LENGTH, CHORD, airfoil, pitch_axis=0.3)]
-    return BladeBuilder(stations, REGIONS, WEBS, n_span=N_SPAN, mesh_surface="mid").build(laminates(lib), FSDTModel())
+    geo = BladeGeometry(stations, "2D-F-LC-0R", lams["skin"].thickness, spar_cap_thickness=lams["cap"].thickness,
+                        shear_web_thickness=lams["web"].thickness, web_positions=WEBS, pivot_fraction=0.3)
+    mesh = quadratic_shell_mesh(shell_mesh(geo, h=H, zs=list(np.linspace(0.0, LENGTH, N_SPAN + 1))), geo)
+    return BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(lams, FSDTModel())
 
 
 def walls_named(section, *prefixes):
@@ -134,7 +144,7 @@ def bending(blade, sec, sections, zs, props):
     res = ResultsExtractor(sol, case)
     z_row, xyz, N = gauss_line(res, 0.0, zs[1])
     caps = walls_named(sec, "spar_cap")
-    upper = [k for k in caps if sec.walls[k].name.endswith("_ss")]
+    upper = [k for k in caps if "suction" in sec.walls[k].name]
     node_xy = {}
     for k in upper:
         for p in (sec.start[k], sec.end[k]):
@@ -156,14 +166,15 @@ def bending(blade, sec, sections, zs, props):
 
 # ====================================================================== 3: skin suction and distortion
 def suction(blade, sec, sections, zs):
-    upper_skin = [e for name in ("le_panel_ss", "spar_cap_ss", "te_panel_ss") for e in blade.element_sets[name]]
-    walls = [k for k in range(len(sec.walls)) if sec.walls[k].name.endswith("_ss")]
+    upper_skin = list(blade.element_sets["skin_suction_surface"])  # the skin, capped parts included
+    walls = [k for k in range(len(sec.walls)) if "suction_surface" in sec.walls[k].name]
     length = float(np.sum(sec.length[walls]))
     q = SUCTION * length  # N/m of span, up
     P = sec.points
-    tip_point = int(max(walls, key=lambda k: sec.length[k]))
-    centre = int(sec.start[tip_point])
-    webs = [p for k in walls_named(sec, "web") for p in (sec.start[k], sec.end[k])]
+    # the skin point tracked: on the upper skin over the aft web (0.48 c, x = 0.18 m)
+    upper_points = sorted({int(p) for k in walls for p in (sec.start[k], sec.end[k])})
+    centre = min(upper_points, key=lambda p: abs(P[p, 0] - (WEBS[1] - 0.3) * CHORD))
+    webs = [p for k in walls_named(sec, "shear_web") for p in (sec.start[k], sec.end[k])]
     K6 = sec.timoshenko_stiffness(sec.shear_centre)
     out = {"z": zs.tolist(), "ribs": {}}
     for spacing in RIB_SPACINGS:
@@ -215,7 +226,7 @@ def axial(blade, sec, sections, zs):
             "GBT + shear lag, extensible": ("full", True)}
     sols = {k: gbt(sec, wp, None, ex).add_axial_force(LENGTH, CAP_FORCE, distribution=w).solve()
             for k, (wp, ex) in runs.items()}
-    te = walls_named(sec, "te_panel")
+    te = [k for k in walls_named(sec, "skin") if sec.walls[k].name.endswith(":trailing_edge")]
     z_rows = 0.5 * (zs[:-1] + zs[1:])
     g = res.gauss_points()
     # each Gauss point belongs to the wall whose mid-point is nearest, so the stiff caps
@@ -414,7 +425,9 @@ def check(r) -> Checks:
     c = Checks("05 blade bending and axial hierarchy")
     b, d, a = r["bending"], r["suction"], r["axial"]
     tip = b["tip"]
-    for k, tol in (("Timoshenko, thin-wall 6 x 6", 0.01), ("Timoshenko, shell 6 x 6", 0.015),
+    # the shell's own 6 x 6 is measured on this 3 m segment, end effects included: its GA
+    # reads 8 % above thin-wall theory with the caps stacked on the skin
+    for k, tol in (("Timoshenko, thin-wall 6 x 6", 0.01), ("Timoshenko, shell 6 x 6", 0.02),
                    ("GBT + all shear-lag modes", 0.005), ("GBT + distortion", 0.005)):
         c.close(f"tip deflection, {k} against shell", tip[k], tip["shell"], tol, "shell model")
     c.true("Euler-Bernoulli misses a quarter: under 0.8 of the shell", tip["Euler-Bernoulli"] < 0.8 * tip["shell"],

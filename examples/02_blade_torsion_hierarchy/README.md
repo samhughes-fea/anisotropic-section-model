@@ -5,7 +5,7 @@ its cells. The section warps out of its plane, and where that warping is stopped
 a clamp, a stiff rib, or a change of section) a bimoment builds up. And the cells
 distort in their own plane. This example takes the three-cell section of shell-fem's [example 20](https://github.com/samhughes-fea/shell-fem/tree/main/examples/20_blade_beam_properties)
 and adds each contribution in turn. Each layer is checked against a shell model of
-the same blade segment.
+the same blade segment, on the geometry kernel's own curved shell mesh.
 
 ![The section: Saint-Venant shear flows in the three cells, the warping function, and distortional modes 1 to 5, softest first](figures/blade_torsion_section.png)
 
@@ -24,7 +24,10 @@ the same blade segment.
 | 3b · Wall stretching | Walls stretching round the contour (GBT transverse extension) | GBT with the full wall ABD | `GeneralizedBeam(extensible=True)` |
 
 ```python
-blade = BladeBuilder(stations, regions, webs, n_span=24, mesh_surface="mid").build(laminates, FSDTModel())
+geo = BladeGeometry(stations, "2D-F-LC-0R", 0.003, spar_cap_thickness=0.008, shear_web_thickness=0.002,
+                    web_positions=(0.18, 0.48), pivot_fraction=0.3)
+mesh = quadratic_shell_mesh(shell_mesh(geo, h=0.06, zs=np.linspace(0, 6, 25)), geo)
+blade = BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(laminates, FSDTModel())
 section = ThinWalledSection.from_blade_mesh(blade, z=6.0)      # walls from the shell edges on that section
 
 beam = RestrainedTorsionBeam.from_section(section, 6.0)
@@ -43,11 +46,11 @@ sol = gbt.solve()
 
 | Item | Value |
 |---|---|
-| Section | NACA 0024, chord 1 m, pitch axis at 30% chord. LE panel 0–18%, spar caps 18–48%, TE panel 48–100% (sharp TE), webs at 18% and 48%: three cells |
-| Laminates | Skins [0/45/−45/−45/45/0] E-glass (3 mm); caps 16 × 0.5 mm T300/5208 at 0°; webs [±45]s E-glass (2 mm) |
-| Shell | Curved Quad8 FSDT on the skins' mid-surface, 24 elements along the 6 m segment; root clamped |
-| Section for the beams | The 86 points and 88 walls on the shell's tip section (two walls per quadratic edge) |
-| GBT | 24 elements graded towards the clamp and each rib; 86 warping DOFs; 167 distortional modes (inextensible) or 255 (extensible) |
+| Section | NACA 0024, chord 1 m, pitch axis at 30% chord, webs at 18% and 48%, spar caps between them (sharp TE): three cells. The geometry kernel builds it (`BladeGeometry`, layout `2D-F-LC-0R`) |
+| Laminates | Skins [0/45/−45/−45/45/0] E-glass (3 mm); caps 16 × 0.5 mm T300/5208 at 0° (8 mm), stacked on the skin; webs [±45]s E-glass (2 mm) |
+| Shell | The kernel's curved shell mesh (`quadratic_shell_mesh`: 8-node quads with their mid-side nodes on the surface, 6 cm round the section), FSDT on the skins' mid-surface, 24 elements along the 6 m segment; caps and skin stacked in one laminate offset inward by half the cap thickness; tip left open (no tip closure); root clamped |
+| Section for the beams | The 98 points and 100 walls on the shell's tip section (two walls per quadratic edge), cap walls with their offset |
+| GBT | 24 elements graded towards the clamp and each rib; 98 warping DOFs; 191 distortional modes (inextensible) or 291 (extensible); wall laws about the wall, offsets included |
 | Loads | 1 kN m at the tip, (a) through a tip rib (rigid in its plane, free to warp) or (b) as +F on the leading-edge panels and −F on the trailing-edge panels (both surfaces), spread uniformly, with no tip rib |
 | Ribs | Rigid in their plane, free to warp: RBE2 on the in-plane translations in the shell, a diaphragm in GBT |
 | Twist | Least-squares rotation of the section's nodes, the same measure in both models |
@@ -62,35 +65,38 @@ python examples/02_blade_torsion_hierarchy/blade_torsion_hierarchy.py    # about
 
 | GJ [N m²] | | Against thin-wall |
 |---|---:|---:|
-| `ThinWalledSection` (Saint-Venant, free warping) | 1.729 × 10⁶ | |
-| Shell with ribs every 0.5 m (no distortion), twist rate between 2 and 4 m | 1.732 × 10⁶ | +0.17% |
-| `beam_section_properties` (6 m segment, no ribs) | 1.689 × 10⁶ | −2.3% |
-| `beam_section_properties` (6 m segment, end ribs) | 1.726 × 10⁶ | −0.2% |
+| `ThinWalledSection` (Saint-Venant, free warping) | 1.907 × 10⁶ | |
+| Shell with ribs every 0.5 m (no distortion), twist rate between 2 and 4 m | 1.894 × 10⁶ | −0.7% |
+| `beam_section_properties` (6 m segment, no ribs) | 1.913 × 10⁶ | +0.3% |
+| `beam_section_properties` (6 m segment, end ribs) | 1.897 × 10⁶ | −0.5% |
 
-The thin-wall Saint-Venant GJ and the shell agree once ribs keep the section in shape.
-`beam_section_properties` without end ribs reads 2.3% lower. That is not an error in either model: its
-clamped root and rigid tip restrain warping, and the section distorts between them,
-which the measured twist includes. The gap shrinks as the segment gets longer. Use the thin-wall GJ as the Saint-Venant value. The shear centre
-sits 8 mm aft of the pitch axis.
+The thin-wall Saint-Venant GJ and the shell agree within 0.7% once ribs keep the section
+in shape. `beam_section_properties` measures the twist of the whole segment, with its
+clamped root and rigid tip restraining warping and the section distorting between them,
+so it reads a little differently with and without end ribs. Use the thin-wall GJ as the
+Saint-Venant value. The shear centre sits 5 mm aft of the pitch axis.
 
 ### 2 · Restrained warping (tip torque through a tip rib)
 
 | | Root bimoment [N m²] | Tip twist [mrad] |
 |---|---:|---:|
-| Saint-Venant | 0 | 3.4694 |
-| Vlasov | −33.6 | 3.4500 |
-| Benscoter | −5.66 | 3.4661 |
-| GBT, rigid section | −5.49 | 3.4588 |
-| GBT + distortion | −2.23 | 3.4618 |
-| Shell | | 3.4617 |
-| First element row (z = 0.125 m): shell / GBT + distortion | −1.79 / −1.75 | |
+| Saint-Venant | 0 | 3.1469 |
+| Vlasov | −38.9 | 3.1265 |
+| Benscoter | −6.83 | 3.1433 |
+| GBT, rigid section | −6.45 | 3.1388 |
+| GBT + distortion | −4.37 | 3.1420 |
+| Shell | | 3.1642 |
+| First element row (0 to 0.25 m, average): shell / GBT + distortion | −2.82 / −2.65 | |
 
 - The section is closed and stiff in shear, so warping restraint barely changes the
-  twist (Benscoter μ = 0.03, decay length 0.2 m). It does create axial warping
+  twist (Benscoter μ = 0.03, decay length 0.22 m). It does create axial warping
   stresses at the root. Vlasov's theory, which treats warping as shear-rigid,
-  overstates the bimoment six times over.
+  overstates the bimoment six times over. The shell twists 0.7% more than every beam
+  model, the same gap as its GJ.
 - Distortion relieves the restraint further. Near the clamp the cells shear and the
-  bimoment drops to 40% of Benscoter's. The warping stress resultant round the skin
+  bimoment drops to 64% of Benscoter's. Over the first element row the shell's bimoment
+  is 6% above GBT's: the clamp holds the stacked caps on their reference surface, and
+  the bimoment decays within the row. The warping stress resultant round the skin
   (right-hand panel) follows the shell point for point with distortion included. The
   rigid-section model puts large spurious peaks at the spar-cap edges.
 
@@ -98,34 +104,34 @@ sits 8 mm aft of the pitch axis.
 
 | GBT level | Twist at z = 5 m [mrad] | Tip twist [mrad] |
 |---|---:|---:|
-| Rigid section | 2.88 | 3.46 |
-| 1 distortional mode | 16.44 | 22.36 |
-| 2 modes | 21.26 | 57.53 |
-| 3 modes | 21.27 | 57.56 |
-| 4 modes | 19.80 | 70.91 |
-| 5 modes | 19.80 | 70.91 |
-| 8 modes | 21.82 | 79.26 |
-| All 167 modes | 21.98 | 81.22 |
-| All modes + wall stretching | 22.10 | 87.72 |
-| **Shell** | **22.04** | **85.78** |
+| Rigid section | 2.62 | 3.14 |
+| 1 distortional mode | 16.64 | 22.80 |
+| 2 modes | 20.95 | 58.15 |
+| 3 modes | 20.96 | 58.18 |
+| 4 modes | 19.71 | 68.66 |
+| 5 modes | 19.72 | 68.67 |
+| 8 modes | 21.75 | 77.27 |
+| All 191 modes | 21.91 | 78.34 |
+| All modes + wall stretching | 22.11 | 85.30 |
+| **Shell** | **22.13** | **84.77** |
 
 | Ribs (no tip rib) | Shell, z = 5 m / tip | GBT + wall stretching, z = 5 m / tip |
 |---|---:|---:|
-| none | 22.04 / 85.78 | 22.10 / 87.72 |
-| every 3 m | 20.36 / 83.88 | 20.46 / 85.83 |
-| every 1.5 m | 14.05 / 77.38 | 14.07 / 79.20 |
-| every 0.75 m | 1.62 / 49.25 | 1.52 / 50.66 |
+| none | 22.13 / 84.77 | 22.11 / 85.30 |
+| every 3 m | 20.33 / 82.74 | 20.32 / 83.26 |
+| every 1.5 m | 13.65 / 75.95 | 13.64 / 76.40 |
+| every 0.75 m | 1.36 / 47.18 | 1.23 / 47.30 |
 
-- Put into the skins instead of through a rib, the same torque twists the tip 25
+- Put into the skins instead of through a rib, the same torque twists the tip 27
   times more. Almost all of that is the section distorting near the load: the
   trailing-edge cell shears and the panels bow (right-hand panel).
 - The distortional modes converge in order. Modes 1, 2 and 4 are antisymmetric and
   carry the response: mode 1 racks the whole section, modes 2 and 4 add waves in the
   trailing-edge panels. Modes 3 and 5 are symmetric (the trailing-edge panels breathe),
   so the antisymmetric skin couple does almost no work on them and they change the twist
-  by under 0.05%. Eight modes give the twist 1 m from the load within about 1%. At the loaded section itself, the skins also stretch round the
+  by about 0.05%. Eight modes give the twist 1 m from the load within about 2%. At the loaded section itself, the skins also stretch round the
   contour under the local loads. Adding that (the extensible walls) brings the tip
-  within 2.3% of the shell. Classical inextensible GBT is 5% stiff there.
+  within 0.7% of the shell. Classical inextensible GBT is 8% stiff there.
 - Ribs confine the distortion to the bay that carries the load (middle panel, logarithmic
   above 1 mrad). The twist inboard of the last rib drops to the rigid-section line, but
   the unribbed tip bay still distorts. A rib at the load introduction is what stops it.

@@ -207,3 +207,26 @@ def test_extensible_walls(aluminium):
     soft = GeneralizedBeam(s, 3.0, 20, "classical", None, extensible=True).clamp(0.0).add_torque(3.0, 1e3).solve()
     assert soft.twist([3.0])[0] == pytest.approx(stiff, rel=0.02)
     assert soft.wall_resultants(1.5)[0].shape[1] == 6
+
+
+def test_wall_offset_enters_the_gbt_wall_stiffness(aluminium):
+    """A laminate with an offset (a spar cap stacked on a skin) is stiff about the wall's
+    reference line, not about its own mid-plane: SectionModes keeps the B = e A coupling and
+    the parallel-axis D = D0 + e^2 A, both with and without hoop condensation."""
+    from laminate_constitutive_model import integrate_abd
+
+    e = 0.01
+    shifted = Laminate(list(aluminium.plies), "shifted", offset=e)
+    K0 = integrate_abd(aluminium)
+    A0, D0 = K0[:3, :3], K0[3:, 3:]
+    m = SectionModes(box(shifted), "classical", None, extensible=True)
+    K = m.wall_stiffness[0]
+    assert np.allclose(K[:3, 3:], e * A0, rtol=1e-10, atol=1e-6 * np.abs(A0).max())
+    assert np.allclose(K[3:, 3:], D0 + e**2 * A0, rtol=1e-10, atol=1e-6 * np.abs(D0).max())
+    assert not np.allclose(SectionModes(box(shifted), "classical", None).wall_stiffness[0],
+                           SectionModes(box(aluminium), "classical", None).wall_stiffness[0])
+    # and the offset changes the beam's answer
+    L = 3.0
+    twist = [GeneralizedBeam(box(lam), L, 20, "classical", None).clamp(0.0).add_torque(L, 1e3).solve().twist([L])[0]
+             for lam in (aluminium, shifted)]
+    assert twist[1] != pytest.approx(twist[0], rel=1e-9)

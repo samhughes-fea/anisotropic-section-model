@@ -46,7 +46,7 @@ jobs:
         run: |
           pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.3.0"
           pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@9c0cccfb60761a6b476be573c3cad82c9a32d557"
-          pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@ade2b801ee5428568ee56af4174281ece9e57e6a"
+          pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e"
       - name: Install package
         run: pip install -e ".[dev]"
       - name: Run tests
@@ -73,7 +73,7 @@ jobs:
         run: |
           pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.3.0"
           pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@9c0cccfb60761a6b476be573c3cad82c9a32d557"
-          pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@ade2b801ee5428568ee56af4174281ece9e57e6a"
+          pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e"
       - name: Install package
         run: pip install -e ".[dev]"
       - name: Run example ${{ matrix.example }}

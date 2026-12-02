@@ -30,7 +30,11 @@ are those of a Kirchhoff plate strip:
     kappa_zz = -d2u_n/dz2, kappa_ss = -d2u_n/ds2, kappa_zs = -2 d2u_n/ds dz
 
 with the full 5 x 5 wall stiffness of ``condensed_wall_stiffness`` (no hoop stress),
-so unbalanced and unsymmetric walls keep all their couplings. Membrane shear is kept
+so unbalanced and unsymmetric walls keep all their couplings. It is taken about the
+wall itself, the reference surface: a laminate with an ``offset`` (a spar cap stacked on
+a skin, as the geometry kernel and shell models carry it) couples the wall's membrane
+strains and curvatures, so the eccentricity is in the wall law, as in
+``ThinWalledSection``. Membrane shear is kept
 (GBT with shear modes), which closed sections need: their torsion and torsional
 warping live in the shear modes.
 
@@ -91,6 +95,18 @@ def _null_space(A: np.ndarray, rtol: float = 1e-10) -> np.ndarray:
     return vt[rank:].T
 
 
+def _about_reference(laminate) -> Laminate:
+    """The laminate's plies with its offset, so its ABD is about the wall's reference surface."""
+    return Laminate(laminate.plies, getattr(laminate, "name", ""), offset=float(getattr(laminate, "offset", 0.0)))
+
+
+def _condensed_about_reference(laminate) -> np.ndarray:
+    """``condensed_wall_stiffness`` (no hoop stress, 5 x 5) about the reference surface."""
+    K = integrate_abd(_about_reference(laminate))
+    keep = [0, 2, 3, 4, 5]
+    return K[np.ix_(keep, keep)] - np.outer(K[keep, 1], K[1, keep]) / K[1, 1]
+
+
 def _hermite(xi: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Cubic Hermite functions on [0, 1] (value, slope x length, value, slope x length) and derivatives."""
     H = np.array([1 - 3 * xi**2 + 2 * xi**3, xi - 2 * xi**2 + xi**3, 3 * xi**2 - 2 * xi**3, -xi**2 + xi**3])
@@ -130,12 +146,14 @@ class SectionModes:
         self.extensible = bool(extensible)
         N = len(section.points)
         self.n_points = N
+        # wall laws about the wall (the reference surface): a laminate offset (a spar cap
+        # stacked on a skin) couples membrane and bending through B
         if self.extensible:  # full ABD, hoop strain kept: [eps_zz, eps_ss, gamma_zs, kappa_zz, kappa_ss, kappa_zs]
             self.strain_rows = [0, 1, 2, 3, 4, 5]
-            self.wall_stiffness = np.array([integrate_abd(Laminate(w.laminate.plies)) for w in section.walls])
+            self.wall_stiffness = np.array([integrate_abd(_about_reference(w.laminate)) for w in section.walls])
         else:  # no hoop stress, walls inextensible round the contour
             self.strain_rows = [0, 2, 3, 4, 5]
-            self.wall_stiffness = section.stiffness
+            self.wall_stiffness = np.array([_condensed_about_reference(w.laminate) for w in section.walls])
         self.points_ = self._wall_points(section, self.extensible, self.strain_rows)
         nd = 4 * N
         # in-plane metric M (displacement squared), transverse bending B, warping C and shear G

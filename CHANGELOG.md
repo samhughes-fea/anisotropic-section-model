@@ -21,6 +21,11 @@
   are, from `offset - h/2` to `offset + h/2` along the wall normal. It centred every
   stack on the mid-line, so a spar cap stacked on a skin sat too far out.
 
+- `SectionModes` and `GeneralizedBeam` (GBT) build each wall's stiffness about the wall's
+  reference line, keeping a laminate's `offset` (B = e A, D = D0 + e^2 A). They took it
+  about the laminate's own mid-plane, so a spar cap stacked on a skin was too soft in
+  bending and distortion.
+
 ### Changed
 
 - Examples 06 and 14 build their shell models from the geometry kernel's curved shell
@@ -30,8 +35,10 @@
   and flat meshes with the one from the cut (curved: within 0.1 %); example 14 gets the
   same checks and figures, with the solid section within 5 % of the thin-walled one away
   from the junctions (was 3 %: the web strips overlap the thicker cap-and-skin stack).
-  Examples 02 and 05 stay on the station mesher for now: their GBT checks need wall
-  offsets in `GeneralizedBeam`.
+  Examples 02 and 05 move too, now that `GeneralizedBeam` carries the cap offsets: the
+  shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
+  matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
+  station mesher; it needs the kernel's stepped sub-partitions to move.
 
 - The section-from-geometry tests check sections against shell-fem on the kernel's
   curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)
