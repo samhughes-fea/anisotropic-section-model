@@ -48,7 +48,7 @@ SolidCrossSectionModes.
 from __future__ import annotations
 
 from functools import cached_property
-from typing import Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -77,8 +77,8 @@ class SolidCrossSectionModes:
         an = self.analysis
         nf = an.n_full
         rows, cols = [], []
-        vals = {k: [] for k in ("Exx", "Exd", "Kd", "Ax", "Md")}
-        by_el = {}
+        vals: Dict[str, list] = {k: [] for k in ("Exx", "Exd", "Kd", "Ax", "Md")}
+        by_el: Dict[int, List] = {}
         for p in an._points:
             by_el.setdefault(p.element, []).append(p)
         for pts in by_el.values():

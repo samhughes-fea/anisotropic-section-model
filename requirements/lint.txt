@@ -1,3 +1,4 @@
 # Linters, pinned on purpose (docs/conventions/standard/ci.md): a new rule set is
 # a deliberate change, so Dependabot leaves ruff alone.
 ruff==0.17.4
+mypy==2.4.1

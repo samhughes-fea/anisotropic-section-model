@@ -38,7 +38,7 @@ from the skin, a web stays centred on its mid-line and its feet slide along the 
 
 from __future__ import annotations
 
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -165,8 +165,8 @@ def _medial_depth(origin, direction, outer: np.ndarray, gap: float, ccw: bool) -
 # ----------------------------------------------------------------------------- the mesher
 def section_mesh_from_cut(
     cut,
-    laminates: Mapping[str, object],
-    library: Optional[Mapping[int, object]] = None,
+    laminates: Mapping[str, Any],
+    library: Optional[Mapping[int, Any]] = None,
     element_size: Optional[float] = None,
     rows_per_ply: int = 1,
     thickness_tol: float = 0.01,
@@ -270,13 +270,13 @@ def section_mesh_from_cut(
     cap_ranges = []                                           # (label, s0, s1, laminate)
     for c in caps:
         lam = lam_of(c)
-        ss = []
+        ss_list: List[float] = []
         for host_label, (_, ih) in c.bonds.items():
             host = next(w for w in skins if w.label == host_label)
-            ss += [loop.project(host.xy[i]) for i in ih]
-        if not ss:
-            ss = [loop.project(p) for p in c.xy]
-        ss = np.array(ss)
+            ss_list += [loop.project(host.xy[i]) for i in ih]
+        if not ss_list:
+            ss_list = [loop.project(p) for p in c.xy]
+        ss = np.array(ss_list)
         if ss.max() - ss.min() > 0.5 * loop.length:
             raise ValueError(f"cap '{c.label}' crosses the trailing edge")
         cap_ranges.append([c.label, float(ss.min()), float(ss.max()), lam])
@@ -302,10 +302,10 @@ def section_mesh_from_cut(
         if m @ chord_dir < 0:                                 # stacking normal towards the TE
             a, b, d, m = b, a, -d, -m
         q = -0.5 * lam.thickness + np.concatenate([[0.0], np.cumsum([p.thickness for p in lam.plies])])
-        q_rows = []
+        q_list: List[float] = []
         for k in range(len(lam.plies)):
-            q_rows += list(np.linspace(q[k], q[k + 1], rows_per_ply + 1)[:-1])
-        q_rows = np.array(q_rows + [q[-1]])
+            q_list += list(np.linspace(q[k], q[k + 1], rows_per_ply + 1)[:-1])
+        q_rows = np.array(q_list + [q[-1]])
         web_info.append(dict(wall=w, lam=lam, a=a, b=b, d=d, m=m, q=q_rows, sa=loop.project(a), sb=loop.project(b)))
 
     def foot(wi, end, with_caps):
@@ -376,16 +376,16 @@ def section_mesh_from_cut(
                 raise ValueError(f"web '{wi['wall'].label}' meets a step in the inner face (cap edge under the web)")
 
     # loop stations: fixed ones (TE, cap edges, web feet) and fill between them
-    fixed = [0.0]
+    fixed_list: List[float] = [0.0]
     no_fill = []
     for cr in cap_ranges:
-        fixed += [cr[1], cr[2]]
+        fixed_list += [cr[1], cr[2]]
     for wi in web_info:
         for f in wi["feet"]:
             fs = np.sort(f)
-            fixed += list(fs)
+            fixed_list += list(fs)
             no_fill += [(fs[i], fs[i + 1]) for i in range(len(fs) - 1)]
-    fixed = np.sort(np.mod(fixed, loop.length))
+    fixed = np.sort(np.mod(fixed_list, loop.length))
     merged = [fixed[0]]
     for x in fixed[1:]:
         if x - merged[-1] > 1e-6 * h:
@@ -393,14 +393,14 @@ def section_mesh_from_cut(
     if loop.length - merged[-1] <= 1e-6 * h:
         merged.pop()
     fixed = np.append(merged, loop.length)
-    stations = [fixed[0]]
+    station_list = [fixed[0]]
     for a_, b_ in zip(fixed[:-1], fixed[1:]):
         if any(abs(a_ - x) < 1e-9 and abs(b_ - y) < 1e-9 for x, y in no_fill):
-            stations.append(b_)
+            station_list.append(b_)
             continue
         n = max(1, int(np.ceil((b_ - a_) / h - 1e-9)))
-        stations += list(np.linspace(a_, b_, n + 1)[1:])
-    stations = np.array(stations[:-1])                        # the loop closes on station 0
+        station_list += list(np.linspace(a_, b_, n + 1)[1:])
+    stations = np.array(station_list[:-1])                        # the loop closes on station 0
     M = len(stations)
 
     def half_station(I):
@@ -627,8 +627,9 @@ def section_mesh_from_cut(
         face_node, edge_links)
     mesh = SectionMesh(np.array(pos), elements, kinds, mids, thetas, alphas, mats, section_id,
                        plies=plies, velocities=node_velocities, tie_points=[])
-    mesh.labels = labels
-    mesh.laminates = dict(sorted(lam_by_id.items()))
+    # extra attributes of cut meshes only, not SectionMesh fields
+    mesh.labels = labels  # type: ignore[attr-defined]
+    mesh.laminates = dict(sorted(lam_by_id.items()))  # type: ignore[attr-defined]
     return mesh
 
 
@@ -775,11 +776,11 @@ def write_section_mesh_2d(path: str, meshes: Mapping[int, SectionMesh]) -> None:
                 lines_v.append(f"{sid} 1 {int(lid)} {int(ply) + 1} 0.0 0.0")
         for n, e, xi, eta in getattr(mesh, "tie_points", None) or ():
             lines_tp.append(f"{sid} {int(n) + 1} {int(e) + 1} {float(xi)!r} {float(eta)!r}")
-        for e, t in enumerate(getattr(mesh, "plies", None) or (), start=1):
+        for eid, t in enumerate(getattr(mesh, "plies", None) or (), start=1):
             if t is not None:
-                lines_p.append(f"{sid} {e} {int(t[0])} {int(t[1]) + 1}")
-        for k, (y, z) in enumerate(mesh.nodes, start=1):
-            lines_n.append(f"{sid} {k} {float(y)!r} {float(z)!r}")
+                lines_p.append(f"{sid} {eid} {int(t[0])} {int(t[1]) + 1}")
+        for nid, (y, z) in enumerate(mesh.nodes, start=1):
+            lines_n.append(f"{sid} {nid} {float(y)!r} {float(z)!r}")
         for n, row in sorted((getattr(mesh, "ties", None) or {}).items()):
             lines_t += [f"{sid} {int(n) + 1} {int(m) + 1} {float(c)!r}" for m, c in row]
         for e, (conn, kind, m, th, al) in enumerate(zip(mesh.elements, mesh.kinds, mesh.material_ids, mesh.theta,
@@ -791,8 +792,8 @@ def write_section_mesh_2d(path: str, meshes: Mapping[int, SectionMesh]) -> None:
             gid = mat_rows[key][0]
             lines_e.append(f"{sid} {e} {kind} " + " ".join(str(int(n) + 1) for n in conn) + f" {gid} {float(th)!r} {float(al)!r}")
     lines_m = ["[Solid_Material]", "[material_id] [E1] [E2] [E3] [G12] [G13] [G23] [nu12] [nu13] [nu23] [rho]"]
-    for gid, m in sorted(mat_rows.values(), key=lambda r: r[0]):
-        vals = (m.E1, m.E2, m.E3, m.G12, m.G13, m.G23, m.nu12, m.nu13, m.nu23, m.rho)
+    for gid, mat in sorted(mat_rows.values(), key=lambda r: r[0]):
+        vals = (mat.E1, mat.E2, mat.E3, mat.G12, mat.G13, mat.G23, mat.nu12, mat.nu13, mat.nu23, mat.rho)
         lines_m.append(f"{gid} " + " ".join(repr(float(v)) for v in vals))
     with open(path, "w", encoding="utf-8") as fh:
         blocks = lines_m + [""] + lines_n + [""] + lines_e

@@ -371,7 +371,8 @@ class SectionAnalysis:
             Fc = np.linalg.inv(C_rh)
             # an axial force N at (y, z) has M_y = N z, M_z = -N y: no curvature there
             A = np.array([[-Fc[1, 2], Fc[1, 1]], [-Fc[2, 2], Fc[2, 1]]])
-            tension_centre = tuple(float(v) for v in np.linalg.solve(A, -Fc[1:3, 0]))
+            yc, zc = np.linalg.solve(A, -Fc[1:3, 0])
+            tension_centre = (float(yc), float(zc))
         if shear_centre is None:
             # a shear force V at (y, z) has the torque T = y V_z - z V_y: no twist there
             shear_centre = (float(-F[5, 4] / F[5, 5]), float(F[5, 3] / F[5, 5]))
@@ -432,8 +433,8 @@ class SectionAnalysis:
             K_gbt = modes.stiffness(gbt_modes, gbt_shear_modes)
             M_gbt = modes.mass(gbt_modes, gbt_shear_modes)
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
-            G_gbt = tuple(modes.geometric_tensor(gbt_modes, gbt_shear_modes))
-            brazier = tuple(modes.brazier_tensor(gbt_modes, gbt_shear_modes))
+            G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
+            brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
         out = cls(
             K,
             C,
@@ -487,8 +488,8 @@ class SectionAnalysis:
             K_gbt = modes.stiffness(gbt_modes, gbt_shear_modes)
             M_gbt = modes.mass(gbt_modes, gbt_shear_modes)
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
-            G_gbt = tuple(modes.geometric_tensor(gbt_modes, gbt_shear_modes))
-            brazier = tuple(modes.brazier_tensor(gbt_modes, gbt_shear_modes))
+            G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
+            brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
         out = cls(
             np.array(analysis.stiffness, dtype=np.float64),
             np.array(analysis.classical_stiffness, dtype=np.float64),
@@ -541,6 +542,8 @@ class SectionAnalysis:
     def gbt_matrices(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """GBT stiffness and mass of the first modes (see ``gbt_indices``)."""
         ik, im = self.gbt_indices(n_modes, n_shear)
+        # gbt_indices raises when the GBT matrices are absent
+        assert self.gbt_stiffness is not None and self.gbt_mass is not None
         return self.gbt_stiffness[np.ix_(ik, ik)].copy(), self.gbt_mass[np.ix_(im, im)].copy()
 
     def gbt_geometric_terms(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:

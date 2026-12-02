@@ -118,6 +118,10 @@ class ThinWalledSection:
         ``"free"``: no hoop force or moment).
     """
 
+    # set by the from_* constructors only
+    mesh_nodes: List[int]  # mesh node id of each section point
+    z: float  # span position of the cut
+
     def __init__(self, points, walls: Sequence, wall_bending: str = "restrained"):
         self.points = np.asarray(points, dtype=float).reshape(-1, 2)
         ws = []
@@ -421,7 +425,7 @@ class ThinWalledSection:
             if lid not in laminates:
                 laminates[lid] = WallLaminate.from_laminate(w.laminate)
             geometry_walls.append(_GeometryWall(k, int(w.start), int(w.end), lid))
-        geometry = _Geometry({k: p for k, p in enumerate(self.points)}, geometry_walls)
+        geometry = _Geometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self.points)}, geometry_walls)
         self.analysis = ThinWalledSectionAnalysis(geometry, laminates, hoop=self.wall_bending)
         a = self.analysis
         self.centroid = a.tension_centre

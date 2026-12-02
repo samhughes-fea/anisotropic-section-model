@@ -15,6 +15,7 @@ are installed from their tags, as pinned in `tests.yml`.
 pip install -e ".[dev]"
 pip install -r requirements/lint.txt
 ruff check .                            # lint (pinned ruff)
+mypy                                    # typecheck (pinned mypy; docs/conventions/TYPING.md)
 pytest -q                               # the test suite
 MPLBACKEND=Agg python examples/run_all.py 01   # one example; CI runs each
 python -m build                         # sdist and wheel

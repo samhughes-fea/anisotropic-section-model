@@ -271,7 +271,7 @@ class SectionStrength:
         npw = max(int(points_per_wall), 1)
 
         rows: List[Array] = []
-        meta = {"wall": [], "ply": [], "position": [], "n": [], "names": [], "strength": []}
+        meta: Dict[str, list] = {"wall": [], "ply": [], "position": [], "n": [], "names": [], "strength": []}
         for wid in wall_ids:
             w = geometry.wall(wid)
             lam = analysis.laminates[w.laminate_id]

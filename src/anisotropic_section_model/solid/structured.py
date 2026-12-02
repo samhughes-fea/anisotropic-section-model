@@ -60,7 +60,8 @@ def _cells(patch: Patch, kind: str):
             if kind == "Q8" and i % 2 == 1 and j % 2 == 1:
                 continue
             index[i, j] = len(pts)
-            pts.append(tuple(patch.at(i / (gu - 1), j / (gv - 1))))
+            pu, pv = patch.at(i / (gu - 1), j / (gv - 1))
+            pts.append((float(pu), float(pv)))
     elems: List[np.ndarray] = []
     kinds: List[str] = []
     centres: List[Tuple[float, float]] = []

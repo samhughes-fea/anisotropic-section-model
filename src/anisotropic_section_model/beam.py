@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
+import numpy.typing as npt
 
 DOF_NAMES = ("ux", "uy", "uz", "theta_x", "theta_y", "theta_z")
 FORCE_NAMES = ("Fx", "Fy", "N", "Mx", "My", "Mz")
@@ -87,7 +88,7 @@ class TimoshenkoBeam:
     """
 
     def __init__(self, stiffness, length: Optional[float] = None, n_elements: int = 20,
-                 z_nodes: Optional[Sequence[float]] = None, shear: bool = True):
+                 z_nodes: Optional[npt.ArrayLike] = None, shear: bool = True):
         K = np.asarray(stiffness, dtype=float)
         if K.shape == (6, 6):
             C = np.linalg.inv(0.5 * (K + K.T))

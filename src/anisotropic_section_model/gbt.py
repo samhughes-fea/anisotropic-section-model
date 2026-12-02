@@ -376,8 +376,9 @@ class GeneralizedBeam:
         if z_nodes is None:
             # graded towards both ends, where the warping and wall-bending boundary layers sit
             u = np.linspace(0.0, 1.0, ne + 1)
-            z_nodes = self.length * 0.5 * (1.0 - np.cos(np.pi * u))
-        self.z_nodes = np.asarray(z_nodes, dtype=float)
+            self.z_nodes = self.length * 0.5 * (1.0 - np.cos(np.pi * u))
+        else:
+            self.z_nodes = np.asarray(z_nodes, dtype=float)
         if len(self.z_nodes) < 2 or np.any(np.diff(self.z_nodes) <= 0):
             raise ValueError("z_nodes must increase")
         self.length = float(self.z_nodes[-1] - self.z_nodes[0])
@@ -680,7 +681,7 @@ class GeneralizedBeam:
             rows.append(np.repeat(d, len(d)))
             cols.append(np.tile(d, len(d)))
             vals.append(Ke.ravel())
-        rows, cols, vals = np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
+        I, J, V = np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
         # constraint elimination: x = T y, one basis per constrained group
         T_rows, T_cols, T_vals = [], [], []
         col = 0
@@ -690,9 +691,9 @@ class GeneralizedBeam:
             groups[("du", j)] = self._u_index(j, True)
         for m in range(2 * self.n_elements + 1):
             groups[("w", m)] = self._w_index(m)
-        for key, idx in sorted(groups.items(), key=lambda kv: kv[1][0] if len(kv[1]) else -1):
-            if key in self._constraints:
-                Z = _null_space(np.vstack(self._constraints[key]))
+        for gkey, idx in sorted(groups.items(), key=lambda kv: kv[1][0] if len(kv[1]) else -1):
+            if gkey in self._constraints:
+                Z = _null_space(np.vstack(self._constraints[gkey]))
             else:
                 Z = None
             if Z is None:
@@ -706,19 +707,19 @@ class GeneralizedBeam:
                 T_cols.append(col + c)
                 T_vals.append(Z[r, c])
                 col += Z.shape[1]
-        T_rows, T_cols, T_vals = np.concatenate(T_rows), np.concatenate(T_cols), np.concatenate(T_vals)
+        TI, TJ, TV = np.concatenate(T_rows), np.concatenate(T_cols), np.concatenate(T_vals)
         if _sp is not None:
-            K = _sp.coo_matrix((vals, (rows, cols)), shape=(self.ndof, self.ndof)).tocsr()
-            T = _sp.coo_matrix((T_vals, (T_rows, T_cols)), shape=(self.ndof, col)).tocsr()
+            K = _sp.coo_matrix((V, (I, J)), shape=(self.ndof, self.ndof)).tocsr()
+            T = _sp.coo_matrix((TV, (TI, TJ)), shape=(self.ndof, col)).tocsr()
             Kr = (T.T @ K @ T).tocsc()
             Fr = T.T @ self._loads
             y = _spla.spsolve(Kr, Fr, permc_spec="MMD_AT_PLUS_A")
             U = T @ y
         else:  # pragma: no cover
             K = np.zeros((self.ndof, self.ndof))
-            np.add.at(K, (rows, cols), vals)
+            np.add.at(K, (I, J), V)
             T = np.zeros((self.ndof, col))
-            T[T_rows, T_cols] = T_vals
+            T[TI, TJ] = TV
             y = np.linalg.solve(T.T @ K @ T, T.T @ self._loads)
             U = T @ y
         return GBTSolution(self, np.asarray(U).ravel())
@@ -800,7 +801,7 @@ class GBTSolution:
         out = []
         for zz in np.atleast_1d(z):
             res = self.wall_resultants(float(zz))
-            counter = {}
+            counter: Dict[int, int] = {}
             total = 0.0
             for p in b.modes.points_:
                 g = counter.get(p.wall, 0)

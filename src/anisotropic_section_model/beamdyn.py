@@ -45,7 +45,7 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Callable, Dict, Mapping, Optional, Sequence, Union
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Union
 
 import numpy as np
 
@@ -96,6 +96,11 @@ class BeamDynBlade:
     name:
         Title written on the files' second line.
     """
+
+    # set by read_blade only: the damping the file gives
+    damp_type: int
+    damping: Optional[List[float]]
+    modal_damping: Optional[List[float]]
 
     def __init__(self, eta, stiffness, mass, key_points, twist=None, name: str = "",
                  sections: Optional[Sequence[ThinWalledSection]] = None):
@@ -361,7 +366,8 @@ class BeamDynBlade:
         i = next(k for k, l in enumerate(lines) if re.search(r"\bmember_total\b", l))
         n_members = int(lines[i].split()[0])
         k = i + 2
-        points, twist = [], []
+        points: List[List[float]] = []
+        twist: List[float] = []
         for _ in range(n_members):
             n_kp = int(lines[k].split()[1])
             rows = [[float(v) for v in lines[k + 3 + j].split()[:4]] for j in range(n_kp)]
@@ -371,8 +377,8 @@ class BeamDynBlade:
             twist += [r[3] for r in rows]
             k += 3 + n_kp
         bld = next(l for l in lines if re.search(r"\bBldFile\b", l))
-        name = re.search(r"\"([^\"]+)\"|'([^']+)'", bld)
-        name = (name.group(1) or name.group(2)) if name else bld.split()[0]
+        quoted = re.search(r"\"([^\"]+)\"|'([^']+)'", bld)
+        name = (quoted.group(1) or quoted.group(2)) if quoted else bld.split()[0]
         blade = cls.read_blade(path.parent / name, points, twist)
         blade.name = lines[1].strip()
         return blade

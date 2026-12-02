@@ -164,7 +164,7 @@ def thin_walled_from_cut(
     lams: Dict[int, WallLaminate] = {}
     stack_names: Dict[int, str] = {}
     walls, names, layers = [], {}, {}
-    used = set()
+    used: set[int] = set()
     for k, seg in enumerate(mid.segments, start=1):
         if seg.layers not in stack_id:
             parts = [laminate_for(label) for label in seg.layers]
