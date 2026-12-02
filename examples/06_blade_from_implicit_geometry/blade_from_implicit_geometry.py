@@ -7,16 +7,17 @@ downstream models:
 
 1. ``ThinWalledSection.from_geometry`` builds the thin-walled beam section directly
    from the cut, with no mesh.
-2. ``BladeBuilder.from_geometry`` meshes the walls' mid-surfaces along the span as
-   curved Quad8 FSDT shells.
+2. The kernel's shell mesh (``shell_mesh``, and ``quadratic_shell_mesh`` for curved
+   8-node quads with their mid-side nodes on the surface) meshes the walls' mid-surfaces
+   along the span; shell-fem's ``BladeBuilder.from_shell_mesh`` reads it as FSDT shells.
 
-The example checks both against the region-based ``BladeBuilder`` model of shell-fem's example 20
-on the same prismatic section (NACA 0024, 1 m chord, glass skins and webs, carbon spar
-caps), then follows a tapered, twisted segment along its span, and draws a few other
-layouts from the catalogue.
+The example checks the sections from the curved and flat meshes against the one from the
+cut on the section of shell-fem's example 20 (NACA 0024, 1 m chord, glass skins and webs,
+carbon spar caps), then follows a tapered, twisted segment along its span, and draws a few
+other layouts from the catalogue.
 
-Figures: the tapered segment's sections and stiffness along the span; the four routes
-on the example 20 section; six layouts with their torsional and axial stiffness.
+Figures: the tapered segment's sections and stiffness along the span; the routes on the
+example 20 section; six layouts with their torsional and axial stiffness.
 """
 
 import argparse
@@ -31,13 +32,15 @@ import numpy as np
 from _shared.checks import Checks
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save
 from anisotropic_section_model import ThinWalledSection
-from implicit_geometry_kernel import Airfoil, BladeGeometry, ShearWeb, SkinRegion, Station
+from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
+from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
 from shell_fem import BladeBuilder, FSDTModel, Laminate, beam_section_properties, create_default_library
 
 DATA = Path(__file__).resolve().parent / "data" / "results.json"
 SKIN_T, CAP_T, WEB_T = 0.003, 0.008, 0.002  # m: wall thicknesses, which place the walls
 WEBS_AT = (0.18, 0.48)  # chord fractions, as in example 20
 LENGTH = 6.0
+H = 0.05  # m: the shell mesh's element size round the section
 KIND_COLOURS = {"skin": SERIES[0], "cap": SERIES[1], "web": SERIES[2]}
 GALLERY = ["0A", "1C-F", "2B-F", "2D-F", "3C-CN", "5D-F"]
 
@@ -66,30 +69,34 @@ def beam_numbers(props):
             "shear_centre_x": float(props.shear_centre[0])}
 
 
+def kernel_blade(geo, lams, zs, curved=True, exclude=(), thickness_tol=0.01):
+    """The geometry kernel's shell mesh of ``geo`` (curved 8-node quads, or flat 4-node ones) as a shell model."""
+    mesh = shell_mesh(geo, h=H, zs=list(zs))
+    if curved:
+        mesh = quadratic_shell_mesh(mesh, geo)
+    return BladeBuilder.from_shell_mesh(mesh, geo, exclude=exclude).build(lams, FSDTModel(), thickness_tol=thickness_tol)
+
+
 def routes(lams):
-    """The example 20 section from the geometry and from example 20's regions, thin wall and shell."""
+    """The example 20 section from the cut and from the kernel's curved and flat shell meshes."""
     geo = BladeGeometry(prismatic(), "2D-F-LC-0R", SKIN_T, CAP_T, WEB_T, web_positions=WEBS_AT, pivot_fraction=0.3)
-    shell_geo = BladeBuilder.from_geometry(geo, n_span=12).build(lams, FSDTModel())
-    regions = [SkinRegion("le_panel", 0.0, WEBS_AT[0], 8), SkinRegion("spar_cap", *WEBS_AT, 12),
-               SkinRegion("te_panel", WEBS_AT[1], 1.0, 16)]
-    webs = [ShearWeb("web_fwd", WEBS_AT[0], 6), ShearWeb("web_aft", WEBS_AT[1], 6)]
-    # in the region model the spar cap region carries the cap and skin stacked
-    region_lams = {"le_panel": lams["skin"], "te_panel": lams["skin"], "web_fwd": lams["web"],
-                   "web_aft": lams["web"], "spar_cap": Laminate(lams["cap"].plies + lams["skin"].plies)}
-    shell_regions = BladeBuilder(prismatic(), regions, webs, n_span=12).build(region_lams, FSDTModel())
+    zs = np.linspace(0.0, LENGTH, 13)
+    # an open segment, as beam_section_properties assumes: the tip closure is left out
+    curved = kernel_blade(geo, lams, zs, exclude=("tip_closure",))
+    flat = kernel_blade(geo, lams, zs, curved=False, exclude=("tip_closure",))
     z = LENGTH / 2
     return {
         "thin wall": {
             "from the cut (from_geometry)": section_numbers(ThinWalledSection.from_geometry(geo.section_at(z), lams)),
-            "from the geometry's mesh": section_numbers(ThinWalledSection.from_blade_mesh(shell_geo, z=z)),
-            "from the region mesh": section_numbers(ThinWalledSection.from_blade_mesh(shell_regions, z=z)),
+            "from the curved mesh": section_numbers(ThinWalledSection.from_blade_mesh(curved, z=z)),
+            "from the flat mesh": section_numbers(ThinWalledSection.from_blade_mesh(flat, z=z)),
         },
         "shell (beam_section_properties)": {
-            "geometry mesh": beam_numbers(beam_section_properties(shell_geo)),
-            "region mesh": beam_numbers(beam_section_properties(shell_regions)),
+            "curved mesh": beam_numbers(beam_section_properties(curved)),
+            "flat mesh": beam_numbers(beam_section_properties(flat)),
         },
-        "mesh": {"geometry": [len(shell_geo.mesh.node_ids), len(shell_geo.mesh.element_ids)],
-                 "regions": [len(shell_regions.mesh.node_ids), len(shell_regions.mesh.element_ids)]},
+        "mesh": {"curved": [len(curved.mesh.node_ids), len(curved.mesh.element_ids)],
+                 "flat": [len(flat.mesh.node_ids), len(flat.mesh.element_ids)]},
     }
 
 
@@ -103,7 +110,9 @@ def tapered(lams):
     carbon = create_default_library().get("T300/5208")
     cap = lambda z: Laminate.from_angles(carbon, [0] * 16, cap_t(z) / 16)  # noqa: E731
     lam = dict(lams, cap=cap)
-    blade = BladeBuilder.from_geometry(geo, n_span=10).build(lam, FSDTModel())
+    # the mesh gives each element its walls' thickness at its lower station, the laminate is
+    # taken at its middle: 0.25 mm apart on a 12 mm cap
+    blade = kernel_blade(geo, lam, np.linspace(0.0, 10.0, 11), thickness_tol=0.05)
     zs = np.asarray(blade.span_positions, float)
     out = {"z": zs.tolist(), "sections": {}, "geometry": {}, "mesh": {},
            "elements": len(blade.mesh.element_ids)}
@@ -182,8 +191,8 @@ def figure_tapered(t):
 def figure_routes(r):
     keys = ["EA", "EI_x", "EI_y", "GJ"]
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True)
-    groups = [("thin wall", "from the region mesh", "Thin-walled section, against the region mesh's"),
-              ("shell (beam_section_properties)", "region mesh", "Shell model, against the region mesh")]
+    groups = [("thin wall", "from the cut (from_geometry)", "Thin-walled section from the meshes, against the cut's"),
+              ("shell (beam_section_properties)", "curved mesh", "Shell model on the flat mesh, against the curved")]
     for ax, (group, ref_name, title) in zip(axes, groups):
         ref = r[group][ref_name]
         others = [n for n in r[group] if n != ref_name]
@@ -212,14 +221,14 @@ def figure_gallery(g):
 
 def report(r, t, g):
     print("Example 20 section (NACA 0024, 1 m chord):")
-    for group, ref_name in (("thin wall", "from the region mesh"), ("shell (beam_section_properties)", "region mesh")):
+    for group, ref_name in (("thin wall", "from the cut (from_geometry)"), ("shell (beam_section_properties)", "curved mesh")):
         ref = r[group][ref_name]
         print(f"  {group}, against the {ref_name.replace('from the ', '')}:")
         for name, v in r[group].items():
             print(f"    {name}: " + ", ".join(f"{k} {v[k]:.4g} ({v[k] / ref[k] - 1:+.2%})"
                                           for k in ("EA", "EI_x", "EI_y", "GJ"))
                   + f", shear centre x {1e3 * v['shear_centre_x']:.1f} mm")
-    print(f"  meshes (nodes, elements): geometry {r['mesh']['geometry']}, regions {r['mesh']['regions']}")
+    print(f"  meshes (nodes, elements): curved {r['mesh']['curved']}, flat {r['mesh']['flat']}")
     err = {k: max(abs(m / d - 1) for m, d in zip(t["mesh"][k], t["geometry"][k])) for k in t["geometry"]
            if k != "shear_centre_x"}
     print(f"Tapered segment ({t['elements']} elements), root / tip: " + ", ".join(
@@ -231,16 +240,17 @@ def report(r, t, g):
 def check(r, t) -> Checks:
     c = Checks("06 blade from its implicit geometry")
     thin, shell = r["thin wall"], r["shell (beam_section_properties)"]
-    ref = thin["from the region mesh"]
-    for route in ("from the cut (from_geometry)", "from the geometry's mesh"):
-        for k, tol in (("EA", 0.01), ("EI_x", 0.01), ("EI_y", 0.015), ("GJ", 0.01)):
-            c.close(f"example 20 section {k}: thin wall {route} against the region mesh", thin[route][k], ref[k], tol,
-                    "shell-fem example 20 model")
-    for k, tol in (("EA", 0.01), ("EI_x", 0.01), ("GJ", 0.01)):
-        c.close(f"example 20 section {k}: shell on the geometry mesh against the region mesh",
-                shell["geometry mesh"][k], shell["region mesh"][k], tol, "shell-fem example 20 model")
-    c.close("example 20 section GJ: thin wall from the cut against the shell", thin["from the cut (from_geometry)"]["GJ"],
-            shell["geometry mesh"]["GJ"], 0.02, "shell model")
+    ref = thin["from the cut (from_geometry)"]
+    for k in ("EA", "EI_x", "EI_y", "GJ"):
+        c.close(f"example 20 section {k}: thin wall from the curved mesh against the cut", thin["from the curved mesh"][k],
+                ref[k], 0.005, "same geometry")
+        c.close(f"example 20 section {k}: thin wall from the flat mesh against the cut", thin["from the flat mesh"][k],
+                ref[k], 0.015, "same geometry")
+    for k, tol in (("EA", 0.01), ("EI_x", 0.01), ("GJ", 0.02)):
+        c.close(f"example 20 section {k}: shell on the curved mesh against the thin wall from the cut",
+                shell["curved mesh"][k], ref[k], tol, "shell model")
+    c.true("example 20 section: the curved mesh's GJ is closer to the cut's than the flat mesh's",
+           abs(thin["from the curved mesh"]["GJ"] / ref["GJ"] - 1) < abs(thin["from the flat mesh"]["GJ"] / ref["GJ"] - 1))
     for k in ("EA", "EI_x", "EI_y", "GJ"):
         err = max(abs(m / d - 1) for m, d in zip(t["mesh"][k], t["geometry"][k]))
         c.close(f"tapered segment {k}: from_geometry against the meshed cut, every station", err, 0.0, 2e-3,

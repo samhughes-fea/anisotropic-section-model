@@ -10,7 +10,35 @@
   (`[Section_Taper_2D]`). They have been in ASM since 0.5.0, so the contract stays at 2.1.
   (#46)
 
+### Fixed
+
+- `ThinWalledSection.from_blade_mesh` skips elements lying in the section plane (ribs, a
+  tip closure) instead of refusing them, so a kernel blade can be cut at its tip. On a
+  model of the geometry kernel's shell mesh its walls take the kernel's region names
+  (`spar_cap_suction_surface`, `skin_pressure_surface:leading_edge`, ...), not the
+  longest element set name, which was a layer label such as `skin_suction_surface:bay_0`. (#50)
+- `SectionMesh.from_thin_walled` meshes a wall laminate with an `offset` where its plies
+  are, from `offset - h/2` to `offset + h/2` along the wall normal. It centred every
+  stack on the mid-line, so a spar cap stacked on a skin sat too far out. (#50)
+
+- `SectionModes` and `GeneralizedBeam` (GBT) build each wall's stiffness about the wall's
+  reference line, keeping a laminate's `offset` (B = e A, D = D0 + e^2 A). They took it
+  about the laminate's own mid-plane, so a spar cap stacked on a skin was too soft in
+  bending and distortion. (#50)
+
 ### Changed
+
+- Examples 06 and 14 build their shell models from the geometry kernel's curved shell
+  mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`) instead of `BladeBuilder`'s
+  deprecated station and `from_geometry` meshers. The spar caps are now stacked on the
+  skin, as the kernel builds them. Example 06 compares the sections read off the curved
+  and flat meshes with the one from the cut (curved: within 0.1 %); example 14 gets the
+  same checks and figures, with the solid section within 5 % of the thin-walled one away
+  from the junctions (was 3 %: the web strips overlap the thicker cap-and-skin stack).
+  Examples 02 and 05 move too, now that `GeneralizedBeam` carries the cap offsets: the
+  shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
+  matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
+  station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
 
 - The section-from-geometry tests check sections against shell-fem on the kernel's
   curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)

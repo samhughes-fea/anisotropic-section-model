@@ -113,6 +113,18 @@ def test_geometry_mesh_section_matches_the_thin_wall_section(geometry_blade, lam
     assert np.allclose(mesh_section.shear_centre, direct.shear_centre, atol=1e-3)
 
 
+def test_mesh_section_takes_the_kernel_region_names_and_skips_the_tip_closure(geometry_blade):
+    """At the tip the tip closure lies in the section plane: it is not a wall."""
+    mid = ThinWalledSection.from_blade_mesh(geometry_blade, z=2.0)
+    tip = ThinWalledSection.from_blade_mesh(geometry_blade, z=4.0)
+    assert tip.n_cells == mid.n_cells == 3
+    assert tip.GJ == pytest.approx(mid.GJ, rel=1e-6)  # prismatic
+    names = {w.name for w in tip.walls}
+    assert {"spar_cap_suction_surface", "spar_cap_pressure_surface", "shear_web_0", "shear_web_1",
+            "skin_suction_surface:leading_edge", "skin_pressure_surface:trailing_edge"} <= names
+    assert not any(n.startswith("tip_closure") for n in names)
+
+
 def test_curved_mesh_is_closer_than_the_flat_mesh(sections, laminates):
     """Curved 8-node elements follow the section; 4-node facets cut its corners."""
     direct, curved = sections

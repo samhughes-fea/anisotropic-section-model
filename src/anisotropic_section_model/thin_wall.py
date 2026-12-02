@@ -210,8 +210,12 @@ class ThinWalledSection:
         element edge segment (two for quadratic elements), on the mesh nodes (the
         elements' reference surface) and oriented so that its laminate normal is the
         element normal. A laminate offset stays with the laminate, as the wall's
-        eccentricity. Wall names are the element set names
-        of ``BladeMesh`` (``spar_cap_ss``, ``web_fwd``, ...) when available.
+        eccentricity. Wall names are the kernel's region names for a model of the
+        geometry kernel's shell mesh (``BladeBuilder.from_shell_mesh``:
+        ``spar_cap_suction_surface``, ``shear_web_0``, ``skin_pressure_surface:leading_edge``,
+        ...), otherwise the element set names of ``BladeMesh`` (``spar_cap_ss``,
+        ``web_fwd``, ...) when available. Elements
+        lying in the section plane (ribs, a tip closure) are not walls and are skipped.
         """
         mesh = getattr(blade, "mesh", blade)
         if z is None:
@@ -220,15 +224,23 @@ class ThinWalledSection:
                 raise ValueError("give z for a plain mesh")
             z = float(zs[int(np.argmin(np.abs(zs - 0.5 * (zs[0] + zs[-1]))))])
         names: Dict[int, str] = {}
-        sets = getattr(blade, "element_sets", {})
-        generic = {"all", "skin", "webs"}
-        for name, ids in sets.items():
-            if name in generic:
-                continue
-            for e in ids:
-                # the most specific set name wins (region_ss over region)
-                if e not in names or len(name) > len(names[e]):
-                    names[e] = name
+        kernel = getattr(blade, "shell_mesh", None)
+        source = getattr(blade, "source_elements", None)
+        if kernel is not None and source and hasattr(kernel, "name"):
+            # a model of the geometry kernel's shell mesh: its region names
+            for i, ids in enumerate(source):
+                for e in ids:
+                    names[e] = str(kernel.name[i])
+        else:
+            sets = getattr(blade, "element_sets", {})
+            generic = {"all", "skin", "webs"}
+            for name, ids in sets.items():
+                if name in generic:
+                    continue
+                for e in ids:
+                    # the most specific set name wins (region_ss over region)
+                    if e not in names or len(name) > len(names[e]):
+                        names[e] = name
         scale = max(1.0, abs(z))
         raw = []  # (node_a, node_b, laminate, name, normal)
         on_plane = set()
@@ -236,7 +248,8 @@ class ThinWalledSection:
             ids = list(e.node_ids)
             X = np.array([mesh.node_coordinates(n) for n in ids])
             on = np.abs(X[:, 2] - z) <= tol * scale
-            if on.sum() < 2:
+            if on.sum() < 2 or on.all():
+                # an element lying in the section plane is a rib or tip closure, not a wall
                 continue
             frame = np.asarray(e.frame)
             if abs(frame[0, 2]) < 0.99:

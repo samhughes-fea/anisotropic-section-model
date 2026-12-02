@@ -3,10 +3,12 @@
 `implicit_geometry_kernel` holds an implicit (signed-distance) section geometry with 40
 structural layouts: skins, spar caps, any number of shear webs, cap bands and boxes.
 This example lofts one of them along a blade, cuts it at any span position, and feeds
-the same cut to both downstream models. `ThinWalledSection.from_geometry` builds the
-beam section straight from the cut. `BladeBuilder.from_geometry` meshes the walls as
-shells along the span. Both are checked against shell-fem's [example 20](https://github.com/samhughes-fea/shell-fem/tree/main/examples/20_blade_beam_properties), a region-based shell model
-of the same section, and then followed along a tapered, twisted segment.
+the same geometry to both downstream models. `ThinWalledSection.from_geometry` builds the
+beam section straight from the cut. The kernel's own shell mesh (`shell_mesh`, curved with
+`quadratic_shell_mesh`) meshes the walls' mid-surfaces along the span, and shell-fem reads it
+(`BladeBuilder.from_shell_mesh`). The sections from the meshes are checked against the one
+from the cut on the section of shell-fem's [example 20](https://github.com/samhughes-fea/shell-fem/tree/main/examples/20_blade_beam_properties), and then followed along a
+tapered, twisted segment.
 
 ![Sections of a tapered, twisted segment and its stiffness along the span](figures/tapered_segment.png)
 
@@ -20,8 +22,8 @@ of the same section, and then followed along a tapered, twisted segment.
 | Spar caps | 16 plies of T300/5208 at 0° (8 mm), inside the skin |
 | Webs | E-glass/epoxy [±45]s (2 mm) |
 | Tapered segment | 10 m long; NACA 0030, 2 m chord, 10° twist at the root to NACA 0018, 1 m chord, 0° at the tip; webs straight at 0.3 m and 0.75 m from the leading edge; caps 12 mm thinning to 7 mm |
-| Shells | curved Quad8 FSDT, 12 elements along the span (10 on the tapered segment) |
-| References | example 20's `BladeBuilder` model with explicit regions and webs |
+| Shells | the kernel's shell mesh, 5 cm round the section, 12 elements along the span (10 on the tapered segment): curved 8-node quads (`quadratic_shell_mesh`), or flat 4-node ones, as FSDT shells |
+| Reference | the thin-walled section straight from the cut |
 
 ```bash
 python examples/06_blade_from_implicit_geometry/blade_from_implicit_geometry.py
@@ -30,8 +32,8 @@ python examples/06_blade_from_implicit_geometry/blade_from_implicit_geometry.py 
 
 ## Walkthrough
 
-1. **The geometry.** A `BladeGeometry` takes the same `Station`s as `BladeBuilder`,
-   a layout key, and wall thicknesses. It has no materials. The thicknesses only set
+1. **The geometry.** A `BladeGeometry` takes spanwise `Station`s (airfoil, chord,
+   twist, pitch axis), a layout key, and wall thicknesses. It has no materials. The thicknesses only set
    where the walls lie: skins grow inward from the mould line, caps sit inside the
    skin, and webs end on the skin mid-surface. Any thickness can be a function of z.
 
@@ -60,46 +62,50 @@ python examples/06_blade_from_implicit_geometry/blade_from_implicit_geometry.py 
    section.GJ, section.EI_xx, section.shear_centre
    ```
 
-3. **The shell model, from the geometry.** `BladeBuilder.from_geometry` cuts the
-   geometry at every node section and meshes the walls' mid-surfaces between them.
-   It uses the same wall graph (`SectionCut.mid_surface()`) as the thin-walled
-   section. Each wall run between junctions keeps its element count along the span.
+3. **The shell model, from the geometry's mesh.** The kernel meshes the walls'
+   mid-surfaces itself: quads on the skins and webs, partition by partition, with the
+   spar cap stacked on the skin and offset inward by half its thickness, and a tip
+   closure at the tip. `quadratic_shell_mesh` adds a mid-side node on the surface to
+   every edge, for curved 8-node quads. shell-fem reads either with no remeshing.
 
    ```python
-   blade = BladeBuilder.from_geometry(geo, n_span=12).build(
+   from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
+   mesh = quadratic_shell_mesh(shell_mesh(geo, h=0.05, zs=np.linspace(0, 6, 13)), geo)
+   blade = BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(
        {"skin": skin, "cap": cap, "web": web}, FSDTModel())
    props = beam_section_properties(blade)
    ```
 
-   Element sets carry the geometry's labels: `spar_cap_suction_surface`,
-   `skin_pressure_surface`, `shear_web_0`, and also `skin`, `caps`, `webs` and `all`.
+   Element sets carry the kernel's region names: `spar_cap_suction_surface`,
+   `skin_pressure_surface:leading_edge`, `shear_web_0`, and also `skin`, `caps`, `webs`
+   and `all`. The prismatic segment leaves the tip closure out, so its ends are open, as
+   `beam_section_properties` assumes.
 
 ## Results
 
-On example 20's section, each geometry route is compared with the same method applied
-to example 20's region-based shell model:
+On example 20's section, the thin-walled section is read off each shell mesh at mid-span
+and compared with the one from the cut; the shell models' own stiffness
+(`beam_section_properties`) is compared between the two meshes:
 
-![The geometry routes against the region-based model](figures/routes.png)
+![The mesh routes against the section from the cut](figures/routes.png)
 
 | Route | EA | EI_x | EI_y | GJ |
 |---|---|---|---|---|
-| Thin wall, from the cut, against the thin wall from the region mesh | −0.1% | 0.0% | −1.0% | +0.2% |
-| Thin wall, from the geometry's mesh, against the same | −0.2% | −0.1% | −1.0% | +0.6% |
-| Shell (`beam_section_properties`), geometry mesh against region mesh | −0.1% | +0.1% | −1.0% | +0.5% |
+| Thin wall from the curved mesh, against the thin wall from the cut | 0.0% | −0.1% | 0.0% | −0.1% |
+| Thin wall from the flat mesh, against the same | 0.0% | −0.3% | −0.1% | −0.4% |
+| Shell (`beam_section_properties`), flat mesh against curved mesh | +0.7% | +0.4% | +0.3% | −0.1% |
 
-The two meshes are built differently. The region mesh puts the spar cap exactly between
-the web lines, and its mid-surface steps smoothly at the cap edges. The geometry runs
-the cap to the webs' outer faces and steps at the bond ends. Even so, they agree to
-1%.
+The curved mesh follows the section: its mid-side nodes lie on the skin, so the section
+it gives is the cut's to 0.1%. The flat mesh cuts the corners of the airfoil and reads
+0.4% low in torsion. The shell on the curved mesh agrees with the thin wall from the cut
+within 0.2% in EA, EI_x and GJ.
 
-The thin-walled section's edgewise stiffness EI_y is about 11% below the shell's, on
-either mesh (2.13 against 2.38–2.41 × 10⁷ N m²). The gap is between the two methods and
-the same for both meshes, so it does not come from the geometry. It is not
-investigated here. Flapwise, the two methods agree: EI_x 1.148 against 1.146 × 10⁷ N m²
-on the region mesh.
+The thin-walled section's edgewise stiffness EI_y is about 11% below the shell's (2.13
+against 2.39 × 10⁷ N m²). The gap is between the two methods, not the meshes, and it is not
+investigated here. Flapwise, the two methods agree: EI_x 1.152 against 1.151 × 10⁷ N m².
 
-Along the tapered segment, the thin-walled section from the geometry's shell mesh
-matches `from_geometry` to within 0.3% at every element-edge section. The root is 17
+Along the tapered segment, the thin-walled section from the curved shell mesh matches
+`from_geometry` to within 0.11% at every element-edge section. The root is 17
 times stiffer than the tip in torsion and 28 times in flapwise bending. Most of that
 comes from the chord: the section scales roughly with chord³ for bending and torsion.
 
@@ -109,11 +115,13 @@ Any of the 40 layouts can be cut and meshed in the same way:
 
 ## Limits
 
-- The geometry has one skin thickness per section. Sandwich panels with a core in some
+- The geometry has one skin thickness per section here. Panels with a core in some
   regions and not others (the IEA 15 MW blade's panels against its nose skin) need the
-  region-based `BladeBuilder` for now.
+  kernel's sub-partitions.
 - The section's walls must be the same along the meshed span. A web that a fixed
   `web_offsets` drops at a thin station needs a separate mesh either side.
 - Laminates are constant over each element. A cap that thins along the span is
   stepped at element boundaries, so the mesh section at an element edge takes the
-  element below it.
+  element below it. The mesh gives each element its walls' thickness at its lower
+  station and the laminate is taken at its middle, so the tapered segment's build
+  allows 5% between them (0.25 mm on a 12 mm cap).

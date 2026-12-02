@@ -4,8 +4,9 @@ Example 04 took bending and axial load beyond Euler-Bernoulli on a rectangular b
 This example does the same on the three-cell blade section of shell-fem's [example 20](https://github.com/samhughes-fea/shell-fem/tree/main/examples/20_blade_beam_properties) and example 02
 (NACA 0024, 1 m chord, glass skins and webs, 16-ply carbon spar caps), where the caps
 are 22 times stiffer per unit length than the skins and the section is far from rigid
-in its plane. Everything is checked against a shell model of the same blade (curved
-Quad8 FSDT, skins on their mid-surface).
+in its plane. Everything is checked against a shell model of the same blade: the
+geometry kernel's curved 8-node shell mesh, FSDT, skins on their mid-surface, the caps
+stacked on the skin.
 
 1. **Euler-Bernoulli → Timoshenko**, with the 6 × 6 from thin-wall theory and the
    shell's own 6 × 6 from `beam_section_properties`, solved with `TimoshenkoBeam`.
@@ -25,16 +26,16 @@ Quad8 FSDT, skins on their mid-surface).
 
 | Item | Value |
 |---|---|
-| Section | NACA 0024, 1 m chord, pitch axis at 0.3c, 3 m long (L/chord = 3), root clamped |
-| Skins | [0/±45/∓45/0] E-glass (3 mm); leading-edge panel 0–0.18c, trailing-edge panel 0.48–1.0c |
-| Caps | [0]₁₆ T300/5208 (8 mm), 0.18–0.48c |
+| Section | NACA 0024, 1 m chord, pitch axis at 0.3c, 3 m long (L/chord = 3), root clamped; built by the geometry kernel (`BladeGeometry`, layout `2D-F-LC-0R`) |
+| Skins | [0/±45/∓45/0] E-glass (3 mm) all round |
+| Caps | [0]₁₆ T300/5208 (8 mm) between the webs, stacked on the skin |
 | Webs | [±45]s E-glass (2 mm) at 0.18c and 0.48c |
-| Shell | Curved Quad8 FSDT on the skins' mid-surface, 16 elements along the span |
+| Shell | The kernel's curved shell mesh (`quadratic_shell_mesh`, 6 cm round the section), FSDT on the skins' mid-surface, caps and skin stacked in one laminate offset inward, 16 elements along the span, tip left open |
 | GBT | 32 elements, graded towards the clamp and the ribs |
 | Loads | 5 kN flapwise at the tip through a tip rib; 2 kPa suction on the upper skin; 50 kN axial into the caps alone at the tip |
 
-Section: EI_flap = 11.52 MN m², GA_flap = 11.64 MN (thin-wall) and 12.29 MN (the
-shell's own 6 × 6; the Poisson effect of example 03).
+Section: EI_flap = 11.51 MN m², GA_flap = 11.74 MN (thin-wall) and 12.68 MN (the
+shell's own 6 × 6 on this segment; the Poisson effect of example 03).
 
 ```bash
 python examples/05_blade_bending_axial_hierarchy/blade_bending_axial_hierarchy.py           # about 6 min
@@ -47,19 +48,20 @@ python examples/05_blade_bending_axial_hierarchy/blade_bending_axial_hierarchy.p
 
 | Model | Tip [mm] | / shell |
 |---|---:|---:|
-| Euler-Bernoulli | 3.907 | 0.756 |
-| Timoshenko, thin-wall 6 × 6 | 5.195 | 1.005 |
-| Timoshenko, shell 6 × 6 | 5.125 | 0.991 |
-| GBT, plane sections | 4.999 | 0.967 |
-| GBT + all shear-lag modes | 5.158 | 0.998 |
-| GBT + distortion | 5.163 | 0.999 |
-| Shell | 5.170 | |
+| Euler-Bernoulli | 3.911 | 0.756 |
+| Timoshenko, thin-wall 6 × 6 | 5.189 | 1.002 |
+| Timoshenko, shell 6 × 6 | 5.095 | 0.984 |
+| GBT, plane sections | 5.054 | 0.976 |
+| GBT + all shear-lag modes | 5.170 | 0.999 |
+| GBT + distortion | 5.175 | 1.000 |
+| Shell | 5.177 | |
 
 - At L/chord = 3 the shear deflection is a quarter of the total, and Euler-Bernoulli
-  misses all of it. Both 6 × 6 matrices land within 1%: thin-wall theory 0.5% soft and
-  the shell's own 6 × 6 0.9% stiff (its GA is 5.6% higher, the Poisson effect of
-  example 03, but it only changes a quarter of the answer).
-- GBT with plane sections is 3.3% soft and with the shear-lag modes within 0.2%. Distortion adds 0.1%: a tip shear through a rib hardly distorts the
+  misses all of it. Thin-wall theory's 6 × 6 lands within 0.2%, and the shell's own
+  6 × 6 is 1.6% stiff (its GA, measured on this short segment, is 8% higher: the Poisson
+  effect of example 03 and the segment's ends, but it only changes a quarter of the
+  answer).
+- GBT with plane sections is 2.4% stiff and with the shear-lag modes within 0.1%. Distortion adds 0.1%: a tip shear through a rib hardly distorts the
   section.
 
 **Shear lag across the upper spar cap** at the first Gauss line (z = 0.040 m, N_zz
@@ -67,14 +69,14 @@ python examples/05_blade_bending_axial_hierarchy/blade_bending_axial_hierarchy.p
 
 | | Range across the cap |
 |---|---|
-| Plane sections | −220 to −185 (a straight line in x) |
-| GBT + all shear-lag modes | −255 to −194 |
-| Shell | −214 to −195 |
+| Plane sections | −219 to −194 (a straight line in x) |
+| GBT + all shear-lag modes | −237 to −200 |
+| Shell | −220 to −199 |
 
 - Plane sections put the peak at the leading edge of the cap and the minimum at the
   trailing edge, following the chordwise position alone. With shear lag the stress
   peaks at both web joints, where the shear flow feeds it in, and the shape follows
-  the shell. GBT overshoots the forward peak by 20% at the very first Gauss line, and
+  the shell. GBT overshoots the forward peak by 8% at the very first Gauss line, and
   the two agree within a few percent from the second row on.
 - The correction is worth 10% of the cap stress at a clamped root. It decays within
   about a chord.
@@ -83,16 +85,16 @@ python examples/05_blade_bending_axial_hierarchy/blade_bending_axial_hierarchy.p
 
 | Ribs | Shell: skin / webs | GBT, all modes | GBT, rigid section |
 |---|---:|---:|---:|
-| none | 3.816 / 2.281 | 3.820 / 2.384 | 2.801 / 2.659 |
-| every 0.75 m | 2.783 / 2.493 | 2.877 / 2.601 | 2.801 / 2.659 |
+| none | 3.824 / 2.276 | 3.823 / 2.389 | 2.789 / 2.659 |
+| every 0.75 m | 2.750 / 2.483 | 2.850 / 2.599 | 2.789 / 2.659 |
 
-(Timoshenko gives 2.671 mm.)
+(Timoshenko gives 2.660 mm.)
 
 - Unlike the box of example 04, the blade section's beam deflection and its distortion
-  are the same order: the skin moves 43% more than the beam does and the webs 15% less,
+  are the same order: the skin moves 44% more than the beam does and the webs 14% less,
   because the suction also pulls the section open between the webs. A beam model gives
   neither number.
-- 2 distortional modes already give 89% of the extra skin deflection and 4 give 92%;
+- 2 distortional modes already give 91% of the extra skin deflection and 4 give 92%;
   the rest is spread thinly over the remaining modes. The curved skins have no single
   soft mode like the box's racking mode.
 - Ribs every 0.75 m bring the skin and the webs back to within 7% of the Timoshenko
@@ -103,14 +105,14 @@ trailing-edge skin, each model scaled by its own far-field value):
 
 | Distance from the load | Shell | Plane sections | + shear lag | + shear lag, extensible |
 |---|---:|---:|---:|---:|
-| 0.28 m | 0.46 | 1.00 | 0.52 | 0.47 |
-| 0.66 m | 0.77 | 1.00 | 0.80 | 0.77 |
-| 1.03 m | 0.93 | 1.00 | 0.94 | 0.93 |
-| 1.41 m | 1.01 | 1.00 | 1.01 | 1.01 |
-| 2.91 m | 1.13 | 1.00 | 1.07 | 1.13 |
+| 0.28 m | 0.39 | 1.07 | 0.05 | 0.37 |
+| 0.66 m | 0.75 | 1.00 | 0.64 | 0.75 |
+| 1.03 m | 0.94 | 1.00 | 0.91 | 0.94 |
+| 1.41 m | 1.01 | 1.00 | 1.02 | 1.01 |
+| 2.91 m | 1.13 | 1.00 | 1.08 | 1.12 |
 
-Far-field skin stress: shell 1.89 kN/m, extensible GBT 1.89, GBT with shear lag 1.92,
-plane sections 2.04 kN/m.
+Far-field skin stress: shell 1.86 kN/m, extensible GBT 1.86, GBT with shear lag 1.83,
+plane sections 1.99 kN/m.
 
 - The load takes about 1.4 m, well over a chord, to reach the skins. That is much
   further than the box spar's half metre in example 04, because the skins are so much
@@ -119,10 +121,12 @@ plane sections 2.04 kN/m.
 - Round the section (middle and right panels) the shell and GBT agree point for point
   once the shear-lag modes are in; plane sections put a straight line across the chord
   and miss both the plateau in the caps and the near-zero skins.
-- Unlike the box spar's point load, hoop stress hardly matters here: the extensible run
-  differs from the inextensible one by under 5%, because the load is spread along the
-  caps rather than concentrated at a corner. It does pin down the far field, where the
-  inextensible run reads 2% high.
+- Hoop stress matters near the load. The caps sit on the skin, offset inward, so the
+  axial load in them also bends the skin across the contour where it enters; the
+  inextensible run cannot stretch the walls round the section to follow, and puts almost
+  nothing into the trailing-edge skin in the first row (0.05 of its far field, against
+  the shell's 0.39). From a metre on the two runs agree within 3%, and the extensible run
+  follows the shell within 0.02 everywhere.
 
 ## Notes
 

@@ -151,7 +151,8 @@ class SectionMesh:
         """Mesh the walls of a ``ThinWalledSection`` with ``WallLaminate`` s.
 
         Each wall is a strip from its start point to its end point, its plies stacked from
-        ``n = -h/2`` to ``n = +h/2`` about the mid-line, each ply ``rows_per_ply`` elements
+        ``n = -h/2`` to ``n = +h/2`` about the mid-line (shifted by the laminate's ``offset``,
+        as a spar cap stacked on a skin is), each ply ``rows_per_ply`` elements
         thick and ``elements_along`` long. Ply materials become ``SolidMaterial.from_ply``
         unless ``materials`` maps a ``PlyMaterial`` to one.
 
@@ -205,7 +206,9 @@ class SectionMesh:
             alpha = float(np.degrees(np.arctan2(t[1], t[0])))
             lam = laminates[w.laminate_id]
             h = lam.thickness
-            bounds = np.concatenate([[-0.5 * h], -0.5 * h + np.cumsum([p.thickness for p in lam.plies])])
+            # ply interfaces from the wall's mid-line: a laminate offset moves the stack along the normal
+            bounds = np.concatenate([[-0.5 * h], -0.5 * h + np.cumsum([p.thickness for p in lam.plies])]) \
+                + float(getattr(lam, "offset", 0.0))
             rows = _rows(bounds, rows_per_ply)
             ply_of_row = np.repeat(np.arange(len(lam.plies)), rows_per_ply)
 

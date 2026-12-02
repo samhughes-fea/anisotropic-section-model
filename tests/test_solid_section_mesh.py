@@ -258,3 +258,24 @@ def test_mitre_junctions_refuse_a_t_junction():
     sec, lams = _i_section()
     with pytest.raises(ValueError, match="cannot be mitred"):
         SectionMesh.from_thin_walled(sec, lams, junctions="mitre")
+
+
+def test_laminate_offset_moves_the_strip():
+    """A laminate with an offset (a spar cap stacked on a skin) is meshed where its plies are:
+    the strip runs from ``offset - h/2`` to ``offset + h/2`` along the wall normal."""
+    sec, lams = _i_section()
+    flange = lams[1]
+    # flanges offset 2 mm towards the web: the top ones down, the bottom ones up (their
+    # normals, z x s, point +z for walls running along +y)
+    down = WallLaminate(list(flange.plies), offset=-2e-3)
+    up = WallLaminate(list(flange.plies), offset=2e-3)
+    walls = [Wall(1, 1, 2, 3), Wall(2, 2, 3, 3), Wall(3, 4, 5, 4), Wall(4, 5, 6, 4), Wall(5, 5, 2, 2)]
+    pts = {1: (-0.075, 0.15), 2: (0.0, 0.15), 3: (0.075, 0.15), 4: (-0.075, -0.15), 5: (0.0, -0.15), 6: (0.075, -0.15)}
+    shifted = ThinWalledSection(pts, walls)
+    m0 = SectionMesh.from_thin_walled(sec, lams, elements_along=6)
+    m = SectionMesh.from_thin_walled(shifted, {2: lams[2], 3: down, 4: up}, elements_along=6)
+    for mesh, outer, inner in ((m0, 0.154, 0.146), (m, 0.152, 0.144)):
+        flanges = mesh.nodes[np.abs(mesh.nodes[:, 0]) > 0.01]
+        assert np.abs(flanges[:, 1]).max() == pytest.approx(outer, abs=1e-12)
+        assert np.abs(flanges[:, 1]).min() == pytest.approx(inner, abs=1e-12)
+    assert m.properties()["A"] == pytest.approx(m0.properties()["A"], rel=1e-10)
