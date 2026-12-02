@@ -12,6 +12,13 @@
 
 ### Changed
 
+- CI typechecks the package with a pinned mypy (2.4.1, in the `lint` job) at level 2:
+  function bodies are checked even where unannotated (`docs/conventions/TYPING.md`).
+  Annotations only widen: `TimoshenkoBeam(z_nodes=)` takes any array-like,
+  `section_mesh_from_cut` and `compare_cut` take any laminate mapping. No behaviour
+  changes, except that a section derivative without warping fields now raises
+  `ValueError` where it raised `TypeError`.
+
 - CI lints with a pinned ruff (`requirements/lint.txt`, syntax errors and pyflakes):
   unused imports and four unused locals removed, and the VABS/BECAS benchmark cases
   import the `SectionMesh` they annotate. Results are unchanged. (#45)

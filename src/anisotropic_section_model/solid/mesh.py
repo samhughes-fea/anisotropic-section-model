@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -145,7 +145,7 @@ class SectionMesh:
         return cls(nodes, elements, ["Q8"] * n, [1] * n, [theta] * n, [alpha] * n, {1: material})
 
     @classmethod
-    def from_thin_walled(cls, section, laminates: Mapping[int, object], elements_along: int = 8,
+    def from_thin_walled(cls, section, laminates: Mapping[int, Any], elements_along: int = 8,
                          rows_per_ply: int = 1, materials: Optional[Mapping[object, SolidMaterial]] = None,
                          junctions: str = "auto") -> "SectionMesh":
         """Mesh the walls of a ``ThinWalledSection`` with ``WallLaminate`` s.
@@ -193,7 +193,8 @@ class SectionMesh:
         elements: List[np.ndarray] = []
         strips: Dict[int, List[int]] = {}                   # wall id -> its element indices
         edges: Dict[Tuple[int, int], List[int]] = {}        # (wall id, section point) -> edge nodes
-        kinds, mids, thetas, alphas, plies = [], [], [], [], []
+        kinds, mids, thetas, alphas = [], [], [], []
+        plies: List[Optional[Tuple[int, int]]] = []
         mat_ids: Dict[int, int] = {}
         mats: Dict[int, SolidMaterial] = {}
         offset = 0
@@ -247,14 +248,14 @@ class SectionMesh:
             for e, conn in enumerate(elems):
                 row = e % (len(rows) - 1)
                 ply = lam.plies[ply_of_row[row]]
-                key = id(ply.material)
-                if key not in mat_ids:
+                mkey = id(ply.material)
+                if mkey not in mat_ids:
                     mid = len(mat_ids) + 1
-                    mat_ids[key] = mid
+                    mat_ids[mkey] = mid
                     mats[mid] = (materials or {}).get(ply.material) or SolidMaterial.from_ply(ply.material)
                 elements.append(conn + offset)
                 kinds.append("Q8")
-                mids.append(mat_ids[key])
+                mids.append(mat_ids[mkey])
                 thetas.append(float(ply.angle_deg))
                 alphas.append(alpha)
                 plies.append((int(w.laminate_id), int(ply_of_row[row])))
@@ -297,7 +298,7 @@ def _structured_q8(at, n_u: int, n_v: int) -> Tuple[np.ndarray, List[np.ndarray]
     """A ``n_u x n_v`` grid of ``Q8`` on the map ``(u, v) in [0, 1]^2 -> (y, z)``."""
     gu, gv = 2 * n_u + 1, 2 * n_v + 1
     index = -np.ones((gu, gv), dtype=np.int64)
-    pts = []
+    pts: List[Tuple[float, float]] = []
     for i in range(gu):
         for j in range(gv):
             if i % 2 == 1 and j % 2 == 1:
@@ -430,6 +431,7 @@ def _junction_ties(section, nodes, elements, strips, edges,
                     xi, eta, d = _closest_natural(nodes[elements[e]], nodes[n])
                     if best is None or d < best[0]:
                         best = (d, e, xi, eta)
+                assert best is not None  # earlier is never empty here
                 _, e, xi, eta = best
                 if record is not None:
                     record.append((int(n), int(e), float(xi), float(eta)))
@@ -499,7 +501,7 @@ def read_gmsh(path: str):
     fmt = block("MeshFormat")
     if not fmt or not fmt[0].split()[0].startswith("4") or fmt[0].split()[1] != "0":
         raise ValueError(f"{path}: only Gmsh format 4.x ASCII is read")
-    names = {}
+    names: Dict[Optional[int], str] = {}
     for ln in block("PhysicalNames")[1:]:
         dim, tag, name = ln.split(maxsplit=2)
         if int(dim) == 2:
@@ -620,7 +622,8 @@ def parse_section_mesh_2d(path: str, materials: Mapping[int, SolidMaterial]) -> 
                 tp_rows.setdefault(int(v[0]), []).append((int(v[1]), int(v[2]), float(v[3]), float(v[4])))
             elif section == "[solid_material]":
                 f = [float(x) for x in v[1:]]
-                mats[int(v[0])] = SolidMaterial(*f[:9], rho=f[9] if len(f) > 9 else 0.0)
+                mats[int(v[0])] = SolidMaterial(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8],
+                                                rho=f[9] if len(f) > 9 else 0.0)
     out = {}
     for sid, rows in elems.items():
         if sid not in nodes:

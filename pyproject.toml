@@ -56,5 +56,23 @@ select = ["E9", "F"]
 "tests/**" = ["F841"]
 "examples/**" = ["F841", "E402"]
 
+[tool.mypy]
+# docs/conventions/TYPING.md: the whole package is at level 2 (checked bodies)
+python_version = "3.12"
+files = ["src/anisotropic_section_model"]
+ignore_missing_imports = true
+show_error_codes = true
+check_untyped_defs = true
+warn_unused_ignores = true
+
+# Read as Any, so the result does not depend on which versions are installed.
+[[tool.mypy.overrides]]
+module = [
+    "laminate_constitutive_model", "laminate_constitutive_model.*",
+    "implicit_geometry_kernel", "implicit_geometry_kernel.*",
+    "shell_fem", "shell_fem.*",
+]
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

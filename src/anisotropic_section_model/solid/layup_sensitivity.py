@@ -43,7 +43,7 @@ material_derivative, solid_section_derivative.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import numpy.typing as npt
@@ -181,7 +181,7 @@ def _tie_rate(an, V: np.ndarray) -> Optional[sp.csr_matrix]:
     return sp.csr_matrix((v, (r, c)), shape=(an.n_full, an.n_dof))
 
 
-def _assemble(an, rates: List[_Rate]) -> Dict[str, object]:
+def _assemble(an, rates: List[_Rate]) -> Dict[str, Any]:
     """Derivatives of ``E``, ``Cx``, ``R``, ``L``, ``A`` of ``an._matrices`` before the tie
     reduction (``full``) for the point rates ``rates``."""
     nf = an.n_full
@@ -256,7 +256,7 @@ def _full_matrices(an):
     return cache
 
 
-def _reduce(an, full: Dict[str, object], dT: Optional[sp.csr_matrix]) -> Dict[str, object]:
+def _reduce(an, full: Dict[str, Any], dT: Optional[sp.csr_matrix]) -> Dict[str, Any]:
     """The derivatives of the reduced matrices ``T^T M T``, ``T^T R``, with ``dT`` the tie
     matrix's (``None`` when it does not change)."""
     T = an.T

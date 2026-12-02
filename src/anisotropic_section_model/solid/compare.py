@@ -282,7 +282,7 @@ def compare_analyses(
 
 def compare_cut(
     cut,
-    laminates: Mapping[str, object],
+    laminates: Mapping[str, Any],
     published: Optional[Mapping[str, Any]] = None,
     *,
     role: str = "root",

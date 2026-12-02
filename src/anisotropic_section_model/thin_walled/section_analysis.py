@@ -86,7 +86,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Dict, List, Mapping, Tuple
+from typing import Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -192,7 +192,7 @@ class _GaussPoint:
 
     def _dense(self, local: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         out = np.zeros((4, self.n_dof))
-        np.add.at(out, (slice(None), self.dofs), local)
+        np.add.at(out.T, self.dofs, local.T)  # out[:, dofs] += local, repeated dofs summed
         return out
 
     @property
@@ -595,7 +595,7 @@ class ThinWalledSectionAnalysis:
         total = 0.0
         for g in self._gauss_points:
             a = self._warping_axial_field(g)
-            total += g.weight * a @ g.K[np.ix_([0, 2], [0, 2])] @ a
+            total += float(g.weight * a @ g.K[np.ix_([0, 2], [0, 2])] @ a)
         return float(total)
 
     # ------------------------------------------------------------------ #
@@ -775,7 +775,7 @@ class ThinWalledSectionAnalysis:
         ])
 
     @cached_property
-    def _geometric(self) -> Dict[str, npt.NDArray[np.float64]]:
+    def _geometric(self) -> Dict[str, Optional[npt.NDArray[np.float64]]]:
         sol = self._solution
         H = np.zeros((7, 6))
         Xb = np.zeros((7, 2))
@@ -823,7 +823,9 @@ class ThinWalledSectionAnalysis:
         coefficients of the second-order strain energy of a section that is rigid in its
         own plane (see ``docs/element_library/second_order.md``).
         """
-        return self._geometric["H"].copy()
+        H = self._geometric["H"]
+        assert H is not None  # always computed; only the higher-order terms are optional
+        return H.copy()
 
     @property
     def benscoter_geometric_terms(self) -> npt.NDArray[np.float64]:

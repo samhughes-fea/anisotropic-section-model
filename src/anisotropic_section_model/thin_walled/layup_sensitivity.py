@@ -47,7 +47,7 @@ section_analysis_derivative.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -181,7 +181,7 @@ class SectionDerivative:
     axial_positions: Optional[npt.NDArray[np.float64]] = None
     #: ``d`` of the section's taper coupling (``thin_walled.taper.taper_derivative``), when the
     #: derivative was taken with its taper; ``section_analysis_derivative`` adds it
-    taper: Optional[object] = None
+    taper: Optional[Any] = None
 
 
 def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
@@ -499,6 +499,8 @@ def _warping_derivative(modes, lid: int, dlaw_r: np.ndarray, d: SectionDerivativ
             np.add.at(dA, np.ix_(g.dofs, g.dofs), g.weight * dlaw_r[0, 0] * np.outer(g.Nx_local[0], g.Nx_local[0]))
     sol = an._solution
     W = np.hstack([sol["W0"], sol["W1"]])
+    if d.warping_fields is None:
+        raise ValueError("the section derivative has no warping fields")
     dW = np.hstack(d.warping_fields)
     U, sv, _ = np.linalg.svd(an._rigid_modes, full_matrices=False)
     Q = U[:, sv > 1e-12 * sv[0]]
@@ -684,7 +686,7 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
     idx = np.array(CLASSICAL_INDEX)
     C = np.asarray(sa.classical_stiffness, dtype=np.float64)
     dC = -C @ np.asarray(d.flexibility, dtype=np.float64)[np.ix_(idx, idx)] @ C
-    kw = {"parameter": d.parameter, "stiffness": dK, "classical_stiffness": 0.5 * (dC + dC.T),
+    kw: Dict[str, Any] = {"parameter": d.parameter, "stiffness": dK, "classical_stiffness": 0.5 * (dC + dC.T),
           "mass_matrix": dM}
     if d.axial_weights is not None and sa.axial_points is not None:
         kw["axial_points"] = _axial_points_derivative(sa.axial_points, d.axial_weights, d.axial_positions)
@@ -701,5 +703,6 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
         Mg = np.array(d.gbt_mass, dtype=np.float64, copy=True)
         Mg[:6, :6] = dM
         kw["gbt_stiffness"], kw["gbt_mass"] = Kg, Mg
-        kw["gbt_geometric"] = tuple(np.array(T, dtype=np.float64, copy=True) for T in d.gbt_geometric)
+        if d.gbt_geometric is not None:
+            kw["gbt_geometric"] = tuple(np.array(T, dtype=np.float64, copy=True) for T in d.gbt_geometric)
     return SectionAnalysisDerivative(**kw)

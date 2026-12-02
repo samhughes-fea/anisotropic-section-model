@@ -62,7 +62,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -240,7 +240,7 @@ class SolidSectionAnalysis:
         return M
 
     @cached_property
-    def _matrices(self) -> Dict[str, object]:
+    def _matrices(self) -> Dict[str, Any]:
         nf = self.n_full
         e_r, e_c, e_v = [], [], []
         c_v = []
@@ -610,8 +610,8 @@ class SolidSectionAnalysis:
                 q = self.stress_at(r, xi, eta, forces=forces, benscoter=benscoter)
                 d.append(float(np.hypot(q.y - x0[0], q.z - x0[1])))
                 v.append(q.interlaminar)
-        d, v = np.asarray(d), np.asarray(v)
-        coef = np.polyfit(d, v, min(d.size - 1, 2))
+        d_arr, v_arr = np.asarray(d), np.asarray(v)
+        coef = np.polyfit(d_arr, v_arr, min(d_arr.size - 1, 2))
         return coef[-1], x0
 
     def interface_stress(self, below: int, above: int, xi: float = 0.0, forces: Optional[npt.ArrayLike] = None,
