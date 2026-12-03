@@ -566,22 +566,17 @@ class SectionStrength:
         f = self._analysis_forces(forces, reference, order)
         return self.influence_derivative(param) @ f
 
-    def derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
-                   order: str = "beam", criteria: Sequence[str] = GRADIENT_CRITERIA,
-                   tol: float = 1e-3) -> SectionStrengthDerivative:
-        """Exposures under ``forces`` and their exact derivative for one layup parameter,
-        the forces held fixed: ``d f = (d f / d stress) . (influence_derivative(param) f)``.
+    def gradients(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0), order: str = "beam",
+                  criteria: Sequence[str] = GRADIENT_CRITERIA
+                  ) -> Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]:
+        """Stresses (m, 6), and per criterion of ``GRADIENT_CRITERIA`` the exposures (m,), their
+        stress gradients ``d f / d stress`` (m, 6, 1/Pa) and, where the criterion has modes, the
+        relative gap to the runner-up mode (m,).
 
-        ``criteria`` are from ``ply_failure.GRADIENT_CRITERIA`` (the smooth ones);
-        ``tol`` sets when ``SectionStrengthDerivative.critical`` reports a near tie.
+        With ``influence`` they give the exposures' gradient with respect to the section
+        forces, ``d f_i / d F = influence[i].T @ gradient[i]``: what a beam solver needs for
+        the force part of a layup derivative (``d F / d p``, its adjoint).
         """
-        return self.derivatives([param], forces, reference, order, criteria, tol)[0]
-
-    def derivatives(self, params: Sequence[Any], forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
-                    order: str = "beam", criteria: Sequence[str] = GRADIENT_CRITERIA,
-                    tol: float = 1e-3) -> List[SectionStrengthDerivative]:
-        """``derivative`` for several parameters: the stresses and the criterion gradients are
-        evaluated once."""
         unknown = [c for c in criteria if c not in GRADIENT_CRITERIA]
         if unknown:
             raise ValueError(f"no exposure gradient for {unknown}; available: {list(GRADIENT_CRITERIA)}")
@@ -599,6 +594,26 @@ class SectionStrength:
                 gap = out.get(f"{c}_mode_gap")
                 if gap is not None:
                     gaps.setdefault(c, np.full(m, np.inf))[idx] = gap
+        return s, ex, grad, gaps
+
+    def derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
+                   order: str = "beam", criteria: Sequence[str] = GRADIENT_CRITERIA,
+                   tol: float = 1e-3) -> SectionStrengthDerivative:
+        """Exposures under ``forces`` and their exact derivative for one layup parameter,
+        the forces held fixed: ``d f = (d f / d stress) . (influence_derivative(param) f)``.
+
+        ``criteria`` are from ``ply_failure.GRADIENT_CRITERIA`` (the smooth ones);
+        ``tol`` sets when ``SectionStrengthDerivative.critical`` reports a near tie.
+        """
+        return self.derivatives([param], forces, reference, order, criteria, tol)[0]
+
+    def derivatives(self, params: Sequence[Any], forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
+                    order: str = "beam", criteria: Sequence[str] = GRADIENT_CRITERIA,
+                    tol: float = 1e-3) -> List[SectionStrengthDerivative]:
+        """``derivative`` for several parameters: the stresses and the criterion gradients are
+        evaluated once."""
+        f = self._analysis_forces(forces, reference, order)
+        s, ex, grad, gaps = self.gradients(f, order="analysis", criteria=criteria)
         result = []
         for p in params:
             ds = self.influence_derivative(p) @ f

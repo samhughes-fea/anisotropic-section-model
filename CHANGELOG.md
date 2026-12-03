@@ -21,7 +21,9 @@
   exposed point (`CriticalDerivative`) with a `near_tie` flag when another point, criterion
   or max-stress component is within a tolerance. `ply_failure.exposure_gradients` maps a
   `PlyStrength` onto laminate-constitutive-model's `ply_exposure_gradients`, so this needs
-  laminate-constitutive-model 0.4.0. Section contract 2.3.
+  laminate-constitutive-model 0.4.0. `SectionStrength.gradients(forces)` gives the
+  exposures and their stress gradients alone, for a beam solver's adjoint
+  (`d f_i / d F = influence[i].T @ gradient[i]`). Section contract 2.3.
 - `SectionDerivative.beam_strains`: the derivative `(dP0, dP1)` of the Saint-Venant beam
   strains per unit section force, next to `warping_fields`.
 

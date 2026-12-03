@@ -120,6 +120,8 @@ Layup derivatives of the strength results, all optional:
   `SectionStrengthDerivative`: the exposures of `ply_failure.GRADIENT_CRITERIA` (maximum
   stress, Tsai-Wu) and their derivative per sampling point, the criteria's stress
   gradients, and `critical(criterion)` -> `CriticalDerivative` with a `near_tie` flag.
+- `SectionStrength.gradients(forces)`: stresses, exposures, stress gradients and mode gaps,
+  for 1d-fem's adjoint of the force part (`d f / d F = influence.T @ gradient`).
 - `SectionDerivative.beam_strains` `(dP0, dP1)` next to `warping_fields`.
 
 The split of `d f / d p = (d f / d stress) (d S / d p F + S d F / d p)`:

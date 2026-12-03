@@ -183,3 +183,18 @@ def test_a_tie_between_equal_points_is_flagged():
 def test_only_gradient_criteria_are_accepted():
     with pytest.raises(ValueError, match="no exposure gradient"):
         _check().derivative(LayupParameter(1, 0, "angle"), FORCES, criteria=("puck",))
+
+
+def test_force_gradients_match_finite_differences_of_the_forces():
+    """``influence[i].T @ gradient[i]`` is ``d f_i / d F``: the beam solver's adjoint load."""
+    check = _check()
+    f0 = check._analysis_forces(np.asarray(FORCES), (0.0, 0.0), "beam")
+    _, ex, grad, _ = check.gradients(f0, order="analysis")
+    dfdF = np.einsum("mji,mj->mi", check.influence, grad["tsai_wu"])
+    for k in range(6):
+        h = 1e-6 * max(abs(f0[k]), 1.0)
+        e = np.zeros(6)
+        e[k] = h
+        fp = check.gradients(f0 + e, order="analysis")[1]["tsai_wu"]
+        fm = check.gradients(f0 - e, order="analysis")[1]["tsai_wu"]
+        np.testing.assert_allclose(dfdF[:, k], (fp - fm) / (2 * h), rtol=1e-5, atol=1e-9 * np.abs(dfdF).max())
