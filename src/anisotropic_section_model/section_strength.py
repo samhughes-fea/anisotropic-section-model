@@ -58,7 +58,7 @@ __all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "ANALYSI
 Array = npt.NDArray[np.float64]
 
 #: positions of the section analyses' forces [N, M_y, M_z, V_y, V_z, T] in the beam order
-#: [Fx, Fy, N, Mx, My, Mz] (the inverse of ``thin_wall.BEAMDYN_FROM_ONEDFEM``)
+#: [Fx, Fy, N, Mx, My, Mz] (``axes.TO_ENGINE``, the inverse of ``axes.FROM_ENGINE``)
 ANALYSIS_FROM_BEAM = [2, 3, 4, 0, 1, 5]
 
 StrengthSpec = Union[PlyStrength, Mapping, Callable, None]

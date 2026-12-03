@@ -60,7 +60,7 @@ import numpy as np
 from laminate_constitutive_model.laminate_kinematics import integrate_abd
 from laminate_constitutive_model.laminate_mechanics import Laminate
 
-from .axes import FROM_ENGINE
+from .axes import FROM_ENGINE, from_engine
 from .axes import mass_matrix as _mass_matrix
 
 
@@ -86,9 +86,17 @@ def condensed_wall_stiffness(laminate: Laminate) -> np.ndarray:
     return K[np.ix_(keep, keep)] - np.outer(K[keep, 1], K[1, keep]) / K[1, 1]
 
 
-#: positions of the public strains [gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z] in the
-#: engine's [eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]; kept for older code, see ``axes``
-BEAMDYN_FROM_ONEDFEM = list(FROM_ENGINE)
+
+def __getattr__(name: str):
+    # BEAMDYN_FROM_ONEDFEM: the positions of the public strains in the engine's, before
+    # ``axes`` (0.4.0) named them; deprecated in 0.9.0, goes in 1.0
+    if name == "BEAMDYN_FROM_ONEDFEM":
+        import warnings
+
+        warnings.warn("thin_wall.BEAMDYN_FROM_ONEDFEM is axes.FROM_ENGINE (or use axes.from_engine); "
+                      "it goes in 1.0", DeprecationWarning, stacklevel=2)
+        return list(FROM_ENGINE)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _line_integral(fi, fj, gi, gj, b):
@@ -116,6 +124,21 @@ class ThinWalledSection:
         reads GJ 16% low. The two are the same for symmetric walls. The coupled analysis
         takes it as its ``hoop`` option (``"restrained"``: no hoop curvature;
         ``"free"``: no hoop force or moment).
+
+    The same walls in the engine frame are ``geometry`` (a ``thin_walled.MidlineGeometry``,
+    laminates by id), and their coupled analysis is ``analysis`` (a
+    ``thin_walled.ThinWalledSectionAnalysis``); this is the one section class to build
+    from laminates, and those two are its engine underneath.
+
+    Torsion: ``GJ`` [N m^2] is the torsional stiffness (Saint-Venant shear flows plus the
+    walls' own twisting stiffness), about the shear centre. ``Ip`` is not the polar second
+    moment of area: it is Benscoter's polar *stiffness* ``sum G t b r_n^2`` [N m^2] of the
+    walls about the shear centre (``r_n`` the wall's distance from it), the torsional
+    stiffness of a section whose warping is fully restrained in shear, so
+    ``S_warping = Ip - J_membrane`` and ``benscoter_mu = S_warping / Ip``. The geometric
+    constants ``J_t`` and ``I_p`` [m^4] of an isotropic section are
+    ``SectionAnalysis.from_isotropic``'s inputs; the rotary inertia of a laminated section
+    is ``mass_matrix()[5, 5]`` [kg m].
     """
 
     # set by the from_* constructors only
@@ -423,8 +446,8 @@ class ThinWalledSection:
         """
         from anisotropic_section_model.thin_walled.laminate import WallLaminate
         from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
-        from anisotropic_section_model.thin_walled.thin_walled_geometry import ThinWalledSection as _Geometry
-        from anisotropic_section_model.thin_walled.thin_walled_geometry import Wall as _GeometryWall
+        from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry
+        from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineWall
 
         self.classical = {
             "EA": self.EA, "EI_xx": self.EI_xx, "EI_yy": self.EI_yy, "EI_xy": self.EI_xy, "GJ": self.GJ,
@@ -437,8 +460,9 @@ class ThinWalledSection:
             lid = ids.setdefault(id(w.laminate), len(ids))
             if lid not in laminates:
                 laminates[lid] = WallLaminate.from_laminate(w.laminate)
-            geometry_walls.append(_GeometryWall(k, int(w.start), int(w.end), lid))
-        geometry = _Geometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self.points)}, geometry_walls)
+            geometry_walls.append(MidlineWall(k, int(w.start), int(w.end), lid))
+        geometry = MidlineGeometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self.points)}, geometry_walls)
+        self.geometry = geometry
         self.analysis = ThinWalledSectionAnalysis(geometry, laminates, hoop=self.wall_bending)
         a = self.analysis
         self.centroid = a.tension_centre
@@ -600,7 +624,7 @@ class ThinWalledSection:
         Order (as BeamDyn and the windIO files): [Fx, Fy, N, Mx, My, Mz] against
         [gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z], with gamma_x = u_x' - theta_y
         and gamma_y = u_y' + theta_x. From the coupled section analysis (``analysis``),
-        whose axes are 1d-fem's: its beam axis x is z here and its (y, z) are (x, y), so
+        whose axes are the engine frame (``axes``): its beam axis x is z here and its (y, z) are (x, y), so
         its strains [eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi] are
         [eps, kappa_x, kappa_y, gamma_x, gamma_y, kappa_z] here. Every coupling between
         extension, bending, shear and torsion from unbalanced walls is included.
@@ -608,8 +632,7 @@ class ThinWalledSection:
         from anisotropic_section_model.thin_walled.section_analysis import stiffness_about
 
         K = stiffness_about(self.analysis.stiffness, float(reference[0]), float(reference[1]))
-        p = BEAMDYN_FROM_ONEDFEM
-        return K[np.ix_(p, p)]
+        return from_engine(K)
 
     def classical_timoshenko_stiffness(self, reference=(0.0, 0.0)) -> np.ndarray:
         """Classical thin-wall 6 x 6 stiffness about ``reference``, kept as a check on ``timoshenko_stiffness``.
@@ -647,7 +670,7 @@ class ThinWalledSection:
         # The analysis' warping amplitude psi is the twist rate here (its warping
         # omega_analysis psi is -omega phi with omega = -omega_analysis)
         P = translation_matrix(float(reference[0]), float(reference[1]))
-        c = (np.linalg.inv(P).T @ self._warping_coupling)[BEAMDYN_FROM_ONEDFEM]
+        c = (np.linalg.inv(P).T @ self._warping_coupling)[list(FROM_ENGINE)]
         K[6, :6] = c
         K[:6, 6] = c
         K[6, 6] = self.EGamma
@@ -693,4 +716,4 @@ class ThinWalledSection:
                 f"GJ={self.GJ:.4g}, EGamma={self.EGamma:.4g})")
 
 
-__all__ = ["BEAMDYN_FROM_ONEDFEM", "Wall", "ThinWalledSection", "condensed_wall_stiffness"]
+__all__ = ["Wall", "ThinWalledSection", "condensed_wall_stiffness"]

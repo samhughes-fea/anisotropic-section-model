@@ -15,22 +15,28 @@ The number of closed cells is the cycle count of the graph,
 ``walls - points + connected_components``: 0 for an open section, 1 for a
 box, 2 for a box with one shear web, and so on.
 
+The public ``anisotropic_section_model.ThinWalledSection`` (laminate walls, results in
+the public frame) builds one of these for its coupled analysis; this class holds only
+the engine-frame geometry, with walls naming laminates by id.
+
 Public API
 ----------
-Wall, ThinWalledSection.
+MidlineWall, MidlineGeometry. ``Wall`` and ``ThinWalledSection`` are their names before
+0.9.0, kept as deprecated aliases until 1.0 (they clashed with the top-level classes).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Iterable, Mapping, Optional, Tuple
+import warnings
+from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
 
 @dataclass(frozen=True)
-class Wall:
+class MidlineWall:
     """A straight wall between two section points."""
 
     wall_id: int
@@ -39,14 +45,14 @@ class Wall:
     laminate_id: int
 
 
-class ThinWalledSection:
+class MidlineGeometry:
     """Validated mid-line geometry of a thin-walled section.
 
     Parameters
     ----------
     points : mapping int -> (y, z)
         Section points by id.
-    walls : iterable of Wall
+    walls : iterable of MidlineWall
     laminate_ids : iterable of int, optional
         If given, every wall's ``laminate_id`` must be in it.
     section_id : int, optional
@@ -61,7 +67,7 @@ class ThinWalledSection:
     def __init__(
         self,
         points: Mapping[int, Tuple[float, float]],
-        walls: Iterable[Wall],
+        walls: Iterable[MidlineWall],
         laminate_ids: Optional[Iterable[int]] = None,
         section_id: int = 0,
     ) -> None:
@@ -69,7 +75,7 @@ class ThinWalledSection:
         self.points: Dict[int, npt.NDArray[np.float64]] = {
             int(k): np.asarray(v, dtype=np.float64).reshape(2) for k, v in points.items()
         }
-        self.walls: Tuple[Wall, ...] = tuple(walls)
+        self.walls: Tuple[MidlineWall, ...] = tuple(walls)
         self._validate(None if laminate_ids is None else set(int(i) for i in laminate_ids))
 
     # ------------------------------------------------------------------ #
@@ -107,25 +113,25 @@ class ThinWalledSection:
                 raise ValueError(f"{tag}: wall {w.wall_id} has zero length")
 
     # ------------------------------------------------------------------ #
-    def wall(self, wall_id: int) -> Wall:
+    def wall(self, wall_id: int) -> MidlineWall:
         for w in self.walls:
             if w.wall_id == wall_id:
                 return w
         raise KeyError(wall_id)
 
-    def endpoints(self, wall: Wall) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    def endpoints(self, wall: MidlineWall) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         return self.points[wall.start], self.points[wall.end]
 
-    def length(self, wall: Wall) -> float:
+    def length(self, wall: MidlineWall) -> float:
         a, b = self.endpoints(wall)
         return float(np.linalg.norm(b - a))
 
-    def tangent(self, wall: Wall) -> npt.NDArray[np.float64]:
+    def tangent(self, wall: MidlineWall) -> npt.NDArray[np.float64]:
         """Unit wall direction ``e_s`` in ``(y, z)``."""
         a, b = self.endpoints(wall)
         return (b - a) / np.linalg.norm(b - a)
 
-    def normal(self, wall: Wall) -> npt.NDArray[np.float64]:
+    def normal(self, wall: MidlineWall) -> npt.NDArray[np.float64]:
         """Unit through-thickness direction ``e_n = x cross e_s`` in ``(y, z)``."""
         t = self.tangent(wall)
         return np.array([-t[1], t[0]])
@@ -154,3 +160,28 @@ class ThinWalledSection:
     @property
     def is_closed(self) -> bool:
         return self.n_cells > 0
+
+
+#: names before 0.9.0 -> current names; removed at 1.0
+_DEPRECATED = {"ThinWalledSection": "MidlineGeometry", "Wall": "MidlineWall"}
+
+
+def deprecated_name(module: str, name: str) -> Any:
+    """The class behind a pre-0.9.0 name, with a ``DeprecationWarning``."""
+    new = _DEPRECATED[name]
+    warnings.warn(
+        f"{module}.{name} is now {module}.{new} (the old name clashes with "
+        f"anisotropic_section_model.{name} and goes in 1.0)",
+        DeprecationWarning,
+        stacklevel=3,
+    )
+    return globals()[new]
+
+
+def __getattr__(name: str) -> Any:
+    if name in _DEPRECATED:
+        return deprecated_name(__name__, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+__all__ = ["MidlineGeometry", "MidlineWall"]

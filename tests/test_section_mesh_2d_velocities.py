@@ -9,7 +9,7 @@ from anisotropic_section_model.solid.from_geometry import write_section_mesh_2d
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-from anisotropic_section_model.thin_walled import ThinWalledSection, Wall, WallLaminate
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
 
@@ -19,10 +19,10 @@ CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho
 def _mesh():
     """A box whose webs are thicker: butt-jointed corners, so the mesh has ties."""
     pts = {1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 2), Wall(3, 3, 4, 1), Wall(4, 4, 1, 2)]
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 2)]
     lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (30, -30, 0)]),
             2: WallLaminate([Ply(CFRP, a, 1.5e-3) for a in (45, -45, 0)])}
-    mesh = SectionMesh.from_thin_walled(ThinWalledSection(pts, walls), lams, elements_along=2)
+    mesh = SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), lams, elements_along=2)
     mesh.section_id = 4
     return mesh
 

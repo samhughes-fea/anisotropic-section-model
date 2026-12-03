@@ -8,7 +8,7 @@ import pytest
 from anisotropic_section_model.solid.elements import quadrature, shape
 from anisotropic_section_model.solid.material import SolidMaterial, bond_matrix, material_axes
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
-from anisotropic_section_model.thin_walled import ThinWalledSection, Wall, WallLaminate
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
 
 CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
@@ -104,10 +104,10 @@ def test_rectangle_properties():
 
 def _i_section():
     pts = {1: (-0.075, 0.15), 2: (0.0, 0.15), 3: (0.075, 0.15), 4: (-0.075, -0.15), 5: (0.0, -0.15), 6: (0.075, -0.15)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 4, 5, 1), Wall(4, 5, 6, 1), Wall(5, 5, 2, 2)]
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 4, 5, 1), MidlineWall(4, 5, 6, 1), MidlineWall(5, 5, 2, 2)]
     lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (0, 45, -45, 0, 0, -45, 45, 0)]),
             2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45)])}
-    return ThinWalledSection(pts, walls), lams
+    return MidlineGeometry(pts, walls), lams
 
 
 def test_thin_walled_section_as_a_2d_mesh():
@@ -214,20 +214,20 @@ def test_wall_junctions_are_tied():
 def _l_section():
     """An L of two walls with different thicknesses: its corner cannot be mitred."""
     pts = {1: (0.1, 0.0), 2: (0.0, 0.0), 3: (0.0, 0.15)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 2)]
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)]
     lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (0, 45, -45, 0, 0, -45, 45, 0)]),
             2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45)])}
-    return ThinWalledSection(pts, walls), lams
+    return MidlineGeometry(pts, walls), lams
 
 
 def _two_cell_box():
     """A box with a middle web: four mitred corners and two T-junctions."""
     pts = {1: (-0.2, -0.05), 2: (0.0, -0.05), 3: (0.2, -0.05), 4: (0.2, 0.05), 5: (0.0, 0.05), 6: (-0.2, 0.05)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 3, 4, 1), Wall(4, 4, 5, 1), Wall(5, 5, 6, 1),
-             Wall(6, 6, 1, 1), Wall(7, 2, 5, 2)]
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 5, 1), MidlineWall(5, 5, 6, 1),
+             MidlineWall(6, 6, 1, 1), MidlineWall(7, 2, 5, 2)]
     lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45)]),
             2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (0, 90, 90, 0)])}
-    return ThinWalledSection(pts, walls), lams
+    return MidlineGeometry(pts, walls), lams
 
 
 @pytest.mark.parametrize("make, n_ties", [(_i_section, 16), (_l_section, 8), (_two_cell_box, 16)])
@@ -269,9 +269,9 @@ def test_laminate_offset_moves_the_strip():
     # normals, z x s, point +z for walls running along +y)
     down = WallLaminate(list(flange.plies), offset=-2e-3)
     up = WallLaminate(list(flange.plies), offset=2e-3)
-    walls = [Wall(1, 1, 2, 3), Wall(2, 2, 3, 3), Wall(3, 4, 5, 4), Wall(4, 5, 6, 4), Wall(5, 5, 2, 2)]
+    walls = [MidlineWall(1, 1, 2, 3), MidlineWall(2, 2, 3, 3), MidlineWall(3, 4, 5, 4), MidlineWall(4, 5, 6, 4), MidlineWall(5, 5, 2, 2)]
     pts = {1: (-0.075, 0.15), 2: (0.0, 0.15), 3: (0.075, 0.15), 4: (-0.075, -0.15), 5: (0.0, -0.15), 6: (0.075, -0.15)}
-    shifted = ThinWalledSection(pts, walls)
+    shifted = MidlineGeometry(pts, walls)
     m0 = SectionMesh.from_thin_walled(sec, lams, elements_along=6)
     m = SectionMesh.from_thin_walled(shifted, {2: lams[2], 3: down, 4: up}, elements_along=6)
     for mesh, outer, inner in ((m0, 0.154, 0.146), (m, 0.152, 0.144)):

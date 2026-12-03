@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### Removed
+
+- `SectionAnalysis.from_isotropic(I_x=)`, deprecated since 0.6.0: pass the polar second
+  moment as `I_p=` (`TypeError` otherwise). Section contract 2.2.
+
+### Deprecated
+
+- `thin_walled.ThinWalledSection` and `thin_walled.Wall` are renamed
+  `thin_walled.MidlineGeometry` and `thin_walled.MidlineWall`, so the package has one
+  `ThinWalledSection` (the top-level one, laminate walls in the public frame). The old
+  names still resolve from `thin_walled` and `thin_walled.thin_walled_geometry` with a
+  `DeprecationWarning` until 1.0. Section contract 2.2 (no field changes).
+- `thin_wall.BEAMDYN_FROM_ONEDFEM` warns; use `axes.FROM_ENGINE` or `axes.from_engine`.
+
+### Added
+
+- `ThinWalledSection.geometry`: the section's walls as the engine's `MidlineGeometry`,
+  next to `ThinWalledSection.analysis`.
+
+### Documentation
+
+- `ThinWalledSection` says what `GJ` and `Ip` are: `Ip` is Benscoter's polar stiffness
+  `sum G t b r_n^2` [N m^2] about the shear centre, not the polar second moment `I_p`
+  [m^4] of `from_isotropic`.
+- Examples 09 and 10 take the solid section's stiffness from `SolidSection` (public
+  frame) instead of reordering the engine's with `BEAMDYN_FROM_ONEDFEM`. Results unchanged.
+
 ### Changed
 
 - Follows the shared development standard 0.2.1, which lives only in the
