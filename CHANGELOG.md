@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.1] - 2026-12-03
 
 ### Changed
 
@@ -11,7 +11,7 @@
   next steps move from `docs/conventions/TYPING.md` to `[tool.mypy]` in
   `pyproject.toml`. (#54)
 
-- **implicit-geometry-kernel v0.9.7.** Pin the kernel at `v0.9.7` and pass `pitch_axis=` to `BladeGeometry` instead of `pivot_fraction=`, which 0.9.7 deprecates and 0.9.8 removes.
+- **implicit-geometry-kernel v0.9.7.** Pin the kernel at `v0.9.7` and pass `pitch_axis=` to `BladeGeometry` instead of `pivot_fraction=`, which 0.9.7 deprecates and 0.9.8 removes. (#53)
 - Example 03's IEA 15 MW shell models are built on the geometry kernel's curved shell
   mesh (`examples/_shared/iea15mw.py`, shared with shell-fem's examples 24 and 25):
   PreComp sectors are kernel sub-partitions and every skin laminate is laid from the
@@ -20,7 +20,38 @@
   regenerated; thin-wall theory and the shell now agree within 1% in GJ and EA and
   within 1.3% in edgewise shear, but 2–9% apart in flapwise shear. (#52)
 - CI and the README pin implicit-geometry-kernel at the `v0.9.6` release tag instead of
-  commit `9c0cccf` (which 0.9.6 contains).
+  commit `9c0cccf` (which 0.9.6 contains). (#51)
+
+- Examples 06 and 14 build their shell models from the geometry kernel's curved shell
+  mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`) instead of `BladeBuilder`'s
+  deprecated station and `from_geometry` meshers. The spar caps are now stacked on the
+  skin, as the kernel builds them. Example 06 compares the sections read off the curved
+  and flat meshes with the one from the cut (curved: within 0.1 %); example 14 gets the
+  same checks and figures, with the solid section within 5 % of the thin-walled one away
+  from the junctions (was 3 %: the web strips overlap the thicker cap-and-skin stack).
+  Examples 02 and 05 move too, now that `GeneralizedBeam` carries the cap offsets: the
+  shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
+  matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
+  station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
+
+- The section-from-geometry tests check sections against shell-fem on the kernel's
+  curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)
+  instead of `BladeBuilder`'s deprecated station mesher. At h = 0.05 m the curved mesh
+  matches the direct section to 0.1 %. CI pins the kernel and shell-fem to the commits
+  that add the curved mesh. Test-only: no package code changes. (#49)
+
+- CI typechecks the package with a pinned mypy (2.4.1, in the `lint` job) at level 2:
+  function bodies are checked even where unannotated (now set in `[tool.mypy]` in `pyproject.toml`).
+  Annotations only widen: `TimoshenkoBeam(z_nodes=)` takes any array-like,
+  `section_mesh_from_cut` and `compare_cut` take any laminate mapping. No behaviour
+  changes, except that a section derivative without warping fields now raises
+  `ValueError` where it raised `TypeError`. (#48)
+
+- CI lints with a pinned ruff (`requirements/lint.txt`, syntax errors and pyflakes):
+  unused imports and four unused locals removed, and the VABS/BECAS benchmark cases
+  import the `SectionMesh` they annotate. Results are unchanged. (#45)
+- Follows the shared development standard 0.1.1: the bug form asks for the system
+  libraries the package loads (GEOS) and where they came from. (#45)
 
 ### Documentation
 
@@ -45,39 +76,6 @@
   reference line, keeping a laminate's `offset` (B = e A, D = D0 + e^2 A). They took it
   about the laminate's own mid-plane, so a spar cap stacked on a skin was too soft in
   bending and distortion. (#50)
-
-### Changed
-
-- Examples 06 and 14 build their shell models from the geometry kernel's curved shell
-  mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`) instead of `BladeBuilder`'s
-  deprecated station and `from_geometry` meshers. The spar caps are now stacked on the
-  skin, as the kernel builds them. Example 06 compares the sections read off the curved
-  and flat meshes with the one from the cut (curved: within 0.1 %); example 14 gets the
-  same checks and figures, with the solid section within 5 % of the thin-walled one away
-  from the junctions (was 3 %: the web strips overlap the thicker cap-and-skin stack).
-  Examples 02 and 05 move too, now that `GeneralizedBeam` carries the cap offsets: the
-  shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
-  matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
-  station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
-
-- The section-from-geometry tests check sections against shell-fem on the kernel's
-  curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)
-  instead of `BladeBuilder`'s deprecated station mesher. At h = 0.05 m the curved mesh
-  matches the direct section to 0.1 %. CI pins the kernel and shell-fem to the commits
-  that add the curved mesh. Test-only: no package code changes. (#49)
-
-- CI typechecks the package with a pinned mypy (2.4.1, in the `lint` job) at level 2:
-  function bodies are checked even where unannotated (`docs/conventions/TYPING.md`).
-  Annotations only widen: `TimoshenkoBeam(z_nodes=)` takes any array-like,
-  `section_mesh_from_cut` and `compare_cut` take any laminate mapping. No behaviour
-  changes, except that a section derivative without warping fields now raises
-  `ValueError` where it raised `TypeError`. (#48)
-
-- CI lints with a pinned ruff (`requirements/lint.txt`, syntax errors and pyflakes):
-  unused imports and four unused locals removed, and the VABS/BECAS benchmark cases
-  import the `SectionMesh` they annotate. Results are unchanged. (#45)
-- Follows the shared development standard 0.1.1: the bug form asks for the system
-  libraries the package loads (GEOS) and where they came from. (#45)
 
 ## [0.8.0] - 2026-11-24
 
