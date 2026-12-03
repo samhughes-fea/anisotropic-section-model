@@ -14,6 +14,14 @@
   `solid.layup_sensitivity.point_stress_derivative` gives the material-axis stress
   derivative at every quadrature point, which moves with its element for a thickness
   (the mesh's node velocities) and turns with its material axes for an angle.
+- `SectionStrength.derivative(param, forces)` and `derivatives(params, forces)`
+  (`SectionStrengthDerivative`): the exposures of the smooth criteria
+  (`ply_failure.GRADIENT_CRITERIA`: maximum stress and Tsai-Wu) and their exact derivative
+  per sampling point, forces held fixed; `critical()` gives the derivative at the most
+  exposed point (`CriticalDerivative`) with a `near_tie` flag when another point, criterion
+  or max-stress component is within a tolerance. `ply_failure.exposure_gradients` maps a
+  `PlyStrength` onto laminate-constitutive-model's `ply_exposure_gradients`, so this needs
+  laminate-constitutive-model 0.4.0. Section contract 2.3.
 - `SectionDerivative.beam_strains`: the derivative `(dP0, dP1)` of the Saint-Venant beam
   strains per unit section force, next to `warping_fields`.
 

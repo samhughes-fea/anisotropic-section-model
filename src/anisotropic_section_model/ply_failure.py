@@ -25,9 +25,14 @@ The criteria themselves are laminate-constitutive-model's array exposures
 onto them: ``S13 = S12``, ``S23`` defaults to Puck's ``R_TT``, and ``F_star`` is the
 Tsai-Wu interaction (``-1/2`` is LCM's ``"tsai-wu"``).
 
+The stress gradients ``d f / d stress`` of the smooth criteria (``GRADIENT_CRITERIA``) are
+laminate-constitutive-model's too (``ply_exposure_gradients``); ``exposure_gradients``
+maps a ``PlyStrength`` onto them, as ``exposures`` does.
+
 Public API
 ----------
-PlyStrength, CRITERIA, max_stress, tsai_wu, hashin, puck, exposures.
+PlyStrength, CRITERIA, GRADIENT_CRITERIA, max_stress, tsai_wu, hashin, puck, exposures,
+exposure_gradients.
 """
 
 from __future__ import annotations
@@ -38,10 +43,14 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["PlyStrength", "CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures"]
+__all__ = ["PlyStrength", "CRITERIA", "GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
+           "exposure_gradients"]
 
 #: criteria in output order
 CRITERIA = ("max_stress", "tsai_wu", "hashin", "puck")
+
+#: criteria whose stress gradient laminate-constitutive-model gives (``exposure_gradients``)
+GRADIENT_CRITERIA = ("max_stress", "tsai_wu")
 
 
 @dataclass(frozen=True)
@@ -173,6 +182,19 @@ def exposures(s, st: PlyStrength) -> Dict[str, np.ndarray]:
 
     strength, interaction, params = _lcm(st)
     return ply_exposures(s, strength, interaction, params)
+
+
+def exposure_gradients(s, st: PlyStrength, criteria=GRADIENT_CRITERIA) -> Dict[str, np.ndarray]:
+    """Exposures and their stress gradients (1/Pa) for ``criteria`` (from ``GRADIENT_CRITERIA``):
+    ``{"tsai_wu": f, "tsai_wu_gradient": (..., 6), "max_stress": f, "max_stress_gradient": ...,
+    "max_stress_mode": ..., "max_stress_mode_gap": (f - f_2) / f}``.
+
+    Needs laminate-constitutive-model 0.4.0 or later.
+    """
+    from laminate_constitutive_model.laminate_ply_exposure import ply_exposure_gradients
+
+    strength, interaction, _ = _lcm(st)
+    return ply_exposure_gradients(s, strength, tuple(criteria), interaction)
 
 
 def ply_stress_from_wall(sigma_11, sigma_22, tau_12, tau_xn, tau_sn, sigma_nn, angle_deg) -> npt.NDArray[np.float64]:

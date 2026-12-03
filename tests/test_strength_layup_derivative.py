@@ -128,3 +128,58 @@ def test_a_thicker_zero_degree_ply_lowers_the_peak_fibre_stress():
     s = solid.stresses(forces)
     i = int(np.argmax(np.abs(s[:, 0])))
     assert np.sign(ds[i, 0]) == -np.sign(s[i, 0])
+
+
+# ---------------------------------------------------------------------- exposure derivatives
+FORCES = [3.0e3, -5.0e3, 4.0e4, 2.0e3, -6.0e3, 1.5e3]
+
+
+@pytest.mark.parametrize("param", [LayupParameter(1, 0, "angle"), LayupParameter(2, 1, "thickness")],
+                         ids=lambda p: p.label)
+def test_exposure_derivatives_match_rebuilt_sections(param):
+    check = _check()
+    d = check.derivative(param, FORCES)
+    h = STEPS[param.kind][0]
+    plus, minus = (_check(param, s).derivative(param, FORCES) for s in (h, -h))
+    for c in ("tsai_wu", "max_stress"):
+        fd = (plus.exposures[c] - minus.exposures[c]) / (2.0 * h)
+        # away from a switch of the governing max-stress component
+        ok = d.mode_gaps.get(c, np.full(fd.size, np.inf)) > 1e-3
+        scale = np.abs(fd[ok]).max()
+        assert scale > 0.0
+        np.testing.assert_allclose(d.d_exposures[c][ok], fd[ok], rtol=0, atol=1e-5 * scale)
+
+
+def test_critical_derivative_is_the_critical_points_derivative():
+    check = _check()
+    p = LayupParameter(1, 1, "angle")
+    d = check.derivative(p, FORCES)
+    crit = d.critical("tsai_wu")
+    assert crit.exposure == pytest.approx(check.evaluate(FORCES).critical("tsai_wu").exposure, rel=1e-12)
+    assert crit.d_exposure == d.d_exposures["tsai_wu"][crit.index]
+    assert crit.d_margin == pytest.approx(-crit.d_exposure / crit.exposure ** 2)
+    env = d.critical()
+    assert env.criterion in ("tsai_wu", "max_stress")
+    assert env.exposure == max(d.exposures["tsai_wu"].max(), d.exposures["max_stress"].max())
+
+
+def test_derivatives_reuse_one_evaluation_for_several_parameters():
+    check = _check()
+    ps = [LayupParameter(1, 0, "angle"), LayupParameter(1, 0, "thickness")]
+    many = check.derivatives(ps, FORCES)
+    for p, d in zip(ps, many):
+        one = check.derivative(p, FORCES)
+        np.testing.assert_array_equal(d.d_exposures["tsai_wu"], one.d_exposures["tsai_wu"])
+
+
+def test_a_tie_between_equal_points_is_flagged():
+    """Under a pure axial force the box's two flanges carry equal stresses: the maximum is a tie."""
+    check = _mitred_box()
+    d = check.derivative(LayupParameter(1, 0, "angle"), [0.0, 0.0, 1.0e5, 0.0, 0.0, 0.0])
+    assert d.critical("tsai_wu").near_tie
+    assert not check.derivative(LayupParameter(1, 0, "angle"), FORCES, tol=0.0).critical("tsai_wu").near_tie
+
+
+def test_only_gradient_criteria_are_accepted():
+    with pytest.raises(ValueError, match="no exposure gradient"):
+        _check().derivative(LayupParameter(1, 0, "angle"), FORCES, criteria=("puck",))
