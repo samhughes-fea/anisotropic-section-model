@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- BECAS run on the same-mesh benchmark (`benchmarks/becas_same_mesh`): BECAS 3.3 under GNU
+  Octave on all 23 cases. ASM matches its full 6 x 6 to 1.3e-10 of the diagonal and both
+  centres to 4e-12 of the section size on the MH-104-style airfoil, the CAS and CUS box
+  beams, the layered composite cylinder and BECAS's own example meshes. BECAS's numbers are
+  stored in `becas_reference.json`, so the tests gate the built sections without BECAS;
+  BECAS's example inputs are now run from a copy, never in place.
+
 ### Changed
 
 - Follows the shared development standard 0.2.1, which lives only in the
