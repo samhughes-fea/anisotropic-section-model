@@ -29,15 +29,15 @@
     about +Z); the GBT mode bases stay in the swapped order and say so in their labels.
   - BeamDyn and windIO output is unchanged: B is BeamDyn's frame, so
     `axes.to_beamdyn_frame` only takes the twist off.
-  - `beam.DOF_NAMES` and `beam.FORCE_NAMES` use B names.
+  - `beam.DOF_NAMES` and `beam.FORCE_NAMES` use B names. (#61)
 - Examples convert where they meet a shell model (`examples/_shared/frames.py`) and draw
-  sections with Y across and X up; their checks pass unchanged.
+  sections with Y across and X up; their checks pass unchanged. (#61)
 
 ### Deprecated
 
 - `ThinWalledSection.EI_xx`, `EI_yy` and `EI_xy` keep their old (swapped-order) meaning
-  and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`.
-- `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn.
+  and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
+- `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
 
 ## [0.9.0] - 2026-12-03
 
