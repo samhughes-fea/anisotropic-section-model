@@ -5,7 +5,7 @@ import pytest
 
 from anisotropic_section_model import SolidSection, axes
 from anisotropic_section_model.solid.mesh import SectionMesh
-from anisotropic_section_model.thin_walled import ThinWalledSection, Wall, WallLaminate
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 
 E, NU, RHO = 70e9, 0.3, 2700.0
 XC, YC = 0.05, 0.02  # the box's centre in public (x, y)
@@ -16,9 +16,9 @@ B, H, T = 0.20, 0.10, 2e-3  # wider along x than along y
 def section():
     pts = {1: (XC - B / 2, YC - H / 2), 2: (XC + B / 2, YC - H / 2),
            3: (XC + B / 2, YC + H / 2), 4: (XC - B / 2, YC + H / 2)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 3, 4, 1), Wall(4, 4, 1, 1)]
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]
     lams = {1: WallLaminate.isotropic(E, NU, T, rho=RHO)}
-    return SolidSection(SectionMesh.from_thin_walled(ThinWalledSection(pts, walls), lams, elements_along=4))
+    return SolidSection(SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), lams, elements_along=4))
 
 
 def test_stiffness_is_the_engine_stiffness_reordered(section):

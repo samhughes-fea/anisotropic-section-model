@@ -16,7 +16,7 @@ from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-from anisotropic_section_model.thin_walled import ThinWalledSection, ThinWalledSectionAnalysis, Wall, WallLaminate
+from anisotropic_section_model.thin_walled import MidlineGeometry, ThinWalledSectionAnalysis, MidlineWall, WallLaminate
 
 E, NU, RHO = 70e9, 0.3, 2700.0
 G = E / (2 * (1 + NU))
@@ -24,7 +24,7 @@ G = E / (2 * (1 + NU))
 
 def _thin_walled(points, walls, t):
     lam = {1: WallLaminate.isotropic(E, NU, t, rho=RHO)}
-    return SectionAnalysis.from_thin_walled(ThinWalledSectionAnalysis(ThinWalledSection(points, walls), lam, hoop="free"))
+    return SectionAnalysis.from_thin_walled(ThinWalledSectionAnalysis(MidlineGeometry(points, walls), lam, hoop="free"))
 
 
 def _assert_matches_isotropic(se, iso, rtol, shear=(3, 4)):
@@ -70,7 +70,7 @@ def test_solid_rectangle_shear_is_only_approximately_five_sixths():
 def test_thin_walled_tube_matches_from_isotropic():
     R, t, n = 0.1, 1e-3, 128
     pts = {i + 1: (R * np.cos(2 * np.pi * i / n), R * np.sin(2 * np.pi * i / n)) for i in range(n)}
-    walls = [Wall(i + 1, i + 1, (i + 1) % n + 1, 1) for i in range(n)]
+    walls = [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, 1) for i in range(n)]
     se = _thin_walled(pts, walls, t)
     A, I, J = 2 * np.pi * R * t, np.pi * R**3 * t, 2 * np.pi * R**3 * t
     iso = SectionAnalysis.from_isotropic(E=E, G=G, A=A, I_y=I, I_z=I, J_t=J, I_p=J, kappa=0.5, rho=RHO)
@@ -84,7 +84,7 @@ def test_thin_walled_angle_keeps_its_couplings_and_principal_axes():
     a, t = 0.1, 1e-3
     c = a / 4                                             # centroid of the mid-lines
     pts = {1: (a - c, -c), 2: (-c, -c), 3: (-c, a - c)}
-    se = _thin_walled(pts, [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1)], t)
+    se = _thin_walled(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1)], t)
     C = se.classical_stiffness                            # [eps, kappa_y, kappa_z, phi]
     assert se.tension_centre == pytest.approx((0.0, 0.0), abs=1e-12)
     assert C[1, 1] == pytest.approx(E * 5 * a**3 * t / 24, rel=1e-3)
@@ -107,7 +107,7 @@ def _channel(t=2e-3, b=0.05, h=0.1):
     """A channel (web along z at the left, flanges to +y) with its centroid at the origin."""
     yc = (2 * b * t * (b / 2)) / (t * (h + 2 * b))
     pts = {1: (b - yc, -h / 2), 2: (-yc, -h / 2), 3: (-yc, h / 2), 4: (b - yc, h / 2)}
-    return _thin_walled(pts, [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 3, 4, 1)], t), (t, b, h)
+    return _thin_walled(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1)], t), (t, b, h)
 
 
 def test_offset_shear_centre_couples_shear_and_twist():

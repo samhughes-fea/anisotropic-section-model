@@ -18,7 +18,7 @@ from anisotropic_section_model.solid.elements import shape
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.solid.mesh import SectionMesh, _closest_natural, _merge_nodes
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-from anisotropic_section_model.thin_walled import ThinWalledSection, Wall, WallLaminate
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, section_analysis_derivative,
                                                                      section_derivative)
@@ -31,20 +31,20 @@ def _box(two_laminates=False):
     """A 200 x 100 mm box; with ``two_laminates`` its webs are thicker, so its corners are butt joints."""
     pts = {1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)}
     web = 2 if two_laminates else 1
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, web), Wall(3, 3, 4, 1), Wall(4, 4, 1, web)]
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, web), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, web)]
     lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (30, -30, 0, 30)]),
             2: WallLaminate([Ply(CFRP, a, 1.5e-3) for a in (45, -45, 0)])}
-    return ThinWalledSection(pts, walls), lams
+    return MidlineGeometry(pts, walls), lams
 
 
 def _two_cell():
     """A box with a middle web: four mitred corners and two T-junctions."""
     pts = {1: (-0.2, -0.05), 2: (0.0, -0.05), 3: (0.2, -0.05), 4: (0.2, 0.05), 5: (0.0, 0.05), 6: (-0.2, 0.05)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 3, 4, 1), Wall(4, 4, 5, 1), Wall(5, 5, 6, 1),
-             Wall(6, 6, 1, 1), Wall(7, 2, 5, 2)]
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 5, 1), MidlineWall(5, 5, 6, 1),
+             MidlineWall(6, 6, 1, 1), MidlineWall(7, 2, 5, 2)]
     lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45)]),
             2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (0, 90, 90, 0)])}
-    return ThinWalledSection(pts, walls), lams
+    return MidlineGeometry(pts, walls), lams
 
 
 def _changed(lams, lid, ply, d_angle=0.0, d_thickness=0.0):
@@ -186,8 +186,8 @@ def test_isotropic_box_axial_stiffness_rate_is_its_perimeter():
     """``EA = E P t`` for a mitred isotropic box (mid-line held), so ``d EA / d t = E P``; the
     mass rate is ``rho P``."""
     E, rho = 70e9, 2700.0
-    sec = ThinWalledSection({1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)},
-                            [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 3, 4, 1), Wall(4, 4, 1, 1)])
+    sec = MidlineGeometry({1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)},
+                            [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)])
     lams = {1: WallLaminate.isotropic(E, 0.0, 2e-3, rho)}
     an = SolidSectionAnalysis(SectionMesh.from_thin_walled(sec, lams, elements_along=4))
     d = solid_section_derivative(an, LayupParameter(1, 0, "thickness"))

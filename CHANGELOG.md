@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Removed
+
+- `SectionAnalysis.from_isotropic(I_x=)`, deprecated since 0.6.0: pass the polar second
+  moment as `I_p=` (`TypeError` otherwise). Section contract 2.2 (#58).
+
+### Deprecated
+
+- `thin_walled.ThinWalledSection` and `thin_walled.Wall` are renamed
+  `thin_walled.MidlineGeometry` and `thin_walled.MidlineWall`, so the package has one
+  `ThinWalledSection` (the top-level one, laminate walls in the public frame). The old
+  names still resolve from `thin_walled` and `thin_walled.thin_walled_geometry` with a
+  `DeprecationWarning` until 1.0. Section contract 2.2 (no field changes) (#58).
+- `thin_wall.BEAMDYN_FROM_ONEDFEM` warns; use `axes.FROM_ENGINE` or `axes.from_engine` (#58).
+
+### Added
+
+- Every `closed_form` result has `I_p = I_y + I_z`, the polar second moment about the
+  centroid; `I_x` (`section.txt`'s name for it) is the same number instead of 0 (#59).
+- `ThinWalledSection.geometry`: the section's walls as the engine's `MidlineGeometry`,
+  next to `ThinWalledSection.analysis` (#58).
+
+### Documentation
+
+- `ThinWalledSection` says what `GJ` and `Ip` are: `Ip` is Benscoter's polar stiffness
+  `sum G t b r_n^2` [N m^2] about the shear centre, not the polar second moment `I_p`
+  [m^4] of `from_isotropic` (#58).
+- Examples 09 and 10 take the solid section's stiffness from `SolidSection` (public
+  frame) instead of reordering the engine's with `BEAMDYN_FROM_ONEDFEM`. Results unchanged (#58).
+
 ### Fixed
 
 - `closed_form` (golden numbers move on purpose). `i_section_properties` had `I_y` and
@@ -13,11 +42,6 @@
   `rectangle_properties`' `J_t` used `min * max^3` instead of `max * min^3`, so a
   non-square rectangle's torsion constant was far too large (now within 0.5 % of the
   solid section) (#59).
-
-### Added
-
-- Every `closed_form` result has `I_p = I_y + I_z`, the polar second moment about the
-  centroid; `I_x` (`section.txt`'s name for it) is the same number instead of 0 (#59).
 
 ## [0.8.1] - 2026-12-03
 

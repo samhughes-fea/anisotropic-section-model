@@ -36,10 +36,8 @@ import numpy as np  # noqa: E402
 from _shared import composite_box as box  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
-from anisotropic_section_model import (GeneralizedBeam, RestrainedTorsionBeam, ThinWalledSection,  # noqa: E402
+from anisotropic_section_model import (GeneralizedBeam, RestrainedTorsionBeam, SolidSection, ThinWalledSection,  # noqa: E402
                                        TimoshenkoBeam)
-from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_wall import BEAMDYN_FROM_ONEDFEM  # noqa: E402
 from laminate_constitutive_model import create_default_library  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
@@ -57,12 +55,11 @@ def layup(theta):
 
 # ----------------------------------------------------------------------------- section sweep
 def sweep(lib):
-    p = BEAMDYN_FROM_ONEDFEM
     out = {"theta": ANGLES, "GJ": [], "GJ_free": [], "solid_GJ": [], "solid_GJ_free": [], "EGamma": [],
            "decay_length": []}
     for th in ANGLES:
         s = box.thin(lib, layup(th), b=B)
-        Ks = SolidSectionAnalysis(box.solid(lib, layup(th), b=B)).stiffness[np.ix_(p, p)]
+        Ks = SolidSection(box.solid(lib, layup(th), b=B)).timoshenko_stiffness((0.0, 0.0))
         out["GJ"].append(s.GJ)
         out["GJ_free"].append(s.GJ_free)
         out["solid_GJ"].append(float(Ks[5, 5]))

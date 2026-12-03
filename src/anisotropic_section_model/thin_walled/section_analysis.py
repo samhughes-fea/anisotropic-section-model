@@ -94,7 +94,7 @@ import numpy.typing as npt
 from anisotropic_section_model.stage_log import stage
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
 from anisotropic_section_model.thin_walled.thin_walled_geometry import (
-    ThinWalledSection,
+    MidlineGeometry,
 )
 from anisotropic_section_model.thin_walled.wall_stiffness import (
     condensed_wall_stiffness,
@@ -211,7 +211,7 @@ class ThinWalledSectionAnalysis:
 
     Parameters
     ----------
-    section : ThinWalledSection
+    section : MidlineGeometry
         Mid-line geometry. Coordinates ``(y, z)``; results are about its origin.
     laminates : mapping int -> WallLaminate
         Laminate of each ``laminate_id`` used by the walls.
@@ -235,7 +235,7 @@ class ThinWalledSectionAnalysis:
 
     def __init__(
         self,
-        section: ThinWalledSection,
+        section: MidlineGeometry,
         laminates: Mapping[int, WallLaminate],
         hoop: str = "free",
         n_sub: int = 1,

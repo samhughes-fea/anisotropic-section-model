@@ -42,12 +42,12 @@ def test_public_contract() -> None:
 
 
 def test_section_analysis_reports_on_the_shared_logger() -> None:
-    from anisotropic_section_model.thin_walled import ThinWalledSection, Wall, WallLaminate
+    from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
     from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
     points = {1: (0.0, 0.0), 2: (0.1, 0.0), 3: (0.1, 0.05), 4: (0.0, 0.05)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 3, 4, 1), Wall(4, 4, 1, 1)]
-    section = ThinWalledSection(points, walls)
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]
+    section = MidlineGeometry(points, walls)
     laminate = WallLaminate.isotropic(70.0e9, 0.3, 0.001)
     with collecting() as sink:
         ThinWalledSectionAnalysis(section, {1: laminate}).stiffness

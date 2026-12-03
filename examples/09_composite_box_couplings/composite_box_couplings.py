@@ -10,7 +10,7 @@ independently. Two layups give the two classic couplings:
   how a wind turbine blade is tailored to twist as it bends.
 
 The section stiffness is computed by thin-wall theory (``ThinWalledSection``) and by the
-solid section (``SolidSectionAnalysis``, every ply meshed), for ply angles from 0 to 90
+solid section (``SolidSection``, every ply meshed), for ply angles from 0 to 90
 degrees. Then a shell model of a 0.76 m cantilever checks what the couplings do: the CUS
 box under tension and the CAS box under a flapwise tip force, against ``TimoshenkoBeam``
 on each 6 x 6.
@@ -34,9 +34,7 @@ import numpy as np  # noqa: E402
 from _shared import composite_box as box  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
-from anisotropic_section_model import ThinWalledSection, TimoshenkoBeam  # noqa: E402
-from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_wall import BEAMDYN_FROM_ONEDFEM  # noqa: E402
+from anisotropic_section_model import SolidSection, ThinWalledSection, TimoshenkoBeam  # noqa: E402
 from laminate_constitutive_model import create_default_library  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
@@ -56,9 +54,8 @@ def normalised(K, i, j):
 
 
 def solid_k6(lib, layup):
-    """The solid section's 6 x 6 about the box centre, in the top-level (BeamDyn) order."""
-    p = BEAMDYN_FROM_ONEDFEM
-    return SolidSectionAnalysis(box.solid(lib, layup)).stiffness[np.ix_(p, p)]
+    """The solid section's 6 x 6 about the box centre, in the public (BeamDyn) order."""
+    return SolidSection(box.solid(lib, layup)).timoshenko_stiffness((0.0, 0.0))
 
 
 def sweep(lib):
@@ -89,8 +86,7 @@ def matrices(lib):
 
 
 def solid_k6_refined(lib, layup):
-    p = BEAMDYN_FROM_ONEDFEM
-    return SolidSectionAnalysis(box.solid(lib, layup, refine=2)).stiffness[np.ix_(p, p)]
+    return SolidSection(box.solid(lib, layup, refine=2)).timoshenko_stiffness((0.0, 0.0))
 
 
 # ----------------------------------------------------------------------------- shell cantilevers

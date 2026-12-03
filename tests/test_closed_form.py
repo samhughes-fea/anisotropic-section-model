@@ -5,7 +5,7 @@ import pytest
 from anisotropic_section_model.closed_form import channel_properties, i_section_properties, rectangle_properties
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
-from anisotropic_section_model.thin_walled import ThinWalledSection, ThinWalledSectionAnalysis, Wall, WallLaminate
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.section_analysis import stiffness_about
 
 MAT = SolidMaterial.isotropic(1.0, 0.3)
@@ -51,9 +51,9 @@ def test_channel_matches_the_thin_walled_analysis():
     b, h, t_f, t_w = 0.1, 0.2, 0.002, 0.003
     c = channel_properties(b, h, t_f, t_w)
     pts = {1: (b, h / 2), 2: (0.0, h / 2), 3: (0.0, -h / 2), 4: (b, -h / 2)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 2), Wall(3, 3, 4, 1)]
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1)]
     lams = {1: WallLaminate.isotropic(1.0, 0.3, t_f), 2: WallLaminate.isotropic(1.0, 0.3, t_w)}
-    a = ThinWalledSectionAnalysis(ThinWalledSection(pts, walls), lams, hoop="free")
+    a = ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), lams, hoop="free")
     yc, zc = a.tension_centre
     K = stiffness_about(a.stiffness, yc, zc)
     assert yc == pytest.approx(b * b * t_f / c["A"], rel=1e-9)

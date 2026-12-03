@@ -54,7 +54,7 @@ import numpy as np
 import numpy.typing as npt
 
 #: version of the section-provider contract (``docs/package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (2, 1)
+SECTION_API_VERSION: Tuple[int, int] = (2, 2)
 
 #: the only frame this package builds sections in
 ENGINE_FRAME = "engine"
@@ -227,7 +227,6 @@ class SectionAnalysis:
         I_p: Optional[float] = None,
         y_sc: float = 0.0,
         z_sc: float = 0.0,
-        I_x: Optional[float] = None,
     ) -> "SectionAnalysis":
         """Section from classical inputs: ``diag(EA, EI_y, EI_z, kGA, kGA, GJ_t)``, shear and twist about the shear centre.
 
@@ -245,8 +244,8 @@ class SectionAnalysis:
 
         They are equal only for a circular section (solid or tube); otherwise ``J_t < I_p``.
         The mass holds ``m = rho A`` [kg/m] and the bending rotary inertias
-        ``I_yy = rho I_y``, ``I_zz = rho I_z`` [kg m], all about the origin. ``I_x`` is the
-        contract-v1 name of ``I_p``, kept for one release (``DeprecationWarning``).
+        ``I_yy = rho I_y``, ``I_zz = rho I_z`` [kg m], all about the origin. ``I_x=``, the
+        contract-v1 name of ``I_p``, was removed in 0.9.0.
 
         ``y_sc``, ``z_sc`` [m] place the shear centre relative to the centroid. Shear and
         twist are uncoupled about the shear centre, so its shear strains are
@@ -265,14 +264,6 @@ class SectionAnalysis:
         second-order terms take the centroid at the origin and a doubly symmetric
         section (Wagner term ``W = N I_p / A``); the cubic shear warping adds none.
         """
-        if I_x is not None:
-            import warnings
-
-            if I_p is not None:
-                raise TypeError("give the polar moment as I_p only (I_x is its old name)")
-            warnings.warn("SectionAnalysis.from_isotropic(I_x=...) is now I_p=...", DeprecationWarning,
-                          stacklevel=2)
-            I_p = I_x
         if I_p is None or I_p <= 0:
             I_p = I_y + I_z
         D = np.diag([E * A, E * I_y, E * I_z, kappa * G * A, kappa * G * A, G * J_t])

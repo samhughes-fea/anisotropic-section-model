@@ -40,7 +40,7 @@ import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
-from anisotropic_section_model.thin_walled.thin_walled_geometry import ThinWalledSection
+from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry
 from anisotropic_section_model.thin_walled.wall_stiffness import beam_wall_stiffness
 
 __all__ = ["SectionTaper", "section_taper", "section_taper_from_geometry", "taper_derivative"]
@@ -95,8 +95,8 @@ class SectionTaper:
 
 
 def section_taper(
-    start: ThinWalledSection,
-    end: ThinWalledSection,
+    start: MidlineGeometry,
+    end: MidlineGeometry,
     laminates: Mapping[int, WallLaminate],
     distance: float,
     n_gauss: int = 3,
@@ -105,7 +105,7 @@ def section_taper(
 
     Parameters
     ----------
-    start, end : ThinWalledSection
+    start, end : MidlineGeometry
         The section at two positions along the beam, ``distance`` apart (``end`` further
         along ``x``), with the same point ids and walls. Each point is the same material
         point at the two positions.
