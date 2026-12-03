@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.8.1] - 2026-12-03
+## [Unreleased]
 
 ### Removed
 
@@ -28,6 +28,8 @@
   [m^4] of `from_isotropic`.
 - Examples 09 and 10 take the solid section's stiffness from `SolidSection` (public
   frame) instead of reordering the engine's with `BEAMDYN_FROM_ONEDFEM`. Results unchanged.
+
+## [0.8.1] - 2026-12-03
 
 ### Changed
 
