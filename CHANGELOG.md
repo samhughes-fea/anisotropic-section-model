@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `SectionStrength.influence_derivative(param)` and `stress_derivative(param, forces)`:
+  exact derivatives of the recovered ply stresses of a thin-walled check for one ply angle
+  or thickness, the section forces held fixed. Every recovery step is differentiated
+  (`thin_walled.stress_derivative`), the interlaminar stresses included, and a thickness
+  keeps each sampling point at its fraction through its ply. First step of layup
+  derivatives of the strength results.
+- `SectionDerivative.beam_strains`: the derivative `(dP0, dP1)` of the Saint-Venant beam
+  strains per unit section force, next to `warping_fields`.
+
 ## [0.9.0] - 2026-12-03
 
 ### Removed

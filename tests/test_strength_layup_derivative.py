@@ -1,0 +1,88 @@
+"""Exact layup derivatives of SectionStrength ply stresses at fixed section forces (thin-walled)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from anisotropic_section_model.ply_failure import PlyStrength
+from anisotropic_section_model.section_strength import SectionStrength
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
+from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
+
+CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+STRENGTH = PlyStrength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
+#: an off-centre box with unbalanced, unsymmetric walls: every coupling is non-zero
+LAYUPS = {1: [(30.0, 1e-3), (0.0, 1e-3), (-60.0, 0.8e-3)], 2: [(45.0, 1.5e-3), (-45.0, 1.5e-3)]}
+#: rebuilt-section central-difference steps (degrees, metres) and relative tolerances, per
+#: stress component group: the in-plane stresses [s11, s22, t12] take a small step; the
+#: interlaminar ones come from s rates on the recovery's stencil, whose round-off needs a
+#: larger step (s33, a second s rate, is the noisiest)
+IN_PLANE, INTERLAMINAR = [0, 1, 5], [2, 3, 4]
+STEPS = {"angle": (1e-4, 1e-2), "thickness": (1e-8, 1e-6)}
+RTOL = np.array([1e-8, 1e-8, 1e-3, 1e-5, 1e-5, 1e-8])
+
+
+def _check(param=None, h=0.0, hoop="free", walls=None):
+    lams = {}
+    for lid, plies in LAYUPS.items():
+        out = []
+        for j, (angle, t) in enumerate(plies):
+            if param is not None and (param.laminate_id, param.ply) == (lid, j):
+                angle, t = (angle + h, t) if param.kind == "angle" else (angle, t + h)
+            out.append(Ply(CFRP, angle, t))
+        lams[lid] = WallLaminate(out)
+    lams[3] = WallLaminate([Ply(CFRP, 0.0, 2e-3)])  # not used by any wall
+    pts = {1: (-0.08, -0.03), 2: (0.12, -0.03), 3: (0.12, 0.07), 4: (-0.08, 0.07)}
+    geometry = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1),
+                                     MidlineWall(4, 4, 1, 2)])
+    an = ThinWalledSectionAnalysis(geometry, lams, hoop=hoop)
+    return SectionStrength.from_thin_walled(an, STRENGTH, points_per_wall=4, points_per_ply=3, walls=walls)
+
+
+PARAMS = [LayupParameter(1, 0, "angle"), LayupParameter(1, 2, "angle"), LayupParameter(2, 1, "angle"),
+          LayupParameter(1, 0, "thickness"), LayupParameter(1, 2, "thickness"), LayupParameter(2, 0, "thickness")]
+
+
+@pytest.mark.parametrize("hoop", ["free", "restrained"])
+@pytest.mark.parametrize("param", PARAMS, ids=lambda p: p.label)
+def test_influence_derivative_matches_rebuilt_sections(param, hoop):
+    check = _check(hoop=hoop)
+    d = check.influence_derivative(param)
+    for h, comps in zip(STEPS[param.kind], (IN_PLANE, INTERLAMINAR)):
+        fd = (_check(param, h, hoop).influence - _check(param, -h, hoop).influence) / (2.0 * h)
+        for k in comps:
+            scale = np.abs(fd[:, k]).max()
+            assert np.abs(d[:, k] - fd[:, k]).max() <= RTOL[k] * scale, (param.label, k)
+
+
+def test_stress_derivative_is_the_influence_derivative_times_the_forces():
+    check = _check()
+    p = LayupParameter(1, 1, "thickness")
+    forces = [120.0, -340.0, 2.0e4, 800.0, -1500.0, 260.0]
+    ref = (0.02, 0.01)
+    expected = check.influence_derivative(p) @ check._analysis_forces(np.asarray(forces), ref, "beam")
+    np.testing.assert_allclose(check.stress_derivative(p, forces, reference=ref), expected, rtol=0, atol=0)
+
+
+def test_a_laminate_the_section_does_not_use_gives_zeros():
+    check = _check()
+    assert not np.any(check.influence_derivative(LayupParameter(3, 0, "thickness")))
+
+
+def test_walls_of_other_laminates_move_only_through_the_section_solution():
+    """A thickness of laminate 2 changes the stresses on laminate-1 walls too (load sharing)."""
+    check = _check(walls=[1])
+    p = LayupParameter(2, 0, "thickness")
+    d = check.influence_derivative(p)
+    h = STEPS["thickness"][0]
+    fd = (_check(p, h, walls=[1]).influence - _check(p, -h, walls=[1]).influence) / (2.0 * h)
+    assert np.abs(d[:, 0]).max() > 0.0
+    np.testing.assert_allclose(d[:, 0], fd[:, 0], rtol=0, atol=1e-7 * np.abs(fd[:, 0]).max())
+
+
+def test_solid_checks_refuse_for_now():
+    check = SectionStrength(np.zeros((1, 6, 6)), [STRENGTH], [-1], [0], [0], [(0.0, 0.0)], [0.0], ["x"], "solid")
+    with pytest.raises(NotImplementedError):
+        check.influence_derivative(LayupParameter(1, 0, "angle"))
