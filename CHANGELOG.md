@@ -12,12 +12,12 @@
   outside the web at `y_sc = -(e + y_c)`, and matches `ThinWalledSectionAnalysis`.
   `rectangle_properties`' `J_t` used `min * max^3` instead of `max * min^3`, so a
   non-square rectangle's torsion constant was far too large (now within 0.5 % of the
-  solid section).
+  solid section) (#59).
 
 ### Added
 
 - Every `closed_form` result has `I_p = I_y + I_z`, the polar second moment about the
-  centroid; `I_x` (`section.txt`'s name for it) is the same number instead of 0.
+  centroid; `I_x` (`section.txt`'s name for it) is the same number instead of 0 (#59).
 
 ## [0.8.1] - 2026-12-03
 
