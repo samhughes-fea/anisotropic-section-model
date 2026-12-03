@@ -71,7 +71,8 @@ def section_properties_from_geometry(
     Returns
     -------
     dict
-        A, I_x, I_y, I_z, J_t, kappa, y_sc, z_sc. May include Gamma for future use.
+        A, I_p, I_x, I_y, I_z, J_t, kappa, y_sc, z_sc (``closed_form``); may include Gamma
+        for future use.
     """
     section_type_lower = section_type.strip().lower()
     if section_type_lower == "rectangle":
