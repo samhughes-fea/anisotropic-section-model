@@ -1,4 +1,4 @@
-# Synced from the shared development standard 0.2.0. Edit it there, not here.
+# Synced from the shared development standard 0.2.1. Edit it there, not here.
 name: release
 
 # Tags and releases a merged "chore(release): prepare X.Y.Z" pull request; the
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   release:
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-release.yml@main
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-release.yml@c95e8b6876287c6f732036181359130baba7065a # pinned by the sync
     permissions:
       contents: write
       id-token: write

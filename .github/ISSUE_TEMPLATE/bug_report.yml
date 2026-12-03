@@ -1,4 +1,4 @@
-# Synced from the shared development standard 0.2.0. Edit it there, not here.
+# Synced from the shared development standard 0.2.1. Edit it there, not here.
 name: Bug report
 description: Wrong results, a crash, or a failed check
 labels: [bug]

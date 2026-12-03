@@ -1,4 +1,4 @@
-# Synced from the shared development standard 0.2.0. Edit it there, not here.
+# Synced from the shared development standard 0.2.1. Edit it there, not here.
 name: label-sync
 
 # Applies the shared labels and this repository's .github/labels.yml.
@@ -13,4 +13,6 @@ permissions:
 
 jobs:
   sync:
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-label-sync.yml@main
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-label-sync.yml@c95e8b6876287c6f732036181359130baba7065a # pinned by the sync
+    with:
+      guidelines-ref: "c95e8b6876287c6f732036181359130baba7065a"
