@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model import axes
-from anisotropic_section_model.thin_wall import BEAMDYN_FROM_ONEDFEM
 
 
 def _spd(n, seed=0):
@@ -42,8 +41,11 @@ def test_from_engine_stacks_matrices():
         np.testing.assert_array_equal(out[i], axes.from_engine(K[i]))
 
 
-def test_legacy_permutation_is_the_same():
-    assert list(axes.FROM_ENGINE) == BEAMDYN_FROM_ONEDFEM
+def test_legacy_permutation_is_the_same_and_deprecated():
+    from anisotropic_section_model import thin_wall
+
+    with pytest.warns(DeprecationWarning, match="FROM_ENGINE"):
+        assert thin_wall.BEAMDYN_FROM_ONEDFEM == list(axes.FROM_ENGINE)
 
 
 def test_section_analysis_from_public_tables_is_in_the_engine_frame():

@@ -69,7 +69,7 @@ which does not depend on the reference axis. `I_p = int (y^2 + z^2) dA` (polar s
 moment, m^4, about the origin) enters only the mass, as the twist rotary inertia
 `mass["I_p"] = rho I_p = mass_matrix()[3, 3]` [kg m], and the Wagner term `I_p / A`. The
 two are equal only for a circular section. `from_isotropic` takes them as `J_t=` and
-`I_p=` (`I_x=` is the v1 name, deprecated).
+`I_p=` (`I_x=`, the v1 name, was removed in v2.2).
 
 ### v1.0 (ASM 0.5.x)
 
@@ -93,6 +93,21 @@ Tapered 2D sections (1d-fem, `[Section_Taper_2D]` in `section_taper.txt`) use
 distance apart) and `solid.layup_sensitivity.solid_section_derivative(taper=)`, which
 differentiates it through both meshes. Both have been in ASM since 0.5.0, so the contract
 stays at 2.1; they join the contract functions here.
+
+### v2.2 (ASM 0.9.0)
+
+API clean-up toward 1.0, with no change to any field:
+
+- The mid-line geometry the thin-walled engine reads is `thin_walled.MidlineGeometry`, its
+  walls `thin_walled.MidlineWall` (same constructor and attributes). Their old names,
+  `thin_walled.ThinWalledSection` and `thin_walled.Wall`, clashed with the top-level
+  `ThinWalledSection` and `Wall` (laminate walls, public frame). They still resolve, from
+  `thin_walled` and `thin_walled.thin_walled_geometry`, with a `DeprecationWarning`, and go
+  in 1.0 (contract 3.0). The top-level `ThinWalledSection` keeps its engine geometry as
+  `section.geometry`.
+- `SectionAnalysis.from_isotropic(I_x=)`, deprecated in v2.0, is removed: pass `I_p=`.
+  Removing a deprecated alias of a field that 1d-fem already reads under its new name
+  is a minor bump here, not a major one.
 
 ## Reference beams
 

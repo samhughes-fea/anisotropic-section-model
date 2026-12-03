@@ -4,7 +4,7 @@ Wind a box beam's plies at an angle and it stops stretching, bending and twistin
 independently. This example builds the two classic coupled boxes from the composite-beam
 literature and computes their section stiffness two ways:
 - thin-wall theory (`ThinWalledSection`);
-- the solid section (`SolidSectionAnalysis`), with every ply meshed.
+- the solid section (`SolidSection`), with every ply meshed.
 
 A shell model of a cantilever then checks that the couplings do to a real structure what
 the 6 × 6 says they will.

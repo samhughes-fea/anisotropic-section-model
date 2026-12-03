@@ -120,7 +120,10 @@ K_public = axes.stiffness_about(analysis.stiffness, (x, y))  # ... about a point
 The geometry kernel's own `write_windio` writes its twist without negating it, so its
 twist has the opposite sign to windIO's and to `BeamDynBlade.write_windio`'s.
 
-`ThinWalledSection` builds a `thin_walled.ThinWalledSectionAnalysis` of the same walls
+`ThinWalledSection` is the one section class to build from laminate walls. It keeps the
+same walls in the engine frame as `section.geometry` (a `thin_walled.MidlineGeometry`,
+whose walls name laminates by id; before 0.9.0 this was `thin_walled.ThinWalledSection`)
+and builds a `thin_walled.ThinWalledSectionAnalysis` of them
 (`section.analysis`) and takes its stiffness, centres and EΓ from it, so every wall
 coupling is included. The classical thin-wall values it used before are kept in
 `section.classical` and `classical_timoshenko_stiffness()` as a check; the two agree

@@ -21,7 +21,7 @@ from anisotropic_section_model.solid.compare import (
 )
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-from anisotropic_section_model.thin_walled import ThinWalledSection, Wall, WallLaminate
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
 E, NU = 70e9, 0.3
@@ -33,8 +33,8 @@ def iso(t, rho=2700.0):
 
 def box(b=0.20, h=0.10):
     pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 3, 4, 1), Wall(4, 4, 1, 1)]
-    return ThinWalledSection(pts, walls)
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]
+    return MidlineGeometry(pts, walls)
 
 
 def box_pair(elements_along=4):

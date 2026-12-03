@@ -49,7 +49,7 @@ to 4 to 5 digits on every case (`RESULTS.md`, `T6 %` column).
 - **Order.** BECAS's matrix is `[Vx, Vy, N, Mx, My, Mz]` with the beam along z; VABS's
   Timoshenko matrix is `[F1, F2, F3, M1, M2, M3]` = `[N, V2, V3, T, M2, M3]` with the beam
   along x1. Both sources' section coordinates are ASM's `(y, z)` unchanged, so
-  `K_becas = K[p, p]` with `p = [3, 4, 0, 1, 2, 5]` (the README's `BEAMDYN_FROM_ONEDFEM`)
+  `K_becas = K[p, p]` with `p = [3, 4, 0, 1, 2, 5]` (`axes.FROM_ENGINE`)
   and `K_vabs = K[q, q]` with `q = [0, 3, 4, 5, 1, 2]`. No sign changes are needed.
 - **Fibre angles.** ASM's `theta` is measured from the beam axis toward the wall direction
   `s` (`solid/material.py`). With `s` along +x for the squares, BECAS's 22.5° is ASM's
