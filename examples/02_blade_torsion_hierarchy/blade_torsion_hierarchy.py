@@ -61,7 +61,7 @@ def geometry(lib):
     airfoil = Airfoil.naca4("0024")
     stations = [Station(0.0, CHORD, airfoil, pitch_axis=0.3), Station(LENGTH, CHORD, airfoil, pitch_axis=0.3)]
     return BladeGeometry(stations, "2D-F-LC-0R", lams["skin"].thickness, spar_cap_thickness=lams["cap"].thickness,
-                         shear_web_thickness=lams["web"].thickness, web_positions=WEBS, pivot_fraction=0.3)
+                         shear_web_thickness=lams["web"].thickness, web_positions=WEBS, pitch_axis=0.3)
 
 
 def build(lib):

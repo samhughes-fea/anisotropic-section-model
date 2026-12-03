@@ -25,7 +25,7 @@ the same blade segment, on the geometry kernel's own curved shell mesh.
 
 ```python
 geo = BladeGeometry(stations, "2D-F-LC-0R", 0.003, spar_cap_thickness=0.008, shear_web_thickness=0.002,
-                    web_positions=(0.18, 0.48), pivot_fraction=0.3)
+                    web_positions=(0.18, 0.48), pitch_axis=0.3)
 mesh = quadratic_shell_mesh(shell_mesh(geo, h=0.06, zs=np.linspace(0, 6, 25)), geo)
 blade = BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(laminates, FSDTModel())
 section = ThinWalledSection.from_blade_mesh(blade, z=6.0)      # walls from the shell edges on that section
