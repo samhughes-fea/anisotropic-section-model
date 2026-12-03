@@ -1,6 +1,7 @@
-# This repository's own labels; the shared ones are in labels.base.yml (synced).
-# label-sync.yml applies both files; labels in neither are deleted.
-# Rules: docs/conventions/standard/labels.md. Never repeat a base label here.
+# This repository's own labels. The shared ones (type, flag, closing) are in the
+# development guidelines, shared/labels.base.yml; label-sync.yml applies both and
+# deletes labels in neither. Rules: https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/labels.md.
+# Never repeat a shared label here.
 
 - name: "area: solid"
   color: "fef2c0"
