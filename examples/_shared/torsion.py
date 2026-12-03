@@ -1,5 +1,9 @@
 """Shell-model helpers for the torsion examples: a box spar, Saint-Venant shear-flow loads,
 and the twist, distortion, warping and bimoment measured from a shell solution.
+
+The shell meshes are in the kernel's Cartesian order (x, y, z) = (Y, X, Z); the sections
+are in B (``_shared.frames``). Every helper here takes and returns section quantities in
+B (points (X, Y), torques and twists about +Z) and converts at the mesh.
 """
 
 from __future__ import annotations
@@ -10,9 +14,12 @@ import numpy as np
 
 from shell_fem import FEAMesh
 
+from _shared.frames import mesh_xy, section_displacement, section_xy
+
 
 def box_spar(width, height, length, laminates, n_width=6, n_height=4, n_span=30, kinematics=None):
-    """Quad8 shell box spar along z: caps (top, bottom) of ``width``, webs of ``height``.
+    """Quad8 shell box spar along z: caps (top, bottom) of ``width`` along the mesh's x (B's
+    Y), webs of ``height`` along its y (B's X).
 
     ``laminates`` maps "cap_top", "cap_bottom", "web_le", "web_te" to laminates (walls on
     their mid-surfaces). Returns an object with ``mesh``, ``node_sets`` (root, tip),
@@ -72,7 +79,8 @@ def section_nodes(mesh, z, tol=1e-9):
 
 
 def add_shear_flow_torque(case, mesh, section, z, torque):
-    """Nodal forces at section ``z`` that carry ``torque`` as the Saint-Venant shear flows.
+    """Nodal forces at section ``z`` that carry ``torque`` (M_Z, about +Z) as the Saint-Venant
+    shear flows.
 
     ``section`` is the ``ThinWalledSection`` cut from the mesh at ``z``. Each wall's
     flow q b along its tangent is shared between its two end nodes, so the loads are
@@ -83,13 +91,14 @@ def add_shear_flow_torque(case, mesh, section, z, torque):
         f = 0.5 * section.shear_flow[k] * scale * section.length[k] * section.tangent[k]
         for p in (section.start[k], section.end[k]):
             m = section.mesh_nodes[p]
-            case.add_nodal_load(m, 0, f[0])
-            case.add_nodal_load(m, 1, f[1])
+            case.add_nodal_load(m, 0, f[1])  # B (F_X, F_Y) is the mesh's (f_y, f_x)
+            case.add_nodal_load(m, 1, f[0])
     return case
 
 
 def shell_section_motion(solution, mesh, section, z):
-    """In-plane displacements, warping and mean twist of the section at z from a shell solution.
+    """In-plane displacements (u_X, u_Y), warping and mean twist (about +Z) of the section
+    at z from a shell solution.
 
     The mean twist is the least-squares rotation of the section nodes (uniform weights),
     the same measure as ``GBTSolution.mean_twist`` and an RBE3 reference node.
@@ -100,7 +109,7 @@ def shell_section_motion(solution, mesh, section, z):
     d = np.zeros((len(P), 3))
     for m in nodes:
         if m in lookup:
-            d[lookup[m]] = solution.node_displacement(m)[:3]
+            d[lookup[m]] = section_displacement(solution.node_displacement(m)[:3])
     c = P.mean(axis=0)
     r = P - c
     ut = d[:, :2] - d[:, :2].mean(axis=0)
@@ -109,7 +118,7 @@ def shell_section_motion(solution, mesh, section, z):
 
 
 def _omega_at(section, xy):
-    """Saint-Venant warping function at points (projected on the nearest wall)."""
+    """Saint-Venant warping function at points (X, Y) (projected on the nearest wall)."""
     P = section.points
     out = np.zeros(len(xy))
     for n, p in enumerate(xy):
@@ -131,7 +140,7 @@ def shell_bimoment(results, mesh, section, z_rows):
     Returns the row mid-points and the bimoments.
     """
     g = results.gauss_points()
-    omega = _omega_at(section, g.xyz[:, :2])
+    omega = _omega_at(section, section_xy(g.xyz))
     zc, B = [], []
     for za, zb in z_rows:
         sel = (g.xyz[:, 2] >= za) & (g.xyz[:, 2] <= zb)
@@ -141,22 +150,25 @@ def shell_bimoment(results, mesh, section, z_rows):
 
 
 def shell_wall_axial(results, z_rows):
-    """N_zz (local x = span) at the Gauss points of an element row, with their (x, y)."""
+    """N_zz (local x = span) at the Gauss points of an element row, with their (X, Y, Z)."""
     g = results.gauss_points()
     za, zb = z_rows
     sel = (g.xyz[:, 2] >= za) & (g.xyz[:, 2] <= zb)
-    return g.xyz[sel], g.N[sel, 0]
+    return section_displacement(g.xyz[sel]), g.N[sel, 0]
 
 
 def add_rib(mesh, bcs, z, centre=(0.0, 0.0)):
-    """A rib at section z: a reference node tied to the section's in-plane translations (RBE2).
+    """A rib at section z: a reference node at ``centre`` (X, Y) tied to the section's
+    in-plane translations (RBE2).
 
     The section stays rigid in its plane and free to warp. Returns the reference node,
-    whose rotation about z is the rib's twist and which takes a torque as a moment.
+    whose rotation about the mesh's z is minus the rib's twist; give it a torque M_Z with
+    ``_shared.frames.add_load(case, ref, 5, M_Z)``.
     """
     from shell_fem import add_reference_node, rigid_link
 
-    ref = add_reference_node(mesh, (centre[0], centre[1], z))
+    x, y = mesh_xy(centre)
+    ref = add_reference_node(mesh, (x, y, z))
     rigid_link(mesh, bcs, ref, section_nodes(mesh, z), dofs=(0, 1))
     bcs.fix([ref], [2, 3, 4])
     return ref
@@ -187,7 +199,7 @@ def loop_order(section, walls):
 
 
 def contour_coordinate(section, order, s0, xy):
-    """Arc length along a wall loop (from ``loop_order``) of the points ``xy`` (nearest wall)."""
+    """Arc length along a wall loop (from ``loop_order``) of the points ``xy`` = (X, Y) (nearest wall)."""
     P = section.points
     out = np.zeros(len(xy))
     for n, p in enumerate(xy):

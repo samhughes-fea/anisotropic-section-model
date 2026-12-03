@@ -22,12 +22,13 @@ The three-cell NACA 0024 blade of examples 02 and 05: 1 m chord, 3 m long, glass
 webs [45/−45]s at 18 % and 48 % chord. The geometry kernel builds it (`BladeGeometry`, layout
 `2D-F-LC-0R`). It is clamped at the root and loaded through a tip rib at the shear centre in two cases:
 
-| Case | F_x (edgewise) | F_y (flapwise) | M_z (torque) |
+| Case | F_X (flapwise) | F_Y (edgewise) | M_Z (torque) |
 |---|---:|---:|---:|
-| flapwise | 3 kN | 30 kN | 4 kN m |
-| edgewise | −40 kN | −6 kN | −3 kN m |
+| flapwise | 30 kN | 3 kN | −4 kN m |
+| edgewise | −6 kN | −40 kN | 3 kN m |
 
-x points to the trailing edge and y to the suction side, as in every blade example. The ply
+The loads are in the geometry kernel's blade frame B: X points to the suction side, Y to
+the trailing edge and Z to the tip, right-handed. The ply
 strengths are laminate-constitutive-model's library values for T300/5208 and E-glass/epoxy.
 
 ## The check
@@ -37,11 +38,11 @@ from anisotropic_section_model import SectionStrength, ThinWalledSection
 
 section = ThinWalledSection.from_blade_mesh(blade, z=1.5)
 check = SectionStrength.from_thin_walled(section)          # strengths from the plies' materials
-result = check.evaluate(cut_forces(z, tip, section.shear_centre))   # [Fx, Fy, N, Mx, My, Mz]
+result = check.evaluate(cut_forces(z, tip, section.shear_centre))   # [F_X, F_Y, N, M_X, M_Y, M_Z]
 critical = result.critical()      # wall, ply, position, criterion, mode, exposure
 ```
 
-1. **Section forces.** A cantilever is statically determinate, so `[Fx, Fy, N, Mx, My, Mz]`
+1. **Section forces.** A cantilever is statically determinate, so `[F_X, F_Y, N, M_X, M_Y, M_Z]`
    at every cut follow from the tip load by statics (`cut_forces` in the script). They would
    for a tapered blade too.
 2. **Ply stresses.** `SectionStrength.from_thin_walled` takes the coupled Saint-Venant wall

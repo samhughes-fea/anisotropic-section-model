@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from anisotropic_section_model import ThinWalledSection, TimoshenkoBeam
+from anisotropic_section_model import ThinWalledSection, TimoshenkoBeam, axes
 from anisotropic_section_model.ply_failure import PlyStrength, exposures
 from anisotropic_section_model.section_strength import SectionStrength, to_analysis_forces
 from anisotropic_section_model.solid.mesh import SectionMesh
@@ -49,8 +49,9 @@ def test_bending_stress_is_my_over_i(aluminium_box):
     y = check.position[:, 1] - s.centroid[1]
     mid = np.abs(check.n) < 1e-12
     E = 68.9e9
-    # uniaxial wall stress at the mid-surface: sigma = E kappa y (walls free in the hoop direction)
-    assert np.allclose(r.stress[mid, 0], E * M / s.EI_xx * y[mid], rtol=1e-2, atol=1e-3 * np.abs(r.stress[:, 0]).max())
+    # uniaxial wall stress at the mid-surface: sigma = E kappa_X Y, M_X = EI_XX kappa_X (walls free
+    # in the hoop direction; B is right-handed, kernel R1.15)
+    assert np.allclose(r.stress[mid, 0], E * M / s.EI_XX * y[mid], rtol=1e-2, atol=1e-3 * np.abs(r.stress[:, 0]).max())
     # the maximum-stress exposure is sigma / X at the extreme fibre
     c = r.critical("max_stress")
     assert c.exposure == pytest.approx(np.abs(r.stress[:, 0]).max() / ALU.Xt, rel=1e-9)
@@ -131,7 +132,8 @@ def test_ply_stresses_against_a_shell_box(composite):
     for d in (0, 1, 5):
         case.add_nodal_load(ref, d, load[d])
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
-    forces = TimoshenkoBeam(sec.timoshenko_stiffness(), Ls, 1).clamp(0.0).add_force(Ls, load).solve()
+    # the shell mesh is in the kernel's swapped order (x, y) = (Y, X); the section is in B
+    forces = TimoshenkoBeam(sec.timoshenko_stiffness(), Ls, 1).clamp(0.0).add_force(Ls, axes.from_swapped(load)).solve()
     check = SectionStrength.from_thin_walled(sec, points_per_wall=3)
     rec = ExactStressRecoverer()
     shell, ours = [], []
@@ -141,7 +143,7 @@ def test_ply_stresses_against_a_shell_box(composite):
             continue
         u = sol.element_displacements(e.element_id)
         xyz = e.global_coordinates(0.0, 0.0)
-        d = np.linalg.norm(check.position - xyz[:2], axis=1)
+        d = np.linalg.norm(check.position - axes.point_from_swapped(xyz[:2]), axis=1)
         s_ours = check.stresses(forces.section_forces(xyz[2])[0])
         for k, (zb, zt) in enumerate(e.laminate.ply_bounds()):
             j = np.where((d < 1e-9) & (check.ply == k) & np.isclose(check.n, 0.5 * (zb + zt)))[0]

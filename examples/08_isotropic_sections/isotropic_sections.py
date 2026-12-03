@@ -124,7 +124,7 @@ def thin_results(lib):
     out = {"E": E, "G": G, "exact": closed_forms(E, G), "computed": {}, "drawing": {}}
     for name, s in secs.items():
         K = s.timoshenko_stiffness(s.shear_centre)
-        out["computed"][name] = {"EA": s.EA, "EI": s.EI_xx, "GJ": s.GJ, "EGamma": s.EGamma,
+        out["computed"][name] = {"EA": s.EA, "EI": s.EI_XX, "GJ": s.GJ, "EGamma": s.EGamma,
                                  "x_sc": s.shear_centre[0], "y_sc": s.shear_centre[1],
                                  "x_c": s.centroid[0], "kappa": K[1, 1] / (G * s.EA / E)}
         out["drawing"][name] = {"points": s.points.tolist(), "start": s.start.tolist(), "end": s.end.tolist(),
@@ -144,7 +144,7 @@ def thin_results(lib):
     for n in (8, 16, 32, 64, 128, 256):
         t_ = ThinWalledSection.from_segments(arc(n, lam))
         conv["n"].append(n)
-        for k, v in (("EA", t_.EA), ("EI", t_.EI_xx), ("GJ", t_.GJ)):
+        for k, v in (("EA", t_.EA), ("EI", t_.EI_XX), ("GJ", t_.GJ)):
             conv[k].append(abs(v / ex[k] - 1))
     out["polygon"] = conv
     return out
@@ -199,7 +199,7 @@ def solid_results():
         thick["solid_GJ"].append(K[5, 5] / (G_al * GJ_x))
         thick["solid_EI"].append(K[2, 2] / (E_al * EI_x))
         thick["thin_GJ"].append(s.GJ / (G_al * GJ_x))
-        thick["thin_EI"].append(s.EI_xx / (E_al * EI_x))
+        thick["thin_EI"].append(s.EI_XX / (E_al * EI_x))
     out["thick_tube"] = thick
     return out
 

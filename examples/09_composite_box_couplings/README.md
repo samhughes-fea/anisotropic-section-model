@@ -27,15 +27,16 @@ round the contour.
   round the box and the fibres form one continuous helix. Pulling the box makes every wall
   shear the same way round the contour, and a shear flow running round a closed section
   is a twist. The result is **extension-twist** coupling, K₃₆ in BeamDyn's order
-  `[Fx, Fy, N, Mx, My, T]`. A CUS box also couples each transverse shear force with the
-  bending about the same axis (K₁₄, K₂₅).
+  `[F_X, F_Y, N, M_X, M_Y, M_Z]` (frame B). A CUS box also couples each transverse shear
+  force with the bending about the same axis (K₁₄, K₂₅).
 - **CAS** (circumferentially asymmetric stiffness): the top wall is [θ]₆ and the bottom
   wall is [−θ]₆ in their own axes. Because the two walls face opposite ways, their fibres
   point the same way when seen from outside the beam. Flap bending stretches one and
   compresses the other, so they shear in opposite senses, which again runs round the
-  contour as a twist. The result is **bending-twist** coupling, K₄₆. This is the coupling
+  contour as a twist. The result is **bending-twist** coupling, K₅₆ (flap bending M_Y with
+  twist M_Z). This is the coupling
   a wind turbine blade is tailored with, so that it twists to shed load as it bends. A
-  CAS box also couples extension with shear (K₁₃).
+  CAS box also couples extension with edgewise shear (K₂₃).
 
 Both couplings are zero at 0° and 90°, where the walls are orthotropic in the beam axes.
 They peak between about 20° and 30°. Changing θ to −θ reverses their sign. The script
@@ -51,12 +52,12 @@ the same box, not with those tests.
 
 The solid section meshes every ply, with one Q8 row per ply, and needs no thin-wall
 assumption. It is the reference here. It is converged: doubling the mesh changes K₃₆ by
-0.06 % and K₄₆ by 0.05 %.
+0.06 % and K₅₆ by 0.05 %.
 
 | θ = 15° | coupling, thin-wall | coupling, solid | largest diagonal difference |
 | --- | --- | --- | --- |
-| CUS K₃₆ / √(K₃₃K₆₆) | +0.657 | +0.650 | 2.4 % (EI_y) |
-| CAS K₄₆ / √(K₄₄K₆₆) | +0.527 | +0.529 | 1.5 % (EI_y) |
+| CUS K₃₆ / √(K₃₃K₆₆) | −0.657 | −0.650 | 2.4 % (EI_X) |
+| CAS K₅₆ / √(K₅₅K₆₆) | +0.527 | +0.529 | 1.5 % (EI_X) |
 
 Across all angles (figure, right) thin-wall theory stays within 3 % of the solid section
 on every diagonal term. The wall here is t/h = 6 % of the box depth, so thin-wall theory
@@ -70,10 +71,10 @@ The cantilever is the same box, 0.762 m long, modelled with Quad8 FSDT shells (s
 and clamped at the root. A tip rib holds the section's shape and leaves it free to warp
 and stretch.
 
-- **CUS under 2 kN tension** twists by −5.52° at the tip. `TimoshenkoBeam` on the
-  thin-wall 6 × 6 gives −5.53°, a 0.05 % difference. The twist rate is constant, because
+- **CUS under 2 kN tension** twists by +5.52° about Z at the tip. `TimoshenkoBeam` on the
+  thin-wall 6 × 6 gives +5.53°, a 0.05 % difference. The twist rate is constant, because
   the axial force is. An uncoupled box would not twist at all.
-- **CAS under a 20 N flapwise tip force** twists by 2.47° at the tip, against 2.49° from
+- **CAS under a 20 N flapwise tip force** (along +X) twists by −2.47° about Z at the tip, against −2.49° from
   the beam (0.7 %). The twist rate follows the bending moment, which falls to zero at the
   tip, so the twist curve flattens there.
 
@@ -86,7 +87,7 @@ section from warping, which the 6 × 6 beam does not model (example 10 does).
 from _shared import composite_box as box     # this example's box builders
 
 s = box.thin(lib, box.cus(15.0))              # ThinWalledSection
-K = s.timoshenko_stiffness((0.0, 0.0))        # BeamDyn order [Fx, Fy, N, Mx, My, T]
+K = s.timoshenko_stiffness((0.0, 0.0))        # BeamDyn order, frame B: [F_X, F_Y, N, M_X, M_Y, M_Z]
 K[2, 5] / np.sqrt(K[2, 2] * K[5, 5])          # extension-twist
 
 from anisotropic_section_model import SolidSection

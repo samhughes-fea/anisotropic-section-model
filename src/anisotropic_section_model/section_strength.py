@@ -11,12 +11,12 @@ Running it along a beam (forces from a beam solve, envelopes over load cases) is
 
 Forces
 ------
-Section forces are in this package's beam order (``TimoshenkoBeam``,
-``ThinWalledSection.timoshenko_stiffness``, BeamDyn): ``[Fx, Fy, N, Mx, My, Mz]`` in the
-section axes ``(x, y)``, beam axis ``z``, about ``reference`` (the section origin by
-default). ``order="analysis"`` takes them in the section analyses' own order,
+Section forces are in this package's beam order in the public frame B (``axes``,
+``ThinWalledSection.timoshenko_stiffness``, BeamDyn): ``[F_X, F_Y, N, M_X, M_Y, M_Z]``,
+beam axis ``Z``, about ``reference`` (X, Y) (the section origin by default).
+``order="analysis"`` takes them in the section analyses' own (engine) order,
 ``[N, M_y, M_z, V_y, V_z, T]`` about the origin, with their beam axis ``x`` and section
-``(y, z)`` being ``z`` and ``(x, y)`` here.
+``(y, z)`` being B's ``Z`` and ``(Y, X)`` (``axes.to_engine``). Positions are B's ``(X, Y)``.
 
 Recovery
 --------
@@ -57,22 +57,26 @@ __all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "ANALYSI
 
 Array = npt.NDArray[np.float64]
 
-#: positions of the section analyses' forces [N, M_y, M_z, V_y, V_z, T] in the beam order
-#: [Fx, Fy, N, Mx, My, Mz] (``axes.TO_ENGINE``, the inverse of ``axes.FROM_ENGINE``)
+#: positions of the section analyses' forces [N, M_y, M_z, V_y, V_z, T] in the swapped-order
+#: beam forces [Fx, Fy, N, Mx, My, Mz] (``axes.TO_ENGINE``); B forces go through
+#: ``to_analysis_forces`` (``axes.to_engine``), which also changes the moments' signs
 ANALYSIS_FROM_BEAM = [2, 3, 4, 0, 1, 5]
 
 StrengthSpec = Union[PlyStrength, Mapping, Callable, None]
 
 
 def to_analysis_forces(forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0)) -> Array:
-    """Beam-order section forces ``(..., 6)`` about ``reference`` to the analysis order about the origin."""
+    """B beam-order section forces ``(..., 6)`` about ``reference`` (X, Y) to the analysis
+    (engine) order about the origin."""
+    from anisotropic_section_model import axes
+
     f = np.array(forces, dtype=np.float64, copy=True)
     x, y = float(reference[0]), float(reference[1])
-    if x or y:
+    if x or y:  # moments about the origin: M + r x F (B is right-handed)
         f[..., 3] += y * f[..., 2]
         f[..., 4] -= x * f[..., 2]
         f[..., 5] += x * f[..., 1] - y * f[..., 0]
-    return f[..., ANALYSIS_FROM_BEAM]
+    return f @ axes._engine_to_b_matrix(6)
 
 
 @dataclass(frozen=True)
@@ -81,7 +85,7 @@ class CriticalPoint:
 
     ``wall`` is the wall index (thin-walled) or ``None``; ``element`` the mesh element
     (solid) or ``None``. ``name`` is the wall's name, when it has one. ``position`` is
-    ``(x, y)`` in the section axes, ``n`` the height through the wall (thin-walled).
+    ``(X, Y)`` in B, ``n`` the height through the wall (thin-walled).
     ``criterion`` is the governing criterion and ``mode`` its mode. ``stress`` is the ply
     stress there, ply axes.
     """
@@ -195,7 +199,7 @@ class SectionStrength:
     ply : ndarray of int
         Ply index from the bottom of its laminate (-1 for an untagged solid element).
     position : ndarray (m, 2)
-        ``(x, y)`` in the section axes.
+        ``(X, Y)`` in B (given to the constructor as the analyses' engine ``(y, z)``).
     n : ndarray
         Height through the wall from its reference line (thin-walled; 0 for solid).
     names : list of str
@@ -208,7 +212,7 @@ class SectionStrength:
         self.wall = np.asarray(wall, dtype=np.int64)
         self.element = np.asarray(element, dtype=np.int64)
         self.ply = np.asarray(ply, dtype=np.int64)
-        self.position = np.asarray(position, dtype=np.float64).reshape(-1, 2)
+        self.position = np.asarray(position, dtype=np.float64).reshape(-1, 2)[:, ::-1].copy()
         self.n = np.asarray(n, dtype=np.float64)
         self.names = list(names)
         self.kind = kind

@@ -23,9 +23,10 @@ Closed form     rectangle_properties, i_section_properties, channel_properties,
                 section_properties_from_geometry, reduced_section_from_integrals,
                 principal axes of the full section (not only the reduced one)
 
-Axes            ``axes``: the one public frame (beam axis z, x to the trailing edge, y to
-                the suction side, BeamDyn's strain order, right-handed twist) and every
-                conversion out of it; SolidSection (2D finite-element sections in it)
+Axes            ``axes``: the one public frame, the geometry kernel's blade frame B
+                (X flapwise to the suction side, Y edgewise to the trailing edge, Z root to
+                tip, right-handed; BeamDyn's strain order and twist) and every conversion
+                out of it; SolidSection (2D finite-element sections in it)
 
 Engine subpackages, moved from 1d-fem's ``section_integration``. They work in the engine
 frame (beam axis x, section axes (y, z); ``axes.from_engine`` converts), and the classes

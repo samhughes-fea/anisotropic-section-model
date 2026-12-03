@@ -1,12 +1,13 @@
-"""``SolidSection``: a 2D finite-element section in the package's public frame.
+"""``SolidSection``: a 2D finite-element section in the package's public frame B.
 
 ``solid.SolidSectionAnalysis`` (the Giavotto / BECAS method on a 2D mesh) works in the
 engine frame (beam axis x, section axes (y, z), ``axes.ENGINE_STRAINS``).
-``SolidSection`` gives the same results in the public frame (``axes``): beam axis z,
-section axes (x, y), BeamDyn's order ``[Fx, Fy, N, Mx, My, Mz]`` against
-``[gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z]``, as ``ThinWalledSection`` does
-for wall mid-lines. Section coordinates are the same numbers in both frames, so a mesh
-is built once and read either way; the engine analysis is kept in ``analysis``.
+``SolidSection`` gives the same results in the public frame B (``axes``): beam axis Z,
+X flapwise towards the suction side, Y towards the trailing edge, BeamDyn's order
+``[F_X, F_Y, N, M_X, M_Y, M_Z]`` against ``[gamma_X, gamma_Y, eps, kappa_X, kappa_Y,
+kappa_Z]``, as ``ThinWalledSection`` does for wall mid-lines. The mesh (``mesh``) stays
+in the engine's section coordinates ``(y, z)``, which are the kernel's Cartesian
+``(x, y)`` of a cut and B's ``(Y, X)``; the engine analysis is kept in ``analysis``.
 
 Public API
 ----------
@@ -23,7 +24,7 @@ from .axes import from_engine, mass_matrix, stiffness_about, to_engine
 
 
 class SolidSection:
-    """A meshed beam section with its results in the public frame.
+    """A meshed beam section with its results in the public frame B (``axes``).
 
     ``mesh`` is a ``solid.SectionMesh``. Build one from a kernel cut with ``from_cut``,
     from a thin-walled geometry with ``SectionMesh.from_thin_walled``, or from Gmsh with
@@ -46,29 +47,32 @@ class SolidSection:
 
     # ------------------------------------------------------------ stiffness
     def timoshenko_stiffness(self, reference=(0.0, 0.0)) -> np.ndarray:
-        """6 x 6 Timoshenko stiffness about ``reference`` (x, y), fully coupled, in
+        """6 x 6 Timoshenko stiffness about ``reference`` (X, Y), fully coupled, in B and
         BeamDyn's order (``axes.STRAINS``), as ``ThinWalledSection.timoshenko_stiffness``."""
         return stiffness_about(self.analysis.stiffness, reference)
 
     def mass_matrix(self, reference=(0.0, 0.0)) -> np.ndarray:
-        """6 x 6 sectional mass matrix about ``reference``, as
+        """6 x 6 sectional mass matrix about ``reference`` (X, Y), in B, as
         ``ThinWalledSection.mass_matrix`` (BeamDyn's order and form)."""
         return mass_matrix(self.analysis.mass_properties, reference)
 
     def strain_response(self, forces) -> np.ndarray:
-        """Public strains for public ``forces`` ``[Fx, Fy, N, Mx, My, Mz]`` about the origin."""
+        """Strains (B, ``axes.STRAINS``) for ``forces`` ``[F_X, F_Y, N, M_X, M_Y, M_Z]`` (B)
+        about the origin."""
         return from_engine(self.analysis.strain_response(to_engine(np.asarray(forces, dtype=float))))
 
     # ------------------------------------------------------------ centres and torsion
     @property
     def shear_centre(self) -> Tuple[float, float]:
-        """Point (x, y) where a transverse force causes no twist."""
-        return self.analysis.shear_centre
+        """Point (X, Y) in B where a transverse force causes no twist."""
+        y, z = self.analysis.shear_centre  # engine (y, z) are B's (Y, X)
+        return (float(z), float(y))
 
     @property
     def tension_centre(self) -> Tuple[float, float]:
-        """Point (x, y) where an axial force causes no bending curvature."""
-        return self.analysis.tension_centre
+        """Point (X, Y) in B where an axial force causes no bending curvature."""
+        y, z = self.analysis.tension_centre
+        return (float(z), float(y))
 
     @property
     def GJ_free(self) -> float:
@@ -82,7 +86,7 @@ class SolidSection:
         return float(self.analysis.warping_constant)
 
     def point_stresses(self, forces) -> list:
-        """3D states at the quadrature points for public ``forces`` ``[Fx, Fy, N, Mx, My, Mz]``.
+        """3D states at the quadrature points for ``forces`` ``[F_X, F_Y, N, M_X, M_Y, M_Z]`` (B).
 
         Each is a ``solid.section_analysis.PointStress``, whose section-axes Voigt
         stresses are in the engine's 3D axes (``xx`` along the beam); its material and

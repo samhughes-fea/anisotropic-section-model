@@ -2,8 +2,9 @@
 """Closed-form section properties: rectangle, I-section, channel (A, I_y, I_z, J_t, kappa, y_sc, z_sc).
 
 These are 1d-fem's classical section inputs, so they are in the engine frame (``axes``):
-beam axis x, section axes (y, z). In the public frame the engine's y and z are x and y,
-so ``I_y`` (= int z^2) is the public ``I_xx`` and ``I_z`` (= int y^2) the public ``I_yy``.
+beam axis x, section axes (y, z). In the public frame B (``axes``) the engine's y and z
+are Y and X, so ``I_y`` (= int z^2) is B's ``I_YY`` (= int X^2) and ``I_z`` (= int y^2)
+B's ``I_XX`` (= int Y^2).
 """
 
 from typing import Dict

@@ -12,8 +12,8 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model import BeamDynBlade, ThinWalledSection, TimoshenkoBeam
-from anisotropic_section_model.axes import twist_from_kernel
-from anisotropic_section_model.beamdyn import MIRROR, rotation6, to_beamdyn_frame
+from anisotropic_section_model.axes import SWAPPED_TO_B, point_from_swapped, twist_from_kernel
+from anisotropic_section_model.beamdyn import rotation6, to_beamdyn_frame
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from shell_fem import Laminate, create_default_library
 
@@ -92,16 +92,21 @@ def test_mass_matrix_moves_with_the_reference(laminates):
 
 
 # ---------------------------------------------------------------- frames
-def test_mirror_and_rotation():
-    assert np.allclose(MIRROR @ MIRROR, np.eye(6))
-    assert np.linalg.det(MIRROR[:3, :3]) == pytest.approx(-1.0)
+def test_rotation_and_the_beamdyn_frame():
     R = rotation6(30.0)
     assert np.allclose(R @ R.T, np.eye(6))
     assert np.allclose(R[:2, :2], [[np.sqrt(3) / 2, -0.5], [0.5, np.sqrt(3) / 2]])
-    # stiffness terms land where BeamDyn expects them: flap (bending about the chord line,
-    # the section's kappa_x) becomes K55, edge (about y) becomes K44
+    # the public frame B is BeamDyn's: untwisted, every term stays where it is (K44 edgewise,
+    # bending about X, K55 flapwise, bending about Y)
     K = np.diag([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
-    assert np.allclose(np.diag(to_beamdyn_frame(K)), [2.0, 1.0, 3.0, 5.0, 4.0, 6.0])
+    assert np.array_equal(to_beamdyn_frame(K), K)
+
+
+def test_mirror_is_deprecated():
+    import anisotropic_section_model.beamdyn as bd
+
+    with pytest.warns(DeprecationWarning):
+        assert bd.MIRROR is SWAPPED_TO_B
 
 
 def test_twisted_cut_gives_the_untwisted_local_matrices(laminates):
@@ -118,31 +123,33 @@ def test_twisted_cut_gives_the_untwisted_local_matrices(laminates):
 
 
 def test_beamdyn_frame_reproduces_the_section_beam(laminates):
-    """The written matrices turned back by the twist and mirrored are the section's own."""
+    """The written matrices turned back by the twist are the section's own (both in B)."""
     geo = _geometry(12.0, offset=(0.05, -0.03))
     blade = BeamDynBlade.from_geometry(geo, laminates, z=np.linspace(0.0, LENGTH, 3))
     cut = geo.section_at(LENGTH / 2)
     sec = blade.sections[1]
-    T = MIRROR @ rotation6(cut.twist)
-    assert np.allclose(T.T @ blade.stiffness[1] @ T, sec.timoshenko_stiffness(cut.offset))
-    # the same tip load on both beams gives the same (mirrored) tip motion
+    offset = point_from_swapped(cut.offset)  # the kernel's (x, y) offset is B's (Y, X)
+    K_sec = sec.timoshenko_stiffness(offset)
+    assert np.allclose(blade.stiffness[1], to_beamdyn_frame(K_sec, blade.twist[1]))
+    # the same tip load on both beams gives the same tip motion
     f = np.array([1.0, 2.0, 30.0, 4.0, -5.0, 6.0])
-    u_sec = TimoshenkoBeam(sec.timoshenko_stiffness(cut.offset), LENGTH, 2).clamp(0.0).add_force(LENGTH, f).solve()
+    u_sec = TimoshenkoBeam(K_sec, LENGTH, 2).clamp(0.0).add_force(LENGTH, f).solve()
     R = rotation6(-blade.twist[1])  # BeamDyn turns its local frame by -twist about Z
     K_blade = R @ blade.stiffness[1] @ R.T
-    u_bd = TimoshenkoBeam(K_blade, LENGTH, 2).clamp(0.0).add_force(LENGTH, MIRROR @ f).solve()
-    assert np.allclose(u_bd.node_displacement(LENGTH), MIRROR @ u_sec.node_displacement(LENGTH))
+    u_bd = TimoshenkoBeam(K_blade, LENGTH, 2).clamp(0.0).add_force(LENGTH, f).solve()
+    assert np.allclose(u_bd.node_displacement(LENGTH), u_sec.node_displacement(LENGTH))
 
 
 def test_kernel_twist_is_the_negative_of_the_public_twist(laminates):
-    """A kernel cut twisted by t is the untwisted section turned by rotation6(-t): the
-    public twist (right-handed about z, BeamDyn's and windIO's) is -t."""
+    """A kernel cut with twist input tau is the public twist theta = -tau (BeamDyn's and
+    windIO's), and in B the section twisted by theta is the untwisted one turned by
+    rotation6(-theta) (kernel R1.4)."""
     flat = ThinWalledSection.from_geometry(_geometry(0.0).section_at(10.0), laminates)
     cut = _geometry(20.0).section_at(10.0)
     sec = ThinWalledSection.from_geometry(cut, laminates)
     t = float(twist_from_kernel(cut.twist))
     assert t == pytest.approx(-20.0)
-    R = rotation6(t)
+    R = rotation6(-t)
     K0, K1 = flat.timoshenko_stiffness(), sec.timoshenko_stiffness()
     assert np.allclose(R @ K0 @ R.T, K1, atol=1e-9 * np.abs(K0).max())
 
@@ -153,7 +160,7 @@ def test_from_sections_takes_the_public_twist(laminates):
     swept = BeamDynBlade.from_geometry(geo, laminates, z=z)
     cuts = [geo.section_at(v) for v in z]
     sections = [ThinWalledSection.from_geometry(c, laminates) for c in cuts]
-    built = BeamDynBlade.from_sections(sections, z, twist=-15.0, offset=[c.offset for c in cuts])
+    built = BeamDynBlade.from_sections(sections, z, twist=-15.0, offset=[point_from_swapped(c.offset) for c in cuts])
     assert np.allclose(built.twist, swept.twist) and np.allclose(built.twist, -15.0)
     assert np.allclose(built.stiffness, swept.stiffness)
 
@@ -276,13 +283,14 @@ def test_beamdyn_driver_matches_timoshenko_beam(laminates, tmp_path):
     primary = blade.write(tmp_path / "blade.dat", quadrature=1, version=version)
     cut = geo.section_at(LENGTH / 2)
     sec = blade.sections[2]
-    K, M = sec.timoshenko_stiffness(cut.offset), sec.mass_matrix(cut.offset)
+    offset = point_from_swapped(cut.offset)
+    K, M = sec.timoshenko_stiffness(offset), sec.mass_matrix(offset)  # in B, BeamDyn's blade frame
     for k, scale in enumerate([1.0, 1.0, 10.0, 1.0, 1.0, 1.0]):
         f = np.zeros(6)
         f[k] = scale
-        u = MIRROR @ TimoshenkoBeam(K, LENGTH, 4).clamp(0.0).add_force(LENGTH, f).solve().node_displacement(LENGTH)
-        assert np.allclose(_run_driver(DRIVER, primary, tip_load=MIRROR @ f), u, rtol=0, atol=1e-4 * np.abs(u).max())
+        u = TimoshenkoBeam(K, LENGTH, 4).clamp(0.0).add_force(LENGTH, f).solve().node_displacement(LENGTH)
+        assert np.allclose(_run_driver(DRIVER, primary, tip_load=f), u, rtol=0, atol=1e-4 * np.abs(u).max())
     for g in np.eye(3) * 1e-3:  # self-weight from the mass matrix: force and its moment about the axis
-        q = M @ np.concatenate([MIRROR[:3, :3] @ g, np.zeros(3)])
-        u = MIRROR @ TimoshenkoBeam(K, LENGTH, 4).clamp(0.0).add_distributed(q).solve().node_displacement(LENGTH)
+        q = M @ np.concatenate([g, np.zeros(3)])
+        u = TimoshenkoBeam(K, LENGTH, 4).clamp(0.0).add_distributed(q).solve().node_displacement(LENGTH)
         assert np.allclose(_run_driver(DRIVER, primary, gravity=g), u, rtol=0, atol=1e-4 * np.abs(u).max())

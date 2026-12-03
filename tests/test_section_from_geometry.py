@@ -65,7 +65,7 @@ def sections(cut, laminates):
 def test_from_geometry_matches_the_shell_mesh_section(sections):
     geo, mesh = sections
     assert geo.n_cells == mesh.n_cells == 3
-    for name in ("EA", "EI_xx", "EI_yy", "GJ"):
+    for name in ("EA", "EI_XX", "EI_YY", "GJ"):
         assert getattr(geo, name) == pytest.approx(getattr(mesh, name), rel=0.015), name
     assert geo.EGamma == pytest.approx(mesh.EGamma, rel=0.05)
     assert np.allclose(geo.shear_centre, mesh.shear_centre, atol=0.003)
@@ -108,7 +108,7 @@ def geometry_blade(laminates):
 def test_geometry_mesh_section_matches_the_thin_wall_section(geometry_blade, laminates):
     mesh_section = ThinWalledSection.from_blade_mesh(geometry_blade, z=2.0)
     direct = ThinWalledSection.from_geometry(_geometry().section_at(2.0), laminates)
-    for name in ("EA", "EI_xx", "EI_yy", "GJ"):
+    for name in ("EA", "EI_XX", "EI_YY", "GJ"):
         assert getattr(mesh_section, name) == pytest.approx(getattr(direct, name), rel=0.005), name
     assert np.allclose(mesh_section.shear_centre, direct.shear_centre, atol=1e-3)
 
@@ -129,7 +129,7 @@ def test_curved_mesh_is_closer_than_the_flat_mesh(sections, laminates):
     """Curved 8-node elements follow the section; 4-node facets cut its corners."""
     direct, curved = sections
     flat = ThinWalledSection.from_blade_mesh(_kernel_blade(_geometry(), laminates, curved=False), z=2.0)
-    for name in ("EI_xx", "GJ"):
+    for name in ("EI_YY", "GJ"):
         exact = getattr(direct, name)
         assert abs(getattr(curved, name) - exact) < abs(getattr(flat, name) - exact), name
 

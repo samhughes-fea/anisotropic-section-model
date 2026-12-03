@@ -41,6 +41,7 @@ import numpy as np
 
 from _shared.checks import Checks
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save
+from _shared.frames import add_load, section_displacement, section_xy, yx
 from _shared.torsion import add_rib, box_spar, contour_coordinate, loop_order, shell_section_motion
 from anisotropic_section_model import GeneralizedBeam, ThinWalledSection, TimoshenkoBeam
 from shell_fem import (BoundaryConditions, Laminate, LoadCase, ResultsExtractor,
@@ -52,8 +53,8 @@ BEND_LENGTH, BEND_SPAN = 1.5, 24      # short cantilever: shear deflection and s
 PRESSURE_LENGTH, PRESSURE_SPAN = 3.0, 32
 AXIAL_LENGTH, AXIAL_SPAN = 2.0, 32
 GBT_ELEMENTS = 40
-TIP_FORCE = 1.0e3       # N, vertical, through a tip rib
-PRESSURE = 2.0e3        # Pa, downward on the top cap
+TIP_FORCE = 1.0e3       # N, flapwise (F_X), through a tip rib
+PRESSURE = 2.0e3        # Pa, on the top (suction-side) cap, towards -X
 CORNER_FORCE = 10.0e3   # N, axial, at one tip corner
 RIB_SPACINGS = [None, 1.0, 0.5]
 DATA = Path(__file__).resolve().parent / "data" / "results.json"
@@ -80,7 +81,7 @@ def walls_named(section, prefix):
 
 
 def gbt_wall_values(solution, z, walls, column=0):
-    """(x, y, value) at the GBT wall points of ``walls`` at z (column 0: N_zz)."""
+    """(X, Y, value) at the GBT wall points of ``walls`` at z (column 0: N_zz)."""
     sec = solution.beam.section
     res = solution.wall_resultants(z)
     seen = {}
@@ -112,12 +113,12 @@ def gbt_contour(solution, z, order, s0):
 
 
 def gauss_line(results, z_target, z_max):
-    """The Gauss points on the Gauss line nearest z_target (below z_max)."""
+    """The Gauss points on the Gauss line nearest z_target (below z_max), at (X, Y, Z)."""
     g = results.gauss_points()
     zg = np.unique(np.round(g.xyz[g.xyz[:, 2] < z_max, 2], 12))
     z_row = float(zg[np.argmin(np.abs(zg - z_target))])
     sel = np.abs(g.xyz[:, 2] - z_row) < 1e-9
-    return z_row, g.xyz[sel], g.N[sel]
+    return z_row, section_displacement(g.xyz[sel]), g.N[sel]
 
 
 # ====================================================================== bending
@@ -131,37 +132,37 @@ def bending(lib):
     mesh = box.mesh.copy()
     bcs = BoundaryConditions().clamp(box.nodes("root"))
     ref = add_rib(mesh, bcs, L, sec.shear_centre)
-    case = LoadCase("tip shear").add_nodal_load(ref, 1, TIP_FORCE)
+    case = add_load(LoadCase("tip shear"), ref, 0, TIP_FORCE)
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
     sections = {float(z): ThinWalledSection.from_blade_mesh(box, z=float(z)) for z in zs[1:]}
-    shell_uy = [0.0] + [float(shell_section_motion(sol, mesh, sections[float(z)], float(z)).displacement[:, 1].mean())
+    shell_uX = [0.0] + [float(shell_section_motion(sol, mesh, sections[float(z)], float(z)).displacement[:, 0].mean())
                         for z in zs[1:]]
     beams = {"Euler-Bernoulli": TimoshenkoBeam(K6, L, 4, shear=False), "Timoshenko": TimoshenkoBeam(K6, L, 4)}
     z_fine = np.linspace(0.0, L, 61)
-    curves = {k: b.clamp(0.0).add_force(L, [0.0, TIP_FORCE, 0.0]).solve().displacement(z_fine)[:, 1].tolist()
+    curves = {k: b.clamp(0.0).add_force(L, [TIP_FORCE, 0.0, 0.0]).solve().displacement(z_fine)[:, 0].tolist()
               for k, b in beams.items()}
     gbt_runs = {"GBT plane sections": ("classical", 0), "GBT + 2 shear-lag modes": (2, 0),
                 "GBT + all shear-lag modes": ("full", 0), "GBT + distortion": ("full", None)}
     gbt_sol = {}
     for name, (w, d) in gbt_runs.items():
-        gbt_sol[name] = gbt(sec, L, w, d, ribs=[L]).add_section_force(L, (0.0, TIP_FORCE)).solve()
-        curves[name] = [float(gbt_sol[name].section_displacement(float(z))[:, 1].mean()) for z in zs]
+        gbt_sol[name] = gbt(sec, L, w, d, ribs=[L]).add_section_force(L, (TIP_FORCE, 0.0)).solve()
+        curves[name] = [float(gbt_sol[name].section_displacement(float(z))[:, 0].mean()) for z in zs]
     tip = {k: v[-1] for k, v in curves.items()}
-    tip["shell"] = shell_uy[-1]
+    tip["shell"] = shell_uX[-1]
     # axial stress across the top cap on the shell's first Gauss line
     res = ResultsExtractor(sol, case)
     z_row, xyz, N = gauss_line(res, 0.0, zs[1])
-    top = np.abs(xyz[:, 1] - HEIGHT / 2) < 1e-6
-    o = np.argsort(xyz[top, 0])
+    top = np.abs(xyz[:, 0] - HEIGHT / 2) < 1e-6
+    o = np.argsort(xyz[top, 1])
     caps = walls_named(sec, "cap_top")
-    cap_stress = {"shell": [xyz[top, 0][o].tolist(), N[top, 0][o].tolist()]}
+    cap_stress = {"shell": [xyz[top, 1][o].tolist(), N[top, 0][o].tolist()]}
     for name in ("GBT plane sections", "GBT + all shear-lag modes", "GBT + distortion"):
         v = gbt_wall_values(gbt_sol[name], z_row, caps)
-        o = np.argsort(v[:, 0])
-        cap_stress[name] = [v[o, 0].tolist(), v[o, 2].tolist()]
-    return {"length": L, "z_shell": zs.tolist(), "shell_uy": shell_uy, "z_fine": z_fine.tolist(), "z_gbt": zs.tolist(),
+        o = np.argsort(v[:, 1])
+        cap_stress[name] = [v[o, 1].tolist(), v[o, 2].tolist()]
+    return {"length": L, "z_shell": zs.tolist(), "shell_uX": shell_uX, "z_fine": z_fine.tolist(), "z_gbt": zs.tolist(),
             "curves": curves, "tip": tip, "cap_row_z": z_row, "cap_stress": cap_stress,
-            "GA_y": float(K6[1, 1]), "EI_x": float(K6[3, 3])}
+            "GA_X": float(K6[0, 0]), "EI_Y": float(K6[4, 4])}
 
 
 # ====================================================================== distortion under a cap pressure
@@ -172,14 +173,14 @@ def distortion(lib):
     zs = box.span_positions
     sections = {float(z): ThinWalledSection.from_blade_mesh(box, z=float(z)) for z in zs[1:]}
     P = sec.points
-    centre = int(np.argmin(np.hypot(P[:, 0], P[:, 1] - HEIGHT / 2)))
-    webs = np.abs(np.abs(P[:, 0]) - WIDTH / 2) < 1e-9
-    q = -PRESSURE * WIDTH  # N/m, downward
+    centre = int(np.argmin(np.hypot(P[:, 1], P[:, 0] - HEIGHT / 2)))
+    webs = np.abs(np.abs(P[:, 1]) - WIDTH / 2) < 1e-9
+    q = -PRESSURE * WIDTH  # N/m, along -X
     caps = walls_named(sec, "cap_top")
     K6 = sec.timoshenko_stiffness(sec.shear_centre)
 
     def measures(disp):
-        return float(disp[centre, 1]), float(disp[webs, 1].mean())
+        return float(disp[centre, 0]), float(disp[webs, 0].mean())
 
     out = {"z": zs.tolist(), "ribs": {}}
     for spacing in RIB_SPACINGS:
@@ -195,7 +196,7 @@ def distortion(lib):
         counts = (0, 2, 4, None) if spacing is None else (0, None)
         runs = {}
         for n in counts:
-            s = gbt(sec, L, "full", n, ribs=ribs).add_distributed_wall_load(caps, (0.0, q)).solve()
+            s = gbt(sec, L, "full", n, ribs=ribs).add_distributed_wall_load(caps, (q, 0.0)).solve()
             runs["all" if n is None else str(n)] = [measures(s.section_displacement(float(z))) for z in zs]
             if spacing is None and n is None:
                 tip_gbt = s.section_displacement(L)
@@ -203,10 +204,10 @@ def distortion(lib):
         out["ribs"][key] = {"shell": shell, "gbt": runs}
         if spacing is None:
             tip_shell = shell_section_motion(sol, mesh, sections[float(L)], L).displacement
-    tim = TimoshenkoBeam(K6, L, 8).clamp(0.0).add_distributed([0.0, q, 0.0]).solve()
-    eb = TimoshenkoBeam(K6, L, 8, shear=False).clamp(0.0).add_distributed([0.0, q, 0.0]).solve()
-    out["timoshenko"] = tim.displacement(zs)[:, 1].tolist()
-    out["euler_bernoulli"] = eb.displacement(zs)[:, 1].tolist()
+    tim = TimoshenkoBeam(K6, L, 8).clamp(0.0).add_distributed([q, 0.0, 0.0]).solve()
+    eb = TimoshenkoBeam(K6, L, 8, shear=False).clamp(0.0).add_distributed([q, 0.0, 0.0]).solve()
+    out["timoshenko"] = tim.displacement(zs)[:, 0].tolist()
+    out["euler_bernoulli"] = eb.displacement(zs)[:, 0].tolist()
     out["tip_section"] = {"points": P.tolist(), "start": list(map(int, sec.start)), "end": list(map(int, sec.end)),
                           "shell": tip_shell[:, :2].tolist(), "gbt": tip_gbt[:, :2].tolist()}
     return out
@@ -223,12 +224,13 @@ def axial(lib):
     # ---- a point load at one tip corner
     mesh = box.mesh.copy()
     bcs = BoundaryConditions().clamp(box.nodes("root"))
-    corner = [n for n in box.nodes("tip") if np.allclose(mesh.node_coordinates(n)[:2], (WIDTH / 2, HEIGHT / 2))][0]
+    corner_b = np.array([HEIGHT / 2, WIDTH / 2])  # (X, Y): the suction-side, trailing-edge corner
+    corner = [n for n in box.nodes("tip") if np.allclose(section_xy(mesh.node_coordinates(n)), corner_b)][0]
     case = LoadCase("corner").add_nodal_load(corner, 2, CORNER_FORCE)
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
     res = ResultsExtractor(sol, case)
     g = res.gauss_points()
-    kc = int(np.argmin(np.linalg.norm(sec.points - np.array([WIDTH / 2, HEIGHT / 2]), axis=1)))
+    kc = int(np.argmin(np.linalg.norm(sec.points - corner_b, axis=1)))
     runs = {"GBT plane sections": ("classical", False), "GBT + shear lag": ("full", False),
             "GBT + shear lag, extensible": ("full", True)}
     sols = {k: gbt(sec, L, w, None, ex).add_point_force(L, kc, (0.0, 0.0, CORNER_FORCE)).solve()
@@ -242,7 +244,7 @@ def axial(lib):
     contour = {}
     for d_target in (0.1, 0.5):
         z_row, xyz, N = gauss_line(res, L - d_target, L)
-        s_shell = contour_coordinate(sec, order, s0, xyz[:, :2])
+        s_shell = contour_coordinate(sec, order, s0, xyz[:, :2])  # xyz in B (gauss_line)
         o = np.argsort(s_shell)
         c = {"shell": [s_shell[o].tolist(), N[o, 0].tolist()]}
         for k, s in sols.items():
@@ -262,8 +264,8 @@ def axial(lib):
     z_sh, Nzz, Nss = g.xyz[line, 2][o], g.N[line, 0][o], g.N[line, 1][o]
     far = float(np.interp(L / 2, z_sh, Nzz))
     caps = walls_named(sec, "cap_top")
-    xm = [0.5 * (sec.points[sec.start[k], 0] + sec.points[sec.end[k], 0]) for k in caps]
-    k_mid = caps[int(np.argmin(np.abs(xm)))]
+    ym = [0.5 * (sec.points[sec.start[k], 1] + sec.points[sec.end[k], 1]) for k in caps]
+    k_mid = caps[int(np.argmin(np.abs(ym)))]
     z_g = np.linspace(0.0, 0.6, 61)
     pois = {"z_shell": z_sh.tolist(), "shell_Nzz": (Nzz / far).tolist(), "shell_Nss": (Nss / far).tolist(), "z_gbt": z_g.tolist()}
     for name, ex in (("GBT", False), ("GBT extensible", True)):
@@ -300,9 +302,9 @@ def figure_bending(b):
         ax.plot(zf, 1e3 * np.array(b["curves"][k]), color=colours[k], label=k)
     ax.plot(b["z_gbt"], 1e3 * np.array(b["curves"]["GBT + distortion"]), color=colours["GBT + distortion"],
             ls="--", label="GBT + distortion")
-    ax.plot(b["z_shell"], 1e3 * np.array(b["shell_uy"]), "o", color=REFERENCE, mfc="none", ms=5, label="shell")
+    ax.plot(b["z_shell"], 1e3 * np.array(b["shell_uX"]), "o", color=REFERENCE, mfc="none", ms=5, label="shell")
     ax.set_xlabel("z [m]")
-    ax.set_ylabel("deflection u_y [mm]")
+    ax.set_ylabel("deflection u_X [mm]")
     ax.set_title(f"Cantilever, L/h = {b['length'] / HEIGHT:g}", loc="left")
     ax.legend(fontsize=7.5)
     ax = axes[2]
@@ -311,11 +313,11 @@ def figure_bending(b):
     for k in ("GBT plane sections", "GBT + all shear-lag modes", "GBT + distortion"):
         x, N = b["cap_stress"][k]
         ax.plot(x, np.array(N) / 1e3, color=colours[k], ls="--" if k == "GBT + distortion" else "-", label=k)
-    ax.set_xlabel("x across the top cap [m]")
+    ax.set_xlabel("Y across the top cap [m]")
     ax.set_ylabel("N_zz [kN/m]")
     ax.set_title(f"Shear lag in the top cap at z = {b['cap_row_z']:.3f} m", loc="left")
     ax.legend(fontsize=7.5)
-    fig.text(0.0, -0.04, f"Box {WIDTH:g} x {HEIGHT:g} m, {b['length']:g} m long, root clamped, {TIP_FORCE:g} N vertical at the tip "
+    fig.text(0.0, -0.04, f"Box {WIDTH:g} x {HEIGHT:g} m, {b['length']:g} m long, root clamped, {TIP_FORCE:g} N flapwise at the tip "
              "through a tip rib. Caps [0₂/±45/∓45/0₂] T300/5208 (4 mm), webs [±45]s E-glass (2 mm). Shell: flat Quad8 FSDT, "
              f"{BEND_SPAN} elements along, {N_WIDTH} across each cap, {N_HEIGHT} up each web; GBT: {GBT_ELEMENTS} elements.",
              fontsize=7.5, color=TEXT_SECONDARY)
@@ -340,7 +342,7 @@ def figure_distortion(d):
     ax.plot(z, 1e3 * sh[:, 0], "o", color=REFERENCE, mfc="none", ms=5, label="shell")
     ax.plot(z, 1e3 * sh[:, 1], "s", color=REFERENCE, mfc="none", ms=4)
     ax.set_xlabel("z [m]")
-    ax.set_ylabel("u_y [mm]")
+    ax.set_ylabel("u_X [mm]")
     ax.set_title("Top-cap centre (solid, ○) and webs (dashed, □)", loc="left")
     ax.legend(fontsize=7.0, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.16))
     ax = axes[1]
@@ -348,14 +350,14 @@ def figure_distortion(d):
     P, Us, Ug = np.array(t["points"]), np.array(t["shell"]), np.array(t["gbt"])
     scale = 0.08 / np.max(np.abs(Ug))
     for i, j in zip(t["start"], t["end"]):
-        ax.plot(P[[i, j], 0], P[[i, j], 1], color=TEXT_SECONDARY, lw=0.8)
-        ax.plot(P[[i, j], 0] + scale * Ug[[i, j], 0], P[[i, j], 1] + scale * Ug[[i, j], 1], color=SERIES[0], lw=1.8)
-        ax.plot(P[[i, j], 0] + scale * Us[[i, j], 0], P[[i, j], 1] + scale * Us[[i, j], 1], "o", color=REFERENCE,
+        ax.plot(*yx(P[[i, j]]), color=TEXT_SECONDARY, lw=0.8)
+        ax.plot(*yx(P[[i, j]] + scale * Ug[[i, j]]), color=SERIES[0], lw=1.8)
+        ax.plot(*yx(P[[i, j]] + scale * Us[[i, j]]), "o", color=REFERENCE,
                 mfc="none", ms=3)
     ax.plot([], [], color=SERIES[0], lw=1.8, label="GBT, all modes")
     ax.plot([], [], "o", color=REFERENCE, mfc="none", ms=3, label="shell")
     ax.set_aspect("equal")
-    ax.set_xlabel("x [m]")
+    ax.set_xlabel("Y [m]")
     ax.set_title(f"Tip section, no ribs (x{scale:.0f})", loc="left")
     ax.legend(fontsize=7.5, loc="center")
     ax = axes[2]
@@ -368,7 +370,7 @@ def figure_distortion(d):
                color=SERIES[0], alpha=1.0 if which == 0 else 0.55, label=f"GBT, {label}")
     ax.axhline(1.0, color=SERIES[1], ls="--", lw=1.0, label="Timoshenko")
     ax.set_xticks(xs, ["no ribs" if k == "none" else f"ribs every {k} m" for k in keys])
-    ax.set_ylabel("tip u_y / Timoshenko")
+    ax.set_ylabel("tip u_X / Timoshenko")
     ax.set_title("Ribs stop the distortion", loc="left")
     ax.legend(fontsize=7.0, ncol=2)
     fig.text(0.0, -0.06, f"Box {WIDTH:g} x {HEIGHT:g} m, {PRESSURE_LENGTH:g} m long, root clamped, {PRESSURE / 1e3:g} kPa down on the "
@@ -429,7 +431,7 @@ def report(r):
     print(f"Bending, L = {b['length']:g} m, tip force {TIP_FORCE:g} N: tip deflection / shell")
     for k, v in b["tip"].items():
         print(f"  {k:<28} {1e3 * v:8.4f} mm  {v / b['tip']['shell']:.3f}")
-    print("Cap pressure, tip u_y (cap centre, webs) [mm]:")
+    print("Cap pressure, tip u_X (cap centre, webs) [mm]:")
     for key, v in d["ribs"].items():
         print(f"  ribs {key}: shell {1e3 * v['shell'][-1][0]:.3f}, {1e3 * v['shell'][-1][1]:.3f}; " + ", ".join(
             f"GBT {n}: {1e3 * w[-1][0]:.3f}, {1e3 * w[-1][1]:.3f}" for n, w in v["gbt"].items()))
