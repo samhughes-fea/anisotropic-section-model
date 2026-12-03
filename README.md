@@ -231,7 +231,7 @@ from implicit_geometry_kernel import BladeGeometry
 from anisotropic_section_model import ThinWalledSection
 
 geo = BladeGeometry(stations, "2D-F-LC-0R", skin_thickness=0.003, spar_cap_thickness=0.008,
-                    shear_web_thickness=0.002, web_positions=(0.18, 0.48), pivot_fraction=0.3)
+                    shear_web_thickness=0.002, web_positions=(0.18, 0.48), pitch_axis=0.3)
 section = ThinWalledSection.from_geometry(geo.section_at(1.0), {"skin": skin, "cap": cap, "web": web})
 ```
 

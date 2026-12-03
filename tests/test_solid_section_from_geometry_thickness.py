@@ -48,7 +48,7 @@ def _stations():
 
 def _cut():
     return BladeGeometry(_stations(), "2D-F-LC-0R", 0.003, 0.008, 0.002, web_positions=(0.18, 0.48),
-                         pivot_fraction=0.3).section_at(3.0)
+                         pitch_axis=0.3).section_at(3.0)
 
 
 @pytest.fixture(scope="module")

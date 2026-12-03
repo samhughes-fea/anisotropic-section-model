@@ -147,7 +147,7 @@ def kernel_cuts():
         0.008,
         0.002,
         web_positions=(0.18, 0.48),
-        pivot_fraction=0.3,
+        pitch_axis=0.3,
     )
     return geo.section_at(0.0), geo.section_at(3.0), laminates
 

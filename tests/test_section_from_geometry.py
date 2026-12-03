@@ -22,13 +22,13 @@ def _prismatic(twist=0.0, offset=(0.0, 0.0)):
 def _cut(stations=None, z=1.0, layout="2D-F-LC-0R", **kw):
     options = dict(spar_cap_thickness=0.008, shear_web_thickness=0.002, web_positions=(0.18, 0.48))
     options.update(kw)
-    return BladeGeometry(stations or _prismatic(), layout, 0.003, pivot_fraction=0.3, **options).section_at(z)
+    return BladeGeometry(stations or _prismatic(), layout, 0.003, pitch_axis=0.3, **options).section_at(z)
 
 
 def _geometry(stations=None, layout="2D-F-LC-0R", **kw):
     options = dict(spar_cap_thickness=0.008, shear_web_thickness=0.002, web_positions=(0.18, 0.48))
     options.update(kw)
-    return BladeGeometry(stations or _prismatic(), layout, 0.003, pivot_fraction=0.3, **options)
+    return BladeGeometry(stations or _prismatic(), layout, 0.003, pitch_axis=0.3, **options)
 
 
 def _kernel_blade(geo, laminates, h=0.05, zs=(0.0, 1.0, 2.0, 3.0, 4.0), curved=True):
@@ -137,7 +137,7 @@ def test_curved_mesh_is_closer_than_the_flat_mesh(sections, laminates):
 @pytest.mark.parametrize("layout", SYSTEM_TYPE_LAYOUT_KEYS)
 def test_every_layout_gives_a_section(layout, laminates):
     geo = BladeGeometry(_prismatic(), layout, 0.003, spar_cap_thickness=0.008, shear_web_thickness=0.002,
-                        pivot_fraction=0.3)
+                        pitch_axis=0.3)
     cut = geo.section_at(1.0)
     section = ThinWalledSection.from_geometry(cut, laminates)
     assert section.n_cells == len(cut.cells) >= 1
@@ -147,7 +147,7 @@ def test_every_layout_gives_a_section(layout, laminates):
 @pytest.mark.parametrize("layout", ["0A-LC-0R", "1C-F-LC-0R", "3B-CN-LC-0R", "5D-F-LC-0R"])
 def test_layouts_mesh(layout, laminates):
     geo = BladeGeometry(_prismatic(), layout, 0.003, spar_cap_thickness=0.008, shear_web_thickness=0.002,
-                        pivot_fraction=0.3)
+                        pitch_axis=0.3)
     blade = _kernel_blade(geo, laminates, zs=(0.0, 1.0), curved=False)
     from_mesh = ThinWalledSection.from_blade_mesh(blade, z=0.0)
     direct = ThinWalledSection.from_geometry(geo.section_at(0.0), laminates)

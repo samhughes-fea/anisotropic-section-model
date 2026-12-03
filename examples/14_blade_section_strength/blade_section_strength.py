@@ -72,7 +72,7 @@ def blade_model(lib):
     airfoil = Airfoil.naca4("0024")
     stations = [Station(0.0, CHORD, airfoil, pitch_axis=0.3), Station(LENGTH, CHORD, airfoil, pitch_axis=0.3)]
     geo = BladeGeometry(stations, "2D-F-LC-0R", skin.thickness, spar_cap_thickness=cap.thickness,
-                        shear_web_thickness=web.thickness, web_positions=(0.18, 0.48), pivot_fraction=0.3)
+                        shear_web_thickness=web.thickness, web_positions=(0.18, 0.48), pitch_axis=0.3)
     mesh = quadratic_shell_mesh(shell_mesh(geo, h=H, zs=list(np.linspace(0.0, LENGTH, N_SPAN + 1))), geo)
     builder = BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",))
     return builder.build(lams, FSDTModel())
