@@ -38,6 +38,14 @@ any number of load cases cost a matrix product; only the failure criteria are ev
 per case. Ply stresses are in ply axes, ``ply_failure`` order
 ``[sigma_11, sigma_22, sigma_33, tau_23, tau_13, tau_12]``.
 
+Layup derivatives
+-----------------
+``influence_derivative(param)`` is the exact derivative of the influence matrices for one
+ply angle or thickness (``thin_walled.layup_sensitivity.LayupParameter``) with the section
+forces held fixed (``thin_walled.stress_derivative``); ``stress_derivative`` applies it to a
+set of forces. How the forces change with the layup along a beam is the beam solver's part
+(1d-fem). Thin-walled checks only so far.
+
 Public API
 ----------
 SectionStrength, SectionStrengthResult, CriticalPoint.
@@ -46,7 +54,7 @@ SectionStrength, SectionStrengthResult, CriticalPoint.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -212,6 +220,8 @@ class SectionStrength:
         self.n = np.asarray(n, dtype=np.float64)
         self.names = list(names)
         self.kind = kind
+        #: (analysis, sampling plan, points_per_ply) of a thin-walled check, for layup derivatives
+        self._recovery: Optional[Tuple[Any, list, int]] = None
         self._strengths = list(strengths)
         # group the points by strength so each criterion runs once per material
         groups: Dict[int, List[int]] = {}
@@ -271,6 +281,7 @@ class SectionStrength:
         npw = max(int(points_per_wall), 1)
 
         rows: List[Array] = []
+        plan: List[Tuple[int, float, Tuple[float, float], List[int]]] = []
         meta: Dict[str, list] = {"wall": [], "ply": [], "position": [], "n": [], "names": [], "strength": []}
         for wid in wall_ids:
             w = geometry.wall(wid)
@@ -300,9 +311,11 @@ class SectionStrength:
                                            p.stress_ply[2]] for p in st.plies]))
                     plies = st.plies
                 block = np.stack(cols, axis=-1)  # (points through the wall, 6, 6)
+                kept_rows: List[int] = []
                 for r, p in enumerate(plies):
                     if ply_strength[p.ply] is None:
                         continue
+                    kept_rows.append(r)
                     rows.append(block[r])
                     meta["wall"].append(wid)
                     meta["ply"].append(p.ply)
@@ -310,11 +323,14 @@ class SectionStrength:
                     meta["n"].append(p.n)
                     meta["names"].append(names.get(wid, f"wall {wid}"))
                     meta["strength"].append(ply_strength[p.ply])
+                plan.append((wid, float(s), span, kept_rows))
         if not rows:
             raise ValueError("no ply of the section has a strength")
         m = len(rows)
-        return cls(np.array(rows), meta["strength"], meta["wall"], -np.ones(m, dtype=np.int64), meta["ply"],
-                   np.array(meta["position"]), meta["n"], meta["names"], "thin_walled")
+        out = cls(np.array(rows), meta["strength"], meta["wall"], -np.ones(m, dtype=np.int64), meta["ply"],
+                  np.array(meta["position"]), meta["n"], meta["names"], "thin_walled")
+        out._recovery = (analysis, plan, int(points_per_ply))
+        return out
 
     @classmethod
     def from_solid(cls, analysis, strengths: StrengthSpec) -> "SectionStrength":
@@ -387,6 +403,65 @@ class SectionStrength:
                 if st is not None:
                     out[(lid, j)] = st
         return out
+
+    # ------------------------------------------------------------------ layup derivatives
+    def influence_derivative(self, param) -> Array:
+        """Exact derivative of ``influence`` (m, 6, 6) for one ply angle (per degree) or
+        thickness (per metre), ``thin_walled.layup_sensitivity.LayupParameter``.
+
+        The section forces are held fixed: ``d stress = influence_derivative(p) @ f``. A
+        thickness keeps every sampling point at its fraction through its ply, so the point
+        moves with the ply (``n`` changes; ``position`` does not, the mid-lines being held).
+        Thin-walled checks only (``from_thin_walled``).
+        """
+        if self._recovery is None:
+            raise NotImplementedError("influence_derivative is available for thin-walled checks (from_thin_walled)")
+        from anisotropic_section_model.thin_walled.layup_sensitivity import _phi, section_derivative
+        from anisotropic_section_model.thin_walled.section_analysis import T_RATE
+        from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
+
+        an, plan, ppp = self._recovery
+        d = section_derivative(an, param)
+        nd = an.n_dof
+        if d.warping_fields is None or d.beam_strains is None:  # a laminate the section does not use
+            dW0 = dW1 = np.zeros((nd, 6))
+            dP0 = dP1 = np.zeros((6, 6))
+        else:
+            dW0, dW1 = d.warping_fields
+            dP0, dP1 = d.beam_strains
+        geometry = an.section
+        out = np.empty_like(self.influence)
+        row = 0
+        for wid, s, span, kept_rows in plan:
+            w = geometry.wall(wid)
+            lam = an.laminates[w.laminate_id]
+            own = w.laminate_id == param.laminate_id
+            cols = []
+            for i in range(6):
+                f = np.zeros(6)
+                f[i] = 1.0
+                fx = T_RATE @ f
+                field = (lambda ss, f=f, fx=fx: (an.wall_strains_at(wid, ss, f), an.wall_strains_at(wid, ss, fx)))
+
+                def dfield(ss, f=f, fx=fx):
+                    D = _phi(an.point_at(wid, ss), dP0, dP1, dW0, dW1)
+                    return D @ f, D @ fx
+
+                _, ds, _, _ = wall_point_stress_derivative(lam, field, dfield, s, span, an.hoop, ppp,
+                                                           ply=param.ply if own else None,
+                                                           kind=param.kind if own else None)
+                cols.append(ds)
+            block = np.stack(cols, axis=-1)
+            for r in kept_rows:
+                out[row] = block[r]
+                row += 1
+        return out
+
+    def stress_derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
+                          order: str = "beam") -> Array:
+        """Derivative of ``stresses(forces)`` (m, 6) for one layup parameter, forces held fixed."""
+        f = self._analysis_forces(forces, reference, order)
+        return self.influence_derivative(param) @ f
 
     # ------------------------------------------------------------------ evaluation
     def stresses(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
