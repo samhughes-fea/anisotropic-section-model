@@ -10,6 +10,10 @@
   (`thin_walled.stress_derivative`), the interlaminar stresses included, and a thickness
   keeps each sampling point at its fraction through its ply. First step of layup
   derivatives of the strength results.
+- The same for 2D-meshed checks (`SectionStrength.from_solid`):
+  `solid.layup_sensitivity.point_stress_derivative` gives the material-axis stress
+  derivative at every quadrature point, which moves with its element for a thickness
+  (the mesh's node velocities) and turns with its material axes for an angle.
 - `SectionDerivative.beam_strains`: the derivative `(dP0, dP1)` of the Saint-Venant beam
   strains per unit section force, next to `warping_fields`.
 

@@ -7,6 +7,8 @@ import pytest
 
 from anisotropic_section_model.ply_failure import PlyStrength
 from anisotropic_section_model.section_strength import SectionStrength
+from anisotropic_section_model.solid.mesh import SectionMesh
+from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
@@ -82,7 +84,47 @@ def test_walls_of_other_laminates_move_only_through_the_section_solution():
     np.testing.assert_allclose(d[:, 0], fd[:, 0], rtol=0, atol=1e-7 * np.abs(fd[:, 0]).max())
 
 
-def test_solid_checks_refuse_for_now():
+def test_a_check_built_by_hand_refuses():
     check = SectionStrength(np.zeros((1, 6, 6)), [STRENGTH], [-1], [0], [0], [(0.0, 0.0)], [0.0], ["x"], "solid")
     with pytest.raises(NotImplementedError):
         check.influence_derivative(LayupParameter(1, 0, "angle"))
+
+
+# ---------------------------------------------------------------------- solid (2D-meshed) checks
+def _mitred_box(param=None, h=0.0):
+    """A 200 x 100 mm single-laminate (mitred) box: re-meshing keeps the topology."""
+    plies = [(30.0, 1e-3), (-30.0, 1e-3), (0.0, 1e-3), (60.0, 1e-3)]
+    out = []
+    for j, (angle, t) in enumerate(plies):
+        if param is not None and param.ply == j:
+            angle, t = (angle + h, t) if param.kind == "angle" else (angle, t + h)
+        out.append(Ply(CFRP, angle, t))
+    pts = {1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)}
+    geometry = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1),
+                                     MidlineWall(4, 4, 1, 1)])
+    mesh = SectionMesh.from_thin_walled(geometry, {1: WallLaminate(out)}, elements_along=3)
+    return SectionStrength.from_solid(SolidSectionAnalysis(mesh), STRENGTH)
+
+
+@pytest.mark.parametrize("param", [LayupParameter(1, 0, "angle"), LayupParameter(1, 3, "angle"),
+                                   LayupParameter(1, 1, "thickness"), LayupParameter(1, 3, "thickness")],
+                         ids=lambda p: p.label)
+def test_solid_influence_derivative_matches_rebuilt_meshes(param):
+    check = _mitred_box()
+    d = check.influence_derivative(param)
+    # the sparse solves' round-off sets the steps (degrees, metres)
+    h = {"angle": 1e-2, "thickness": 1e-7}[param.kind]
+    fd = (_mitred_box(param, h).influence - _mitred_box(param, -h).influence) / (2.0 * h)
+    for k in range(6):
+        assert np.abs(d[:, k] - fd[:, k]).max() <= 3e-6 * np.abs(fd[:, k]).max(), (param.label, k)
+
+
+def test_a_thicker_zero_degree_ply_lowers_the_peak_fibre_stress():
+    p = LayupParameter(1, 2, "thickness")
+    solid = _mitred_box()
+    forces = [0.0, 0.0, 0.0, 1.0e3, 0.0, 0.0]
+    ds = solid.stress_derivative(p, forces)
+    assert np.abs(ds[:, 0]).max() > 0.0
+    s = solid.stresses(forces)
+    i = int(np.argmax(np.abs(s[:, 0])))
+    assert np.sign(ds[i, 0]) == -np.sign(s[i, 0])
