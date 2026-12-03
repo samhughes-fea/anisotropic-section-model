@@ -103,10 +103,9 @@ def test_rotation_and_the_beamdyn_frame():
 
 
 def test_mirror_is_deprecated():
-    import anisotropic_section_model.beamdyn as bd
-
     with pytest.warns(DeprecationWarning):
-        assert bd.MIRROR is SWAPPED_TO_B
+        from anisotropic_section_model.beamdyn import MIRROR
+    assert MIRROR is SWAPPED_TO_B
 
 
 def test_twisted_cut_gives_the_untwisted_local_matrices(laminates):
