@@ -4,6 +4,13 @@
 
 ### Changed
 
+- Follows the shared development standard 0.2.0, which lives only in the
+  development guidelines: the copy in `docs/conventions/standard/`,
+  `.github/repo.yml` and `.github/labels.base.yml` are gone, and `pr-title`,
+  `label-sync`, `codeql` and `release` call the shared workflows. Typing levels and
+  next steps move from `docs/conventions/TYPING.md` to `[tool.mypy]` in
+  `pyproject.toml`. (#54)
+
 - **implicit-geometry-kernel v0.9.7.** Pin the kernel at `v0.9.7` and pass `pitch_axis=` to `BladeGeometry` instead of `pivot_fraction=`, which 0.9.7 deprecates and 0.9.8 removes.
 - Example 03's IEA 15 MW shell models are built on the geometry kernel's curved shell
   mesh (`examples/_shared/iea15mw.py`, shared with shell-fem's examples 24 and 25):

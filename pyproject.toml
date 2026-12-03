@@ -57,7 +57,11 @@ select = ["E9", "F"]
 "examples/**" = ["F841", "E402"]
 
 [tool.mypy]
-# docs/conventions/TYPING.md: the whole package is at level 2 (checked bodies)
+# Typing levels: https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/typing.md
+# This repository: the whole package is at level 2 (checked bodies)
+# Next 1: `thin_walled` to level 3, then `solid`, then the top-level modules.
+#   Many private helpers take duck-typed cut and laminate objects; give them
+#   protocols rather than `Any` as they move up.
 python_version = "3.12"
 files = ["src/anisotropic_section_model"]
 ignore_missing_imports = true

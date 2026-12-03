@@ -1,4 +1,4 @@
-# Synced from the shared development standard 0.1.1. Edit it there, not here.
+# Synced from the shared development standard 0.2.0. Edit it there, not here.
 name: Release plan
 description: Plan the next release
 title: "Release X.Y.Z"
@@ -19,7 +19,8 @@ body:
   - type: checkboxes
     id: steps
     attributes:
-      label: Steps (docs/conventions/standard/releasing.md)
+      label: Steps
+      description: "Rules: https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/releasing.md"
       options:
         - label: Milestone issues closed or moved
         - label: Lower packages this one pins are released first
