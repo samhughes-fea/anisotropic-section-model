@@ -18,6 +18,8 @@
 
 ### Added
 
+- Every `closed_form` result has `I_p = I_y + I_z`, the polar second moment about the
+  centroid; `I_x` (`section.txt`'s name for it) is the same number instead of 0 (#59).
 - `ThinWalledSection.geometry`: the section's walls as the engine's `MidlineGeometry`,
   next to `ThinWalledSection.analysis` (#58).
 
@@ -28,6 +30,18 @@
   [m^4] of `from_isotropic` (#58).
 - Examples 09 and 10 take the solid section's stiffness from `SolidSection` (public
   frame) instead of reordering the engine's with `BEAMDYN_FROM_ONEDFEM`. Results unchanged (#58).
+
+### Fixed
+
+- `closed_form` (golden numbers move on purpose). `i_section_properties` had `I_y` and
+  `I_z` swapped: `I_y = int z^2` is now the strong axis, as for `rectangle_properties`.
+  `channel_properties` mixed the axes in `I_y` and `I_z` (and left out the flanges'
+  parallel-axis term in `I_y`) and put the shear centre between the centroid and the web;
+  it now uses the thin-walled mid-line idealisation throughout, with the shear centre
+  outside the web at `y_sc = -(e + y_c)`, and matches `ThinWalledSectionAnalysis`.
+  `rectangle_properties`' `J_t` used `min * max^3` instead of `max * min^3`, so a
+  non-square rectangle's torsion constant was far too large (now within 0.5 % of the
+  solid section) (#59).
 
 ## [0.8.1] - 2026-12-03
 
