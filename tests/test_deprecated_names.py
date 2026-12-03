@@ -2,7 +2,8 @@
 
 import pytest
 
-import anisotropic_section_model as asm
+from anisotropic_section_model import ThinWalledSection as TopThinWalledSection
+from anisotropic_section_model import Wall as TopWall
 from anisotropic_section_model import thin_walled
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, thin_walled_geometry
 
@@ -22,8 +23,8 @@ def test_old_names_import_with_a_warning():
 
 
 def test_the_top_level_names_are_the_laminate_section_and_its_wall():
-    assert asm.ThinWalledSection is not MidlineGeometry
-    assert asm.Wall is not MidlineWall
+    assert TopThinWalledSection is not MidlineGeometry
+    assert TopWall is not MidlineWall
     assert "ThinWalledSection" not in thin_walled.__all__ and "Wall" not in thin_walled.__all__
 
 
@@ -50,7 +51,7 @@ def test_the_laminate_section_keeps_its_engine_geometry():
 
     lam = Laminate.from_angles(create_default_library().get("Al-6061-T6"), [0], 0.004)
     pts = np.array([[0.0, 0.0], [0.2, 0.0], [0.2, 0.1], [0.0, 0.1]])
-    s = asm.ThinWalledSection(pts, [(0, 1, lam), (1, 2, lam), (2, 3, lam), (3, 0, lam)])
+    s = TopThinWalledSection(pts, [(0, 1, lam), (1, 2, lam), (2, 3, lam), (3, 0, lam)])
     assert isinstance(s.geometry, MidlineGeometry)
     assert isinstance(s.analysis, ThinWalledSectionAnalysis)
     assert s.geometry.n_cells == s.n_cells == 1
