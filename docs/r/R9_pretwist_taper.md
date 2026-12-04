@@ -1,0 +1,148 @@
+# R9 · Station modifiers: pretwist and taper
+
+## 1. Problem
+
+The analyses of [R1](R1_thin_wall.md)–[R3](R3_solid_section.md) treat a prismatic beam:
+every material fibre runs parallel to the beam axis. A wind-turbine blade is pretwisted
+and tapered, so its fibres are helical or inclined, and a fibre inclined to the axis is
+stretched by strains a prismatic section leaves uncoupled. This document derives the two
+first-order corrections the package applies to a station's section: the extension–twist
+coupling of pretwist, and the Resal coupling of taper. Both are added to the stiffness at
+one station; the frame's own turning and the change of section along the span are the
+beam element's, in 1d-fem ([D10](../d/D10_package_boundary.md)).
+
+## 2. Definitions and assumptions
+
+1. **Engine frame.** $x$ along the beam, section coordinates $(y, z)$, strains
+   $\boldsymbol\psi = [\varepsilon_x, \kappa_y, \kappa_z, \gamma_{xy}, \gamma_{xz}, \phi_x]^\top$
+   ([R0](R0_notation.md)). The axial strain of a fibre at $(y, z)$ in the prismatic section is
+   $\varepsilon_x + z\,\kappa_y - y\,\kappa_z = \mathbf{a}^\top\boldsymbol\psi_{1:3}$ with
+   $\mathbf{a} = (1, z, -y)$.
+2. **Pretwist rate.** $k$ (rad/m): the section turns by $k$ per unit length about the beam axis.
+3. **Taper.** The section changes along the beam so that a material point of a wall moves
+   at $\mathbf{r}' = d(y, z)/dx$ in fixed axes.
+4. **Assumption A1.** Both effects are first order: the corrections are kept to the lowest
+   order in $k r$ and $|\mathbf{r}'|$ in which they couple strains that the prismatic
+   section leaves uncoupled.
+5. **Assumption A2.** Only the axial stiffness of the material is used for the added
+   terms: the axial modulus at each point of the meshed section, or the wall's axial
+   membrane stiffness $A$ (hoop free) for a thin wall.
+
+## 3. Derivation
+
+### 3.1 Pretwist: the helical fibre
+
+On a beam twisted at $k$ the fibre through $(y, z)$ is a helix of radius
+$r = \sqrt{y^2 + z^2}$. A change $\phi_x$ of the twist rate turns adjacent sections
+relative to each other and stretches the helix by $k\,r^2\,\phi_x$ to first order
+{cite:p}`hodges2006`. The fibre strain becomes
+
+\begin{equation*}
+\varepsilon_f = \mathbf{a}^\top\boldsymbol\psi_{1:3} + k\,r^2\,\phi_x ,
+\tag{R9.1}
+\end{equation*}
+
+and the axial strain energy $\tfrac12\int E\,\varepsilon_f^2\,dA$ adds to the stiffness
+
+\begin{equation*}
+\Delta K_{j6} = \Delta K_{6j} = k\int E\,a_j\,r^2\,dA \quad (j = 1, 2, 3),
+\qquad
+\Delta K_{66} = k^2\int E\,r^4\,dA .
+\tag{R9.2}
+\end{equation*}
+
+$E$ is the axial modulus at the point. This is the extension–twist coupling of a
+pretwisted strip; its $\Delta K_{66}$ is the stiffening of the twist by the helical fibres.
+The same terms enter every stiffness that carries $\phi_x$: the $6\times6$, the classical
+$4\times4$, the Benscoter, third-order and GBT matrices.
+
+### 3.2 Taper: the inclined fibre
+
+A material point at $\mathbf{r}(x) = (y(x), z(x))$ runs along a fibre inclined at
+$\mathbf{r}'$. Under a rigid translation of the section by the shear strains, the fibre
+stretches by their component along it, so to first order in $\mathbf{r}'$
+
+\begin{equation*}
+\varepsilon_f = \mathbf{a}^\top\boldsymbol\psi_{1:3} + y'\,\gamma_{xy} + z'\,\gamma_{xz} .
+\tag{R9.3}
+\end{equation*}
+
+With the wall's axial stiffness $A$ the energy $\tfrac12\int A\,\varepsilon_f^2\,ds$ adds
+
+\begin{equation*}
+\Delta K_{a g} = \Delta K_{g a} = \int A\,a_a\,r'_g\,ds,
+\qquad
+\Delta K_{g h} = \int A\,r'_g\,r'_h\,ds,
+\tag{R9.4}
+\end{equation*}
+
+for $a$ over $(\varepsilon_x, \kappa_y, \kappa_z)$ and $g, h$ over $(\gamma_{xy}, \gamma_{xz})$.
+This is the Resal effect: the inclined caps of a tapered beam carry part of the shear
+force, so the webs carry less and the beam deflects less in shear than a prismatic beam
+with the same local section. A shear-rigid stiffness does not see it.
+
+### 3.3 Limiting case: a box of varying depth
+
+Take caps at $z = \mp h/2$ with $h(x)$, so $z' = (h'/h)\,z$ and $y' = 0$. Then (R9.4) gives
+
+\begin{equation*}
+\Delta K_{\kappa_y\gamma_{xz}} = \frac{h'}{h}\int A\,z^2\,ds = \frac{h'}{h}\,EI_y,
+\qquad
+\Delta K_{\gamma_{xz}\gamma_{xz}} = \left(\frac{h'}{h}\right)^2 EI_y ,
+\tag{R9.5}
+\end{equation*}
+
+and the webs' shear strain is the classical tapered-beam result
+$\gamma_{xz} = (V_z - M_y\,h'/h)/GA$ {cite:p}`megson2017`.
+
+### 3.4 Taper of a pretwisted section
+
+The rates $\mathbf{r}'$ are those of the material in fixed axes. A section that also turns
+at $k$ adds $\mathbf{r}' = k\,(-z, y)$ to each point: the helical fibres' share of the same
+coupling. Their stretch under a change of twist rate is (R9.2), so the two corrections do
+not count the same term twice.
+
+## 4. Algorithm
+
+1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
+   (`axial_points`) and add the terms to every stiffness that carries $\phi_x$.
+2. **Taper.** From two sections of the same topology a distance $\Delta x$ apart, take for
+   each wall the mid-section positions and $\mathbf{r}' = (\mathbf{r}_{\text{end}} - \mathbf{r}_{\text{start}})/\Delta x$
+   at its two ends, interpolate both linearly along the wall, and integrate (R9.4) by
+   Gauss–Legendre with three points (the integrand is cubic). Keep each laminate's share
+   per unit $A$ for the layup derivatives of [R8](R8_layup_derivatives.md).
+3. Add the taper's $6\times6$ to the $6\times6$ and the leading blocks of the Benscoter,
+   third-order and GBT stiffnesses; the classical stiffness is unchanged.
+
+## 5. Implementation
+
+`SectionAnalysis.with_pretwist` (R9.2) and `SectionAnalysis.with_taper`;
+`thin_walled.taper.SectionTaper`, `section_taper` (R9.4), `section_taper_from_geometry`
+(cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
+`solid.taper` for meshed sections. Both modifiers take a section in the engine frame and
+refuse a section already re-signed to frame B.
+
+## 6. Limits
+
+- A1: first order in $k r$ and $|\mathbf{r}'|$. The helical stretch of the warping and
+  distortional fields is left out (second order in $k r$ for slender blades).
+- A2: only the axial stiffness enters the added terms; the shear and transverse stiffness
+  of an inclined wall are not re-projected.
+- The taper rate is a finite difference between two cuts; cuts too far apart blur a
+  rapidly changing section, too close amplify geometric noise.
+- The frame's rotation along the span (geometric pretwist in the element) and the
+  variation of the section along the span are the beam element's.
+
+## 7. Verification
+
+`tests/test_taper.py`: the meshed section's taper against the thin-walled one
+(`test_solid_taper_matches_the_thin_walled_one`) and the taper's layup derivatives against
+finite differences. `tests/test_gbt_alignment.py`: taper and pretwist reach the GBT
+stiffness. `tests/test_section_contract_v2.py`: the modifiers refuse a re-signed section.
+`tests/test_beamdyn_export.py`: a sweep along a tapered blade. The closed forms (R9.5) and
+the pretwisted-strip coupling (R9.2) have no test of their own yet; the V manual lists
+them as a gap.
+
+## 8. References
+
+{cite:t}`hodges2006`, §3.4, for the pretwisted strip; {cite:t}`megson2017` for tapered beams.

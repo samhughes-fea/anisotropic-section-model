@@ -637,7 +637,7 @@ class SectionAnalysisDerivative:
     """Derivative of a station's ``SectionAnalysis`` for one ``LayupParameter``: plain arrays.
 
     Field for field with ``SectionAnalysis``, in the engine frame (right-handed, about the
-    origin), per unit change of the parameter (rad for an angle, m for a thickness). A field
+    origin), per unit change of the parameter (degree for an angle, m for a thickness). A field
     is ``None`` where the section has no such data or the derivative was not asked for.
 
     ``stiffness`` includes the derivative of the section's taper coupling. ``mass_matrix``

@@ -15,6 +15,13 @@
   `src/anisotropic_section_model/README.md`. `docs/package_boundary.md` moved to the D
   manual as D10 and stays as a signpost; the README's axes section moved to U4. A few
   property docstrings were reworded so that autodoc reads them. (#70)
+- The R manual, R0 to R10: notation and frames, classical thin-wall theory, the coupled
+  thin-walled and 2D-meshed section analyses, restrained torsion, generalised beam theory,
+  the exact Timoshenko beam, stress recovery and failure exposures, layup derivatives,
+  pretwist and taper, and the BeamDyn and windIO tables. Each derives the formulas the
+  code evaluates, equation by equation, and names the functions and tests behind them;
+  the bibliography is in R0. `SectionAnalysisDerivative` now says its angle derivatives
+  are per degree, as they are; the U manual covers the Hashin and Puck derivatives. (#73)
 
 ### Added
 

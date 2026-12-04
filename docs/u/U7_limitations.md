@@ -24,7 +24,7 @@
 - **Strength is evaluated, not followed.** `SectionStrength` reports the exposures at
   one load case; there is no progressive damage, and envelopes over load cases and
   stations are 1d-fem's. Its layup derivatives are taken at fixed section forces, and
-  are exact for the smooth criteria (maximum stress and Tsai–Wu) away from a tie;
+  are exact for every criterion away from a tie, including a switch of mode;
   `near_tie` flags where the maximum is about to move.
 - **Pretwist** leaves out the helical stretch of the warping and distortional fields,
   which is second order in k r for slender blades.

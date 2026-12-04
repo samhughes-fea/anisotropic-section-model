@@ -7,7 +7,7 @@
 | Python | 3.11 or newer (3.11 and 3.12 in CI) | |
 | NumPy | 1.22 or newer | Arrays |
 | SciPy | 1.8 or newer | Sparse solves of the section and GBT problems |
-| [laminate-constitutive-model](https://samhughes-fea.github.io/laminate-constitutive-model/) | 0.4.0 or newer | Walls are its `Laminate`s; ply exposures and their stress gradients |
+| [laminate-constitutive-model](https://samhughes-fea.github.io/laminate-constitutive-model/) | 0.4.0 or newer (0.5.0 for the Hashin and Puck derivatives) | Walls are its `Laminate`s; ply exposures and their stress gradients |
 
 ## Install a release
 
