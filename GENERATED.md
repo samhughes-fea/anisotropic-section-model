@@ -9,7 +9,7 @@ markers are rewritten by the generator, and everything outside them is yours.
 | | |
 |---|---|
 | Template | `adopters/copier` 0.1.0 |
-| Generator | 0.1.2 |
+| Generator | 0.1.3 |
 | Manifest release | `2027-q2` |
 | doc-audit | `doc-v0.5.1` |
 
