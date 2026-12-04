@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Private blade data has generic public names, as the guidelines' data-and-security standard requires: examples find the checkout through `PRIVATE_DATA_DIR` or a git-ignored `private_data/` folder (the old variable and folder names are no longer read), and the loader is `examples/_shared/private_data.py`. No public file names or links the private data repository. A maintainer with a checkout sets `PRIVATE_DATA_DIR` or moves it to `private_data/`.
 - The suite packages CI installs (laminate-constitutive-model, the geometry kernel and
   shell-fem) are pinned once, in `requirements/geometry.txt` (the kernel) and `requirements/suite.txt`
   (the rest); `tests.yml` and `docs.yml` install both, and the geometry kernel's consumer
@@ -580,8 +581,8 @@
   offsets as eccentricity (it moved the nodes by the offset before). The classical
   closed-form values place each wall's membrane stiffness at its mid-plane.
 - CI and the install notes pin laminate-constitutive-model v0.3.0 (was a commit on its main).
-- Example 03 reads the IEA 15 MW sections from the private reference-blades catalogue
-  (`examples/_shared/reference_blades.py`) and runs its box spar part alone without it.
+- Example 03 reads the IEA 15 MW sections from the private blade data
+  (`examples/_shared/private_data.py`) and runs its box spar part alone without it.
   `examples/_shared/data/` (the section data and its WISDEM script) is removed, and the
   published 6 × 6 is no longer stored in `data/results.json`.
 

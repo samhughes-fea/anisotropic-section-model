@@ -20,8 +20,8 @@ cantilevers, and on six stations of the IEA 15 MW blade against the published 6 
 
 Run with ``--reuse`` to redraw the figures from ``data/results.json`` without solving.
 
-The IEA 15 MW stations come from the private reference-blades catalogue (see
-``_shared/reference_blades.py``). Without it the box spar part runs on its own and the
+The IEA 15 MW stations come from the private blade data (see
+``_shared/private_data.py``). Without it the box spar part runs on its own and the
 IEA 15 MW results already in ``data/results.json`` are kept. The published 6 x 6 is blade
 input data, so it is not written to ``data/results.json``; it is read from the
 catalogue whenever the IEA 15 MW figures are drawn.
@@ -36,11 +36,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 
-from _shared.reference_blades import ReferenceBladesUnavailable
+from _shared.private_data import PrivateDataUnavailable
 
 try:
     from _shared.iea15mw import DATA, build_segment
-except ReferenceBladesUnavailable as exc:  # the blade lives in the private catalogue
+except PrivateDataUnavailable as exc:  # the blade lives in the private catalogue
     DATA, build_segment, IEA_MISSING = None, None, str(exc)
 else:
     IEA_MISSING = None
