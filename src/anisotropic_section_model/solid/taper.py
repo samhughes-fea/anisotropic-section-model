@@ -42,7 +42,8 @@ def _middle(start: SectionMesh, end: SectionMesh) -> SectionMesh:
             not np.array_equal(a, b) for a, b in zip(start.elements, end.elements)):
         raise ValueError("the two meshes must have the same nodes and elements")
     return SectionMesh(0.5 * (start.nodes + end.nodes), start.elements, start.kinds, start.material_ids,
-                       start.theta, start.alpha, start.materials, start.section_id, start.ties, start.plies)
+                       start.theta, start.alpha, start.materials, start.section_id, start.ties, start.plies,
+                       stations=start.stations)
 
 
 def solid_section_taper(start: SectionMesh, end: SectionMesh, distance: float) -> SectionTaper:

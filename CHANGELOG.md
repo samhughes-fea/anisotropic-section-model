@@ -14,7 +14,7 @@
   Puck parameters on. Needs laminate-constitutive-model 0.5.0. Section contract 2.4.
 - Example 15, layup derivatives of the strength results: the exact derivative of every
   criterion's critical exposure for a ply angle or thickness on a thin-walled and a
-  2D-meshed box, checked against rebuilt sections (34 checks).
+  2D-meshed box, checked against rebuilt sections (34 checks). (#67)
 
 ### Changed (breaking)
 
@@ -52,6 +52,26 @@
 - `ThinWalledSection.EI_xx`, `EI_yy` and `EI_xy` keep their old (swapped-order) meaning
   and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
 - `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
+
+### Changed
+
+- **2D GBT warping releases its hoop membrane force** (`solid.cross_section_modes`): the axial
+  strains of the warping (`b'`) and distortion (`a''`) amplitudes now come with a hoop strain,
+  uniform across the wall at each wall station, that makes the hoop force zero, with
+  `sigma_nn = 0` kept: the thin-walled modes' `N_ss = 0`, with the wall's hoop bending still
+  restrained. Golden numbers move on purpose: with Poisson's ratio the warping and
+  distortion stiffnesses of membrane-dominated modes drop by up to `1 - nu^2`. The
+  torsion-distortion frequency of an aluminium box cantilever, against C3D20R bricks of the
+  same mesh, goes from +3.65 % to +1.92 % (12 elements per wall) and from +2.35 % to +0.48 %
+  (48 per wall, 4 rows); with `nu = 0` nothing changes. A mesh without stations keeps the
+  old behaviour. (#68)
+
+### Added
+
+- `SectionMesh.stations`: the wall station of each element (the elements of one column
+  across the wall laminate share it). `SectionMesh.from_thin_walled` and the blade-cut
+  meshes (`section_mesh_from_cut`) fill it, and `section_mesh_2d.txt` carries it in an
+  optional `[Section_Element_Station]` block. Section contract 2.4. (#68)
 
 ## [0.10.0] - 2026-12-04
 

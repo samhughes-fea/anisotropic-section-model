@@ -74,6 +74,11 @@ class SectionMesh:
     #: lying at ``(xi, eta)`` of the element (``_junction_ties``). Thickness sensitivities
     #: differentiate the tie weights through it.
     tie_points: Optional[List[Tuple[int, int, float, float]]] = None
+    #: The wall station of each element: elements with the same id make one column across
+    #: the whole wall laminate (``SectionMesh.from_thin_walled`` fills it), or ``None``. The
+    #: 2D GBT modes (``solid.cross_section_modes``) release the hoop membrane force of their
+    #: warping over each station, as the thin-walled modes do (``N_ss = 0``).
+    stations: Optional[List[Optional[int]]] = None
 
     def __post_init__(self) -> None:
         self.nodes = np.asarray(self.nodes, dtype=np.float64).reshape(-1, 2)
@@ -86,6 +91,10 @@ class SectionMesh:
             if len(self.plies) != n:
                 raise ValueError("SectionMesh.plies needs one entry per element")
             self.plies = [None if t is None else (int(t[0]), int(t[1])) for t in self.plies]
+        if self.stations is not None:
+            if len(self.stations) != n:
+                raise ValueError("SectionMesh.stations needs one entry per element")
+            self.stations = [None if t is None else int(t) for t in self.stations]
         for e, (conn, kind) in enumerate(zip(self.elements, self.kinds)):
             if conn.size != n_nodes(kind):
                 raise ValueError(f"element {e}: {kind} needs {n_nodes(kind)} nodes, got {conn.size}")
@@ -196,9 +205,11 @@ class SectionMesh:
         edges: Dict[Tuple[int, int], List[int]] = {}        # (wall id, section point) -> edge nodes
         kinds, mids, thetas, alphas = [], [], [], []
         plies: List[Optional[Tuple[int, int]]] = []
+        stations: List[Optional[int]] = []
         mat_ids: Dict[int, int] = {}
         mats: Dict[int, SolidMaterial] = {}
         offset = 0
+        station0 = 0                                         # first station id of the wall
         for w in section.walls:
             a, b = (np.asarray(p, dtype=float) for p in section.endpoints(w))
             t = (b - a) / np.linalg.norm(b - a)
@@ -262,8 +273,10 @@ class SectionMesh:
                 thetas.append(float(ply.angle_deg))
                 alphas.append(alpha)
                 plies.append((int(w.laminate_id), int(ply_of_row[row])))
+                stations.append(station0 + e // (len(rows) - 1))
             all_nodes.append(nodes)
             offset += nodes.shape[0]
+            station0 += elements_along
         nodes = np.vstack(all_nodes)
         nodes, elements, rank = _merge_nodes(nodes, elements, return_map=True)
         edges = {k: [int(rank[n]) for n in v] for k, v in edges.items()}
@@ -271,7 +284,7 @@ class SectionMesh:
         ties = _junction_ties(section, nodes, elements, strips, edges, skip=set(corners), record=tie_points)
         velocities = {key: _merged_velocity(np.vstack(v), rank, nodes.shape[0]) for key, v in velocity.items()}
         return cls(nodes, elements, kinds, mids, thetas, alphas, mats, getattr(section, "section_id", None), ties,
-                   plies, velocities, tie_points)
+                   plies, velocities, tie_points, stations)
 
     @classmethod
     def from_gmsh(cls, path: str, groups: Mapping[object, Tuple[int, float, float]],
@@ -577,6 +590,10 @@ def parse_section_mesh_2d(path: str, materials: Mapping[int, SolidMaterial]) -> 
     [element_id] [xi] [eta]``, where each tied node sits in the element it was tied to, in
     tying order (``SectionMesh.tie_points``). A section with a velocity row gets
     ``velocities``; one with a tie-point row gets ``tie_points``.
+
+    An optional ``[Section_Element_Station]`` block, ``[section_id] [element_id] [station]``,
+    gives each element's wall station (``SectionMesh.stations``: the elements of one column
+    across the wall laminate share a station); elements without a row have none.
     """
     nodes: Dict[int, Dict[int, Tuple[float, float]]] = {}
     elems: Dict[int, List[Tuple[str, List[int], int, float, float]]] = {}
@@ -585,6 +602,7 @@ def parse_section_mesh_2d(path: str, materials: Mapping[int, SolidMaterial]) -> 
     elem_ids: Dict[int, List[int]] = {}
     vel_rows: Dict[int, Dict[Tuple[int, int], List[Tuple[int, float, float]]]] = {}
     tp_rows: Dict[int, List[Tuple[int, int, float, float]]] = {}
+    st_rows: Dict[int, Dict[int, int]] = {}
     mats = dict(materials)
     section = None
     with open(path, encoding="utf-8") as fh:
@@ -594,7 +612,8 @@ def parse_section_mesh_2d(path: str, materials: Mapping[int, SolidMaterial]) -> 
                 continue
             low = line.lower()
             if low in ("[section_node]", "[section_element]", "[solid_material]", "[section_tie]",
-                       "[section_element_ply]", "[section_node_velocity]", "[section_tie_point]"):
+                       "[section_element_ply]", "[section_node_velocity]", "[section_tie_point]",
+                       "[section_element_station]"):
                 section = low
                 continue
             if line.startswith("["):
@@ -621,6 +640,8 @@ def parse_section_mesh_2d(path: str, materials: Mapping[int, SolidMaterial]) -> 
                     raise ValueError(f"{path}: plies count from 1: {line!r}")
                 vel_rows.setdefault(int(v[0]), {}).setdefault((int(v[2]), int(v[3]) - 1), []).append(
                     (int(v[1]), float(v[4]), float(v[5])))
+            elif section == "[section_element_station]":
+                st_rows.setdefault(int(v[0]), {})[int(v[1])] = int(v[2])
             elif section == "[section_tie_point]":
                 tp_rows.setdefault(int(v[0]), []).append((int(v[1]), int(v[2]), float(v[3]), float(v[4])))
             elif section == "[solid_material]":
@@ -665,10 +686,16 @@ def parse_section_mesh_2d(path: str, materials: Mapping[int, SolidMaterial]) -> 
             except KeyError as exc:
                 raise ValueError(f"{path}: section {sid} [Section_Tie_Point] names unknown node or element "
                                  f"{exc}") from None
+        stations = None
+        if sid in st_rows:
+            unknown = sorted(set(st_rows[sid]) - set(elem_ids[sid]))
+            if unknown:
+                raise ValueError(f"{path}: section {sid} [Section_Element_Station] names unknown elements {unknown}")
+            stations = [st_rows[sid].get(e) for e in elem_ids[sid]]
         out[sid] = SectionMesh(np.array([nodes[sid][n] for n in ids]), conn, [r[0] for r in rows],
                                [r[2] for r in rows], [r[3] for r in rows], [r[4] for r in rows],
                                {m: mats[m] for m in {r[2] for r in rows} if m in mats}, sid, ties=ties,
-                               plies=plies, velocities=velocities, tie_points=tie_points)
+                               plies=plies, velocities=velocities, tie_points=tie_points, stations=stations)
     return out
 
 
