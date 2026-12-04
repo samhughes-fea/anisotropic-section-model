@@ -1,0 +1,19 @@
+# Sections
+
+Thin-walled sections built from laminate walls, and 2D finite-element sections, in
+the public frame B [U4].
+
+```{eval-rst}
+.. currentmodule:: anisotropic_section_model
+
+.. autoclass:: ThinWalledSection
+   :members:
+
+.. autoclass:: Wall
+   :members:
+
+.. autofunction:: condensed_wall_stiffness
+
+.. autoclass:: SolidSection
+   :members:
+```

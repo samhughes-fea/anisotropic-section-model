@@ -290,10 +290,11 @@ def _strength_of_card(material) -> Optional[PlyStrength]:
 
 class SectionStrength:
     """Ply stresses and failure exposures of one section (build with ``from_thin_walled``
-    or ``from_solid``; then ``evaluate`` a load case).
+    or ``from_solid``; then ``evaluate`` a load case). The attributes hold one entry per
+    sampling point.
 
-    Attributes (one entry per sampling point)
-    ----------------------------------------
+    Attributes
+    ----------
     wall, element : ndarray of int
         Wall index (thin-walled) or mesh element (solid); -1 where not applicable.
     ply : ndarray of int

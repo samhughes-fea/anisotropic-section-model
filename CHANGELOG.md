@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Documentation
+
+- A documentation site on GitHub Pages, <https://samhughes-fea.github.io/anisotropic-section-model/>,
+  built with Sphinx from `docs/` and the docstrings and organised as the shared
+  standard's four manuals, as laminate-constitutive-model's is. This adds the U manual
+  (installation, tutorial, how-to guides, axes, conventions, defaults and errors, API
+  reference, stability and migration to frame B, limitations), the index pages of R, V
+  and D, the D8 tracker written from GitHub Issues (`scripts/tracker.py`), `docs.yml`
+  (build with warnings as errors and every cross-reference resolved, docstring
+  coverage, link check, deploy from `main`), a `docs` extra, `CITATION.cff` and
+  `src/anisotropic_section_model/README.md`. `docs/package_boundary.md` moved to the D
+  manual as D10 and stays as a signpost; the README's axes section moved to U4. A few
+  property docstrings were reworded so that autodoc reads them.
+
 ### Changed (breaking)
 
 - **The public frame is the geometry kernel's blade frame B** (implicit-geometry-kernel

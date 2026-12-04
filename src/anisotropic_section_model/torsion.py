@@ -6,7 +6,7 @@ This is one of the package's three reference beams (``beam.TimoshenkoBeam``,
 ``torsion.RestrainedTorsionBeam``, ``gbt.GeneralizedBeam``). They stay as quick, exact
 checks of a section in the examples and tests, and get no new features: solving along
 the span (tapered beams, dynamics, buckling, sensitivities, load cases) is 1d-fem's,
-which uses this package's sections (``docs/package_boundary.md``).
+which uses this package's sections (``docs/d/D10_package_boundary.md``).
 
 Saint-Venant torsion assumes the section warps freely: the twist rate is T / GJ
 everywhere. Where warping is stopped (a clamped root, a stiff rib, a change of
@@ -129,7 +129,7 @@ class RestrainedTorsionBeam:
 
     @property
     def rho(self) -> float:
-        """S / (GJ + S): the share of the twist rate the warping restraint can remove (1 for Vlasov)."""
+        """The share S / (GJ + S) of the twist rate the warping restraint can remove (1 for Vlasov)."""
         return 1.0 if self.S is None else self.S / (self.GJ + self.S)
 
     def cantilever_tip_torque(self, torque: float, z=None, tip_warping: str = "free") -> TorsionResponse:

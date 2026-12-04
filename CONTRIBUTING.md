@@ -21,4 +21,13 @@ MPLBACKEND=Agg python examples/run_all.py 01   # one example; CI runs each
 python -m build                         # sdist and wheel
 ```
 
+The documentation site (`docs.yml`) builds with warnings as errors and every
+cross-reference resolved:
+
+```bash
+pip install -e ".[docs]"
+interrogate src/anisotropic_section_model      # docstring coverage
+sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
 Commit regenerated example figures only when the example's subject changed.
