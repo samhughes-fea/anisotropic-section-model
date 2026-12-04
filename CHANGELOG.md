@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-04
+
 ### Added
 
 - `SectionStrength.influence_derivative(param)` and `stress_derivative(param, forces)`:
