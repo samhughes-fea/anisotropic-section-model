@@ -39,6 +39,8 @@
   and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
 - `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
 
+## [0.10.0] - 2026-12-04
+
 ### Added
 
 - `SectionStrength.influence_derivative(param)` and `stress_derivative(param, forces)`:
