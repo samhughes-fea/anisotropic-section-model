@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-04
+
 ### Documentation
 
 - A documentation site on GitHub Pages, <https://samhughes-fea.github.io/anisotropic-section-model/>,
