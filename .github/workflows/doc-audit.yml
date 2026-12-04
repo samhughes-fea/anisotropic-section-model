@@ -17,9 +17,11 @@ jobs:
     permissions:
       contents: write # the findings branch
       pull-requests: write # the findings pull request
-    uses: samhughes-fea/repository-guidelines/.github/workflows/doc-audit.yml@doc-v0.3.0
+    uses: samhughes-fea/repository-guidelines/.github/workflows/doc-audit.yml@doc-v0.5.1
     with:
-      ref: doc-v0.3.0
+      ref: doc-v0.5.1
       policy: .docs-policy.yml
       store: .docs-findings
+    secrets:
+      token: ${{ secrets.DOC_AUDIT_TOKEN }} # opens the findings pull request; without it the branch is pushed and linked
   # <<< devloop:generated

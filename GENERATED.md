@@ -9,9 +9,9 @@ markers are rewritten by the generator, and everything outside them is yours.
 | | |
 |---|---|
 | Template | `adopters/copier` 0.1.0 |
-| Generator | 0.1.1 |
-| Manifest release | `2027-q1` |
-| doc-audit | `doc-v0.3.0` |
+| Generator | 0.1.2 |
+| Manifest release | `2027-q2` |
+| doc-audit | `doc-v0.5.1` |
 
 Files: `.docs-policy.yml`, `.github/workflows/doc-audit.yml`,
 `.github/agents/doc-auditor.md`, `.docs-findings/`.
