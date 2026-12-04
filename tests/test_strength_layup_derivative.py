@@ -182,7 +182,58 @@ def test_a_tie_between_equal_points_is_flagged():
 
 def test_only_gradient_criteria_are_accepted():
     with pytest.raises(ValueError, match="no exposure gradient"):
-        _check().derivative(LayupParameter(1, 0, "angle"), FORCES, criteria=("puck",))
+        _check().derivative(LayupParameter(1, 0, "angle"), FORCES, criteria=("tsai_hill",))
+
+
+# ---------------------------------------------------------------------- Hashin and Puck
+@pytest.mark.parametrize("param", [LayupParameter(1, 0, "angle"), LayupParameter(2, 1, "thickness")],
+                         ids=lambda p: p.label)
+@pytest.mark.parametrize("criterion", ["hashin", "puck"])
+def test_hashin_and_puck_derivatives_match_rebuilt_sections(param, criterion):
+    check = _check()
+    d = check.derivative(param, FORCES, criteria=(criterion,))
+    assert set(d.exposures) == {criterion}
+    # Puck's gradient refines the fracture plane by Newton steps, its plain exposure by a parabola
+    np.testing.assert_allclose(d.exposures[criterion], check.evaluate(FORCES).exposure(criterion),
+                               rtol={"hashin": 1e-12, "puck": 1e-6}[criterion])
+    h = STEPS[param.kind][0]
+    plus, minus = (_check(param, s).derivative(param, FORCES, criteria=(criterion,)) for s in (h, -h))
+    fd = (plus.exposures[criterion] - minus.exposures[criterion]) / (2.0 * h)
+    # away from a switch of mode, stress sign or (Puck) fracture plane
+    ok = d.mode_gaps[criterion] > 1e-3
+    assert ok.sum() > 0.5 * ok.size
+    scale = np.abs(fd[ok]).max()
+    assert scale > 0.0
+    np.testing.assert_allclose(d.d_exposures[criterion][ok], fd[ok], rtol=0, atol=1e-5 * scale)
+
+
+@pytest.mark.parametrize("criterion", ["hashin", "puck"])
+def test_hashin_and_puck_derivatives_on_a_meshed_section(criterion):
+    p = LayupParameter(1, 0, "angle")
+    forces = [0.0, 0.0, 2.0e4, 1.0e3, -2.0e3, 5.0e2]
+    d = _mitred_box().derivative(p, forces, criteria=(criterion,))
+    h = 1e-2
+    fd = (_mitred_box(p, h).derivative(p, forces, criteria=(criterion,)).exposures[criterion]
+          - _mitred_box(p, -h).derivative(p, forces, criteria=(criterion,)).exposures[criterion]) / (2.0 * h)
+    ok = d.mode_gaps[criterion] > 1e-2
+    scale = np.abs(fd[ok]).max()
+    np.testing.assert_allclose(d.d_exposures[criterion][ok], fd[ok], rtol=0, atol=1e-4 * scale)
+
+
+def test_a_mode_switch_is_flagged_as_a_near_tie():
+    """The envelope's critical point reports the governing criterion's mode gap."""
+    check = _check()
+    d = check.derivative(LayupParameter(1, 0, "angle"), FORCES, criteria=("max_stress", "tsai_wu", "hashin", "puck"))
+    for c in ("hashin", "puck"):
+        crit = d.critical(c)
+        assert crit.gap_mode == d.mode_gaps[c][crit.index]
+        assert d.critical(c).near_tie == (min(crit.gap_point, crit.gap_criterion, crit.gap_mode) < d.tol)
+        assert check.derivative(LayupParameter(1, 0, "angle"), FORCES, criteria=(c,), tol=np.inf).critical(c).near_tie
+
+
+def test_the_default_criteria_are_unchanged():
+    d = _check().derivative(LayupParameter(1, 0, "angle"), FORCES)
+    assert set(d.exposures) == {"max_stress", "tsai_wu"}
 
 
 def test_force_gradients_match_finite_differences_of_the_forces():
