@@ -1,4 +1,4 @@
-"""The package boundary with 1d-fem (``docs/package_boundary.md``).
+"""The package boundary with 1d-fem (``docs/d/D10_package_boundary.md``).
 
 ASM works on one cross-section at a time. Solving along the span (elements, assembly,
 supports, solves) is 1d-fem's. These tests stop span-wise solvers creeping back in: a public
@@ -62,7 +62,7 @@ def test_no_span_wise_solver_outside_the_allow_list():
         if params & SPAN_PARAMETERS and owner not in ALLOWED:
             offending.add(f"{qualname}({', '.join(sorted(params & SPAN_PARAMETERS))})")
     assert not offending, ("public callables take a span, mesh or connectivity; solving along the beam is "
-                           "1d-fem's (docs/package_boundary.md):\n" + "\n".join(sorted(offending)))
+                           "1d-fem's (docs/d/D10_package_boundary.md):\n" + "\n".join(sorted(offending)))
 
 
 def test_no_import_of_the_beam_code():

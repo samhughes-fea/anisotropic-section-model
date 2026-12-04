@@ -1,0 +1,272 @@
+# D10 · Package boundary and the section contract
+
+ASM (anisotropic-section-model) answers *what is this cross-section?* 1d-fem answers
+*what does the beam do?* A function belongs in ASM only if it can be written for one
+section, with no span coordinate, element connectivity or mesh of the beam.
+
+| ASM: one section at a station | 1d-fem: along the span |
+|---|---|
+| 6 × 6 Timoshenko stiffness, 4 × 4 classical, rigid-section mass | elements, shape functions, kinematics |
+| shear, tension and mass centres; second-order terms (polar, Wagner) | Ke, Kg, Fe integration at its Gauss points |
+| warping (Benscoter), third-order and GBT section matrices | assembly, supports, loads |
+| station modifiers: pretwist rate, taper (Resal) coupling | static, nonlinear, eigen, buckling, harmonic, transient solves |
+| stress recovery, ply stresses, failure exposures (`SectionStrength`) | ply checks along the beam and load-case envelopes (`ply_strength.txt`) |
+| layup derivatives of the section (`dD`, `dM`) and of its ply stresses and exposures at fixed section forces (`SectionStrength.derivative`) | adjoint sensitivities of beam responses; how section forces change with the layup; aggregating exposure derivatives over points, stations and load cases |
+| builders: walls + laminates, 2D meshes, geometry-kernel cuts, isotropic constants, 6 × 6 tables (`from_matrices`) | job input: `section.txt`, `element_section.txt`, `section_matrix.txt`, `section_taper.txt` ... |
+| BeamDyn / windIO export of section tables at stations | blade models from a loft |
+
+ASM is the single source of section properties for every blade section, isotropic ones,
+sections with asymmetric (geometric) couplings and sections with anisotropic material
+couplings alike. ASM never imports 1d-fem.
+
+## The contract
+
+1d-fem reads sections through `onedfem.sections` (the *section provider*). What it takes
+from each `section_analysis.SectionAnalysis` is the contract, versioned as
+`SECTION_API_VERSION = (major, minor)`. A new optional field is a minor bump; renaming,
+re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
+differs.
+
+### v3.0 (next release, with a 1d-fem pair)
+
+1d-fem needs the matching release (`SECTION_API = (3, 0)`); it refuses a 2.x provider and
+a 2.x 1d-fem refuses this one.
+
+Since #61 every public result of ASM is in the geometry kernel's blade frame B
+(`axes`): `X` flapwise to the suction side, `Y` edgewise to the trailing edge, `Z` root
+to tip, BeamDyn's order. The section contract is the last face still in the engine
+frame. v3.0 moves it to B, so a beam code reads the same frame as every other tool of the
+suite, and ASM's engine frame becomes internal to its solvers.
+
+- `SectionAnalysis.frame` is `"B"`. Every matrix, point and dictionary below is in B.
+  ASM's station modifiers and contract functions take and give B sections and refuse any
+  other tag.
+- `SECTION_API_VERSION = (3, 0)`. 1d-fem sets `SECTION_API = (3, 0)` and refuses 2.x.
+- 1d-fem converts **once**, where it reads a section: its element frame is ASM's v2 engine
+  frame with `kappa_y` re-signed, so `onedfem.sections.to_element_section` becomes the one
+  signed permutation from B to the element frame (and `to_engine_section` its inverse,
+  back to B). The maps are signed permutations, so they are exact: 1d-fem's goldens
+  should not move; any that do may change only by sign or order.
+- The `thin_walled` and `solid` solver objects (`ThinWalledSectionAnalysis`,
+  `SolidSectionAnalysis`, `SaintVenantRecovery`, `CrossSectionModes`, `MidlineGeometry`,
+  `SectionMesh`, `T_RATE`) stay in the engine frame and are not part of v3: they are the
+  solvers' own inputs and outputs, read for stress recovery along the beam.
+
+**Maps.** Engine section axes `(y, z)` are B's `(Y, X)` and the engine beam axis `x` is B's
+`Z`. Because that relabelling is a reflection, pseudo-vectors (moments, rotations,
+curvatures, twist) also change sign. Writing an engine quantity with a lower-case suffix:
+
+| Name | B from engine |
+| --- | --- |
+| `T6`: strains, forces (`axes.from_engine`) | `[gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z] = [gamma_xz, gamma_xy, eps, -kappa_z, -kappa_y, -phi]`; forces `[F_X, F_Y, N, M_X, M_Y, M_Z] = [V_z, V_y, N, -M_z, -M_y, -T]` |
+| `T4`: classical strains | `[eps, kappa_X, kappa_Y, kappa_Z] = [eps, -kappa_z, -kappa_y, -phi]` (B's `CLASSICAL_INDEX = (2, 3, 4, 5)`) |
+| `D6`: displacements and rotations | `[u_X, u_Y, u_Z, theta_X, theta_Y, theta_Z] = [u_z, u_y, u_x, -theta_z, -theta_y, -theta_x]` |
+| `P`: section points | `(X, Y) = (z, y)` |
+| `W`: warping amplitudes | Benscoter `[d, psi']` both change sign (`psi` multiplies the warping function, which changes sign with the twist; `d = psi - kappa_Z`) |
+| `C2`: third-order strains | `[chi_X, chi_Y] = [chi_z, chi_y]` (shear-strain rates: no sign) |
+| `G7`: second-order terms | `[N, S_X, S_Y, W, V_X, V_Y, Q_r] = [N, S_z, S_y, W, V_z, V_y, Q_r]` with `S_X = int sigma X`, `S_Y = int sigma Y`, `V_X = int q t_X`, `V_Y = int q t_Y` (no signs: `W` and `Q_r` are scalars) |
+| GBT amplitudes | unchanged: warping and distortional modes are fields on the section, kept in the solvers' order and labelled so |
+
+A matrix on strains maps as `T K T^T`; a vector as `T v`.
+
+**Fields of `SectionAnalysis`.**
+
+| Field | v2 (engine) | v3 (B) | Map |
+| --- | --- | --- | --- |
+| `frame` | `"engine"` | `"B"` | |
+| `stiffness` | 6 x 6 on engine strains | 6 x 6 on `axes.STRAINS` | `T6` |
+| `classical_stiffness` | 4 x 4 on `[eps, kappa_y, kappa_z, phi]` | 4 x 4 on `[eps, kappa_X, kappa_Y, kappa_Z]` | `T4` |
+| `euler_bernoulli_D()` | classical on rows `(0, 1, 2, 5)` | classical on rows `(2, 3, 4, 5)` | `T6` |
+| `shear_centre`, `tension_centre` | `(y, z)` | `(X, Y)` | `P` |
+| `mass` | `m`, `y_m`, `z_m`, `I_yy` = int rho z^2, `I_zz` = int rho y^2, `I_yz`, `I_p` | `m`, `X_m`, `Y_m`, `I_XX` = int rho Y^2, `I_YY` = int rho X^2, `I_XY` = int rho X Y, `I_p` (kg m, about the origin) | `X_m = z_m`, `Y_m = y_m`, `I_XX = I_zz`, `I_YY = I_yy`, `I_XY = I_yz` |
+| `mass_matrix()` | engine form, on engine displacements | `axes.mass_matrix` form (BeamDyn), on `axes.DISPLACEMENTS` | `D6` |
+| `section_constants` | `A`, `I_y` = int z^2, `I_z` = int y^2, `I_p`, `J_t`, `Gamma` | `A`, `I_XX` = int Y^2, `I_YY` = int X^2, `I_p`, `J_t`, `Gamma` | `I_XX = I_z`, `I_YY = I_y` |
+| `warping_stiffness`, `warping_inertia` | `E Gamma`; kg m^3 | unchanged | scalars, even in the warping |
+| `benscoter_stiffness` | 8 x 8 on `[6 engine, d, psi']` | 8 x 8 on `[axes.STRAINS, d, psi']` | `T6` plus `W` |
+| `third_order_stiffness` | 8 x 8 on `[6 engine, chi_y, chi_z]` | 8 x 8 on `[axes.STRAINS, chi_X, chi_Y]` | `T6` plus `C2` |
+| `third_order_rate` | 2 x 6: `[gamma_xy', gamma_xz'] = R psi6` | 2 x 6: `[gamma_X', gamma_Y'] = R psi6` | rows `C2`, columns `T6` |
+| `geometric_terms` | 7 x 6 | 7 x 6 | rows `G7`, columns `T6` |
+| `benscoter_geometric_terms` | 7 x 2 on `[d, psi']` | 7 x 2 | rows `G7`, columns `W` |
+| `third_order_geometric_terms` | 7 x 2 on `[chi_y, chi_z]` | 7 x 2 on `[chi_X, chi_Y]` | rows `G7`, columns `C2` |
+| `axial_points` | m x 3 `[y, z, E dA]` | m x 3 `[X, Y, E dA]` | `P` |
+| `gbt_stiffness` | `[psi6, b', b, a'', a', a]` | same, `psi6` in B | `T6` on the first six |
+| `gbt_mass` | `[u, v, w, theta_x, theta_y, theta_z, b, a, a']` | same, the first six on `axes.DISPLACEMENTS` | `D6` on the first six |
+| `gbt_geometric` `(X, Y)` | `(3 + M, 3 + M, n_gbt)` on `q = [v, w, theta_x, a]` | on `q = [u_X, u_Y, theta_Z, a] = [w, v, -theta_x, a]` | `q` as `D6`, last axis `T6` on the first six |
+| `gbt_brazier` `(T, Q)` | on `(kappa_y, kappa_z)` | on `(kappa_X, kappa_Y) = (-kappa_z, -kappa_y)` | as `T6`; last axis of `T` `T6` on the first six |
+| `gbt_moments` | alignment signature | unchanged, kept in the solvers' order | read only by `gbt_alignment`; opaque to a beam code |
+| `tapered` | flag | unchanged | |
+| `taper_parts` | `{laminate: row}` | unchanged | rows of `section_taper.txt` (`SectionTaper.parts`): a file format |
+
+`stress_resultants(strain)` takes and returns B strains and forces.
+
+**Builders and station modifiers.**
+
+- `from_thin_walled`, `from_solid`: build in B from the engine analyses (one conversion,
+  in ASM).
+- `from_isotropic(E, G, A, J_t, I_XX, I_YY, ..., X_sc, Y_sc)`. `I_y`, `I_z`, `y_sc` and
+  `z_sc` stay one release as deprecated aliases of `I_YY`, `I_XX`, `Y_sc` and `X_sc`
+  (`AGENTS.md`, rule 6).
+- `from_matrices(K, M, frame="public")`: `"public"` (B) becomes the default; `"beamdyn"`
+  stays; `"engine"` input warns and goes in 1.0.
+- `with_pretwist(rate)`: `rate` in rad/m about `+Z`, right-handed in B. An engine-frame
+  rate about `x` is `-rate` in B.
+- `with_taper(taper)`: adds `taper.matrix()`, in B (below).
+- `gbt_alignment.align_gbt_pair`, `mass_transform`: take two B sections. The turn acts on
+  the GBT amplitudes only, which v3 does not re-sign.
+
+**Derivatives.**
+
+- `section_analysis_derivative(sa, d) -> SectionAnalysisDerivative`: `sa` in B; every
+  field in B, mapped as the `SectionAnalysis` field of the same name (`mass_matrix` by
+  `D6`, `axial_points` by `P`).
+- `SectionDerivative` (`section_derivative`, `solid_section_derivative`): `stiffness`,
+  `flexibility` (`T6`), `mass_matrix` (`D6`), `mass` (the derivatives of `mass`, keyed `m`, `mX`, `mY`, `XX`, `YY`, `XY`
+  from `m`, `mz`, `my`, `zz`, `yy`, `yz`, mapped as `mass`),
+  `benscoter_stiffness`, `geometric_terms`, `gbt_*` as above; `axial_positions` (`P`);
+  `beam_strains` `(dP0, dP1)` 6 x 6 strains per unit force (`T6` on both sides);
+  `warping_fields` `(dW0, dW1)`: columns per unit B force (`T6`), rows the solver's
+  warping degrees of freedom (engine, opaque); `taper` (a `SectionTaper` derivative, B
+  `matrix()`); `axial_weights`, `wall_axial` unchanged.
+
+**Taper.** `SectionTaper.matrix()` returns the 6 x 6 in B (`T6`). Its stored `coupling`
+(3 x 2) and `shear` (2 x 2), and the nine numbers of a `section_taper.txt` row
+(`as_row`, `from_row`), keep their engine order: they are a file format, not a contract
+face, and moving them would change every taper file.
+
+**Strength.** `SectionStrength` already takes B forces (`order="beam"`, the default)
+since #61. In v3 the forces axis of everything it returns is B too: `influence` and
+`influence_derivative` (m, 6, 6) have B force columns, so `d stress = influence @ F` and
+`d f / d F = influence.T @ gradient` hold with `F` in B about the origin.
+`order="analysis"` warns and goes in 1.0. 1d-fem passes its forces in B
+(`section_forces.txt` rows in `public` or `beamdyn` need no conversion to engine any
+more).
+
+### v2.0 (ASM 0.6.0)
+
+Every quantity is per unit length, in ASM's **engine frame** and about the section origin
+(the beam reference axis) unless stated: beam axis x, section `(y, z)`, right-handed strains
+`[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]` and forces `[N, M_y, M_z, V_y, V_z, T]`
+with `M_y = int sigma z dA`, `M_z = -int sigma y dA`. ASM applies no beam code's element
+signs. 1d-fem, whose `B` matrices have `kappa_y = -theta_y'`, re-signs each section once,
+after the station modifiers and GBT alignment.
+
+| Field | Shape, units | Required |
+| --- | --- | --- |
+| `frame` | `"engine"`; station modifiers refuse any other | yes |
+| `stiffness` | 6 x 6 Timoshenko, N, N m, N m^2 | yes |
+| `classical_stiffness` | 4 x 4 on `[eps, kappa_y, kappa_z, phi]` | yes |
+| `shear_centre`, `tension_centre` | `(y, z)`, m | yes |
+| `mass`, `mass_matrix()` | `m` kg/m; `y_m`, `z_m` m; `I_yy`, `I_zz`, `I_yz`, `I_p` kg m about the origin | for dynamics |
+| `section_constants` | `A` m^2; `I_y`, `I_z`, `I_p`, `J_t` m^4; `Gamma` m^6 (isotropic only) | optional |
+| `warping_stiffness` | `E Gamma`, N m^4, about the shear centre | optional |
+| `benscoter_stiffness`, `warping_inertia` | 8 x 8; kg m^3 | optional |
+| `third_order_stiffness`, `third_order_rate` | 8 x 8; 2 x 6 | optional |
+| `geometric_terms`, `benscoter_geometric_terms`, `third_order_geometric_terms` | 7 x 6, 7 x 2, 7 x 2 | optional |
+| `axial_points` | m x 3, `[y, z, E dA]` | optional |
+| `gbt_*` | GBT stiffness, mass, geometric, Brazier, moments | optional |
+| `tapered`, `taper_parts` | flag; per-laminate taper | optional |
+
+Functions in the contract: `SectionAnalysis.from_isotropic`, `from_matrices`,
+`from_thin_walled`, `from_solid`, `with_pretwist`, `with_taper`;
+`thin_walled.layup_sensitivity.section_analysis_derivative` (the station's derivative as a
+`SectionAnalysisDerivative` of plain engine-frame arrays: `stiffness` with its taper,
+`classical_stiffness`, `mass_matrix`, Benscoter, second-order, axial points, GBT);
+`gbt_alignment.align_gbt_pair` and `mass_transform` (1d-fem walks its elements);
+`thin_walled.layup_sensitivity.section_derivative` and
+`solid.layup_sensitivity.solid_section_derivative` (with `taper=`), and the taper builders
+`thin_walled.taper.section_taper` and `solid.taper.solid_section_taper`.
+
+**Torsion and polar constants.** `J_t` (Saint-Venant torsion constant, m^4) enters only the
+stiffness: `stiffness[5, 5] = G J_t` [N m^2] for an uncoupled section. For a coupled one
+the torsional stiffness is `1 / F[5, 5]` (twist under a pure torque, shear forces free),
+which does not depend on the reference axis. `I_p = int (y^2 + z^2) dA` (polar second
+moment, m^4, about the origin) enters only the mass, as the twist rotary inertia
+`mass["I_p"] = rho I_p = mass_matrix()[3, 3]` [kg m], and the Wagner term `I_p / A`. The
+two are equal only for a circular section. `from_isotropic` takes them as `J_t=` and
+`I_p=` (`I_x=`, the v1 name, was removed in v2.2).
+
+### v1.0 (ASM 0.5.x)
+
+1d-fem's element sign on `kappa_y` already applied (`ELEMENT_SIGN`, `to_element_voigt`),
+`element_section_derivative` (a derivative dressed as an element-signed section) and
+`align_gbt_sections` (the walk over elements). All four are gone in v2.
+
+### v2.1 (ASM 0.7.0)
+
+Optional 2D ply-thickness data in `section_mesh_2d.txt`: `[Section_Node_Velocity]`
+(`[section_id] [node_id] [laminate_id] [ply] [dy] [dz]`, `SectionMesh.velocities`) and
+`[Section_Tie_Point]` (`[section_id] [node_id] [element_id] [xi] [eta]`,
+`SectionMesh.tie_points`). `write_section_mesh_2d` writes them and `parse_section_mesh_2d`
+reads them, so a mesh from `SectionMesh.from_thin_walled` keeps its ply-thickness
+sensitivities through the file. Since ASM 0.8.0 meshes of blade cuts
+(`section_mesh_from_cut`) carry them too, with no change to the contract: ply tags,
+velocities and an empty `tie_points` (the cut mesh conforms, so it has no ties).
+
+Tapered 2D sections (1d-fem, `[Section_Taper_2D]` in `section_taper.txt`) use
+`solid.taper.solid_section_taper` (the coupling of two meshes of the same topology a
+distance apart) and `solid.layup_sensitivity.solid_section_derivative(taper=)`, which
+differentiates it through both meshes. Both have been in ASM since 0.5.0, so the contract
+stays at 2.1; they join the contract functions here.
+
+### v2.2 (ASM 0.9.0)
+
+API clean-up toward 1.0, with no change to any field:
+
+- The mid-line geometry the thin-walled engine reads is `thin_walled.MidlineGeometry`, its
+  walls `thin_walled.MidlineWall` (same constructor and attributes). Their old names,
+  `thin_walled.ThinWalledSection` and `thin_walled.Wall`, clashed with the top-level
+  `ThinWalledSection` and `Wall` (laminate walls, public frame). They still resolve, from
+  `thin_walled` and `thin_walled.thin_walled_geometry`, with a `DeprecationWarning`, and go
+  in 1.0 (contract 3.0). The top-level `ThinWalledSection` keeps its engine geometry as
+  `section.geometry`.
+- `SectionAnalysis.from_isotropic(I_x=)`, deprecated in v2.0, is removed: pass `I_p=`.
+  Removing a deprecated alias of a field that 1d-fem already reads under its new name
+  is a minor bump here, not a major one.
+
+### v2.3 (ASM 0.10.0)
+
+Layup derivatives of the strength results, all optional:
+
+- `SectionStrength.influence_derivative(param)` (m, 6, 6) and `stress_derivative(param,
+  forces)`: the ply stresses' exact derivative for one `LayupParameter`, section forces
+  held fixed; thin-walled and 2D-meshed checks.
+- `SectionStrength.derivative(param, forces)` / `derivatives(params, forces)` ->
+  `SectionStrengthDerivative`: the exposures of `ply_failure.GRADIENT_CRITERIA` (maximum
+  stress, Tsai-Wu) and their derivative per sampling point, the criteria's stress
+  gradients, and `critical(criterion)` -> `CriticalDerivative` with a `near_tie` flag.
+- `SectionStrength.gradients(forces)`: stresses, exposures, stress gradients and mode gaps,
+  for 1d-fem's adjoint of the force part (`d f / d F = influence.T @ gradient`).
+- `SectionDerivative.beam_strains` `(dP0, dP1)` next to `warping_fields`.
+
+### v2.4 (ASM 0.11.0)
+
+Hashin and Puck join the strength derivatives, all optional:
+
+- `ply_failure.GRADIENT_CRITERIA` is every criterion: maximum stress, Tsai-Wu, Hashin and
+  Puck (laminate-constitutive-model 0.5.0 gives their stress gradients).
+  `ply_failure.DEFAULT_GRADIENT_CRITERIA` (maximum stress, Tsai-Wu) stays the default of
+  `SectionStrength.gradients`, `derivative` and `derivatives`, so results that do not name
+  a criterion are unchanged; `criteria=("hashin",)` or `("puck",)` asks for the others.
+- Their `mode_gaps` (Hashin: mode or stress sign; Puck: mode or fracture plane) feed
+  `CriticalDerivative.gap_mode` and `near_tie`, as maximum stress's component gap does.
+
+The split of `d f / d p = (d f / d stress) (d S / d p F + S d F / d p)`:
+laminate-constitutive-model gives `d f / d stress`, ASM `d S / d p` at fixed `F`, and
+1d-fem `d F / d p` (zero for section forces given from outside the job) and any
+aggregation (a KS function over points, stations and load cases). ASM takes forces, never a
+beam, span or load-case table.
+
+Also in v2.4, optional wall stations in `section_mesh_2d.txt`: `[Section_Element_Station]`
+(`[section_id] [element_id] [station]`, `SectionMesh.stations`), the elements of one column
+across a wall laminate sharing a station. `SectionMesh.from_thin_walled` and the blade-cut
+meshes fill them, `write_section_mesh_2d` writes them and `parse_section_mesh_2d` reads them.
+The 2D GBT modes (`solid.cross_section_modes`) release the hoop membrane force of their
+warping over each station (`N_ss = 0`, as the thin-walled modes do); a mesh without
+stations keeps it restrained. 1d-fem needs no change beyond passing meshes through the file.
+
+## Reference beams
+
+`beam.TimoshenkoBeam`, `torsion.RestrainedTorsionBeam` and `gbt.GeneralizedBeam` stay as
+frozen reference checks: prismatic, linear, used by the examples to check a section
+against a shell. They get no new features. `tests/test_package_boundary.py` fails if any
+other public callable takes a span, element connectivity or a node count.

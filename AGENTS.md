@@ -29,7 +29,7 @@ for each rule, is in the [development guidelines](https://github.com/samhughes-f
 
 Read this before changing the repository. It applies to people and to coding
 agents alike. [SCOPE.md](SCOPE.md) says what belongs here;
-[docs/package_boundary.md](docs/package_boundary.md) draws the line with 1d-fem;
+[D10 · Package boundary](docs/d/D10_package_boundary.md) draws the line with 1d-fem;
 [CONTRIBUTING.md](CONTRIBUTING.md) lists the checks.
 
 ## Hard rules
@@ -38,7 +38,7 @@ These are this repository's own rules, numbered on from the shared ones above.
 
 13. **One section, no span.** A function belongs here only if it can be written
     for one cross-section, with no span coordinate, beam element or beam mesh
-    ([package boundary](docs/package_boundary.md)).
+    ([package boundary](docs/d/D10_package_boundary.md)).
 14. **Imports point down.** `src/` imports laminate-constitutive-model and nothing
     else of the suite: the geometry kernel is read by duck typing, and shell-fem
     appears only in tests and examples. ASM never imports 1d-fem.

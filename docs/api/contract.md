@@ -1,0 +1,39 @@
+# The section contract
+
+What a beam code reads from a section: `SectionAnalysis` in the engine frame, and the
+contract version. The fields, frames and versions are in
+[D10](../d/D10_package_boundary.md).
+
+```{eval-rst}
+.. currentmodule:: anisotropic_section_model
+
+.. autodata:: SECTION_API_VERSION
+
+.. autoclass:: anisotropic_section_model.section_analysis.SectionAnalysis
+   :members:
+```
+
+## Thin-walled engine and layup parameters
+
+```{eval-rst}
+.. autoclass:: anisotropic_section_model.thin_walled.ThinWalledSectionAnalysis
+   :members:
+
+.. autoclass:: anisotropic_section_model.thin_walled.MidlineGeometry
+   :members:
+
+.. autoclass:: anisotropic_section_model.thin_walled.MidlineWall
+   :members:
+
+.. autoclass:: anisotropic_section_model.thin_walled.WallLaminate
+   :members:
+
+.. autoclass:: anisotropic_section_model.thin_walled.Ply
+   :members:
+
+.. autoclass:: anisotropic_section_model.thin_walled.PlyMaterial
+   :members:
+
+.. autoclass:: anisotropic_section_model.thin_walled.layup_sensitivity.LayupParameter
+   :members:
+```

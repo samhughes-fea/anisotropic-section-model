@@ -2,10 +2,38 @@
 
 ## [Unreleased]
 
+### Documentation
+
+- A documentation site on GitHub Pages, <https://samhughes-fea.github.io/anisotropic-section-model/>,
+  built with Sphinx from `docs/` and the docstrings and organised as the shared
+  standard's four manuals, as laminate-constitutive-model's is. This adds the U manual
+  (installation, tutorial, how-to guides, axes, conventions, defaults and errors, API
+  reference, stability and migration to frame B, limitations), the index pages of R, V
+  and D, the D8 tracker written from GitHub Issues (`scripts/tracker.py`), `docs.yml`
+  (build with warnings as errors and every cross-reference resolved, docstring
+  coverage, link check, deploy from `main`), a `docs` extra, `CITATION.cff` and
+  `src/anisotropic_section_model/README.md`. `docs/package_boundary.md` moved to the D
+  manual as D10 and stays as a signpost; the README's axes section moved to U4. A few
+  property docstrings were reworded so that autodoc reads them. (#70)
+
+### Added
+
+- Hashin and Puck layup derivatives: `ply_failure.GRADIENT_CRITERIA` now holds all four
+  criteria, so `SectionStrength.gradients`, `derivative` and `derivatives` take
+  `criteria=("hashin",)` or `("puck",)`, on thin-walled and 2D-meshed checks alike. Their
+  mode gaps (a Hashin mode or stress sign, a Puck mode or fracture plane) set
+  `CriticalDerivative.gap_mode` and `near_tie`, as the max-stress component gap does.
+  `ply_failure.DEFAULT_GRADIENT_CRITERIA` (maximum stress and Tsai-Wu) stays the default,
+  so calls that name no criterion give the same results. `exposure_gradients` passes the
+  Puck parameters on. Needs laminate-constitutive-model 0.5.0. Section contract 2.4.
+- Example 15, layup derivatives of the strength results: the exact derivative of every
+  criterion's critical exposure for a ply angle or thickness on a thin-walled and a
+  2D-meshed box, checked against rebuilt sections (34 checks). (#67)
+
 ### Changed (breaking)
 
 - **Section contract v3: `SectionAnalysis` is in frame B** (`SECTION_API_VERSION = (3, 0)`,
-  `docs/package_boundary.md`). Every field a beam code reads is converted once, exactly,
+  `docs/d/D10_package_boundary.md`). Every field a beam code reads is converted once, exactly,
   from the solvers' engine frame: `stiffness` on `axes.STRAINS`, `classical_stiffness` on
   `[eps, kappa_X, kappa_Y, kappa_Z]` (`CLASSICAL_INDEX = (2, 3, 4, 5)`), centres and
   `axial_points` in `(X, Y)`, `mass_matrix()` in BeamDyn's form on `axes.DISPLACEMENTS`,
@@ -20,19 +48,6 @@
   `SectionTaper.coupling`, `shear`, `parts`) keep their order. `SectionStrength.influence`
   and `influence_derivative` act on B forces about the origin, and result `forces` are B.
   1d-fem needs its matching release.
-
-### Added
-
-- Hashin and Puck layup derivatives: `ply_failure.GRADIENT_CRITERIA` now holds all four
-  criteria, so `SectionStrength.gradients`, `derivative` and `derivatives` take
-  `criteria=("hashin",)` or `("puck",)`, on thin-walled and 2D-meshed checks alike. Their
-  mode gaps (a Hashin mode or stress sign, a Puck mode or fracture plane) set
-  `CriticalDerivative.gap_mode` and `near_tie`, as the max-stress component gap does.
-  `ply_failure.DEFAULT_GRADIENT_CRITERIA` (maximum stress and Tsai-Wu) stays the default,
-  so calls that name no criterion give the same results. `exposure_gradients` passes the
-  Puck parameters on. Needs laminate-constitutive-model 0.5.0. Section contract 2.4.
-
-### Changed (breaking)
 
 - **The public frame is the geometry kernel's blade frame B** (implicit-geometry-kernel
   R1, decision 0025): X flapwise towards the suction side, Y edgewise towards the trailing

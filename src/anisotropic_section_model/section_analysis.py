@@ -19,7 +19,7 @@ contract v3): beam axis ``Z``, section axes ``(X, Y)`` (``X`` flapwise to the su
 
 The section solvers (``thin_walled``, ``solid``) compute in their own engine frame (beam
 axis ``x``, section ``(y, z)`` = B's ``(Y, X)``, a reflection of B). The builders here
-convert their results once (``docs/package_boundary.md`` lists the map of every field); the
+convert their results once (``docs/d/D10_package_boundary.md`` lists the map of every field); the
 maps are signed permutations, so the conversion is exact. A beam code whose elements use
 another frame (1d-fem) converts each section once itself, after the station modifiers
 (``with_pretwist``, ``with_taper``); those refuse a section whose ``frame`` is not ``"B"``,
@@ -29,7 +29,7 @@ Section-provider contract
 -------------------------
 ``SectionAnalysis`` is what this package hands a beam code (1d-fem by default) for one
 section at one station: no nodes, shape functions or mesh. ``SECTION_API_VERSION`` is the
-version of that contract (``docs/package_boundary.md``): a beam code checks the major
+version of that contract (``docs/d/D10_package_boundary.md``): a beam code checks the major
 number matches and the minor is at least the one it needs. Adding an optional field is a
 minor change; renaming, re-signing or reshaping one is a major change.
 
@@ -57,7 +57,7 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 import numpy.typing as npt
 
-#: version of the section-provider contract (``docs/package_boundary.md``): (major, minor)
+#: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
 SECTION_API_VERSION: Tuple[int, int] = (3, 0)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
@@ -76,7 +76,7 @@ MASS_KEYS = {"m": "kg/m", "X_m": "m", "Y_m": "m", "I_XX": "kg m", "I_YY": "kg m"
 
 # ---------------------------------------------------------------- engine frame <-> B
 # Every map below is a signed permutation ``Q`` with ``v_B = Q v_engine`` (so
-# ``v_engine = Q.T v_B``); docs/package_boundary.md (contract v3) lists them by name.
+# ``v_engine = Q.T v_B``); docs/d/D10_package_boundary.md (contract v3) lists them by name.
 
 
 def _signed(rows) -> npt.NDArray[np.float64]:
@@ -234,7 +234,7 @@ class SectionAnalysis:
         the inverse of the force-flexibility block, not a sub-block of ``stiffness``).
     warping_stiffness : float
         Vlasov ``E Gamma`` about the shear centre.
-    shear_centre, tension_centre : (float, float)
+    shear_centre, tension_centre : tuple of float
         ``(X, Y)`` about the beam reference axis.
     mass : dict
         Mass per length and its moments about the origin (``MASS_KEYS``): ``m`` [kg/m]; the

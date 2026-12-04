@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "anisotropic-section-model: beam-section theory for anisotropic thin-walled and solid sections"
+type: software
+authors:
+  - family-names: Hughes
+    given-names: Sam
+version: 0.10.0
+license: MIT
+repository-code: "https://github.com/samhughes-fea/anisotropic-section-model"
+url: "https://samhughes-fea.github.io/anisotropic-section-model/"
+abstract: >-
+  The properties of one beam cross-section, isotropic or anisotropic: the 6 x 6
+  Timoshenko and 7 x 7 Timoshenko-Vlasov stiffness, rigid-section mass, shear and
+  tension centres, warping, ply stresses and failure exposures, and their layup
+  derivatives, from thin-walled laminate walls or a 2D finite-element mesh; restrained
+  torsion and generalised beam theory as reference checks; BeamDyn and windIO 2.0
+  section tables.
+keywords:
+  - composites
+  - thin-walled beam
+  - cross-section analysis
+  - warping
+  - Timoshenko
+  - wind turbine blade

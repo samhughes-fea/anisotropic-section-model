@@ -7,7 +7,7 @@ package's three reference beams (``beam.TimoshenkoBeam``,
 ``torsion.RestrainedTorsionBeam``, ``gbt.GeneralizedBeam``). They stay as quick, exact
 checks of a section in the examples and tests, and get no new features: solving along
 the span (tapered beams, dynamics, buckling, sensitivities, load cases) is 1d-fem's,
-which uses this package's sections (``docs/package_boundary.md``).
+which uses this package's sections (``docs/d/D10_package_boundary.md``).
 
 Saint-Venant and Benscoter/Vlasov torsion keep the cross-section rigid in its own
 plane. A thin-walled section is not rigid: a torque introduced as forces on the skins
