@@ -1,0 +1,508 @@
+{
+ "thin": {
+  "n_points": 288,
+  "params": {
+   "L3.p1.thickness": {
+    "max_stress": {
+     "exposure": 0.3864411472735186,
+     "d_exposure": -48.38636870938842,
+     "fd": -48.386368717290296,
+     "index": 212,
+     "position": [
+      0.1,
+      -0.2
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.016196720801561235,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.20785225727813836
+    },
+    "tsai_wu": {
+     "exposure": 0.6261590860625179,
+     "d_exposure": -90.56177921909075,
+     "fd": -90.56177925903519,
+     "index": 212,
+     "position": [
+      0.1,
+      -0.2
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.019576880425476614,
+     "gap_criterion": Infinity,
+     "gap_mode": Infinity
+    },
+    "hashin": {
+     "exposure": 0.4072563319728062,
+     "d_exposure": -37.731058946776386,
+     "fd": -37.731058946666174,
+     "index": 75,
+     "position": [
+      -0.1,
+      0.2
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.0010184007522365901,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.10970005444364556
+    },
+    "puck": {
+     "exposure": 0.4274645824900397,
+     "d_exposure": -39.52066584457672,
+     "fd": -39.52066583989833,
+     "index": 75,
+     "position": [
+      -0.1,
+      0.2
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.0010461454340529859,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.4381283247411849
+    }
+   },
+   "L1.p3.thickness": {
+    "max_stress": {
+     "exposure": 0.3864411472735186,
+     "d_exposure": -38.46380909695782,
+     "fd": -38.46380908778535,
+     "index": 212,
+     "position": [
+      0.1,
+      -0.2
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.016196720801561235,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.20785225727813836
+    },
+    "tsai_wu": {
+     "exposure": 0.6261590860625179,
+     "d_exposure": -57.130766002838,
+     "fd": -57.13076596247646,
+     "index": 212,
+     "position": [
+      0.1,
+      -0.2
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.019576880425476614,
+     "gap_criterion": Infinity,
+     "gap_mode": Infinity
+    },
+    "hashin": {
+     "exposure": 0.4072563319728062,
+     "d_exposure": -108.2972833404374,
+     "fd": -108.29728334105226,
+     "index": 75,
+     "position": [
+      -0.1,
+      0.2
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.0010184007522365901,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.10970005444364556
+    },
+    "puck": {
+     "exposure": 0.4274645824900397,
+     "d_exposure": -113.06512347960123,
+     "fd": -113.06512348041586,
+     "index": 75,
+     "position": [
+      -0.1,
+      0.2
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.0010461454340529859,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.4381283247411849
+    }
+   },
+   "L3.p2.angle": {
+    "max_stress": {
+     "exposure": 0.3864411472735186,
+     "d_exposure": 0.010654248496553014,
+     "fd": 0.01065424849622243,
+     "index": 212,
+     "position": [
+      0.1,
+      -0.2
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.016196720801561235,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.20785225727813836
+    },
+    "tsai_wu": {
+     "exposure": 0.6261590860625179,
+     "d_exposure": 0.007661376493938495,
+     "fd": 0.007661376487666516,
+     "index": 212,
+     "position": [
+      0.1,
+      -0.2
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.019576880425476614,
+     "gap_criterion": Infinity,
+     "gap_mode": Infinity
+    },
+    "hashin": {
+     "exposure": 0.4072563319728062,
+     "d_exposure": 0.0007114072576937688,
+     "fd": 0.0007114072572700358,
+     "index": 75,
+     "position": [
+      -0.1,
+      0.2
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.0010184007522365901,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.10970005444364556
+    },
+    "puck": {
+     "exposure": 0.4274645824900397,
+     "d_exposure": 0.0007440413415130143,
+     "fd": 0.0007440413410386704,
+     "index": 75,
+     "position": [
+      -0.1,
+      0.2
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.0010461454340529859,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.4381283247411849
+    }
+   },
+   "L2.p1.angle": {
+    "max_stress": {
+     "exposure": 0.3864411472735186,
+     "d_exposure": 0.0011661825253443817,
+     "fd": 0.0011661825244368984,
+     "index": 212,
+     "position": [
+      0.1,
+      -0.2
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.016196720801561235,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.20785225727813836
+    },
+    "tsai_wu": {
+     "exposure": 0.6261590860625179,
+     "d_exposure": 0.001729389621036562,
+     "fd": 0.0017293896237280393,
+     "index": 212,
+     "position": [
+      0.1,
+      -0.2
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.019576880425476614,
+     "gap_criterion": Infinity,
+     "gap_mode": Infinity
+    },
+    "hashin": {
+     "exposure": 0.4072563319728062,
+     "d_exposure": 0.001017843033865237,
+     "fd": 0.0010178430343010803,
+     "index": 75,
+     "position": [
+      -0.1,
+      0.2
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.0010184007522365901,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.10970005444364556
+    },
+    "puck": {
+     "exposure": 0.4274645824900397,
+     "d_exposure": 0.0010661372210594572,
+     "fd": 0.0010661372218390142,
+     "index": 75,
+     "position": [
+      -0.1,
+      0.2
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.0010461454340529859,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.4381283247411849
+    }
+   }
+  }
+ },
+ "solid": {
+  "n_points": 576,
+  "params": {
+   "L3.p1.thickness": {
+    "max_stress": {
+     "exposure": 0.37257544846153623,
+     "d_exposure": -33.45945034806835,
+     "fd": -33.45892949563334,
+     "index": 180,
+     "position": [
+      -0.09432969746060607,
+      0.2018872983346207
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.005073201398070765,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.827320989633014
+    },
+    "tsai_wu": {
+     "exposure": 0.5294422365046445,
+     "d_exposure": -90.80680820135741,
+     "fd": -90.80674317152315,
+     "index": 416,
+     "position": [
+      0.09930635083268963,
+      -0.11282651737061541
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.010747987359862083,
+     "gap_criterion": Infinity,
+     "gap_mode": Infinity
+    },
+    "hashin": {
+     "exposure": 0.401450516001056,
+     "d_exposure": -40.02069431192849,
+     "fd": -40.02066924302383,
+     "index": 183,
+     "position": [
+      -0.07484375,
+      0.20188729833462077
+     ],
+     "ply": 0,
+     "near_tie": true,
+     "gap_point": 0.00024823232793078537,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.10448739706554046
+    },
+    "puck": {
+     "exposure": 0.40782991129372875,
+     "d_exposure": -37.20150264596055,
+     "fd": -37.20153200686971,
+     "index": 141,
+     "position": [
+      -0.10194364916731037,
+      0.1906171317966949
+     ],
+     "ply": 0,
+     "near_tie": true,
+     "gap_point": 0.0005611302004522899,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.44665970186520904
+    }
+   },
+   "L1.p3.thickness": {
+    "max_stress": {
+     "exposure": 0.37257544846153623,
+     "d_exposure": -102.21695046346484,
+     "fd": -102.21688766381965,
+     "index": 180,
+     "position": [
+      -0.09432969746060607,
+      0.2018872983346207
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.005073201398070765,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.827320989633014
+    },
+    "tsai_wu": {
+     "exposure": 0.5294422365046445,
+     "d_exposure": -31.308999378353793,
+     "fd": -31.308725975676133,
+     "index": 416,
+     "position": [
+      0.09930635083268963,
+      -0.11282651737061541
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.010747987359862083,
+     "gap_criterion": Infinity,
+     "gap_mode": Infinity
+    },
+    "hashin": {
+     "exposure": 0.401450516001056,
+     "d_exposure": -108.08471502659823,
+     "fd": -108.08471618356519,
+     "index": 183,
+     "position": [
+      -0.07484375,
+      0.20188729833462077
+     ],
+     "ply": 0,
+     "near_tie": true,
+     "gap_point": 0.00024823232793078537,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.10448739706554046
+    },
+    "puck": {
+     "exposure": 0.40782991129372875,
+     "d_exposure": -109.46630494485878,
+     "fd": -109.46632819502922,
+     "index": 141,
+     "position": [
+      -0.10194364916731037,
+      0.1906171317966949
+     ],
+     "ply": 0,
+     "near_tie": true,
+     "gap_point": 0.0005611302004522899,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.44665970186520904
+    }
+   },
+   "L3.p2.angle": {
+    "max_stress": {
+     "exposure": 0.37257544846153623,
+     "d_exposure": 0.0007282722394197367,
+     "fd": 0.0007282734028585258,
+     "index": 180,
+     "position": [
+      -0.09432969746060607,
+      0.2018872983346207
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.005073201398070765,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.827320989633014
+    },
+    "tsai_wu": {
+     "exposure": 0.5294422365046445,
+     "d_exposure": 0.005564621865428603,
+     "fd": 0.00556461702406752,
+     "index": 416,
+     "position": [
+      0.09930635083268963,
+      -0.11282651737061541
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.010747987359862083,
+     "gap_criterion": Infinity,
+     "gap_mode": Infinity
+    },
+    "hashin": {
+     "exposure": 0.401450516001056,
+     "d_exposure": 0.0005999405422700829,
+     "fd": 0.0005999407849649474,
+     "index": 183,
+     "position": [
+      -0.07484375,
+      0.20188729833462077
+     ],
+     "ply": 0,
+     "near_tie": true,
+     "gap_point": 0.00024823232793078537,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.10448739706554046
+    },
+    "puck": {
+     "exposure": 0.40782991129372875,
+     "d_exposure": 0.0006191380257312225,
+     "fd": 0.0006191377766806561,
+     "index": 141,
+     "position": [
+      -0.10194364916731037,
+      0.1906171317966949
+     ],
+     "ply": 0,
+     "near_tie": true,
+     "gap_point": 0.0005611302004522899,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.44665970186520904
+    }
+   },
+   "L2.p1.angle": {
+    "max_stress": {
+     "exposure": 0.37257544846153623,
+     "d_exposure": -0.005500616010770117,
+     "fd": -0.005500617102829897,
+     "index": 180,
+     "position": [
+      -0.09432969746060607,
+      0.2018872983346207
+     ],
+     "ply": 0,
+     "near_tie": false,
+     "gap_point": 0.005073201398070765,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.827320989633014
+    },
+    "tsai_wu": {
+     "exposure": 0.5294422365046445,
+     "d_exposure": -0.000896660892887859,
+     "fd": -0.0008966644228225462,
+     "index": 416,
+     "position": [
+      0.09930635083268963,
+      -0.11282651737061541
+     ],
+     "ply": 1,
+     "near_tie": false,
+     "gap_point": 0.010747987359862083,
+     "gap_criterion": Infinity,
+     "gap_mode": Infinity
+    },
+    "hashin": {
+     "exposure": 0.401450516001056,
+     "d_exposure": 0.005057872141062068,
+     "fd": 0.005057870827723798,
+     "index": 183,
+     "position": [
+      -0.07484375,
+      0.20188729833462077
+     ],
+     "ply": 0,
+     "near_tie": true,
+     "gap_point": 0.00024823232793078537,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.10448739706554046
+    },
+    "puck": {
+     "exposure": 0.40782991129372875,
+     "d_exposure": 0.0007573493499911074,
+     "fd": 0.0007573494958668103,
+     "index": 141,
+     "position": [
+      -0.10194364916731037,
+      0.1906171317966949
+     ],
+     "ply": 0,
+     "near_tie": true,
+     "gap_point": 0.0005611302004522899,
+     "gap_criterion": Infinity,
+     "gap_mode": 0.44665970186520904
+    }
+   }
+  }
+ }
+}

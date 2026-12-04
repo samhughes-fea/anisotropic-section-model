@@ -12,6 +12,9 @@
   `ply_failure.DEFAULT_GRADIENT_CRITERIA` (maximum stress and Tsai-Wu) stays the default,
   so calls that name no criterion give the same results. `exposure_gradients` passes the
   Puck parameters on. Needs laminate-constitutive-model 0.5.0. Section contract 2.4.
+- Example 15, layup derivatives of the strength results: the exact derivative of every
+  criterion's critical exposure for a ply angle or thickness on a thin-walled and a
+  2D-meshed box, checked against rebuilt sections (34 checks). (#67)
 
 ### Changed (breaking)
 
