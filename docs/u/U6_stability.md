@@ -41,12 +41,12 @@ from its own ([D10](../d/D10_package_boundary.md)).
 |---|---|---|---|
 | `thin_walled.ThinWalledSection`, `thin_walled.Wall` (also from `thin_walled.thin_walled_geometry`) | 0.9.0 | `thin_walled.MidlineGeometry`, `thin_walled.MidlineWall` | 1.0 |
 | `thin_wall.BEAMDYN_FROM_ONEDFEM` | 0.9.0 | `axes.FROM_ENGINE`, or `axes.from_engine` | 1.0 |
-| `ThinWalledSection.EI_xx`, `EI_yy`, `EI_xy` (their swapped-order meaning) | next release | `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²), `EI_XY` | 1.0 |
-| `axes.MIRROR`, `beamdyn.MIRROR` | next release | `axes.SWAPPED_TO_B` | 1.0 |
+| `ThinWalledSection.EI_xx`, `EI_yy`, `EI_xy` (their swapped-order meaning) | 0.11.0 | `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²), `EI_XY` | 1.0 |
+| `axes.MIRROR`, `beamdyn.MIRROR` | 0.11.0 | `axes.SWAPPED_TO_B` | 1.0 |
 
 ## Migrating to frame B
 
-Before the release after 0.10.0, the public frame was the geometry kernel's Cartesian
+Before 0.11.0, the public frame was the geometry kernel's Cartesian
 order, with x towards the trailing edge and y towards the suction side, a reflection
 of B. For the same physical section:
 
