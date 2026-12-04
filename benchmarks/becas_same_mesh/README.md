@@ -27,10 +27,25 @@ stores the resulting numbers (6 x 6, centres) in `becas_reference.json`. Only th
 kept: BECAS's code, documents, example inputs and output files never enter this repository
 (`_work/`, where the generated input and BECAS's output go, is git-ignored).
 
-## What the comparison shows so far
+## What the comparison shows
 
-ASM agrees with every full-precision reference on BECAS's meshes to round-off
-(`RESULTS.md`; "max scaled" is `|ΔK_ij| / sqrt(K_ii K_jj)` over all 36 terms):
+ASM agrees with BECAS on the same mesh to round-off on every case (`RESULTS.md`; "max scaled"
+is `|ΔK_ij| / sqrt(K_ii K_jj)` over all 36 terms, centres as a fraction of the section size).
+BECAS 3.3 was run under GNU Octave 11.3 through `run_becas.m`:
+
+| case | max scaled | largest term difference | centres |
+| --- | --- | --- | --- |
+| MH-104-style two-web section | 1.3e-10 | 5.7e-9 relative, on K24 (a coupling 1.7e-3 of its diagonals) | 4e-12 |
+| CAS box beam | 7.6e-12 | 2.4e-9 relative, on K16 (a coupling 2e-4 of its diagonals) | 3e-13 |
+| CUS box beam | 8.9e-12 | 9e-12 | 8e-15 |
+| layered composite cylinder | 2.5e-13 | 1.5e-12 | 5e-15 |
+| BECAS's 19 example meshes (squares, C1 to C4, T1 to T3, pipe, WT airfoil) | 6e-13 to 5e-11 | 1e-10 or better | 3e-13 or better |
+
+Every one of the significant terms agrees to 6e-9 relative or better; the largest differences
+are on small couplings, where round-off in either solver shows most. The test gate is 1e-6
+scaled, and the stored BECAS numbers (`becas_reference.json`) let it run without BECAS.
+
+Earlier references, kept in `RESULTS.md`:
 
 | reference on the same mesh | cases | max scaled | centres |
 | --- | --- | --- | --- |
@@ -44,10 +59,9 @@ The fibre and fibre-plane angle conventions in `becas_io` are fixed by the data:
 -45° flanges and the pipe's ±45° walls give BECAS's and VABS's coupling signs only with them
 (`test_angle_signs_are_fixed_by_the_data`).
 
-**Not done yet: BECAS itself on the built sections and on the examples without a shipped
-output.** The machine that built this has BECAS but no MATLAB or Octave. The built cases run in
-ASM and through the writer, and their BECAS rows read "pending" until `run.py --becas` is run
-where a runtime exists; the tests then gate them automatically.
+The writer's angle conventions on curved walls (the airfoil's skin and caps follow the
+loft) are confirmed by the MH-104-style case: BECAS reproduces ASM's couplings there,
+signs included.
 
 ## Data problems found in BECAS's example folders
 
