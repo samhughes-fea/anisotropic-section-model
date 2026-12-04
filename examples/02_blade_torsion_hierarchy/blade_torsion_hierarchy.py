@@ -31,6 +31,7 @@ import numpy as np
 
 from _shared.checks import Checks
 from _shared.plotting import DIVERGING, REFERENCE, SEQUENTIAL, SERIES, TEXT_SECONDARY, plt, save
+from _shared.frames import add_load, mesh_force, section_xy, yx
 from _shared.torsion import (add_rib, contour_coordinate, loop_order, shell_bimoment,
                              shell_section_motion)
 from anisotropic_section_model import GeneralizedBeam, RestrainedTorsionBeam, ThinWalledSection
@@ -42,7 +43,7 @@ from shell_fem import (BladeBuilder, BoundaryConditions, FSDTModel, Laminate, Lo
 CHORD, LENGTH, N_SPAN = 1.0, 6.0, 24
 H = 0.06  # element size round the section [m]
 WEBS = (0.18, 0.48)  # chordwise web positions; the spar caps span between them
-TORQUE = 1.0e3  # N m
+TORQUE = 1.0e3  # N m, M_Z (about +Z, frame B)
 RIB_SPACINGS = [None, 3.0, 1.5, 0.75]
 N_GBT = 24  # GBT elements along the span
 N_SHOWN_MODES = 5  # distortional mode shapes drawn in the section figure
@@ -83,15 +84,16 @@ def ribs_at(spacing, tip=False):
 
 
 def skin_couple(section):
-    """Vertical force F on the leading-edge panels and -F on the trailing-edge panels: torque F (x_te - x_le)."""
+    """Flapwise force F (along X) on the leading-edge panels and -F on the trailing-edge
+    panels: torque M_Z = X F_Y - Y F_X = F (Y_te - Y_le)."""
     def centre(part):
         ks = [k for k, w in enumerate(section.walls) if w.name.startswith("skin") and w.name.endswith(part)]
         mids = 0.5 * (section.points[section.start[ks]] + section.points[section.end[ks]])
-        return ks, float(np.sum(mids[:, 0] * section.length[ks]) / np.sum(section.length[ks]))
+        return ks, float(np.sum(mids[:, 1] * section.length[ks]) / np.sum(section.length[ks]))
 
-    le, x_le = centre(":leading_edge")
-    te, x_te = centre(":trailing_edge")
-    F = TORQUE / (x_le - x_te)  # +F up on the LE panels, -F on the TE panels gives +T about z
+    le, y_le = centre(":leading_edge")
+    te, y_te = centre(":trailing_edge")
+    F = TORQUE / (y_te - y_le)  # +F on the LE panels (towards the suction side), -F on the TE panels
     return le, te, F
 
 
@@ -101,13 +103,13 @@ def shell_case(blade, section, ribs, load):
     case = LoadCase("tip")
     refs = {z: add_rib(mesh, bcs, z, section.shear_centre) for z in ribs}
     if load == "rib":
-        case.add_nodal_load(refs[LENGTH], 5, TORQUE)
+        add_load(case, refs[LENGTH], 5, TORQUE)
     else:
         le, te, F = skin_couple(section)
         for walls, force in ((le, F), (te, -F)):
             length = float(np.sum(section.length[walls]))
             nodes = {section.mesh_nodes[p] for k in walls for p in (section.start[k], section.end[k])}
-            case.add_line_load(sorted(nodes), (0.0, force / length, 0.0))
+            case.add_line_load(sorted(nodes), mesh_force((force / length, 0.0, 0.0)))
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
     return mesh, case, sol
 
@@ -122,8 +124,8 @@ def gbt_case(section, ribs, load, warping="full", distortional=None, modes=None,
         beam.add_torque(LENGTH, TORQUE)
     else:
         le, te, F = skin_couple(section)
-        beam.add_wall_load(LENGTH, le, (0.0, F))
-        beam.add_wall_load(LENGTH, te, (0.0, -F))
+        beam.add_wall_load(LENGTH, le, (F, 0.0))
+        beam.add_wall_load(LENGTH, te, (-F, 0.0))
     return beam.solve()
 
 
@@ -133,7 +135,7 @@ def main():
     zs = np.asarray(blade.span_positions, float)
     sec = ThinWalledSection.from_blade_mesh(blade, z=LENGTH)
     sections = {float(z): ThinWalledSection.from_blade_mesh(blade, z=float(z)) for z in zs[1:]}
-    print(f"{sec}: {sec.n_cells} cells, shear centre x = {sec.shear_centre[0]:.4f} m")
+    print(f"{sec}: {sec.n_cells} cells, shear centre Y = {sec.shear_centre[1]:.4f} m")
     print(f"Saint-Venant GJ {sec.GJ:.4g} N m2, EGamma {sec.EGamma:.4g} N m4 (secondary {sec.EGamma_secondary:.3g}), "
           f"Benscoter mu {sec.benscoter_mu:.3f}, warping decay length {sec.decay_length:.3f} m")
 
@@ -230,13 +232,13 @@ def main():
     qmax = np.max(np.abs(sec.shear_flow))
     for k in range(len(sec.walls)):
         a, b = sec.points[sec.start[k]], sec.points[sec.end[k]]
-        ax.plot([a[0], b[0]], [a[1], b[1]], color=SEQUENTIAL(0.25 + 0.75 * abs(sec.shear_flow[k]) / qmax),
+        ax.plot([a[1], b[1]], [a[0], b[0]], color=SEQUENTIAL(0.25 + 0.75 * abs(sec.shear_flow[k]) / qmax),
                 lw=3.0 if sec.walls[k].name.startswith("spar") else 2.0, solid_capstyle="butt")
     for k in range(1, len(sec.walls), 4):
         m = 0.5 * (sec.points[sec.start[k]] + sec.points[sec.end[k]])
         t = sec.tangent[k] * np.sign(sec.shear_flow[k]) * 0.035
-        ax.annotate("", m + t, m - t, arrowprops=dict(arrowstyle="->", color=TEXT_SECONDARY, lw=0.9))
-    ax.plot(*sec.shear_centre, "o", color=SERIES[3], mfc="none", mew=1.8, label="shear centre")
+        ax.annotate("", (m + t)[::-1], (m - t)[::-1], arrowprops=dict(arrowstyle="->", color=TEXT_SECONDARY, lw=0.9))
+    ax.plot(*yx(sec.shear_centre), "o", color=SERIES[3], mfc="none", mew=1.8, label="shear centre")
     ax.set_ylim(-0.2, 0.2)
     sm = plt.cm.ScalarMappable(cmap=SEQUENTIAL, norm=plt.Normalize(0, TORQUE * qmax / sec.J_membrane / 1e3))
     fig.colorbar(sm, ax=ax, fraction=0.03, pad=0.02, label="|q| per kN m [kN/m]")
@@ -250,7 +252,7 @@ def main():
         i, j = sec.start[k], sec.end[k]
         s = np.linspace(0, 1, 5)
         pts = sec.points[i] + s[:, None] * (sec.points[j] - sec.points[i])
-        ax.scatter(pts[:, 0], pts[:, 1], c=(1 - s) * om[i] + s * om[j], cmap=DIVERGING, vmin=-vmax, vmax=vmax, s=10, lw=0)
+        ax.scatter(*yx(pts), c=(1 - s) * om[i] + s * om[j], cmap=DIVERGING, vmin=-vmax, vmax=vmax, s=10, lw=0)
     sm = plt.cm.ScalarMappable(cmap=DIVERGING, norm=plt.Normalize(-vmax * 1e3, vmax * 1e3))
     fig.colorbar(sm, ax=ax, fraction=0.03, pad=0.02, label="ω [10⁻³ m²]")
     ax.set_aspect("equal")
@@ -268,11 +270,11 @@ def main():
     for c, ax in enumerate(mode_axes):
         shape = modes_all.in_plane_shape(3 + c)
         for p0, du in zip(base, shape):
-            ax.plot(p0[:, 0], p0[:, 1], color=TEXT_SECONDARY, lw=0.7)
-            ax.plot(p0[:, 0] + 0.06 * du[:, 0], p0[:, 1] + 0.06 * du[:, 1], color=SERIES[0], lw=1.8)
+            ax.plot(*yx(p0), color=TEXT_SECONDARY, lw=0.7)
+            ax.plot(*yx(p0 + 0.06 * du), color=SERIES[0], lw=1.8)
         ax.set_aspect("equal")
         ax.set_title(f"Distortional mode {c + 1}", loc="left")
-        ax.set_xlabel("x [m]")
+        ax.set_xlabel("Y [m]")
     save(fig, __file__, "blade_torsion_section.png")
 
     # ================================================================ figure 2: Saint-Venant and bimoment
@@ -307,7 +309,7 @@ def main():
     zg = np.unique(np.round(g.xyz[g.xyz[:, 2] < zs[1], 2], 12))
     z_row = float(zg[np.argmin(np.abs(zg - 0.5 * zs[1]))])
     sel = (np.abs(g.xyz[:, 2] - z_row) < 1e-9) & np.isin(g.element_ids, blade.elements("skin"))
-    s_shell = contour_coordinate(sec, order, s0, g.xyz[sel, :2])
+    s_shell = contour_coordinate(sec, order, s0, section_xy(g.xyz[sel]))
     ax.plot(s_shell, g.N[sel, 0] / 1e3, "o", color=REFERENCE, mfc="none", ms=3.5, label="shell")
     fr = {}
     for p in g_full.beam.modes.points_:
@@ -370,18 +372,19 @@ def main():
     for k in range(len(tip_sec.walls)):
         i, j = tip_sec.start[k], tip_sec.end[k]
         P = tip_sec.points[[i, j]]
-        ax.plot(P[:, 0], P[:, 1], color=TEXT_SECONDARY, lw=0.7)
-        ax.plot(P[:, 0] + scale * d_shell[[i, j], 0], P[:, 1] + scale * d_shell[[i, j], 1], "o-", color=REFERENCE,
+        ax.plot(*yx(P), color=TEXT_SECONDARY, lw=0.7)
+        ax.plot(*yx(P + scale * d_shell[[i, j], :2]), "o-", color=REFERENCE,
                 mfc="none", ms=2.5, lw=0.9, label="shell" if k == 0 else None)
     m = g_all.beam.modes
     for p0, du in zip(m.wall_points(), m._contour(m.in_plane @ g_all.amplitudes(LENGTH)[1], 8)):
-        ax.plot(p0[:, 0] + scale * du[:, 0], p0[:, 1] + scale * du[:, 1], color=SERIES[0], lw=1.6)
+        du = section_xy(du)  # the mode bases are in the swapped order (gbt, Frames)
+        ax.plot(*yx(p0 + scale * du), color=SERIES[0], lw=1.6)
     ax.plot([], [], color=SERIES[0], lw=1.6, label="GBT, + wall stretching")
     ax.set_aspect("equal")
     ax.set_title(f"Tip section, no ribs (displacements x{scale:.0f})", loc="left")
-    ax.set_xlabel("x [m]")
+    ax.set_xlabel("Y [m]")
     ax.legend(fontsize=7.5, loc="lower right")
-    fig.text(0.0, -0.04, f"The same blade with the {TORQUE:g} N m tip torque applied as equal and opposite vertical forces spread over the "
+    fig.text(0.0, -0.04, f"The same blade with the {TORQUE:g} N m tip torque applied as equal and opposite flapwise forces spread over the "
              "leading-edge and trailing-edge panels (both surfaces), with no tip rib, and with ribs at the spacing shown.",
              fontsize=7.5, color=TEXT_SECONDARY)
     fig.tight_layout()

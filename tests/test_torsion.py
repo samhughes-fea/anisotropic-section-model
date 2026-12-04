@@ -5,6 +5,7 @@ import pytest
 
 from anisotropic_section_model import (GeneralizedBeam, RestrainedTorsionBeam, SectionModes,
     ThinWalledSection)
+from anisotropic_section_model.axes import point_from_swapped
 from shell_fem import (BoundaryConditions, FEAMesh, FSDTModel, Laminate, LoadCase,
     StructuralGlobalSolver, add_reference_node, create_default_library, rigid_link)
 
@@ -40,9 +41,9 @@ def test_box_closed_form(aluminium):
     assert s.Ip == pytest.approx(G * T * (2 * b * (h / 2) ** 2 + 2 * h * (b / 2) ** 2), rel=1e-10)
     # membrane thin-wall theory; the coupled analysis adds the flanges' own bending stiffness
     EI_membrane = E * T * (2 * b * (h / 2) ** 2 + 2 * h**3 / 12)
-    assert s.classical["EI_xx"] == pytest.approx(EI_membrane, rel=1e-10)
+    assert s.classical["EI_XX"] == pytest.approx(EI_membrane, rel=1e-10)
     flange_bending = 2 * b * E * T**3 / (12 * (1 - NU**2))
-    assert s.EI_xx == pytest.approx(EI_membrane + flange_bending, rel=1e-3)
+    assert s.EI_XX == pytest.approx(EI_membrane + flange_bending, rel=1e-3)
 
 
 def test_open_sections(aluminium):
@@ -101,8 +102,9 @@ def test_distortional_modes_are_work_free(aluminium):
     s = box(aluminium)
     m = SectionModes(s, "classical", None)
     N = len(s.points)
-    # tangential displacement of each wall for each in-plane mode
-    v = np.array([[0.5 * (m.in_plane[3 * i:3 * i + 2, c] + m.in_plane[3 * j:3 * j + 2, c]) @ s.tangent[k]
+    # tangential displacement of each wall for each in-plane mode (the mode bases are in the
+    # kernel's swapped order (x, y) = (Y, X); the section's tangents are in B)
+    v = np.array([[0.5 * (m.in_plane[3 * i:3 * i + 2, c] + m.in_plane[3 * j:3 * j + 2, c])[::-1] @ s.tangent[k]
                    for k, (i, j) in enumerate(zip(s.start, s.end))] for c in range(m.n_in_plane)])
     work = v @ (s.shear_flow * s.length)
     assert abs(work[2]) > 0.0  # the rotation does work with the Saint-Venant flows
@@ -177,26 +179,27 @@ def test_gbt_against_shell_box(aluminium, load):
         ref = add_reference_node(mesh, (0.0, 0.0, L))
         rigid_link(mesh, bcs, ref, tip, dofs=(0, 1))
         bcs.fix([ref], [2, 3, 4])
-        case.add_nodal_load(ref, 5, 100.0)
-        beam.diaphragm(L).add_torque(L, 100.0)
+        case.add_nodal_load(ref, 5, 100.0)  # about the mesh's z: M_Z = -100 in B
+        beam.diaphragm(L).add_torque(L, -100.0)
     else:
         F = 100.0 / b
         for sign in (1.0, -1.0):
             nodes = [n for n in tip if abs(mesh.node_coordinates(n)[0] - sign * b / 2) < 1e-9]
             case.add_line_load(nodes, (0.0, sign * F / h, 0.0))
-        beam.add_wall_load(L, beam.walls_named("web_r"), (0.0, F))
-        beam.add_wall_load(L, beam.walls_named("web_l"), (0.0, -F))
+        # the mesh's (x, y) are B's (Y, X): the webs sit at Y = +-b/2 and the couple acts along X
+        beam.add_wall_load(L, beam.walls_named("web_r"), (F, 0.0))
+        beam.add_wall_load(L, beam.walls_named("web_l"), (-F, 0.0))
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
     P = sec.points
-    d = np.array([sol.node_displacement(m)[:2] for m in sec.mesh_nodes])
+    d = point_from_swapped([sol.node_displacement(m)[:2] for m in sec.mesh_nodes])
     r = P - P.mean(0)
     ut = d - d.mean(0)
     shell_twist = np.sum(r[:, 0] * ut[:, 1] - r[:, 1] * ut[:, 0]) / np.sum(r * r)
     gbt_twist = beam.solve().mean_twist([L])[0]
-    rigid = GeneralizedBeam(sec, L, 16, "classical", 0).clamp(0.0).add_torque(L, 100.0).solve().mean_twist([L])[0]
+    rigid = GeneralizedBeam(sec, L, 16, "classical", 0).clamp(0.0).add_torque(L, -100.0).solve().mean_twist([L])[0]
     assert gbt_twist == pytest.approx(shell_twist, rel=0.02)
     if load == "couple":
-        assert shell_twist > 3.0 * rigid  # the couple mostly distorts the box
+        assert shell_twist / rigid > 3.0  # the couple mostly distorts the box
 
 
 def test_extensible_walls(aluminium):

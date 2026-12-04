@@ -36,8 +36,9 @@ import numpy as np
 
 from _shared.checks import Checks
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save
+from _shared.frames import add_load, mesh_xy, section_displacement, section_xy, yx
 from _shared.torsion import add_rib, contour_coordinate, loop_order, shell_section_motion
-from anisotropic_section_model import GeneralizedBeam, ThinWalledSection, TimoshenkoBeam
+from anisotropic_section_model import GeneralizedBeam, ThinWalledSection, TimoshenkoBeam, axes
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
 from shell_fem import (BladeBuilder, BoundaryConditions, FSDTModel, Laminate, LoadCase, ResultsExtractor,
@@ -46,8 +47,8 @@ from shell_fem import (BladeBuilder, BoundaryConditions, FSDTModel, Laminate, Lo
 CHORD, LENGTH, N_SPAN = 1.0, 3.0, 16
 H = 0.06  # element size round the section [m]
 WEBS = (0.18, 0.48)  # chordwise web positions; the spar caps span between them
-TIP_FORCE = 5.0e3    # N, flapwise, through a tip rib
-SUCTION = 2.0e3      # Pa, up on the upper skin
+TIP_FORCE = 5.0e3    # N, flapwise (F_X), through a tip rib
+SUCTION = 2.0e3      # Pa, on the suction-side skin, towards +X
 CAP_FORCE = 50.0e3   # N, axial, into the caps only
 RIB_SPACINGS = [None, 0.75]
 N_GBT = 32
@@ -110,11 +111,12 @@ def gbt_wall_values(solution, z, walls, column=0):
 
 
 def gauss_line(results, z_target, z_max):
+    """The Gauss points on the Gauss line nearest z_target (below z_max), at (X, Y, Z)."""
     g = results.gauss_points()
     zg = np.unique(np.round(g.xyz[g.xyz[:, 2] < z_max, 2], 12))
     z_row = float(zg[np.argmin(np.abs(zg - z_target))])
     sel = np.abs(g.xyz[:, 2] - z_row) < 1e-9
-    return z_row, g.xyz[sel], g.N[sel]
+    return z_row, section_displacement(g.xyz[sel]), g.N[sel]
 
 
 # ====================================================================== 1 and 2: bending and shear lag
@@ -122,25 +124,25 @@ def bending(blade, sec, sections, zs, props):
     mesh = blade.mesh.copy()
     bcs = BoundaryConditions().clamp(blade.nodes("root"))
     ref = add_rib(mesh, bcs, LENGTH, sec.shear_centre)
-    case = LoadCase("tip shear").add_nodal_load(ref, 1, TIP_FORCE)
+    case = add_load(LoadCase("tip shear"), ref, 0, TIP_FORCE)
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
-    shell_uy = [0.0] + [float(shell_section_motion(sol, mesh, sections[float(z)], float(z)).displacement[:, 1].mean())
+    shell_uX = [0.0] + [float(shell_section_motion(sol, mesh, sections[float(z)], float(z)).displacement[:, 0].mean())
                         for z in zs[1:]]
     K_thin = sec.timoshenko_stiffness(sec.shear_centre)
-    K_shell = props.at(sec.shear_centre)
+    K_shell = axes.from_swapped(props.at(mesh_xy(sec.shear_centre)))  # shell-fem works in the mesh's order
     tip, curves = {}, {}
     for name, K, shear in (("Euler-Bernoulli", K_thin, False), ("Timoshenko, thin-wall 6 x 6", K_thin, True),
                            ("Timoshenko, shell 6 x 6", K_shell, True)):
-        s = TimoshenkoBeam(K, LENGTH, 4, shear=shear).clamp(0.0).add_force(LENGTH, [0.0, TIP_FORCE, 0.0]).solve()
-        curves[name] = s.displacement(zs)[:, 1].tolist()
+        s = TimoshenkoBeam(K, LENGTH, 4, shear=shear).clamp(0.0).add_force(LENGTH, [TIP_FORCE, 0.0, 0.0]).solve()
+        curves[name] = s.displacement(zs)[:, 0].tolist()
         tip[name] = curves[name][-1]
     runs = {}
     for name, (w, d) in {"GBT plane sections": ("classical", 0), "GBT + all shear-lag modes": ("full", 0),
                          "GBT + distortion": ("full", None)}.items():
-        runs[name] = gbt(sec, w, d, ribs=[LENGTH]).add_section_force(LENGTH, (0.0, TIP_FORCE)).solve()
-        curves[name] = [float(runs[name].section_displacement(float(z))[:, 1].mean()) for z in zs]
+        runs[name] = gbt(sec, w, d, ribs=[LENGTH]).add_section_force(LENGTH, (TIP_FORCE, 0.0)).solve()
+        curves[name] = [float(runs[name].section_displacement(float(z))[:, 0].mean()) for z in zs]
         tip[name] = curves[name][-1]
-    tip["shell"] = shell_uy[-1]
+    tip["shell"] = shell_uX[-1]
     res = ResultsExtractor(sol, case)
     z_row, xyz, N = gauss_line(res, 0.0, zs[1])
     caps = walls_named(sec, "spar_cap")
@@ -149,19 +151,19 @@ def bending(blade, sec, sections, zs, props):
     for k in upper:
         for p in (sec.start[k], sec.end[k]):
             node_xy[p] = sec.points[p]
-    ys = np.array([v[1] for v in node_xy.values()])
-    y_mid = 0.5 * (ys.min() + ys.max())
-    xr = sorted(v[0] for v in node_xy.values())
-    sel = (xyz[:, 1] > y_mid) & (xyz[:, 0] >= xr[0] - 1e-6) & (xyz[:, 0] <= xr[-1] + 1e-6)
-    o = np.argsort(xyz[sel, 0])
-    stress = {"shell": [xyz[sel, 0][o].tolist(), N[sel, 0][o].tolist()]}
+    Xs = np.array([v[0] for v in node_xy.values()])
+    X_mid = 0.5 * (Xs.min() + Xs.max())
+    yr = sorted(v[1] for v in node_xy.values())
+    sel = (xyz[:, 0] > X_mid) & (xyz[:, 1] >= yr[0] - 1e-6) & (xyz[:, 1] <= yr[-1] + 1e-6)
+    o = np.argsort(xyz[sel, 1])
+    stress = {"shell": [xyz[sel, 1][o].tolist(), N[sel, 0][o].tolist()]}
     for name in ("GBT plane sections", "GBT + all shear-lag modes", "GBT + distortion"):
         v = gbt_wall_values(runs[name], z_row, upper)
-        o = np.argsort(v[:, 0])
-        stress[name] = [v[o, 0].tolist(), v[o, 2].tolist()]
-    return {"z": zs.tolist(), "shell_uy": shell_uy, "curves": curves, "tip": tip, "cap_row_z": z_row,
-            "cap_stress": stress, "EI_flap": float(K_thin[3, 3]), "GA_flap": float(K_thin[1, 1]),
-            "GA_flap_shell": float(K_shell[1, 1])}
+        o = np.argsort(v[:, 1])
+        stress[name] = [v[o, 1].tolist(), v[o, 2].tolist()]
+    return {"z": zs.tolist(), "shell_uX": shell_uX, "curves": curves, "tip": tip, "cap_row_z": z_row,
+            "cap_stress": stress, "EI_flap": float(K_thin[4, 4]), "GA_flap": float(K_thin[0, 0]),
+            "GA_flap_shell": float(K_shell[0, 0])}
 
 
 # ====================================================================== 3: skin suction and distortion
@@ -169,11 +171,11 @@ def suction(blade, sec, sections, zs):
     upper_skin = list(blade.element_sets["skin_suction_surface"])  # the skin, capped parts included
     walls = [k for k in range(len(sec.walls)) if "suction_surface" in sec.walls[k].name]
     length = float(np.sum(sec.length[walls]))
-    q = SUCTION * length  # N/m of span, up
+    q = SUCTION * length  # N/m of span, towards +X
     P = sec.points
-    # the skin point tracked: on the upper skin over the aft web (0.48 c, x = 0.18 m)
+    # the skin point tracked: on the upper skin over the aft web (0.48 c, Y = 0.18 m)
     upper_points = sorted({int(p) for k in walls for p in (sec.start[k], sec.end[k])})
-    centre = min(upper_points, key=lambda p: abs(P[p, 0] - (WEBS[1] - 0.3) * CHORD))
+    centre = min(upper_points, key=lambda p: abs(P[p, 1] - (WEBS[1] - 0.3) * CHORD))
     webs = [p for k in walls_named(sec, "shear_web") for p in (sec.start[k], sec.end[k])]
     K6 = sec.timoshenko_stiffness(sec.shear_centre)
     out = {"z": zs.tolist(), "ribs": {}}
@@ -185,23 +187,23 @@ def suction(blade, sec, sections, zs):
             add_rib(mesh, bcs, zr, sec.shear_centre)
         case = LoadCase("suction").add_pressure(SUCTION, upper_skin)
         sol = StructuralGlobalSolver().solve(mesh, bcs, case)
-        shell = [(0.0, 0.0)] + [(float(d[centre, 1]), float(d[webs, 1].mean())) for d in
+        shell = [(0.0, 0.0)] + [(float(d[centre, 0]), float(d[webs, 0].mean())) for d in
                                 (shell_section_motion(sol, mesh, sections[float(z)], float(z)).displacement
                                  for z in zs[1:])]
         counts = (0, 2, 4, None) if spacing is None else (0, None)
         runs = {}
         for n in counts:
-            s = gbt(sec, "full", n, ribs=ribs).add_distributed_wall_load(walls, (0.0, q)).solve()
-            runs["all" if n is None else str(n)] = [(float(d[centre, 1]), float(d[webs, 1].mean())) for d in
+            s = gbt(sec, "full", n, ribs=ribs).add_distributed_wall_load(walls, (q, 0.0)).solve()
+            runs["all" if n is None else str(n)] = [(float(d[centre, 0]), float(d[webs, 0].mean())) for d in
                                                     (s.section_displacement(float(z)) for z in zs)]
             if spacing is None and n is None:
                 tip_gbt = s.section_displacement(LENGTH)
         if spacing is None:
             tip_shell = shell_section_motion(sol, mesh, sections[float(LENGTH)], LENGTH).displacement
         out["ribs"]["none" if spacing is None else f"{spacing:g}"] = {"shell": shell, "gbt": runs}
-    tim = TimoshenkoBeam(K6, LENGTH, 8).clamp(0.0).add_distributed([0.0, q, 0.0]).solve()
-    out["timoshenko"] = tim.displacement(zs)[:, 1].tolist()
-    out["skin_point"] = float(P[centre, 0])
+    tim = TimoshenkoBeam(K6, LENGTH, 8).clamp(0.0).add_distributed([q, 0.0, 0.0]).solve()
+    out["timoshenko"] = tim.displacement(zs)[:, 0].tolist()
+    out["skin_point"] = float(P[centre, 1])
     out["tip_section"] = {"points": P.tolist(), "start": list(map(int, sec.start)), "end": list(map(int, sec.end)),
                           "shell": tip_shell[:, :2].tolist(), "gbt": tip_gbt[:, :2].tolist()}
     return out
@@ -232,7 +234,7 @@ def axial(blade, sec, sections, zs):
     # each Gauss point belongs to the wall whose mid-point is nearest, so the stiff caps
     # next door do not leak into the skin average
     mids = 0.5 * (sec.points[sec.start] + sec.points[sec.end])
-    nearest = np.argmin(np.linalg.norm(g.xyz[:, None, :2] - mids[None], axis=2), axis=1)
+    nearest = np.argmin(np.linalg.norm(section_xy(g.xyz)[:, None] - mids[None], axis=2), axis=1)
     on_te = np.isin(nearest, te)
     share = {"shell": [], **{k: [] for k in sols}}
     for a, b, zr in zip(zs[:-1], zs[1:], z_rows):
@@ -247,7 +249,7 @@ def axial(blade, sec, sections, zs):
     names = [sec.walls[k].name for k, _ in order]
     for d_target in (0.25, 1.0):
         z_row, xyz, N = gauss_line(res, LENGTH - d_target, LENGTH)
-        s_shell = contour_coordinate(sec, order, s0, xyz[:, :2])
+        s_shell = contour_coordinate(sec, order, s0, xyz[:, :2])  # xyz in B (gauss_line)
         o = np.argsort(s_shell)
         c = {"shell": [s_shell[o].tolist(), N[o, 0].tolist()]}
         for k, s in sols.items():
@@ -291,9 +293,9 @@ def figure_bending(b):
     z = np.array(b["z"])
     for k in ("Euler-Bernoulli", "Timoshenko, thin-wall 6 x 6", "GBT + distortion"):
         ax.plot(z, 1e3 * np.array(b["curves"][k]), color=colours[k], ls="--" if k.startswith("GBT") else "-", label=k)
-    ax.plot(z, 1e3 * np.array(b["shell_uy"]), "o", color=REFERENCE, mfc="none", ms=5, label="shell")
+    ax.plot(z, 1e3 * np.array(b["shell_uX"]), "o", color=REFERENCE, mfc="none", ms=5, label="shell")
     ax.set_xlabel("z [m]")
-    ax.set_ylabel("deflection u_y [mm]")
+    ax.set_ylabel("deflection u_X [mm]")
     ax.set_title(f"Cantilever, L/chord = {LENGTH / CHORD:g}", loc="left")
     ax.legend(fontsize=7.5)
     ax = axes[2]
@@ -302,7 +304,7 @@ def figure_bending(b):
     for k in ("GBT plane sections", "GBT + all shear-lag modes", "GBT + distortion"):
         x, N = b["cap_stress"][k]
         ax.plot(x, np.array(N) / 1e3, color=colours[k], ls="--" if k.endswith("distortion") else "-", label=k)
-    ax.set_xlabel("x along the upper spar cap [m]")
+    ax.set_xlabel("Y along the upper spar cap [m]")
     ax.set_ylabel("N_zz [kN/m]")
     ax.set_title(f"Shear lag in the cap at z = {b['cap_row_z']:.3f} m", loc="left")
     ax.legend(fontsize=7.5)
@@ -329,7 +331,7 @@ def figure_suction(d):
     ax.plot(z, 1e3 * sh[:, 0], "o", color=REFERENCE, mfc="none", ms=5, label="shell")
     ax.plot(z, 1e3 * sh[:, 1], "s", color=REFERENCE, mfc="none", ms=4)
     ax.set_xlabel("z [m]")
-    ax.set_ylabel("u_y [mm]")
+    ax.set_ylabel("u_X [mm]")
     ax.set_title("Upper skin (solid, ○) and webs (dashed, □)", loc="left")
     ax.legend(fontsize=7.0, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.16))
     ax = axes[1]
@@ -337,14 +339,14 @@ def figure_suction(d):
     P, Us, Ug = np.array(t["points"]), np.array(t["shell"]), np.array(t["gbt"])
     scale = 0.12 / np.max(np.abs(Ug))
     for i, j in zip(t["start"], t["end"]):
-        ax.plot(P[[i, j], 0], P[[i, j], 1], color=TEXT_SECONDARY, lw=0.7)
-        ax.plot(P[[i, j], 0] + scale * Ug[[i, j], 0], P[[i, j], 1] + scale * Ug[[i, j], 1], color=SERIES[0], lw=1.6)
-        ax.plot(P[[i, j], 0] + scale * Us[[i, j], 0], P[[i, j], 1] + scale * Us[[i, j], 1], "o", color=REFERENCE,
+        ax.plot(*yx(P[[i, j]]), color=TEXT_SECONDARY, lw=0.7)
+        ax.plot(*yx(P[[i, j]] + scale * Ug[[i, j]]), color=SERIES[0], lw=1.6)
+        ax.plot(*yx(P[[i, j]] + scale * Us[[i, j]]), "o", color=REFERENCE,
                 mfc="none", ms=2.5)
     ax.plot([], [], color=SERIES[0], lw=1.6, label="GBT, all modes")
     ax.plot([], [], "o", color=REFERENCE, mfc="none", ms=3, label="shell")
     ax.set_aspect("equal")
-    ax.set_xlabel("x [m]")
+    ax.set_xlabel("Y [m]")
     ax.set_title(f"Tip section, no ribs (x{scale:.0f})", loc="left")
     ax.legend(fontsize=7.5, loc="lower right")
     ax = axes[2]
@@ -357,11 +359,11 @@ def figure_suction(d):
                color=SERIES[0], alpha=1.0 if which == 0 else 0.55, label=f"GBT, {label}")
     ax.axhline(1.0, color=SERIES[1], ls="--", lw=1.0, label="Timoshenko")
     ax.set_xticks(xs, ["no ribs" if k == "none" else f"ribs every {k} m" for k in keys])
-    ax.set_ylabel("tip u_y / Timoshenko")
+    ax.set_ylabel("tip u_X / Timoshenko")
     ax.set_title("Ribs stop the distortion", loc="left")
     ax.legend(fontsize=7.0, ncol=2)
     fig.text(0.0, -0.06, f"The same blade with {SUCTION / 1e3:g} kPa suction on the upper skin. The skin point is at "
-             f"x = {d['skin_point']:.2f} m. Ribs: rigid in their plane, free to warp.", fontsize=7.5, color=TEXT_SECONDARY)
+             f"Y = {d['skin_point']:.2f} m. Ribs: rigid in their plane, free to warp.", fontsize=7.5, color=TEXT_SECONDARY)
     fig.tight_layout()
     save(fig, __file__, "blade_skin_suction.png")
 
@@ -409,7 +411,7 @@ def report(r):
     print(f"  upper cap N_zz at z = {b['cap_row_z']:.3f} m [kN/m]: shell {min(N) / 1e3:.1f} to {max(N) / 1e3:.1f}, "
           + ", ".join(f"{k} {min(v[1]) / 1e3:.1f} to {max(v[1]) / 1e3:.1f}" for k, v in b["cap_stress"].items()
                       if k != "shell"))
-    print(f"Skin suction {SUCTION / 1e3:g} kPa, tip u_y (skin, webs) [mm]:")
+    print(f"Skin suction {SUCTION / 1e3:g} kPa, tip u_X (skin, webs) [mm]:")
     for key, v in d["ribs"].items():
         print(f"  ribs {key}: shell {1e3 * v['shell'][-1][0]:.3f}, {1e3 * v['shell'][-1][1]:.3f}; " + "; ".join(
             f"GBT {n}: {1e3 * w[-1][0]:.3f}, {1e3 * w[-1][1]:.3f}" for n, w in v["gbt"].items()))

@@ -46,8 +46,9 @@ else:
     IEA_MISSING = None
 from _shared.checks import Checks
 from _shared.plotting import DIVERGING, REFERENCE, SERIES, TEXT_SECONDARY, plt, save
+from _shared.frames import add_load, mesh_twist, section_displacement
 from _shared.torsion import add_rib, box_spar, section_nodes
-from anisotropic_section_model import RestrainedTorsionBeam, ThinWalledSection
+from anisotropic_section_model import RestrainedTorsionBeam, ThinWalledSection, axes
 from shell_fem import (BoundaryConditions, Laminate, LoadCase,
     StructuralGlobalSolver, add_reference_node, beam_section_properties, create_default_library,
     rigid_link, transform_beam_stiffness)
@@ -56,8 +57,8 @@ HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "data" / "results.json"
 WIDTH, HEIGHT, LENGTH = 0.5, 0.25, 4.0
 LENGTHS = [0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0]  # cantilevers for the shear deflection check
-LABELS = ["γx", "γy", "ε", "κx", "κy", "κz"]
-FORCES = ["Fx", "Fy", "N", "Mx", "My", "Mz"]
+LABELS = ["γX", "γY", "ε", "κX", "κY", "κZ"]  # frame B (axes); shell results are converted to it
+FORCES = ["F_X", "F_Y", "N", "M_X", "M_Y", "M_Z"]
 
 
 # ---------------------------------------------------------------------------
@@ -82,8 +83,8 @@ def beam_tip_displacement(C6, length, force):
     """Tip displacement of a cantilever (root clamped) under a tip force/moment ``force``
     (6 values, BeamDyn order, at the reference axis), from a 6 x 6 compliance.
 
-    Integrates the beam strains e(z) = C f(z): theta' = kappa, u_x' = gamma_x + theta_y,
-    u_y' = gamma_y - theta_x, u_z' = eps (an Euler-Bernoulli beam is the compliance with
+    Integrates the beam strains e(z) = C f(z) in B: theta' = kappa, u_X' = gamma_X + theta_Y,
+    u_Y' = gamma_Y - theta_X, u_Z' = eps (an Euler-Bernoulli beam is the compliance with
     zero shear rows and columns).
     """
     z = np.linspace(0.0, length, 4001)
@@ -98,7 +99,8 @@ def beam_tip_displacement(C6, length, force):
 
 
 def shell_tip_displacement(box, length, force):
-    """Tip displacement of the shell cantilever: root clamped, load through a rigid tip diaphragm."""
+    """Tip displacement (u_X, u_Y, u_Z) of the shell cantilever: root clamped, load ``force``
+    (B order) through a rigid tip diaphragm."""
     mesh = box.mesh.copy()
     bcs = BoundaryConditions().clamp(box.nodes("root"))
     tip = add_reference_node(mesh, (0.0, 0.0, length))
@@ -106,33 +108,25 @@ def shell_tip_displacement(box, length, force):
     case = LoadCase("tip")
     for dof, value in enumerate(force):
         if value:
-            case.add_nodal_load(tip, dof, float(value))
+            add_load(case, tip, dof, value)
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
-    return sol.node_displacement(tip)[:3]
+    return section_displacement(sol.node_displacement(tip)[:3])
 
 
 def rigid_section_twist(box, centre, torque=1.0):
-    """Twist along the shell box with every section rigid in its plane (free to warp), root clamped."""
+    """Twist (about +Z) along the shell box under a tip torque M_Z, every section rigid in its
+    plane (free to warp), root clamped."""
     mesh = box.mesh.copy()
     bcs = BoundaryConditions().clamp(box.nodes("root"))
     zs = box.span_positions
     refs = [add_rib(mesh, bcs, float(z), centre) for z in zs[1:]]
-    sol = StructuralGlobalSolver().solve(mesh, bcs, LoadCase("T").add_nodal_load(refs[-1], 5, torque))
-    return np.array([0.0] + [sol.node_displacement(r)[5] for r in refs])
+    sol = StructuralGlobalSolver().solve(mesh, bcs, add_load(LoadCase("T"), refs[-1], 5, torque))
+    return np.array([0.0] + [float(mesh_twist(sol.node_displacement(r)[5])) for r in refs])
 
 
-def publish_frame(K):
-    """The published 6 x 6 in the shell model's axes.
-
-    The windIO / BeamDyn data has x flapwise and y chordwise aft, both from the pitch
-    axis, a mirror image of the shell axes (x chordwise aft, y flapwise): swap x and y,
-    and as moments are pseudo-vectors, flip their sign under the reflection.
-    """
-    P = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
-    Q = np.zeros((6, 6))
-    Q[:3, :3] = P
-    Q[3:, 3:] = -P
-    return Q @ np.asarray(K) @ Q.T
+def shell_K6(props):
+    """shell-fem's 6 x 6 (in the mesh's swapped order) in B."""
+    return axes.from_swapped(props.stiffness_6x6)
 
 
 def shear_centre(K):
@@ -153,7 +147,7 @@ def at_centres(K):
     C = np.linalg.inv(K)
     S4 = np.linalg.inv(C[2:, 2:])
     B = S4[1:3, 1:3] - np.outer(S4[1:3, 0], S4[0, 1:3]) / S4[0, 0]
-    return {"GA_x": Ks[0, 0], "GA_y": Ks[1, 1], "GA_xy": Ks[0, 1], "EA": S4[0, 0], "EI_x": B[0, 0], "EI_y": B[1, 1],
+    return {"GA_X": Ks[0, 0], "GA_Y": Ks[1, 1], "GA_XY": Ks[0, 1], "EA": S4[0, 0], "EI_X": B[0, 0], "EI_Y": B[1, 1],
             "GJ": 1.0 / C[5, 5], "sc": (xs, ys), "tc": tension_centre(K)}
 
 
@@ -173,14 +167,14 @@ def solve_box(lib):
     props = beam_section_properties(box, warping=True, end_ribs=0.2)
     bare = beam_section_properties(box)
     print(f"box spar shell 6 x 6 and 7 x 7: {time.perf_counter() - t:.0f} s")
-    out["shell_K6"] = props.stiffness_6x6.tolist()
-    out["shell_K6_bare"] = bare.stiffness_6x6.tolist()
+    out["shell_K6"] = shell_K6(props).tolist()
+    out["shell_K6_bare"] = shell_K6(bare).tolist()
     out["shell_EGamma"], out["shell_S"] = props.EGamma, props.warping_shear_stiffness
     out["thin_K6"] = sec.timoshenko_stiffness().tolist()
     out["thin_EGamma"], out["thin_S"], out["thin_GJ"] = sec.EGamma, sec.S_warping, sec.GJ
     # a tailored box: caps turned 20° couple bending, twist and shear
     tailored = make_box(lib, cap_angle=20.0)
-    out["tailored_shell_K6"] = beam_section_properties(tailored, end_ribs=0.2).stiffness_6x6.tolist()
+    out["tailored_shell_K6"] = shell_K6(beam_section_properties(tailored, end_ribs=0.2)).tolist()
     out["tailored_thin_K6"] = ThinWalledSection.from_blade_mesh(tailored, z=LENGTH / 2).timoshenko_stiffness().tolist()
     # restrained warping with rigid sections
     zs = box.span_positions
@@ -190,9 +184,9 @@ def solve_box(lib):
     defl = []
     for L in LENGTHS:
         b = make_box(lib, L)
-        defl.append([float(v) for v in shell_tip_displacement(b, L, (0.0, 1.0, 0.0, 0.0, 0.0, 0.0))])
-        defl[-1] += [float(v) for v in shell_tip_displacement(b, L, (1.0, 0.0, 0.0, 0.0, 0.0, 0.0))]
-        print(f"  cantilever L = {L:g} m: tip deflection {defl[-1][1]:.4e} m/N (Fy), {defl[-1][3]:.4e} m/N (Fx)")
+        defl.append([float(v) for v in shell_tip_displacement(b, L, (1.0, 0.0, 0.0, 0.0, 0.0, 0.0))])
+        defl[-1] += [float(v) for v in shell_tip_displacement(b, L, (0.0, 1.0, 0.0, 0.0, 0.0, 0.0))]
+        print(f"  cantilever L = {L:g} m: tip deflection {defl[-1][0]:.4e} m/N (F_X), {defl[-1][4]:.4e} m/N (F_Y)")
     out["defl"] = defl
     return out
 
@@ -206,7 +200,7 @@ def solve_iea():
         props = beam_section_properties(blade, end_ribs=0.2, warping=not tube)
         sec = ThinWalledSection.from_blade_mesh(blade)
         rows.append({"r": st["r"], "span": st["span_fraction"], "chord": st["chord"], "pitch_axis": st["pitch_axis"],
-                     "shell_K6": props.stiffness_6x6.tolist(), "thin_K6": sec.timoshenko_stiffness().tolist(),
+                     "shell_K6": shell_K6(props).tolist(), "thin_K6": sec.timoshenko_stiffness().tolist(),
                      "shell_EGamma": props.EGamma, "shell_S": props.warping_shear_stiffness,
                      "thin_EGamma": sec.EGamma, "thin_S": sec.S_warping, "thin_mu": sec.benscoter_mu,
                      "elements": len(blade.mesh.shell_elements)})
@@ -259,18 +253,18 @@ def figure_deflection(box):
     L = np.array(LENGTHS)
     d = np.array(box["defl"])
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.4))
-    for ax, (col, force, name) in zip(axes, ((1, (0, 1, 0, 0, 0, 0), "flapwise, Fy (shear through the webs)"),
-                                               (0, (1, 0, 0, 0, 0, 0), "chordwise, Fx (shear through the caps)"))):
-        shell = d[:, 1] if col == 1 else d[:, 3]
+    for ax, (col, force, name) in zip(axes, ((0, (1, 0, 0, 0, 0, 0), "flapwise, F_X (shear through the webs)"),
+                                               (1, (0, 1, 0, 0, 0, 0), "chordwise, F_Y (shear through the caps)"))):
+        shell = d[:, 0] if col == 0 else d[:, 4]
         for K, label, colour, ls in ((K_shell, "shell 6 × 6", SERIES[0], "-"), (K_thin, "thin-wall 6 × 6", SERIES[1], "--")):
             C = np.linalg.inv(K)
             tim = np.array([beam_tip_displacement(C, x, force)[col] for x in L])
-            ax.plot(L / HEIGHT if col == 1 else L / WIDTH, tim / shell, ls, color=colour, marker="o", ms=4,
+            ax.plot(L / HEIGHT if col == 0 else L / WIDTH, tim / shell, ls, color=colour, marker="o", ms=4,
                     label=f"Timoshenko, {label}")
         C_eb = np.zeros((6, 6))
         C_eb[2:, 2:] = np.linalg.inv(K_shell)[2:, 2:]
         eb = np.array([beam_tip_displacement(C_eb, x, force)[col] for x in L])
-        ax.plot(L / HEIGHT if col == 1 else L / WIDTH, eb / shell, ":", color=REFERENCE, marker="s", ms=4, mfc="none",
+        ax.plot(L / HEIGHT if col == 0 else L / WIDTH, eb / shell, ":", color=REFERENCE, marker="s", ms=4, mfc="none",
                 label="Euler-Bernoulli (classical 4 × 4)")
         ax.axhline(1.0, color=TEXT_SECONDARY, lw=0.8)
         ax.set_xscale("log")
@@ -333,12 +327,12 @@ def figure_iea(rows):
     style = {"shell": ("o-", SERIES[0], "shell model (this package)"), "thin": ("s--", SERIES[1], "thin-wall theory (this package)"),
              "pub": ("D:", REFERENCE, "published IEA 15 MW 6 × 6")}
     fig, axes = plt.subplots(2, 3, figsize=(14, 7.8))
-    panels = [("GA_y", "flapwise shear stiffness GA [N]"), ("GA_x", "edgewise shear stiffness GA [N]"),
-              ("GJ", "GJ [N m²]"), ("EA", "EA [N]"), ("sc", "shear centre, x / chord from the pitch axis")]
+    panels = [("GA_X", "flapwise shear stiffness GA [N]"), ("GA_Y", "edgewise shear stiffness GA [N]"),
+              ("GJ", "GJ [N m²]"), ("EA", "EA [N]"), ("sc", "shear centre, Y / chord from the pitch axis")]
     for ax, (key, label) in zip(axes.ravel(), panels):
         for k, (fmt, colour, name) in style.items():
             if key == "sc":
-                y = [v["sc"][0] / r["chord"] for v, r in zip(summ[k], rows)]
+                y = [v["sc"][1] / r["chord"] for v, r in zip(summ[k], rows)]
                 ax.plot(s, y, fmt, color=colour, mfc="none" if k != "shell" else colour, label=name, ms=5)
             else:
                 ax.plot(s, [v[key] for v in summ[k]], fmt, color=colour, mfc="none" if k != "shell" else colour,
@@ -381,7 +375,7 @@ def report(box, rows):
     Ks, Kt = np.asarray(box["shell_K6"]), np.asarray(box["thin_K6"])
     Cs, Ct = np.linalg.inv(Ks), np.linalg.inv(Kt)
     print("\nBox spar 6 x 6 about the box centre (compliance diagonals as stiffnesses):")
-    for i, name in enumerate(["GA_x", "GA_y", "EA", "EI_x", "EI_y", "GJ"]):
+    for i, name in enumerate(["GA_X", "GA_Y", "EA", "EI_X", "EI_Y", "GJ"]):
         print(f"  {name:<5} shell {1 / Cs[i, i]:.4e}  thin-wall {1 / Ct[i, i]:.4e}  ({Ct[i, i] / Cs[i, i] - 1:+.2%})")
     Cb = np.linalg.inv(np.asarray(box["shell_K6_bare"]))
     print(f"  GJ without end ribs {1 / Cb[5, 5]:.4e} ({Cs[5, 5] / Cb[5, 5] - 1:+.2%} on with ribs); thin-wall GJ {box['thin_GJ']:.4e}")
@@ -392,25 +386,25 @@ def report(box, rows):
         print(f"  {name}: bend-twist {N[3, 5]:+.3f} {N[4, 5]:+.3f}, extension-bending {N[2, 3]:+.3f} {N[2, 4]:+.3f}, "
               f"shear-bending {N[0, 4]:+.3f} {N[1, 3]:+.3f}, extension-twist {N[2, 5]:+.3f}")
     d = np.array(box["defl"])
-    print("Cantilever tip deflection, beam / shell (Fy): L, Timoshenko shell 6x6, thin 6x6, Euler-Bernoulli")
+    print("Cantilever tip deflection, beam / shell (F_X): L, Timoshenko shell 6x6, thin 6x6, Euler-Bernoulli")
     C_eb = np.zeros((6, 6))
     C_eb[2:, 2:] = Cs[2:, 2:]
     for L, row in zip(LENGTHS, d):
-        f = (0, 1, 0, 0, 0, 0)
-        print(f"  {L:4.2f} m  {beam_tip_displacement(Cs, L, f)[1] / row[1]:.4f}  {beam_tip_displacement(Ct, L, f)[1] / row[1]:.4f}"
-              f"  {beam_tip_displacement(C_eb, L, f)[1] / row[1]:.4f}")
-    print("Cantilever tip deflection, beam / shell (Fx):")
-    for L, row in zip(LENGTHS, d):
         f = (1, 0, 0, 0, 0, 0)
-        print(f"  {L:4.2f} m  {beam_tip_displacement(Cs, L, f)[0] / row[3]:.4f}  {beam_tip_displacement(Ct, L, f)[0] / row[3]:.4f}"
-              f"  {beam_tip_displacement(C_eb, L, f)[0] / row[3]:.4f}")
+        print(f"  {L:4.2f} m  {beam_tip_displacement(Cs, L, f)[0] / row[0]:.4f}  {beam_tip_displacement(Ct, L, f)[0] / row[0]:.4f}"
+              f"  {beam_tip_displacement(C_eb, L, f)[0] / row[0]:.4f}")
+    print("Cantilever tip deflection, beam / shell (F_Y):")
+    for L, row in zip(LENGTHS, d):
+        f = (0, 1, 0, 0, 0, 0)
+        print(f"  {L:4.2f} m  {beam_tip_displacement(Cs, L, f)[1] / row[4]:.4f}  {beam_tip_displacement(Ct, L, f)[1] / row[4]:.4f}"
+              f"  {beam_tip_displacement(C_eb, L, f)[1] / row[4]:.4f}")
     print("\nIEA 15 MW (shell / thin-wall / published):")
     for r in rows:
         v = {k: at_centres(np.asarray(r[f"{k}_K6"])) for k in ("shell", "thin", "pub")}
         line = f"  r = {r['r']:5.1f} m"
-        for key in ("GA_y", "GA_x", "GJ", "EA"):
+        for key in ("GA_X", "GA_Y", "GJ", "EA"):
             line += f" | {key} {v['shell'][key]:.3e} {v['thin'][key] / v['shell'][key] - 1:+.1%} {v['pub'][key] / v['shell'][key] - 1:+.1%}"
-        line += f" | sc/c {v['shell']['sc'][0] / r['chord']:+.4f} {v['thin']['sc'][0] / r['chord']:+.4f} {v['pub']['sc'][0] / r['chord']:+.4f}"
+        line += f" | sc/c {v['shell']['sc'][1] / r['chord']:+.4f} {v['thin']['sc'][1] / r['chord']:+.4f} {v['pub']['sc'][1] / r['chord']:+.4f}"
         if r["shell_EGamma"]:
             line += f" | EGamma {r['shell_EGamma']:.3e} thin {r['thin_EGamma'] / r['shell_EGamma'] - 1:+.1%}"
         print(line)
@@ -421,7 +415,7 @@ def check(box) -> Checks:
     private catalogue, so it is not checked here)."""
     c = Checks("03 Timoshenko and Vlasov section stiffness")
     Cs, Ct = np.linalg.inv(np.asarray(box["shell_K6"])), np.linalg.inv(np.asarray(box["thin_K6"]))
-    for i, name, tol in ((0, "GA_x", 0.05), (1, "GA_y", 0.05), (2, "EA", 1e-3), (3, "EI_x", 1e-3), (4, "EI_y", 1e-3),
+    for i, name, tol in ((0, "GA_X", 0.05), (1, "GA_Y", 0.05), (2, "EA", 1e-3), (3, "EI_X", 1e-3), (4, "EI_Y", 1e-3),
                          (5, "GJ", 0.01)):
         c.close(f"box {name}, thin-wall against shell", 1 / Ct[i, i], 1 / Cs[i, i], tol, "shell model")
     c.close("box EGamma, thin-wall against shell", box["thin_EGamma"], box["shell_EGamma"], 0.08, "shell model")
@@ -431,14 +425,15 @@ def check(box) -> Checks:
     Ks = np.linalg.inv(np.asarray(box["shell_K6"]))
     for L, row in zip(LENGTHS, d):
         c.close(f"cantilever L = {L:g} m: Timoshenko (shell 6 x 6) tip deflection against shell",
-                beam_tip_displacement(Ks, L, (0, 1, 0, 0, 0, 0))[1], row[1], 0.025, "shell model")
+                beam_tip_displacement(Ks, L, (1, 0, 0, 0, 0, 0))[0], row[0], 0.025, "shell model")
     return c
 
 
 def with_published(rows):
-    """Add the published 6 x 6 (blade input data, read from the catalogue) to each row."""
+    """Add the published 6 x 6 (blade input data, read from the catalogue) to each row. The
+    windIO / BeamDyn tables are in B already (X flapwise, Y chordwise aft, from the pitch axis)."""
     by_r = {round(st["r"], 6): st for st in DATA["stations"]}
-    return [dict(r, pub_K6=publish_frame(by_r[round(r["r"], 6)]["published"]["K"]).tolist()) for r in rows]
+    return [dict(r, pub_K6=np.asarray(by_r[round(r["r"], 6)]["published"]["K"], float).tolist()) for r in rows]
 
 
 def main():

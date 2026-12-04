@@ -84,7 +84,7 @@ from anisotropic_section_model.solid.structured import rectangle_patch, structur
 
 lam = Laminate.from_angles(lib.get("Al-6061-T6"), [0], 0.002)   # an isotropic wall is a one-ply laminate
 s = ThinWalledSection.from_segments([((x0, y0), (x1, y1), lam), ...])
-s.EA, s.EI_xx, s.GJ, s.EGamma, s.shear_centre, s.omega, s.shear_flow
+s.EA, s.EI_XX, s.GJ, s.EGamma, s.shear_centre, s.omega, s.shear_flow   # points read as (X, Y)
 
 mesh = structured_mesh([rectangle_patch(-a/2, -b/2, a, b, 16, 8, lambda u, v: (1, 0.0))],
                        {1: SolidMaterial.isotropic(E, nu)}, "Q8")

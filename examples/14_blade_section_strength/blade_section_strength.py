@@ -40,16 +40,17 @@ import numpy as np  # noqa: E402
 
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import REFERENCE, SEQUENTIAL, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
+from _shared.frames import add_load, section_xy, yx  # noqa: E402
 from _shared.torsion import add_rib  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
 CHORD, LENGTH, N_SPAN = 1.0, 3.0, 16
 H = 0.06  # element size round the section [m]
-#: tip loads [Fx, Fy, N, Mx, My, Mz] through the tip rib at the shear centre (x to the trailing
-#: edge, y to the suction side): a flapwise and an edgewise case, each with a torque
+#: tip loads [F_X, F_Y, N, M_X, M_Y, M_Z] in B (X to the suction side, Y to the trailing edge)
+#: through the tip rib at the shear centre: a flapwise and an edgewise case, each with a torque
 CASES = {
-    "flapwise": [3.0e3, 30.0e3, 0.0, 0.0, 0.0, 4.0e3],
-    "edgewise": [-40.0e3, -6.0e3, 0.0, 0.0, 0.0, -3.0e3],
+    "flapwise": [30.0e3, 3.0e3, 0.0, 0.0, 0.0, -4.0e3],
+    "edgewise": [-6.0e3, -40.0e3, 0.0, 0.0, 0.0, 3.0e3],
 }
 MID = 1.5            # station of the point-by-point comparison
 VALID = (0.5, 2.6)   # rows away from the clamp and the tip rib, where Saint-Venant holds
@@ -101,8 +102,9 @@ def part(name):
 
 
 def cut_forces(z, tip, centre):
-    """Section forces ``[Fx, Fy, N, Mx, My, Mz]`` about the section origin at the cut ``z`` of
-    the cantilever, for the tip load ``tip`` applied at the point ``centre``: statics alone."""
+    """Section forces ``[F_X, F_Y, N, M_X, M_Y, M_Z]`` about the section origin at the cut ``z``
+    of the cantilever, for the tip load ``tip`` applied at the point ``centre`` (X, Y): statics
+    alone (B is right-handed)."""
     Fx, Fy, N, Mx, My, Mz = tip
     xs, ys = centre
     a = LENGTH - z
@@ -139,7 +141,7 @@ def solve(lib):
         centre lies within 0.02 mm of its section point: points match to 0.1 mm (they are
         10 mm apart).
         """
-        xy = e.global_coordinates(0.0, 0.0)[:2]
+        xy = section_xy(e.global_coordinates(0.0, 0.0))
         d = np.linalg.norm(check.position - xy, axis=1)
         out_ = []
         for k, (zb, zt) in enumerate(e.laminate.ply_bounds()):
@@ -162,7 +164,7 @@ def solve(lib):
         ref = add_rib(mesh, bcs, LENGTH, sec.shear_centre)
         case = LoadCase(name)
         for dof in (0, 1, 5):
-            case.add_nodal_load(ref, dof, tip[dof])
+            add_load(case, ref, dof, tip[dof])
         sol = StructuralGlobalSolver().solve(mesh, bcs, case)
 
         shell_rows = []
@@ -369,7 +371,7 @@ def figure_root(r):
     P = np.array(r["section"]["points"])
     for a, (name, cs) in zip(ax, r["cases"].items()):
         for s, e in zip(r["section"]["start"], r["section"]["end"]):
-            a.plot(P[[s, e], 0], P[[s, e], 1], color="#c9c8c3", lw=0.8, zorder=1)
+            a.plot(*yx(P[[s, e]]), color="#c9c8c3", lw=0.8, zorder=1)
         pos = np.array(cs["root"]["position"])
         f = np.array(cs["root"]["exposure"])
         # the largest exposure through the thickness at each point of the section
@@ -377,13 +379,13 @@ def figure_root(r):
         uniq, inv = np.unique(key, axis=0, return_inverse=True)
         fmax = np.full(len(uniq), -np.inf)
         np.maximum.at(fmax, inv.ravel(), f)
-        sc = a.scatter(uniq[:, 0], uniq[:, 1], c=fmax, s=10, cmap=SEQUENTIAL, zorder=2)
+        sc = a.scatter(*yx(uniq), c=fmax, s=10, cmap=SEQUENTIAL, zorder=2)
         crit = cs["root"]["critical"]
-        a.plot(*crit["position"], marker="*", ms=14, color=SERIES[1], mec="white", zorder=3)
+        a.plot(*yx(crit["position"]), marker="*", ms=14, color=SERIES[1], mec="white", zorder=3)
         a.annotate(f"{crit['name']}, ply {crit['ply']}, {crit['criterion']} {crit['mode']}\nexposure {crit['exposure']:.2f}",
-                   crit["position"], xytext=(12, 10), textcoords="offset points", fontsize=7.5, color=TEXT_SECONDARY)
+                   yx(crit["position"]), xytext=(12, 10), textcoords="offset points", fontsize=7.5, color=TEXT_SECONDARY)
         a.set_aspect("equal")
-        a.set(title=f"{name}: exposure over the root section", xlabel="x [m]", ylabel="y [m]")
+        a.set(title=f"{name}: exposure over the root section", xlabel="Y [m]", ylabel="X [m]")
         fig.colorbar(sc, ax=a, shrink=0.8, label="exposure")
     save(fig, __file__, "root_section_exposure.png")
 

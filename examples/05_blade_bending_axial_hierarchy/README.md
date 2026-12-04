@@ -81,7 +81,7 @@ python examples/05_blade_bending_axial_hierarchy/blade_bending_axial_hierarchy.p
 - The correction is worth 10% of the cap stress at a clamped root. It decays within
   about a chord.
 
-**Suction on the upper skin** (2 kPa, tip u_y, skin point at x = 0.18 m):
+**Suction on the upper skin** (2 kPa, tip u_X, skin point at Y = 0.18 m):
 
 | Ribs | Shell: skin / webs | GBT, all modes | GBT, rigid section |
 |---|---:|---:|---:|

@@ -9,11 +9,12 @@ the span (tapered beams, dynamics, buckling, sensitivities, load cases) is 1d-fe
 which uses this package's sections (``docs/package_boundary.md``).
 
 ``TimoshenkoBeam`` is a straight, prismatic beam along z whose section is described by
-a 6 x 6 Timoshenko stiffness (BeamDyn / windIO order: [Fx, Fy, N, Mx, My, Mz] against
-[gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z], with gamma_x = u_x' - theta_y and
-gamma_y = u_y' + theta_x), about the beam's reference axis. All couplings are kept.
-A 4 x 4 classical stiffness [N, Mx, My, Mz], or ``shear=False``, gives the
-Euler-Bernoulli beam (no shear strain).
+a 6 x 6 Timoshenko stiffness (BeamDyn / windIO order, in the package's frame B (``axes``):
+[F_X, F_Y, N, M_X, M_Y, M_Z] against [gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z],
+with gamma_X = u_X' - theta_Y and gamma_Y = u_Y' + theta_X), about the beam's reference
+axis. All couplings are kept. The beam itself holds for any right-handed frame. A 4 x 4
+classical stiffness [N, M_X, M_Y, M_Z], or ``shear=False``, gives the Euler-Bernoulli
+beam (no shear strain).
 
 Each element is exact for any 6 x 6: its flexibility is the integral of the section
 compliance along a cantilever, carried to the element end by equilibrium, so a mesh
@@ -34,8 +35,8 @@ from typing import Dict, Optional, Sequence, Tuple
 import numpy as np
 import numpy.typing as npt
 
-DOF_NAMES = ("ux", "uy", "uz", "theta_x", "theta_y", "theta_z")
-FORCE_NAMES = ("Fx", "Fy", "N", "Mx", "My", "Mz")
+DOF_NAMES = ("u_X", "u_Y", "u_Z", "theta_X", "theta_Y", "theta_Z")
+FORCE_NAMES = ("F_X", "F_Y", "N", "M_X", "M_Y", "M_Z")
 
 
 def _transport(a: float) -> np.ndarray:
@@ -161,7 +162,7 @@ class TimoshenkoBeam:
 
     # ------------------------------------------------------------ loads
     def add_force(self, z: float, force: Sequence[float], point: Optional[Sequence[float]] = None) -> "TimoshenkoBeam":
-        """Force [Fx, Fy, Fz] or force and moment [Fx, Fy, N, Mx, My, Mz] at node z.
+        """Force [F_X, F_Y, F_Z] or force and moment [F_X, F_Y, N, M_X, M_Y, M_Z] at node z.
 
         ``point`` = (x, y) puts the force there instead of on the reference axis
         (adds its moment about the axis).
@@ -273,7 +274,7 @@ class BeamSolution:
         return fb
 
     def section_forces(self, z) -> np.ndarray:
-        """[Fx, Fy, N, Mx, My, Mz] at each z (exact inside the elements)."""
+        """[F_X, F_Y, N, M_X, M_Y, M_Z] at each z (exact inside the elements)."""
         b = self.beam
         out = []
         for zz in np.atleast_1d(z):
@@ -283,7 +284,7 @@ class BeamSolution:
         return np.array(out)
 
     def strains(self, z) -> np.ndarray:
-        """[gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z] at each z."""
+        """[gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z] at each z."""
         return self.section_forces(z) @ self.beam.compliance.T
 
     def displacement(self, z) -> np.ndarray:

@@ -88,4 +88,5 @@ def test_unbalanced_box_against_shell(library):
 def test_gbt_classical_modes_use_the_coupled_warping(library):
     s = box(_carbon(library, [30, 30, 30, 30]))
     g = GeneralizedBeam(s, 3.0, 10, "classical", 0)
-    assert np.allclose(g.modes.warping[:, 3], s.omega)
+    # the mode bases are in the kernel's swapped order, where omega changes sign (gbt, Frames)
+    assert np.allclose(g.modes.warping[:, 3], -s.omega)

@@ -314,19 +314,21 @@ class SectionAnalysis:
           ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]`` (the order of ``thin_walled``
           and ``solid``), mass on ``[u_x, u_y, u_z, theta_x, theta_y, theta_z]`` in the form of
           ``mass_matrix``;
-        - ``"public"``: this package's public frame (``axes``): beam axis z, BeamDyn's order
-          ``[gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z]``, mass in the form of
-          ``axes.mass_matrix``;
-        - ``"beamdyn"``: BeamDyn's own (mirrored) blade frame, as a BeamDyn blade file or
-          ``BeamDynBlade`` writes it, untwisted (the station's twist is the beam's, not
-          the section's).
+        - ``"public"``: this package's public frame, the kernel's B (``axes``): beam axis
+          Z, BeamDyn's order ``[gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z]``, mass in
+          the form of ``axes.mass_matrix``;
+        - ``"beamdyn"``: BeamDyn's blade frame, as a BeamDyn blade file or ``BeamDynBlade``
+          writes it, untwisted (the station's twist is the beam's, not the section's).
+          It is B, so this is ``"public"``.
 
         The stiffness may carry every coupling. The mass must be a rigid-section mass (a mass
         per length, its centre and the second moments; the polar moment may differ from
         ``I_yy + I_zz``); anything else raises ``ValueError``. ``mass=None`` gives a
         massless section (static analyses only).
 
-        The centres default to the ones the stiffness implies: the tension centre is where an
+        The centres are in the same frame as the matrices ((X, Y) for ``"public"`` and
+        ``"beamdyn"``, the engine's (y, z) otherwise) and default to the ones the stiffness
+        implies: the tension centre is where an
         axial force bends nothing (classical compliance), the shear centre where a shear force
         twists nothing (Timoshenko compliance). The section carries no second-order, warping,
         third-order or GBT data, so beam elements that need them refuse it.
@@ -342,13 +344,16 @@ class SectionAnalysis:
         M = None if mass is None else np.asarray(mass, dtype=np.float64)
         if M is not None and M.shape != (6, 6):
             raise ValueError(f"mass must be 6 x 6, got {M.shape}")
-        if frame == "beamdyn":
-            K = axes.MIRROR.T @ K @ axes.MIRROR
-            M = None if M is None else axes.MIRROR.T @ M @ axes.MIRROR
+        if frame == "beamdyn":  # BeamDyn's frame is B, the public frame
             frame = "public"
         if frame == "public":
             K_rh = axes.to_engine(K)
             props = None if M is None else _mass_from_public(M, rtol)
+            # centres given in B (X, Y): the engine's (y, z) are (Y, X)
+            if shear_centre is not None:
+                shear_centre = (shear_centre[1], shear_centre[0])
+            if tension_centre is not None:
+                tension_centre = (tension_centre[1], tension_centre[0])
         elif frame == "engine":
             K_rh = K
             props = None if M is None else _mass_from_engine(M, rtol)
@@ -734,9 +739,11 @@ def _mass_from_engine(M: np.ndarray, rtol: float) -> Dict[str, float]:
 
 
 def _mass_from_public(M: np.ndarray, rtol: float) -> Dict[str, float]:
-    """``mass_properties`` from a public (BeamDyn-order) 6 x 6 about the origin (``axes.mass_matrix``)."""
+    """``mass_properties`` from a public (B, BeamDyn-order) 6 x 6 about the origin (``axes.mass_matrix``)."""
     from anisotropic_section_model import axes
 
+    M_public = M
+    M = axes.to_swapped(M)
     m = float(M[0, 0])
     if m <= 0:
         raise ValueError("mass per length must be positive")
@@ -744,5 +751,5 @@ def _mass_from_public(M: np.ndarray, rtol: float) -> Dict[str, float]:
              "I_zz": float(M[4, 4]), "I_yz": float(-M[3, 4]), "I_p": float(M[5, 5])}
     rebuilt = axes.mass_matrix(props)
     rebuilt[5, 5] = props["I_p"]
-    _rigid_check(M, rebuilt, rtol, "public")
+    _rigid_check(M_public, rebuilt, rtol, "public")
     return props

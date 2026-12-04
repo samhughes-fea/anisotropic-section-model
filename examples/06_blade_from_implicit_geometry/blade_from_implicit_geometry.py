@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 
 from _shared.checks import Checks
+from _shared.frames import mesh_xy
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save
 from anisotropic_section_model import ThinWalledSection
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
@@ -60,13 +61,16 @@ def prismatic():
 
 
 def section_numbers(sec):
-    return {"EA": sec.EA, "EI_x": sec.EI_xx, "EI_y": sec.EI_yy, "GJ": sec.GJ,
-            "shear_centre_x": float(sec.shear_centre[0])}
+    """In B: EI_YY = int E X^2 is flapwise, EI_XX = int E Y^2 edgewise; Y is chordwise."""
+    return {"EA": sec.EA, "EI_flap": sec.EI_YY, "EI_edge": sec.EI_XX, "GJ": sec.GJ,
+            "shear_centre_Y": float(sec.shear_centre[1])}
 
 
 def beam_numbers(props):
-    return {"EA": props.EA, "EI_x": props.EI_x, "EI_y": props.EI_y, "GJ": props.GJ,
-            "shear_centre_x": float(props.shear_centre[0])}
+    """shell-fem's results are in the mesh's order (x, y) = (Y, X): its EI_x = int E y^2 is
+    flapwise, and the chordwise shear centre is its x."""
+    return {"EA": props.EA, "EI_flap": props.EI_x, "EI_edge": props.EI_y, "GJ": props.GJ,
+            "shear_centre_Y": float(props.shear_centre[0])}
 
 
 def kernel_blade(geo, lams, zs, curved=True, exclude=(), thickness_tol=0.01):
@@ -131,7 +135,7 @@ def tapered(lams):
             out["sections"][f"{z:g}"] = {
                 "walls": [{"kind": w.kind, "xy": np.round(w.xy, 5).tolist()} for w in cut.walls],
                 "cells": [np.round(c.points[:, :2], 5).tolist() for c in cut.cells],
-                "shear_centre": [float(v) for v in direct.shear_centre],
+                "shear_centre": [float(v) for v in mesh_xy(direct.shear_centre)],  # drawn on the cut's (x, y)
                 "chord": cut.chord, "twist": cut.twist,
             }
     return out
@@ -173,7 +177,7 @@ def figure_tapered(t):
         ax.plot(*s["shear_centre"], "+", color=TEXT_SECONDARY, ms=8)
     ax = fig.add_subplot(grid[1, :])
     z = np.asarray(t["z"])
-    for k, c in zip(("EA", "EI_x", "EI_y", "GJ"), SERIES):
+    for k, c in zip(("EA", "EI_flap", "EI_edge", "GJ"), SERIES):
         v = np.asarray(t["geometry"][k])
         ax.semilogy(z, v / v[-1], "-", color=c, label=f"{k}, from_geometry")
         ax.semilogy(z, np.asarray(t["mesh"][k]) / v[-1], "o", color=c, ms=4, mfc="none")
@@ -189,7 +193,7 @@ def figure_tapered(t):
 
 
 def figure_routes(r):
-    keys = ["EA", "EI_x", "EI_y", "GJ"]
+    keys = ["EA", "EI_flap", "EI_edge", "GJ"]
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True)
     groups = [("thin wall", "from the cut (from_geometry)", "Thin-walled section from the meshes, against the cut's"),
               ("shell (beam_section_properties)", "curved mesh", "Shell model on the flat mesh, against the curved")]
@@ -226,11 +230,11 @@ def report(r, t, g):
         print(f"  {group}, against the {ref_name.replace('from the ', '')}:")
         for name, v in r[group].items():
             print(f"    {name}: " + ", ".join(f"{k} {v[k]:.4g} ({v[k] / ref[k] - 1:+.2%})"
-                                          for k in ("EA", "EI_x", "EI_y", "GJ"))
-                  + f", shear centre x {1e3 * v['shear_centre_x']:.1f} mm")
+                                          for k in ("EA", "EI_flap", "EI_edge", "GJ"))
+                  + f", shear centre Y {1e3 * v['shear_centre_Y']:.1f} mm")
     print(f"  meshes (nodes, elements): curved {r['mesh']['curved']}, flat {r['mesh']['flat']}")
     err = {k: max(abs(m / d - 1) for m, d in zip(t["mesh"][k], t["geometry"][k])) for k in t["geometry"]
-           if k != "shear_centre_x"}
+           if k != "shear_centre_Y"}
     print(f"Tapered segment ({t['elements']} elements), root / tip: " + ", ".join(
         f"{k} {t['geometry'][k][0] / t['geometry'][k][-1]:.2f}" for k in err)
         + "; largest mesh vs from_geometry difference: " + ", ".join(f"{k} {v:.2%}" for k, v in err.items()))
@@ -241,17 +245,17 @@ def check(r, t) -> Checks:
     c = Checks("06 blade from its implicit geometry")
     thin, shell = r["thin wall"], r["shell (beam_section_properties)"]
     ref = thin["from the cut (from_geometry)"]
-    for k in ("EA", "EI_x", "EI_y", "GJ"):
+    for k in ("EA", "EI_flap", "EI_edge", "GJ"):
         c.close(f"example 20 section {k}: thin wall from the curved mesh against the cut", thin["from the curved mesh"][k],
                 ref[k], 0.005, "same geometry")
         c.close(f"example 20 section {k}: thin wall from the flat mesh against the cut", thin["from the flat mesh"][k],
                 ref[k], 0.015, "same geometry")
-    for k, tol in (("EA", 0.01), ("EI_x", 0.01), ("GJ", 0.02)):
+    for k, tol in (("EA", 0.01), ("EI_flap", 0.01), ("GJ", 0.02)):
         c.close(f"example 20 section {k}: shell on the curved mesh against the thin wall from the cut",
                 shell["curved mesh"][k], ref[k], tol, "shell model")
     c.true("example 20 section: the curved mesh's GJ is closer to the cut's than the flat mesh's",
            abs(thin["from the curved mesh"]["GJ"] / ref["GJ"] - 1) < abs(thin["from the flat mesh"]["GJ"] / ref["GJ"] - 1))
-    for k in ("EA", "EI_x", "EI_y", "GJ"):
+    for k in ("EA", "EI_flap", "EI_edge", "GJ"):
         err = max(abs(m / d - 1) for m, d in zip(t["mesh"][k], t["geometry"][k]))
         c.close(f"tapered segment {k}: from_geometry against the meshed cut, every station", err, 0.0, 2e-3,
                 "same geometry", scale=1.0)

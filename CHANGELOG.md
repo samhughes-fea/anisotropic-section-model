@@ -2,6 +2,43 @@
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- **The public frame is the geometry kernel's blade frame B** (implicit-geometry-kernel
+  R1, decision 0025): X flapwise towards the suction side, Y edgewise towards the trailing
+  edge, Z root to tip, right-handed. Every tool of the suite now reports vectors in B.
+  Before, the public frame was the kernel's Cartesian order (x towards the trailing edge,
+  y towards the suction side), a reflection of B. For the same physical section:
+  - points, centres, forces, displacements and section points swap their first two
+    components (`axes.point_from_swapped`);
+  - moments, rotations, curvatures, twist rates, `omega`, the bimoment and the warping
+    (seventh) entry also change sign; 6 x 6 and 7 x 7 matrices map with
+    `axes.from_swapped` (`axes.SWAPPED_TO_B`). Extension-twist and bending-twist terms
+    keep their size and flip sign, as pseudo-vectors do;
+  - the strain and force names are `axes.STRAINS = (gamma_X, gamma_Y, eps, kappa_X,
+    kappa_Y, kappa_Z)` and `axes.FORCES = (F_X, F_Y, N, M_X, M_Y, M_Z)`
+    (`axes.SWAPPED_STRAINS` and `SWAPPED_FORCES` keep the old ones);
+  - section coordinates passed in (`ThinWalledSection(points, ...)`, `from_segments`,
+    `timoshenko_stiffness(reference)`, `mass_matrix(reference)`, `GeneralizedBeam` loads
+    and points, `SectionStrength` positions) are read as (X, Y). Meshes (`from_blade_mesh`,
+    `SectionMesh`, the kernel's cuts) stay in the kernel's Cartesian order and are
+    converted on the way in.
+  - `summary()` keys are `EI_XX`, `EI_YY`, `shear_centre_X`, `shear_centre_Y`;
+    `shear_flow_basis` returns `open_X` and `open_Y`; `classical` has B keys.
+  - `GeneralizedBeam` and `GBTSolution` take and return B quantities (torques and twists
+    about +Z); the GBT mode bases stay in the swapped order and say so in their labels.
+  - BeamDyn and windIO output is unchanged: B is BeamDyn's frame, so
+    `axes.to_beamdyn_frame` only takes the twist off.
+  - `beam.DOF_NAMES` and `beam.FORCE_NAMES` use B names. (#61)
+- Examples convert where they meet a shell model (`examples/_shared/frames.py`) and draw
+  sections with Y across and X up; their checks pass unchanged. (#61)
+
+### Deprecated
+
+- `ThinWalledSection.EI_xx`, `EI_yy` and `EI_xy` keep their old (swapped-order) meaning
+  and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
+- `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
+
 ## [0.10.0] - 2026-12-04
 
 ### Added

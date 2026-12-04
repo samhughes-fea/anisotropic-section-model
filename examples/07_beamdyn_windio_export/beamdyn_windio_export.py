@@ -38,7 +38,7 @@ import numpy as np
 from _shared.checks import Checks
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save
 from anisotropic_section_model import BeamDynBlade, TimoshenkoBeam
-from anisotropic_section_model.beamdyn import MIRROR
+from anisotropic_section_model.axes import point_from_swapped
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from shell_fem import Laminate, create_default_library
 
@@ -146,18 +146,20 @@ def prismatic_check(lib, driver, version, work):
     primary = blade.write(work / "prismatic.dat", quadrature=1, version=version)
     cut = geo.section_at(LENGTH / 2)
     sec = blade.sections[2]
-    K, M = sec.timoshenko_stiffness(cut.offset), sec.mass_matrix(cut.offset)
+    # the section is in B, BeamDyn's blade frame; the kernel's (x, y) offset is B's (Y, X)
+    offset = point_from_swapped(cut.offset)
+    K, M = sec.timoshenko_stiffness(offset), sec.mass_matrix(offset)
     rows = []
-    for k, (name, scale) in enumerate(zip(("Fx", "Fy", "Fz", "Mx", "My", "Mz"), (1.0, 1.0, 10.0, 1.0, 1.0, 1.0))):
+    for k, (name, scale) in enumerate(zip(("F_X", "F_Y", "F_Z", "M_X", "M_Y", "M_Z"), (1.0, 1.0, 10.0, 1.0, 1.0, 1.0))):
         f = np.zeros(6)
         f[k] = scale
-        asm = MIRROR @ TimoshenkoBeam(K, LENGTH, 4).clamp(0.0).add_force(LENGTH, f).solve().node_displacement(LENGTH)
-        bd = np.array(run_beamdyn(driver, primary, tip_load=MIRROR @ f))
+        asm = TimoshenkoBeam(K, LENGTH, 4).clamp(0.0).add_force(LENGTH, f).solve().node_displacement(LENGTH)
+        bd = np.array(run_beamdyn(driver, primary, tip_load=f))
         rows.append({"load": f"tip {name} = {scale:g}", "asm": asm.tolist(), "beamdyn": bd.tolist(),
                      "max_diff": float(np.max(np.abs(bd - asm)) / np.max(np.abs(asm)))})
     for k, g in enumerate(np.eye(3) * 1e-3):
-        q = M @ np.concatenate([MIRROR[:3, :3] @ g, np.zeros(3)])
-        asm = MIRROR @ TimoshenkoBeam(K, LENGTH, 4).clamp(0.0).add_distributed(q).solve().node_displacement(LENGTH)
+        q = M @ np.concatenate([g, np.zeros(3)])
+        asm = TimoshenkoBeam(K, LENGTH, 4).clamp(0.0).add_distributed(q).solve().node_displacement(LENGTH)
         bd = np.array(run_beamdyn(driver, primary, gravity=g))
         rows.append({"load": f"gravity {'XYZ'[k]} = 1e-3", "asm": asm.tolist(), "beamdyn": bd.tolist(),
                      "max_diff": float(np.max(np.abs(bd - asm)) / np.max(np.abs(asm)))})
