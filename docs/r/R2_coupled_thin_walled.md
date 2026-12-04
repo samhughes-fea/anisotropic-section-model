@@ -1,0 +1,347 @@
+# R2 · The coupled thin-walled section analysis
+
+## 1. Problem
+
+The walls of a blade section are often unbalanced or unsymmetric laminates. Their
+extension–shear, bending–twist and membrane–bending couplings make the section's
+stiffness a full $6 \times 6$ matrix that classical thin-wall theory ([R1](R1_thin_wall.md))
+cannot give. This document derives the analysis behind every headline value of
+`ThinWalledSection`: the Saint-Venant problem of {cite:t}`giavotto1983`, in the form
+BECAS uses for 2D meshes {cite:p}`blasques2012`, restricted to the kinematics of thin
+Kirchhoff walls. Open, closed and multi-cell sections are handled by the same
+equations, because the warping is solved for and never assumed. The document also
+derives the condensed wall law, the centres, the warping stiffness and the mass
+properties.
+
+## 2. Definitions and assumptions
+
+1. **Frame and order.** Engine frame E, strains $\boldsymbol\psi$ and forces $\mathbf{F}$
+   of (R0.1), about the section origin, and the force-rate map $\mathbf{T}_r$ of (R0.2).
+2. **Walls.** Straight walls on the midline, as in R1. On a wall with unit tangent
+   $\mathbf{t} = (t_y, t_z)$ the laminate normal is $\mathbf{n} = (-t_z, t_y)$, and
+
+   \begin{equation*}
+   h = y\,t_z - z\,t_y,
+   \qquad
+   r_n = y\,n_z - z\,n_y .
+   \tag{R2.1}
+   \end{equation*}
+
+   $h$ is the moment arm of a tangential force about the origin; $r_n$ is the
+   position's component along the normal's perpendicular, with $\partial_s r_n = 1$.
+3. **Laminate law.** Each wall's laminate has the ABD law {cite:p}`jones1999`
+   $[\mathbf{N}; \mathbf{M}] = \mathbf{K}_L [\boldsymbol\varepsilon; \boldsymbol\kappa]$
+   in the order $[N_{xx}, N_{ss}, N_{xs}, M_{xx}, M_{ss}, M_{xs}]$, with ply angles
+   measured from the beam axis $x$ towards $s$ (`thin_walled.WallLaminate`).
+4. **Assumption A1.** The section is rigid in its own plane, and each wall warps
+   axially by $w(x, s)$ on its mid-surface.
+5. **Assumption A2 (Kirchhoff walls).** Through its thickness a wall follows Kirchhoff
+   plate kinematics, $\gamma_{xn} = 0$. The wall's own transverse shear stiffness is
+   not used.
+6. **Assumption A3 (hoop resultants).** The hoop force is free, $N_{ss} = 0$. The hoop
+   moment is either free too, $M_{ss} = 0$ (`hoop="free"`, the engine's default), or
+   the hoop curvature is held, $\kappa_{ss} = 0$ (`hoop="restrained"`, which
+   `ThinWalledSection` uses by default as `wall_bending="restrained"`).
+7. **Assumption A4.** The section forces vary along the beam as they do with no
+   distributed load, (R0.2). The Saint-Venant solution is then linear in $x$.
+
+## 3. Derivation
+
+### 3.1 Condensed wall law
+
+The beam theory carries four wall strains,
+$\mathbf{e}_w = [\varepsilon_{xx}, \gamma_{xs}, \kappa_{xx}, \kappa_{xs}]$. Split the laminate
+law into kept ($k$) and released ($r$) components. With the released resultants zero,
+the second block row gives $\mathbf{e}_r = -\mathbf{K}_{rr}^{-1}\mathbf{K}_{rk}\mathbf{e}_k$,
+and substituting into the first gives the condensed law
+
+\begin{equation*}
+\mathbf{f}_k = \mathbf{k}_c\,\mathbf{e}_k,
+\qquad
+\mathbf{k}_c = \mathbf{K}_{kk} - \mathbf{K}_{kr}\mathbf{K}_{rr}^{-1}\mathbf{K}_{rk}
+= \left[(\mathbf{K}_L^{-1})_{kk}\right]^{-1},
+\tag{R2.2}
+\end{equation*}
+
+the last form by the block-inverse formula. $\mathbf{k}_c$ is symmetric positive definite,
+and $\mathbf{K}_{kk} - \mathbf{k}_c = \mathbf{K}_{kr}\mathbf{K}_{rr}^{-1}\mathbf{K}_{rk}$ is
+positive semi-definite, so releasing a resultant never stiffens the law. With
+`hoop="free"` the released set is $\{N_{ss}, M_{ss}\}$; with `"restrained"` it is
+$\{N_{ss}\}$ and the row and column of $\kappa_{ss}$ are then dropped, which holds
+$\kappa_{ss} = 0$. For an isotropic wall of thickness $t$ either choice gives
+
+\begin{equation*}
+\mathbf{k}_c = \mathrm{diag}\left(E t,\ G t,\ \frac{E t^3}{12} \text{ or } \frac{E t^3}{12(1 - \nu^2)},\ \frac{G t^3}{12}\right),
+\tag{R2.3}
+\end{equation*}
+
+the plate value of the third entry for `"restrained"`. For an unsymmetric wall the two
+choices also differ in the membrane terms, because $\kappa_{ss}$ couples to them
+through $\mathbf{B}$.
+
+### 3.2 Displacements and wall strains
+
+By A1 a midline point at $(y, z)$ moves by
+
+\begin{equation*}
+u_x = u - y\,\theta_z + z\,\theta_y + w(x, s),
+\qquad
+u_y = v - z\,\theta_x,
+\qquad
+u_z = w_z + y\,\theta_x .
+\tag{R2.4}
+\end{equation*}
+
+A point a distance $n$ off the midline moves with the same rigid part at its own
+position plus $n\beta$, the wall's slope through its thickness. A2 fixes
+$\beta = -\partial_x u_n$; removing the rigid rotation leaves
+$\beta_K = -(n_y\gamma_{xy} + n_z\gamma_{xz} + r_n\phi)$. Differentiating, with the
+definitions of (R0.1), gives the four wall strains:
+
+\begin{equation*}
+\begin{aligned}
+\varepsilon_{xx} &= \varepsilon + z\,\kappa_y - y\,\kappa_z + \partial_x w, \\
+\gamma_{xs} &= t_y\gamma_{xy} + t_z\gamma_{xz} + h\,\phi + \partial_s w, \\
+\kappa_{xx} &= n_z\kappa_y - n_y\kappa_z - \left(n_y\gamma_{xy}' + n_z\gamma_{xz}' + r_n\phi'\right), \\
+\kappa_{xs} &= -2\phi .
+\end{aligned}
+\tag{R2.5}
+\end{equation*}
+
+The bracket in $\kappa_{xx}$ is the wall bending caused by a shear strain that varies along
+the beam; its reaction is the wall's Kirchhoff transverse shear $Q_x = \partial_x M_{xx}$.
+The twisting curvature uses $\partial_s r_n = 1$: $\kappa_{xs} = -\phi + \partial_s\beta_K = -2\phi$.
+Interpolating $w$ by nodal values $\hat{\mathbf w}$, (R2.5) is
+
+\begin{equation*}
+\mathbf{e}_w = \mathbf{Z}\boldsymbol\psi + \mathbf{Y}\boldsymbol\psi' + \mathbf{B}\hat{\mathbf w} + \mathbf{N}\hat{\mathbf w}',
+\tag{R2.6}
+\end{equation*}
+
+where $\mathbf{Z}$ holds the coefficients of $\boldsymbol\psi$, $\mathbf{Y}$ the
+$-(n_y, n_z, r_n)$ entries of $\kappa_{xx}$, $\mathbf{B}$ puts $\partial_s w$ into $\gamma_{xs}$
+and $\mathbf{N}$ puts $w$ into $\varepsilon_{xx}$.
+
+### 3.3 Rigid modes
+
+The warping fields $w = 1$, $w = y$ and $w = z$ duplicate rigid motions. For example,
+$\hat{\mathbf w} = y\,a(x)$ with $\Delta\gamma_{xy} = -a$ and $\Delta\kappa_z = a'$ changes
+none of (R2.5): $\gamma_{xs}$ gains $t_y a - t_y a$, $\varepsilon_{xx}$ gains $y a' - y a'$, and
+$\kappa_{xx}$ gains $-n_y a' + n_y a'$. These three modes are removed by requiring
+
+\begin{equation*}
+\mathbf{D}^\top\hat{\mathbf w} = \mathbf{0},
+\qquad
+D_{im} = \int t\,N_i\,m\,ds,\quad m \in \{1, y, z\},
+\tag{R2.7}
+\end{equation*}
+
+with Lagrange multipliers $\boldsymbol\lambda$. This defines the section's rotation as the
+thickness-weighted mean rotation.
+
+### 3.4 Equilibrium
+
+The strain energy per unit length is $\tfrac12\int\mathbf{e}_w^\top\mathbf{k}_c\mathbf{e}_w\,ds$.
+Varying $\hat{\mathbf w}(x)$ and integrating by parts along $x$ gives the warping
+equation, and varying $\boldsymbol\psi(x)$ gives the section forces:
+
+\begin{equation*}
+\int\mathbf{B}^\top\mathbf{k}_c\mathbf{e}_w\,ds - \frac{d}{dx}\int\mathbf{N}^\top\mathbf{k}_c\mathbf{e}_w\,ds + \mathbf{D}\boldsymbol\lambda = \mathbf{0},
+\qquad
+\mathbf{F} = \int\mathbf{Z}^\top\mathbf{k}_c\mathbf{e}_w\,ds - \frac{d}{dx}\int\mathbf{Y}^\top\mathbf{k}_c\mathbf{e}_w\,ds .
+\tag{R2.8}
+\end{equation*}
+
+The second term of $\mathbf{F}$ is the moment of the walls' Kirchhoff transverse shear.
+
+### 3.5 The linear-in-x solution
+
+By A4 seek $\hat{\mathbf w} = \hat{\mathbf w}_0 + x\,\hat{\mathbf w}_1$ and
+$\boldsymbol\psi = \boldsymbol\psi_0 + x\,\boldsymbol\psi_1$ with $\mathbf{F}_1 = \mathbf{T}_r\mathbf{F}_0$.
+Define the section matrices
+
+\begin{equation*}
+\mathbf{E} = \int\mathbf{B}^\top\mathbf{k}_c\mathbf{B},\ 
+\mathbf{C} = \int\mathbf{B}^\top\mathbf{k}_c\mathbf{N},\ 
+\mathbf{R} = \int\mathbf{B}^\top\mathbf{k}_c\mathbf{Z},\ 
+\mathbf{L} = \int\mathbf{N}^\top\mathbf{k}_c\mathbf{Z},\ 
+\mathbf{L}_y = \int\mathbf{B}^\top\mathbf{k}_c\mathbf{Y},\ 
+\mathbf{A} = \int\mathbf{Z}^\top\mathbf{k}_c\mathbf{Z},\ 
+\mathbf{Q} = \int\mathbf{Z}^\top\mathbf{k}_c\mathbf{Y},
+\tag{R2.9}
+\end{equation*}
+
+each integral over the whole midline. Collecting the terms in $x$ in (R2.8) gives the
+first system, and the constant terms the second:
+
+\begin{equation*}
+\mathcal{K}
+\begin{bmatrix} \hat{\mathbf w}_1 \\ \boldsymbol\psi_1 \\ \boldsymbol\lambda_1 \end{bmatrix}
+=
+\begin{bmatrix} \mathbf{0} \\ \mathbf{T}_r\mathbf{F}_0 \\ \mathbf{0} \end{bmatrix},
+\qquad
+\mathcal{K} =
+\begin{bmatrix} \mathbf{E} & \mathbf{R} & \mathbf{D} \\ \mathbf{R}^\top & \mathbf{A} & \mathbf{0} \\ \mathbf{D}^\top & \mathbf{0} & \mathbf{0} \end{bmatrix},
+\tag{R2.10}
+\end{equation*}
+
+\begin{equation*}
+\mathcal{K}
+\begin{bmatrix} \hat{\mathbf w}_0 \\ \boldsymbol\psi_0 \\ \boldsymbol\lambda_0 \end{bmatrix}
+=
+\begin{bmatrix}
+-(\mathbf{C} - \mathbf{C}^\top)\hat{\mathbf w}_1 + (\mathbf{L} - \mathbf{L}_y)\boldsymbol\psi_1 \\
+\mathbf{F}_0 - (\mathbf{L} - \mathbf{L}_y)^\top\hat{\mathbf w}_1 - (\mathbf{Q} - \mathbf{Q}^\top)\boldsymbol\psi_1 \\
+\mathbf{0}
+\end{bmatrix}.
+\tag{R2.11}
+\end{equation*}
+
+$\mathcal{K}$ is symmetric and, once (R2.7) removes the rigid modes and the constant
+warping, non-singular.
+
+### 3.6 Flexibility and stiffness
+
+Solving (R2.10) and (R2.11) for each unit column of $\mathbf{F}_0$ gives the wall strains
+at $x = 0$ as $\mathbf{e}_w = \boldsymbol\Phi(s)\,\mathbf{F}_0$. The strain energy per unit
+length there is $\tfrac12\mathbf{F}_0^\top\left(\int\boldsymbol\Phi^\top\mathbf{k}_c\boldsymbol\Phi\,ds\right)\mathbf{F}_0$,
+which is also $\tfrac12\mathbf{F}_0^\top\mathbf{C}_s\mathbf{F}_0$, so
+
+\begin{equation*}
+\mathbf{C}_s = \int\boldsymbol\Phi^\top\mathbf{k}_c\boldsymbol\Phi\,ds,
+\qquad
+\mathbf{K} = \mathbf{C}_s^{-1},
+\tag{R2.12}
+\end{equation*}
+
+symmetric and positive definite by construction. For forces with no shear,
+$\mathbf{T}_r\mathbf{F}_0 = \mathbf{0}$, the first level vanishes and the second is the
+classical energy minimum, so the inverse of the $[N, M_y, M_z, T]$ block of $\mathbf{C}_s$ is
+the shear-rigid stiffness (`classical_stiffness`, $4 \times 4$).
+
+### 3.7 Centres
+
+A transverse force $(V_y, V_z)$ acting at $(y_s, z_s)$ adds the torque
+$T = y_s V_z - z_s V_y$. Requiring no twist, $\phi = \sum_j C_{s,5j}F_j = 0$, for each
+force gives the shear centre; an axial force at $(y_t, z_t)$ adds $M_y = z_t N$ and
+$M_z = -y_t N$, and requiring no curvature gives the tension centre:
+
+\begin{equation*}
+y_s = -\frac{C_{s,54}}{C_{s,55}},\quad z_s = \frac{C_{s,53}}{C_{s,55}},
+\qquad
+\begin{bmatrix} -C_{s,12} & C_{s,11} \\ -C_{s,22} & C_{s,21} \end{bmatrix}
+\begin{bmatrix} y_t \\ z_t \end{bmatrix}
+= -\begin{bmatrix} C_{s,10} \\ C_{s,20} \end{bmatrix}.
+\tag{R2.13}
+\end{equation*}
+
+### 3.8 Warping stiffness
+
+The torsional warping $\omega$ solves the warping equation with $\boldsymbol\psi = \mathbf{e}_\phi$.
+A varying twist rate gives the axial wall strains
+$\mathbf{a} = [\varepsilon_{xx}, \kappa_{xx}] = [\omega, -r_n]\,\phi'$; the second is the
+secondary warping from $\mathbf{Y}$. The parts of $\mathbf{a}$ equal to extension and
+bending, $[1, 0]$, $[z, n_z]$ and $[-y, -n_y]$, are removed by least squares in the axial
+wall energy, which places the pole at the shear centre for uncoupled walls. Then
+
+\begin{equation*}
+E\Gamma = \int\mathbf{a}^\top\,\mathbf{k}_{c,ax}\,\mathbf{a}\,ds,
+\tag{R2.14}
+\end{equation*}
+
+with $\mathbf{k}_{c,ax}$ the $[\varepsilon_{xx}, \kappa_{xx}]$ block of the wall law. For uncoupled
+walls (R2.14) is (R1.11).
+
+### 3.9 Mass properties
+
+A wall of density $\rho(n)$ through its thickness has the moments
+$m_j = \int\rho\,n^j\,dn$, $j = 0, 1, 2$, summed ply by ply. A point at distance $n$ off
+the midline is at $(y, z) + n\,\mathbf{n}$, so integrating along a straight wall from $\mathbf{x}_a$
+to $\mathbf{x}_b$ exactly,
+
+\begin{equation*}
+\begin{aligned}
+m &= \sum_k m_0 b, \\
+m\,y_m &= \sum_k \left(m_0\!\int\! y\,ds + m_1 n_y b\right),\qquad
+m\,z_m = \sum_k \left(m_0\!\int\! z\,ds + m_1 n_z b\right), \\
+I_{zz} &= \sum_k \left(m_0\!\int\! y^2 ds + 2m_1 n_y\!\int\! y\,ds + m_2 n_y^2 b\right),
+\end{aligned}
+\tag{R2.15}
+\end{equation*}
+
+and likewise $I_{yy} = \int\rho z^2$ and $I_{yz} = \int\rho yz$, all about the origin, with the
+line integrals from (R1.1). $I_p = I_{yy} + I_{zz}$ is the twist rotary inertia. In B the
+$6 \times 6$ mass matrix about a reference point $(X_r, Y_r)$ takes BeamDyn's form
+{cite:p}`wang2015`,
+
+\begin{equation*}
+\mathbf{M} =
+\begin{bmatrix}
+m & 0 & 0 & 0 & 0 & -m Y_c \\
+0 & m & 0 & 0 & 0 & m X_c \\
+0 & 0 & m & m Y_c & -m X_c & 0 \\
+0 & 0 & m Y_c & i_{XX} & -i_{XY} & 0 \\
+0 & 0 & -m X_c & -i_{XY} & i_{YY} & 0 \\
+-m Y_c & m X_c & 0 & 0 & 0 & i_{XX} + i_{YY}
+\end{bmatrix},
+\tag{R2.16}
+\end{equation*}
+
+with $(X_c, Y_c)$ the mass centre from the reference point, $i_{XX} = \int\rho(Y - Y_r)^2$,
+$i_{YY} = \int\rho(X - X_r)^2$ and $i_{XY} = \int\rho(X - X_r)(Y - Y_r)$, each obtained from
+(R2.15) by the parallel-axis theorem.
+
+## 4. Algorithm
+
+1. Condense each laminate's law by (R2.2) with the chosen hoop option.
+2. Discretise $w$ on each wall by one cubic Lagrange element (or `n_sub`), the nodes at
+   the section points shared between walls; integrate (R2.9) with 5-point Gauss.
+3. Assemble $\mathcal{K}$ and solve (R2.10), then (R2.11), for the six unit forces.
+4. Form $\boldsymbol\Phi$ at the Gauss points and the flexibility and stiffness (R2.12).
+5. Compute the centres (R2.13), the torsional warping and $E\Gamma$ (R2.14), and the mass
+   properties (R2.15).
+
+**Exactness of one element per wall.** On a straight wall the $\boldsymbol\psi$ parts of the
+strain are linear in $s$. At the first level $\partial_x N_{xx} = 0$, so $N_{xs}$ is constant,
+$\gamma_{xs}$ is linear and $w_1$ is quadratic. At the second, $\partial_x N_{xx}$ is linear in $s$,
+so $N_{xs}$ is quadratic and $w_0$ is cubic. Cubic elements contain both, and the
+integrands are polynomials of degree at most 6, which 5-point Gauss integrates exactly.
+
+## 5. Implementation
+
+`thin_walled.ThinWalledSectionAnalysis` (`stiffness`, `flexibility`,
+`classical_stiffness`, `shear_centre`, `tension_centre`, `warping_constant`,
+`point_warping`, `mass_properties`, `wall_strains`); `thin_walled.wall_stiffness`
+(`condense`, `beam_wall_stiffness`, `gbt_wall_stiffness`, (R2.2));
+`thin_walled.section_analysis.wall_law` (the hoop options); `axes.mass_matrix` (R2.16).
+`ThinWalledSection` builds the analysis from its walls (`section.analysis`) and
+reports its results in B by (R0.6).
+
+## 6. Limits
+
+- **Thin walls.** A2 leaves out the walls' own transverse shear; it would add boundary
+  layers about $t/3$ wide at free edges and junctions. Use the solid section ([R3](R3_solid_section.md))
+  for thick walls and through-thickness effects.
+- **Straight walls.** Curved walls are represented by several straight ones.
+- **The hoop option.** `"free"` is the Saint-Venant answer and matches the solid section,
+  which solves the in-plane deformation exactly. `"restrained"` is stiffer for walls with
+  $D_{12}$ or $D_{26}$ and for unsymmetric walls; it suits a section held in shape by ribs or
+  close end constraints, and GBT ([R5]) uses it because its modes carry the hoop bending.
+- **Free warping.** This is the Saint-Venant level. Restrained warping is [R4] and
+  section distortion [R5].
+
+## 7. Verification
+
+`tests/test_thin_walled_section_analysis.py` and `tests/test_thin_walled_laminate.py`:
+EA, EI and GJ of a polygonal tube and a two-thickness box against exact line integrals
+and Bredt (1e-10); the tube's shear stiffness $G\pi R t$; an I-beam's GJ and EΓ; a
+channel's shear centre; a CUS tube's extension–twist coupling $2A_e A_{16}^*$; invariance
+under translation and rotation of the geometry; no couplings for a mirror-symmetric
+section and layup; the wall resultants integrating back to the section forces; one
+cubic element per wall being exact; and the condensed law equal to the inverse of the
+kept compliance and never stiffer. The V manual gives the measured errors and the
+comparison with the solid section and BECAS.
+
+## 8. References
+
+{cite:t}`giavotto1983`; {cite:t}`blasques2012`; {cite:t}`jones1999`; {cite:t}`wang2015`.

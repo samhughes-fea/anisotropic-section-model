@@ -9,10 +9,10 @@ other manuals cite these documents by key, [R2], and their equations by number,
 
 | Key | Title | Implemented in | Status |
 |---|---|---|---|
-| R0 | Notation, frames and bibliography | all modules, `axes` | Planned |
-| R1 | Classical thin-wall theory: shear flows, GJ, the warping function, centres, EΓ, closed forms | `ThinWalledSection.classical`, `closed_form`, `geometry_to_properties` | Planned |
-| R2 | The coupled thin-walled section analysis: wall laws, the 6 × 6 and 7 × 7, the mass matrix | `thin_walled.ThinWalledSectionAnalysis`, `condensed_wall_stiffness` | Planned |
-| R3 | The solid section: 2D finite-element warping and the fully coupled 6 × 6 | `solid.SolidSectionAnalysis` | Planned |
+| [R0](R0_notation.md) | Notation, frames and bibliography | all modules, `axes` | Written |
+| [R1](R1_thin_wall.md) | Classical thin-wall theory: shear flows, GJ, the warping function, centres, EΓ, closed forms | `ThinWalledSection.classical`, `closed_form`, `geometry_to_properties` | Written |
+| [R2](R2_coupled_thin_walled.md) | The coupled thin-walled section analysis: wall laws, the 6 × 6, centres, EΓ, the mass matrix | `thin_walled.ThinWalledSectionAnalysis`, `condensed_wall_stiffness` | Written |
+| [R3](R3_solid_section.md) | The solid section: 2D finite-element warping and the fully coupled 6 × 6 | `solid.SolidSectionAnalysis` | Written |
 | R4 | Restrained torsion: Benscoter and Vlasov | `RestrainedTorsionBeam` | Planned |
 | R5 | Generalised beam theory: warping, shear lag, distortion | `GeneralizedBeam`, `SectionModes` | Planned |
 | R6 | Exact Timoshenko and Euler–Bernoulli beams | `TimoshenkoBeam` | Planned |
@@ -31,3 +31,13 @@ Each R document has eight parts, in this order: problem; definitions and
 assumptions; derivation; algorithm; implementation; limits; verification;
 references. The rules for derivations, equations and citations are in the shared
 [documentation standard](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/documentation.md#r-documents).
+
+```{toctree}
+:maxdepth: 1
+:caption: R documents
+
+R0_notation
+R1_thin_wall
+R2_coupled_thin_walled
+R3_solid_section
+```
