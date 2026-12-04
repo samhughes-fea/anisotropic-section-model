@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0053",
+  "module": "docs/v/V2_becas_same_mesh.md",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/v/V2_becas_same_mesh.md)",
+      "result": {
+        "doc": "docs/v/V2_becas_same_mesh.md",
+        "broken": [
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 3
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/v/V2_becas_same_mesh.md#L3"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src, max_tokens=8000)",
+    "bundle_hash": "sha256:bc0f1ca3dce84bd23f910ad6782447c9f64a0d188c40fd3a43726fd528685d01",
+    "tokens": 4586
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

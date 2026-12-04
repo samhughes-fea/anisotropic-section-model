@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0002",
+  "module": "src/anisotropic_section_model/beam.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.beam.BeamSolution.displacement",
+          "anisotropic_section_model.beam.BeamSolution.node_displacement",
+          "anisotropic_section_model.beam.BeamSolution.reaction",
+          "anisotropic_section_model.beam.BeamSolution.section_forces",
+          "anisotropic_section_model.beam.BeamSolution.strains",
+          "anisotropic_section_model.beam.TimoshenkoBeam.add_distributed",
+          "anisotropic_section_model.beam.TimoshenkoBeam.add_force",
+          "anisotropic_section_model.beam.TimoshenkoBeam.clamp",
+          "anisotropic_section_model.beam.TimoshenkoBeam.fix",
+          "anisotropic_section_model.beam.TimoshenkoBeam.pin",
+          "anisotropic_section_model.beam.TimoshenkoBeam.solve",
+          "anisotropic_section_model.beam.TimoshenkoBeam.with_nodes_at",
+          "anisotropic_section_model.beam.euler_bernoulli_beam"
+        ],
+        "coverage": 0.26,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/beam.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fac7838ced050c90f7141c2fc8a20ff1111d46a6ae769577c1d327b786cddb88",
+    "tokens": 2618,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

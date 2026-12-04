@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0018",
+  "module": "src/anisotropic_section_model/solid/structured.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.structured",
+          "anisotropic_section_model.solid.structured.Patch",
+          "anisotropic_section_model.solid.structured.arc_patch",
+          "anisotropic_section_model.solid.structured.rectangle_patch",
+          "anisotropic_section_model.solid.structured.structured_mesh"
+        ],
+        "coverage": 0.26,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/structured.py, max_tokens=8000)",
+    "bundle_hash": "sha256:233c47c7c60945df1a1d85c3c18d966849c1542bb4595be99c29943d080b9970",
+    "tokens": 1166,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

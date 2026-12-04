@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0006",
+  "module": "src/anisotropic_section_model/geometry_to_properties.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.geometry_to_properties.ReducedBeamSection",
+          "anisotropic_section_model.geometry_to_properties.ReducedBeamSection.mass",
+          "anisotropic_section_model.geometry_to_properties.principal_axes_from_mass",
+          "anisotropic_section_model.geometry_to_properties.principal_axes_from_moments"
+        ],
+        "coverage": 0.26,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/geometry_to_properties.py, max_tokens=8000)",
+    "bundle_hash": "sha256:1e4edf910aa211df66d4608dab1a5bfdd55d91826c5057fb5cfedcb6fbe3e582",
+    "tokens": 1967,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}
