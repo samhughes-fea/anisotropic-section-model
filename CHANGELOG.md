@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- **Section contract v3: `SectionAnalysis` is in frame B** (`SECTION_API_VERSION = (3, 0)`,
+  `docs/package_boundary.md`). Every field a beam code reads is converted once, exactly,
+  from the solvers' engine frame: `stiffness` on `axes.STRAINS`, `classical_stiffness` on
+  `[eps, kappa_X, kappa_Y, kappa_Z]` (`CLASSICAL_INDEX = (2, 3, 4, 5)`), centres and
+  `axial_points` in `(X, Y)`, `mass_matrix()` in BeamDyn's form on `axes.DISPLACEMENTS`,
+  the Benscoter, third-order, second-order and GBT data likewise. `frame` is `"B"`; the
+  station modifiers refuse any other. `mass` keys are `m`, `X_m`, `Y_m`, `I_XX` (∫ρY²),
+  `I_YY` (∫ρX²), `I_XY`, `I_p` (`MASS_KEYS`) and `section_constants` keys `A`, `I_XX`,
+  `I_YY`, `I_p`, `J_t`, `Gamma`. `with_pretwist(rate)` takes the rate about `+Z` (the
+  engine's rate with its sign changed). `SectionTaper.matrix()`,
+  `section_derivative`, `solid_section_derivative`, `gbt_section_derivative` and
+  `section_analysis_derivative` hand out B too (`SectionDerivative.frame`, mass-derivative
+  keys `m`, `mX`, `mY`, `XX`, `YY`, `XY`); the taper rows (`section_taper.txt`,
+  `SectionTaper.coupling`, `shear`, `parts`) keep their order. `SectionStrength.influence`
+  and `influence_derivative` act on B forces about the origin, and result `forces` are B.
+  1d-fem needs its matching release.
+
 ### Added
 
 - Hashin and Puck layup derivatives: `ply_failure.GRADIENT_CRITERIA` now holds all four
@@ -45,6 +64,10 @@
   sections with Y across and X up; their checks pass unchanged. (#61)
 
 ### Deprecated
+
+- `SectionAnalysis.from_isotropic(I_y=, I_z=, y_sc=, z_sc=)` are the contract-v2 names: use
+  `I_YY`, `I_XX`, `Y_sc`, `X_sc`. `from_matrices(frame="engine")` (the default is now
+  `"public"`, B) and `SectionStrength` `order="analysis"` are deprecated too. All go in 1.0.
 
 - `ThinWalledSection.EI_xx`, `EI_yy` and `EI_xy` keep their old (swapped-order) meaning
   and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)

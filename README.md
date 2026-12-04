@@ -113,7 +113,7 @@ so nothing else spells them out:
 | Frame | Where | Conversion |
 | --- | --- | --- |
 | Swapped order, the kernel's Cartesian `(x, y, z) = (Y, X, Z)`, a reflection of B | the kernel's `SectionCut` walls, every shell mesh and `SectionMesh`; the section solvers compute in it | `axes.from_swapped` / `to_swapped` (`axes.SWAPPED_TO_B`): x and y swap, and moments, rotations, curvatures and the warping entry change sign; `point_from_swapped` for points |
-| Engine: beam axis x, section (y, z), `[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]` | the solvers in `thin_walled` and `solid` (from 1d-fem), `closed_form`, and `section_analysis.SectionAnalysis` (contract v2) | `axes.from_engine` / `to_engine`. Engine (x, y, z) = swapped (z, x, y), so engine section coordinates (y, z) are B's (Y, X) |
+| Engine: beam axis x, section (y, z), `[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]` | the solvers in `thin_walled` and `solid` (from 1d-fem) and `closed_form`. `section_analysis.SectionAnalysis` is in B since section contract v3 | `axes.from_engine` / `to_engine`. Engine (x, y, z) = swapped (z, x, y), so engine section coordinates (y, z) are B's (Y, X) |
 | Geometry kernel twist input: `SectionCut.twist`, `Station(twist=...)`, nose up (τ = −θ) | kernel inputs | `axes.twist_from_kernel` / `twist_to_kernel` (a sign flip). `BeamDynBlade.from_geometry` applies it |
 
 BeamDyn and windIO tables are in B, so `axes.to_beamdyn_frame` only takes the twist off.

@@ -17,6 +17,7 @@ pytest.importorskip("implicit_geometry_kernel")
 
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
 
+from anisotropic_section_model import axes  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import (  # noqa: E402
     section_mesh_from_cut,
     write_section_mesh_2d,
@@ -92,8 +93,8 @@ def test_thickness_derivative_matches_moved_meshes(box, param):
     V = mesh.velocities[param]
     d = solid_section_derivative(an, LayupParameter(*param, "thickness"))
     step = 1e-6
-    fd = (SolidSectionAnalysis(_moved(mesh, step, V)).stiffness
-          - SolidSectionAnalysis(_moved(mesh, -step, V)).stiffness) / (2 * step)
+    fd = axes.from_engine(SolidSectionAnalysis(_moved(mesh, step, V)).stiffness
+                          - SolidSectionAnalysis(_moved(mesh, -step, V)).stiffness) / (2 * step)
     np.testing.assert_allclose(d.stiffness, fd, rtol=0, atol=1e-5 * np.abs(fd).max())
 
 
@@ -113,7 +114,7 @@ def test_thickness_derivative_matches_rebuilt_meshes(box, param):
     dt = 2e-6
     Kp, Km = (SolidSectionAnalysis(section_mesh_from_cut(cut, BINDING, _thicker(*param, s * dt),
                                                          element_size=H)).stiffness for s in (1, -1))
-    fd = np.diag(Kp - Km) / (2 * dt)
+    fd = np.diag(axes.from_engine(Kp - Km)) / (2 * dt)
     np.testing.assert_allclose(np.diag(d.stiffness), fd, rtol=5e-3)
 
 

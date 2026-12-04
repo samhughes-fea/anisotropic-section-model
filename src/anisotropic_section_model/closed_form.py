@@ -15,7 +15,8 @@ Every function returns, about the centroid and in m^2, m^4:
 - ``I_x``, the same number as ``I_p`` under ``section.txt``'s column name;
 - ``kappa`` and the shear-centre offset ``(y_sc, z_sc)`` from the centroid.
 
-``SectionAnalysis.from_isotropic`` takes them as they are (``I_p=``, ``J_t=``).
+``SectionAnalysis.from_isotropic`` takes ``I_p=`` and ``J_t=`` as they are; in frame B
+``I_y`` is its ``I_YY``, ``I_z`` its ``I_XX`` and ``(y_sc, z_sc)`` its ``(Y_sc, X_sc)``.
 """
 
 from typing import Dict

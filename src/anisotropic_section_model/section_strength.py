@@ -14,9 +14,10 @@ Forces
 Section forces are in this package's beam order in the public frame B (``axes``,
 ``ThinWalledSection.timoshenko_stiffness``, BeamDyn): ``[F_X, F_Y, N, M_X, M_Y, M_Z]``,
 beam axis ``Z``, about ``reference`` (X, Y) (the section origin by default).
-``order="analysis"`` takes them in the section analyses' own (engine) order,
-``[N, M_y, M_z, V_y, V_z, T]`` about the origin, with their beam axis ``x`` and section
-``(y, z)`` being B's ``Z`` and ``(Y, X)`` (``axes.to_engine``). Positions are B's ``(X, Y)``.
+``influence`` maps B forces about the origin to the ply stresses, and every result's
+``forces`` are B forces about the origin (section contract v3). ``order="analysis"``, the
+section analyses' own (engine) order ``[N, M_y, M_z, V_y, V_z, T]``, is deprecated and goes
+in 1.0. Positions are B's ``(X, Y)``.
 
 Recovery
 --------
@@ -312,7 +313,8 @@ class SectionStrength:
 
     def __init__(self, influence: Array, strengths: Sequence[PlyStrength], wall, element, ply, position, n, names,
                  kind: str):
-        self.influence = np.asarray(influence, dtype=np.float64)   # (m, 6 stresses, 6 analysis forces)
+        # (m, 6 stresses, 6 analysis (engine) forces); ``influence`` hands it out on B forces
+        self._influence = np.asarray(influence, dtype=np.float64)
         self.wall = np.asarray(wall, dtype=np.int64)
         self.element = np.asarray(element, dtype=np.int64)
         self.ply = np.asarray(ply, dtype=np.int64)
@@ -339,8 +341,16 @@ class SectionStrength:
         self._groups = [(uniq[k], np.asarray(idx, dtype=np.int64)) for k, idx in groups.items()]
 
     @property
+    def influence(self) -> Array:
+        """Ply stresses per unit section force (m, 6, 6): ``stress = influence @ F`` with ``F``
+        the B forces ``[F_X, F_Y, N, M_X, M_Y, M_Z]`` about the section origin."""
+        from anisotropic_section_model import axes
+
+        return self._influence @ axes._engine_to_b_matrix(6).T
+
+    @property
     def n_points(self) -> int:
-        return self.influence.shape[0]
+        return self._influence.shape[0]
 
     # ------------------------------------------------------------------ builders
     @classmethod
@@ -510,16 +520,21 @@ class SectionStrength:
 
     # ------------------------------------------------------------------ layup derivatives
     def influence_derivative(self, param) -> Array:
-        """Exact derivative of ``influence`` (m, 6, 6) for one ply angle (per degree) or
-        thickness (per metre), ``thin_walled.layup_sensitivity.LayupParameter``.
+        """Exact derivative of ``influence`` (m, 6, 6, on B forces about the origin) for one ply
+        angle (per degree) or thickness (per metre), ``thin_walled.layup_sensitivity.LayupParameter``.
 
-        The section forces are held fixed: ``d stress = influence_derivative(p) @ f``. A
+        The section forces are held fixed: ``d stress = influence_derivative(p) @ F``. A
         thickness keeps every sampling point at its fraction through its ply, so the point
         moves with the ply (``n`` changes; ``position`` does not, the mid-lines being held).
         On a solid check (``from_solid``) each quadrature point moves with its element
         (``solid.layup_sensitivity.point_stress_derivative``); a thickness needs the mesh's
         node velocities, as ``solid_section_derivative`` does.
         """
+        from anisotropic_section_model import axes
+
+        return self._engine_influence_derivative(param) @ axes._engine_to_b_matrix(6).T
+
+    def _engine_influence_derivative(self, param) -> Array:
         if self._solid is not None:
             from anisotropic_section_model.solid.layup_sensitivity import point_stress_derivative
 
@@ -527,12 +542,12 @@ class SectionStrength:
             return point_stress_derivative(an_s, param)[keep]
         if self._recovery is None:
             raise NotImplementedError("influence_derivative needs a check built by from_thin_walled or from_solid")
-        from anisotropic_section_model.thin_walled.layup_sensitivity import _phi, section_derivative
+        from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_section_derivative, _phi
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
         from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
 
         an, plan, ppp = self._recovery
-        d = section_derivative(an, param)
+        d = _engine_section_derivative(an, param)
         nd = an.n_dof
         if d.warping_fields is None or d.beam_strains is None:  # a laminate the section does not use
             dW0 = dW1 = np.zeros((nd, 6))
@@ -541,7 +556,7 @@ class SectionStrength:
             dW0, dW1 = d.warping_fields
             dP0, dP1 = d.beam_strains
         geometry = an.section
-        out = np.empty_like(self.influence)
+        out = np.empty_like(self._influence)
         row = 0
         for wid, s, span, kept_rows in plan:
             w = geometry.wall(wid)
@@ -572,7 +587,7 @@ class SectionStrength:
                           order: str = "beam") -> Array:
         """Derivative of ``stresses(forces)`` (m, 6) for one layup parameter, forces held fixed."""
         f = self._analysis_forces(forces, reference, order)
-        return self.influence_derivative(param) @ f
+        return self._engine_influence_derivative(param) @ f
 
     def gradients(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0), order: str = "beam",
                   criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA
@@ -585,11 +600,13 @@ class SectionStrength:
         forces, ``d f_i / d F = influence[i].T @ gradient[i]``: what a beam solver needs for
         the force part of a layup derivative (``d F / d p``, its adjoint).
         """
+        return self._gradients_engine(self._analysis_forces(forces, reference, order), criteria)
+
+    def _gradients_engine(self, f: Array, criteria: Sequence[str]):
         unknown = [c for c in criteria if c not in GRADIENT_CRITERIA]
         if unknown:
             raise ValueError(f"no exposure gradient for {unknown}; available: {list(GRADIENT_CRITERIA)}")
-        f = self._analysis_forces(forces, reference, order)
-        s = self.influence @ f
+        s = self._influence @ f
         m = self.n_points
         ex = {c: np.empty(m) for c in criteria}
         grad = {c: np.empty((m, 6)) for c in criteria}
@@ -621,13 +638,16 @@ class SectionStrength:
                     tol: float = 1e-3) -> List[SectionStrengthDerivative]:
         """``derivative`` for several parameters: the stresses and the criterion gradients are
         evaluated once."""
+        from anisotropic_section_model import axes
+
         f = self._analysis_forces(forces, reference, order)
-        s, ex, grad, gaps = self.gradients(f, order="analysis", criteria=criteria)
+        s, ex, grad, gaps = self._gradients_engine(f, criteria)
         result = []
         for p in params:
-            ds = self.influence_derivative(p) @ f
+            ds = self._engine_influence_derivative(p) @ f
             dex = {c: np.einsum("ij,ij->i", grad[c], ds) for c in criteria}
-            result.append(SectionStrengthDerivative(self, p, f, s, ds, ex, dex, grad, gaps, float(tol)))
+            result.append(SectionStrengthDerivative(self, p, axes.from_engine(f), s, ds, ex, dex, grad, gaps,
+                                                    float(tol)))
         return result
 
     # ------------------------------------------------------------------ evaluation
@@ -635,13 +655,15 @@ class SectionStrength:
                  order: str = "beam") -> Array:
         """Ply-axis stresses (m, 6) at every sampling point for one set of section forces."""
         f = self._analysis_forces(forces, reference, order)
-        return self.influence @ f
+        return self._influence @ f
 
     def evaluate(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
                  order: str = "beam") -> SectionStrengthResult:
         """Stresses and every criterion's exposure for section forces (6,)."""
+        from anisotropic_section_model import axes
+
         f = self._analysis_forces(forces, reference, order)
-        s = self.influence @ f
+        s = self._influence @ f
         out: Dict[str, np.ndarray] = {}
         for st, idx in self._groups:
             ex = exposures(s[idx], st)
@@ -650,7 +672,7 @@ class SectionStrength:
                 if key not in out:
                     out[key] = np.empty(self.n_points, dtype=val.dtype if val.dtype.kind != "U" else object)
                 out[key][idx] = val
-        return SectionStrengthResult(self, f, s, out)
+        return SectionStrengthResult(self, axes.from_engine(f), s, out)
 
     @staticmethod
     def _analysis_forces(forces, reference, order) -> Array:
@@ -660,6 +682,10 @@ class SectionStrength:
         if order == "beam":
             return to_analysis_forces(f, reference)
         if order == "analysis":
+            import warnings
+
+            warnings.warn("order='analysis' (engine-frame forces) is deprecated (section contract v3): pass B "
+                          "forces (order='beam'); 'analysis' goes in 1.0", DeprecationWarning, stacklevel=3)
             if tuple(reference) != (0.0, 0.0):
                 raise ValueError("order='analysis' forces are about the section origin")
             return f.copy()

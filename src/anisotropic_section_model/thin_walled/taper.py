@@ -48,7 +48,8 @@ __all__ = ["SectionTaper", "section_taper", "section_taper_from_geometry", "tape
 
 @dataclass(frozen=True)
 class SectionTaper:
-    """Right-handed taper coupling of one section.
+    """Taper coupling of one section: stored in the engine frame (the rows of
+    ``section_taper.txt``), handed out in frame B by ``matrix()``.
 
     Attributes
     ----------
@@ -74,7 +75,15 @@ class SectionTaper:
         return SectionTaper(np.zeros((3, 2)), np.zeros((2, 2)))
 
     def matrix(self) -> npt.NDArray[np.float64]:
-        """The 6 x 6 right-handed stiffness to add (zero outside the coupling and shear blocks)."""
+        """The 6 x 6 stiffness to add, in frame B on ``axes.STRAINS`` (contract v3): the
+        coupling of the axial and bending strains with the shear strains, and the shear block.
+        ``coupling`` and ``shear`` keep the engine order (``section_taper.txt``)."""
+        from anisotropic_section_model.axes import from_engine
+
+        return from_engine(self._engine_matrix())
+
+    def _engine_matrix(self) -> npt.NDArray[np.float64]:
+        """``matrix`` in the engine frame (strains ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]``)."""
         K = np.zeros((6, 6))
         K[0:3, 3:5] = self.coupling
         K[3:5, 0:3] = self.coupling.T

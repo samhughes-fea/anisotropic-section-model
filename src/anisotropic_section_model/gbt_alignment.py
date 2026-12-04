@@ -13,8 +13,8 @@ change sign.
 ``align_gbt_pair`` turns one section's bases to those of a reference section (a
 neighbour along the beam). Which section is whose neighbour is the beam code's business:
 1d-fem walks its elements and calls the pair function (contract v2,
-``docs/package_boundary.md``). Both sections must be in the same frame (ASM's engine frame
-as built). Within each block (warping
+``docs/package_boundary.md``). Both sections must be in the same frame (B, as built: the
+turn acts on the mode amplitudes only, which no frame change re-signs). Within each block (warping
 modes, distortional modes) the turn is the orthogonal matrix ``R`` that best maps the
 section's signature onto the neighbour's: ``R = polar(S_ref S^T)`` (orthogonal
 Procrustes). A signature row holds the moments of one basis field over its section

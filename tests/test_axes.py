@@ -54,13 +54,13 @@ def test_legacy_permutation_is_the_same_and_deprecated():
         assert thin_wall.BEAMDYN_FROM_ONEDFEM == list(axes.FROM_ENGINE)
 
 
-def test_section_analysis_from_public_tables_is_in_the_engine_frame():
+def test_section_analysis_from_public_tables_stays_in_b():
     from anisotropic_section_model.section_analysis import SectionAnalysis
 
     K = _spd(6, 3)
     sa = SectionAnalysis.from_matrices(K, frame="public")
-    assert sa.frame == "engine"
-    np.testing.assert_allclose(sa.stiffness, axes.to_engine(K), rtol=1e-12)
+    assert sa.frame == "B"
+    np.testing.assert_allclose(sa.stiffness, K, rtol=1e-12)
 
 
 def test_swapped_to_b_is_an_involution_and_kernel_twist_flips():

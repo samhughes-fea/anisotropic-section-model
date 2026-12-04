@@ -10,17 +10,20 @@ and ``element_section.txt``, ``solid/section_analysis.py``).
 
 Frame and order
 ---------------
-Every matrix of a ``SectionAnalysis`` is in this package's engine frame (``axes``): beam
-axis ``x``, section axes ``(y, z)``, right-handed strains
-``[eps_x, kappa_y, kappa_z, gamma_xy, gamma_xz, phi_x]`` and forces
-``[N, M_y, M_z, V_y, V_z, T]`` with ``M_y = int sigma z dA`` and ``M_z = -int sigma y dA``.
-That is the frame ``thin_walled.section_analysis`` and ``solid.section_analysis`` compute
-in, so the builders here copy their matrices unchanged. ``frame`` is always ``"engine"``.
+Every field of a ``SectionAnalysis`` is in the geometry kernel's blade frame B (``axes``,
+contract v3): beam axis ``Z``, section axes ``(X, Y)`` (``X`` flapwise to the suction side,
+``Y`` edgewise to the trailing edge), BeamDyn's strains
+``axes.STRAINS = [gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z]`` against
+``axes.FORCES = [F_X, F_Y, N, M_X, M_Y, M_Z]``, the mass on ``axes.DISPLACEMENTS``.
+``frame`` is ``"B"``.
 
-A beam code whose elements use other signs (1d-fem's ``B`` matrices have
-``kappa_y = -theta_y'``) applies them itself, after the station modifiers
-(``with_pretwist``, ``with_taper``); those refuse a section whose ``frame`` is not
-``"engine"``, so a section is never re-signed twice.
+The section solvers (``thin_walled``, ``solid``) compute in their own engine frame (beam
+axis ``x``, section ``(y, z)`` = B's ``(Y, X)``, a reflection of B). The builders here
+convert their results once (``docs/package_boundary.md`` lists the map of every field); the
+maps are signed permutations, so the conversion is exact. A beam code whose elements use
+another frame (1d-fem) converts each section once itself, after the station modifiers
+(``with_pretwist``, ``with_taper``); those refuse a section whose ``frame`` is not ``"B"``,
+so a section is never converted twice.
 
 Section-provider contract
 -------------------------
@@ -34,19 +37,20 @@ Torsion and polar constants
 ---------------------------
 Two section constants in m^4 are easily confused. The Saint-Venant torsion constant
 ``J_t`` enters only the stiffness (``G J_t``, N m^2); the polar second moment of area
-``I_p = int (y^2 + z^2) dA`` enters only the mass (``rho I_p``, kg m, the twist rotary
-inertia ``mass["I_p"] = mass_matrix()[3, 3]``) and the Wagner term ``I_p / A``. They are
+``I_p = int (X^2 + Y^2) dA`` enters only the mass (``rho I_p``, kg m, the twist rotary
+inertia ``mass["I_p"] = mass_matrix()[5, 5]``) and the Wagner term ``I_p / A``. They are
 equal only for a circle or a circular tube. ``section_constants`` holds the geometric
 values (isotropic sections only); every mass moment is about the section origin.
 
 Public API
 ----------
-SECTION_API_VERSION, SectionAnalysis.
+SECTION_API_VERSION, SectionAnalysis, B_FRAME, CLASSICAL_INDEX, SECTION_CONSTANTS, MASS_KEYS.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import warnings
 from dataclasses import dataclass, field
 from typing import Dict, Optional, Tuple
 
@@ -54,15 +58,153 @@ import numpy as np
 import numpy.typing as npt
 
 #: version of the section-provider contract (``docs/package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (2, 4)
+SECTION_API_VERSION: Tuple[int, int] = (3, 0)
 
-#: the only frame this package builds sections in
+#: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
+B_FRAME = "B"
+#: the section solvers' own frame; a ``SectionAnalysis`` is in it only inside this module
 ENGINE_FRAME = "engine"
 
-CLASSICAL_INDEX = (0, 1, 2, 5)  # [eps_x, kappa_y, kappa_z, phi_x]
+#: the classical (shear-rigid) strains ``[eps, kappa_X, kappa_Y, kappa_Z]`` in ``axes.STRAINS``
+CLASSICAL_INDEX = (2, 3, 4, 5)
+_ENGINE_CLASSICAL = (0, 1, 2, 5)   # [eps_x, kappa_y, kappa_z, phi_x]
 
 #: keys of ``SectionAnalysis.section_constants`` and their units
-SECTION_CONSTANTS = {"A": "m^2", "I_y": "m^4", "I_z": "m^4", "I_p": "m^4", "J_t": "m^4", "Gamma": "m^6"}
+SECTION_CONSTANTS = {"A": "m^2", "I_XX": "m^4", "I_YY": "m^4", "I_p": "m^4", "J_t": "m^4", "Gamma": "m^6"}
+#: keys of ``SectionAnalysis.mass`` and their units
+MASS_KEYS = {"m": "kg/m", "X_m": "m", "Y_m": "m", "I_XX": "kg m", "I_YY": "kg m", "I_XY": "kg m", "I_p": "kg m"}
+
+# ---------------------------------------------------------------- engine frame <-> B
+# Every map below is a signed permutation ``Q`` with ``v_B = Q v_engine`` (so
+# ``v_engine = Q.T v_B``); docs/package_boundary.md (contract v3) lists them by name.
+
+
+def _signed(rows) -> npt.NDArray[np.float64]:
+    """Signed permutation: ``rows[i] = (j, s)`` puts ``s * v[j]`` in entry ``i``."""
+    Q = np.zeros((len(rows), len(rows)))
+    for i, (j, sg) in enumerate(rows):
+        Q[i, j] = sg
+    return Q
+
+
+def _blockdiag(A: np.ndarray, B: np.ndarray) -> np.ndarray:
+    n, m = A.shape[0], B.shape[0]
+    out = np.zeros((n + m, n + m))
+    out[:n, :n], out[n:, n:] = A, B
+    return out
+
+
+# strains and forces (axes.from_engine): [gX, gY, eps, kX, kY, kZ] = [g_xz, g_xy, eps, -k_z, -k_y, -phi]
+_T6 = _signed([(4, 1), (3, 1), (0, 1), (2, -1), (1, -1), (5, -1)])
+# classical strains [eps, kX, kY, kZ] = [eps, -k_z, -k_y, -phi]
+_T4 = _signed([(0, 1), (2, -1), (1, -1), (3, -1)])
+# displacements and rotations: [u_X, u_Y, u_Z, th_X, th_Y, th_Z] = [u_z, u_y, u_x, -th_z, -th_y, -th_x]
+_D6 = _signed([(2, 1), (1, 1), (0, 1), (5, -1), (4, -1), (3, -1)])
+# Benscoter warping [d, psi']: both change sign with the twist
+_W2 = -np.eye(2)
+# third-order strains [chi_X, chi_Y] = [chi_z, chi_y]
+_C2 = _signed([(1, 1), (0, 1)])
+# second-order terms [N, S_X, S_Y, W, V_X, V_Y, Q_r] = [N, S_z, S_y, W, V_z, V_y, Q_r]
+_G7 = _signed([(0, 1), (2, 1), (1, 1), (3, 1), (5, 1), (4, 1), (6, 1)])
+# GBT in-plane motion [u_X, u_Y, th_Z] = [w, v, -th_x]
+_Q3 = _signed([(1, 1), (0, 1), (2, -1)])
+# Brazier curvatures (kX, kY) = (-k_z, -k_y)
+_K2 = _signed([(1, -1), (0, -1)])
+# mass and section-constant keys, B from engine
+_MASS_TO_B = {"m": "m", "z_m": "X_m", "y_m": "Y_m", "I_zz": "I_XX", "I_yy": "I_YY", "I_yz": "I_XY", "I_p": "I_p"}
+_CONSTANTS_TO_B = {"A": "A", "I_z": "I_XX", "I_y": "I_YY", "I_p": "I_p", "J_t": "J_t", "Gamma": "Gamma"}
+
+
+def _rename(d: Optional[Dict[str, float]], names: Dict[str, str], to_b: bool) -> Optional[Dict[str, float]]:
+    if d is None:
+        return None
+    d = dict(d)
+    m = names if to_b else {v: k for k, v in names.items()}
+    return {m.get(k, k): v for k, v in d.items()}
+
+
+def _q(Q: np.ndarray, to_b: bool) -> np.ndarray:
+    return Q if to_b else Q.T
+
+
+def _mat(A, L: np.ndarray, R: Optional[np.ndarray], to_b: bool):
+    """``L A R^T`` (B from engine) or ``L^T A R`` (engine from B); ``None`` stays ``None``."""
+    if A is None:
+        return None
+    return _q(L, to_b) @ np.asarray(A, dtype=np.float64) @ _q(L if R is None else R, to_b).T
+
+
+def _gbt_map(n: int) -> np.ndarray:
+    return _blockdiag(_T6, np.eye(n - 6))
+
+
+def _gbt_geometric(G, to_b: bool):
+    if G is None:
+        return None
+    Q = _q(_blockdiag(_Q3, np.eye(G[0].shape[0] - 3)), to_b)
+    Tg = _q(_gbt_map(G[0].shape[2]), to_b)
+    return tuple(np.einsum("ai,bj,ije,fe->abf", Q, Q, np.asarray(X, dtype=np.float64), Tg) for X in G)
+
+
+def _gbt_brazier(Bz, to_b: bool):
+    if Bz is None:
+        return None
+    Tb, Qb = (np.asarray(x, dtype=np.float64) for x in Bz)
+    K2, Tg = _q(_K2, to_b), _q(_gbt_map(Tb.shape[2]), to_b)
+    return (np.einsum("ab,mbe,fe->maf", K2, Tb, Tg), np.einsum("ab,mnbc,dc->mnad", K2, Qb, K2))
+
+
+def _swap_points(P, ncols: int):
+    if P is None:
+        return None
+    P = np.asarray(P, dtype=np.float64)
+    return P[:, [1, 0, 2][:ncols]]
+
+
+# field name -> its map (value, to_b) -> value; shared by SectionAnalysis and the derivatives
+_FIELD_MAPS = {
+    "stiffness": lambda A, b: _mat(A, _T6, None, b),
+    "flexibility": lambda A, b: _mat(A, _T6, None, b),
+    "classical_stiffness": lambda A, b: _mat(A, _T4, None, b),
+    "shear_centre": lambda c, b: (float(c[1]), float(c[0])),
+    "tension_centre": lambda c, b: (float(c[1]), float(c[0])),
+    "mass_matrix": lambda A, b: _mat(A, _D6, None, b),
+    "benscoter_stiffness": lambda A, b: _mat(A, _blockdiag(_T6, _W2), None, b),
+    "third_order_stiffness": lambda A, b: _mat(A, _blockdiag(_T6, _C2), None, b),
+    "third_order_rate": lambda A, b: _mat(A, _C2, _T6, b),
+    "geometric_terms": lambda A, b: _mat(A, _G7, _T6, b),
+    "benscoter_geometric_terms": lambda A, b: _mat(A, _G7, _W2, b),
+    "third_order_geometric_terms": lambda A, b: _mat(A, _G7, _C2, b),
+    "axial_points": lambda P, b: _swap_points(P, 3),
+    "axial_positions": lambda P, b: _swap_points(P, 2),
+    "gbt_stiffness": lambda A, b: None if A is None else _mat(A, _gbt_map(np.shape(A)[0]), None, b),
+    "gbt_mass": lambda A, b: None if A is None else _mat(A, _blockdiag(_D6, np.eye(np.shape(A)[0] - 6)), None, b),
+    "gbt_geometric": _gbt_geometric,
+    "gbt_brazier": _gbt_brazier,
+    "beam_strains": lambda P, b: None if P is None else tuple(_mat(x, _T6, None, b) for x in P),
+    "warping_fields": lambda W, b: None if W is None else tuple(_mat(x, np.eye(np.shape(x)[0]), _T6, b) for x in W),
+}
+
+
+def _convert_fields(obj, to_b: bool, renames: Dict[str, Dict[str, str]]):
+    """``obj`` (a dataclass with a ``frame``) from the engine frame to B or back: every field
+    ``_FIELD_MAPS`` knows is mapped, the dictionaries in ``renames`` get their B keys."""
+    want_from = ENGINE_FRAME if to_b else B_FRAME
+    frame = getattr(obj, "frame", None)
+    if frame != want_from:
+        raise ValueError(f"expected frame {want_from!r}, got {frame!r}")
+    names = {f.name for f in dataclasses.fields(obj)}
+    kw: Dict[str, object] = {k: fn(getattr(obj, k), to_b) for k, fn in _FIELD_MAPS.items() if k in names}
+    for k, table in renames.items():
+        if k in names:
+            kw[k] = _rename(getattr(obj, k), table, to_b)
+    kw["frame"] = B_FRAME if to_b else ENGINE_FRAME
+    return dataclasses.replace(obj, **kw)
+
+
+def _convert(sa: "SectionAnalysis", to_b: bool) -> "SectionAnalysis":
+    """``sa`` from the engine frame to B (``to_b``) or back, field for field (exact)."""
+    return _convert_fields(sa, to_b, {"mass": _MASS_TO_B, "section_constants": _CONSTANTS_TO_B})
 
 
 def _rectangle_points(E: float, A: float, I_y: float, I_z: float) -> Optional[npt.NDArray[np.float64]]:
@@ -77,7 +219,7 @@ def _rectangle_points(E: float, A: float, I_y: float, I_z: float) -> Optional[np
 
 @dataclass(frozen=True)
 class SectionAnalysis:
-    """Section stiffness and properties at one station, in the engine frame (module docstring).
+    """Section stiffness and properties at one station, in frame B (module docstring).
 
     Every quantity is per unit length and about the section origin (the beam reference
     axis) unless its entry says otherwise.
@@ -85,30 +227,30 @@ class SectionAnalysis:
     Attributes
     ----------
     stiffness : ndarray (6, 6)
-        Timoshenko section stiffness on the right-handed strains
-        ``[eps_x, kappa_y, kappa_z, gamma_xy, gamma_xz, phi_x]``.
+        Timoshenko section stiffness on ``axes.STRAINS``
+        ``[gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z]``.
     classical_stiffness : ndarray (4, 4)
-        Shear-rigid stiffness for ``[eps_x, kappa_y, kappa_z, phi_x]``
-        (inverse of the force-flexibility block, not a sub-block of ``stiffness``).
+        Shear-rigid stiffness for ``[eps, kappa_X, kappa_Y, kappa_Z]`` (``CLASSICAL_INDEX``;
+        the inverse of the force-flexibility block, not a sub-block of ``stiffness``).
     warping_stiffness : float
         Vlasov ``E Gamma`` about the shear centre.
     shear_centre, tension_centre : (float, float)
-        In section coordinates ``(y, z)`` about the beam reference axis.
+        ``(X, Y)`` about the beam reference axis.
     mass : dict
-        Mass per length and its moments about the origin: ``m`` [kg/m]; the mass centre
-        ``y_m``, ``z_m`` [m]; the mass moments ``I_yy = int rho z^2 dA``,
-        ``I_zz = int rho y^2 dA``, ``I_yz = int rho y z dA`` and the twist rotary inertia
-        ``I_p = int rho (y^2 + z^2) dA`` [kg m] (``rho I_p`` of an isotropic section, never
-        ``rho J_t``).
-        Principal axes of those moments about the mass centre are ``principal_angle``
-        and ``principal_moments``.
+        Mass per length and its moments about the origin (``MASS_KEYS``): ``m`` [kg/m]; the
+        mass centre ``X_m``, ``Y_m`` [m]; the mass moments ``I_XX = int rho Y^2 dA``,
+        ``I_YY = int rho X^2 dA``, ``I_XY = int rho X Y dA`` and the twist rotary inertia
+        ``I_p = int rho (X^2 + Y^2) dA`` [kg m] (``rho I_p`` of an isotropic section, never
+        ``rho J_t``). Principal axes of those moments about the mass centre are
+        ``principal_angle`` and ``principal_moments``.
     source : str
-        ``"isotropic"``, ``"thin_walled"`` or ``"solid"`` (a section meshed in 2D).
+        ``"isotropic"``, ``"thin_walled"``, ``"solid"`` (a section meshed in 2D) or ``"matrix"``.
     section_id : int or None
         Section id, when ``source`` is ``"thin_walled"`` or ``"solid"``.
     benscoter_stiffness : ndarray (8, 8) or None
-        Benscoter stiffness for ``[eps_x, kappa_y, kappa_z, gamma_xy,
-        gamma_xz, phi_x, d, psi']`` with ``d = psi - phi_x`` (thin-walled sections only).
+        Benscoter stiffness for ``[axes.STRAINS, d, psi']`` with ``d = psi - kappa_Z``
+        (thin-walled and 2D sections). ``psi`` is the warping amplitude against the warping
+        of a unit twist rate about ``+Z``.
     warping_inertia : float
         ``int rho_A omega^2 ds`` for the warping amplitude DOF.
     gbt_modes : int
@@ -119,56 +261,59 @@ class SectionAnalysis:
         Warping modes spanning the Saint-Venant warping, ``n_sv`` (always carried by a GBT
         section; 0 without GBT matrices).
     third_order_stiffness : ndarray (8, 8) or None
-        Third-order shear stiffness (Reddy, Levinson) for
-        ``[eps_x, kappa_y, kappa_z, gamma_xy, gamma_xz, phi_x, chi_y, chi_z]``, where
-        ``chi = gamma' - third_order_rate @ psi6`` stretches the walls through the slaved
-        shear warping. Its leading 6 x 6 block is ``stiffness``.
+        Third-order shear stiffness (Reddy, Levinson) for ``[axes.STRAINS, chi_X, chi_Y]``,
+        where ``chi = gamma' - third_order_rate @ psi6`` stretches the walls through the
+        slaved shear warping (``chi_X`` with ``gamma_X``). Its leading 6 x 6 block is
+        ``stiffness``.
     third_order_rate : ndarray (2, 6) or None
-        ``R``: the shear-strain rate ``gamma'`` of the Saint-Venant solution
+        ``R``: the shear-strain rate ``[gamma_X', gamma_Y']`` of the Saint-Venant solution
         is ``R @ psi6`` (zero for an uncoupled section).
     geometric_terms : ndarray (7, 6) or None
-        Second-order section terms ``[N, S_y, S_z, W, V_y, V_z, Q_r]`` (``GEOMETRIC_TERMS``)
-        per unit section force: ``geometric_terms @ F``. The terms are
-        integrals over the section in its own right-handed ``(y, z)`` and feed the
-        geometric stiffness (``docs/element_library/second_order.md``).
+        Second-order section terms ``[N, S_X, S_Y, W, V_X, V_Y, Q_r]`` per unit section force
+        (``geometric_terms @ F``): ``S_X = int sigma X``, ``S_Y = int sigma Y``, the Wagner
+        term ``W``, the shear-flow resultants ``V_X``, ``V_Y`` and ``Q_r``
+        (``docs/element_library/second_order.md``).
     benscoter_geometric_terms : ndarray (7, 2) or None
         The same terms per unit Benscoter strain ``[d, psi']`` (the bimoment's part).
     third_order_geometric_terms : ndarray (7, 2) or None
-        The same terms per unit third-order strain ``[chi_y, chi_z]``.
+        The same terms per unit third-order strain ``[chi_X, chi_Y]``.
     axial_points : ndarray (m, 3) or None
-        Section quadrature ``[y, z, k]`` with ``sum k f = int E f dA`` (fourth-order energy).
+        Section quadrature ``[X, Y, k]`` with ``sum k f = int E f dA`` (fourth-order energy).
     gbt_stiffness : ndarray or None
         GBT stiffness, square of size ``6 + 2(n_sv + P) + 3M``, for
-        ``[psi6, b'(n_sv + P), b(n_sv + P), a''(M), a'(M), a(M)]``.
+        ``[psi6, b'(n_sv + P), b(n_sv + P), a''(M), a'(M), a(M)]`` with ``psi6`` on
+        ``axes.STRAINS``. The mode amplitudes ``b``, ``a`` belong to fields on the section,
+        kept in the solvers' own coordinates.
     gbt_mass : ndarray or None
         Section mass, square of size ``6 + (n_sv + P) + 2M``, for
-        ``[u, v, w, theta_x, theta_y, theta_z, b(n_sv + P), a(M), a'(M)]``.
+        ``[axes.DISPLACEMENTS, b(n_sv + P), a(M), a'(M)]``.
     gbt_geometric : (ndarray, ndarray) or None
         GBT second-order terms ``(X, Y)``, each ``(3 + M, 3 + M, n_gbt)``: the in-plane
-        motion ``q = [v, w, theta_x, a(M)]`` does the work ``1/2 q'^T X q' + q'^T Y q``
+        motion ``q = [u_X, u_Y, theta_Z, a(M)]`` does the work ``1/2 q'^T X q' + q'^T Y q``
         per length against the stresses of the GBT strains (``X @ E``).
         See ``gbt_geometric_terms``.
     gbt_brazier : (ndarray, ndarray) or None
         Brazier terms ``(T, Q)`` of the modes (``CrossSectionModes.brazier_tensor``):
-        ``T`` (M, 2, n_gbt) and ``Q`` (M, M, 2, 2) on ``kappa = (kappa_y, kappa_z)``. See
+        ``T`` (M, 2, n_gbt) and ``Q`` (M, M, 2, 2) on ``kappa = (kappa_X, kappa_Y)``. See
         ``gbt_brazier_terms``.
     gbt_moments : ndarray or None
         ``(6 + (n_sv + P) + 2M, 30)``: moments of each field of the GBT mass order over the
-        section (``CrossSectionModes.shape_moments``), used to align the bases of
-        neighbouring sections (``gbt_alignment``).
+        section (``CrossSectionModes.shape_moments``), in the solvers' own coordinates, used
+        only to align the bases of neighbouring sections (``gbt_alignment``).
     tapered : bool
         The section carries a taper coupling (``with_taper``).
     taper_parts : dict or None
-        The taper's split by laminate (``SectionTaper.parts``), when it has one.
+        The taper's split by laminate (``SectionTaper.parts``: rows of ``section_taper.txt``),
+        when it has one.
     frame : str
-        ``"engine"`` (module docstring). A beam code that re-signs a copy for its elements
-        marks the copy with its own name; ASM's station modifiers then refuse it.
+        ``"B"`` (module docstring). A beam code that converts a copy for its elements marks
+        the copy with its own name; this package's station modifiers then refuse it.
     section_constants : dict or None
         Geometric constants of an isotropic section about its centroid (the origin), keys
-        and units in ``SECTION_CONSTANTS``: ``A``, ``I_y``, ``I_z``, the polar moment
-        ``I_p``, the Saint-Venant torsion constant ``J_t`` and the warping constant
-        ``Gamma``. ``None`` for composite sections, which have stiffness-weighted
-        constants only.
+        and units in ``SECTION_CONSTANTS``: ``A``, ``I_XX = int Y^2 dA``,
+        ``I_YY = int X^2 dA``, the polar moment ``I_p``, the Saint-Venant torsion constant
+        ``J_t`` and the warping constant ``Gamma``. ``None`` for composite sections, which
+        have stiffness-weighted constants only.
     """
 
     stiffness: npt.NDArray[np.float64]
@@ -197,7 +342,7 @@ class SectionAnalysis:
     tapered: bool = False
     taper_parts: Optional[Dict[int, npt.NDArray[np.float64]]] = None
     gbt_brazier: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
-    frame: str = ENGINE_FRAME
+    frame: str = B_FRAME
     section_constants: Optional[Dict[str, float]] = None
 
     def __post_init__(self) -> None:
@@ -218,17 +363,85 @@ class SectionAnalysis:
         E: float,
         G: float,
         A: float,
-        I_y: float,
-        I_z: float,
         J_t: float,
+        I_XX: Optional[float] = None,
+        I_YY: Optional[float] = None,
         kappa: float = 5.0 / 6.0,
         Gamma: float = 0.0,
         rho: float = 0.0,
         I_p: Optional[float] = None,
-        y_sc: float = 0.0,
-        z_sc: float = 0.0,
+        X_sc: float = 0.0,
+        Y_sc: float = 0.0,
+        I_y: Optional[float] = None,
+        I_z: Optional[float] = None,
+        y_sc: Optional[float] = None,
+        z_sc: Optional[float] = None,
     ) -> "SectionAnalysis":
-        """Section from classical inputs: ``diag(EA, EI_y, EI_z, kGA, kGA, GJ_t)``, shear and twist about the shear centre.
+        """Section from classical inputs, about the centroid (the origin), in frame B.
+
+        ``E``, ``G`` [Pa] and ``rho`` [kg/m^3] turn the geometric constants into the
+        stiffness and the mass per length; the constants are kept as ``section_constants``:
+
+        - ``A`` [m^2]; ``I_XX = int Y^2 dA`` (edgewise bending, ``EI_XX`` against
+          ``kappa_X``) and ``I_YY = int X^2 dA`` (flapwise, against ``kappa_Y``) [m^4];
+        - ``J_t``, the Saint-Venant torsion constant (independent of the reference axis),
+          gives only the torsional stiffness ``stiffness[5, 5] = G J_t`` [N m^2];
+        - ``I_p``, the polar second moment ``int (X^2 + Y^2) dA`` about the centroid, gives
+          only the twist rotary inertia ``mass["I_p"] = rho I_p`` [kg m]
+          (``mass_matrix()[5, 5]``) and the Wagner term ``I_p / A``. ``None`` (or ``<= 0``)
+          takes ``I_XX + I_YY``. ``J_t`` and ``I_p`` are equal only for a circular section.
+
+        The stiffness is ``diag(kGA, kGA, EA, EI_XX, EI_YY, GJ_t)`` about the shear centre
+        ``(X_sc, Y_sc)`` [m] from the centroid: shear and twist are uncoupled there, so a
+        shear force through it twists nothing (``from_matrices`` finds the same centre) and
+        the torsional stiffness about it is still ``G J_t``. The shear-rigid
+        ``classical_stiffness`` keeps ``G J_t``, and the mass takes no shear-centre offset.
+        The third-order shear terms assume a solid rectangle (Reddy's cubic shear warping);
+        the second-order terms take a doubly symmetric section (``W = N I_p / A``).
+
+        ``I_y``, ``I_z``, ``y_sc`` and ``z_sc`` are the contract-v2 names, in the engine's
+        ``(y, z) = (Y, X)``: ``I_y`` is ``I_YY``, ``I_z`` is ``I_XX``, ``y_sc`` is ``Y_sc`` and
+        ``z_sc`` is ``X_sc``. They warn and go in 1.0.
+        """
+        def alias(new, new_name, old, old_name):
+            if old is None:
+                return new
+            if new is not None:
+                raise TypeError(f"pass {new_name}= or {old_name}=, not both")
+            warnings.warn(f"from_isotropic({old_name}=) is the contract-v2 name: pass {new_name}= "
+                          f"(frame B); {old_name}= goes in 1.0", DeprecationWarning, stacklevel=3)
+            return old
+
+        I_YY = alias(I_YY, "I_YY", I_y, "I_y")
+        I_XX = alias(I_XX, "I_XX", I_z, "I_z")
+        if y_sc is not None:   # 0.0 is the default of the new name: treat it as not given
+            Y_sc = alias(Y_sc or None, "Y_sc", y_sc, "y_sc")
+        if z_sc is not None:
+            X_sc = alias(X_sc or None, "X_sc", z_sc, "z_sc")
+        if I_XX is None or I_YY is None:
+            raise TypeError("from_isotropic needs I_XX= and I_YY=")
+        return _convert(cls._isotropic_engine(E=E, G=G, A=A, I_y=float(I_YY), I_z=float(I_XX), J_t=J_t, kappa=kappa,
+                                              Gamma=Gamma, rho=rho, I_p=I_p, y_sc=float(Y_sc), z_sc=float(X_sc)),
+                        True)
+
+    @classmethod
+    def _isotropic_engine(
+        cls,
+        *,
+        E: float,
+        G: float,
+        A: float,
+        I_y: float,
+        I_z: float,
+        J_t: float,
+        kappa: float,
+        Gamma: float,
+        rho: float,
+        I_p: Optional[float],
+        y_sc: float,
+        z_sc: float,
+    ) -> "SectionAnalysis":
+        """``from_isotropic`` in the engine frame: ``diag(EA, EI_y, EI_z, kGA, kGA, GJ_t)``, shear and twist about the shear centre.
 
         The inputs are geometric constants of the section about its centroid, which is the
         section origin here; ``E``, ``G`` [Pa] and ``rho`` [kg/m^3] turn them into the
@@ -290,7 +503,8 @@ class SectionAnalysis:
         return cls(D, C, E * Gamma, (y_sc, z_sc), (0.0, 0.0), mass, "isotropic", None,
                    third_order_stiffness=D8, third_order_rate=np.zeros((2, 6)),
                    geometric_terms=H, third_order_geometric_terms=np.zeros((7, 2)),
-                   axial_points=_rectangle_points(E, A, I_y, I_z), section_constants=constants)
+                   axial_points=_rectangle_points(E, A, I_y, I_z), section_constants=constants,
+                   frame=ENGINE_FRAME)
 
     @classmethod
     def from_matrices(
@@ -298,7 +512,7 @@ class SectionAnalysis:
         stiffness: npt.ArrayLike,
         mass: Optional[npt.ArrayLike] = None,
         *,
-        frame: str = "engine",
+        frame: str = "public",
         section_id: Optional[int] = None,
         shear_centre: Optional[Tuple[float, float]] = None,
         tension_centre: Optional[Tuple[float, float]] = None,
@@ -310,16 +524,17 @@ class SectionAnalysis:
         properties, VABS or BECAS output. Both matrices are about the beam reference axis
         (the section origin). ``frame`` says how they are written:
 
-        - ``"engine"``: beam axis x, right-handed strains
-          ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]`` (the order of ``thin_walled``
-          and ``solid``), mass on ``[u_x, u_y, u_z, theta_x, theta_y, theta_z]`` in the form of
-          ``mass_matrix``;
-        - ``"public"``: this package's public frame, the kernel's B (``axes``): beam axis
-          Z, BeamDyn's order ``[gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z]``, mass in
-          the form of ``axes.mass_matrix``;
+        - ``"public"`` (the default): this package's frame, the kernel's B (``axes``): beam
+          axis Z, BeamDyn's order ``[gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z]``, mass
+          in the form of ``axes.mass_matrix`` (``mass_matrix``);
         - ``"beamdyn"``: BeamDyn's blade frame, as a BeamDyn blade file or ``BeamDynBlade``
           writes it, untwisted (the station's twist is the beam's, not the section's).
-          It is B, so this is ``"public"``.
+          It is B, so this is ``"public"``;
+        - ``"engine"`` (deprecated, goes in 1.0): the section solvers' frame, beam axis x,
+          strains ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]``, mass on
+          ``[u_x, u_y, u_z, theta_x, theta_y, theta_z]``, centres in ``(y, z)``.
+
+        The section is in B whatever ``frame`` the matrices came in.
 
         The stiffness may carry every coupling. The mass must be a rigid-section mass (a mass
         per length, its centre and the second moments; the polar moment may differ from
@@ -355,12 +570,14 @@ class SectionAnalysis:
             if tension_centre is not None:
                 tension_centre = (tension_centre[1], tension_centre[0])
         elif frame == "engine":
+            warnings.warn("from_matrices(frame='engine') is deprecated (contract v3): pass the matrices in B "
+                          "(frame='public'); 'engine' goes in 1.0", DeprecationWarning, stacklevel=2)
             K_rh = K
             props = None if M is None else _mass_from_engine(M, rtol)
         else:
             raise ValueError(f"frame must be 'engine', 'public' or 'beamdyn', got {frame!r}")
         F = np.linalg.inv(K_rh)
-        idx = np.array(CLASSICAL_INDEX)
+        idx = np.array(_ENGINE_CLASSICAL)
         C_rh = np.linalg.inv(F[np.ix_(idx, idx)])
         C_rh = 0.5 * (C_rh + C_rh.T)
         if tension_centre is None:
@@ -372,7 +589,7 @@ class SectionAnalysis:
         if shear_centre is None:
             # a shear force V at (y, z) has the torque T = y V_z - z V_y: no twist there
             shear_centre = (float(-F[5, 4] / F[5, 5]), float(F[5, 3] / F[5, 5]))
-        return cls(
+        out = cls(
             K_rh,
             C_rh,
             0.0,
@@ -381,7 +598,9 @@ class SectionAnalysis:
             {} if props is None else props,
             "matrix",
             None if section_id is None else int(section_id),
+            frame=ENGINE_FRAME,
         )
+        return _convert(out, True)
 
     @classmethod
     def from_thin_walled(
@@ -392,7 +611,7 @@ class SectionAnalysis:
         gbt_shear_modes: int = 0,
         gbt: bool = False,
     ) -> "SectionAnalysis":
-        """From a ``ThinWalledSectionAnalysis`` (its right-handed matrices, unchanged).
+        """From a ``ThinWalledSectionAnalysis`` (its engine-frame matrices, converted to B).
 
         ``gbt=True`` (implied by ``gbt_modes`` or ``gbt_shear_modes`` > 0) also builds the
         GBT matrices with that many distortional and extra shear-lag modes
@@ -455,18 +674,19 @@ class SectionAnalysis:
             analysis.axial_points,
             G_gbt,
             gbt_brazier=brazier,
+            frame=ENGINE_FRAME,
         )
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()
             M_gbt[:6, :6] = out.mass_matrix()
             out = dataclasses.replace(out, gbt_moments=mom)
-        return out
+        return _convert(out, True)
 
     @classmethod
     def from_solid(cls, analysis, section_id: Optional[int] = None, gbt_modes: int = 0,
                    gbt_shear_modes: int = 0, gbt: bool = False) -> "SectionAnalysis":
-        """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its right-handed matrices,
-        unchanged). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
+        """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
+        converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
         third-order data.
 
@@ -507,11 +727,12 @@ class SectionAnalysis:
             gbt_sv_modes=int(n_sv),
             gbt_geometric=G_gbt,
             gbt_brazier=brazier,
+            frame=ENGINE_FRAME,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
             out = dataclasses.replace(out, gbt_moments=mom)
-        return out
+        return _convert(out, True)
 
     # ------------------------------------------------------------------ #
     def gbt_indices(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.int64], npt.NDArray[np.int64]]:
@@ -543,7 +764,7 @@ class SectionAnalysis:
         return self.gbt_stiffness[np.ix_(ik, ik)].copy(), self.gbt_mass[np.ix_(im, im)].copy()
 
     def gbt_geometric_terms(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-        """GBT second-order terms ``(X, Y)`` of the first modes, on ``q = [v, w, theta_x, a(n_modes)]``
+        """GBT second-order terms ``(X, Y)`` of the first modes, on ``q = [u_X, u_Y, theta_Z, a(n_modes)]``
         and the strains of ``gbt_matrices(n_modes, n_shear)``."""
         if self.gbt_geometric is None:
             raise ValueError("the section has no GBT second-order terms")
@@ -571,30 +792,33 @@ class SectionAnalysis:
         return bool(np.any(off > 1e-12 * np.where(d > 0, d, 1.0)))
 
     def with_pretwist(self, rate: float) -> "SectionAnalysis":
-        """This section on a beam pretwisted at ``rate`` (rad/m): the helical-fibre coupling added.
+        """This section on a beam pretwisted at ``rate`` (rad/m, about ``+Z``, right-handed in
+        B): the helical-fibre coupling added.
 
-        A fibre at ``(y, z)`` of a beam twisted by ``k`` per length lies on a helix, and a
-        change ``phi_x`` of the twist rate stretches it by ``k r^2 phi_x``
-        (``r^2 = y^2 + z^2`` about the beam axis). With the right-handed fibre strain
-        ``eps_x + z kappa_y - y kappa_z`` that adds::
+        A fibre at ``(X, Y)`` of a beam twisted by ``k`` per length lies on a helix, and a
+        change ``kappa_Z`` of the twist rate stretches it by ``k r^2 kappa_Z``
+        (``r^2 = X^2 + Y^2`` about the beam axis). With the fibre strain
+        ``eps + Y kappa_X - X kappa_Y`` that adds::
 
-            D[j, 5] += k int E a_j r^2 dA,   a = (1, z, -y) for rows (eps_x, kappa_y, kappa_z)
-            D[5, 5] += k^2 int E r^4 dA
+            D[j, kZ] += k int E a_j r^2 dA,   a = (1, Y, -X) for rows (eps, kappa_X, kappa_Y)
+            D[kZ, kZ] += k^2 int E r^4 dA
 
-        to every stiffness carrying ``phi_x`` (the 6 x 6, classical, Benscoter, third-order and
-        GBT ones). The integrals use ``axial_points``. This is the extension-twist coupling of a
-        pretwisted strip (Rosen 1980; Hodges 2006, sec. 3.4); the frame's own turning along
-        the beam is in the element geometry, not here. As for the Benscoter warping, the
+        to every stiffness carrying ``kappa_Z`` (the 6 x 6, classical, Benscoter, third-order
+        and GBT ones). The integrals use ``axial_points``. This is the extension-twist coupling
+        of a pretwisted strip (Rosen 1980; Hodges 2006, sec. 3.4); the frame's own turning
+        along the beam is in the element geometry, not here. As for the Benscoter warping, the
         helical stretch of the warping and distortional fields is left out (``k`` times their
         axial strain: second order in ``k r`` for the slender blades it is meant for).
         """
-        import dataclasses
-
         if not rate:
             return self
-        self._require_engine("with_pretwist")
+        self._require_b("with_pretwist")
         if self.axial_points is None:
             raise ValueError("pretwist needs the section's axial_points (a section with area and inertias)")
+        # the engine twist rate about x is -rate (engine x = Z, a reflection of B)
+        return _convert(_convert(self, False)._pretwist_engine(-float(rate)), True)
+
+    def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
         y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
         r2 = y * y + z * z
         c = rate * np.array([wE @ r2, wE @ (z * r2), -(wE @ (y * r2))])   # rows eps_x, kappa_y, kappa_z
@@ -622,18 +846,16 @@ class SectionAnalysis:
     def with_taper(self, taper) -> "SectionAnalysis":
         """This section in a tapered beam: the Resal coupling of ``taper`` added.
 
-        ``taper`` is a ``thin_walled.taper.SectionTaper`` (right-handed). Its 6 x 6
+        ``taper`` is a ``thin_walled.taper.SectionTaper``. Its 6 x 6 in B
         (``taper.matrix()``, coupling the axial and bending strains with the shear strains)
         goes into every stiffness that carries the shear strains: the 6 x 6 and the leading
         blocks of the Benscoter, third-order and GBT ones. The classical (shear-rigid) stiffness
         is unchanged: the coupling acts through the shear strains only.
         """
-        import dataclasses
-
         dK = np.asarray(taper.matrix(), dtype=np.float64)
         if not np.any(dK):
             return self
-        self._require_engine("with_taper")
+        self._require_b("with_taper")
 
         def add(K):
             if K is None:
@@ -652,24 +874,24 @@ class SectionAnalysis:
             taper_parts=getattr(taper, "parts", None),
         )
 
-    def _require_engine(self, what: str) -> None:
-        if self.frame != ENGINE_FRAME:
-            raise ValueError(f"{what} takes a section in the engine frame; this one is in frame {self.frame!r} "
-                             f"(re-sign it back first)")
+    def _require_b(self, what: str) -> None:
+        if self.frame != B_FRAME:
+            raise ValueError(f"{what} takes a section in frame B; this one is in frame {self.frame!r} "
+                             f"(convert it back first)")
 
     def euler_bernoulli_D(self) -> npt.NDArray[np.float64]:
-        """6 x 6 ``D`` for shear-rigid elements: ``classical_stiffness`` on rows ``[0, 1, 2, 5]``, zero shear rows."""
+        """6 x 6 ``D`` for shear-rigid elements: ``classical_stiffness`` on rows ``CLASSICAL_INDEX``
+        ``(2, 3, 4, 5)``, zero shear rows."""
+        idx = CLASSICAL_INDEX if self.frame == B_FRAME else _ENGINE_CLASSICAL
         D = np.zeros((6, 6))
-        D[np.ix_(CLASSICAL_INDEX, CLASSICAL_INDEX)] = self.classical_stiffness
+        D[np.ix_(idx, idx)] = self.classical_stiffness
         return D
 
     def principal_axes(self) -> Tuple[float, Tuple[float, float]]:
         """Principal angle and centroidal mass moments ``(I_1, I_2)`` of this section.
 
-        The angle is from ``y`` toward ``z``, in ``(-π/2, π/2]``, and ``I_1`` is
-        the larger moment. The reduced section exports the same pair; this is
-        that export on the full ``SectionAnalysis`` (thin-walled, solid or
-        isotropic), from the mass second moments about the mass centre.
+        The angle is from ``X`` toward ``Y``, in ``(-π/2, π/2]``, and ``I_1`` is the larger
+        moment, from the mass second moments about the mass centre.
         """
         from anisotropic_section_model.geometry_to_properties import principal_axes_from_mass
 
@@ -685,18 +907,22 @@ class SectionAnalysis:
     def principal_moments(self) -> Tuple[float, float]:
         return self.principal_axes()[1]
 
-    def mass_matrix(self) -> npt.NDArray[np.float64]:
-        """Rigid-section mass per length (6, 6) for nodal fields ``[u_x, u_y, u_z, theta_x, theta_y, theta_z]``.
+    def _engine_mass(self) -> Dict[str, float]:
+        if self.frame == B_FRAME:
+            return _rename(dict(self.mass), _MASS_TO_B, False) or {}
+        return dict(self.mass)
 
-        Rotations are right-handed (as the nodal DOFs). A point at ``(y, z)`` moves by
-        ``(u_x - y theta_z + z theta_y, u_y - z theta_x, u_z + y theta_x)``, so with
-        ``S_y = m z_m`` and ``S_z = m y_m``::
+    def mass_matrix(self) -> npt.NDArray[np.float64]:
+        """Rigid-section mass per length (6, 6) on ``axes.DISPLACEMENTS``
+        ``[u_X, u_Y, u_Z, theta_X, theta_Y, theta_Z]``, about the origin.
+
+        BeamDyn's form (``axes.mass_matrix``), with ``I_p`` on the twist::
 
             M[0,0] = M[1,1] = M[2,2] = m
-            M[0,4] = S_y,  M[0,5] = -S_z,  M[1,3] = -S_y,  M[2,3] = S_z
-            M[3,3] = I_p,  M[4,4] = I_yy,  M[5,5] = I_zz,  M[4,5] = -I_yz
+            M[0,5] = -m Y_m,  M[1,5] = m X_m,  M[2,3] = m Y_m,  M[2,4] = -m X_m
+            M[3,3] = I_XX,  M[4,4] = I_YY,  M[3,4] = -I_XY,  M[5,5] = I_p
         """
-        mp = self.mass
+        mp = self._engine_mass()
         if not mp:
             raise ValueError("this SectionAnalysis has no mass properties")
         m = mp["m"]
@@ -711,10 +937,12 @@ class SectionAnalysis:
         M[4, 4] = mp["I_yy"]
         M[5, 5] = mp["I_zz"]
         M[4, 5] = M[5, 4] = -mp["I_yz"]
+        if self.frame == B_FRAME:
+            return _D6 @ M @ _D6.T
         return M
 
     def stress_resultants(self, strain: npt.ArrayLike) -> npt.NDArray[np.float64]:
-        """``S = stiffness @ strain`` (right-handed strains and forces)."""
+        """``F = stiffness @ strain`` (``axes.STRAINS`` to ``axes.FORCES``)."""
         return self.stiffness @ np.asarray(strain, dtype=np.float64)
 
 
@@ -734,7 +962,7 @@ def _mass_from_engine(M: np.ndarray, rtol: float) -> Dict[str, float]:
         raise ValueError("mass per length must be positive")
     props = {"m": m, "y_m": float(-M[0, 5] / m), "z_m": float(M[0, 4] / m), "I_yy": float(M[4, 4]),
              "I_zz": float(M[5, 5]), "I_yz": float(-M[4, 5]), "I_p": float(M[3, 3])}
-    _rigid_check(M, SectionAnalysis(np.eye(6), np.eye(4), mass=props).mass_matrix(), rtol, "engine")
+    _rigid_check(M, SectionAnalysis(np.eye(6), np.eye(4), mass=props, frame=ENGINE_FRAME).mass_matrix(), rtol, "engine")
     return props
 
 

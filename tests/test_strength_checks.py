@@ -65,8 +65,10 @@ def test_forces_about_a_reference_point(composite_box):
     ref = (0.05, -0.02)
     about_origin = to_analysis_forces(F, ref)
     a = check.stresses(F, reference=ref)
-    b = check.stresses(about_origin, order="analysis")
+    b = check.stresses(axes.from_engine(about_origin))          # B forces about the origin
     assert np.allclose(a, b)
+    with pytest.warns(DeprecationWarning, match="analysis"):
+        np.testing.assert_array_equal(check.stresses(about_origin, order="analysis"), a)
     # the same forces as a beam would carry them: a force at ref is its resultant plus the moment
     beam = TimoshenkoBeam(s.timoshenko_stiffness(), 1.0, 1).clamp(0.0).add_force(1.0, F[:3], point=ref)
     f0 = beam.solve().section_forces(1.0)[0]

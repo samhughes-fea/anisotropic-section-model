@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from anisotropic_section_model import axes
 from anisotropic_section_model.ply_failure import PlyStrength
 from anisotropic_section_model.section_strength import SectionStrength
 from anisotropic_section_model.solid.mesh import SectionMesh
@@ -64,8 +65,10 @@ def test_stress_derivative_is_the_influence_derivative_times_the_forces():
     p = LayupParameter(1, 1, "thickness")
     forces = [120.0, -340.0, 2.0e4, 800.0, -1500.0, 260.0]
     ref = (0.02, 0.01)
-    expected = check.influence_derivative(p) @ check._analysis_forces(np.asarray(forces), ref, "beam")
-    np.testing.assert_allclose(check.stress_derivative(p, forces, reference=ref), expected, rtol=0, atol=0)
+    f_origin = axes.from_engine(check._analysis_forces(np.asarray(forces), ref, "beam"))   # B, about the origin
+    expected = check.influence_derivative(p) @ f_origin
+    np.testing.assert_allclose(check.stress_derivative(p, forces, reference=ref), expected, rtol=1e-12,
+                               atol=1e-12 * np.abs(expected).max())
 
 
 def test_a_laminate_the_section_does_not_use_gives_zeros():
@@ -239,13 +242,13 @@ def test_the_default_criteria_are_unchanged():
 def test_force_gradients_match_finite_differences_of_the_forces():
     """``influence[i].T @ gradient[i]`` is ``d f_i / d F``: the beam solver's adjoint load."""
     check = _check()
-    f0 = check._analysis_forces(np.asarray(FORCES), (0.0, 0.0), "beam")
-    _, ex, grad, _ = check.gradients(f0, order="analysis")
+    f0 = np.asarray(FORCES, dtype=float)               # B forces about the origin
+    _, ex, grad, _ = check.gradients(f0)
     dfdF = np.einsum("mji,mj->mi", check.influence, grad["tsai_wu"])
     for k in range(6):
         h = 1e-6 * max(abs(f0[k]), 1.0)
         e = np.zeros(6)
         e[k] = h
-        fp = check.gradients(f0 + e, order="analysis")[1]["tsai_wu"]
-        fm = check.gradients(f0 - e, order="analysis")[1]["tsai_wu"]
+        fp = check.gradients(f0 + e)[1]["tsai_wu"]
+        fm = check.gradients(f0 - e)[1]["tsai_wu"]
         np.testing.assert_allclose(dfdF[:, k], (fp - fm) / (2 * h), rtol=1e-5, atol=1e-9 * np.abs(dfdF).max())

@@ -85,10 +85,10 @@ def test_principal_axes_helper_matches_the_reduced_section():
 
 def test_full_section_exports_principal_axes():
     rho, A, I_y, I_z = 1000.0, 1.0e-3, 1.0e-7, 4.0e-7
-    sa = SectionAnalysis.from_isotropic(E=70e9, G=27e9, A=A, I_y=I_y, I_z=I_z, J_t=I_y + I_z, rho=rho)
+    sa = SectionAnalysis.from_isotropic(E=70e9, G=27e9, A=A, I_YY=I_y, I_XX=I_z, J_t=I_y + I_z, rho=rho)
     theta, moments = principal_axes_from_mass(sa.mass)
     assert sa.principal_angle == theta
     assert sa.principal_moments == moments
-    assert theta == 0.0
+    assert math.isclose(abs(theta), math.pi / 2)      # frame B: the engine's y axis is B's Y
     assert math.isclose(moments[0], rho * I_z)
     assert math.isclose(moments[1], rho * I_y)

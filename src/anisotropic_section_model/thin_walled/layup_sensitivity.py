@@ -146,12 +146,16 @@ def wall_law_derivative(lam: WallLaminate, dABD: np.ndarray, hoop: str = "free")
 
 @dataclass(frozen=True)
 class SectionDerivative:
-    """Derivatives of a thin-walled section for one ``LayupParameter``.
+    """Derivatives of a section for one ``LayupParameter``, in frame B (contract v3).
 
-    ``flexibility``, ``stiffness`` (6, 6, right-handed, about the origin as
-    ``ThinWalledSectionAnalysis``), ``mass`` (the derivative of each ``mass_properties``
-    integral: ``m``, ``my``, ``mz``, ``yy``, ``zz``, ``yz``) and ``mass_matrix`` (6, 6, as
-    ``SectionAnalysis.mass_matrix``).
+    ``flexibility``, ``stiffness`` (6, 6 on ``axes.STRAINS``, about the origin), ``mass``
+    (the derivative of each mass integral: ``m``, ``mX`` = int rho X, ``mY``, ``XX`` =
+    int rho Y^2 (``SectionAnalysis.mass["I_XX"]``), ``YY``, ``XY``) and ``mass_matrix`` (6, 6,
+    as ``SectionAnalysis.mass_matrix``). Every other field maps as the ``SectionAnalysis``
+    field of the same name; ``warping_fields`` keep the solver's warping degrees of freedom
+    as rows, with one column per unit B force, and ``beam_strains`` are B strains per unit B
+    force. Inside the solvers (``frame == "engine"``) the fields are in the engine frame and
+    ``mass`` has the keys ``m``, ``mz``, ``my``, ``zz``, ``yy``, ``yz``.
     """
 
     parameter: LayupParameter
@@ -185,6 +189,9 @@ class SectionDerivative:
     #: ``d`` of the section's taper coupling (``thin_walled.taper.taper_derivative``), when the
     #: derivative was taken with its taper; ``section_analysis_derivative`` adds it
     taper: Optional[Any] = None
+    #: ``"B"`` as ``section_derivative`` and ``solid_section_derivative`` hand it out (contract
+    #: v3); ``"engine"`` inside the solvers
+    frame: str = "engine"
 
 
 def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
@@ -225,6 +232,12 @@ def section_derivative(an, param: LayupParameter, benscoter: bool = False,
     ``taper`` (``thin_walled.taper.SectionTaper`` of this section) that of its coupling
     (``SectionDerivative.taper``).
     """
+    return derivative_to_b(_engine_section_derivative(an, param, benscoter, geometric, taper))
+
+
+def _engine_section_derivative(an, param: LayupParameter, benscoter: bool = False, geometric: bool = False,
+                               taper=None) -> SectionDerivative:
+    """``section_derivative`` in the engine frame (the solvers' own)."""
     d = _section_derivative(an, param, benscoter, geometric)
     if taper is None:
         return d
@@ -233,6 +246,25 @@ def section_derivative(an, param: LayupParameter, benscoter: bool = False,
     from anisotropic_section_model.thin_walled.taper import taper_derivative
 
     return replace(d, taper=taper_derivative(taper, d))
+
+
+#: derivative mass keys, B from engine
+_DMASS_TO_B = {"m": "m", "mz": "mX", "my": "mY", "zz": "XX", "yy": "YY", "yz": "XY"}
+
+
+def derivative_to_b(d: SectionDerivative) -> SectionDerivative:
+    """An engine-frame ``SectionDerivative`` in frame B (exact: a signed permutation)."""
+    from anisotropic_section_model.section_analysis import _convert_fields
+
+    return _convert_fields(d, True, {"mass": _DMASS_TO_B})
+
+
+def _derivative_to_engine(d: SectionDerivative) -> SectionDerivative:
+    if d.frame == "engine":
+        return d
+    from anisotropic_section_model.section_analysis import _convert_fields
+
+    return _convert_fields(d, False, {"mass": _DMASS_TO_B})
 
 
 def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool) -> SectionDerivative:
@@ -543,9 +575,22 @@ def gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: i
     """Derivatives of the GBT section matrices: ``(dK, dM, (dTX, dTY))``.
 
     ``modes`` is the ``CrossSectionModes`` of the section and ``d`` its ``section_derivative``
-    (for the warping fields). The results are in the layout of ``modes.stiffness``,
-    ``modes.mass`` and ``modes.geometric_tensor`` for ``n_modes`` and ``n_shear``
-    (right-handed). Each is an integral of the mode fields against the GBT wall law
+    (for the warping fields). The results are in the layout of ``SectionAnalysis.gbt_stiffness``,
+    ``gbt_mass`` and ``gbt_geometric`` for ``n_modes`` and ``n_shear``, in the frame of ``d``
+    (B as ``section_derivative`` gives it).
+    """
+    from anisotropic_section_model.section_analysis import _FIELD_MAPS
+
+    dK, dM, dG = _engine_gbt_section_derivative(modes, _derivative_to_engine(d), n_modes, n_shear)
+    if d.frame == "engine":
+        return dK, dM, dG
+    return (_FIELD_MAPS["gbt_stiffness"](dK, True), _FIELD_MAPS["gbt_mass"](dM, True),
+            _FIELD_MAPS["gbt_geometric"](dG, True))
+
+
+def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: int = 0):
+    """``gbt_section_derivative`` in the engine frame (the layout of ``modes.stiffness``,
+    ``modes.mass`` and ``modes.geometric_tensor``, right-handed). Each is an integral of the mode fields against the GBT wall law
     (``N_ss`` released) or the wall mass, so ``dK = sum w (dH^T K H + H^T K dH + H^T dK H)``
     with ``dH`` the strains of the derivatives of the distortional modes (``_mode_derivative``)
     and of the warping modes (``_warping_derivative``).
@@ -636,8 +681,7 @@ def _axial_points_derivative(points, dk, dr=None) -> np.ndarray:
 class SectionAnalysisDerivative:
     """Derivative of a station's ``SectionAnalysis`` for one ``LayupParameter``: plain arrays.
 
-    Field for field with ``SectionAnalysis``, in the engine frame (right-handed, about the
-    origin), per unit change of the parameter (rad for an angle, m for a thickness). A field
+    Field for field with ``SectionAnalysis``, in frame B (about the origin), per unit change of the parameter (rad for an angle, m for a thickness). A field
     is ``None`` where the section has no such data or the derivative was not asked for.
 
     ``stiffness`` includes the derivative of the section's taper coupling. ``mass_matrix``
@@ -657,27 +701,31 @@ class SectionAnalysisDerivative:
     gbt_stiffness: Optional[npt.NDArray[np.float64]] = None
     gbt_mass: Optional[npt.NDArray[np.float64]] = None
     gbt_geometric: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
+    frame: str = "B"
 
 
 def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDerivative:
-    """The derivative of the station's section ``sa`` (a ``SectionAnalysis`` in the engine
-    frame, with its taper if it has one) from ``d``, the ``section_derivative`` or
-    ``solid_section_derivative`` of the analysis it was built from.
+    """The derivative of the station's section ``sa`` (a ``SectionAnalysis`` in frame B,
+    with its taper if it has one) from ``d``, the ``section_derivative`` or
+    ``solid_section_derivative`` of the analysis it was built from. Frame B in and out.
 
     The classical stiffness is ``C = inv(F_c)`` with ``F_c`` the classical rows of the
     flexibility, so ``dC = -C dF_c C``. A tapered section adds ``d.taper`` when the
     derivative was taken with its taper, else the laminate's share of the taper
     (``taper_parts``) scaled by ``d.wall_axial``.
     """
-    from anisotropic_section_model.section_analysis import CLASSICAL_INDEX, ENGINE_FRAME
+    from anisotropic_section_model.section_analysis import (_ENGINE_CLASSICAL, B_FRAME, _convert,
+                                                            _convert_fields)
 
-    if getattr(sa, "frame", ENGINE_FRAME) != ENGINE_FRAME:
-        raise ValueError(f"section_analysis_derivative takes a section in the engine frame, not {sa.frame!r}")
+    if getattr(sa, "frame", None) != B_FRAME:
+        raise ValueError(f"section_analysis_derivative takes a section in frame B, not {sa.frame!r}")
+    sa = _convert(sa, False)
+    d = _derivative_to_engine(d)
     dM = np.array(d.mass_matrix, dtype=np.float64, copy=True)
     dK0 = np.array(d.stiffness, dtype=np.float64, copy=True)
     dK = dK0.copy()
     if sa.tapered and d.taper is not None:
-        dK += d.taper.matrix()
+        dK += d.taper._engine_matrix()
     elif sa.tapered:
         from anisotropic_section_model.thin_walled.taper import SectionTaper
 
@@ -686,8 +734,8 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
                                       "([Section_Taper_Laminate] in section_taper.txt)")
         row = sa.taper_parts.get(d.parameter.laminate_id)
         if row is not None:
-            dK += d.wall_axial * SectionTaper.from_row(row).matrix()
-    idx = np.array(CLASSICAL_INDEX)
+            dK += d.wall_axial * SectionTaper.from_row(row)._engine_matrix()
+    idx = np.array(_ENGINE_CLASSICAL)
     C = np.asarray(sa.classical_stiffness, dtype=np.float64)
     dC = -C @ np.asarray(d.flexibility, dtype=np.float64)[np.ix_(idx, idx)] @ C
     kw: Dict[str, Any] = {"parameter": d.parameter, "stiffness": dK, "classical_stiffness": 0.5 * (dC + dC.T),
@@ -709,4 +757,4 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
         kw["gbt_stiffness"], kw["gbt_mass"] = Kg, Mg
         if d.gbt_geometric is not None:
             kw["gbt_geometric"] = tuple(np.array(T, dtype=np.float64, copy=True) for T in d.gbt_geometric)
-    return SectionAnalysisDerivative(**kw)
+    return _convert_fields(SectionAnalysisDerivative(**kw, frame="engine"), True, {})

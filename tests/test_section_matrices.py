@@ -38,13 +38,13 @@ def _same(a: SectionAnalysis, b: SectionAnalysis):
 def test_api_version_is_exported():
     import anisotropic_section_model as asm
 
-    assert SECTION_API_VERSION == (2, 4)
+    assert SECTION_API_VERSION == (3, 0)
     assert asm.SECTION_API_VERSION == SECTION_API_VERSION
 
 
-def test_engine_tables_reproduce_the_thin_walled_section(coupled):
+def test_b_tables_reproduce_the_thin_walled_section(coupled):
     an, sa = coupled
-    t = SectionAnalysis.from_matrices(an.stiffness, sa.mass_matrix(), section_id=7)
+    t = SectionAnalysis.from_matrices(sa.stiffness, sa.mass_matrix(), section_id=7)
     _same(t, sa)
     assert t.source == "matrix" and t.section_id == 7
     assert t.mass == pytest.approx(sa.mass)
@@ -66,7 +66,7 @@ def test_public_and_beamdyn_tables_give_the_same_section(coupled):
 
 def test_isotropic_tables_match_from_isotropic():
     E, G, A, Iy, Iz, J, rho = 70e9, 26e9, 0.01, 2e-5, 5e-6, 1e-5, 2700.0
-    iso = SectionAnalysis.from_isotropic(E=E, G=G, A=A, I_y=Iy, I_z=Iz, J_t=J, rho=rho)
+    iso = SectionAnalysis.from_isotropic(E=E, G=G, A=A, I_YY=Iy, I_XX=Iz, J_t=J, rho=rho)
     t = SectionAnalysis.from_matrices(iso.stiffness, iso.mass_matrix())
     _same(t, iso)
     assert t.shear_centre == pytest.approx((0.0, 0.0)) and t.tension_centre == pytest.approx((0.0, 0.0))
