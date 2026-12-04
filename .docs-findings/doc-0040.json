@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0040",
+  "module": "src/anisotropic_section_model/beam.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R10_beamdyn_windio.md)",
+      "result": {
+        "doc": "docs/r/R10_beamdyn_windio.md",
+        "broken": [
+          {
+            "ref": "beamdyn.BeamDynBlade",
+            "line": 110
+          },
+          {
+            "ref": "beamdyn.section_matrices",
+            "line": 112
+          },
+          {
+            "ref": "axes.rotation6",
+            "line": 112
+          },
+          {
+            "ref": "axes.to_beamdyn_frame",
+            "line": 112
+          },
+          {
+            "ref": "axes.twist_from_kernel",
+            "line": 113
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R10_beamdyn_windio.md#L110"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/beam.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fac7838ced050c90f7141c2fc8a20ff1111d46a6ae769577c1d327b786cddb88",
+    "tokens": 2618,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}
