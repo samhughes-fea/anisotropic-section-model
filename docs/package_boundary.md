@@ -243,6 +243,16 @@ laminate-constitutive-model gives `d f / d stress`, ASM `d S / d p` at fixed `F`
 aggregation (a KS function over points, stations and load cases). ASM takes forces, never a
 beam, span or load-case table.
 
+### v2.4 (next release)
+
+Optional wall stations in `section_mesh_2d.txt`: `[Section_Element_Station]`
+(`[section_id] [element_id] [station]`, `SectionMesh.stations`), the elements of one column
+across a wall laminate sharing a station. `SectionMesh.from_thin_walled` and the blade-cut
+meshes fill them, `write_section_mesh_2d` writes them and `parse_section_mesh_2d` reads them.
+The 2D GBT modes (`solid.cross_section_modes`) release the hoop membrane force of their
+warping over each station (`N_ss = 0`, as the thin-walled modes do); a mesh without
+stations keeps it restrained. 1d-fem needs no change beyond passing meshes through the file.
+
 ## Reference beams
 
 `beam.TimoshenkoBeam`, `torsion.RestrainedTorsionBeam` and `gbt.GeneralizedBeam` stay as

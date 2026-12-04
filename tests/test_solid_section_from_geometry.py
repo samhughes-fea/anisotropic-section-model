@@ -98,6 +98,17 @@ def test_write_and_read_section_mesh_2d(tmp_path):
     assert len(back.elements) == len(mesh.elements)
     np.testing.assert_allclose(back.nodes, mesh.nodes)
     assert back.properties()["A"] == pytest.approx(mesh.properties()["A"], rel=1e-12)
+    assert back.stations == mesh.stations
+
+
+def test_cut_mesh_stations_are_columns_across_the_wall():
+    cut = BladeGeometry(stations(), "0A-LC-0R", 0.003, pitch_axis=0.3).section_at(1.0)
+    mesh = section_mesh_from_cut(cut, COMPOSITE, element_size=0.02)
+    assert mesh.stations is not None and None not in mesh.stations
+    for st in set(mesh.stations):
+        els = [e for e, s in enumerate(mesh.stations) if s == st]
+        assert len({round(mesh.alpha[e], 9) for e in els}) == 1           # one wall direction
+        assert len({tuple(sorted(mesh.elements[e][:2])) for e in els}) == len(els)
 
 
 def test_missing_laminate_names_the_wall():
