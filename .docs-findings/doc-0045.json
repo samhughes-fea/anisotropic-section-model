@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0045",
+  "module": "src/anisotropic_section_model/ply_failure.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R7_stress_recovery_failure.md)",
+      "result": {
+        "doc": "docs/r/R7_stress_recovery_failure.md",
+        "broken": [
+          {
+            "ref": "thin_walled.stress_recovery",
+            "line": 210
+          },
+          {
+            "ref": "solid.SolidSectionAnalysis.point_stresses",
+            "line": 212
+          },
+          {
+            "ref": "section_strength.to_analysis_forces",
+            "line": 214
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R7_stress_recovery_failure.md#L210"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/ply_failure.py, max_tokens=8000)",
+    "bundle_hash": "sha256:74b0f54e56c551af35ba8da09d69ae5e113f71e428f347b8750fd1019f39a723",
+    "tokens": 2914,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}
