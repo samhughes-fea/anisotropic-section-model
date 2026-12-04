@@ -76,7 +76,7 @@ deformation, and `extensible=True` keeps the hoop strain and the full wall ABD.
 | Axial | 2 m long, 32 elements along; 10 kN at the top trailing corner of the tip, or the tip pulled uniformly |
 | GBT | 40 elements, graded towards the clamp and the ribs |
 
-Section: EI_flap = 6.564 MN m², GA_y = 9.546 MN (the thin-wall shear stiffness about
+Section: EI_flap = 6.564 MN m², GA_flap = 9.546 MN (the thin-wall shear stiffness about
 the shear centre).
 
 ```bash
@@ -123,7 +123,7 @@ python examples/04_box_spar_bending_axial/box_spar_bending_axial.py --reuse   # 
 - The lag decays within about one section depth of the clamp, so it matters at roots,
   joints and ply drops, not along the free span.
 
-**A pressure on one cap** (2 kPa down on the top cap, tip u_y [mm]):
+**A pressure on one cap** (2 kPa down on the top cap, tip u_X [mm], X flapwise):
 
 | Ribs | Shell: cap centre / webs | GBT, all modes | GBT, rigid section |
 |---|---:|---:|---:|

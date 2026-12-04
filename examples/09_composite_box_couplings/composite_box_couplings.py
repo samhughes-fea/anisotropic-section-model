@@ -10,7 +10,7 @@ independently. Two layups give the two classic couplings:
   how a wind turbine blade is tailored to twist as it bends.
 
 The section stiffness is computed by thin-wall theory (``ThinWalledSection``) and by the
-solid section (``SolidSectionAnalysis``, every ply meshed), for ply angles from 0 to 90
+solid section (``SolidSection``, every ply meshed), for ply angles from 0 to 90
 degrees. Then a shell model of a 0.76 m cantilever checks what the couplings do: the CUS
 box under tension and the CAS box under a flapwise tip force, against ``TimoshenkoBeam``
 on each 6 x 6.
@@ -33,10 +33,9 @@ import numpy as np  # noqa: E402
 
 from _shared import composite_box as box  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
+from _shared.frames import add_load, mesh_force, mesh_twist  # noqa: E402
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
-from anisotropic_section_model import ThinWalledSection, TimoshenkoBeam  # noqa: E402
-from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_wall import BEAMDYN_FROM_ONEDFEM  # noqa: E402
+from anisotropic_section_model import SolidSection, ThinWalledSection, TimoshenkoBeam  # noqa: E402
 from laminate_constitutive_model import create_default_library  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
@@ -44,10 +43,11 @@ ANGLES = [0.0, 7.5, 15.0, 22.5, 30.0, 37.5, 45.0, 52.5, 60.0, 67.5, 75.0, 82.5, 
 THETA = 15.0                 # the layup of the cantilevers (Chandra et al. tested 15 degrees)
 LENGTH = 0.762               # m (30 in)
 AXIAL = 2.0e3                # N, CUS tip tension
-FLAP = 20.0                  # N, CAS tip force along y (the box depth: flapwise)
-TERMS = ["Fx", "Fy", "N", "Mx", "My", "T"]
-#: the coupling each layup is built for: (row, column) in [gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z]
-COUPLING = {"CUS": (2, 5), "CAS": (3, 5)}
+FLAP = 20.0                  # N, CAS tip force along X (the box depth: flapwise)
+TERMS = ["F_X", "F_Y", "N", "M_X", "M_Y", "M_Z"]
+#: the coupling each layup is built for: (row, column) in [gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z]
+#: (frame B: the box is wide along Y and deep along X, so the flapwise bending is kappa_Y)
+COUPLING = {"CUS": (2, 5), "CAS": (4, 5)}
 LAYUPS = {"CUS": box.cus, "CAS": box.cas}
 
 
@@ -56,9 +56,8 @@ def normalised(K, i, j):
 
 
 def solid_k6(lib, layup):
-    """The solid section's 6 x 6 about the box centre, in the top-level (BeamDyn) order."""
-    p = BEAMDYN_FROM_ONEDFEM
-    return SolidSectionAnalysis(box.solid(lib, layup)).stiffness[np.ix_(p, p)]
+    """The solid section's 6 x 6 about the box centre, in the public (BeamDyn) order."""
+    return SolidSection(box.solid(lib, layup)).timoshenko_stiffness((0.0, 0.0))
 
 
 def sweep(lib):
@@ -89,8 +88,7 @@ def matrices(lib):
 
 
 def solid_k6_refined(lib, layup):
-    p = BEAMDYN_FROM_ONEDFEM
-    return SolidSectionAnalysis(box.solid(lib, layup, refine=2)).stiffness[np.ix_(p, p)]
+    return SolidSection(box.solid(lib, layup, refine=2)).timoshenko_stiffness((0.0, 0.0))
 
 
 # ----------------------------------------------------------------------------- shell cantilevers
@@ -105,17 +103,17 @@ def shell_twist_line(lib, name):
     root = [n for n, p in xyz.items() if abs(p[2]) < 1e-12]
     tip = [n for n, p in xyz.items() if abs(p[2] - LENGTH) < 1e-12]
     bcs = BoundaryConditions().clamp(root)
-    ref = add_reference_node(mesh, (0.0, 0.0, LENGTH))
+    ref = add_reference_node(mesh, (0.0, 0.0, LENGTH))  # the mesh is in the kernel's order (x, y) = (Y, X)
     rigid_link(mesh, bcs, ref, tip, dofs=(0, 1))   # a rib: rigid in its plane, free to warp and stretch
     bcs.fix([ref], [2, 3, 4])
     case = LoadCase(name)
     if name == "CUS":
         perimeter = 2 * (box.WIDTH + box.DEPTH - 2 * box.WALL)
-        case.add_line_load(tip, (0.0, 0.0, AXIAL / perimeter))
+        case.add_line_load(tip, mesh_force((0.0, 0.0, AXIAL / perimeter)))
         force = [0, 0, AXIAL, 0, 0, 0]
     else:
-        case.add_nodal_load(ref, 1, FLAP)
-        force = [0, FLAP, 0, 0, 0, 0]
+        add_load(case, ref, 0, FLAP)
+        force = [FLAP, 0, 0, 0, 0, 0]
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
 
     def twist(z):
@@ -123,7 +121,7 @@ def shell_twist_line(lib, name):
         P = np.array([xyz[n][:2] for n in nodes])
         d = np.array([sol.node_displacement(n)[:2] for n in nodes])
         r, ut = P - P.mean(0), d - d.mean(0)
-        return float(np.sum(r[:, 0] * ut[:, 1] - r[:, 1] * ut[:, 0]) / np.sum(r * r))
+        return float(mesh_twist(np.sum(r[:, 0] * ut[:, 1] - r[:, 1] * ut[:, 0]) / np.sum(r * r)))  # about +Z
 
     zs = [float(z) for z in b.span_positions]
     return {"z": zs, "twist": [twist(z) for z in zs], "force": force,
@@ -181,7 +179,7 @@ def check(r) -> Checks:
 # ----------------------------------------------------------------------------- figures
 def figure_couplings(r):
     fig, axes = plt.subplots(1, 3, figsize=(14, 4.0))
-    labels = {"CUS": "CUS extension-twist K36", "CAS": "CAS bending-twist K46"}
+    labels = {"CUS": "CUS extension-twist K36", "CAS": "CAS bending-twist K56"}
     for ax, name, col in zip(axes[:2], ("CUS", "CAS"), SERIES):
         s = r["sweep"][name]
         ax.plot(s["theta"], s["solid"], "o", color=REFERENCE, mfc="none", label="solid section")
@@ -198,7 +196,7 @@ def figure_couplings(r):
         ratio = np.array(s["thin_diag"]) / np.array(s["solid_diag"])
         for k, ls in ((2, "-"), (3, "--"), (5, ":")):
             ax.plot(s["theta"], ratio[:, k], ls=ls, color=col, marker=mk, ms=3,
-                    label=f"{name} {['GA_x', 'GA_y', 'EA', 'EI_x', 'EI_y', 'GJ'][k]}")
+                    label=f"{name} {['GA_X', 'GA_Y', 'EA', 'EI_X', 'EI_Y', 'GJ'][k]}")
     ax.axhline(1.0, color=REFERENCE, lw=1, ls=":")
     ax.set_xlabel("ply angle θ [deg]")
     ax.set_ylabel("thin-wall / solid")

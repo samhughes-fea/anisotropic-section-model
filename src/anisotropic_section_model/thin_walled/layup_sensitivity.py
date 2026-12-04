@@ -176,6 +176,9 @@ class SectionDerivative:
     gbt_geometric: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
     #: ``(dW0, dW1)``: the Saint-Venant warping fields (free DOFs, per unit section force)
     warping_fields: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
+    #: ``(dP0, dP1)``: the Saint-Venant beam strains (6, 6) per unit section force; with
+    #: ``warping_fields`` they give the derivative of the wall strains (stress recovery)
+    beam_strains: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
     #: ``d axial_points[:, :2]``: how the axial quadrature points move (a ply thickness of a
     #: section meshed in 2D; ``None`` where they stay put, as on wall mid-lines)
     axial_positions: Optional[npt.NDArray[np.float64]] = None
@@ -311,7 +314,8 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
     dwE = np.array([g.weight * dlaw[0, 0] if lid_of[g.wall_id] == param.laminate_id else 0.0
                     for g in an._gauss_points])
     return SectionDerivative(param, dF, dK, dmass, _mass_matrix(dmass), dK8, dI, dH, dwE,
-                             _wall_axial_derivative(lam, param), warping_fields=(dW0, dW1))
+                             _wall_axial_derivative(lam, param), warping_fields=(dW0, dW1),
+                             beam_strains=(dP0, dP1))
 
 
 def _wall_axial_derivative(lam: WallLaminate, param: LayupParameter) -> float:

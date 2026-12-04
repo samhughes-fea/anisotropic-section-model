@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -35,8 +35,8 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install GEOS, which the geometry kernel loads
@@ -44,7 +44,7 @@ jobs:
       - name: Install the constitutive model, and the geometry kernel and shell FE for the tests
         # not on PyPI yet: install them from their repositories
         run: |
-          pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.3.0"
+          pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.4.0"
           pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.7"
           pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e"
       - name: Install package
@@ -63,15 +63,15 @@ jobs:
       matrix:
         example: ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install GEOS, which the geometry kernel loads
         run: sudo apt-get update && sudo apt-get install -y libgeos-dev
       - name: Install the constitutive model, the geometry kernel and shell FE
         run: |
-          pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.3.0"
+          pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.4.0"
           pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.7"
           pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e"
       - name: Install package

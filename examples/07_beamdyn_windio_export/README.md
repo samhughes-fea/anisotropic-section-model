@@ -40,13 +40,14 @@ you already have (from `from_blade_mesh`, say) go through `BeamDynBlade.from_sec
 
 BeamDyn's blade frame has X towards the suction side, Y towards the trailing edge and Z
 along the span, and each station's matrices are about the reference (pitch) axis in the
-chord-aligned frame that BeamDyn turns by the initial twist. The geometry kernel's frame
-(x towards the trailing edge, y towards the suction side) is a mirror image of it, so
-the export swaps x and y and flips the sign of the moments and rotations, which are
-pseudo-vectors, the same mirror example 03 applies before comparing with the published
-IEA 15 MW matrices. The kernel's positive twist turns the leading edge towards the
-suction side and BeamDyn's towards the pressure side, so the twist changes sign; a
-section cut at any twist gives the same local matrices (`tests/test_beamdyn_export.py`).
+chord-aligned frame that BeamDyn turns by the initial twist. That is the geometry
+kernel's blade frame B, the package's public frame, so the export only takes the twist
+off the section's matrices. The kernel's twist input (`Station(twist=...)`, nose up)
+turns the leading edge towards the suction side and BeamDyn's twist towards the pressure
+side, so the twist changes sign; a section cut at any twist gives the same local matrices
+(`tests/test_beamdyn_export.py`). The kernel's cut and its offsets are in its Cartesian
+order (x towards the trailing edge, y towards the suction side), a mirror image of B:
+`axes.point_from_swapped` turns an offset into B's (X, Y).
 
 windIO 2.0's `elastic_properties` are the same numbers: WISDEM writes them into BeamDyn
 unchanged. In the IEA 15 MW files, K44 is the edgewise and K55 the flapwise bending

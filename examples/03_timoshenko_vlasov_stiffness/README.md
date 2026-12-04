@@ -1,15 +1,15 @@
 # 03 · Beam section stiffness: Timoshenko 6 × 6 and Timoshenko-Vlasov 7 × 7
 
 The classical section stiffness of a blade is a 4 × 4: it relates the axial force and
-the three moments [N, Mx, My, Mz] to extension, the two bending curvatures and the
+the three moments [N, M_X, M_Y, M_Z] to extension, the two bending curvatures and the
 twist rate. Two deformations that examples 01 and 02 showed to matter are not in it:
 
-- **Transverse shear.** The Timoshenko 6 × 6 adds the two shear strains γx, γy and
-  their forces Fx, Fy. It carries shear deflection and the coupling of shear with twist
+- **Transverse shear.** The Timoshenko 6 × 6 adds the two shear strains γX, γY and
+  their forces F_X, F_Y. It carries shear deflection and the coupling of shear with twist
   (the shear centre away from the reference) and with bending. It is what BeamDyn,
   HAWC2 and the windIO files use.
 - **Restrained warping.** The Timoshenko-Vlasov 7 × 7 adds the warping DOF: the
-  seventh strain is the gradient of the warping amplitude (κz′ in Vlasov's theory) and
+  seventh strain is the gradient of the warping amplitude (κZ′ in Vlasov's theory) and
   its force is the bimoment B, with EΓ on the diagonal. A closed section also needs
   Benscoter's warping shear stiffness S, which comes with it.
 
@@ -32,7 +32,7 @@ box spar and on six stations of the IEA 15 MW blade, against the published 6 × 
 
 ```python
 props = beam_section_properties(blade, end_ribs=0.2, warping=True)
-props.stiffness_6x6      # Timoshenko, [Fx, Fy, N, Mx, My, Mz] against [γx, γy, ε, κx, κy, κz]
+props.stiffness_6x6      # Timoshenko, in the mesh's order (x, y) = (Y, X): axes.from_swapped puts it in B
 props.stiffness          # classical 4 × 4: the 6 × 6 with the shear forces free
 props.stiffness_7x7      # with warping=True: adds κz′ / bimoment, EΓ on the diagonal
 props.EGamma, props.warping_shear_stiffness, props.GA, props.shear_centre
@@ -84,12 +84,14 @@ shear centre, orthogonal to extension and bending, so the bimoment is uncoupled.
 | Box shell | Flat Quad8 FSDT, 6 across each cap, 3 up each web, 8 elements per metre along the span (12 at least); 4 m segment for the section stiffness |
 | Cantilevers | 0.5 to 6 m, root clamped, unit tip force through a rigid tip diaphragm |
 | IEA 15 MW | The six stations of shell-fem's [example 24](https://github.com/samhughes-fea/shell-fem/tree/main/examples/24_iea15mw_section_properties) as prismatic segments 8 chords long, curved Quad8 FSDT on the geometry kernel's curved mesh of the skin mid-surfaces (PreComp sectors as kernel sub-partitions, flatback trailing-edge web left out), chordwise size 1.5% of the perimeter, 32 along the span |
-| Published data | The windIO `elastic_properties` 6 × 6 of the IEA 15 MW yaml, turned into the shell's axes |
+| Published data | The windIO `elastic_properties` 6 × 6 of the IEA 15 MW yaml |
 
-The published axes are x flapwise and y chordwise aft, both from the pitch axis: a
-mirror image of the shell's (x chordwise aft, y flapwise). The comparison swaps x and
-y and, since moments are pseudo-vectors, flips their sign. With that, all three 6 × 6
-have the same couplings with the same signs (last figure).
+Everything is compared in the geometry kernel's blade frame B, the package's public frame:
+X flapwise, Y chordwise aft, both from the pitch axis. The published windIO axes are B
+already. The shell model works in the mesh's order (x chordwise aft, y flapwise), a
+mirror image of B, so its 6 × 6 goes through `axes.from_swapped`: x and y swap and, since
+moments are pseudo-vectors, their sign flips. With that, all three 6 × 6 have the same
+couplings with the same signs (last figure).
 
 ```bash
 python examples/03_timoshenko_vlasov_stiffness/timoshenko_vlasov_stiffness.py           # about 20 minutes
@@ -108,10 +110,10 @@ part runs alone and the committed IEA 15 MW figures and results are left as they
 
 | Term (about the box centre) | Shell | Thin-wall | Thin-wall against shell |
 |---|---:|---:|---:|
-| GA_x (chordwise shear, caps) [N] | 9.465 × 10⁷ | 9.160 × 10⁷ | −3.2% |
-| GA_y (flapwise shear, webs) [N] | 9.948 × 10⁶ | 9.548 × 10⁶ | −4.0% |
+| GA_X (flapwise shear, webs) [N] | 9.948 × 10⁶ | 9.548 × 10⁶ | −4.0% |
+| GA_Y (edgewise shear, caps) [N] | 9.465 × 10⁷ | 9.160 × 10⁷ | −3.2% |
 | EA [N] | 4.284 × 10⁸ | 4.285 × 10⁸ | +0.02% |
-| EI_x, EI_y [N m²] | 6.564, 9.450 × 10⁶ | 6.565, 9.450 × 10⁶ | +0.02%, 0.00% |
+| EI_X, EI_Y [N m²] | 9.450, 6.564 × 10⁶ | 9.450, 6.565 × 10⁶ | 0.00%, +0.02% |
 | GJ [N m²] | 1.937 × 10⁶ | 1.926 × 10⁶ | −0.6% |
 | EΓ [N m⁴] (7 × 7) | 2.711 × 10⁴ | 2.543 × 10⁴ | −6.2% |
 | Benscoter S [N m²] | 3.83 × 10⁵ | 4.29 × 10⁵ | +12% |

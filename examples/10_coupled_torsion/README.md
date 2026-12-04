@@ -54,7 +54,7 @@ cantilever with 100 N m at the tip. The tip is held in one of two ways:
 | Free tip: mid-span twist rate | 1.354e-4 rad/m | T / GJ_free = 1.336e-4 | 1.4 % |
 | Held tip: tip twist | 0.1848 mrad | Benscoter with GJ: 0.1879 | 1.7 % |
 | Held tip: mid-span twist rate | 6.06e-5 rad/m | T / GJ = 5.94e-5 | 2.2 % |
-| Free tip: stretch under torque | −23.50 µm | `TimoshenkoBeam` on the 6 × 6: −23.45 µm | 0.2 % |
+| Free tip: stretch under torque | +23.50 µm | `TimoshenkoBeam` on the 6 × 6: +23.45 µm | 0.2 % |
 | Free tip: tip twist | 0.4249 mrad | GBT: 0.4268 | 0.5 % |
 
 Using GJ for the free cantilever would read 2.2 times too stiff, and using GJ_free for

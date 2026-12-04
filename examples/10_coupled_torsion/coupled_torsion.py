@@ -35,11 +35,10 @@ import numpy as np  # noqa: E402
 
 from _shared import composite_box as box  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
+from _shared.frames import add_load, mesh_twist  # noqa: E402
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
-from anisotropic_section_model import (GeneralizedBeam, RestrainedTorsionBeam, ThinWalledSection,  # noqa: E402
+from anisotropic_section_model import (GeneralizedBeam, RestrainedTorsionBeam, SolidSection, ThinWalledSection,  # noqa: E402
                                        TimoshenkoBeam)
-from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_wall import BEAMDYN_FROM_ONEDFEM  # noqa: E402
 from laminate_constitutive_model import create_default_library  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
@@ -47,7 +46,7 @@ B = box.SPAR
 ANGLES = [0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0]
 THETA = 30.0
 LENGTH = 3.2
-TORQUE = 100.0      # N m
+TORQUE = 100.0      # N m, M_Z (about +Z, frame B)
 N_SPAN = 64
 
 
@@ -57,12 +56,11 @@ def layup(theta):
 
 # ----------------------------------------------------------------------------- section sweep
 def sweep(lib):
-    p = BEAMDYN_FROM_ONEDFEM
     out = {"theta": ANGLES, "GJ": [], "GJ_free": [], "solid_GJ": [], "solid_GJ_free": [], "EGamma": [],
            "decay_length": []}
     for th in ANGLES:
         s = box.thin(lib, layup(th), b=B)
-        Ks = SolidSectionAnalysis(box.solid(lib, layup(th), b=B)).stiffness[np.ix_(p, p)]
+        Ks = SolidSection(box.solid(lib, layup(th), b=B)).timoshenko_stiffness((0.0, 0.0))
         out["GJ"].append(s.GJ)
         out["GJ_free"].append(s.GJ_free)
         out["solid_GJ"].append(float(Ks[5, 5]))
@@ -89,7 +87,7 @@ def shell_cantilever(lib, tip):
     rigid_link(mesh, bcs, ref, tipn, dofs=(0, 1) if tip == "free" else (0, 1, 2, 3, 4, 5))
     bcs.fix([ref], [2, 3, 4])
     case = LoadCase(tip)
-    case.add_nodal_load(ref, 5, TORQUE)
+    add_load(case, ref, 5, TORQUE)  # the mesh is in the kernel's order: its z moment is -M_Z
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
 
     rows = {}
@@ -98,7 +96,8 @@ def shell_cantilever(lib, tip):
         P = np.array([xyz[n][:2] for n in nodes])
         d = np.array([sol.node_displacement(n)[:3] for n in nodes])
         r, ut = P - P.mean(0), d[:, :2] - d[:, :2].mean(0)
-        rows[float(z)] = (float(np.sum(r[:, 0] * ut[:, 1] - r[:, 1] * ut[:, 0]) / np.sum(r * r)), float(d[:, 2].mean()))
+        twist = mesh_twist(np.sum(r[:, 0] * ut[:, 1] - r[:, 1] * ut[:, 0]) / np.sum(r * r))  # about +Z
+        rows[float(z)] = (float(twist), float(d[:, 2].mean()))
     zs = sorted(rows)
     return {"z": zs, "twist": [rows[z][0] for z in zs], "stretch": [rows[z][1] for z in zs],
             "section": ThinWalledSection.from_blade_mesh(b, z=LENGTH)}

@@ -20,15 +20,19 @@ multi-cell sections:
 These feed ``RestrainedTorsionBeam`` (non-uniform torsion with a bimoment) and
 ``GeneralizedBeam`` (GBT, which adds the cross-section's own distortion).
 
-Axes: z along the beam, (x, y) in the section. A wall runs from ``start`` to ``end``;
-its contour coordinate s points that way and its laminate normal is z x s (the left of
-the wall seen from +z, looking along s). Ply angles are measured from the beam axis
-about that normal, so a wall cut from a shell model with the beam axis as the material
-axis keeps its plies. A wall lies on its laminate's reference surface: a laminate with
-an ``offset`` has its mid-plane that far along the wall normal, and its ABD is taken
-about the wall (the reference surface), so the eccentricity is in the wall law. The
-classical closed-form values (``classical``) place each wall's membrane stiffness at
-its mid-plane instead.
+Axes: the public frame is the geometry kernel's B (``axes``): Z along the beam, X
+flapwise towards the suction side, Y towards the trailing edge. ``points``, the centres,
+the reference points and every vector and matrix are in B; the solver itself works in
+the kernel's Cartesian (swapped) order, (x, y) = (Y, X), in which cuts and shell meshes
+are built, and the class converts at its edges. A wall runs from ``start`` to ``end``;
+its contour coordinate s points that way and its laminate normal is ``s x Z`` in B (the
+kernel's ``z x s`` in the swapped order: the same direction). Ply angles are measured
+from the beam axis about that normal, so a wall cut from a shell model with the beam
+axis as the material axis keeps its plies. A wall lies on its laminate's reference
+surface: a laminate with an ``offset`` has its mid-plane that far along the wall normal,
+and its ABD is taken about the wall (the reference surface), so the eccentricity is in
+the wall law. The classical closed-form values (``classical``) place each wall's
+membrane stiffness at its mid-plane instead.
 
 Wall stiffness: membrane resultants act with no hoop stress (N_ss = 0) and no
 curvature of the wall itself, which gives the effective axial stiffness
@@ -52,15 +56,18 @@ modes free of work with a torque, while its own energy takes the full wall stiff
 
 from __future__ import annotations
 
+import warnings
+
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
 from laminate_constitutive_model.laminate_kinematics import integrate_abd
 from laminate_constitutive_model.laminate_mechanics import Laminate
 
-from .axes import FROM_ENGINE
+from . import axes
+from .axes import FROM_ENGINE, from_swapped, point_from_swapped, point_to_swapped
 from .axes import mass_matrix as _mass_matrix
 
 
@@ -86,9 +93,17 @@ def condensed_wall_stiffness(laminate: Laminate) -> np.ndarray:
     return K[np.ix_(keep, keep)] - np.outer(K[keep, 1], K[1, keep]) / K[1, 1]
 
 
-#: positions of the public strains [gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z] in the
-#: engine's [eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]; kept for older code, see ``axes``
-BEAMDYN_FROM_ONEDFEM = list(FROM_ENGINE)
+
+def __getattr__(name: str):
+    # BEAMDYN_FROM_ONEDFEM: the positions of the public strains in the engine's, before
+    # ``axes`` (0.4.0) named them; deprecated in 0.9.0, goes in 1.0
+    if name == "BEAMDYN_FROM_ONEDFEM":
+        import warnings
+
+        warnings.warn("thin_wall.BEAMDYN_FROM_ONEDFEM is axes.FROM_ENGINE (or use axes.from_engine); "
+                      "it goes in 1.0", DeprecationWarning, stacklevel=2)
+        return list(FROM_ENGINE)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _line_integral(fi, fj, gi, gj, b):
@@ -102,7 +117,7 @@ class ThinWalledSection:
     Parameters
     ----------
     points:
-        (n, 2) wall-midline coordinates (x, y).
+        (n, 2) wall-midline coordinates (X, Y) in B (``axes``).
     walls:
         ``Wall`` objects, or (start, end, laminate[, name]) tuples.
     wall_bending:
@@ -116,6 +131,21 @@ class ThinWalledSection:
         reads GJ 16% low. The two are the same for symmetric walls. The coupled analysis
         takes it as its ``hoop`` option (``"restrained"``: no hoop curvature;
         ``"free"``: no hoop force or moment).
+
+    The same walls in the engine frame are ``geometry`` (a ``thin_walled.MidlineGeometry``,
+    laminates by id), and their coupled analysis is ``analysis`` (a
+    ``thin_walled.ThinWalledSectionAnalysis``); this is the one section class to build
+    from laminates, and those two are its engine underneath.
+
+    Torsion: ``GJ`` [N m^2] is the torsional stiffness (Saint-Venant shear flows plus the
+    walls' own twisting stiffness), about the shear centre. ``Ip`` is not the polar second
+    moment of area: it is Benscoter's polar *stiffness* ``sum G t b r_n^2`` [N m^2] of the
+    walls about the shear centre (``r_n`` the wall's distance from it), the torsional
+    stiffness of a section whose warping is fully restrained in shear, so
+    ``S_warping = Ip - J_membrane`` and ``benscoter_mu = S_warping / Ip``. The geometric
+    constants ``J_t`` and ``I_p`` [m^4] of an isotropic section are
+    ``SectionAnalysis.from_isotropic``'s inputs; the rotary inertia of a laminated section
+    is ``mass_matrix()[5, 5]`` [kg m].
     """
 
     # set by the from_* constructors only
@@ -123,17 +153,19 @@ class ThinWalledSection:
     z: float  # span position of the cut
 
     def __init__(self, points, walls: Sequence, wall_bending: str = "restrained"):
-        self.points = np.asarray(points, dtype=float).reshape(-1, 2)
+        # the solver works in the swapped order (the kernel's Cartesian x, y); the
+        # public points, centres, vectors and matrices are in B (``axes``)
+        self._points = point_to_swapped(np.asarray(points, dtype=float).reshape(-1, 2))
         ws = []
         for w in walls:
             ws.append(w if isinstance(w, Wall) else Wall(int(w[0]), int(w[1]), w[2], w[3] if len(w) > 3 else ""))
         if not ws:
             raise ValueError("a section needs at least one wall")
         for w in ws:
-            if not (0 <= w.start < len(self.points) and 0 <= w.end < len(self.points)) or w.start == w.end:
+            if not (0 <= w.start < len(self._points) and 0 <= w.end < len(self._points)) or w.start == w.end:
                 raise ValueError(f"wall {w} needs two different section points")
         self.walls: Tuple[Wall, ...] = tuple(ws)
-        n = len(self.points)
+        n = len(self._points)
         used = sorted({w.start for w in ws} | {w.end for w in ws})
         if len(used) != n:
             raise ValueError("every section point must belong to a wall")
@@ -152,15 +184,15 @@ class ThinWalledSection:
             raise ValueError("the walls must form one connected section")
         self.n_cells = len(ws) - n + 1  # independent closed loops (cycle rank)
 
-        P = self.points
+        P = self._points
         self.start = np.array([w.start for w in ws])
         self.end = np.array([w.end for w in ws])
         d = P[self.end] - P[self.start]
         self.length = np.linalg.norm(d, axis=1)
         if np.any(self.length <= 0.0):
             raise ValueError("walls need a positive length")
-        self.tangent = d / self.length[:, None]
-        self.normal = np.column_stack([-self.tangent[:, 1], self.tangent[:, 0]])  # z x s
+        self._tangent = d / self.length[:, None]
+        self._normal = np.column_stack([-self._tangent[:, 1], self._tangent[:, 0]])  # z x s
         self.stiffness = np.array([condensed_wall_stiffness(w.laminate) for w in ws])  # (n_walls, 5, 5)
         if wall_bending not in ("restrained", "free"):
             raise ValueError("wall_bending must be 'restrained' or 'free'")
@@ -284,7 +316,7 @@ class ThinWalledSection:
             if t[0] * n3[1] - t[1] * n3[0] < 0.0:  # (z x t) . n3 < 0: run the wall the other way
                 i, j = j, i
             walls.append(Wall(i, j, lam, name))
-        section = cls(P, walls, **options)
+        section = cls(point_from_swapped(P), walls, **options)
         section.mesh_nodes = order  # mesh node id of each section point
         section.z = float(z)
         return section
@@ -338,8 +370,8 @@ class ThinWalledSection:
                     offset=parts[-1].offset - 0.5 * sum(part.thickness for part in parts[:-1]))
                 stacks[seg.layers] = lam
             walls.append(Wall(seg.start, seg.end, lam, seg.name))
-        P = mid.points
-        section = cls(P, walls, **options)
+        P = mid.points  # the kernel's Cartesian order
+        section = cls(point_from_swapped(P), walls, **options)
         section.z = float(getattr(cut, "z", 0.0))
         return section
 
@@ -351,25 +383,25 @@ class ThinWalledSection:
         return float(np.sum(w * _line_integral(fi, fj, gi, gj, self.length)))
 
     def _solve(self) -> None:
-        P, i, j, b = self.points, self.start, self.end, self.length
+        P, i, j, b = self._points, self.start, self.end, self.length
         x, y = P[:, 0], P[:, 1]
         Et, Gt = self.Et, self.Gt
         self.EA = float(np.sum(Et * b))
         # each wall's membrane stiffness acts at its mid-plane: the wall moved by its
         # laminate's eccentricity along the wall normal
-        ex, ey = self.eccentricity * self.normal[:, 0], self.eccentricity * self.normal[:, 1]
+        ex, ey = self.eccentricity * self._normal[:, 0], self.eccentricity * self._normal[:, 1]
         xi, xj, yi, yj = x[i] + ex, x[j] + ex, y[i] + ey, y[j] + ey
         xc = self._integrals(xi, xj, weight=Et) / self.EA
         yc = self._integrals(yi, yj, weight=Et) / self.EA
-        self.centroid = (xc, yc)
+        self._centroid = (xc, yc)
         Xi, Xj, Yi, Yj = xi - xc, xj - xc, yi - yc, yj - yc
-        self.EI_xx = self._integrals(Yi, Yj, Yi, Yj, Et)  # about the x axis: integral Et y^2
-        self.EI_yy = self._integrals(Xi, Xj, Xi, Xj, Et)
-        self.EI_xy = self._integrals(Xi, Xj, Yi, Yj, Et)
+        self._EI_xx = self._integrals(Yi, Yj, Yi, Yj, Et)  # about the x axis: integral Et y^2
+        self._EI_yy = self._integrals(Xi, Xj, Xi, Xj, Et)
+        self._EI_xy = self._integrals(Xi, Xj, Yi, Yj, Et)
         self.mass_per_length = float(np.sum(self.areal_density * b))
 
         # Saint-Venant warping about the origin: minimise sum Gt b (r_n - d omega/ds)^2
-        r0 = x[i] * self.tangent[:, 1] - y[i] * self.tangent[:, 0]
+        r0 = x[i] * self._tangent[:, 1] - y[i] * self._tangent[:, 0]
         n = len(P)
         c = Gt / b
         L = np.zeros((n, n))
@@ -388,7 +420,7 @@ class ThinWalledSection:
         omega0 = np.linalg.solve(L, g)
         q = Gt * (r0 - (omega0[j] - omega0[i]) / b)
         q[np.abs(q) < 1e-12 * max(np.max(np.abs(Gt * r0)), 1e-300)] = 0.0
-        self.shear_flow = q  # per unit twist rate (N/m per rad/m); independent of the pole
+        self._shear_flow = q  # per unit twist rate (N/m per rad/m); independent of the pole
         self.J_membrane = float(np.sum(q**2 * b / Gt))
         self.GJ_walls = float(np.sum(4.0 * self.D66 * b))
         self.GJ = self.J_membrane + self.GJ_walls
@@ -397,19 +429,19 @@ class ThinWalledSection:
         # omega_P = omega_0 - xP y + yP x + const
         Iwx = self._integrals(omega0[i], omega0[j], Xi, Xj, Et)
         Iwy = self._integrals(omega0[i], omega0[j], Yi, Yj, Et)
-        A = np.array([[-self.EI_xy, self.EI_yy], [-self.EI_xx, self.EI_xy]])
+        A = np.array([[-self._EI_xy, self._EI_yy], [-self._EI_xx, self._EI_xy]])
         xs, ys = np.linalg.solve(A, [-Iwx, -Iwy])
-        self.shear_centre = (float(xs), float(ys))
+        self._shear_centre = (float(xs), float(ys))
         omega = omega0 - xs * y + ys * x
         omega -= self._integrals(omega[i], omega[j], weight=Et) / self.EA
-        self.omega = omega
+        self._omega = omega
         self.EGamma_primary = self._integrals(omega[i], omega[j], omega[i], omega[j], Et)
-        rt_i = (x[i] - xs) * self.tangent[:, 0] + (y[i] - ys) * self.tangent[:, 1]
+        rt_i = (x[i] - xs) * self._tangent[:, 0] + (y[i] - ys) * self._tangent[:, 1]
         rt_j = rt_i + b
         self.EGamma_secondary = self._integrals(rt_i, rt_j, rt_i, rt_j, self.D11)
         self.EGamma = self.EGamma_primary + self.EGamma_secondary
-        self.r_n = (x[i] - xs) * self.tangent[:, 1] - (y[i] - ys) * self.tangent[:, 0]  # about the shear centre
-        self.Ip = float(np.sum(Gt * b * self.r_n**2))
+        self._r_n = (x[i] - xs) * self._tangent[:, 1] - (y[i] - ys) * self._tangent[:, 0]  # about the shear centre
+        self.Ip = float(np.sum(Gt * b * self._r_n**2))
         self.S_warping = max(self.Ip - self.J_membrane, 0.0)
 
     def _couple(self) -> None:
@@ -423,12 +455,12 @@ class ThinWalledSection:
         """
         from anisotropic_section_model.thin_walled.laminate import WallLaminate
         from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
-        from anisotropic_section_model.thin_walled.thin_walled_geometry import ThinWalledSection as _Geometry
-        from anisotropic_section_model.thin_walled.thin_walled_geometry import Wall as _GeometryWall
+        from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry
+        from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineWall
 
-        self.classical = {
-            "EA": self.EA, "EI_xx": self.EI_xx, "EI_yy": self.EI_yy, "EI_xy": self.EI_xy, "GJ": self.GJ,
-            "EGamma": self.EGamma, "centroid": self.centroid, "shear_centre": self.shear_centre,
+        self._classical = {
+            "EA": self.EA, "EI_xx": self._EI_xx, "EI_yy": self._EI_yy, "EI_xy": self._EI_xy, "GJ": self.GJ,
+            "EGamma": self.EGamma, "centroid": self._centroid, "shear_centre": self._shear_centre,
         }
         ids: Dict[int, int] = {}
         laminates = {}
@@ -437,26 +469,27 @@ class ThinWalledSection:
             lid = ids.setdefault(id(w.laminate), len(ids))
             if lid not in laminates:
                 laminates[lid] = WallLaminate.from_laminate(w.laminate)
-            geometry_walls.append(_GeometryWall(k, int(w.start), int(w.end), lid))
-        geometry = _Geometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self.points)}, geometry_walls)
+            geometry_walls.append(MidlineWall(k, int(w.start), int(w.end), lid))
+        geometry = MidlineGeometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self._points)}, geometry_walls)
+        self.geometry = geometry
         self.analysis = ThinWalledSectionAnalysis(geometry, laminates, hoop=self.wall_bending)
         a = self.analysis
-        self.centroid = a.tension_centre
-        self.shear_centre = a.shear_centre
-        Kc = self.timoshenko_stiffness(self.centroid)
+        self._centroid = a.tension_centre
+        self._shear_centre = a.shear_centre
+        Kc = self._timoshenko_swapped(self._centroid)
         self.EA = float(Kc[2, 2])
-        self.EI_xx = float(Kc[3, 3])
-        self.EI_yy = float(Kc[4, 4])
-        self.EI_xy = float(-Kc[3, 4])
-        self.GJ = float(self.timoshenko_stiffness(self.shear_centre)[5, 5])
+        self._EI_xx = float(Kc[3, 3])
+        self._EI_yy = float(Kc[4, 4])
+        self._EI_xy = float(-Kc[3, 4])
+        self.GJ = float(self._timoshenko_swapped(self._shear_centre)[5, 5])
         self.EGamma = a.warping_constant
         # warping: the coupled torsional warping and Benscoter warping shear stiffness.
         # The analysis' warping is +omega per unit twist rate (u = ... + omega theta'),
         # Benscoter's here is w = -omega phi, hence the sign.
-        self.classical.update({"omega": self.omega, "Ip": self.Ip, "S_warping": self.S_warping,
+        self._classical.update({"omega": self._omega, "Ip": self.Ip, "S_warping": self.S_warping,
                                "J_membrane": self.J_membrane})
         pw = a.point_warping()
-        self.omega = -np.array([pw[k] for k in range(len(self.points))])
+        self._omega = -np.array([pw[k] for k in range(len(self._points))])
         K8 = a.benscoter_stiffness
         self.S_warping = max(float(K8[6, 6]), 0.0)
         self.J_membrane = max(self.GJ - self.GJ_walls, 0.0)
@@ -496,8 +529,8 @@ class ThinWalledSection:
         The value at a point uses the Et of the walls meeting there (averaged); see
         ``wall_warping_resultant`` for per-wall values.
         """
-        Et_node = np.zeros(len(self.points))
-        cnt = np.zeros(len(self.points))
+        Et_node = np.zeros(len(self._points))
+        cnt = np.zeros(len(self._points))
         for k in range(len(self.walls)):
             for p in (self.start[k], self.end[k]):
                 Et_node[p] += self.Et[k]
@@ -507,7 +540,8 @@ class ThinWalledSection:
     def wall_warping_resultant(self, bimoment: float) -> Tuple[np.ndarray, np.ndarray]:
         """N_zz at the start and end of every wall for a bimoment."""
         f = bimoment / self.EGamma * self.Et
-        return f * self.omega[self.start], f * self.omega[self.end]
+        omega = self.omega
+        return f * omega[self.start], f * omega[self.end]
 
     # ------------------------------------------------------------ beam stiffness matrices
     def _axial_bending_stiffness(self, reference) -> np.ndarray:
@@ -515,7 +549,7 @@ class ThinWalledSection:
 
         Plane sections: eps_zz = eps + kappa_x y - kappa_y x (coordinates from the reference).
         """
-        P, i, j = self.points, self.start, self.end
+        P, i, j = self._points, self.start, self.end
         xr, yr = reference
         f = [np.ones(len(P)), P[:, 1] - yr, -(P[:, 0] - xr)]
         K = np.zeros((3, 3))
@@ -527,6 +561,19 @@ class ThinWalledSection:
     def shear_flow_basis(self, reference=(0.0, 0.0)) -> Dict[str, np.ndarray]:
         """Shear flows of transverse shear, as values at three Gauss points on every wall.
 
+        Returns ``open_X``, ``open_Y`` (n_walls, 3): a shear flow in equilibrium with the
+        axial stress gradient of a unit shear force F_X or F_Y (B, bending varying along
+        Z, plane sections, about ``reference`` (X, Y)), with no flow out of free edges;
+        ``loops`` (n_cells, n_walls): the closed-cell flows that can be added to it
+        (constant along each wall, positive along the wall direction); and the Gauss
+        data ``s`` (n_walls, 3) and ``w`` (n_walls, 3) for integrating along the walls.
+        """
+        b = self._shear_flow_basis_swapped(point_to_swapped(reference))
+        return {"open_X": b["open_y"], "open_Y": b["open_x"], "loops": b["loops"], "s": b["s"], "w": b["w"]}
+
+    def _shear_flow_basis_swapped(self, reference=(0.0, 0.0)) -> Dict[str, np.ndarray]:
+        """Shear flows of transverse shear, as values at three Gauss points on every wall.
+
         Returns ``open_x``, ``open_y`` (n_walls, 3): a shear flow in equilibrium with the
         axial stress gradient of a unit shear force Fx or Fy (bending varying along z,
         plane sections, about ``reference``), with no flow out of free edges; ``loops``
@@ -534,7 +581,7 @@ class ThinWalledSection:
         each wall, positive along the wall direction); and the Gauss data ``s`` (n_walls,
         3) and ``w`` (n_walls, 3) for integrating along the walls.
         """
-        P, i, j, b = self.points, self.start, self.end, self.length
+        P, i, j, b = self._points, self.start, self.end, self.length
         n_pts, n_w = len(P), len(b)
         Kab = self._axial_bending_stiffness(reference)
         Cab = np.linalg.inv(Kab)
@@ -565,6 +612,12 @@ class ThinWalledSection:
         return out
 
     def shear_torsion_compliance(self, reference=(0.0, 0.0)) -> np.ndarray:
+        """3 x 3 compliance of [F_X, F_Y, M_Z] to [gamma_X, gamma_Y, kappa_Z] about
+        ``reference`` (X, Y), in B; see ``_shear_torsion_compliance_swapped``."""
+        T = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])
+        return T @ self._shear_torsion_compliance_swapped(point_to_swapped(reference)) @ T.T
+
+    def _shear_torsion_compliance_swapped(self, reference=(0.0, 0.0)) -> np.ndarray:
         """3 x 3 compliance of [Fx, Fy, Mz] to [gamma_x, gamma_y, kappa_z] about ``reference``.
 
         Minimum complementary energy of the wall shear flows (sum of the integral of
@@ -572,13 +625,13 @@ class ThinWalledSection:
         stiffness GJ_walls), with the closed-cell flows free and the torque in
         equilibrium. The section warps freely (Saint-Venant torsion, Timoshenko shear).
         """
-        basis = self.shear_flow_basis(reference)
+        basis = self._shear_flow_basis_swapped(reference)
         w = basis["w"]
         loops = basis["loops"]
         n_c = loops.shape[0]
         xr, yr = reference
-        P, i = self.points, self.start
-        r_n = (P[i, 0] - xr) * self.tangent[:, 1] - (P[i, 1] - yr) * self.tangent[:, 0]
+        P, i = self._points, self.start
+        r_n = (P[i, 0] - xr) * self._tangent[:, 1] - (P[i, 1] - yr) * self._tangent[:, 0]
         # columns of q (n_walls, 3 Gauss points): Fx, Fy, Mz (no flow), loops
         cols = [basis["open_x"], basis["open_y"], np.zeros_like(w)] + [np.repeat(l[:, None], 3, axis=1) for l in loops]
         Q = np.stack([c.ravel() for c in cols], axis=1)
@@ -595,102 +648,195 @@ class ThinWalledSection:
         return H
 
     def timoshenko_stiffness(self, reference=(0.0, 0.0)) -> np.ndarray:
-        """6 x 6 Timoshenko stiffness about ``reference`` (in the section axes), fully coupled.
+        """6 x 6 Timoshenko stiffness about ``reference`` (X, Y), fully coupled, in B.
 
-        Order (as BeamDyn and the windIO files): [Fx, Fy, N, Mx, My, Mz] against
-        [gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z], with gamma_x = u_x' - theta_y
-        and gamma_y = u_y' + theta_x. From the coupled section analysis (``analysis``),
-        whose axes are 1d-fem's: its beam axis x is z here and its (y, z) are (x, y), so
-        its strains [eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi] are
-        [eps, kappa_x, kappa_y, gamma_x, gamma_y, kappa_z] here. Every coupling between
-        extension, bending, shear and torsion from unbalanced walls is included.
+        Order (as BeamDyn and the windIO files, ``axes.FORCES`` against ``axes.STRAINS``):
+        [F_X, F_Y, N, M_X, M_Y, M_Z] against [gamma_X, gamma_Y, eps, kappa_X, kappa_Y,
+        kappa_Z], with gamma_X = u_X' - theta_Y and gamma_Y = u_Y' + theta_X. From the
+        coupled section analysis (``analysis``, in the engine frame: ``axes.from_engine``).
+        Every coupling between extension, bending, shear and torsion from unbalanced
+        walls is included.
         """
-        from anisotropic_section_model.thin_walled.section_analysis import stiffness_about
+        return axes.stiffness_about(self.analysis.stiffness, reference)
 
-        K = stiffness_about(self.analysis.stiffness, float(reference[0]), float(reference[1]))
-        p = BEAMDYN_FROM_ONEDFEM
-        return K[np.ix_(p, p)]
+    def _timoshenko_swapped(self, reference=(0.0, 0.0)) -> np.ndarray:
+        """``timoshenko_stiffness`` in the swapped order, about a swapped-order point."""
+        return from_swapped(self.timoshenko_stiffness(point_from_swapped(reference)))
 
     def classical_timoshenko_stiffness(self, reference=(0.0, 0.0)) -> np.ndarray:
-        """Classical thin-wall 6 x 6 stiffness about ``reference``, kept as a check on ``timoshenko_stiffness``.
+        """Classical thin-wall 6 x 6 stiffness about ``reference`` (X, Y), in B, kept as a
+        check on ``timoshenko_stiffness`` (same order).
 
-        Order (as BeamDyn and the windIO files): [Fx, Fy, N, Mx, My, Mz] against
-        [gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z], with gamma_x = u_x' - theta_y
-        and gamma_y = u_y' + theta_x. Thin-wall theory: the axial and bending block comes
-        from plane sections with each wall's Et, the shear and torsion block from the
-        shear flows (``shear_torsion_compliance``). Couplings between the two blocks
-        from unbalanced walls are not included (``beam_section_properties`` measures
-        them on the shell model).
+        Thin-wall theory: the axial and bending block comes from plane sections with each
+        wall's Et, the shear and torsion block from the shear flows
+        (``shear_torsion_compliance``). Couplings between the two blocks from unbalanced
+        walls are not included (``beam_section_properties`` measures them on the shell
+        model).
         """
+        ref = point_to_swapped(reference)
         K = np.zeros((6, 6))
-        K[2:5, 2:5] = self._axial_bending_stiffness(reference)
-        st = np.linalg.inv(self.shear_torsion_compliance(reference))
+        K[2:5, 2:5] = self._axial_bending_stiffness(ref)
+        st = np.linalg.inv(self._shear_torsion_compliance_swapped(ref))
         idx = [0, 1, 5]
         K[np.ix_(idx, idx)] = 0.5 * (st + st.T)
-        return K
+        return from_swapped(K)
 
     def vlasov_stiffness(self, reference=(0.0, 0.0)) -> np.ndarray:
-        """7 x 7 Timoshenko-Vlasov stiffness: ``timoshenko_stiffness`` plus the warping DOF.
+        """7 x 7 Timoshenko-Vlasov stiffness about ``reference`` (X, Y), in B:
+        ``timoshenko_stiffness`` plus the warping DOF.
 
-        The seventh strain is the warping amplitude's gradient, kappa_z' in Vlasov's
-        theory (or phi' in Benscoter's), and its force is the bimoment B. The warping
+        The seventh strain is the warping amplitude's gradient, kappa_Z' in Vlasov's
+        theory (or phi' in Benscoter's), and its force is the bimoment. The warping
         function is taken about the shear centre and orthogonal to extension and bending,
-        so in thin-wall theory B is uncoupled from the other forces and K[6, 6] = EΓ.
-        ``S_warping`` is the extra shear stiffness Benscoter's theory needs for a closed
-        section.
+        so in thin-wall theory the bimoment is uncoupled from the other forces and
+        K[6, 6] = EΓ. ``S_warping`` is the extra shear stiffness Benscoter's theory needs
+        for a closed section.
         """
         from anisotropic_section_model.thin_walled.section_analysis import translation_matrix
 
+        ref = point_to_swapped(reference)
         K = np.zeros((7, 7))
-        K[:6, :6] = self.timoshenko_stiffness(reference)
+        K[:6, :6] = self._timoshenko_swapped(ref)
         # couplings of the warping gradient with the six strains (zero for balanced walls).
         # The analysis' warping amplitude psi is the twist rate here (its warping
         # omega_analysis psi is -omega phi with omega = -omega_analysis)
-        P = translation_matrix(float(reference[0]), float(reference[1]))
-        c = (np.linalg.inv(P).T @ self._warping_coupling)[BEAMDYN_FROM_ONEDFEM]
+        P = translation_matrix(float(ref[0]), float(ref[1]))
+        c = (np.linalg.inv(P).T @ self._warping_coupling)[list(FROM_ENGINE)]
         K[6, :6] = c
         K[:6, 6] = c
         K[6, 6] = self.EGamma
-        return K
+        return from_swapped(K)
 
     def mass_matrix(self, reference=(0.0, 0.0)) -> np.ndarray:
-        """6 x 6 sectional mass matrix about ``reference`` (in the section axes).
+        """6 x 6 sectional mass matrix about ``reference`` (X, Y), in B.
 
-        Same order and form as BeamDyn's: [u_x, u_y, u_z, theta_x, theta_y, theta_z],
+        Same order and form as BeamDyn's: [u_X, u_Y, u_Z, theta_X, theta_Y, theta_Z],
 
-            [[m, 0, 0, 0, 0, -m yc], [0, m, 0, 0, 0, m xc], [0, 0, m, m yc, -m xc, 0],
-             [0, 0, m yc, i_xx, -i_xy, 0], [0, 0, -m xc, -i_xy, i_yy, 0],
-             [-m yc, m xc, 0, 0, 0, i_xx + i_yy]]
+            [[m, 0, 0, 0, 0, -m Yc], [0, m, 0, 0, 0, m Xc], [0, 0, m, m Yc, -m Xc, 0],
+             [0, 0, m Yc, i_XX, -i_XY, 0], [0, 0, -m Xc, -i_XY, i_YY, 0],
+             [-m Yc, m Xc, 0, 0, 0, i_XX + i_YY]]
 
-        with (xc, yc) the mass centre from ``reference``, i_xx = ∫ρ (y - y_r)²,
-        i_yy = ∫ρ (x - x_r)² and i_xy = ∫ρ (x - x_r)(y - y_r) per unit length. From the
+        with (Xc, Yc) the mass centre from ``reference``, i_XX = ∫ρ (Y - Y_r)²,
+        i_YY = ∫ρ (X - X_r)² and i_XY = ∫ρ (X - X_r)(Y - Y_r) per unit length. From the
         coupled analysis' ``mass_properties``: ply densities through each wall's
         thickness, laminate offsets included.
         """
         return _mass_matrix(self.analysis.mass_properties, reference)
 
+    # ------------------------------------------------------------ public geometry in B
+    @property
+    def points(self) -> np.ndarray:
+        """(n, 2) wall-midline points (X, Y) in B."""
+        return point_from_swapped(self._points)
+
+    @property
+    def tangent(self) -> np.ndarray:
+        """(n_walls, 2) unit wall directions (X, Y) in B, from start to end."""
+        return point_from_swapped(self._tangent)
+
+    @property
+    def normal(self) -> np.ndarray:
+        """(n_walls, 2) unit wall normals (X, Y) in B: the laminate normal, ``tangent x Z``
+        (out of a section whose walls run anticlockwise seen from the tip in B)."""
+        return point_from_swapped(self._normal)
+
+    @property
+    def centroid(self) -> Tuple[float, float]:
+        """Tension centre (X, Y) in B: where an axial force bends nothing."""
+        return (float(self._centroid[1]), float(self._centroid[0]))
+
+    @property
+    def shear_centre(self) -> Tuple[float, float]:
+        """Shear centre (X, Y) in B: where a transverse force twists nothing."""
+        return (float(self._shear_centre[1]), float(self._shear_centre[0]))
+
+    @property
+    def EI_XX(self) -> float:
+        """Edgewise bending stiffness ∫E Y² about the tension centre [N m²] (kernel I_XX)."""
+        return float(self._EI_yy)
+
+    @property
+    def EI_YY(self) -> float:
+        """Flapwise bending stiffness ∫E X² about the tension centre [N m²] (kernel I_YY)."""
+        return float(self._EI_xx)
+
+    @property
+    def EI_XY(self) -> float:
+        """Product ∫E X Y about the tension centre [N m²]."""
+        return float(self._EI_xy)
+
+    @property
+    def omega(self) -> np.ndarray:
+        """Warping function at each section point, per unit twist rate kappa_Z (B) [m²]."""
+        return -self._omega
+
+    @property
+    def shear_flow(self) -> np.ndarray:
+        """Saint-Venant shear flow in each wall per unit twist rate kappa_Z (B) [N/m per rad/m],
+        positive along the wall direction."""
+        return -self._shear_flow
+
+    @property
+    def r_n(self) -> np.ndarray:
+        """Signed distance of each wall from the shear centre, ``(r x tangent) . Z`` in B [m]."""
+        return -self._r_n
+
+    @property
+    def classical(self) -> Dict[str, Any]:
+        """The classical thin-wall values that the coupled analysis replaced, in B."""
+        c = self._classical
+        return {"EA": c["EA"], "EI_XX": c["EI_yy"], "EI_YY": c["EI_xx"], "EI_XY": c["EI_xy"], "GJ": c["GJ"],
+                "EGamma": c["EGamma"], "centroid": (c["centroid"][1], c["centroid"][0]),
+                "shear_centre": (c["shear_centre"][1], c["shear_centre"][0]), "omega": -np.asarray(c["omega"]),
+                "Ip": c["Ip"], "S_warping": c["S_warping"], "J_membrane": c["J_membrane"]}
+
+    @property
+    def EI_xx(self) -> float:
+        """Deprecated: the swapped-order name of ``EI_YY`` (flapwise, ∫E X²)."""
+        _renamed("EI_xx", "EI_YY")
+        return float(self._EI_xx)
+
+    @property
+    def EI_yy(self) -> float:
+        """Deprecated: the swapped-order name of ``EI_XX`` (edgewise, ∫E Y²)."""
+        _renamed("EI_yy", "EI_XX")
+        return float(self._EI_yy)
+
+    @property
+    def EI_xy(self) -> float:
+        """Deprecated: ``EI_XY``."""
+        _renamed("EI_xy", "EI_XY")
+        return float(self._EI_xy)
+
     def contour(self) -> List[Tuple[np.ndarray, np.ndarray]]:
-        """(start, end) point pairs of the walls, for plotting."""
-        return [(self.points[a], self.points[b]) for a, b in zip(self.start, self.end)]
+        """(start, end) point pairs (X, Y) of the walls, for plotting."""
+        P = self.points
+        return [(P[a], P[b]) for a, b in zip(self.start, self.end)]
 
     def classical_summary(self) -> Dict[str, float]:
-        """The classical thin-wall values that the coupled analysis replaced."""
+        """The classical thin-wall values that the coupled analysis replaced (B)."""
         c = self.classical
-        return {"EA": c["EA"], "EI_xx": c["EI_xx"], "EI_yy": c["EI_yy"], "GJ": c["GJ"], "EGamma": c["EGamma"],
-                "shear_centre_x": c["shear_centre"][0], "shear_centre_y": c["shear_centre"][1]}
+        return {"EA": c["EA"], "EI_XX": c["EI_XX"], "EI_YY": c["EI_YY"], "GJ": c["GJ"], "EGamma": c["EGamma"],
+                "shear_centre_X": c["shear_centre"][0], "shear_centre_Y": c["shear_centre"][1]}
 
     def summary(self) -> Dict[str, float]:
+        """Headline values (B names: ``EI_XX`` edgewise, ``EI_YY`` flapwise, the shear
+        centre's ``X`` and ``Y``)."""
         return {
-            "EA": self.EA, "EI_xx": self.EI_xx, "EI_yy": self.EI_yy, "GJ": self.GJ,
+            "EA": self.EA, "EI_XX": self.EI_XX, "EI_YY": self.EI_YY, "GJ": self.GJ,
             "GJ_walls": self.GJ_walls, "EGamma": self.EGamma, "EGamma_secondary": self.EGamma_secondary,
             "Ip": self.Ip, "S_warping": self.S_warping, "mu": self.benscoter_mu,
-            "shear_centre_x": self.shear_centre[0], "shear_centre_y": self.shear_centre[1],
+            "shear_centre_X": self.shear_centre[0], "shear_centre_Y": self.shear_centre[1],
             "decay_length": self.decay_length, "cells": self.n_cells,
         }
 
     def __repr__(self) -> str:
-        return (f"ThinWalledSection({len(self.points)} points, {len(self.walls)} walls, {self.n_cells} cells, "
+        return (f"ThinWalledSection({len(self._points)} points, {len(self.walls)} walls, {self.n_cells} cells, "
                 f"GJ={self.GJ:.4g}, EGamma={self.EGamma:.4g})")
 
 
-__all__ = ["BEAMDYN_FROM_ONEDFEM", "Wall", "ThinWalledSection", "condensed_wall_stiffness"]
+def _renamed(old: str, new: str) -> None:
+    warnings.warn(f"ThinWalledSection.{old} is the swapped-order name; use {new} (frame B, axes); "
+                  f"{old} goes in 1.0", DeprecationWarning, stacklevel=3)
+
+__all__ = ["Wall", "ThinWalledSection", "condensed_wall_stiffness"]

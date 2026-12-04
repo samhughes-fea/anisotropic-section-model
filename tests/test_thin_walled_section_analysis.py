@@ -7,8 +7,8 @@ from numpy.polynomial.legendre import leggauss
 from anisotropic_section_model.thin_walled import (
     Ply,
     PlyMaterial,
-    ThinWalledSection,
-    Wall,
+    MidlineGeometry,
+    MidlineWall,
     WallLaminate,
 )
 from anisotropic_section_model.thin_walled.section_analysis import (
@@ -30,21 +30,21 @@ def iso(t, rho=0.0):
 
 def polygon_tube(R, n):
     pts = {i + 1: (R * np.cos(2 * np.pi * i / n), R * np.sin(2 * np.pi * i / n)) for i in range(n)}
-    walls = [Wall(i + 1, i + 1, (i + 1) % n + 1, 1) for i in range(n)]
-    return ThinWalledSection(pts, walls)
+    walls = [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, 1) for i in range(n)]
+    return MidlineGeometry(pts, walls)
 
 
 def i_beam(b, h, web_lam=1):
     pts = {1: (-b / 2, h / 2), 2: (0, h / 2), 3: (b / 2, h / 2),
            4: (-b / 2, -h / 2), 5: (0, -h / 2), 6: (b / 2, -h / 2)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 4, 5, 1), Wall(4, 5, 6, 1), Wall(5, 5, 2, web_lam)]
-    return ThinWalledSection(pts, walls)
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 4, 5, 1), MidlineWall(4, 5, 6, 1), MidlineWall(5, 5, 2, web_lam)]
+    return MidlineGeometry(pts, walls)
 
 
 def box(b, h, flange_lam=1, web_lam=2):
     pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
-    walls = [Wall(1, 1, 2, flange_lam), Wall(2, 2, 3, web_lam), Wall(3, 3, 4, flange_lam), Wall(4, 4, 1, web_lam)]
-    return ThinWalledSection(pts, walls)
+    walls = [MidlineWall(1, 1, 2, flange_lam), MidlineWall(2, 2, 3, web_lam), MidlineWall(3, 3, 4, flange_lam), MidlineWall(4, 4, 1, web_lam)]
+    return MidlineGeometry(pts, walls)
 
 
 def normalised(K):
@@ -118,7 +118,7 @@ def test_i_beam_torsion_warping_and_shear():
 def test_channel_shear_centre():
     b, h, t = 0.2, 0.3, 1e-4
     pts = {1: (b, h / 2), 2: (0, h / 2), 3: (0, -h / 2), 4: (b, -h / 2)}
-    sec = ThinWalledSection(pts, [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 3, 4, 1)])
+    sec = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1)])
     sa = ThinWalledSectionAnalysis(sec, {1: iso(t)}, hoop="free")
     y_s, z_s = sa.shear_centre
     assert y_s == pytest.approx(-3 * b * b / (h + 6 * b), rel=1e-6)
@@ -164,7 +164,7 @@ def test_stiffness_symmetric_positive_definite():
 def test_translation_consistency():
     sec = i_beam(0.2, 0.3)
     dy, dz = 0.37, -0.21
-    moved = ThinWalledSection({k: (v[0] + dy, v[1] + dz) for k, v in sec.points.items()}, sec.walls)
+    moved = MidlineGeometry({k: (v[0] + dy, v[1] + dz) for k, v in sec.points.items()}, sec.walls)
     a = ThinWalledSectionAnalysis(sec, {1: UNSYM})
     b = ThinWalledSectionAnalysis(moved, {1: UNSYM})
     # the moved section about its origin = the original about the point (-dy, -dz)
@@ -184,7 +184,7 @@ def test_rotation_consistency():
     lams = {1: UNSYM, 2: iso(2e-3)}
     al = np.deg2rad(27.0)
     Rm = np.array([[np.cos(al), -np.sin(al)], [np.sin(al), np.cos(al)]])
-    rot = ThinWalledSection({k: tuple(Rm @ np.asarray(v)) for k, v in sec.points.items()}, sec.walls)
+    rot = MidlineGeometry({k: tuple(Rm @ np.asarray(v)) for k, v in sec.points.items()}, sec.walls)
     Ka = ThinWalledSectionAnalysis(sec, lams).stiffness
     Kb = ThinWalledSectionAnalysis(rot, lams).stiffness
     # psi_b = T psi_a: (-kappa_z, kappa_y) and (gamma_xy, gamma_xz) rotate with the section
@@ -250,8 +250,8 @@ def test_full_thin_walled_section_exports_principal_axes():
     assert wrapped.principal_moments == pytest.approx(tw.principal_moments)
 
     pts = {1: (0.0, 0.0), 2: (0.12, 0.0), 3: (0.0, 0.08)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 1, 3, 1)]
-    ell = ThinWalledSectionAnalysis(ThinWalledSection(pts, walls), {1: iso(2e-3, rho=rho)})
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 1, 3, 1)]
+    ell = ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), {1: iso(2e-3, rho=rho)})
     theta, moments = principal_axes_from_mass(ell.mass_properties)
     assert ell.principal_angle == pytest.approx(theta)
     assert ell.principal_moments == moments
@@ -270,7 +270,7 @@ def test_mass_properties():
     assert mp["I_p"] == pytest.approx(rho * t * P * R * R * np.cos(np.pi / n) ** 2, rel=2e-3)
     # an unsymmetric laminate moves the mass off the mid-surface
     lam = WallLaminate([Ply(PlyMaterial.isotropic(E, NU, 4000.0), 0.0, 1e-3), Ply(PlyMaterial.isotropic(E, NU, 0.0), 0.0, 1e-3)])
-    flat = ThinWalledSection({1: (0.0, 0.0), 2: (1.0, 0.0)}, [Wall(1, 1, 2, 1)])
+    flat = MidlineGeometry({1: (0.0, 0.0), 2: (1.0, 0.0)}, [MidlineWall(1, 1, 2, 1)])
     mp = ThinWalledSectionAnalysis(flat, {1: lam}).mass_properties
     assert mp["z_m"] == pytest.approx(-0.5e-3)
 
@@ -282,7 +282,7 @@ def test_missing_laminate():
 
 def test_flat_strip_has_classical_but_no_timoshenko_stiffness():
     b, t = 0.3, 2e-3
-    flat = ThinWalledSection({1: (-b / 2, 0.0), 2: (b / 2, 0.0)}, [Wall(1, 1, 2, 1)])
+    flat = MidlineGeometry({1: (-b / 2, 0.0), 2: (b / 2, 0.0)}, [MidlineWall(1, 1, 2, 1)])
     sa = ThinWalledSectionAnalysis(flat, {1: iso(t)}, hoop="free")
     K4 = sa.classical_stiffness
     assert K4[0, 0] == pytest.approx(E * b * t)

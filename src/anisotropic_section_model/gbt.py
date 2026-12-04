@@ -63,6 +63,18 @@ torques (as Saint-Venant shear flows), point forces at section points and loads
 distributed along walls.
 
 The section must be prismatic. Linear static analysis only.
+
+Frames
+------
+Every load, point and response that ``GeneralizedBeam`` and ``GBTSolution`` take or
+return is in the geometry kernel's blade frame B, like the rest of the package
+(``axes``): forces ``(F_X, F_Y)``, points ``(X, Y)``, torques and twists about ``+Z``
+(right-handed), and the bimoment with the public ``ThinWalledSection.omega``. The
+section modes themselves (``SectionModes.in_plane``, ``SectionModes.warping`` and the
+modal amplitudes of ``GBTSolution.amplitudes``) are bases built on the section in the
+kernel's swapped order ``(x, y) = (Y, X)``, where the rotation mode turns about ``-Z``
+and the torsional warping mode is ``-omega``; their labels say so. Wall resultants are
+in each wall's own (z, s) axes, which do not depend on the frame.
 """
 
 from __future__ import annotations
@@ -81,6 +93,7 @@ except ImportError:  # pragma: no cover - dense fallback
 
 from laminate_constitutive_model.laminate_kinematics import integrate_abd
 from laminate_constitutive_model.laminate_mechanics import Laminate
+from .axes import point_from_swapped
 from .thin_wall import ThinWalledSection
 
 _GAUSS_S = np.polynomial.legendre.leggauss(4)
@@ -133,18 +146,21 @@ class _WallPoint:
 class SectionModes:
     """The cross-section deformation modes of a ``ThinWalledSection`` for GBT.
 
-    ``in_plane`` is (3N, n_u): columns over [u_x, u_y, r] of every section point;
-    columns 0-2 are the rigid modes (x, y, rotation about the shear centre) and the
-    rest distortional modes, softest first, with their transverse bending stiffness
+    The modes are bases on the section in the kernel's swapped order (module docstring,
+    Frames): ``in_plane`` is (3N, n_u), columns over [u_x, u_y, r] of every section point
+    with ``(x, y) = (Y, X)`` and ``r`` about ``-Z``; columns 0-2 are the rigid modes
+    (translation along Y, along X, rotation about the shear centre) and the rest
+    distortional modes, softest first, with their transverse bending stiffness
     ``distortional_stiffness`` (eigenvalue: bending energy per unit displacement
     squared). ``warping`` is (N, n_w), the axial displacement of every point.
+    ``wall_points`` and ``in_plane_shape`` return points and displacements in B.
     """
 
     def __init__(self, section: ThinWalledSection, warping: Union[str, int] = "full",
                  distortional_modes: Optional[int] = None, extensible: bool = False):
         self.section = section
         self.extensible = bool(extensible)
-        N = len(section.points)
+        N = len(section._points)
         self.n_points = N
         # wall laws about the wall (the reference surface): a laminate offset (a spar cap
         # stacked on a skin) couples membrane and bending through B
@@ -174,7 +190,7 @@ class SectionModes:
             Cw += p.weight * section.Et[p.wall] * np.outer(p.w, p.w)
             ws = p.E0[r[2]]
             Gw += p.weight * section.Gt[p.wall] * np.outer(ws, ws)
-            f_rot += p.weight * section.shear_flow[p.wall] * p.v
+            f_rot += p.weight * section._shear_flow[p.wall] * p.v
         u = slice(N, nd)
         M, B, f_rot = M[u, u], B[u, u], f_rot[u]
         Cw, Gw = Cw[:N, :N], Gw[:N, :N]
@@ -182,13 +198,13 @@ class SectionModes:
         # inextensible walls: (U_j - U_i) . t = 0
         G = np.zeros((len(section.walls), 3 * N))
         for k, (i, j) in enumerate(zip(section.start, section.end)):
-            t = section.tangent[k]
+            t = section._tangent[k]
             G[k, 3 * j:3 * j + 2] += t
             G[k, 3 * i:3 * i + 2] -= t
         Phi = np.eye(3 * N) if self.extensible else _null_space(G)
-        x = section.points[:, 0]
-        y = section.points[:, 1]
-        xs, ys = section.shear_centre
+        x = section._points[:, 0]
+        y = section._points[:, 1]
+        xs, ys = section._shear_centre
         R = np.zeros((3 * N, 3))
         R[0::3, 0] = 1.0
         R[1::3, 1] = 1.0
@@ -222,8 +238,8 @@ class SectionModes:
         self.n_distortional = nd_keep
 
         # warping modes
-        omega = section.omega
-        classical = np.column_stack([np.ones(N), x - section.centroid[0], y - section.centroid[1], omega])
+        omega = section._omega
+        classical = np.column_stack([np.ones(N), x - section._centroid[0], y - section._centroid[1], omega])
         if warping == "full":
             W = np.eye(N)
             labels_w = [f"warping at point {i}" for i in range(N)]
@@ -232,7 +248,8 @@ class SectionModes:
             if n_extra < 0:
                 raise ValueError("warping must be 'classical', 'full' or a number of extra modes")
             W = classical.copy()
-            labels_w = ["axial", "bending about y (x warping)", "bending about x (y warping)", "torsional warping"]
+            labels_w = ["axial", "bending about X (Y warping)", "bending about Y (X warping)",
+                        "torsional warping (-omega)"]
             if n_extra:
                 # complement of the classical modes in the Et-weighted metric, softest in shear first
                 Zc = _null_space(classical.T @ Cw)
@@ -242,7 +259,7 @@ class SectionModes:
                 labels_w += [f"warping mode {k + 1}" for k in range(extra.shape[1])]
         self.warping = W
         self.warping_labels = labels_w
-        self.in_plane_labels = ["translation x", "translation y", "torsion (rotation)"] + \
+        self.in_plane_labels = ["translation Y", "translation X", "torsion (rotation about -Z)"] + \
             [f"distortion {k + 1}" for k in range(nd_keep)]
 
     @property
@@ -254,19 +271,21 @@ class SectionModes:
         return self.in_plane.shape[1]
 
     def in_plane_shape(self, mode: int, n_per_wall: int = 8) -> List[np.ndarray]:
-        """Deformed contour of in-plane mode ``mode`` (index into ``in_plane``), one (n, 2) array per wall.
+        """Deformed contour of in-plane mode ``mode`` (index into ``in_plane``), one (n, 2)
+        array of (u_X, u_Y) per wall.
 
         The displacement is returned (add it, scaled, to ``wall_points``).
         """
-        return self._contour(self.in_plane[:, mode], n_per_wall)
+        return [point_from_swapped(c) for c in self._contour(self.in_plane[:, mode], n_per_wall)]
 
     def wall_points(self, n_per_wall: int = 8) -> List[np.ndarray]:
+        """Points (X, Y) along each wall, one (n_per_wall, 2) array per wall."""
         sec = self.section
         out = []
         for k in range(len(sec.walls)):
             s = np.linspace(0.0, 1.0, n_per_wall)
-            p0, p1 = sec.points[sec.start[k]], sec.points[sec.end[k]]
-            out.append(p0[None, :] + s[:, None] * (p1 - p0)[None, :])
+            p0, p1 = sec._points[sec.start[k]], sec._points[sec.end[k]]
+            out.append(point_from_swapped(p0[None, :] + s[:, None] * (p1 - p0)[None, :]))
         return out
 
     def _contour(self, u: np.ndarray, n_per_wall: int) -> List[np.ndarray]:
@@ -274,7 +293,7 @@ class SectionModes:
         out = []
         for k in range(len(sec.walls)):
             i, j = sec.start[k], sec.end[k]
-            b, t, n = sec.length[k], sec.tangent[k], sec.normal[k]
+            b, t, n = sec.length[k], sec._tangent[k], sec._normal[k]
             Ui, Uj = u[3 * i:3 * i + 3], u[3 * j:3 * j + 3]
             pts = []
             for xi in np.linspace(0.0, 1.0, n_per_wall):
@@ -288,13 +307,13 @@ class SectionModes:
     @staticmethod
     def _wall_points(section: ThinWalledSection, extensible: bool = False,
                      rows: Sequence[int] = (0, 2, 3, 4, 5)) -> List[_WallPoint]:
-        N = len(section.points)
+        N = len(section._points)
         nd = 4 * N
         pts = []
         gx, gw = _GAUSS_S
         for k in range(len(section.walls)):
             i, j = int(section.start[k]), int(section.end[k])
-            b, t, n = section.length[k], section.tangent[k], section.normal[k]
+            b, t, n = section.length[k], section._tangent[k], section._normal[k]
             ui, uj = N + 3 * i, N + 3 * j
             for xg, wg in zip(gx, gw):
                 xi = 0.5 * (xg + 1.0)
@@ -509,10 +528,10 @@ class GeneralizedBeam:
     def _wall_slope_rows(self) -> np.ndarray:
         """Rows that set d u_n / dz = 0 along every wall (Hermite end values and rotations)."""
         sec = self.section
-        N = len(sec.points)
+        N = len(sec._points)
         rows = []
         for k in range(len(sec.walls)):
-            n = sec.normal[k]
+            n = sec._normal[k]
             for p in (sec.start[k], sec.end[k]):
                 r = np.zeros(3 * N)
                 r[3 * p:3 * p + 2] = n
@@ -525,12 +544,13 @@ class GeneralizedBeam:
 
     # ------------------------------------------------------------ loads
     def add_torque(self, z: float, torque: float) -> "GeneralizedBeam":
-        """A torque about the shear centre applied as Saint-Venant shear flows (no distortion)."""
-        self._loads[self._u_index(self._node(z), False)[2]] += torque
+        """A torque ``M_Z`` about the shear centre applied as Saint-Venant shear flows (no distortion)."""
+        self._loads[self._u_index(self._node(z), False)[2]] -= torque  # the rotation mode turns about -Z
         return self
 
     def add_distributed_torque(self, torque_per_length: float) -> "GeneralizedBeam":
-        """A uniform torque per length along the whole span, as Saint-Venant shear flows."""
+        """A uniform torque ``M_Z`` per length along the whole span, as Saint-Venant shear flows."""
+        torque_per_length = -float(torque_per_length)  # the rotation mode turns about -Z
         for e in range(self.n_elements):
             h = self.z_nodes[e + 1] - self.z_nodes[e]
             for j, coef in ((e, 0.5 * h), (e + 1, 0.5 * h)):
@@ -541,23 +561,24 @@ class GeneralizedBeam:
 
     def add_section_force(self, z: float, force: Sequence[float], point: Optional[Sequence[float]] = None
                           ) -> "GeneralizedBeam":
-        """A shear force (Fx, Fy) at ``z`` through a rib: on the rigid translation modes, with
-        the torque of its offset from the shear centre when ``point`` = (x, y) is given.
+        """A shear force (F_X, F_Y) at ``z`` through a rib: on the rigid translation modes, with
+        the torque of its offset from the shear centre when ``point`` = (X, Y) is given.
         It does no work on the distortional modes (a rib rigid in its plane carries it in)."""
-        Fx, Fy = float(force[0]), float(force[1])
+        Fx, Fy = float(force[1]), float(force[0])  # swapped order (module docstring, Frames)
         idx = self._u_index(self._node(z), False)
         self._loads[idx[0]] += Fx
         self._loads[idx[1]] += Fy
         if point is not None:
-            xs, ys = self.section.shear_centre
-            self._loads[idx[2]] += (point[0] - xs) * Fy - (point[1] - ys) * Fx
+            xs, ys = self.section._shear_centre
+            px, py = float(point[1]), float(point[0])
+            self._loads[idx[2]] += (px - xs) * Fy - (py - ys) * Fx
         return self
 
     def add_axial_force(self, z: float, force: float, distribution: Union[str, Sequence[float]] = "plane",
                         point: Optional[Sequence[float]] = None) -> "GeneralizedBeam":
         """An axial force at ``z``: ``distribution="plane"`` spreads it over the section as a
         uniform strain would (through the modulus-weighted centroid, or with the moments
-        of ``point`` = (x, y) as plane-section stresses); or one weight per section point."""
+        of ``point`` = (X, Y) as plane-section stresses); or one weight per section point."""
         sec = self.section
         N = self.modes.n_points
         if isinstance(distribution, str):
@@ -570,10 +591,10 @@ class GeneralizedBeam:
                 w[sec.end[k]] += 0.5 * sec.Et[k] * sec.length[k]
             if point is not None:
                 # plane stresses eps = a + b x + c y carrying N with moments of the offset point
-                P = sec.points
+                P = sec._points
                 A = np.column_stack([np.ones(N), P[:, 0], P[:, 1]])
                 G = A.T @ (w[:, None] * A)
-                rhs = np.array([1.0, point[0], point[1]])
+                rhs = np.array([1.0, point[1], point[0]])  # swapped order
                 w = w * (A @ np.linalg.solve(G, rhs))
         else:
             w = np.asarray(distribution, dtype=float)
@@ -585,15 +606,15 @@ class GeneralizedBeam:
 
     def add_distributed_wall_load(self, walls: Sequence[int], force_per_length: Sequence[float],
                                   z_range: Optional[Tuple[float, float]] = None) -> "GeneralizedBeam":
-        """A uniform load per unit span (Fx, Fy) spread evenly over ``walls`` (a pressure on a
+        """A uniform load per unit span (F_X, F_Y) spread evenly over ``walls`` (a pressure on a
         skin, for example), over the elements in ``z_range`` (the whole span by default)."""
         walls = [int(w) for w in walls]
         total = float(sum(self.section.length[w] for w in walls))
         f = np.zeros(4 * self.modes.n_points)
-        F = np.asarray(force_per_length, dtype=float)[:2]
+        F = point_from_swapped(np.asarray(force_per_length, dtype=float)[:2])
         for p in self.modes.points_:
             if p.wall in walls:
-                t, n = self.section.tangent[p.wall], self.section.normal[p.wall]
+                t, n = self.section._tangent[p.wall], self.section._normal[p.wall]
                 f += p.weight / total * ((F @ t) * p.v + (F @ n) * p.un)
         g = self.modes.in_plane.T @ f[self.modes.n_points:]
         z0, z1 = (self.z_nodes[0], self.z_nodes[-1]) if z_range is None else z_range
@@ -609,12 +630,12 @@ class GeneralizedBeam:
         return self
 
     def add_point_force(self, z: float, point: Union[int, Sequence[float]], force: Sequence[float]) -> "GeneralizedBeam":
-        """Force (Fx, Fy[, Fz]) at a section point (an index, or the nearest point to (x, y))."""
+        """Force (F_X, F_Y[, F_Z]) at a section point (an index, or the nearest point to (X, Y))."""
         k = self._point_index(point)
         N = self.modes.n_points
         f = np.zeros(3 * N)
-        f[3 * k] = force[0]
-        f[3 * k + 1] = force[1]
+        f[3 * k] = force[1]  # swapped order
+        f[3 * k + 1] = force[0]
         self._loads[self._u_index(self._node(z), False)] += self.modes.in_plane.T @ f
         if len(force) > 2 and force[2]:
             fw = np.zeros(N)
@@ -623,14 +644,14 @@ class GeneralizedBeam:
         return self
 
     def add_wall_load(self, z: float, walls: Sequence[int], force: Sequence[float]) -> "GeneralizedBeam":
-        """A section force (Fx, Fy) at ``z`` spread uniformly over the length of ``walls``."""
+        """A section force (F_X, F_Y) at ``z`` spread uniformly over the length of ``walls``."""
         walls = [int(w) for w in walls]
         total = float(sum(self.section.length[w] for w in walls))
         f = np.zeros(4 * self.modes.n_points)
-        F = np.asarray(force, dtype=float)[:2]
+        F = point_from_swapped(np.asarray(force, dtype=float)[:2])
         for p in self.modes.points_:
             if p.wall in walls:
-                t, n = self.section.tangent[p.wall], self.section.normal[p.wall]
+                t, n = self.section._tangent[p.wall], self.section._normal[p.wall]
                 f += p.weight / total * ((F @ t) * p.v + (F @ n) * p.un)
         N = self.modes.n_points
         self._loads[self._u_index(self._node(z), False)] += self.modes.in_plane.T @ f[N:]
@@ -751,7 +772,8 @@ class GBTSolution:
         self.U = U
 
     def amplitudes(self, z: float, order: int = 0) -> Tuple[np.ndarray, np.ndarray]:
-        """(warping, in-plane) modal amplitudes, or their ``order``-th z derivative, at ``z``."""
+        """(warping, in-plane) modal amplitudes, or their ``order``-th z derivative, at ``z``
+        (coefficients of the ``SectionModes`` bases, in their swapped order)."""
         b = self.beam
         zn = b.z_nodes
         e = int(np.clip(np.searchsorted(zn, z, side="right") - 1, 0, b.n_elements - 1))
@@ -769,23 +791,25 @@ class GBTSolution:
         return aw, au
 
     def twist(self, z) -> np.ndarray:
-        """Amplitude of the rigid rotation mode (about the shear centre)."""
-        return np.array([self.amplitudes(float(zz))[1][2] for zz in np.atleast_1d(z)])
+        """Twist ``theta_Z`` (about ``+Z``) of the rigid rotation mode (about the shear centre)."""
+        return np.array([-self.amplitudes(float(zz))[1][2] for zz in np.atleast_1d(z)])
 
     def distortion(self, z, mode: int = 0) -> np.ndarray:
         """Amplitude of distortional mode ``mode`` (0 = softest) along z."""
         return np.array([self.amplitudes(float(zz))[1][3 + mode] for zz in np.atleast_1d(z)])
 
     def section_displacement(self, z: float) -> np.ndarray:
-        """(N, 4): u_x, u_y, w and in-plane rotation r of every section point at z."""
+        """(N, 4): u_X, u_Y, w (along Z) and in-plane rotation (about ``+Z``) of every section
+        point at z."""
         aw, au = self.amplitudes(z)
         m = self.beam.modes
         u = m.in_plane @ au
         w = m.warping @ aw
-        return np.column_stack([u[0::3], u[1::3], w, u[2::3]])
+        return np.column_stack([u[1::3], u[0::3], w, -u[2::3]])
 
     def mean_twist(self, z, weights: Optional[np.ndarray] = None) -> np.ndarray:
-        """Least-squares rotation of the section points (uniform weights), as an RBE3 measures it."""
+        """Least-squares rotation about ``+Z`` of the section points (uniform weights), as an
+        RBE3 measures it."""
         P = self.beam.section.points
         out = []
         for zz in np.atleast_1d(z):
@@ -813,7 +837,8 @@ class GBTSolution:
         return [np.array(out[k]) for k in range(len(b.section.walls))]
 
     def bimoment(self, z) -> np.ndarray:
-        """B = integral N_zz omega ds (omega: Saint-Venant warping function about the shear centre)."""
+        """B = integral N_zz omega ds (omega: the public ``ThinWalledSection.omega``, the
+        Saint-Venant warping function about the shear centre, frame B)."""
         b = self.beam
         om = b.section.omega
         out = []

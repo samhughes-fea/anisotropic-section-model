@@ -11,7 +11,7 @@ section, with no span coordinate, element connectivity or mesh of the beam.
 | warping (Benscoter), third-order and GBT section matrices | assembly, supports, loads |
 | station modifiers: pretwist rate, taper (Resal) coupling | static, nonlinear, eigen, buckling, harmonic, transient solves |
 | stress recovery, ply stresses, failure exposures (`SectionStrength`) | ply checks along the beam and load-case envelopes (`ply_strength.txt`) |
-| layup derivatives of the section (`dD`, `dM`) | adjoint sensitivities of beam responses |
+| layup derivatives of the section (`dD`, `dM`) and of its ply stresses and exposures at fixed section forces (`SectionStrength.derivative`) | adjoint sensitivities of beam responses; how section forces change with the layup; aggregating exposure derivatives over points, stations and load cases |
 | builders: walls + laminates, 2D meshes, geometry-kernel cuts, isotropic constants, 6 × 6 tables (`from_matrices`) | job input: `section.txt`, `element_section.txt`, `section_matrix.txt`, `section_taper.txt` ... |
 | BeamDyn / windIO export of section tables at stations | blade models from a loft |
 
@@ -69,7 +69,7 @@ which does not depend on the reference axis. `I_p = int (y^2 + z^2) dA` (polar s
 moment, m^4, about the origin) enters only the mass, as the twist rotary inertia
 `mass["I_p"] = rho I_p = mass_matrix()[3, 3]` [kg m], and the Wagner term `I_p / A`. The
 two are equal only for a circular section. `from_isotropic` takes them as `J_t=` and
-`I_p=` (`I_x=` is the v1 name, deprecated).
+`I_p=` (`I_x=`, the v1 name, was removed in v2.2).
 
 ### v1.0 (ASM 0.5.x)
 
@@ -93,6 +93,42 @@ Tapered 2D sections (1d-fem, `[Section_Taper_2D]` in `section_taper.txt`) use
 distance apart) and `solid.layup_sensitivity.solid_section_derivative(taper=)`, which
 differentiates it through both meshes. Both have been in ASM since 0.5.0, so the contract
 stays at 2.1; they join the contract functions here.
+
+### v2.2 (ASM 0.9.0)
+
+API clean-up toward 1.0, with no change to any field:
+
+- The mid-line geometry the thin-walled engine reads is `thin_walled.MidlineGeometry`, its
+  walls `thin_walled.MidlineWall` (same constructor and attributes). Their old names,
+  `thin_walled.ThinWalledSection` and `thin_walled.Wall`, clashed with the top-level
+  `ThinWalledSection` and `Wall` (laminate walls, public frame). They still resolve, from
+  `thin_walled` and `thin_walled.thin_walled_geometry`, with a `DeprecationWarning`, and go
+  in 1.0 (contract 3.0). The top-level `ThinWalledSection` keeps its engine geometry as
+  `section.geometry`.
+- `SectionAnalysis.from_isotropic(I_x=)`, deprecated in v2.0, is removed: pass `I_p=`.
+  Removing a deprecated alias of a field that 1d-fem already reads under its new name
+  is a minor bump here, not a major one.
+
+### v2.3 (ASM 0.10.0)
+
+Layup derivatives of the strength results, all optional:
+
+- `SectionStrength.influence_derivative(param)` (m, 6, 6) and `stress_derivative(param,
+  forces)`: the ply stresses' exact derivative for one `LayupParameter`, section forces
+  held fixed; thin-walled and 2D-meshed checks.
+- `SectionStrength.derivative(param, forces)` / `derivatives(params, forces)` ->
+  `SectionStrengthDerivative`: the exposures of `ply_failure.GRADIENT_CRITERIA` (maximum
+  stress, Tsai-Wu) and their derivative per sampling point, the criteria's stress
+  gradients, and `critical(criterion)` -> `CriticalDerivative` with a `near_tie` flag.
+- `SectionStrength.gradients(forces)`: stresses, exposures, stress gradients and mode gaps,
+  for 1d-fem's adjoint of the force part (`d f / d F = influence.T @ gradient`).
+- `SectionDerivative.beam_strains` `(dP0, dP1)` next to `warping_fields`.
+
+The split of `d f / d p = (d f / d stress) (d S / d p F + S d F / d p)`:
+laminate-constitutive-model gives `d f / d stress`, ASM `d S / d p` at fixed `F`, and
+1d-fem `d F / d p` (zero for section forces given from outside the job) and any
+aggregation (a KS function over points, stations and load cases). ASM takes forces, never a
+beam, span or load-case table.
 
 ## Reference beams
 

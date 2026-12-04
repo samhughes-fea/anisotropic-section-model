@@ -28,6 +28,7 @@ import numpy as np
 
 from _shared.checks import Checks
 from _shared.plotting import DIVERGING, REFERENCE, SERIES, TEXT_SECONDARY, plt, save
+from _shared.frames import add_load, mesh_force, section_xy, yx
 from _shared.torsion import (add_rib, box_spar, contour_coordinate, loop_order, section_nodes,
                              shell_bimoment, shell_section_motion)
 from anisotropic_section_model import GeneralizedBeam, RestrainedTorsionBeam, ThinWalledSection
@@ -36,7 +37,7 @@ from shell_fem import (BoundaryConditions, Laminate, LoadCase, ResultsExtractor,
 
 WIDTH, HEIGHT, LENGTH = 0.5, 0.25, 4.0
 N_WIDTH, N_HEIGHT, N_SPAN = 6, 3, 32
-TORQUE = 1.0e3  # N m
+TORQUE = 1.0e3  # N m, M_Z (about +Z, frame B)
 RIB_SPACINGS = [None, 2.0, 1.0, 0.5]
 N_SHOWN_MODES = 5  # distortional mode shapes drawn in the section figure
 
@@ -55,12 +56,14 @@ def shell_case(box, section, ribs, load):
     case = LoadCase("tip")
     refs = {z: add_rib(mesh, bcs, z, section.shear_centre) for z in ribs}
     if load == "rib":
-        case.add_nodal_load(refs[LENGTH], 5, TORQUE)
-    else:  # vertical force couple spread over the two webs at the tip, no rib
+        add_load(case, refs[LENGTH], 5, TORQUE)
+    else:  # flapwise force couple spread over the two webs at the tip, no rib: the trailing-edge
+        # web (Y = +WIDTH/2) pushed towards the pressure side (-X), the leading-edge web towards
+        # the suction side, M_Z = X F_Y - Y F_X = +TORQUE
         F = TORQUE / WIDTH
-        for sign, x in ((1.0, 0.5 * WIDTH), (-1.0, -0.5 * WIDTH)):
-            nodes = [n for n in section_nodes(mesh, LENGTH) if abs(mesh.node_coordinates(n)[0] - x) < 1e-9]
-            case.add_line_load(nodes, (0.0, sign * F / HEIGHT, 0.0))
+        for sign, Y in ((-1.0, 0.5 * WIDTH), (1.0, -0.5 * WIDTH)):
+            nodes = [n for n in section_nodes(mesh, LENGTH) if abs(section_xy(mesh.node_coordinates(n))[1] - Y) < 1e-9]
+            case.add_line_load(nodes, mesh_force((sign * F / HEIGHT, 0.0, 0.0)))
     sol = StructuralGlobalSolver().solve(mesh, bcs, case)
     return mesh, case, sol
 
@@ -74,8 +77,8 @@ def gbt_case(section, ribs, load, warping="full", distortional=None):
         beam.add_torque(LENGTH, TORQUE)
     else:
         F = TORQUE / WIDTH
-        beam.add_wall_load(LENGTH, beam.walls_named("web_te"), (0.0, F))
-        beam.add_wall_load(LENGTH, beam.walls_named("web_le"), (0.0, -F))
+        beam.add_wall_load(LENGTH, beam.walls_named("web_te"), (-F, 0.0))
+        beam.add_wall_load(LENGTH, beam.walls_named("web_le"), (F, 0.0))
     return beam.solve()
 
 
@@ -94,7 +97,7 @@ def main():
     p = sec.summary()
     print(f"Saint-Venant GJ {sec.GJ:.4g} N m2 (Bredt {sec.J_membrane:.4g}, wall twisting {sec.GJ_walls:.3g})")
     print(f"EGamma {sec.EGamma:.4g} N m4, Ip {sec.Ip:.4g}, Benscoter mu {sec.benscoter_mu:.3f}, "
-          f"warping decay length {sec.decay_length:.3f} m, shear centre ({p['shear_centre_x']:.2e}, {p['shear_centre_y']:.2e})")
+          f"warping decay length {sec.decay_length:.3f} m, shear centre ({p['shear_centre_X']:.2e}, {p['shear_centre_Y']:.2e})")
 
     # ---------------------------------------------------------------- case A: torque through a tip rib
     beam = RestrainedTorsionBeam.from_section(sec, LENGTH)
@@ -161,19 +164,19 @@ def main():
     mode_axes = list(lower.subplots(1, N_SHOWN_MODES, sharex=True, sharey=True))
     ax = axes[0]
     for k, (a, b) in enumerate(sec.contour()):
-        ax.plot([a[0], b[0]], [a[1], b[1]], color=SERIES[1] if sec.walls[k].name.startswith("cap") else SERIES[2],
+        ax.plot([a[1], b[1]], [a[0], b[0]], color=SERIES[1] if sec.walls[k].name.startswith("cap") else SERIES[2],
                 lw=3 if sec.walls[k].name.startswith("cap") else 1.8, solid_capstyle="butt")
     for k in range(0, len(sec.walls), 2):
         m = 0.5 * (sec.points[sec.start[k]] + sec.points[sec.end[k]])
         t = sec.tangent[k] * np.sign(sec.shear_flow[k]) * 0.05
-        ax.annotate("", m + t, m - t, arrowprops=dict(arrowstyle="->", color=TEXT_SECONDARY, lw=1.0))
-    ax.plot(*sec.shear_centre, "o", color=SERIES[3], mfc="none", mew=1.8, label="shear centre")
+        ax.annotate("", (m + t)[::-1], (m - t)[::-1], arrowprops=dict(arrowstyle="->", color=TEXT_SECONDARY, lw=1.0))
+    ax.plot(*yx(sec.shear_centre), "o", color=SERIES[3], mfc="none", mew=1.8, label="shear centre")
     ax.plot([], [], color=SERIES[1], lw=3, label="carbon caps")
     ax.plot([], [], color=SERIES[2], lw=1.8, label="glass webs")
     ax.set_aspect("equal")
     ax.set_title("Section and Saint-Venant shear flow", loc="left")
-    ax.set_xlabel("x [m]")
-    ax.set_ylabel("y [m]")
+    ax.set_xlabel("Y [m]")
+    ax.set_ylabel("X [m]")
     ax.legend(loc="upper center", fontsize=7.5, ncol=3, bbox_to_anchor=(0.5, -0.25))
     ax = axes[1]
     om = sec.omega
@@ -183,12 +186,12 @@ def main():
         s = np.linspace(0, 1, 6)
         pts = sec.points[i] + s[:, None] * (sec.points[j] - sec.points[i])
         vals = (1 - s) * om[i] + s * om[j]
-        ax.scatter(pts[:, 0], pts[:, 1], c=vals, cmap=DIVERGING, vmin=-vmax, vmax=vmax, s=14, lw=0)
+        ax.scatter(*yx(pts), c=vals, cmap=DIVERGING, vmin=-vmax, vmax=vmax, s=14, lw=0)
     sm = plt.cm.ScalarMappable(cmap=DIVERGING, norm=plt.Normalize(-vmax * 1e3, vmax * 1e3))
     fig.colorbar(sm, ax=ax, fraction=0.04, pad=0.02, label="ω [10⁻³ m²]")
     ax.set_aspect("equal")
     ax.set_title("Warping function ω (Benscoter)", loc="left")
-    ax.set_xlabel("x [m]")
+    ax.set_xlabel("Y [m]")
     ax = axes[2]
     k_d = modes.all_distortional_stiffness
     ax.semilogy(np.arange(1, len(k_d) + 1), k_d, ".", color=SERIES[0], ms=5)
@@ -203,11 +206,11 @@ def main():
         base = modes.wall_points()
         scale = 0.08
         for p0, du in zip(base, shape):
-            ax.plot(p0[:, 0], p0[:, 1], color=TEXT_SECONDARY, lw=0.8)
-            ax.plot(p0[:, 0] + scale * du[:, 0], p0[:, 1] + scale * du[:, 1], color=SERIES[0], lw=2)
+            ax.plot(*yx(p0), color=TEXT_SECONDARY, lw=0.8)
+            ax.plot(*yx(p0 + scale * du), color=SERIES[0], lw=2)
         ax.set_aspect("equal")
         ax.set_title(f"Distortional mode {idx - 2}", loc="left")
-        ax.set_xlabel("x [m]")
+        ax.set_xlabel("Y [m]")
         ax.text(0.02, 0.02, f"stiffness {modes.all_distortional_stiffness[idx - 3]:.3g}", transform=ax.transAxes,
                 fontsize=7.5, color=TEXT_SECONDARY)
     save(fig, __file__, "box_spar_section.png")
@@ -246,7 +249,7 @@ def main():
     zg = np.unique(np.round(g.xyz[g.xyz[:, 2] < zs[1], 2], 12))
     z_row = float(zg[np.argmin(np.abs(zg - 0.5 * (zs[0] + zs[1])))])  # a Gauss line in the first element row
     sel = np.abs(g.xyz[:, 2] - z_row) < 1e-9
-    s_shell = contour_coordinate(sec, order, s0, g.xyz[sel, :2])
+    s_shell = contour_coordinate(sec, order, s0, section_xy(g.xyz[sel]))
     ax.plot(s_shell, g.N[sel, 0] / 1e3, "o", color=REFERENCE, mfc="none", ms=4, label="shell")
     for sol_g, colour, ls, label in ((g_rigid, SERIES[1], "--", "GBT, rigid section"), (g_full, SERIES[0], "-", "GBT + distortion")):
         wr = sol_g.wall_resultants(z_row)
@@ -306,18 +309,19 @@ def main():
     for k in range(len(tip_sec.walls)):
         i, j = tip_sec.start[k], tip_sec.end[k]
         P = tip_sec.points[[i, j]]
-        ax.plot(P[:, 0], P[:, 1], color=TEXT_SECONDARY, lw=0.8)
-        ax.plot(P[:, 0] + scale * d_shell[[i, j], 0], P[:, 1] + scale * d_shell[[i, j], 1], "o-", color=REFERENCE,
+        ax.plot(*yx(P), color=TEXT_SECONDARY, lw=0.8)
+        ax.plot(*yx(P + scale * d_shell[[i, j], :2]), "o-", color=REFERENCE,
                 mfc="none", ms=3, lw=1.0, label="shell" if k == 0 else None)
-    for p0, du in zip(g_c.beam.modes.wall_points(), g_c.beam.modes._contour(
-            g_c.beam.modes.in_plane @ g_c.amplitudes(LENGTH)[1], 8)):
-        ax.plot(p0[:, 0] + scale * du[:, 0], p0[:, 1] + scale * du[:, 1], color=SERIES[0], lw=1.8)
+    modes_c = g_c.beam.modes
+    for p0, du in zip(modes_c.wall_points(), modes_c._contour(modes_c.in_plane @ g_c.amplitudes(LENGTH)[1], 8)):
+        du = section_xy(du)  # the mode bases are in the swapped order (gbt, Frames)
+        ax.plot(*yx(p0 + scale * du), color=SERIES[0], lw=1.8)
     ax.plot([], [], color=SERIES[0], lw=1.8, label="GBT, all modes")
     ax.set_aspect("equal")
     ax.set_title(f"Tip section, no ribs (x{scale:.0f})", loc="left")
-    ax.set_xlabel("x [m]")
+    ax.set_xlabel("Y [m]")
     ax.legend(fontsize=7.5, loc="upper right")
-    fig.text(0.0, -0.04, f"The same box with the {TORQUE:g} N m tip torque applied as equal and opposite vertical forces spread over the two webs, "
+    fig.text(0.0, -0.04, f"The same box with the {TORQUE:g} N m tip torque applied as equal and opposite flapwise forces spread over the two webs, "
              "with no tip rib, and with ribs (rigid in their plane, free to warp) at the spacing shown.", fontsize=7.5,
              color=TEXT_SECONDARY)
     fig.tight_layout()

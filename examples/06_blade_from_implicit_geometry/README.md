@@ -59,7 +59,7 @@ python examples/06_blade_from_implicit_geometry/blade_from_implicit_geometry.py 
    ```python
    from anisotropic_section_model import ThinWalledSection
    section = ThinWalledSection.from_geometry(cut, {"skin": skin, "cap": cap, "web": web})
-   section.GJ, section.EI_xx, section.shear_centre
+   section.GJ, section.EI_YY, section.shear_centre   # frame B: EI_YY = ∫E X² is flapwise
    ```
 
 3. **The shell model, from the geometry's mesh.** The kernel meshes the walls'
@@ -89,7 +89,7 @@ and compared with the one from the cut; the shell models' own stiffness
 
 ![The mesh routes against the section from the cut](figures/routes.png)
 
-| Route | EA | EI_x | EI_y | GJ |
+| Route | EA | EI flap | EI edge | GJ |
 |---|---|---|---|---|
 | Thin wall from the curved mesh, against the thin wall from the cut | 0.0% | −0.1% | 0.0% | −0.1% |
 | Thin wall from the flat mesh, against the same | 0.0% | −0.3% | −0.1% | −0.4% |
@@ -98,11 +98,11 @@ and compared with the one from the cut; the shell models' own stiffness
 The curved mesh follows the section: its mid-side nodes lie on the skin, so the section
 it gives is the cut's to 0.1%. The flat mesh cuts the corners of the airfoil and reads
 0.4% low in torsion. The shell on the curved mesh agrees with the thin wall from the cut
-within 0.2% in EA, EI_x and GJ.
+within 0.2% in EA, flapwise EI and GJ.
 
-The thin-walled section's edgewise stiffness EI_y is about 11% below the shell's (2.13
+The thin-walled section's edgewise stiffness is about 11% below the shell's (2.13
 against 2.39 × 10⁷ N m²). The gap is between the two methods, not the meshes, and it is not
-investigated here. Flapwise, the two methods agree: EI_x 1.152 against 1.151 × 10⁷ N m².
+investigated here. Flapwise, the two methods agree: 1.152 against 1.151 × 10⁷ N m².
 
 Along the tapered segment, the thin-walled section from the curved shell mesh matches
 `from_geometry` to within 0.11% at every element-edge section. The root is 17

@@ -9,9 +9,14 @@ of the same box and not with the tests). ``SPAR`` is a spar-sized box for exampl
 Every builder takes the box as ``b`` (default ``CHANDRA``).
 
 - ``thin(layup)``: ``ThinWalledSection`` on the wall mid-lines, the loop counter-clockwise
-  (bottom, right, top, left), so every wall's normal z x s points into the box.
-- ``solid(layup)``: the same box as a solid ``SectionMesh`` (Q8, one element row per ply).
+  (bottom, right, top, left) in the mesh's (x, y), so every wall's normal z x s points into
+  the box. Its points are given in B, (X, Y) = (y, x) (``_shared.frames``), where the same
+  inward normal is s x Z.
+- ``solid(layup)``: the same box as a solid ``SectionMesh`` (Q8, one element row per ply),
+  in the mesh's (x, y) like every section mesh.
 - ``shell(layup, length)``: a Quad8 shell cantilever of the box (``box_spar``).
+
+The box is ``width`` along the mesh's x (B's Y) and ``depth`` along its y (B's X, flapwise).
 
 ``layup`` maps "bottom", "right", "top" and "left" to ply angles (degrees) in each wall's
 own axes, from the beam axis about the inward normal, listed from the outer surface in.
@@ -24,6 +29,7 @@ from typing import Dict, Sequence
 
 import numpy as np
 
+from _shared.frames import section_xy
 from anisotropic_section_model import ThinWalledSection
 from anisotropic_section_model.solid import SolidMaterial
 from anisotropic_section_model.solid.structured import Patch, structured_mesh
@@ -82,7 +88,8 @@ def thin(lib, layup, per_wall: int = 8, b: Box = CHANDRA) -> ThinWalledSection:
     for k, name in enumerate(WALLS):
         a, b = np.array(corners[k]), np.array(corners[(k + 1) % 4])
         lam = _laminate(lib, layup[name], Laminate, bx)
-        segs += [(a + (b - a) * i / per_wall, a + (b - a) * (i + 1) / per_wall, lam, name) for i in range(per_wall)]
+        segs += [(section_xy(a + (b - a) * i / per_wall), section_xy(a + (b - a) * (i + 1) / per_wall), lam, name)
+                 for i in range(per_wall)]
     return ThinWalledSection.from_segments(segs)
 
 

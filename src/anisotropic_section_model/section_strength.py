@@ -11,12 +11,12 @@ Running it along a beam (forces from a beam solve, envelopes over load cases) is
 
 Forces
 ------
-Section forces are in this package's beam order (``TimoshenkoBeam``,
-``ThinWalledSection.timoshenko_stiffness``, BeamDyn): ``[Fx, Fy, N, Mx, My, Mz]`` in the
-section axes ``(x, y)``, beam axis ``z``, about ``reference`` (the section origin by
-default). ``order="analysis"`` takes them in the section analyses' own order,
+Section forces are in this package's beam order in the public frame B (``axes``,
+``ThinWalledSection.timoshenko_stiffness``, BeamDyn): ``[F_X, F_Y, N, M_X, M_Y, M_Z]``,
+beam axis ``Z``, about ``reference`` (X, Y) (the section origin by default).
+``order="analysis"`` takes them in the section analyses' own (engine) order,
 ``[N, M_y, M_z, V_y, V_z, T]`` about the origin, with their beam axis ``x`` and section
-``(y, z)`` being ``z`` and ``(x, y)`` here.
+``(y, z)`` being B's ``Z`` and ``(Y, X)`` (``axes.to_engine``). Positions are B's ``(X, Y)``.
 
 Recovery
 --------
@@ -38,41 +38,63 @@ any number of load cases cost a matrix product; only the failure criteria are ev
 per case. Ply stresses are in ply axes, ``ply_failure`` order
 ``[sigma_11, sigma_22, sigma_33, tau_23, tau_13, tau_12]``.
 
+Layup derivatives
+-----------------
+``influence_derivative(param)`` is the exact derivative of the influence matrices for one
+ply angle or thickness (``thin_walled.layup_sensitivity.LayupParameter``) with the section
+forces held fixed (``thin_walled.stress_derivative``, ``solid.layup_sensitivity.point_stress_derivative``);
+``stress_derivative`` applies it to a set of forces. How the forces change with the layup
+along a beam is the beam solver's part (1d-fem).
+
+``derivative(param, forces)`` (``derivatives`` for several) goes on to the exposures of the
+smooth criteria (``ply_failure.GRADIENT_CRITERIA``: maximum stress and Tsai-Wu), with each
+criterion's stress gradient from laminate-constitutive-model, and
+``SectionStrengthDerivative.critical`` gives the derivative at the most exposed point with a
+``near_tie`` flag where another point, criterion or mode is within a tolerance of it. The
+derivatives are per point, exact away from such ties; aggregating them over points,
+stations and load cases (a KS function, say) is the beam solver's.
+
 Public API
 ----------
-SectionStrength, SectionStrengthResult, CriticalPoint.
+SectionStrength, SectionStrengthResult, CriticalPoint, SectionStrengthDerivative,
+CriticalDerivative.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.ply_failure import CRITERIA, PlyStrength, exposures
+from anisotropic_section_model.ply_failure import CRITERIA, GRADIENT_CRITERIA, PlyStrength, exposure_gradients, exposures
 
-__all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "ANALYSIS_FROM_BEAM", "to_analysis_forces"]
+__all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "SectionStrengthDerivative",
+           "CriticalDerivative", "ANALYSIS_FROM_BEAM", "to_analysis_forces"]
 
 Array = npt.NDArray[np.float64]
 
-#: positions of the section analyses' forces [N, M_y, M_z, V_y, V_z, T] in the beam order
-#: [Fx, Fy, N, Mx, My, Mz] (the inverse of ``thin_wall.BEAMDYN_FROM_ONEDFEM``)
+#: positions of the section analyses' forces [N, M_y, M_z, V_y, V_z, T] in the swapped-order
+#: beam forces [Fx, Fy, N, Mx, My, Mz] (``axes.TO_ENGINE``); B forces go through
+#: ``to_analysis_forces`` (``axes.to_engine``), which also changes the moments' signs
 ANALYSIS_FROM_BEAM = [2, 3, 4, 0, 1, 5]
 
 StrengthSpec = Union[PlyStrength, Mapping, Callable, None]
 
 
 def to_analysis_forces(forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0)) -> Array:
-    """Beam-order section forces ``(..., 6)`` about ``reference`` to the analysis order about the origin."""
+    """B beam-order section forces ``(..., 6)`` about ``reference`` (X, Y) to the analysis
+    (engine) order about the origin."""
+    from anisotropic_section_model import axes
+
     f = np.array(forces, dtype=np.float64, copy=True)
     x, y = float(reference[0]), float(reference[1])
-    if x or y:
+    if x or y:  # moments about the origin: M + r x F (B is right-handed)
         f[..., 3] += y * f[..., 2]
         f[..., 4] -= x * f[..., 2]
         f[..., 5] += x * f[..., 1] - y * f[..., 0]
-    return f[..., ANALYSIS_FROM_BEAM]
+    return f @ axes._engine_to_b_matrix(6)
 
 
 @dataclass(frozen=True)
@@ -81,7 +103,7 @@ class CriticalPoint:
 
     ``wall`` is the wall index (thin-walled) or ``None``; ``element`` the mesh element
     (solid) or ``None``. ``name`` is the wall's name, when it has one. ``position`` is
-    ``(x, y)`` in the section axes, ``n`` the height through the wall (thin-walled).
+    ``(X, Y)`` in B, ``n`` the height through the wall (thin-walled).
     ``criterion`` is the governing criterion and ``mode`` its mode. ``stress`` is the ply
     stress there, ply axes.
     """
@@ -165,6 +187,88 @@ class SectionStrengthResult:
         return {str(k): float(f[names == k].max()) for k in dict.fromkeys(self.check.names)}
 
 
+@dataclass(frozen=True)
+class CriticalDerivative:
+    """The most exposed point of a section for one criterion (or the envelope of the
+    gradient criteria) and the exposure's derivative there for one layup parameter.
+
+    ``near_tie`` warns that the maximum is about to move, so ``d_exposure`` is one-sided:
+    another point is within ``gap_point`` (relative) of it, or another criterion within
+    ``gap_criterion``, or the criterion's own mode within ``gap_mode`` (maximum stress: its
+    governing component), each below the tolerance the derivative was taken with. Away
+    from a tie the derivative is exact.
+    """
+
+    exposure: float
+    d_exposure: float
+    criterion: str
+    index: int
+    near_tie: bool
+    gap_point: float
+    gap_criterion: float
+    gap_mode: float
+
+    @property
+    def d_margin(self) -> float:
+        """Derivative of the margin ``1 / f - 1``."""
+        return -self.d_exposure / self.exposure ** 2 if self.exposure > 0 else 0.0
+
+
+def _relative_gap(f: np.ndarray, i: int) -> float:
+    """``(f_i - max of the others) / f_i``: how far point ``i`` leads (inf alone or at zero)."""
+    if f.size < 2 or f[i] <= 0:
+        return float("inf")
+    rest = np.delete(f, i)
+    return float((f[i] - rest.max()) / f[i])
+
+
+@dataclass(frozen=True)
+class SectionStrengthDerivative:
+    """Exposures of a section under one set of forces and their derivative for one ply
+    angle (per degree) or thickness (per metre), the forces held fixed.
+
+    Attributes
+    ----------
+    parameter : LayupParameter
+    stress, d_stress : ndarray (m, 6)
+        Ply-axis stresses at the sampling points and their derivative.
+    exposures, d_exposures : dict of ndarray (m,)
+        Per criterion of ``ply_failure.GRADIENT_CRITERIA`` used.
+    gradients : dict of ndarray (m, 6)
+        ``d f / d stress`` per criterion (1/Pa), for reuse with other ``d stress``.
+    mode_gaps : dict of ndarray (m,)
+        Relative gap to the runner-up mode, where the criterion has modes (maximum stress).
+    """
+
+    check: "SectionStrength"
+    parameter: Any
+    forces: Array
+    stress: Array
+    d_stress: Array
+    exposures: Dict[str, Array]
+    d_exposures: Dict[str, Array]
+    gradients: Dict[str, Array]
+    mode_gaps: Dict[str, Array]
+    tol: float
+
+    def critical(self, criterion: str = "exposure", where: Optional[np.ndarray] = None) -> CriticalDerivative:
+        """The most exposed point and its exposure derivative: one criterion, or ``"exposure"``
+        for the largest of the criteria used."""
+        crits = list(self.exposures) if criterion == "exposure" else [criterion]
+        F = np.stack([self.exposures[c] for c in crits])
+        sel = np.ones(F.shape[1], dtype=bool) if where is None else np.asarray(where, dtype=bool)
+        env = np.where(sel, F.max(axis=0), -np.inf)
+        i = int(np.argmax(env))
+        k = int(np.argmax(F[:, i]))
+        c = crits[k]
+        f = float(F[k, i])
+        g_point = _relative_gap(env[sel], int(np.flatnonzero(sel).tolist().index(i)))
+        g_crit = _relative_gap(F[:, i], k)
+        g_mode = float(self.mode_gaps[c][i]) if c in self.mode_gaps else float("inf")
+        tie = min(g_point, g_crit, g_mode) < self.tol
+        return CriticalDerivative(f, float(self.d_exposures[c][i]), c, i, bool(tie), g_point, g_crit, g_mode)
+
+
 def _strength_lookup(spec: StrengthSpec, default: Callable[[object], Optional[PlyStrength]]):
     if spec is None:
         return default
@@ -195,7 +299,7 @@ class SectionStrength:
     ply : ndarray of int
         Ply index from the bottom of its laminate (-1 for an untagged solid element).
     position : ndarray (m, 2)
-        ``(x, y)`` in the section axes.
+        ``(X, Y)`` in B (given to the constructor as the analyses' engine ``(y, z)``).
     n : ndarray
         Height through the wall from its reference line (thin-walled; 0 for solid).
     names : list of str
@@ -208,10 +312,14 @@ class SectionStrength:
         self.wall = np.asarray(wall, dtype=np.int64)
         self.element = np.asarray(element, dtype=np.int64)
         self.ply = np.asarray(ply, dtype=np.int64)
-        self.position = np.asarray(position, dtype=np.float64).reshape(-1, 2)
+        self.position = np.asarray(position, dtype=np.float64).reshape(-1, 2)[:, ::-1].copy()
         self.n = np.asarray(n, dtype=np.float64)
         self.names = list(names)
         self.kind = kind
+        #: (analysis, sampling plan, points_per_ply) of a thin-walled check, for layup derivatives
+        self._recovery: Optional[Tuple[Any, list, int]] = None
+        #: (analysis, kept quadrature points) of a solid check, for layup derivatives
+        self._solid: Optional[Tuple[Any, np.ndarray]] = None
         self._strengths = list(strengths)
         # group the points by strength so each criterion runs once per material
         groups: Dict[int, List[int]] = {}
@@ -271,6 +379,7 @@ class SectionStrength:
         npw = max(int(points_per_wall), 1)
 
         rows: List[Array] = []
+        plan: List[Tuple[int, float, Tuple[float, float], List[int]]] = []
         meta: Dict[str, list] = {"wall": [], "ply": [], "position": [], "n": [], "names": [], "strength": []}
         for wid in wall_ids:
             w = geometry.wall(wid)
@@ -300,9 +409,11 @@ class SectionStrength:
                                            p.stress_ply[2]] for p in st.plies]))
                     plies = st.plies
                 block = np.stack(cols, axis=-1)  # (points through the wall, 6, 6)
+                kept_rows: List[int] = []
                 for r, p in enumerate(plies):
                     if ply_strength[p.ply] is None:
                         continue
+                    kept_rows.append(r)
                     rows.append(block[r])
                     meta["wall"].append(wid)
                     meta["ply"].append(p.ply)
@@ -310,11 +421,14 @@ class SectionStrength:
                     meta["n"].append(p.n)
                     meta["names"].append(names.get(wid, f"wall {wid}"))
                     meta["strength"].append(ply_strength[p.ply])
+                plan.append((wid, float(s), span, kept_rows))
         if not rows:
             raise ValueError("no ply of the section has a strength")
         m = len(rows)
-        return cls(np.array(rows), meta["strength"], meta["wall"], -np.ones(m, dtype=np.int64), meta["ply"],
-                   np.array(meta["position"]), meta["n"], meta["names"], "thin_walled")
+        out = cls(np.array(rows), meta["strength"], meta["wall"], -np.ones(m, dtype=np.int64), meta["ply"],
+                  np.array(meta["position"]), meta["n"], meta["names"], "thin_walled")
+        out._recovery = (analysis, plan, int(points_per_ply))
+        return out
 
     @classmethod
     def from_solid(cls, analysis, strengths: StrengthSpec) -> "SectionStrength":
@@ -371,7 +485,9 @@ class SectionStrength:
         if not keep:
             raise ValueError("no element of the mesh has a strength")
         m = len(keep)
-        return cls(block[keep], st_list, -np.ones(m, dtype=np.int64), elem, ply, pos, np.zeros(m), names, "solid")
+        out = cls(block[keep], st_list, -np.ones(m, dtype=np.int64), elem, ply, pos, np.zeros(m), names, "solid")
+        out._solid = (analysis, np.asarray(keep, dtype=np.int64))
+        return out
 
     @staticmethod
     def ply_strengths(section) -> Dict[Tuple[int, int], PlyStrength]:
@@ -387,6 +503,127 @@ class SectionStrength:
                 if st is not None:
                     out[(lid, j)] = st
         return out
+
+    # ------------------------------------------------------------------ layup derivatives
+    def influence_derivative(self, param) -> Array:
+        """Exact derivative of ``influence`` (m, 6, 6) for one ply angle (per degree) or
+        thickness (per metre), ``thin_walled.layup_sensitivity.LayupParameter``.
+
+        The section forces are held fixed: ``d stress = influence_derivative(p) @ f``. A
+        thickness keeps every sampling point at its fraction through its ply, so the point
+        moves with the ply (``n`` changes; ``position`` does not, the mid-lines being held).
+        On a solid check (``from_solid``) each quadrature point moves with its element
+        (``solid.layup_sensitivity.point_stress_derivative``); a thickness needs the mesh's
+        node velocities, as ``solid_section_derivative`` does.
+        """
+        if self._solid is not None:
+            from anisotropic_section_model.solid.layup_sensitivity import point_stress_derivative
+
+            an_s, keep = self._solid
+            return point_stress_derivative(an_s, param)[keep]
+        if self._recovery is None:
+            raise NotImplementedError("influence_derivative needs a check built by from_thin_walled or from_solid")
+        from anisotropic_section_model.thin_walled.layup_sensitivity import _phi, section_derivative
+        from anisotropic_section_model.thin_walled.section_analysis import T_RATE
+        from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
+
+        an, plan, ppp = self._recovery
+        d = section_derivative(an, param)
+        nd = an.n_dof
+        if d.warping_fields is None or d.beam_strains is None:  # a laminate the section does not use
+            dW0 = dW1 = np.zeros((nd, 6))
+            dP0 = dP1 = np.zeros((6, 6))
+        else:
+            dW0, dW1 = d.warping_fields
+            dP0, dP1 = d.beam_strains
+        geometry = an.section
+        out = np.empty_like(self.influence)
+        row = 0
+        for wid, s, span, kept_rows in plan:
+            w = geometry.wall(wid)
+            lam = an.laminates[w.laminate_id]
+            own = w.laminate_id == param.laminate_id
+            cols = []
+            for i in range(6):
+                f = np.zeros(6)
+                f[i] = 1.0
+                fx = T_RATE @ f
+                field = (lambda ss, f=f, fx=fx: (an.wall_strains_at(wid, ss, f), an.wall_strains_at(wid, ss, fx)))
+
+                def dfield(ss, f=f, fx=fx):
+                    D = _phi(an.point_at(wid, ss), dP0, dP1, dW0, dW1)
+                    return D @ f, D @ fx
+
+                _, ds, _, _ = wall_point_stress_derivative(lam, field, dfield, s, span, an.hoop, ppp,
+                                                           ply=param.ply if own else None,
+                                                           kind=param.kind if own else None)
+                cols.append(ds)
+            block = np.stack(cols, axis=-1)
+            for r in kept_rows:
+                out[row] = block[r]
+                row += 1
+        return out
+
+    def stress_derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
+                          order: str = "beam") -> Array:
+        """Derivative of ``stresses(forces)`` (m, 6) for one layup parameter, forces held fixed."""
+        f = self._analysis_forces(forces, reference, order)
+        return self.influence_derivative(param) @ f
+
+    def gradients(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0), order: str = "beam",
+                  criteria: Sequence[str] = GRADIENT_CRITERIA
+                  ) -> Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]:
+        """Stresses (m, 6), and per criterion of ``GRADIENT_CRITERIA`` the exposures (m,), their
+        stress gradients ``d f / d stress`` (m, 6, 1/Pa) and, where the criterion has modes, the
+        relative gap to the runner-up mode (m,).
+
+        With ``influence`` they give the exposures' gradient with respect to the section
+        forces, ``d f_i / d F = influence[i].T @ gradient[i]``: what a beam solver needs for
+        the force part of a layup derivative (``d F / d p``, its adjoint).
+        """
+        unknown = [c for c in criteria if c not in GRADIENT_CRITERIA]
+        if unknown:
+            raise ValueError(f"no exposure gradient for {unknown}; available: {list(GRADIENT_CRITERIA)}")
+        f = self._analysis_forces(forces, reference, order)
+        s = self.influence @ f
+        m = self.n_points
+        ex = {c: np.empty(m) for c in criteria}
+        grad = {c: np.empty((m, 6)) for c in criteria}
+        gaps: Dict[str, Array] = {}
+        for st, idx in self._groups:
+            out = exposure_gradients(s[idx], st, criteria)
+            for c in criteria:
+                ex[c][idx] = out[c]
+                grad[c][idx] = out[f"{c}_gradient"]
+                gap = out.get(f"{c}_mode_gap")
+                if gap is not None:
+                    gaps.setdefault(c, np.full(m, np.inf))[idx] = gap
+        return s, ex, grad, gaps
+
+    def derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
+                   order: str = "beam", criteria: Sequence[str] = GRADIENT_CRITERIA,
+                   tol: float = 1e-3) -> SectionStrengthDerivative:
+        """Exposures under ``forces`` and their exact derivative for one layup parameter,
+        the forces held fixed: ``d f = (d f / d stress) . (influence_derivative(param) f)``.
+
+        ``criteria`` are from ``ply_failure.GRADIENT_CRITERIA`` (the smooth ones);
+        ``tol`` sets when ``SectionStrengthDerivative.critical`` reports a near tie.
+        """
+        return self.derivatives([param], forces, reference, order, criteria, tol)[0]
+
+    def derivatives(self, params: Sequence[Any], forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
+                    order: str = "beam", criteria: Sequence[str] = GRADIENT_CRITERIA,
+                    tol: float = 1e-3) -> List[SectionStrengthDerivative]:
+        """``derivative`` for several parameters: the stresses and the criterion gradients are
+        evaluated once."""
+        f = self._analysis_forces(forces, reference, order)
+        s, ex, grad, gaps = self.gradients(f, order="analysis", criteria=criteria)
+        result = []
+        for p in params:
+            ds = self.influence_derivative(p) @ f
+            dex = {c: np.einsum("ij,ij->i", grad[c], ds) for c in criteria}
+            result.append(SectionStrengthDerivative(self, p, f, s, ds, ex, dex, grad, gaps, float(tol)))
+        return result
 
     # ------------------------------------------------------------------ evaluation
     def stresses(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),

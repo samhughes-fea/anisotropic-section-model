@@ -10,9 +10,9 @@ from anisotropic_section_model import (
 from anisotropic_section_model.thin_walled import (
     Ply,
     PlyMaterial,
-    ThinWalledSection,
+    MidlineGeometry,
     ThinWalledSectionAnalysis,
-    Wall,
+    MidlineWall,
     WallLaminate,
 )
 from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery
@@ -28,14 +28,14 @@ def iso(t, rho=0.0):
 def i_beam(b, h, web_lam=1):
     pts = {1: (-b / 2, h / 2), 2: (0, h / 2), 3: (b / 2, h / 2),
            4: (-b / 2, -h / 2), 5: (0, -h / 2), 6: (b / 2, -h / 2)}
-    walls = [Wall(1, 1, 2, 1), Wall(2, 2, 3, 1), Wall(3, 4, 5, 1), Wall(4, 5, 6, 1), Wall(5, 5, 2, web_lam)]
-    return ThinWalledSection(pts, walls)
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 4, 5, 1), MidlineWall(4, 5, 6, 1), MidlineWall(5, 5, 2, web_lam)]
+    return MidlineGeometry(pts, walls)
 
 
 def box(b, h, flange_lam=1, web_lam=2):
     pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
-    walls = [Wall(1, 1, 2, flange_lam), Wall(2, 2, 3, web_lam), Wall(3, 3, 4, flange_lam), Wall(4, 4, 1, web_lam)]
-    return ThinWalledSection(pts, walls)
+    walls = [MidlineWall(1, 1, 2, flange_lam), MidlineWall(2, 2, 3, web_lam), MidlineWall(3, 3, 4, flange_lam), MidlineWall(4, 4, 1, web_lam)]
+    return MidlineGeometry(pts, walls)
 
 
 def test_gauss_warping_and_wall_strains_match_analysis():
@@ -137,8 +137,9 @@ def test_from_section_takes_public_forces():
     from anisotropic_section_model.axes import to_engine
 
     an = ThinWalledSectionAnalysis(box(0.2, 0.1), {1: iso(2e-3), 2: iso(3e-3)})
-    public = np.array([10.0, -20.0, 3e3, 40.0, -50.0, 60.0])  # [Fx, Fy, N, Mx, My, Mz]
+    public = np.array([10.0, -20.0, 3e3, 40.0, -50.0, 60.0])  # frame B: [F_X, F_Y, N, M_X, M_Y, M_Z]
     w = FormulationWriter.from_section(SimpleNamespace(analysis=an), public)
     np.testing.assert_array_equal(w.forces, to_engine(public))
-    np.testing.assert_array_equal(w.forces, [3e3, 40.0, -50.0, 10.0, -20.0, 60.0])  # [N, M_y, M_z, V_y, V_z, T]
+    # engine (y, z) = B (Y, X); moments are pseudo-vectors and change sign: [N, M_y, M_z, V_y, V_z, T]
+    np.testing.assert_array_equal(w.forces, [3e3, 50.0, -40.0, -20.0, 10.0, -60.0])
     np.testing.assert_allclose(w.gauss().wall_strains, FormulationWriter(an, to_engine(public)).gauss().wall_strains)

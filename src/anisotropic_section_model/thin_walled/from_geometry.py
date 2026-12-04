@@ -4,7 +4,7 @@
 ``implicit_geometry_kernel.BladeGeometry.section_at(z)`` returns a ``SectionCut``: the
 wall midlines of a blade section with their thickness, kind (skin, cap, web) and region
 label (``"skin_suction_surface:bay_0"``, ``"spar_cap_pressure_surface"``,
-``"shear_web_1"``). ``thin_walled_from_cut`` turns it into a ``ThinWalledSection`` and
+``"shear_web_1"``). ``thin_walled_from_cut`` turns it into a ``MidlineGeometry`` and
 its laminates, using the cut's mid-surface graph (``SectionCut.mid_surface()``):
 
 - each straight midline segment becomes one wall;
@@ -48,7 +48,7 @@ from typing import Dict, Mapping, Optional, Tuple, Union
 import numpy as np
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
-from anisotropic_section_model.thin_walled.thin_walled_geometry import ThinWalledSection, Wall
+from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry, MidlineWall
 
 __all__ = ["GeometrySection", "thin_walled_from_cut", "laminate_lookup"]
 
@@ -61,7 +61,7 @@ class GeometrySection:
 
     Attributes
     ----------
-    section : ThinWalledSection
+    section : MidlineGeometry
         Walls numbered from 1 in the order of the cut's mid-surface segments.
     laminates : dict int -> WallLaminate
         One id per distinct wall stack (a skin laminate, a cap-on-skin stack, ...).
@@ -77,7 +77,7 @@ class GeometrySection:
         Span position of the cut.
     """
 
-    section: ThinWalledSection
+    section: MidlineGeometry
     laminates: Dict[int, WallLaminate]
     wall_names: Dict[int, str]
     wall_layers: Dict[int, Tuple[str, ...]]
@@ -177,10 +177,10 @@ def thin_walled_from_cut(
             stack_id[seg.layers] = lid
             lams[lid] = lam
             stack_names[lid] = "+".join(seg.layers)
-        walls.append(Wall(k, seg.start + 1, seg.end + 1, stack_id[seg.layers]))
+        walls.append(MidlineWall(k, seg.start + 1, seg.end + 1, stack_id[seg.layers]))
         names[k] = seg.name
         layers[k] = tuple(seg.layers)
         used.update((seg.start + 1, seg.end + 1))
     points = {pid: p for pid, p in points.items() if pid in used}
-    section = ThinWalledSection(points, walls, lams.keys(), section_id=section_id)
+    section = MidlineGeometry(points, walls, lams.keys(), section_id=section_id)
     return GeometrySection(section, lams, names, layers, stack_names, (float(o[0]), float(o[1])), float(cut.z))

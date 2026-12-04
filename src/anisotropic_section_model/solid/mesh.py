@@ -148,7 +148,7 @@ class SectionMesh:
     def from_thin_walled(cls, section, laminates: Mapping[int, Any], elements_along: int = 8,
                          rows_per_ply: int = 1, materials: Optional[Mapping[object, SolidMaterial]] = None,
                          junctions: str = "auto") -> "SectionMesh":
-        """Mesh the walls of a ``ThinWalledSection`` with ``WallLaminate`` s.
+        """Mesh the walls of a ``thin_walled.MidlineGeometry`` with ``WallLaminate`` s.
 
         Each wall is a strip from its start point to its end point, its plies stacked from
         ``n = -h/2`` to ``n = +h/2`` about the mid-line (shifted by the laminate's ``offset``,

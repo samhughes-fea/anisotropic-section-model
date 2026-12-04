@@ -9,7 +9,116 @@
   centres to 4e-12 of the section size on the MH-104-style airfoil, the CAS and CUS box
   beams, the layered composite cylinder and BECAS's own example meshes. BECAS's numbers are
   stored in `becas_reference.json`, so the tests gate the built sections without BECAS;
-  BECAS's example inputs are now run from a copy, never in place.
+  BECAS's example inputs are now run from a copy, never in place. (#56)
+
+### Changed (breaking)
+
+- **The public frame is the geometry kernel's blade frame B** (implicit-geometry-kernel
+  R1, decision 0025): X flapwise towards the suction side, Y edgewise towards the trailing
+  edge, Z root to tip, right-handed. Every tool of the suite now reports vectors in B.
+  Before, the public frame was the kernel's Cartesian order (x towards the trailing edge,
+  y towards the suction side), a reflection of B. For the same physical section:
+  - points, centres, forces, displacements and section points swap their first two
+    components (`axes.point_from_swapped`);
+  - moments, rotations, curvatures, twist rates, `omega`, the bimoment and the warping
+    (seventh) entry also change sign; 6 x 6 and 7 x 7 matrices map with
+    `axes.from_swapped` (`axes.SWAPPED_TO_B`). Extension-twist and bending-twist terms
+    keep their size and flip sign, as pseudo-vectors do;
+  - the strain and force names are `axes.STRAINS = (gamma_X, gamma_Y, eps, kappa_X,
+    kappa_Y, kappa_Z)` and `axes.FORCES = (F_X, F_Y, N, M_X, M_Y, M_Z)`
+    (`axes.SWAPPED_STRAINS` and `SWAPPED_FORCES` keep the old ones);
+  - section coordinates passed in (`ThinWalledSection(points, ...)`, `from_segments`,
+    `timoshenko_stiffness(reference)`, `mass_matrix(reference)`, `GeneralizedBeam` loads
+    and points, `SectionStrength` positions) are read as (X, Y). Meshes (`from_blade_mesh`,
+    `SectionMesh`, the kernel's cuts) stay in the kernel's Cartesian order and are
+    converted on the way in.
+  - `summary()` keys are `EI_XX`, `EI_YY`, `shear_centre_X`, `shear_centre_Y`;
+    `shear_flow_basis` returns `open_X` and `open_Y`; `classical` has B keys.
+  - `GeneralizedBeam` and `GBTSolution` take and return B quantities (torques and twists
+    about +Z); the GBT mode bases stay in the swapped order and say so in their labels.
+  - BeamDyn and windIO output is unchanged: B is BeamDyn's frame, so
+    `axes.to_beamdyn_frame` only takes the twist off.
+  - `beam.DOF_NAMES` and `beam.FORCE_NAMES` use B names. (#61)
+- Examples convert where they meet a shell model (`examples/_shared/frames.py`) and draw
+  sections with Y across and X up; their checks pass unchanged. (#61)
+
+### Deprecated
+
+- `ThinWalledSection.EI_xx`, `EI_yy` and `EI_xy` keep their old (swapped-order) meaning
+  and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
+- `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
+
+## [0.10.0] - 2026-12-04
+
+### Added
+
+- `SectionStrength.influence_derivative(param)` and `stress_derivative(param, forces)`:
+  exact derivatives of the recovered ply stresses of a thin-walled check for one ply angle
+  or thickness, the section forces held fixed. Every recovery step is differentiated
+  (`thin_walled.stress_derivative`), the interlaminar stresses included, and a thickness
+  keeps each sampling point at its fraction through its ply. First step of layup
+  derivatives of the strength results.
+- The same for 2D-meshed checks (`SectionStrength.from_solid`):
+  `solid.layup_sensitivity.point_stress_derivative` gives the material-axis stress
+  derivative at every quadrature point, which moves with its element for a thickness
+  (the mesh's node velocities) and turns with its material axes for an angle.
+- `SectionStrength.derivative(param, forces)` and `derivatives(params, forces)`
+  (`SectionStrengthDerivative`): the exposures of the smooth criteria
+  (`ply_failure.GRADIENT_CRITERIA`: maximum stress and Tsai-Wu) and their exact derivative
+  per sampling point, forces held fixed; `critical()` gives the derivative at the most
+  exposed point (`CriticalDerivative`) with a `near_tie` flag when another point, criterion
+  or max-stress component is within a tolerance. `ply_failure.exposure_gradients` maps a
+  `PlyStrength` onto laminate-constitutive-model's `ply_exposure_gradients`, so this needs
+  laminate-constitutive-model 0.4.0. `SectionStrength.gradients(forces)` gives the
+  exposures and their stress gradients alone, for a beam solver's adjoint
+  (`d f_i / d F = influence[i].T @ gradient[i]`). Section contract 2.3.
+- `SectionDerivative.beam_strains`: the derivative `(dP0, dP1)` of the Saint-Venant beam
+  strains per unit section force, next to `warping_fields`.
+
+## [0.9.0] - 2026-12-03
+
+### Removed
+
+- `SectionAnalysis.from_isotropic(I_x=)`, deprecated since 0.6.0: pass the polar second
+  moment as `I_p=` (`TypeError` otherwise). Section contract 2.2 (#58).
+
+### Deprecated
+
+- `thin_walled.ThinWalledSection` and `thin_walled.Wall` are renamed
+  `thin_walled.MidlineGeometry` and `thin_walled.MidlineWall`, so the package has one
+  `ThinWalledSection` (the top-level one, laminate walls in the public frame). The old
+  names still resolve from `thin_walled` and `thin_walled.thin_walled_geometry` with a
+  `DeprecationWarning` until 1.0. Section contract 2.2 (no field changes) (#58).
+- `thin_wall.BEAMDYN_FROM_ONEDFEM` warns; use `axes.FROM_ENGINE` or `axes.from_engine` (#58).
+
+### Added
+
+- Every `closed_form` result has `I_p = I_y + I_z`, the polar second moment about the
+  centroid; `I_x` (`section.txt`'s name for it) is the same number instead of 0 (#59).
+- `ThinWalledSection.geometry`: the section's walls as the engine's `MidlineGeometry`,
+  next to `ThinWalledSection.analysis` (#58).
+
+### Documentation
+
+- `ThinWalledSection` says what `GJ` and `Ip` are: `Ip` is Benscoter's polar stiffness
+  `sum G t b r_n^2` [N m^2] about the shear centre, not the polar second moment `I_p`
+  [m^4] of `from_isotropic` (#58).
+- Examples 09 and 10 take the solid section's stiffness from `SolidSection` (public
+  frame) instead of reordering the engine's with `BEAMDYN_FROM_ONEDFEM`. Results unchanged (#58).
+
+### Fixed
+
+- `closed_form` (golden numbers move on purpose). `i_section_properties` had `I_y` and
+  `I_z` swapped: `I_y = int z^2` is now the strong axis, as for `rectangle_properties`.
+  `channel_properties` mixed the axes in `I_y` and `I_z` (and left out the flanges'
+  parallel-axis term in `I_y`) and put the shear centre between the centroid and the web;
+  it now uses the thin-walled mid-line idealisation throughout, with the shear centre
+  outside the web at `y_sc = -(e + y_c)`, and matches `ThinWalledSectionAnalysis`.
+  `rectangle_properties`' `J_t` used `min * max^3` instead of `max * min^3`, so a
+  non-square rectangle's torsion constant was far too large (now within 0.5 % of the
+  solid section) (#59).
+
+## [0.8.1] - 2026-12-03
 
 ### Changed
 
@@ -20,7 +129,7 @@
   next steps move from `docs/conventions/TYPING.md` to `[tool.mypy]` in
   `pyproject.toml`. (#54)
 
-- **implicit-geometry-kernel v0.9.7.** Pin the kernel at `v0.9.7` and pass `pitch_axis=` to `BladeGeometry` instead of `pivot_fraction=`, which 0.9.7 deprecates and 0.9.8 removes.
+- **implicit-geometry-kernel v0.9.7.** Pin the kernel at `v0.9.7` and pass `pitch_axis=` to `BladeGeometry` instead of `pivot_fraction=`, which 0.9.7 deprecates and 0.9.8 removes. (#53)
 - Example 03's IEA 15 MW shell models are built on the geometry kernel's curved shell
   mesh (`examples/_shared/iea15mw.py`, shared with shell-fem's examples 24 and 25):
   PreComp sectors are kernel sub-partitions and every skin laminate is laid from the
@@ -29,7 +138,38 @@
   regenerated; thin-wall theory and the shell now agree within 1% in GJ and EA and
   within 1.3% in edgewise shear, but 2–9% apart in flapwise shear. (#52)
 - CI and the README pin implicit-geometry-kernel at the `v0.9.6` release tag instead of
-  commit `9c0cccf` (which 0.9.6 contains).
+  commit `9c0cccf` (which 0.9.6 contains). (#51)
+
+- Examples 06 and 14 build their shell models from the geometry kernel's curved shell
+  mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`) instead of `BladeBuilder`'s
+  deprecated station and `from_geometry` meshers. The spar caps are now stacked on the
+  skin, as the kernel builds them. Example 06 compares the sections read off the curved
+  and flat meshes with the one from the cut (curved: within 0.1 %); example 14 gets the
+  same checks and figures, with the solid section within 5 % of the thin-walled one away
+  from the junctions (was 3 %: the web strips overlap the thicker cap-and-skin stack).
+  Examples 02 and 05 move too, now that `GeneralizedBeam` carries the cap offsets: the
+  shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
+  matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
+  station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
+
+- The section-from-geometry tests check sections against shell-fem on the kernel's
+  curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)
+  instead of `BladeBuilder`'s deprecated station mesher. At h = 0.05 m the curved mesh
+  matches the direct section to 0.1 %. CI pins the kernel and shell-fem to the commits
+  that add the curved mesh. Test-only: no package code changes. (#49)
+
+- CI typechecks the package with a pinned mypy (2.4.1, in the `lint` job) at level 2:
+  function bodies are checked even where unannotated (now set in `[tool.mypy]` in `pyproject.toml`).
+  Annotations only widen: `TimoshenkoBeam(z_nodes=)` takes any array-like,
+  `section_mesh_from_cut` and `compare_cut` take any laminate mapping. No behaviour
+  changes, except that a section derivative without warping fields now raises
+  `ValueError` where it raised `TypeError`. (#48)
+
+- CI lints with a pinned ruff (`requirements/lint.txt`, syntax errors and pyflakes):
+  unused imports and four unused locals removed, and the VABS/BECAS benchmark cases
+  import the `SectionMesh` they annotate. Results are unchanged. (#45)
+- Follows the shared development standard 0.1.1: the bug form asks for the system
+  libraries the package loads (GEOS) and where they came from. (#45)
 
 ### Documentation
 
@@ -54,39 +194,6 @@
   reference line, keeping a laminate's `offset` (B = e A, D = D0 + e^2 A). They took it
   about the laminate's own mid-plane, so a spar cap stacked on a skin was too soft in
   bending and distortion. (#50)
-
-### Changed
-
-- Examples 06 and 14 build their shell models from the geometry kernel's curved shell
-  mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`) instead of `BladeBuilder`'s
-  deprecated station and `from_geometry` meshers. The spar caps are now stacked on the
-  skin, as the kernel builds them. Example 06 compares the sections read off the curved
-  and flat meshes with the one from the cut (curved: within 0.1 %); example 14 gets the
-  same checks and figures, with the solid section within 5 % of the thin-walled one away
-  from the junctions (was 3 %: the web strips overlap the thicker cap-and-skin stack).
-  Examples 02 and 05 move too, now that `GeneralizedBeam` carries the cap offsets: the
-  shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
-  matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
-  station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
-
-- The section-from-geometry tests check sections against shell-fem on the kernel's
-  curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)
-  instead of `BladeBuilder`'s deprecated station mesher. At h = 0.05 m the curved mesh
-  matches the direct section to 0.1 %. CI pins the kernel and shell-fem to the commits
-  that add the curved mesh. Test-only: no package code changes. (#49)
-
-- CI typechecks the package with a pinned mypy (2.4.1, in the `lint` job) at level 2:
-  function bodies are checked even where unannotated (`docs/conventions/TYPING.md`).
-  Annotations only widen: `TimoshenkoBeam(z_nodes=)` takes any array-like,
-  `section_mesh_from_cut` and `compare_cut` take any laminate mapping. No behaviour
-  changes, except that a section derivative without warping fields now raises
-  `ValueError` where it raised `TypeError`. (#48)
-
-- CI lints with a pinned ruff (`requirements/lint.txt`, syntax errors and pyflakes):
-  unused imports and four unused locals removed, and the VABS/BECAS benchmark cases
-  import the `SectionMesh` they annotate. Results are unchanged. (#45)
-- Follows the shared development standard 0.1.1: the bug form asks for the system
-  libraries the package loads (GEOS) and where they came from. (#45)
 
 ## [0.8.0] - 2026-11-24
 

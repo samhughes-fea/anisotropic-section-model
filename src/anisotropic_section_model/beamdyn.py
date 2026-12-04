@@ -24,15 +24,14 @@ initial twist: chord-aligned, about the reference axis. WISDEM writes windIO 2.0
 ``elastic_properties`` into BeamDyn as they are (the IEA 15 MW windIO file and its
 BeamDyn deck carry the same numbers), so the windIO fields here are the same arrays.
 
-The package's public frame (``axes``: x towards the trailing edge, y towards the
-suction side, z along the span, the geometry kernel's and shell-fem's blade frame) is
-a mirror image of BeamDyn's, so going from a section's axes to BeamDyn's swaps x and y
-and flips the sign of the moments and rotations (they are pseudo-vectors): ``MIRROR``,
-the same mirror as ``publish_frame`` in example 03. The public twist is right-handed
-about z, positive towards feather, and is the same number as BeamDyn's and windIO's
-twist. The kernel's ``SectionCut.twist`` is its negative (it moves the leading edge
-towards the suction side), so ``from_geometry`` converts it. The kernel's offset (sweep
-along x, prebend along y) becomes the key points' ``kp_yr`` and ``kp_xr``.
+The package's public frame is the geometry kernel's B (``axes``: X towards the suction
+side, Y towards the trailing edge, Z along the span), which is BeamDyn's frame, so a
+section's matrices go to BeamDyn with only the twist taken off (``to_beamdyn_frame``).
+The twist is the kernel's theta, positive towards feather, the same number as BeamDyn's
+and windIO's twist. The kernel's ``BladeGeometry`` takes a nose-up twist input (its
+``SectionCut.twist`` is the negative), so ``from_geometry`` converts it. The kernel's
+cut offset is in its Cartesian order (sweep along x, prebend along y); in B the prebend
+is X and the sweep Y, which become the key points' ``kp_xr`` and ``kp_yr``.
 
 Sections are cut normal to the z axis, as PreComp's and the windIO files' are; BeamDyn
 takes them normal to its curved reference axis, which differs by the slope of the
@@ -49,12 +48,20 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Union
 
 import numpy as np
 
-from .axes import MIRROR, rotation6, to_beamdyn_frame, twist_from_kernel  # noqa: F401
+from .axes import point_from_swapped, rotation6, to_beamdyn_frame, twist_from_kernel  # noqa: F401
 from .thin_wall import ThinWalledSection
 
 PathLike = Union[str, os.PathLike]
 
-# MIRROR, rotation6 and to_beamdyn_frame are defined in ``axes`` and re-exported here
+# rotation6 and to_beamdyn_frame are defined in ``axes`` and re-exported here
+
+
+def __getattr__(name: str):
+    if name == "MIRROR":
+        from . import axes
+
+        return axes.__getattr__("MIRROR")
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def section_matrices(section: ThinWalledSection, reference=(0.0, 0.0), twist: float = 0.0):
@@ -127,10 +134,10 @@ class BeamDynBlade:
                       name: str = "") -> "BeamDynBlade":
         """A blade from sections cut at span positions ``z`` (root first).
 
-        Each section is in the public frame at its station: turned by ``twist`` (degrees,
-        right-handed about z, as BeamDyn's and windIO's twist; the kernel's
+        Each section is in the public frame B at its station: twisted by ``twist`` (degrees,
+        the kernel's theta, as BeamDyn's and windIO's twist; the kernel's
         ``SectionCut.twist`` is the negative, ``axes.twist_from_kernel``) and with its pitch
-        axis at ``offset`` (x, y), where the stiffness and mass are taken. ``twist`` and
+        axis at ``offset`` (X, Y), where the stiffness and mass are taken. ``twist`` and
         ``offset`` are one value for all stations or one per station. The key points
         are the stations' pitch-axis points, measured from the root's.
         """
@@ -145,7 +152,7 @@ class BeamDynBlade:
         tw = np.broadcast_to(np.asarray(twist, dtype=float), (n,))
         off = np.broadcast_to(np.asarray(offset, dtype=float), (n, 2))
         K, M = zip(*(section_matrices(s, off[i], tw[i]) for i, s in enumerate(sections)))
-        kp = np.column_stack([off[:, 1] - off[0, 1], off[:, 0] - off[0, 0], z - z[0]])  # from the root
+        kp = np.column_stack([off[:, 0] - off[0, 0], off[:, 1] - off[0, 1], z - z[0]])  # from the root, B is BeamDyn's
         return cls(_arc_eta(kp), np.array(K), np.array(M), kp, tw.copy(), name=name, sections=sections)
 
     @classmethod
@@ -164,7 +171,7 @@ class BeamDynBlade:
         cuts = [geometry.section_at(v) for v in z]
         lams = laminates if callable(laminates) else (lambda _z: laminates)
         sections = [ThinWalledSection.from_geometry(c, lams(v), **section_options) for c, v in zip(cuts, z)]
-        return cls.from_sections(sections, z, twist=twist_from_kernel([c.twist for c in cuts]), offset=[c.offset for c in cuts],
+        return cls.from_sections(sections, z, twist=twist_from_kernel([c.twist for c in cuts]), offset=[point_from_swapped(c.offset) for c in cuts],
                                  name=name)
 
     # ------------------------------------------------------------ derived values
@@ -487,4 +494,4 @@ def _fmt(v: float) -> str:
     return f"{float(v): .16e}"
 
 
-__all__ = ["BeamDynBlade", "MIRROR", "rotation6", "section_matrices", "to_beamdyn_frame"]
+__all__ = ["BeamDynBlade", "rotation6", "section_matrices", "to_beamdyn_frame"]

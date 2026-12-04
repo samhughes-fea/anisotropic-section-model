@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from anisotropic_section_model import ThinWalledSection
+from anisotropic_section_model import ThinWalledSection, axes
 from shell_fem import (FEAMesh, FSDTModel, Laminate, Ply, beam_section_properties,
     create_default_library, transform_beam_stiffness)
 from laminate_constitutive_model.laminate_materials import MaterialCard
@@ -39,7 +39,7 @@ def test_thin_tube_timoshenko_stiffness(aluminium):
     assert np.allclose(K, K.T)
     # the shear flows carry exactly the unit shear forces
     basis = s.shear_flow_basis()
-    for key, (fx, fy) in (("open_x", (1, 0)), ("open_y", (0, 1))):
+    for key, (fx, fy) in (("open_X", (1, 0)), ("open_Y", (0, 1))):
         q, w = basis[key], basis["w"]
         assert np.sum(q * w * s.tangent[:, :1]) == pytest.approx(fx, abs=1e-9)
         assert np.sum(q * w * s.tangent[:, 1:]) == pytest.approx(fy, abs=1e-9)
@@ -85,7 +85,7 @@ def test_vlasov_7x7(aluminium):
     assert K7[6, 6] == pytest.approx(box.EGamma)
     assert np.allclose(K7[:6, :6], box.timoshenko_stiffness(box.shear_centre))
     assert np.allclose(K7[6, :6], 0.0)
-    assert s.vlasov_stiffness()[6, 6] == pytest.approx(0.0, abs=1e-6 * s.EI_xx)
+    assert s.vlasov_stiffness()[6, 6] == pytest.approx(0.0, abs=1e-6 * s.EI_YY)
 
 
 def shell_box(lam, b=0.5, h=0.25, L=3.0, nb=6, nh=3, nz=24):
@@ -130,14 +130,16 @@ def test_shell_6x6_and_7x7_match_thin_wall_theory():
     card = MaterialCard("nu0", ElasticProperties3D.transversely_isotropic(E, E, 0.0, E / 2, 0.0),
                         StrengthProperties3D(1e12, 1e12, 1e12, 1e12, 1e12), density=2700.0)
     box = shell_box(Laminate([Ply(card, T, 0.0)]), nz=32)
+    # the shell mesh and shell-fem's results are in the kernel's swapped order (x, y);
+    # ThinWalledSection's are in B, (X, Y) = (y, x) with moments re-signed
     p = beam_section_properties(box, reference=(0.05, 0.02), warping=True, end_ribs=0.2)
     s = ThinWalledSection.from_blade_mesh(box, z=1.5)
-    Cs, Ct = p.compliance_6x6, np.linalg.inv(s.timoshenko_stiffness((0.05, 0.02)))
+    Cs, Ct = axes.from_swapped(p.compliance_6x6), np.linalg.inv(s.timoshenko_stiffness((0.02, 0.05)))
     assert np.diag(Cs) == pytest.approx(np.diag(Ct), rel=0.005)
     assert Cs[0, 5] == pytest.approx(Ct[0, 5], rel=0.01) and Cs[1, 5] == pytest.approx(Ct[1, 5], rel=0.01)
-    assert np.allclose(p.shear_centre, s.shear_centre, atol=1e-6)
+    assert np.allclose(axes.point_from_swapped(p.shear_centre), s.shear_centre, atol=1e-6)
     # the classical 4 x 4 is the 6 x 6 with the shear forces free
-    assert np.allclose(p.stiffness, np.linalg.inv(Cs[2:, 2:]))
+    assert np.allclose(p.stiffness, np.linalg.inv(p.compliance_6x6[2:, 2:]))
     assert p.stiffness_7x7.shape == (7, 7)
     # the restrained twist of the rigid-section shell gives EΓ and Benscoter's S
     # (converged with the span mesh: -3.5% and -10%)

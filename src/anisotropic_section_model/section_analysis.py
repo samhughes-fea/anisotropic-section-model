@@ -54,7 +54,7 @@ import numpy as np
 import numpy.typing as npt
 
 #: version of the section-provider contract (``docs/package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (2, 1)
+SECTION_API_VERSION: Tuple[int, int] = (2, 3)
 
 #: the only frame this package builds sections in
 ENGINE_FRAME = "engine"
@@ -227,7 +227,6 @@ class SectionAnalysis:
         I_p: Optional[float] = None,
         y_sc: float = 0.0,
         z_sc: float = 0.0,
-        I_x: Optional[float] = None,
     ) -> "SectionAnalysis":
         """Section from classical inputs: ``diag(EA, EI_y, EI_z, kGA, kGA, GJ_t)``, shear and twist about the shear centre.
 
@@ -245,8 +244,8 @@ class SectionAnalysis:
 
         They are equal only for a circular section (solid or tube); otherwise ``J_t < I_p``.
         The mass holds ``m = rho A`` [kg/m] and the bending rotary inertias
-        ``I_yy = rho I_y``, ``I_zz = rho I_z`` [kg m], all about the origin. ``I_x`` is the
-        contract-v1 name of ``I_p``, kept for one release (``DeprecationWarning``).
+        ``I_yy = rho I_y``, ``I_zz = rho I_z`` [kg m], all about the origin. ``I_x=``, the
+        contract-v1 name of ``I_p``, was removed in 0.9.0.
 
         ``y_sc``, ``z_sc`` [m] place the shear centre relative to the centroid. Shear and
         twist are uncoupled about the shear centre, so its shear strains are
@@ -265,14 +264,6 @@ class SectionAnalysis:
         second-order terms take the centroid at the origin and a doubly symmetric
         section (Wagner term ``W = N I_p / A``); the cubic shear warping adds none.
         """
-        if I_x is not None:
-            import warnings
-
-            if I_p is not None:
-                raise TypeError("give the polar moment as I_p only (I_x is its old name)")
-            warnings.warn("SectionAnalysis.from_isotropic(I_x=...) is now I_p=...", DeprecationWarning,
-                          stacklevel=2)
-            I_p = I_x
         if I_p is None or I_p <= 0:
             I_p = I_y + I_z
         D = np.diag([E * A, E * I_y, E * I_z, kappa * G * A, kappa * G * A, G * J_t])
@@ -323,19 +314,21 @@ class SectionAnalysis:
           ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]`` (the order of ``thin_walled``
           and ``solid``), mass on ``[u_x, u_y, u_z, theta_x, theta_y, theta_z]`` in the form of
           ``mass_matrix``;
-        - ``"public"``: this package's public frame (``axes``): beam axis z, BeamDyn's order
-          ``[gamma_x, gamma_y, eps, kappa_x, kappa_y, kappa_z]``, mass in the form of
-          ``axes.mass_matrix``;
-        - ``"beamdyn"``: BeamDyn's own (mirrored) blade frame, as a BeamDyn blade file or
-          ``BeamDynBlade`` writes it, untwisted (the station's twist is the beam's, not
-          the section's).
+        - ``"public"``: this package's public frame, the kernel's B (``axes``): beam axis
+          Z, BeamDyn's order ``[gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z]``, mass in
+          the form of ``axes.mass_matrix``;
+        - ``"beamdyn"``: BeamDyn's blade frame, as a BeamDyn blade file or ``BeamDynBlade``
+          writes it, untwisted (the station's twist is the beam's, not the section's).
+          It is B, so this is ``"public"``.
 
         The stiffness may carry every coupling. The mass must be a rigid-section mass (a mass
         per length, its centre and the second moments; the polar moment may differ from
         ``I_yy + I_zz``); anything else raises ``ValueError``. ``mass=None`` gives a
         massless section (static analyses only).
 
-        The centres default to the ones the stiffness implies: the tension centre is where an
+        The centres are in the same frame as the matrices ((X, Y) for ``"public"`` and
+        ``"beamdyn"``, the engine's (y, z) otherwise) and default to the ones the stiffness
+        implies: the tension centre is where an
         axial force bends nothing (classical compliance), the shear centre where a shear force
         twists nothing (Timoshenko compliance). The section carries no second-order, warping,
         third-order or GBT data, so beam elements that need them refuse it.
@@ -351,13 +344,16 @@ class SectionAnalysis:
         M = None if mass is None else np.asarray(mass, dtype=np.float64)
         if M is not None and M.shape != (6, 6):
             raise ValueError(f"mass must be 6 x 6, got {M.shape}")
-        if frame == "beamdyn":
-            K = axes.MIRROR.T @ K @ axes.MIRROR
-            M = None if M is None else axes.MIRROR.T @ M @ axes.MIRROR
+        if frame == "beamdyn":  # BeamDyn's frame is B, the public frame
             frame = "public"
         if frame == "public":
             K_rh = axes.to_engine(K)
             props = None if M is None else _mass_from_public(M, rtol)
+            # centres given in B (X, Y): the engine's (y, z) are (Y, X)
+            if shear_centre is not None:
+                shear_centre = (shear_centre[1], shear_centre[0])
+            if tension_centre is not None:
+                tension_centre = (tension_centre[1], tension_centre[0])
         elif frame == "engine":
             K_rh = K
             props = None if M is None else _mass_from_engine(M, rtol)
@@ -743,9 +739,11 @@ def _mass_from_engine(M: np.ndarray, rtol: float) -> Dict[str, float]:
 
 
 def _mass_from_public(M: np.ndarray, rtol: float) -> Dict[str, float]:
-    """``mass_properties`` from a public (BeamDyn-order) 6 x 6 about the origin (``axes.mass_matrix``)."""
+    """``mass_properties`` from a public (B, BeamDyn-order) 6 x 6 about the origin (``axes.mass_matrix``)."""
     from anisotropic_section_model import axes
 
+    M_public = M
+    M = axes.to_swapped(M)
     m = float(M[0, 0])
     if m <= 0:
         raise ValueError("mass per length must be positive")
@@ -753,5 +751,5 @@ def _mass_from_public(M: np.ndarray, rtol: float) -> Dict[str, float]:
              "I_zz": float(M[4, 4]), "I_yz": float(-M[3, 4]), "I_p": float(M[5, 5])}
     rebuilt = axes.mass_matrix(props)
     rebuilt[5, 5] = props["I_p"]
-    _rigid_check(M, rebuilt, rtol, "public")
+    _rigid_check(M_public, rebuilt, rtol, "public")
     return props
