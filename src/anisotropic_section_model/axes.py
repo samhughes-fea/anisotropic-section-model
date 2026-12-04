@@ -75,7 +75,7 @@ FORCES: Tuple[str, ...] = ("F_X", "F_Y", "N", "M_X", "M_Y", "M_Z")
 #: public displacements and rotations (``TimoshenkoBeam``, the mass matrix)
 DISPLACEMENTS: Tuple[str, ...] = ("u_X", "u_Y", "u_Z", "theta_X", "theta_Y", "theta_Z")
 
-#: strains in the swapped order (the kernel's Cartesian order: x to the TE, y to the suction side)
+#: strains in the swapped order, the kernel's Cartesian order (x to the TE, y to the suction side)
 SWAPPED_STRAINS: Tuple[str, ...] = ("gamma_x", "gamma_y", "eps", "kappa_x", "kappa_y", "kappa_z")
 #: forces in the swapped order, work-conjugate to ``SWAPPED_STRAINS``
 SWAPPED_FORCES: Tuple[str, ...] = ("Fx", "Fy", "N", "Mx", "My", "Mz")

@@ -132,6 +132,8 @@ class ThinWalledSection:
         takes it as its ``hoop`` option (``"restrained"``: no hoop curvature;
         ``"free"``: no hoop force or moment).
 
+    Notes
+    -----
     The same walls in the engine frame are ``geometry`` (a ``thin_walled.MidlineGeometry``,
     laminates by id), and their coupled analysis is ``analysis`` (a
     ``thin_walled.ThinWalledSectionAnalysis``); this is the one section class to build
@@ -499,19 +501,19 @@ class ThinWalledSection:
     # ------------------------------------------------------------ derived values
     @property
     def benscoter_mu(self) -> float:
-        """Benscoter's warping shear parameter mu = 1 - J / Ip (0: no warping, 1: Vlasov)."""
+        """Benscoter's warping shear parameter mu = 1 - J / Ip, from 0 (no warping) to 1 (Vlasov)."""
         return float(self.S_warping / self.Ip) if self.Ip > 0 else 1.0
 
     @property
     def decay_length(self) -> float:
-        """1 / k: the length over which restrained warping dies out, k^2 = mu GJ / EΓ (Benscoter)."""
+        """The length 1 / k over which restrained warping dies out, k^2 = mu GJ / EΓ (Benscoter)."""
         k2 = self.GJ * self.S_warping / (self.EGamma * (self.GJ + self.S_warping)) if self.S_warping > 0 else \
             self.GJ / self.EGamma
         return float(1.0 / np.sqrt(k2))
 
     @property
     def GJ_free(self) -> float:
-        """Torsional stiffness with every other section force zero: 1 / F[5, 5] of the 6 x 6 compliance.
+        """Torsional stiffness with every other section force zero, 1 / F[5, 5] of the 6 x 6 compliance.
 
         ``GJ`` is ``K[5, 5]`` about the shear centre, the torque per unit twist rate when
         the other five beam strains are held at zero. A beam loaded by a torque alone is
@@ -736,18 +738,18 @@ class ThinWalledSection:
 
     @property
     def normal(self) -> np.ndarray:
-        """(n_walls, 2) unit wall normals (X, Y) in B: the laminate normal, ``tangent x Z``
+        """Unit wall normals (X, Y) in B, shape (n_walls, 2), the laminate normal ``tangent x Z``
         (out of a section whose walls run anticlockwise seen from the tip in B)."""
         return point_from_swapped(self._normal)
 
     @property
     def centroid(self) -> Tuple[float, float]:
-        """Tension centre (X, Y) in B: where an axial force bends nothing."""
+        """Tension centre (X, Y) in B, where an axial force bends nothing."""
         return (float(self._centroid[1]), float(self._centroid[0]))
 
     @property
     def shear_centre(self) -> Tuple[float, float]:
-        """Shear centre (X, Y) in B: where a transverse force twists nothing."""
+        """Shear centre (X, Y) in B, where a transverse force twists nothing."""
         return (float(self._shear_centre[1]), float(self._shear_centre[0]))
 
     @property
@@ -792,19 +794,19 @@ class ThinWalledSection:
 
     @property
     def EI_xx(self) -> float:
-        """Deprecated: the swapped-order name of ``EI_YY`` (flapwise, ∫E X²)."""
+        """Deprecated swapped-order name of ``EI_YY`` (flapwise, ∫E X²)."""
         _renamed("EI_xx", "EI_YY")
         return float(self._EI_xx)
 
     @property
     def EI_yy(self) -> float:
-        """Deprecated: the swapped-order name of ``EI_XX`` (edgewise, ∫E Y²)."""
+        """Deprecated swapped-order name of ``EI_XX`` (edgewise, ∫E Y²)."""
         _renamed("EI_yy", "EI_XX")
         return float(self._EI_yy)
 
     @property
     def EI_xy(self) -> float:
-        """Deprecated: ``EI_XY``."""
+        """Deprecated name of ``EI_XY``."""
         _renamed("EI_xy", "EI_XY")
         return float(self._EI_xy)
 

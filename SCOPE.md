@@ -25,4 +25,4 @@ anisotropic.
 | Shell and solid models of the whole blade | [shell-fem](https://github.com/samhughes-fea/shell-fem) |
 | Anything along the span: beam elements, solves, load cases | [1d-fem](https://github.com/samhughes-fea/1d-fem) |
 
-The detailed line with 1d-fem is in [docs/package_boundary.md](docs/package_boundary.md).
+The detailed line with 1d-fem is in [D10 · Package boundary](docs/d/D10_package_boundary.md).
