@@ -146,7 +146,6 @@ def _through_thickness(lay: _Layup, e, ex, es, exs, ess, de, dex, des, dexs, des
     derivative, and the ply index and height of each row, as ``stress_recovery.through_thickness``."""
     z, dz = lay.z, lay.dz
     nply = len(lay.T)
-    sig, dsig = lay.polys(e, de)
     (sx, dsx), (ss_, dss), (sxs, dsxs), (sss, dsss) = (lay.polys(r, dr) for r, dr in
                                                        ((ex, dex), (es, des), (exs, dexs), (ess, dess)))
     fx = [sx[k][0] + ss_[k][2] for k in range(nply)]

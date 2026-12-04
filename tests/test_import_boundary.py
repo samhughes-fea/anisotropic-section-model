@@ -19,7 +19,7 @@ ALLOWED = {
     "laminate_constitutive_model.laminate_kinematics": {"integrate_abd"},
     "laminate_constitutive_model.laminate_materials_3d": {"StrengthProperties3D"},
     "laminate_constitutive_model.laminate_ply_exposure": {
-        "PuckParameters", "hashin_exposure", "max_stress_exposure", "ply_exposures", "puck_exposure",
+        "PuckParameters", "hashin_exposure", "max_stress_exposure", "ply_exposures", "ply_exposure_gradients", "puck_exposure",
         "tsai_wu_exposure",
     },
 }

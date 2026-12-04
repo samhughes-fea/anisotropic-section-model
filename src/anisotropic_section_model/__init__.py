@@ -65,7 +65,7 @@ from .beamdyn import BeamDynBlade
 from .solid_section import SolidSection
 from . import axes
 from .section_analysis import SECTION_API_VERSION
-from .section_strength import CriticalPoint, SectionStrength, SectionStrengthResult
+from .section_strength import CriticalDerivative, CriticalPoint, SectionStrength, SectionStrengthDerivative, SectionStrengthResult
 from .closed_form import channel_properties, i_section_properties, rectangle_properties
 from .geometry_to_properties import (
     ReducedBeamSection,
@@ -81,6 +81,7 @@ __all__ = [
     "axes",
     "BeamDynBlade",
     "BeamSolution",
+    "CriticalDerivative",
     "CriticalPoint",
     "FORMULATION_CSV_SCHEMA",
     "FormulationWriter",
@@ -94,6 +95,7 @@ __all__ = [
     "SolidSection",
     "SECTION_API_VERSION",
     "SectionStrength",
+    "SectionStrengthDerivative",
     "SectionStrengthResult",
     "ThinWalledSection",
     "TimoshenkoBeam",
