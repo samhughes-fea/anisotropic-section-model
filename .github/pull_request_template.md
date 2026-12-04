@@ -7,7 +7,7 @@ Closes #
 
 ## Labels
 
-One type, one or more areas, and any flag that applies (`deprecation`, `breaking`, `golden-change`, `release`).
+One type (a check asks for it), the areas the change touches, and any flag that applies ([labels](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/labels.md)).
 
 ## Checks
 

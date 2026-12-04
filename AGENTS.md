@@ -20,8 +20,8 @@ for each rule, is in the [development guidelines](https://github.com/samhughes-f
 8. **Never remove `needs-decision`**; record a lasting decision in `docs/decisions/`.
 9. **Releases follow the workflow.** Prepare the release pull request; never push
    or move a tag ([releasing](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/releasing.md)).
-10. **Label everything**: one type, its areas, any flag
-    ([labels](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/labels.md)).
+10. **Label everything**: one type, its areas, any flag, using only labels
+    that exist; never create one ([labels](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/labels.md)).
 11. **Example figures are committed** and embedded in the example README; commit a
     regenerated PNG only when the example's subject changed.
 12. **Re-run only what failed** while fixing a failing check.
@@ -53,5 +53,5 @@ These are this repository's own rules, numbered on from the shared ones above.
 ## Working conventions
 
 - Commit scopes are listed in [pr-title.yml](.github/workflows/pr-title.yml) (set in the
-  guidelines' `repos.yml`); `area:` labels are in [.github/labels.yml](.github/labels.yml).
+  guidelines' `repos.yml`); `area:` labels are its scopes there, with their descriptions.
 - Run the checks in [CONTRIBUTING.md](CONTRIBUTING.md) before pushing.
