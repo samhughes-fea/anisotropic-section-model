@@ -343,8 +343,10 @@ class SectionStrength:
 
     @property
     def influence(self) -> Array:
-        """Ply stresses per unit section force (m, 6, 6): ``stress = influence @ F`` with ``F``
-        the B forces ``[F_X, F_Y, N, M_X, M_Y, M_Z]`` about the section origin."""
+        """Ply stresses per unit section force, shape ``(m, 6, 6)``.
+
+        ``stress = influence @ F``, with ``F`` the B forces ``[F_X, F_Y, N, M_X, M_Y, M_Z]``
+        about the section origin."""
         from anisotropic_section_model import axes
 
         return self._influence @ axes._engine_to_b_matrix(6).T
