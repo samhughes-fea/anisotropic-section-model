@@ -43,7 +43,7 @@
 
 - `docs/package_boundary.md` specifies section contract v3.0: every `SectionAnalysis`
   field, derivative, taper and strength face 1d-fem reads, in frame B with a `"B"` frame
-  tag, and the signed permutation from its v2 engine form. Not implemented yet. (#PR)
+  tag, and the signed permutation from its v2 engine form. Not implemented yet. (#69)
 
 ## [0.10.0] - 2026-12-04
 
