@@ -5,8 +5,8 @@ __pycache__/
 build/
 dist/
 
-# Private reference-blades checkout (see examples/_shared/reference_blades.py); never commit it
-reference_blades/
+# Private blade data checkout (see examples/_shared/private_data.py); never commit it
+private_data/
 
 # generated BECAS input/output of benchmarks/becas_same_mesh (BECAS itself never lives here)
 benchmarks/becas_same_mesh/_work/

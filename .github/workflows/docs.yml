@@ -42,6 +42,8 @@ jobs:
         run: pip install -e ".[docs,dev]"
       - name: Docstring coverage
         run: interrogate src/anisotropic_section_model
+      - name: Docstring examples
+        run: python -m pytest --doctest-modules src/anisotropic_section_model -q
       - name: Tracker page from GitHub Issues
         # Rewrites docs/d/D8_tracker.md; keeps the committed page if GitHub cannot be reached.
         env:

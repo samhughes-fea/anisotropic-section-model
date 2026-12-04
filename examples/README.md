@@ -72,7 +72,7 @@ Every example except 01 and 02 keeps its results in `data/results.json`, and `--
 redraws its figures and re-runs its checks from them.
 
 Two parts need resources CI does not have, and are skipped when they are missing:
-- 03's IEA 15 MW stations need the private reference-blades catalogue;
+- 03's IEA 15 MW stations need the private blade data;
 - 07's BeamDyn runs need OpenFAST's `beamdyn_driver` (`BEAMDYN_DRIVER`). Without it, 07
   keeps the BeamDyn results of the last run that had one.
 
@@ -96,7 +96,7 @@ examples/
 │   ├── plotting.py             plot style, colours, save()
 │   ├── composite_box.py        the CAS / CUS box beams as thin-wall, solid and shell models (09, 10)
 │   ├── iea15mw.py              IEA 15 MW blade stations as BladeBuilder regions and laminates
-│   ├── reference_blades.py     finds the private reference-blades checkout (IEA 15 MW sections)
+│   ├── private_data.py     finds the private blade data checkout (IEA 15 MW sections)
 │   └── torsion.py              box spar shell, ribs, shear-flow torques, shell twist, bimoment
 │                                and wall stress resultants
 └── NN_<name>/

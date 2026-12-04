@@ -21,7 +21,7 @@ cloud session; re-run only what failed while fixing it.
 also use the geometry kernel and shell-fem, installed from the tags pinned in
 `tests.yml`, and the kernel needs GEOS (`libgeos-dev`). A few tests skip without
 optional inputs: `BECAS_HOME` (a licensed BECAS) for the same-mesh benchmark,
-`BEAMDYN_DRIVER` for BeamDyn runs, and the private reference-blades checkout for part of
+`BEAMDYN_DRIVER` for BeamDyn runs, and the private blade data checkout for part of
 example 03.
 
 ## The test suite
