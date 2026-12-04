@@ -27,10 +27,10 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
-### v3.0 (planned: ASM after 0.12.0, with a 1d-fem pair)
+### v3.0 (next release, with a 1d-fem pair)
 
-**Status: spec, not yet implemented.** v2.x stays in force until the ASM and 1d-fem
-pull requests that implement this land together.
+1d-fem needs the matching release (`SECTION_API = (3, 0)`); it refuses a 2.x provider and
+a 2.x 1d-fem refuses this one.
 
 Since #61 every public result of ASM is in the geometry kernel's blade frame B
 (`axes`): `X` flapwise to the suction side, `Y` edgewise to the trailing edge, `Z` root
@@ -95,7 +95,7 @@ A matrix on strains maps as `T K T^T`; a vector as `T v`.
 | `gbt_brazier` `(T, Q)` | on `(kappa_y, kappa_z)` | on `(kappa_X, kappa_Y) = (-kappa_z, -kappa_y)` | as `T6`; last axis of `T` `T6` on the first six |
 | `gbt_moments` | alignment signature | unchanged, kept in the solvers' order | read only by `gbt_alignment`; opaque to a beam code |
 | `tapered` | flag | unchanged | |
-| `taper_parts` | `{laminate: 6 x 6}` | `{laminate: 6 x 6}` in B | `T6` |
+| `taper_parts` | `{laminate: row}` | unchanged | rows of `section_taper.txt` (`SectionTaper.parts`): a file format |
 
 `stress_resultants(strain)` takes and returns B strains and forces.
 
@@ -103,8 +103,9 @@ A matrix on strains maps as `T K T^T`; a vector as `T v`.
 
 - `from_thin_walled`, `from_solid`: build in B from the engine analyses (one conversion,
   in ASM).
-- `from_isotropic(E, G, A, I_XX, I_YY, J_t, ..., shear_centre=(X, Y))`. `I_y` and `I_z`
-  stay one release as deprecated aliases of `I_YY` and `I_XX` (`AGENTS.md`, rule 6).
+- `from_isotropic(E, G, A, J_t, I_XX, I_YY, ..., X_sc, Y_sc)`. `I_y`, `I_z`, `y_sc` and
+  `z_sc` stay one release as deprecated aliases of `I_YY`, `I_XX`, `Y_sc` and `X_sc`
+  (`AGENTS.md`, rule 6).
 - `from_matrices(K, M, frame="public")`: `"public"` (B) becomes the default; `"beamdyn"`
   stays; `"engine"` input warns and goes in 1.0.
 - `with_pretwist(rate)`: `rate` in rad/m about `+Z`, right-handed in B. An engine-frame

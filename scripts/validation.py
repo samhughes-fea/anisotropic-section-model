@@ -40,6 +40,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks" / "becas_same_mesh"))
 sys.path.insert(0, str(ROOT / "benchmarks" / "vabs_becas"))
 
+from anisotropic_section_model import axes  # noqa: E402
 from anisotropic_section_model.beam import TimoshenkoBeam, euler_bernoulli_beam  # noqa: E402
 from anisotropic_section_model.closed_form import channel_properties, rectangle_properties  # noqa: E402
 from anisotropic_section_model.ply_failure import PlyStrength, exposures  # noqa: E402
@@ -366,7 +367,7 @@ for _p in (LayupParameter(1, 0, "angle"), LayupParameter(2, 1, "angle"), LayupPa
         h = 1e-4 if param.kind == "angle" else 1e-8
         d = section_derivative(_coupled_box(), param).stiffness
         fd = (_coupled_box(param, h).stiffness - _coupled_box(param, -h).stiffness) / (2 * h)
-        return rel(d, fd)
+        return rel(d, axes.from_engine(fd))      # the derivative is in B, the solver in its engine frame
     check("V6", f"Section 6 × 6 derivative, {_p.label}, against central differences", "finite differences",
           1e-5, "test_section_analysis_derivative_matches_central_differences")(_dK)
 

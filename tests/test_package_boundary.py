@@ -79,20 +79,20 @@ def test_no_import_of_the_beam_code():
     assert not offending, offending
 
 
-def test_section_contract_v1():
+def test_section_contract():
     """What 1d-fem's ``onedfem.sections`` needs from every ``SectionAnalysis`` builder."""
     import numpy as np
 
     from anisotropic_section_model.section_analysis import SECTION_API_VERSION, SectionAnalysis
 
-    assert SECTION_API_VERSION[0] == 2
+    assert SECTION_API_VERSION[0] == 3
     builders = [
-        SectionAnalysis.from_isotropic(E=70e9, G=26e9, A=0.01, I_y=2e-5, I_z=5e-6, J_t=1e-5, rho=2700.0),
-        SectionAnalysis.from_matrices(np.diag([7e8, 1.4e6, 3.5e5, 2e8, 2e8, 2.6e5]),
-                                      np.diag([27.0, 27.0, 27.0, 0.07, 0.054, 0.0135])),
+        SectionAnalysis.from_isotropic(E=70e9, G=26e9, A=0.01, I_XX=5e-6, I_YY=2e-5, J_t=1e-5, rho=2700.0),
+        SectionAnalysis.from_matrices(np.diag([2e8, 2e8, 7e8, 3.5e5, 1.4e6, 2.6e5]),
+                                      np.diag([27.0, 27.0, 27.0, 0.0135, 0.054, 0.07])),
     ]
     for sa in builders:
-        assert sa.frame == "engine"
+        assert sa.frame == "B"
         assert sa.stiffness.shape == (6, 6) and np.allclose(sa.stiffness, sa.stiffness.T)
         assert sa.classical_stiffness.shape == (4, 4)
         assert len(sa.shear_centre) == 2 and len(sa.tension_centre) == 2

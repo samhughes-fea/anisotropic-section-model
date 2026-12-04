@@ -71,8 +71,10 @@ graph TD
 The engines work in the engine frame E (beam axis $x$, section $(y, z)$) and the public
 classes report in the blade frame B of the geometry kernel ([R0](../r/R0_notation.md),
 [0003](../decisions/0003-public-frame-b.md)). `axes` holds every conversion; no other
-module re-signs a vector. The section contract 2.x carries engine-frame matrices with a
-frame tag; contract v3 moves them into B ([0004](../decisions/0004-section-contract-versions.md)).
+module re-signs a vector (`section_analysis` maps the contract's fields with the same
+signed permutations). The section contract 3.0 carries every matrix and point in B with a
+frame tag ([0004](../decisions/0004-section-contract-versions.md)); the engine frame stays
+inside the package.
 
 ## Where to add things
 

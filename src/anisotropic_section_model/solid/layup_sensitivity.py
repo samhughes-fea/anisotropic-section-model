@@ -52,7 +52,7 @@ import scipy.sparse as sp
 from anisotropic_section_model.solid.elements import quadrature, shape
 from anisotropic_section_model.solid.material import _PAIRS, bond_matrix, material_axes
 from anisotropic_section_model.solid.section_analysis import _operators
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, SectionDerivative
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, SectionDerivative, derivative_to_b
 
 __all__ = ["material_derivative", "solid_section_derivative", "point_stress_derivative"]
 
@@ -443,8 +443,8 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
                              geometric: bool = False, taper=None) -> SectionDerivative:
     """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle or ply-thickness ``param``.
 
-    The fields are those of ``thin_walled.layup_sensitivity.SectionDerivative``
-    (right-handed, about the origin). A thickness also gives ``axial_positions``, the
+    The fields are those of ``thin_walled.layup_sensitivity.SectionDerivative`` (frame B,
+    about the origin). A thickness also gives ``axial_positions``, the
     motion of the axial quadrature points. A parameter that tags no element of the mesh
     gives zeros.
 
@@ -454,6 +454,12 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
     (``solid.taper.solid_section_taper`` of this section) adds the derivative of its
     coupling (``SectionDerivative.taper``).
     """
+    return derivative_to_b(_engine_solid_section_derivative(an, param, benscoter, geometric, taper))
+
+
+def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool = False, geometric: bool = False,
+                                     taper=None) -> SectionDerivative:
+    """``solid_section_derivative`` in the engine frame (the solver's own)."""
     d = _solid_section_derivative(an, param, benscoter, geometric)
     if taper is None:
         return d

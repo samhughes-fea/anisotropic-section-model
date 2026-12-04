@@ -41,11 +41,20 @@ def principal_axes_from_moments(ixx: float, iyy: float, ixy: float) -> tuple[flo
 def principal_axes_from_mass(mass: Mapping[str, float]) -> tuple[float, tuple[float, float]]:
     """Principal axes of a section mass dictionary, about the mass centre.
 
-    ``mass`` has ``m``, ``y_m``, ``z_m``, ``I_yy`` (``∫ ρ z²``), ``I_zz``
-    (``∫ ρ y²``) and ``I_yz`` (``∫ ρ y z``), all about the origin as in
-    ``SectionAnalysis.mass``. The angle is from ``y`` toward ``z``.
+    ``mass`` is ``SectionAnalysis.mass`` in frame B: ``m``, ``X_m``, ``Y_m``, ``I_XX``
+    (``∫ ρ Y²``), ``I_YY`` (``∫ ρ X²``) and ``I_XY`` (``∫ ρ X Y``), all about the origin; the
+    angle is from ``X`` toward ``Y``. An engine-frame dictionary (``y_m``, ``z_m``, ``I_yy`` =
+    ``∫ ρ z²``, ``I_zz``, ``I_yz``, as the section solvers' ``mass_properties``) gives the
+    angle from ``y`` toward ``z``.
     """
     m = float(mass.get("m", 0.0))
+    if "X_m" in mass or "I_XX" in mass:
+        X = float(mass.get("X_m", 0.0))
+        Y = float(mass.get("Y_m", 0.0))
+        iX2 = float(mass.get("I_YY", 0.0)) - m * X * X
+        iY2 = float(mass.get("I_XX", 0.0)) - m * Y * Y
+        iXY = float(mass.get("I_XY", 0.0)) - m * X * Y
+        return principal_axes_from_moments(iX2, iY2, iXY)
     ym = float(mass.get("y_m", 0.0))
     zm = float(mass.get("z_m", 0.0))
     iyy = float(mass.get("I_yy", 0.0)) - m * zm * zm

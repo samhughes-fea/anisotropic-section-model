@@ -43,6 +43,9 @@ from its own ([D10](../d/D10_package_boundary.md)).
 | `thin_wall.BEAMDYN_FROM_ONEDFEM` | 0.9.0 | `axes.FROM_ENGINE`, or `axes.from_engine` | 1.0 |
 | `ThinWalledSection.EI_xx`, `EI_yy`, `EI_xy` (their swapped-order meaning) | 0.11.0 | `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²), `EI_XY` | 1.0 |
 | `axes.MIRROR`, `beamdyn.MIRROR` | 0.11.0 | `axes.SWAPPED_TO_B` | 1.0 |
+| `SectionAnalysis.from_isotropic(I_y=, I_z=, y_sc=, z_sc=)` | next release | `I_YY=`, `I_XX=`, `Y_sc=`, `X_sc=` (frame B) | 1.0 |
+| `SectionAnalysis.from_matrices(frame="engine")` | next release | `frame="public"` (the default), matrices in B | 1.0 |
+| `SectionStrength` `order="analysis"` | next release | B forces (`order="beam"`, the default) | 1.0 |
 
 ## Migrating to frame B
 
@@ -61,3 +64,22 @@ of B. For the same physical section:
 BeamDyn and windIO output is unchanged, because B is BeamDyn's frame. Meshes and
 geometry-kernel cuts stay in the kernel's order and are converted on the way in, so
 `from_blade_mesh`, `from_geometry` and `SolidSection.from_cut` need no change.
+
+### The section contract (v2 to v3)
+
+Section contract v3 moves `section_analysis.SectionAnalysis`, the layup derivatives a
+beam code reads and `SectionStrength`'s force axis from the solvers' engine frame to B
+([D10](../d/D10_package_boundary.md) lists the map of every field). For the same section:
+
+| Contract v2 (engine) | Contract v3 (B) |
+|---|---|
+| `stiffness` on `[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]` | on `axes.STRAINS`: `axes.from_engine(K)` |
+| `classical_stiffness` on `[eps, kappa_y, kappa_z, phi]` | on `[eps, kappa_X, kappa_Y, kappa_Z] = [eps, -kappa_z, -kappa_y, -phi]` |
+| centres and `axial_points` in `(y, z)` | `(X, Y) = (z, y)` |
+| `mass` keys `y_m`, `z_m`, `I_yy`, `I_zz`, `I_yz` | `Y_m`, `X_m`, `I_YY`, `I_XX`, `I_XY` |
+| `mass_matrix()` on `[u_x, u_y, u_z, theta_x, theta_y, theta_z]` | BeamDyn's form on `axes.DISPLACEMENTS` |
+| `with_pretwist(k)` about the engine's x | `with_pretwist(-k)`: the rate about +Z |
+| `SectionStrength` `order="analysis"` forces | B forces about the origin (the default) |
+
+Every map is a signed permutation, so converting back to the engine frame gives the
+v2 numbers bit for bit.

@@ -32,7 +32,7 @@ converts each:
 | Frame | Where | Conversion |
 |---|---|---|
 | Swapped order: the kernel's Cartesian `(x, y, z) = (Y, X, Z)`, a reflection of B | the kernel's `SectionCut` walls, shell meshes, `solid.SectionMesh`; the section solvers compute in it | `axes.from_swapped`, `to_swapped` (`SWAPPED_TO_B`): x and y swap, and moments, rotations, curvatures and the warping entry change sign; `point_from_swapped` for points |
-| Engine: beam axis x, section `(y, z)`, strains `[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]` | `thin_walled`, `solid` (moved from 1d-fem), `closed_form`, and `section_analysis.SectionAnalysis` (the contract, [D10](../d/D10_package_boundary.md)) | `axes.from_engine`, `to_engine`. Engine `(x, y, z)` is swapped `(z, x, y)`, so engine section coordinates `(y, z)` are B's `(Y, X)` |
+| Engine: beam axis x, section `(y, z)`, strains `[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]` | `thin_walled`, `solid` (moved from 1d-fem) and `closed_form`; `section_analysis.SectionAnalysis` (the contract, [D10](../d/D10_package_boundary.md)) is in B since contract v3 | `axes.from_engine`, `to_engine`. Engine `(x, y, z)` is swapped `(z, x, y)`, so engine section coordinates `(y, z)` are B's `(Y, X)` |
 | Kernel twist input: `Station(twist=...)`, `SectionCut.twist`, nose up, τ = −θ | geometry-kernel inputs | `axes.twist_from_kernel`, `twist_to_kernel` (a sign change); `BeamDynBlade.from_geometry` applies it |
 
 ```python
@@ -80,7 +80,7 @@ its sign, so its twist has the opposite sign to windIO's and to
 | `RestrainedTorsionBeam.cantilever_tip_torque` | `tip_warping` | `"free"` | |
 | `GeneralizedBeam` | `n_elements`, `warping`, `distortional_modes`, `extensible` | 40, `"full"`, all, `False` | shear lag on; every distortional mode; inextensible walls |
 | `SectionAnalysis.from_isotropic` | `kappa` | 5/6 | shear correction factor |
-| `SectionAnalysis.from_matrices` | `frame`, `rtol` | `"engine"`, 1e-8 | the table's frame; symmetry tolerance |
+| `SectionAnalysis.from_matrices` | `frame`, `rtol` | `"public"`, 1e-8 | the table's frame; symmetry tolerance |
 | `SectionMesh.from_thin_walled` | `junctions` | `"auto"` | mitre where two walls meet cleanly, tie elsewhere |
 | `BeamDynBlade.write` | `version`, `quadrature`, `refine` | 5, 2, 1 | OpenFAST 5; trapezoidal quadrature |
 
@@ -100,7 +100,7 @@ Errors are raised when an object is built or a function is called.
 | `ValueError` | `TimoshenkoBeam` | a stiffness that is not 6 × 6 or 4 × 4, no length, decreasing `z_nodes`, a load or support off a node, or supports that leave a rigid-body motion free |
 | `ValueError` | `RestrainedTorsionBeam` | GJ, EΓ or length not positive; an unknown `other_strains` or `tip_warping` |
 | `ValueError` | `GeneralizedBeam` | an unknown `warping`, decreasing `z_nodes`, a load or support not at an element end, or a bad axial-load `distribution` |
-| `ValueError` | `SectionAnalysis` | matrices of the wrong shape or not symmetric, an unknown `frame`, a mass that is not a rigid-section mass, a station modifier on a section not in the engine frame, or pretwist without `axial_points` |
+| `ValueError` | `SectionAnalysis` | matrices of the wrong shape or not symmetric, an unknown `frame`, a mass that is not a rigid-section mass, a station modifier on a section not in frame B, or pretwist without `axial_points` |
 | `ValueError` | `BeamDynBlade` | non-symmetric matrices, fewer than three stations, stations not rising from root to tip, a twist per station missing, both damping kinds, or a `version` other than 3, 4 or 5 |
 | `ValueError` | `axes` | an array that is neither a vector of six or more entries nor a square matrix; points not of shape `(..., 2)` |
 | `ValueError` | the closed forms | a dimension that is not positive |

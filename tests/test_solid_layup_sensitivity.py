@@ -13,7 +13,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from anisotropic_section_model.section_analysis import SectionAnalysis
+from anisotropic_section_model.section_analysis import _FIELD_MAPS, SectionAnalysis
 from anisotropic_section_model.solid.elements import shape
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.solid.mesh import SectionMesh, _closest_natural, _merge_nodes
@@ -87,16 +87,20 @@ def _moved(m: SectionMesh, V: np.ndarray, h: float) -> SectionMesh:
 
 
 def _values(an):
+    """The engine analysis' values in frame B, as ``solid_section_derivative`` gives their derivatives."""
     mp = an.mass_properties
-    return {"stiffness": an.stiffness, "benscoter": an.benscoter_stiffness, "inertia": np.array([an.warping_inertia]),
-            "geometric": an.geometric_terms,
+    B = {k: _FIELD_MAPS[f](v, True) for k, f, v in (("stiffness", "stiffness", an.stiffness),
+                                                    ("benscoter", "benscoter_stiffness", an.benscoter_stiffness),
+                                                    ("geometric", "geometric_terms", an.geometric_terms))}
+    return {"stiffness": B["stiffness"], "benscoter": B["benscoter"], "inertia": np.array([an.warping_inertia]),
+            "geometric": B["geometric"],
             "mass": np.array([mp["m"], mp["m"] * mp["y_m"], mp["m"] * mp["z_m"], mp["I_yy"], mp["I_zz"], mp["I_yz"]])}
 
 
 def _exact(d):
     m = d.mass
     return {"stiffness": d.stiffness, "benscoter": d.benscoter_stiffness, "inertia": np.array([d.warping_inertia]),
-            "geometric": d.geometric_terms, "mass": np.array([m[k] for k in ("m", "my", "mz", "yy", "zz", "yz")])}
+            "geometric": d.geometric_terms, "mass": np.array([m[k] for k in ("m", "mY", "mX", "YY", "XX", "XY")])}
 
 
 def _check(exact, plus, minus, h, rtol):
@@ -193,7 +197,7 @@ def test_isotropic_box_axial_stiffness_rate_is_its_perimeter():
     d = solid_section_derivative(an, LayupParameter(1, 0, "thickness"))
     P = 2 * (0.2 + 0.1)
     # with nu = 0 the axial stiffness of the 2D section is exactly E A
-    assert d.stiffness[0, 0] == pytest.approx(E * P, rel=1e-9)
+    assert d.stiffness[2, 2] == pytest.approx(E * P, rel=1e-9)            # EA (frame B: eps is entry 2)
     assert d.mass["m"] == pytest.approx(rho * P, rel=1e-12)
 
 

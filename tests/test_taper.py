@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from anisotropic_section_model import axes
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.solid.mesh import SectionMesh
@@ -134,6 +135,6 @@ def test_thin_walled_thickness_derivative_of_stiffness_and_mass(ply):
     d = section_derivative(ThinWalledSectionAnalysis(sec, lams), LayupParameter(*ply, "thickness"))
     h = 1e-7
     a, b = (ThinWalledSectionAnalysis(sec, _lams(ply, d_thickness=s)) for s in (h, -h))
-    np.testing.assert_allclose(d.stiffness, (a.stiffness - b.stiffness) / (2 * h), rtol=1e-5,
+    np.testing.assert_allclose(d.stiffness, axes.from_engine(a.stiffness - b.stiffness) / (2 * h), rtol=1e-5,
                                atol=1e-6 * np.abs(d.stiffness).max())
     assert d.mass["m"] == pytest.approx((a.mass_properties["m"] - b.mass_properties["m"]) / (2 * h), rel=1e-7)

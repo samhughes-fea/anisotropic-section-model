@@ -9,8 +9,8 @@ holds the live state; this page says why.
   breaking), the Hashin and Puck layup derivatives
   ([0005](../decisions/0005-strength-derivatives-forces-fixed.md)) and contract 2.4;
   1d-fem moves its pin to it ([D4](D4_releases.md)).
-- **Section contract v3.** Matrices and points in frame B with a frame tag, released as a
-  pair with 1d-fem, which converts once on read
+- **Section contract v3.** Matrices and points in frame B with a frame tag (#75), released
+  as a pair with 1d-fem, which converts once on read
   ([0004](../decisions/0004-section-contract-versions.md), [D10](D10_package_boundary.md)).
 
 ## Later

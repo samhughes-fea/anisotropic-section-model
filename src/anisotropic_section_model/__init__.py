@@ -37,8 +37,8 @@ above give their results in the public frame:
   recovery, layup derivatives, taper);
 - ``anisotropic_section_model.solid``: 2D finite-element sections for thick, solid and
   laminated cross-sections;
-- ``section_analysis`` (the common ``SectionAnalysis`` result, in 1d-fem's beam axis x
-  and strain order ``[eps_x, kappa_y, kappa_z, gamma_xy, gamma_xz, phi_x]``),
+- ``section_analysis`` (the common ``SectionAnalysis`` result a beam code reads, the
+  section contract, in frame B on ``axes.STRAINS``),
   ``ply_failure``, ``gbt_alignment``, ``closed_form``, ``geometry_to_properties``.
 
 Walls are laminates: this package takes ``Laminate`` and ``integrate_abd`` from

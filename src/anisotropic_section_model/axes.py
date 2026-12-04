@@ -44,8 +44,9 @@ module holds the conversion to each, so nothing else spells them out.
   the swapped order, engine ``(x, y, z)`` = swapped ``(z, x, y)`` (``FROM_ENGINE``,
   ``TO_ENGINE``), so engine section coordinates ``(y, z)`` are B's ``(Y, X)``.
   ``from_engine`` and ``to_engine`` go between the engine frame and B.
-- ``section_analysis.SectionAnalysis`` is in the engine frame (contract v2). A beam code
-  whose elements sign ``kappa_y`` differently (1d-fem) re-signs it itself.
+- ``section_analysis.SectionAnalysis`` is in B since section contract v3; its builders
+  convert the solvers' engine-frame results once. A beam code whose elements use another
+  frame (1d-fem) converts each section itself.
 - **Geometry kernel twist input** (``Station(twist=...)``, ``SectionCut.twist``): the
   kernel's ``BladeGeometry`` takes a nose-up twist ``tau = -theta`` (kernel R1.11), so
   ``twist_from_kernel`` and ``twist_to_kernel`` change its sign. The kernel's own

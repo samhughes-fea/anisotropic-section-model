@@ -85,8 +85,8 @@ diagonal stiffness is within 0.7 % of the thin-walled one.
 
 ## Give a section to 1d-fem
 
-1d-fem reads a `section_analysis.SectionAnalysis` in the engine frame
-([D10](../d/D10_package_boundary.md)). Make one from either engine, or from a table
+1d-fem reads a `section_analysis.SectionAnalysis` in frame B (section contract v3,
+[D10](../d/D10_package_boundary.md)); 1d-fem converts it to its own element frame. Make one from either engine, or from a table
 of matrices when a section is known only as its 6 × 6 stiffness and mass (BeamDyn,
 windIO, VABS or BECAS output):
 
@@ -94,9 +94,9 @@ windIO, VABS or BECAS output):
 from anisotropic_section_model.section_analysis import SectionAnalysis
 
 sa = SectionAnalysis.from_thin_walled(section.analysis)       # or from_solid(solid.analysis)
-sa = SectionAnalysis.from_matrices(K, M, frame="public")      # a B table; also "beamdyn" or "engine"
-sa = SectionAnalysis.from_isotropic(E=70e9, G=26e9, A=2e-3, I_y=6.7e-8, I_z=1.7e-6, J_t=2.5e-7)
-sa = sa.with_pretwist(np.radians(1.0))                        # rad/m: helical-fibre coupling
+sa = SectionAnalysis.from_matrices(K, M)                      # a B table (frame="public"); also "beamdyn"
+sa = SectionAnalysis.from_isotropic(E=70e9, G=26e9, A=2e-3, I_XX=1.7e-6, I_YY=6.7e-8, J_t=2.5e-7)
+sa = sa.with_pretwist(np.radians(1.0))                        # rad/m about +Z: helical-fibre coupling
 ```
 
 `with_taper(taper)` adds the Resal coupling of a tapered station. 1d-fem checks
@@ -153,7 +153,7 @@ A layup parameter is one ply's angle (per degree) or thickness (per metre):
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_derivative
 
 p = LayupParameter(laminate_id=0, ply=0, kind="angle")     # the skin's bottom ply
-d = section_derivative(section.analysis, p)                 # d.stiffness: dK/dθ, engine frame
+d = section_derivative(section.analysis, p)                 # d.stiffness: dK/dθ, frame B
 dd = check.derivative(p, forces)                            # exposures and their derivatives
 dd.critical()                                               # CriticalDerivative at the most exposed point
 ```

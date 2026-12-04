@@ -97,8 +97,8 @@ Every top-level class takes and returns quantities in one public frame, the geom
 kernel's blade frame **B**: X flapwise towards the suction side, Y edgewise towards the
 trailing edge, Z root to tip, right-handed, with strains and forces in BeamDyn's order
 (`axes.STRAINS`, `axes.FORCES`). Twist is in degrees, positive towards feather. The
-frames the package meets at its boundaries (the kernel's Cartesian order, the engine
-frame of `thin_walled`, `solid` and the section contract) and every conversion are in
+frames the package meets at its boundaries (the kernel's Cartesian order and the engine
+frame of the `thin_walled` and `solid` solvers; the section contract is in B since v3) and every conversion are in
 [U4 · Axes, conventions, defaults and errors](https://samhughes-fea.github.io/anisotropic-section-model/u/U4_conventions.html).
 
 `ThinWalledSection` is the one section class to build from laminate walls. It keeps the
