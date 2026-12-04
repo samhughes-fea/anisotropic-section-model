@@ -21,7 +21,7 @@
   pretwist and taper, and the BeamDyn and windIO tables. Each derives the formulas the
   code evaluates, equation by equation, and names the functions and tests behind them;
   the bibliography is in R0. `SectionAnalysisDerivative` now says its angle derivatives
-  are per degree, as they are.
+  are per degree, as they are; the U manual covers the Hashin and Puck derivatives. (#73)
 
 ### Added
 
