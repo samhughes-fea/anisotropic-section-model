@@ -1,11 +1,17 @@
 # Synced from the shared development standard 0.2.1. Edit it there, not here.
 name: label-sync
 
-# Applies the shared labels and this repository's .github/labels.yml.
+# Applies the shared labels, an `area:` label per scope and the repository's own
+# labels, and deletes any other label. The values come from the guidelines'
+# repos.yml; change them there. It runs when the sync changes this file (a new
+# scope, or a change to the shared labels moving the pin below), and weekly to
+# remove labels made by hand.
 on:
   push:
     branches: [main]
-    paths: [".github/labels.yml"]
+    paths: [".github/workflows/label-sync.yml"]
+  schedule:
+    - cron: "23 4 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -13,6 +19,13 @@ permissions:
 
 jobs:
   sync:
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-label-sync.yml@c95e8b6876287c6f732036181359130baba7065a # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-label-sync.yml@e783e929ae70815a730569b5a815267aeae87401 # pinned by the sync
     with:
-      guidelines-ref: "c95e8b6876287c6f732036181359130baba7065a"
+      guidelines-ref: "e783e929ae70815a730569b5a815267aeae87401"
+      areas: |
+        {
+          "solid": "2D finite-element section analysis (solid/)",
+          "thin-walled": "Thin-walled and closed-form section models (thin_walled/)",
+          "benchmarks": "Published and cross-code section benchmarks (benchmarks/)"
+        }
+      labels: "[]"

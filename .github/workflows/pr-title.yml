@@ -1,10 +1,11 @@
 # Synced from the shared development standard 0.2.1. Edit it there, not here.
 name: pr-title
 
-# The PR title must be a Conventional Commit; the check itself is shared.
+# The PR title must be a Conventional Commit, the owner the only author, and the
+# PR carries one type label; the checks themselves are shared.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -12,6 +13,6 @@ permissions:
 
 jobs:
   conventional:
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-pr-title.yml@c95e8b6876287c6f732036181359130baba7065a # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-pr-title.yml@e783e929ae70815a730569b5a815267aeae87401 # pinned by the sync
     with:
       scopes: "solid thin-walled benchmarks"
