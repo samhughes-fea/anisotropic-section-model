@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **README badges.** The README carries the standard badge set: tests, CodeQL, docs, docs audit, release, Python, licence and Ruff. The Python and licence badges read `pyproject.toml` and `LICENSE`, so they cannot drift.
 - The suite packages CI installs (laminate-constitutive-model, the geometry kernel and
   shell-fem) are pinned once, in `requirements/geometry.txt` (the kernel) and `requirements/suite.txt`
   (the rest); `tests.yml` and `docs.yml` install both, and the geometry kernel's consumer
