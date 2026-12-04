@@ -5,16 +5,13 @@ holds the live state; this page says why.
 
 ## Next
 
-- **Release 0.11.0.** Frame B ([0003](../decisions/0003-public-frame-b.md), breaking),
-  BECAS run on the built benchmark sections ([V2](../v/V2_becas_same_mesh.md)), Hashin and
-  Puck layup derivatives with mode switches flagged as near ties
-  ([0005](../decisions/0005-strength-derivatives-forces-fixed.md)), contract 2.4, and this
-  documentation site. 1d-fem moves its pin after it ([D4](D4_releases.md)).
+- **1d-fem on 0.11.0.** 0.11.0 shipped frame B ([0003](../decisions/0003-public-frame-b.md),
+  breaking), the Hashin and Puck layup derivatives
+  ([0005](../decisions/0005-strength-derivatives-forces-fixed.md)) and contract 2.4;
+  1d-fem moves its pin to it ([D4](D4_releases.md)).
 - **Section contract v3.** Matrices and points in frame B with a frame tag, released as a
   pair with 1d-fem, which converts once on read
   ([0004](../decisions/0004-section-contract-versions.md), [D10](D10_package_boundary.md)).
-- **Example 15.** Strength layup derivatives on a blade section, with finite-difference
-  checks; its rows join [V6](../v/V6_strength_derivatives.md).
 
 ## Later
 

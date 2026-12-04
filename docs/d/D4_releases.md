@@ -50,6 +50,7 @@ environment in the repository settings.
 
 | Version | Date | Contract | Notes |
 |---|---|---|---|
+| 0.11.0 | 2026-12-04 | 2.4 | Public vectors in frame B (breaking); Hashin and Puck layup derivatives; optional wall stations; documentation site (U, R, V manuals) |
 | 0.10.0 | 2026-12-04 | 2.3 | Layup derivatives of the strength results (ply stresses and exposures) |
 | 0.9.0 | 2026-12-03 | 2.2 | API clean-up towards 1.0; closed-form fixes (CF-001) |
 | 0.8.1 | 2026-12-03 | 2.1 | Blade-mesh cuts and stacked laminates (TW-001, SM-001, GB-001) |
