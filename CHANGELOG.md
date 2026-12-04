@@ -16,6 +16,17 @@
   manual as D10 and stays as a signpost; the README's axes section moved to U4. A few
   property docstrings were reworded so that autodoc reads them. (#70)
 
+### Added
+
+- Hashin and Puck layup derivatives: `ply_failure.GRADIENT_CRITERIA` now holds all four
+  criteria, so `SectionStrength.gradients`, `derivative` and `derivatives` take
+  `criteria=("hashin",)` or `("puck",)`, on thin-walled and 2D-meshed checks alike. Their
+  mode gaps (a Hashin mode or stress sign, a Puck mode or fracture plane) set
+  `CriticalDerivative.gap_mode` and `near_tie`, as the max-stress component gap does.
+  `ply_failure.DEFAULT_GRADIENT_CRITERIA` (maximum stress and Tsai-Wu) stays the default,
+  so calls that name no criterion give the same results. `exposure_gradients` passes the
+  Puck parameters on. Needs laminate-constitutive-model 0.5.0. Section contract 2.4.
+
 ### Changed (breaking)
 
 - **The public frame is the geometry kernel's blade frame B** (implicit-geometry-kernel

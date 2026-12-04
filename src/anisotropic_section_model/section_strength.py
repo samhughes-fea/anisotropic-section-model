@@ -47,10 +47,12 @@ forces held fixed (``thin_walled.stress_derivative``, ``solid.layup_sensitivity.
 along a beam is the beam solver's part (1d-fem).
 
 ``derivative(param, forces)`` (``derivatives`` for several) goes on to the exposures of the
-smooth criteria (``ply_failure.GRADIENT_CRITERIA``: maximum stress and Tsai-Wu), with each
-criterion's stress gradient from laminate-constitutive-model, and
-``SectionStrengthDerivative.critical`` gives the derivative at the most exposed point with a
-``near_tie`` flag where another point, criterion or mode is within a tolerance of it. The
+criteria asked for (any of ``ply_failure.GRADIENT_CRITERIA``; maximum stress and Tsai-Wu by
+default, Hashin and Puck by name), with each criterion's stress gradient from
+laminate-constitutive-model, and ``SectionStrengthDerivative.critical`` gives the derivative
+at the most exposed point with a ``near_tie`` flag where another point, criterion or mode
+(a max-stress component, a Hashin mode, a Puck mode or fracture plane) is within a
+tolerance of it. The
 derivatives are per point, exact away from such ties; aggregating them over points,
 stations and load cases (a KS function, say) is the beam solver's.
 
@@ -68,7 +70,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.ply_failure import CRITERIA, GRADIENT_CRITERIA, PlyStrength, exposure_gradients, exposures
+from anisotropic_section_model.ply_failure import (CRITERIA, DEFAULT_GRADIENT_CRITERIA, GRADIENT_CRITERIA, PlyStrength,
+                                                   exposure_gradients, exposures)
 
 __all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "SectionStrengthDerivative",
            "CriticalDerivative", "ANALYSIS_FROM_BEAM", "to_analysis_forces"]
@@ -195,7 +198,7 @@ class CriticalDerivative:
     ``near_tie`` warns that the maximum is about to move, so ``d_exposure`` is one-sided:
     another point is within ``gap_point`` (relative) of it, or another criterion within
     ``gap_criterion``, or the criterion's own mode within ``gap_mode`` (maximum stress: its
-    governing component), each below the tolerance the derivative was taken with. Away
+    governing component; Hashin: its mode or a stress sign; Puck: its mode or fracture plane), each below the tolerance the derivative was taken with. Away
     from a tie the derivative is exact.
     """
 
@@ -233,11 +236,12 @@ class SectionStrengthDerivative:
     stress, d_stress : ndarray (m, 6)
         Ply-axis stresses at the sampling points and their derivative.
     exposures, d_exposures : dict of ndarray (m,)
-        Per criterion of ``ply_failure.GRADIENT_CRITERIA`` used.
+        Per criterion used (from ``ply_failure.GRADIENT_CRITERIA``).
     gradients : dict of ndarray (m, 6)
         ``d f / d stress`` per criterion (1/Pa), for reuse with other ``d stress``.
     mode_gaps : dict of ndarray (m,)
-        Relative gap to the runner-up mode, where the criterion has modes (maximum stress).
+        Relative gap to the nearest mode switch, where the criterion has modes (maximum
+        stress, Hashin, Puck).
     """
 
     check: "SectionStrength"
@@ -572,9 +576,9 @@ class SectionStrength:
         return self.influence_derivative(param) @ f
 
     def gradients(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0), order: str = "beam",
-                  criteria: Sequence[str] = GRADIENT_CRITERIA
+                  criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA
                   ) -> Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]:
-        """Stresses (m, 6), and per criterion of ``GRADIENT_CRITERIA`` the exposures (m,), their
+        """Stresses (m, 6), and per criterion (from ``GRADIENT_CRITERIA``) the exposures (m,), their
         stress gradients ``d f / d stress`` (m, 6, 1/Pa) and, where the criterion has modes, the
         relative gap to the runner-up mode (m,).
 
@@ -602,18 +606,19 @@ class SectionStrength:
         return s, ex, grad, gaps
 
     def derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
-                   order: str = "beam", criteria: Sequence[str] = GRADIENT_CRITERIA,
+                   order: str = "beam", criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA,
                    tol: float = 1e-3) -> SectionStrengthDerivative:
         """Exposures under ``forces`` and their exact derivative for one layup parameter,
         the forces held fixed: ``d f = (d f / d stress) . (influence_derivative(param) f)``.
 
-        ``criteria`` are from ``ply_failure.GRADIENT_CRITERIA`` (the smooth ones);
+        ``criteria`` are from ``ply_failure.GRADIENT_CRITERIA``: maximum stress and Tsai-Wu
+        by default, ``"hashin"`` and ``"puck"`` by name;
         ``tol`` sets when ``SectionStrengthDerivative.critical`` reports a near tie.
         """
         return self.derivatives([param], forces, reference, order, criteria, tol)[0]
 
     def derivatives(self, params: Sequence[Any], forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
-                    order: str = "beam", criteria: Sequence[str] = GRADIENT_CRITERIA,
+                    order: str = "beam", criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA,
                     tol: float = 1e-3) -> List[SectionStrengthDerivative]:
         """``derivative`` for several parameters: the stresses and the criterion gradients are
         evaluated once."""

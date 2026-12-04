@@ -15,7 +15,7 @@ The package is not on PyPI, and neither is laminate-constitutive-model. Install 
 release tag of each from GitHub and pin it:
 
 ```bash
-pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.4.0"
+pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
 pip install "anisotropic-section-model @ git+https://github.com/samhughes-fea/anisotropic-section-model@v0.10.0"
 ```
 

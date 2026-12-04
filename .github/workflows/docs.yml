@@ -34,7 +34,7 @@ jobs:
           cache: pip
       - name: Install the constitutive model
         # not on PyPI yet: the same tag as tests.yml
-        run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.4.0"
+        run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
       - name: Install the package with the docs extra
         run: pip install -e ".[docs]" interrogate
       - name: Docstring coverage
@@ -61,7 +61,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.4.0"
+      - run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
       - run: pip install -e ".[docs]"
       - name: Check links
         run: sphinx-build -b linkcheck docs docs/_build/linkcheck

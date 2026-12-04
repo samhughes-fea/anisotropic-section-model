@@ -124,15 +124,25 @@ Layup derivatives of the strength results, all optional:
   for 1d-fem's adjoint of the force part (`d f / d F = influence.T @ gradient`).
 - `SectionDerivative.beam_strains` `(dP0, dP1)` next to `warping_fields`.
 
+### v2.4 (ASM 0.11.0)
+
+Hashin and Puck join the strength derivatives, all optional:
+
+- `ply_failure.GRADIENT_CRITERIA` is every criterion: maximum stress, Tsai-Wu, Hashin and
+  Puck (laminate-constitutive-model 0.5.0 gives their stress gradients).
+  `ply_failure.DEFAULT_GRADIENT_CRITERIA` (maximum stress, Tsai-Wu) stays the default of
+  `SectionStrength.gradients`, `derivative` and `derivatives`, so results that do not name
+  a criterion are unchanged; `criteria=("hashin",)` or `("puck",)` asks for the others.
+- Their `mode_gaps` (Hashin: mode or stress sign; Puck: mode or fracture plane) feed
+  `CriticalDerivative.gap_mode` and `near_tie`, as maximum stress's component gap does.
+
 The split of `d f / d p = (d f / d stress) (d S / d p F + S d F / d p)`:
 laminate-constitutive-model gives `d f / d stress`, ASM `d S / d p` at fixed `F`, and
 1d-fem `d F / d p` (zero for section forces given from outside the job) and any
 aggregation (a KS function over points, stations and load cases). ASM takes forces, never a
 beam, span or load-case table.
 
-### v2.4 (next release)
-
-Optional wall stations in `section_mesh_2d.txt`: `[Section_Element_Station]`
+Also in v2.4, optional wall stations in `section_mesh_2d.txt`: `[Section_Element_Station]`
 (`[section_id] [element_id] [station]`, `SectionMesh.stations`), the elements of one column
 across a wall laminate sharing a station. `SectionMesh.from_thin_walled` and the blade-cut
 meshes fill them, `write_section_mesh_2d` writes them and `parse_section_mesh_2d` reads them.
