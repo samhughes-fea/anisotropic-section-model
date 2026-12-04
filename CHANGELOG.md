@@ -28,7 +28,7 @@
   the code being documented, and re-checks the examples from their saved results, and
   writes the tables in `docs/v/measured/`; `docs.yml` runs it before each build and fails
   if an error exceeds its tolerance. Examples write their checks to
-  `ASM_EXAMPLES_CHECKS` when it is set.
+  `ASM_EXAMPLES_CHECKS` when it is set. (#76)
 
 ### Added
 
