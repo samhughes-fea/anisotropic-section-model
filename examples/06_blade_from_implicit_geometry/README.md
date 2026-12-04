@@ -105,7 +105,7 @@ against 2.39 × 10⁷ N m²). The gap is between the two methods, not the meshes
 investigated here. Flapwise, the two methods agree: 1.152 against 1.151 × 10⁷ N m².
 
 Along the tapered segment, the thin-walled section from the curved shell mesh matches
-`from_geometry` to within 0.11% at every element-edge section. The root is 17
+`from_geometry` to within 0.08% at every element-edge section. The root is 17
 times stiffer than the tip in torsion and 28 times in flapwise bending. Most of that
 comes from the chord: the section scales roughly with chord³ for bending and torsion.
 
@@ -122,6 +122,7 @@ Any of the 40 layouts can be cut and meshed in the same way:
   `web_offsets` drops at a thin station needs a separate mesh either side.
 - Laminates are constant over each element. A cap that thins along the span is
   stepped at element boundaries, so the mesh section at an element edge takes the
-  element below it. The mesh gives each element its walls' thickness at its lower
-  station and the laminate is taken at its middle, so the tapered segment's build
-  allows 5% between them (0.25 mm on a 12 mm cap).
+  element below it. The kernel takes every shell field of an element, its wall
+  thickness and the cap's offset among them, from its lower station, so the example
+  gives the shell model that station's laminate too, and checks the mesh section
+  against the cut with that station's cap.

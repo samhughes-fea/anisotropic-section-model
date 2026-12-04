@@ -113,20 +113,25 @@ def tapered(lams):
                         pitch_axis=0.3)
     carbon = create_default_library().get("T300/5208")
     cap = lambda z: Laminate.from_angles(carbon, [0] * 16, cap_t(z) / 16)  # noqa: E731
-    lam = dict(lams, cap=cap)
-    # the mesh gives each element its walls' thickness at its lower station, the laminate is
-    # taken at its middle: 0.25 mm apart on a 12 mm cap
-    blade = kernel_blade(geo, lam, np.linspace(0.0, 10.0, 11), thickness_tol=0.05)
+    stations_z = np.linspace(0.0, 10.0, 11)
+    # the kernel takes every shell field of an element, its thickness and the cap's
+    # eccentricity among them, from its bay's root station (ShellMesh.owner_z, kernel 0.9.8);
+    # the shell model asks for the laminate at the element's middle, so give it the root's
+    bay_root = lambda z: stations_z[max(np.searchsorted(stations_z, z, side="right") - 1, 0)]  # noqa: E731
+    lam = dict(lams, cap=lambda z: cap(bay_root(z)))
+    blade = kernel_blade(geo, lam, stations_z, thickness_tol=0.01)
     zs = np.asarray(blade.span_positions, float)
     out = {"z": zs.tolist(), "sections": {}, "geometry": {}, "mesh": {},
            "elements": len(blade.mesh.element_ids)}
     for i, z in enumerate(zs):
         cut = geo.section_at(float(z))
-        # the shell's laminates are constant over each element and taken at its middle; the
-        # mesh section at z reads the element below it (above it at the root), so the
-        # direct section takes that element's cap for a like-for-like check of the mesh
-        z_element = 0.5 * (zs[max(i, 1) - 1] + zs[max(i, 1)])
-        direct = ThinWalledSection.from_geometry(cut, dict(lams, cap=cap(z_element)), thickness_tol=0.05)
+        # the mesh section at z reads the element below it (above it at the root), whose
+        # fields all come from that bay's root station, so the direct section takes that
+        # station's cap for a like-for-like check of the mesh
+        z_owner = zs[max(i, 1) - 1]
+        owned = BladeGeometry(stations, "2D-F-LE-0R", SKIN_T, float(cap_t(z_owner)), 0.004,
+                              web_offsets=(0.3, 0.75), pitch_axis=0.3)
+        direct = ThinWalledSection.from_geometry(owned.section_at(float(z)), dict(lams, cap=cap(z_owner)))
         meshed = ThinWalledSection.from_blade_mesh(blade, z=float(z))
         for name, sec in (("geometry", direct), ("mesh", meshed)):
             for k, v in section_numbers(sec).items():
