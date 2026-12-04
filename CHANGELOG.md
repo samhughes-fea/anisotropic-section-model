@@ -50,14 +50,14 @@
   torsion-distortion frequency of an aluminium box cantilever, against C3D20R bricks of the
   same mesh, goes from +3.65 % to +1.92 % (12 elements per wall) and from +2.35 % to +0.48 %
   (48 per wall, 4 rows); with `nu = 0` nothing changes. A mesh without stations keeps the
-  old behaviour. (#PR)
+  old behaviour. (#68)
 
 ### Added
 
 - `SectionMesh.stations`: the wall station of each element (the elements of one column
   across the wall laminate share it). `SectionMesh.from_thin_walled` and the blade-cut
   meshes (`section_mesh_from_cut`) fill it, and `section_mesh_2d.txt` carries it in an
-  optional `[Section_Element_Station]` block. Section contract 2.4. (#PR)
+  optional `[Section_Element_Station]` block. Section contract 2.4. (#68)
 
 ## [0.10.0] - 2026-12-04
 
