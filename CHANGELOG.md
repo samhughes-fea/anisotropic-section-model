@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The suite packages CI installs (laminate-constitutive-model, the geometry kernel and
+  shell-fem) are pinned once, in `requirements/suite.txt`; `tests.yml`, `docs.yml` and the
+  geometry kernel's consumer check install that file.
+
 ## [0.12.0] - 2026-12-04
 
 ### Changed (breaking)

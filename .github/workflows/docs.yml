@@ -35,11 +35,9 @@ jobs:
       - name: Install GEOS, which the geometry kernel loads
         run: sudo apt-get update && sudo apt-get install -y libgeos-dev
       - name: Install the constitutive model, and the geometry kernel and shell FE for the validation
-        # not on PyPI yet: the same versions as tests.yml
+        # not on PyPI yet: requirements/suite.txt, as in tests.yml
         run: |
-          pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
-          pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.7"
-          pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e"
+          pip install -r requirements/suite.txt
       - name: Install the package with the docs and dev extras
         run: pip install -e ".[docs,dev]"
       - name: Docstring coverage

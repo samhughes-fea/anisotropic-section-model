@@ -1,0 +1,8 @@
+# The suite packages the tests, examples and docs need. They are not on PyPI
+# yet, so each is installed from its repository at a fixed version.
+# One home for these pins: tests.yml, docs.yml and the geometry kernel's consumer
+# check (its CONSUMER_REPOS entry runs `pip install -r consumer/requirements/suite.txt`)
+# all install this file. Move a pin here, in a pull request.
+laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0
+implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.7
+shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e
