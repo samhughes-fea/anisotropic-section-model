@@ -185,7 +185,8 @@ f_i' = \frac{\partial f}{\partial\boldsymbol\sigma}\bigg|_{\boldsymbol\sigma_i}\
 with the stress gradient from laminate-constitutive-model. For Tsai–Wu, differentiating
 $a\,RF^2 + b\,RF = 1$ gives $\partial f/\partial\boldsymbol\sigma = f^2\,(RF^2\,\nabla a + RF\,\nabla b)/(2a\,RF + b)$.
 For maximum stress $f$ is the governing ratio, smooth while the governing component does
-not change. The same gradient gives the sensitivity to the forces,
+not change; Hashin's and Puck's gradients are smooth within one mode (and, for Puck, one
+fracture plane), and laminate-constitutive-model gives them with the mode gap. The same gradient gives the sensitivity to the forces,
 $\partial f_i/\partial\mathbf{F} = \mathbf{S}_i^\top\,\partial f/\partial\boldsymbol\sigma$, which
 a beam solver chains with its own $\mathbf{F}'$.
 
@@ -232,8 +233,10 @@ $MS' = -f'/f^2$.
 - A2: wall mid-lines do not move with thickness. The meshed section moves its nodes, so
   the two models' derivatives agree only as the walls get thin.
 - A3: forces fixed; the beam solver adds $\partial f/\partial\mathbf{F}\cdot\mathbf{F}'$.
-- The criteria with derivatives are those in `ply_failure.GRADIENT_CRITERIA`. Hashin and
-  Puck have kinks at mode switches and are added with their own mode-gap flags.
+- Every criterion has a derivative (`ply_failure.GRADIENT_CRITERIA`); maximum stress and
+  Tsai–Wu are the default (`DEFAULT_GRADIENT_CRITERIA`), and Hashin and Puck are asked for
+  by name. Their mode switches (a Hashin mode or stress sign, a Puck mode or fracture
+  plane) are kinks, flagged through the mode gap of (R8.13).
 - (R8.7) needs simple eigenvalues; repeated eigenvalues inside a kept block do not matter,
   across the block boundary they do.
 - At a tie the derivative is one-sided; aggregate over points (a KS function, say) in the
