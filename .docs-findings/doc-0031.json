@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0031",
+  "module": "src/anisotropic_section_model/thin_walled/taper.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.thin_walled.taper.SectionTaper.as_row",
+          "anisotropic_section_model.thin_walled.taper.SectionTaper.from_row",
+          "anisotropic_section_model.thin_walled.taper.SectionTaper.zero"
+        ],
+        "coverage": 0.258,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/taper.py, max_tokens=8000)",
+    "bundle_hash": "sha256:7d4f928505d5e2f7ffd0809cad6adc4820b4a0137f5e0e7499927dc7bb99a5c7",
+    "tokens": 2057,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

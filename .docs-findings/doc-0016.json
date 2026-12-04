@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0016",
+  "module": "src/anisotropic_section_model/solid/mesh.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.mesh",
+          "anisotropic_section_model.solid.mesh.QuadraturePoint",
+          "anisotropic_section_model.solid.mesh.SectionMesh.element_stiffness",
+          "anisotropic_section_model.solid.mesh.SectionMesh.properties",
+          "anisotropic_section_model.solid.mesh.SectionMesh.quadrature_points",
+          "anisotropic_section_model.solid.mesh.SectionMesh.rectangle",
+          "anisotropic_section_model.solid.mesh.read_gmsh"
+        ],
+        "coverage": 0.258,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/mesh.py, max_tokens=8000)",
+    "bundle_hash": "sha256:29f812123e43f847cc5feae9d28abd1534a5afd4ec44be1f3f8e8727b353cd02",
+    "tokens": 5206,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

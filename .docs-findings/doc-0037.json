@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0037",
+  "module": "src/anisotropic_section_model/axes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/index.md)",
+      "result": {
+        "doc": "docs/r/index.md",
+        "broken": [
+          {
+            "ref": "thin_walled.ThinWalledSectionAnalysis",
+            "line": 14
+          },
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 15
+          },
+          {
+            "ref": "thin_walled.stress_recovery",
+            "line": 19
+          },
+          {
+            "ref": "thin_walled.layup_sensitivity",
+            "line": 20
+          },
+          {
+            "ref": "thin_walled.stress_derivative",
+            "line": 20
+          },
+          {
+            "ref": "solid.layup_sensitivity",
+            "line": 20
+          },
+          {
+            "ref": "thin_walled.taper",
+            "line": 21
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/index.md#L14"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/axes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:c4df7ed5a1ed137cfa5233d94e12acb4652b35453bc8dfb622d387e7a8c84320",
+    "tokens": 4733,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}
