@@ -21,7 +21,15 @@ def principal_axes_from_moments(ixx: float, iyy: float, ixy: float) -> tuple[flo
 
     ``ixx`` is ``∫ y²``, ``iyy`` is ``∫ x²`` (``∫ z²`` in beam section axes) and
     ``ixy`` is the product moment. The angle is from the first axis toward the
-    second, in ``(-π/2, π/2]``, and the first principal moment is the larger one.
+    second, in ``[-π/2, π/2)``, and the first principal moment is the larger one.
+
+    Examples
+    --------
+    >>> import math
+    >>> from anisotropic_section_model import principal_axes_from_moments
+    >>> theta, (i1, i2) = principal_axes_from_moments(2.0, 2.0, 0.5)
+    >>> round(math.degrees(theta), 6), round(i1, 6), round(i2, 6)
+    (-45.0, 2.5, 1.5)
     """
     mean = 0.5 * (ixx + iyy)
     radius = math.hypot(0.5 * (ixx - iyy), ixy)
