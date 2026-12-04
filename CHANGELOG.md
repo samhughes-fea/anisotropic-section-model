@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **`RestrainedTorsionBeam.solve` in Vlasov's theory (`S=None`) imposes φ = θ′ exactly**, with a Lagrange multiplier that is the warping torque, instead of a penalty S = 10⁶ GJ. The penalty's ill-conditioning added round-off of about 10⁻⁵ to the twist on the default 80-element mesh (it grew with refinement and moved between CPUs), which made `test_restrained_torsion_closed_form_and_fe` fail intermittently. The tip twist now converges at fourth order (3·10⁻⁸ on 80 elements) and the torque balances to round-off; the test tolerances are tightened accordingly ([GB-002](docs/d/D6_bug_log.md#gb-002)) (#PR).
+- **`RestrainedTorsionBeam.solve` in Vlasov's theory (`S=None`) imposes φ = θ′ exactly**, with a Lagrange multiplier that is the warping torque, instead of a penalty S = 10⁶ GJ. The penalty's ill-conditioning added round-off of about 10⁻⁵ to the twist on the default 80-element mesh (it grew with refinement and moved between CPUs), which made `test_restrained_torsion_closed_form_and_fe` fail intermittently. The tip twist now converges at fourth order (3·10⁻⁸ on 80 elements) and the torque balances to round-off; the test tolerances are tightened accordingly ([GB-002](docs/d/D6_bug_log.md#gb-002)) (#84).
 
 ### Changed
 
