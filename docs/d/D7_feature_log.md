@@ -17,10 +17,10 @@ release.
 | FD-007 | Ply-thickness sensitivities of 2D blade cuts | [R8](../r/R8_layup_derivatives.md) | `test_solid_section_from_geometry_thickness.py` | #43, #44 | 0.8.0 |
 | FD-008 | Contract 2.2 and the API clean-up towards 1.0 | [D10](D10_package_boundary.md) | – | #58 | 0.9.0 |
 | FD-009 | Layup derivatives of the strength results: ply stresses and exposures, with `near_tie` | [R8](../r/R8_layup_derivatives.md) | [V6](../v/V6_strength_derivatives.md) | #64 | 0.10.0 |
-| FD-010 | The public frame is the blade frame B | [R0](../r/R0_notation.md) | `test_axes.py`, every example | #61 | next |
-| FD-011 | Wall stations of 2D meshes; the 2D GBT warping releases its hoop force (contract 2.4) | [R5](../r/R5_gbt.md) | `test_solid_gbt_hoop.py` | #68 | next |
+| FD-010 | The public frame is the blade frame B | [R0](../r/R0_notation.md) | `test_axes.py`, every example | #61 | 0.11.0 |
+| FD-011 | Wall stations of 2D meshes; the 2D GBT warping releases its hoop force (contract 2.4) | [R5](../r/R5_gbt.md) | `test_solid_gbt_hoop.py` | #68 | 0.11.0 |
 | FD-012 | Documentation site: the U, R, V and D manuals and the measured V tables | – | – | #70 and after | next |
-| FD-013 | Section contract 3.0: the contract in frame B | [D10](D10_package_boundary.md) | `test_section_contract_v3.py` | #75 | next |
+| FD-013 | Section contract 3.0: the contract in frame B | [D10](D10_package_boundary.md) | `test_section_contract_v3.py` | #75 | 0.12.0 |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
