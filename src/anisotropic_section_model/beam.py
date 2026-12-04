@@ -6,7 +6,7 @@ This is one of the package's three reference beams (``beam.TimoshenkoBeam``,
 ``torsion.RestrainedTorsionBeam``, ``gbt.GeneralizedBeam``). They stay as quick, exact
 checks of a section in the examples and tests, and get no new features: solving along
 the span (tapered beams, dynamics, buckling, sensitivities, load cases) is 1d-fem's,
-which uses this package's sections (``docs/package_boundary.md``).
+which uses this package's sections (``docs/d/D10_package_boundary.md``).
 
 ``TimoshenkoBeam`` is a straight, prismatic beam along z whose section is described by
 a 6 x 6 Timoshenko stiffness (BeamDyn / windIO order, in the package's frame B (``axes``):

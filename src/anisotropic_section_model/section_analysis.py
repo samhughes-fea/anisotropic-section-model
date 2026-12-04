@@ -54,7 +54,7 @@ import numpy as np
 import numpy.typing as npt
 
 #: version of the section-provider contract (``docs/package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (2, 3)
+SECTION_API_VERSION: Tuple[int, int] = (2, 4)
 
 #: the only frame this package builds sections in
 ENGINE_FRAME = "engine"
@@ -92,7 +92,7 @@ class SectionAnalysis:
         (inverse of the force-flexibility block, not a sub-block of ``stiffness``).
     warping_stiffness : float
         Vlasov ``E Gamma`` about the shear centre.
-    shear_centre, tension_centre : (float, float)
+    shear_centre, tension_centre : tuple of float
         In section coordinates ``(y, z)`` about the beam reference axis.
     mass : dict
         Mass per length and its moments about the origin: ``m`` [kg/m]; the mass centre

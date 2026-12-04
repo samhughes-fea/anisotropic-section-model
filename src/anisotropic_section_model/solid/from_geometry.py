@@ -440,6 +440,7 @@ def section_mesh_from_cut(
         return index[key]
 
     elements, kinds, mids, thetas, alphas, labels, plies = [], [], [], [], [], [], []
+    station_of: List[Optional[int]] = []                      # wall station of each element
     mat_ids: Dict[int, int] = {}
     mats: Dict[int, SolidMaterial] = {}
 
@@ -461,7 +462,7 @@ def section_mesh_from_cut(
 
     # skin rows: depth measured inward from the OML; skin plies are listed inside first,
     # so the outermost row is the last ply
-    def add_q8(c, mid_, label, ply, e_s, tag):
+    def add_q8(c, mid_, label, ply, e_s, tag, station):
         X = np.array([pos[i] for i in c[:4]])
         area = 0.5 * np.sum(X[:, 0] * np.roll(X[:, 1], -1) - np.roll(X[:, 0], -1) * X[:, 1])
         if area < 0:
@@ -473,6 +474,7 @@ def section_mesh_from_cut(
         alphas.append(float(np.degrees(np.arctan2(e_s[1], e_s[0]))))
         labels.append(label)
         plies.append(tag)
+        station_of.append(station)
 
     # skin rows: one set of interface depths (from the OML) for the whole skin, the union
     # of every skin laminate's, so neighbouring skin laminates share their nodes
@@ -521,7 +523,7 @@ def section_mesh_from_cut(
                  skin_node(I0 + 1, J0), skin_node(I1, J0 + 1), skin_node(I0 + 1, J1), skin_node(I0, J0 + 1)]
             k = ply_at_depth(lam, 0.5 * (depth_skin[j] + depth_skin[j + 1]))
             ply = lam.plies[k]
-            add_q8(c, material_id(ply), label, ply, e_s, (lam_ids[id(lam)], k))
+            add_q8(c, material_id(ply), label, ply, e_s, (lam_ids[id(lam)], k), i)
         # cap rows below the skin
         cr = cap_at(s_mid)
         if cr is not None and cr[1] - 1e-9 <= stations[i] and half_station(I1) <= cr[2] + 1e-9:
@@ -547,7 +549,7 @@ def section_mesh_from_cut(
                 n_out = loop.outward(s_mid, hn)
                 ply = clam.plies[cply_from_outer[j]]
                 add_q8(c, material_id(ply), cr[0], ply, np.array([n_out[1], -n_out[0]]),
-                       (lam_ids[id(clam)], int(cply_from_outer[j])))
+                       (lam_ids[id(clam)], int(cply_from_outer[j])), i)
 
     # the innermost-face node at loop half-index I
     def face_node(I):
@@ -582,6 +584,7 @@ def section_mesh_from_cut(
             if best is not None:
                 edge_links.append((station_index(cr[k]), station_index(best[1])))
 
+    web_station0 = M                                          # web columns after the skin's M
     for wn, wi in enumerate(web_info):
         lam = wi["lam"]
         feet = [[station_index(s) for s in f] for f in wi["feet"]]
@@ -620,13 +623,15 @@ def section_mesh_from_cut(
                 c = [web_node(I0, J0), web_node(I1, J0), web_node(I1, J1), web_node(I0, J1),
                      web_node(I0 + 1, J0), web_node(I1, J0 + 1), web_node(I0 + 1, J1), web_node(I0, J0 + 1)]
                 ply = lam.plies[wply[j]]
-                add_q8(c, material_id(ply), wi["wall"].label, ply, e_s, (lam_ids[id(lam)], int(wply[j])))
+                add_q8(c, material_id(ply), wi["wall"].label, ply, e_s, (lam_ids[id(lam)], int(wply[j])),
+                       web_station0 + i)
+        web_station0 += n_al
 
     node_velocities = None if not velocities else _thickness_velocities(
         len(pos), meta, lam_by_id, lam_ids, skin_lam, skin_elem_label, web_info, stations, loop, hn, ts, h,
         face_node, edge_links)
     mesh = SectionMesh(np.array(pos), elements, kinds, mids, thetas, alphas, mats, section_id,
-                       plies=plies, velocities=node_velocities, tie_points=[])
+                       plies=plies, velocities=node_velocities, tie_points=[], stations=station_of)
     # extra attributes of cut meshes only, not SectionMesh fields
     mesh.labels = labels  # type: ignore[attr-defined]
     mesh.laminates = dict(sorted(lam_by_id.items()))  # type: ignore[attr-defined]
@@ -756,6 +761,7 @@ def write_section_mesh_2d(path: str, meshes: Mapping[int, SectionMesh]) -> None:
     and, when the mesh has them, node velocities (``SectionMesh.velocities``) and tie points
     (``SectionMesh.tie_points``) to ``[Section_Node_Velocity]`` and ``[Section_Tie_Point]``
     blocks, so ply-thickness sensitivities survive the file (``solid.mesh.parse_section_mesh_2d``).
+    Wall stations (``SectionMesh.stations``) go to a ``[Section_Element_Station]`` block.
     """
     mat_rows: Dict[int, Tuple[int, SolidMaterial]] = {}
     lines_n, lines_e = ["[Section_Node]", "[section_id] [node_id] [y] [z]"], \
@@ -764,6 +770,7 @@ def write_section_mesh_2d(path: str, meshes: Mapping[int, SectionMesh]) -> None:
     lines_p = ["[Section_Element_Ply]", "[section_id] [element_id] [laminate_id] [ply]"]
     lines_v = ["[Section_Node_Velocity]", "[section_id] [node_id] [laminate_id] [ply] [dy] [dz]"]
     lines_tp = ["[Section_Tie_Point]", "[section_id] [node_id] [element_id] [xi] [eta]"]
+    lines_s = ["[Section_Element_Station]", "[section_id] [element_id] [station]"]
     for sid, mesh in meshes.items():
         velocities = getattr(mesh, "velocities", None)
         if velocities is not None:
@@ -779,6 +786,9 @@ def write_section_mesh_2d(path: str, meshes: Mapping[int, SectionMesh]) -> None:
         for eid, t in enumerate(getattr(mesh, "plies", None) or (), start=1):
             if t is not None:
                 lines_p.append(f"{sid} {eid} {int(t[0])} {int(t[1]) + 1}")
+        for eid, st in enumerate(getattr(mesh, "stations", None) or (), start=1):
+            if st is not None:
+                lines_s.append(f"{sid} {eid} {int(st)}")
         for nid, (y, z) in enumerate(mesh.nodes, start=1):
             lines_n.append(f"{sid} {nid} {float(y)!r} {float(z)!r}")
         for n, row in sorted((getattr(mesh, "ties", None) or {}).items()):
@@ -805,4 +815,6 @@ def write_section_mesh_2d(path: str, meshes: Mapping[int, SectionMesh]) -> None:
             blocks += [""] + lines_v
         if len(lines_tp) > 2:
             blocks += [""] + lines_tp
+        if len(lines_s) > 2:
+            blocks += [""] + lines_s
         fh.write("\n".join(blocks) + "\n")

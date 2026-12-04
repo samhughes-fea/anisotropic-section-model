@@ -25,13 +25,17 @@ The criteria themselves are laminate-constitutive-model's array exposures
 onto them: ``S13 = S12``, ``S23`` defaults to Puck's ``R_TT``, and ``F_star`` is the
 Tsai-Wu interaction (``-1/2`` is LCM's ``"tsai-wu"``).
 
-The stress gradients ``d f / d stress`` of the smooth criteria (``GRADIENT_CRITERIA``) are
+The stress gradients ``d f / d stress`` of every criterion (``GRADIENT_CRITERIA``) are
 laminate-constitutive-model's too (``ply_exposure_gradients``); ``exposure_gradients``
-maps a ``PlyStrength`` onto them, as ``exposures`` does.
+maps a ``PlyStrength`` onto them, as ``exposures`` does. Tsai-Wu is smooth; maximum
+stress, Hashin and Puck are smooth between switches of their governing component, mode,
+stress sign or (Puck) fracture plane, and give a ``mode_gap``, the relative distance in
+exposure to the nearest switch, where the gradient jumps. ``DEFAULT_GRADIENT_CRITERIA``
+(maximum stress and Tsai-Wu) is what the derivative methods use unless told otherwise.
 
 Public API
 ----------
-PlyStrength, CRITERIA, GRADIENT_CRITERIA, max_stress, tsai_wu, hashin, puck, exposures,
+PlyStrength, CRITERIA, GRADIENT_CRITERIA, DEFAULT_GRADIENT_CRITERIA, max_stress, tsai_wu, hashin, puck, exposures,
 exposure_gradients.
 """
 
@@ -43,14 +47,19 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["PlyStrength", "CRITERIA", "GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
+__all__ = ["PlyStrength", "CRITERIA", "GRADIENT_CRITERIA", "DEFAULT_GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
            "exposure_gradients"]
 
 #: criteria in output order
 CRITERIA = ("max_stress", "tsai_wu", "hashin", "puck")
 
-#: criteria whose stress gradient laminate-constitutive-model gives (``exposure_gradients``)
-GRADIENT_CRITERIA = ("max_stress", "tsai_wu")
+#: criteria whose stress gradient laminate-constitutive-model gives (``exposure_gradients``):
+#: all of them since laminate-constitutive-model 0.5.0
+GRADIENT_CRITERIA = ("max_stress", "tsai_wu", "hashin", "puck")
+
+#: the criteria ``exposure_gradients`` and the ``SectionStrength`` derivative methods use by
+#: default (Hashin and Puck cost more and are asked for by name)
+DEFAULT_GRADIENT_CRITERIA = ("max_stress", "tsai_wu")
 
 
 @dataclass(frozen=True)
@@ -184,17 +193,20 @@ def exposures(s, st: PlyStrength) -> Dict[str, np.ndarray]:
     return ply_exposures(s, strength, interaction, params)
 
 
-def exposure_gradients(s, st: PlyStrength, criteria=GRADIENT_CRITERIA) -> Dict[str, np.ndarray]:
+def exposure_gradients(s, st: PlyStrength, criteria=DEFAULT_GRADIENT_CRITERIA) -> Dict[str, np.ndarray]:
     """Exposures and their stress gradients (1/Pa) for ``criteria`` (from ``GRADIENT_CRITERIA``):
     ``{"tsai_wu": f, "tsai_wu_gradient": (..., 6), "max_stress": f, "max_stress_gradient": ...,
-    "max_stress_mode": ..., "max_stress_mode_gap": (f - f_2) / f}``.
+    "max_stress_mode": ..., "max_stress_mode_gap": (f - f_2) / f, ...}``. Maximum stress,
+    Hashin and Puck also give ``c + "_mode"`` and ``c + "_mode_gap"`` (0 at a switch of
+    component, mode, stress sign or fracture plane, where the gradient jumps), and Puck
+    ``"puck_angle"`` (degrees).
 
-    Needs laminate-constitutive-model 0.4.0 or later.
+    Needs laminate-constitutive-model 0.5.0 or later.
     """
     from laminate_constitutive_model.laminate_ply_exposure import ply_exposure_gradients
 
-    strength, interaction, _ = _lcm(st)
-    return ply_exposure_gradients(s, strength, tuple(criteria), interaction)
+    strength, interaction, params = _lcm(st)
+    return ply_exposure_gradients(s, strength, tuple(criteria), interaction, params)
 
 
 def ply_stress_from_wall(sigma_11, sigma_22, tau_12, tau_xn, tau_sn, sigma_nn, angle_deg) -> npt.NDArray[np.float64]:

@@ -25,9 +25,16 @@ mass orders, so ``LinearGBTBeamElement3D`` takes either), with the walls replace
   direction ``alpha`` of each element), as in plate theory. Without it the wall's
   longitudinal bending is held in plane strain: ``C`` is ``(1 - nu) / ((1 + nu)(1 - 2 nu))``
   times the plate value instead of ``1 / (1 - nu^2)``, 22 % stiff for ``nu = 0.3``, and
-  local buckling 6 to 10 % high. The membrane part of ``N_x u_k`` keeps its hoop strain
-  restrained (the thin-walled modes release it, ``N_ss = 0``), so for a membrane-dominated
-  mode ``C`` is up to ``1 / (1 - nu^2)`` above the thin-walled value.
+  local buckling 6 to 10 % high.
+- The axial strains of ``b'`` and ``a''`` (``N_x Omega``, ``N_x u_k``) also come with a hoop
+  strain ``eps_ss``, uniform across the wall at each wall station (``SectionMesh.stations``),
+  that makes the station's hoop force zero (``int sigma_ss dn = 0``), with ``sigma_nn = 0``
+  kept: the thin-walled ``N_ss = 0``. Being uniform across the wall it leaves the wall's hoop
+  bending restrained, as ``kappa_ss`` is in the thin-walled wall law. Without it the
+  warping and distortion stiffnesses of a membrane-dominated mode are up to
+  ``1 / (1 - nu^2)`` stiff: the torsion-distortion frequency of a box was 2.4 % above a
+  C3D20R model of the same mesh, 0.5 % with it. A mesh without stations (``stations``
+  ``None``) keeps the hoop strain restrained and ``b'`` in plane strain, as before.
 
 3D strains, Voigt ``[xx, yy, zz, yz, xz, xy]``, per generalised strain
 ``[psi6, b'(p), b(p), a''(m), a'(m), a(m)]``, with ``B`` and ``N_x`` the section's
@@ -272,11 +279,57 @@ class SolidCrossSectionModes:
         Om, D, U, S = self._fields(n_modes)
         return self._H(p, Om, D, U, S)
 
-    def _wall_normal(self, element: int) -> np.ndarray:
-        """Voigt strain of a unit ``eps_nn`` across the wall of ``element`` (``n`` at ``alpha + 90``)."""
+    def _wall_strains(self, element: int) -> Tuple[np.ndarray, np.ndarray]:
+        """Voigt strains of a unit ``eps_nn`` across and a unit ``eps_ss`` along the wall of
+        ``element`` (``s`` at ``alpha``, ``n`` at ``alpha + 90``)."""
         a = np.radians(self.analysis.mesh.alpha[element])
-        ny, nz = -np.sin(a), np.cos(a)
-        return np.array([0.0, ny * ny, nz * nz, 2.0 * ny * nz, 0.0, 0.0])
+        sy, sz = np.cos(a), np.sin(a)
+        ny, nz = -sz, sy
+        return (np.array([0.0, ny * ny, nz * nz, 2.0 * ny * nz, 0.0, 0.0]),
+                np.array([0.0, sy * sy, sz * sz, 2.0 * sy * sz, 0.0, 0.0]))
+
+    @staticmethod
+    def _free_across(h: np.ndarray, C: np.ndarray, n: np.ndarray) -> np.ndarray:
+        """Strain columns ``h`` (6, k) with ``eps_nn`` slaved so that ``sigma_nn = 0``."""
+        Cn = C @ n
+        return h - np.outer(n, (h.T @ Cn) / (n @ Cn))
+
+    @cached_property
+    def _hoop(self) -> Dict[int, Tuple[np.ndarray, np.ndarray]]:
+        """Hoop membrane strain per station that frees the axial strains of the warping.
+
+        ``{station: (c_b, c_a)}``: the uniform ``eps_ss`` across the station that, added to
+        the ``b'`` (``N_x Omega``) and ``a''`` (``N_x u_k``) strains with ``sigma_nn = 0``
+        kept, makes the station's hoop force zero (``int sigma_ss dn = 0``, the thin-walled
+        ``N_ss = 0``). It is uniform across the wall, so the wall's hoop bending stays
+        restrained, as ``kappa_ss`` is in the thin-walled wall law. Elements of no station
+        (a mesh without ``stations``) keep the hoop strain restrained.
+        """
+        an = self.analysis
+        stations = an.mesh.stations
+        if stations is None:
+            return {}
+        T = an.T
+        Om, U = T @ self._warping, T @ self._modes[2]
+        num: Dict[int, np.ndarray] = {}
+        den: Dict[int, float] = {}
+        for p in an._points:
+            st = stations[p.element]
+            if st is None:
+                continue
+            d = p.dofs
+            n, t = self._wall_strains(p.element)
+            h = self._free_across(p.Nx @ np.hstack([Om[d], U[d]]), p.C, n)
+            g = self._free_across(t[:, None], p.C, n)[:, 0]
+            Ct = p.C @ t
+            num[st] = num.get(st, 0.0) + p.weight * (h.T @ Ct)
+            den[st] = den.get(st, 0.0) + p.weight * float(g @ Ct)
+        P = Om.shape[1]
+        out = {}
+        for st, v in num.items():
+            c = -v / den[st]
+            out[st] = (c[:P], c[P:])
+        return out
 
     def _H(self, p, Om, D, U, S):
         P, m = Om.shape[1], D.shape[1]
@@ -284,13 +337,19 @@ class SolidCrossSectionModes:
         d = p.dofs
         H = np.zeros((6, oa + 3 * m))
         H[:, :6] = p.Z + p.B @ S[d]
-        H[:, 6:6 + P] = p.Nx @ Om[d]
-        H[:, 6 + P:oa] = p.B @ Om[d]
+        Hb = p.Nx @ Om[d]
         Ha = p.Nx @ U[d]
+        st = None if self.analysis.mesh.stations is None else self.analysis.mesh.stations[p.element]
+        hoop = self._hoop.get(st) if st is not None else None
+        n, t = self._wall_strains(p.element)
+        if hoop is not None:                    # N_ss = 0: the wall is free to stretch round
+            Hb = self._free_across(Hb + np.outer(t, hoop[0]), p.C, n)
         if m:                                   # sigma_nn = 0: the wall is free to thin
-            n = self._wall_normal(p.element)
-            Cn = p.C @ n
-            Ha = Ha - np.outer(n, (Ha.T @ Cn) / (n @ Cn))
+            if hoop is not None:
+                Ha = Ha + np.outer(t, hoop[1][:m])
+            Ha = self._free_across(Ha, p.C, n)
+        H[:, 6:6 + P] = Hb
+        H[:, 6 + P:oa] = p.B @ Om[d]
         H[:, oa:oa + m] = Ha
         H[:, oa + m:oa + 2 * m] = p.B @ U[d] + p.Nx @ D[d]
         H[:, oa + 2 * m:] = p.B @ D[d]

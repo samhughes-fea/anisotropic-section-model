@@ -1,14 +1,18 @@
 # anisotropic-section-model
 
 [![tests](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/tests.yml/badge.svg)](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/tests.yml)
+[![docs](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/docs.yml/badge.svg)](https://samhughes-fea.github.io/anisotropic-section-model/)
 
 Beam-section theory for anisotropic thin-walled sections: blade, wing and spar
 sections whose walls are composite laminates. Linear static.
 
+**Documentation: <https://samhughes-fea.github.io/anisotropic-section-model/>**
+(use, theory, validation and development manuals, and the API reference).
+
 ASM works on one cross-section at a time and is the section provider of
 [1d-fem](https://github.com/samhughes-fea/1d-fem), which solves the beam along its span.
 The split and the versioned contract between them are in
-[docs/package_boundary.md](docs/package_boundary.md). The beams below are frozen
+[D10](docs/d/D10_package_boundary.md). The beams below are frozen
 reference checks of a section, not a beam solver.
 
 - **Saint-Venant** section properties (`ThinWalledSection`): multi-cell shear flows and
@@ -41,6 +45,7 @@ src/anisotropic_section_model/
 ├── solid_section.py SolidSection: 2D finite-element sections in the public frame (B)
 └── axes.py         the one public axis convention and every conversion out of it
 tests/              pytest suite, with shell models as references
+docs/               the manual and API reference (the Pages site)
 examples/           eleven worked examples, each with its script, figures, README and self-checks
 benchmarks/         the solid section against published VABS and BECAS results (vabs_becas/)
 ```
@@ -88,47 +93,13 @@ kernel either.
 
 ## Axes and strain order
 
-One public frame, defined in `anisotropic_section_model.axes`, for every top-level class
-(`ThinWalledSection`, `SolidSection`, `TimoshenkoBeam`, `GeneralizedBeam`, `BeamDynBlade`,
-`SectionStrength`, `FormulationWriter.from_section`): the geometry kernel's blade frame
-**B** (implicit-geometry-kernel R1), which every tool of the suite reports vectors in.
-
-- **X** is flapwise, towards the suction side; **Y** is edgewise, towards the trailing edge;
-  **Z** is the beam axis, root to tip. `(X, Y, Z)` is right-handed. B is BeamDyn's blade frame.
-- Strains and forces are in BeamDyn's order, `axes.STRAINS` against `axes.FORCES`:
-  `[gamma_X, gamma_Y, eps, kappa_X, kappa_Y, kappa_Z]` against `[F_X, F_Y, N, M_X, M_Y, M_Z]`,
-  with `gamma_X = u_X' - theta_Y` and `gamma_Y = u_Y' + theta_X`. A warping degree of
-  freedom (`vlasov_stiffness`) is a seventh entry, and its force is the bimoment.
-- Second moments keep the kernel's names: `EI_XX = ∫E Y²` (edgewise) and `EI_YY = ∫E X²`
-  (flapwise). The old `EI_xx`, `EI_yy` and `EI_xy` still work, with a `DeprecationWarning`,
-  and keep their old meaning.
-- **Twist** θ is in degrees: positive moves the leading edge towards the pressure side
-  (towards feather), the same number as BeamDyn's `initial_twist` and windIO 2.0's
-  `outer_shape.twist`. As a rotation it is −θ about +Z: a section twisted by θ is the
-  untwisted one turned by `axes.rotation6(-θ)`.
-
-Three other frames appear only at the package's boundaries. `axes` holds every conversion,
-so nothing else spells them out:
-
-| Frame | Where | Conversion |
-| --- | --- | --- |
-| Swapped order, the kernel's Cartesian `(x, y, z) = (Y, X, Z)`, a reflection of B | the kernel's `SectionCut` walls, every shell mesh and `SectionMesh`; the section solvers compute in it | `axes.from_swapped` / `to_swapped` (`axes.SWAPPED_TO_B`): x and y swap, and moments, rotations, curvatures and the warping entry change sign; `point_from_swapped` for points |
-| Engine: beam axis x, section (y, z), `[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]` | the solvers in `thin_walled` and `solid` (from 1d-fem), `closed_form`, and `section_analysis.SectionAnalysis` (contract v2) | `axes.from_engine` / `to_engine`. Engine (x, y, z) = swapped (z, x, y), so engine section coordinates (y, z) are B's (Y, X) |
-| Geometry kernel twist input: `SectionCut.twist`, `Station(twist=...)`, nose up (τ = −θ) | kernel inputs | `axes.twist_from_kernel` / `twist_to_kernel` (a sign flip). `BeamDynBlade.from_geometry` applies it |
-
-BeamDyn and windIO tables are in B, so `axes.to_beamdyn_frame` only takes the twist off.
-`axes.MIRROR` (the swapped-order-to-BeamDyn map of 0.9) is `axes.SWAPPED_TO_B` and is
-deprecated.
-
-```python
-from anisotropic_section_model import axes
-K_public = axes.from_engine(analysis.stiffness)              # engine 6 x 6 to B
-K_public = axes.stiffness_about(analysis.stiffness, (X, Y))  # ... about a point
-K_public = axes.from_swapped(props.stiffness_6x6)            # a shell model's 6 x 6 (mesh order) to B
-```
-
-The geometry kernel's own `write_windio` writes its twist without negating it, so its
-twist has the opposite sign to windIO's and to `BeamDynBlade.write_windio`'s.
+Every top-level class takes and returns quantities in one public frame, the geometry
+kernel's blade frame **B**: X flapwise towards the suction side, Y edgewise towards the
+trailing edge, Z root to tip, right-handed, with strains and forces in BeamDyn's order
+(`axes.STRAINS`, `axes.FORCES`). Twist is in degrees, positive towards feather. The
+frames the package meets at its boundaries (the kernel's Cartesian order, the engine
+frame of `thin_walled`, `solid` and the section contract) and every conversion are in
+[U4 · Axes, conventions, defaults and errors](https://samhughes-fea.github.io/anisotropic-section-model/u/U4_conventions.html).
 
 `ThinWalledSection` is the one section class to build from laminate walls. It keeps the
 same walls in the engine frame as `section.geometry` (a `thin_walled.MidlineGeometry`,

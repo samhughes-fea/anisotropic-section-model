@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Sam Hughes" }]
 requires-python = ">=3.11"
 # walls are laminates: Laminate and integrate_abd come from laminate-constitutive-model
-dependencies = ["numpy>=1.22", "scipy>=1.8", "laminate-constitutive-model>=0.4.0"]
+dependencies = ["numpy>=1.22", "scipy>=1.8", "laminate-constitutive-model>=0.5.0"]
 keywords = ["composite", "thin-walled beam", "torsion", "warping", "generalized beam theory",
             "Timoshenko", "wind turbine blade", "wing"]
 classifiers = [
@@ -31,10 +31,15 @@ classifiers = [
 sparse = ["scipy>=1.8"]
 examples = ["scipy>=1.8", "matplotlib>=3.5"]
 windio = ["pyyaml>=5.1"]
-dev = ["scipy>=1.8", "matplotlib>=3.5", "pyyaml>=5.1", "pytest>=7", "build>=1.0"]
+dev = ["scipy>=1.8", "matplotlib>=3.5", "pyyaml>=5.1", "pytest>=7", "build>=1.0", "interrogate>=1.7"]
+docs = [
+    "sphinx>=7", "myst-parser>=3", "sphinxcontrib-mermaid>=0.9", "furo", "sphinx-copybutton",
+    "sphinx-design", "sphinxcontrib-bibtex>=2.6",
+]
 
 [project.urls]
 Homepage = "https://github.com/samhughes-fea/anisotropic-section-model"
+Documentation = "https://samhughes-fea.github.io/anisotropic-section-model/"
 Source = "https://github.com/samhughes-fea/anisotropic-section-model"
 Issues = "https://github.com/samhughes-fea/anisotropic-section-model/issues"
 
@@ -79,6 +84,17 @@ module = [
     "shell_fem", "shell_fem.*",
 ]
 follow_imports = "skip"
+
+[tool.interrogate]
+# Docstring coverage of public functions, classes and methods: 86.9 % when the docs
+# site was added. Raise fail-under as coverage rises, never lower it.
+ignore-private = true
+ignore-semiprivate = true
+ignore-magic = true
+ignore-init-method = true
+ignore-nested-functions = true
+fail-under = 86
+verbose = 1
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

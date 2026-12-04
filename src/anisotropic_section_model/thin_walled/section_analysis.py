@@ -424,7 +424,7 @@ class ThinWalledSectionAnalysis:
     # ------------------------------------------------------------------ #
     @property
     def flexibility(self) -> npt.NDArray[np.float64]:
-        """Section compliance (6, 6): ``psi = flexibility @ F`` about the origin."""
+        """Section compliance (6, 6) about the origin, ``psi = flexibility @ F``."""
         return self._solution["flexibility"].copy()
 
     @cached_property
@@ -443,7 +443,7 @@ class ThinWalledSectionAnalysis:
 
     @property
     def stiffness(self) -> npt.NDArray[np.float64]:
-        """Timoshenko section stiffness (6, 6): ``F = stiffness @ psi``, order ``STRAINS``."""
+        """Timoshenko section stiffness (6, 6), ``F = stiffness @ psi`` in the order ``STRAINS``."""
         return self._stiffness.copy()
 
     @property

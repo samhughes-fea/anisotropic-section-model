@@ -1,0 +1,82 @@
+name: docs
+
+# Builds the Sphinx site (the Markdown manual in docs/ and the API reference from the
+# docstrings) on every pull request with warnings as errors and every
+# cross-reference resolved, checks docstring coverage and the external links, and
+# publishes it to GitHub Pages from main.
+# Publishing needs Settings > Pages > Source set to "GitHub Actions"; set the
+# repository variable DOCS_PUBLISH to "false" to build without publishing.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 5 * * 1" # weekly, for link rot between pull requests
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install the constitutive model
+        # not on PyPI yet: the same tag as tests.yml
+        run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
+      - name: Install the package with the docs extra
+        run: pip install -e ".[docs]" interrogate
+      - name: Docstring coverage
+        run: interrogate src/anisotropic_section_model
+      - name: Tracker page from GitHub Issues
+        # Rewrites docs/d/D8_tracker.md; keeps the committed page if GitHub cannot be reached.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/tracker.py
+      - name: Build HTML
+        run: sphinx-build -W --keep-going -b html docs docs/_build/html
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with:
+          path: docs/_build/html
+
+  linkcheck:
+    # Separate from the build so a slow or flaky external site never blocks a deploy.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
+      - run: pip install -e ".[docs]"
+      - name: Check links
+        run: sphinx-build -b linkcheck docs docs/_build/linkcheck
+
+  deploy:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.DOCS_PUBLISH != 'false'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

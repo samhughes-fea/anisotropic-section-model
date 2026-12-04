@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Documentation
+
+- A documentation site on GitHub Pages, <https://samhughes-fea.github.io/anisotropic-section-model/>,
+  built with Sphinx from `docs/` and the docstrings and organised as the shared
+  standard's four manuals, as laminate-constitutive-model's is. This adds the U manual
+  (installation, tutorial, how-to guides, axes, conventions, defaults and errors, API
+  reference, stability and migration to frame B, limitations), the index pages of R, V
+  and D, the D8 tracker written from GitHub Issues (`scripts/tracker.py`), `docs.yml`
+  (build with warnings as errors and every cross-reference resolved, docstring
+  coverage, link check, deploy from `main`), a `docs` extra, `CITATION.cff` and
+  `src/anisotropic_section_model/README.md`. `docs/package_boundary.md` moved to the D
+  manual as D10 and stays as a signpost; the README's axes section moved to U4. A few
+  property docstrings were reworded so that autodoc reads them. (#70)
+
 ### Added
 
 - BECAS run on the same-mesh benchmark (`benchmarks/becas_same_mesh`): BECAS 3.3 under GNU
@@ -10,6 +24,17 @@
   beams, the layered composite cylinder and BECAS's own example meshes. BECAS's numbers are
   stored in `becas_reference.json`, so the tests gate the built sections without BECAS;
   BECAS's example inputs are now run from a copy, never in place. (#56)
+- Hashin and Puck layup derivatives: `ply_failure.GRADIENT_CRITERIA` now holds all four
+  criteria, so `SectionStrength.gradients`, `derivative` and `derivatives` take
+  `criteria=("hashin",)` or `("puck",)`, on thin-walled and 2D-meshed checks alike. Their
+  mode gaps (a Hashin mode or stress sign, a Puck mode or fracture plane) set
+  `CriticalDerivative.gap_mode` and `near_tie`, as the max-stress component gap does.
+  `ply_failure.DEFAULT_GRADIENT_CRITERIA` (maximum stress and Tsai-Wu) stays the default,
+  so calls that name no criterion give the same results. `exposure_gradients` passes the
+  Puck parameters on. Needs laminate-constitutive-model 0.5.0. Section contract 2.4. (#66)
+- Example 15, layup derivatives of the strength results: the exact derivative of every
+  criterion's critical exposure for a ply angle or thickness on a thin-walled and a
+  2D-meshed box, checked against rebuilt sections (34 checks). (#67)
 
 ### Changed (breaking)
 
@@ -47,6 +72,32 @@
 - `ThinWalledSection.EI_xx`, `EI_yy` and `EI_xy` keep their old (swapped-order) meaning
   and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
 - `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
+
+### Changed
+
+- **2D GBT warping releases its hoop membrane force** (`solid.cross_section_modes`): the axial
+  strains of the warping (`b'`) and distortion (`a''`) amplitudes now come with a hoop strain,
+  uniform across the wall at each wall station, that makes the hoop force zero, with
+  `sigma_nn = 0` kept: the thin-walled modes' `N_ss = 0`, with the wall's hoop bending still
+  restrained. Golden numbers move on purpose: with Poisson's ratio the warping and
+  distortion stiffnesses of membrane-dominated modes drop by up to `1 - nu^2`. The
+  torsion-distortion frequency of an aluminium box cantilever, against C3D20R bricks of the
+  same mesh, goes from +3.65 % to +1.92 % (12 elements per wall) and from +2.35 % to +0.48 %
+  (48 per wall, 4 rows); with `nu = 0` nothing changes. A mesh without stations keeps the
+  old behaviour. (#68)
+
+### Added
+
+- `SectionMesh.stations`: the wall station of each element (the elements of one column
+  across the wall laminate share it). `SectionMesh.from_thin_walled` and the blade-cut
+  meshes (`section_mesh_from_cut`) fill it, and `section_mesh_2d.txt` carries it in an
+  optional `[Section_Element_Station]` block. Section contract 2.4. (#68)
+
+### Documentation
+
+- `docs/package_boundary.md` specifies section contract v3.0: every `SectionAnalysis`
+  field, derivative, taper and strength face 1d-fem reads, in frame B with a `"B"` frame
+  tag, and the signed permutation from its v2 engine form. Not implemented yet. (#69)
 
 ## [0.10.0] - 2026-12-04
 
