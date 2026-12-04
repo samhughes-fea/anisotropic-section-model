@@ -1,0 +1,28 @@
+# V1 · Closed forms
+
+Checks [R1](../r/R1_thin_wall.md) and [R2](../r/R2_coupled_thin_walled.md) on isotropic
+sections, and the solid section of [R3](../r/R3_solid_section.md) where a closed form exists.
+
+## Method
+
+Each check builds a section whose stiffness is known in closed form and compares the
+package's value with it: the torsion constant of a rectangle (Roark's series, (R1.14))
+against the solid section's $K_{66}/G$; the channel's second moments and shear-centre offset
+(R1.15) against the thin-walled analysis; a box's $GJ$ against Bredt's formula plus the walls'
+own Saint-Venant share; its $EA$ and $EI$ against the thin-wall integrals. Example 08 adds
+the thin tube (Bredt–Batho), the slit tube, rectangles, I-beams and thick tubes, each by
+the thin-walled and the solid section. Errors are relative; the tolerances are those the
+tests assert.
+
+## Results
+
+```{include} measured/V1.md
+```
+
+## What it shows
+
+On closed sections the thin-walled analysis reproduces the thin-wall closed forms to
+round-off, because it contains them exactly. Where the closed form itself is an
+approximation (Bredt–Batho on a thick tube, Roark's series truncated) the error measured is
+the approximation's, and it shrinks as the wall gets thinner, as example 08's thickness
+sweep shows.

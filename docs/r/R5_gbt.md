@@ -173,6 +173,8 @@ warping. Examples [01](../../examples/01_box_spar_torsion/),
 [05](../../examples/05_blade_bending_axial_hierarchy/) check each layer of §3.4 against
 shell models.
 
+The measured errors are tabulated in [V4](../v/V4_shell_models.md).
+
 ## 8. References
 
 {cite:t}`schardt1994`; {cite:t}`silvestre2002`.

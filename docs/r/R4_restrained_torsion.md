@@ -190,6 +190,8 @@ $GJ_{\text{free}}$ for coupled walls. [Example 01](../../examples/01_box_spar_to
 twist, bimoment and warping stress against shell models, and
 [example 10](../../examples/10_coupled_torsion/) restrained warping at a clamp.
 
+The measured errors are tabulated in [V4](../v/V4_shell_models.md).
+
 ## 8. References
 
 {cite:t}`benscoter1954`; {cite:t}`vlasov1961`.

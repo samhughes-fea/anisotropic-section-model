@@ -143,6 +143,8 @@ stiffness. `tests/test_section_contract_v2.py`: the modifiers refuse a re-signed
 the pretwisted-strip coupling (R9.2) have no test of their own yet; the V manual lists
 them as a gap.
 
+The measured errors are tabulated in [V4](../v/V4_shell_models.md).
+
 ## 8. References
 
 {cite:t}`hodges2006`, §3.4, for the pretwisted strip; {cite:t}`megson2017` for tapered beams.

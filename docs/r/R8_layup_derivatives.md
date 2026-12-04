@@ -254,6 +254,8 @@ for a laminate the section does not use; a thicker $0^\circ$ ply lowering the pe
 stress; the critical derivative; a tie flagged between equal points; force gradients
 against finite differences. `tests/test_taper.py`: derivatives of tapered sections.
 
+The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
+
 ## 8. References
 
 {cite:t}`jones1999` for the laminate; laminate-constitutive-model's

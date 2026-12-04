@@ -243,6 +243,8 @@ transverse compression. `tests/test_formulation_fields.py`: the ply fields again
 [Example 14](../../examples/14_blade_section_strength/) finds the critical ply of a blade
 section by every criterion.
 
+The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
+
 ## 8. References
 
 {cite:t}`jones1999`; {cite:t}`tsai1971`; {cite:t}`hashin1980`; {cite:t}`puck2002`;

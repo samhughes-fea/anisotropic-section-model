@@ -25,18 +25,23 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install the constitutive model
-        # not on PyPI yet: the same tag as tests.yml
-        run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
-      - name: Install the package with the docs extra
-        run: pip install -e ".[docs]" interrogate
+      - name: Install GEOS, which the geometry kernel loads
+        run: sudo apt-get update && sudo apt-get install -y libgeos-dev
+      - name: Install the constitutive model, and the geometry kernel and shell FE for the validation
+        # not on PyPI yet: the same versions as tests.yml
+        run: |
+          pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
+          pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.7"
+          pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e"
+      - name: Install the package with the docs and dev extras
+        run: pip install -e ".[docs,dev]"
       - name: Docstring coverage
         run: interrogate src/anisotropic_section_model
       - name: Tracker page from GitHub Issues
@@ -44,6 +49,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/tracker.py
+      - name: Validation tables
+        # Rewrites docs/v/measured/ from the code being documented; fails if an error exceeds its tolerance.
+        run: python scripts/validation.py
       - name: Build HTML
         run: sphinx-build -W --keep-going -b html docs docs/_build/html
       - uses: actions/upload-pages-artifact@v3

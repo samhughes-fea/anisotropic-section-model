@@ -1,0 +1,523 @@
+"""Measure the error of every V-manual check and write the tables in docs/v/measured/.
+
+    python scripts/validation.py            # measure and rewrite the tables
+    python scripts/validation.py --check    # exit 1 if a measured error exceeds its tolerance
+
+Two kinds of rows:
+
+- **Measured here.** The check is computed by this script on the code being documented,
+  against a closed form, an independent computation or a published value. The error is a
+  relative one, ``|computed - reference| / |reference|``, unless the row says otherwise.
+  The tolerance is the one the named test asserts.
+- **Example checks.** Every worked example with saved results is run with ``--reuse``,
+  which re-checks its saved results against its references (closed forms, published
+  values, shell models) and writes the checks out (``ASM_EXAMPLES_CHECKS``). CI's
+  ``examples`` job re-solves them in full.
+
+The docs workflow runs this script before the build, so the published tables show the
+errors of the code the site documents. It needs the test environment (shell-fem and the
+implicit geometry kernel for the examples, matplotlib).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+# the VABS/BECAS benchmark's run.py must win over becas_same_mesh's (both are imported by name)
+sys.path.insert(0, str(ROOT / "benchmarks" / "becas_same_mesh"))
+sys.path.insert(0, str(ROOT / "benchmarks" / "vabs_becas"))
+
+from anisotropic_section_model.beam import TimoshenkoBeam, euler_bernoulli_beam  # noqa: E402
+from anisotropic_section_model.closed_form import channel_properties, rectangle_properties  # noqa: E402
+from anisotropic_section_model.ply_failure import PlyStrength, exposures  # noqa: E402
+from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
+from anisotropic_section_model.solid.material import SolidMaterial  # noqa: E402
+from anisotropic_section_model.solid.mesh import SectionMesh  # noqa: E402
+from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
+from anisotropic_section_model.thin_walled import (  # noqa: E402
+    MidlineGeometry,
+    MidlineWall,
+    ThinWalledSectionAnalysis,
+    WallLaminate,
+)
+from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_derivative  # noqa: E402
+from anisotropic_section_model.thin_walled.section_analysis import stiffness_about  # noqa: E402
+
+OUT = ROOT / "docs" / "v" / "measured"
+EXAMPLES = ROOT / "examples"
+
+
+def rel(computed, reference) -> float:
+    """max|computed - reference| / max|reference| (absolute when the reference is zero)."""
+    c, r = np.asarray(computed, dtype=float), np.asarray(reference, dtype=float)
+    scale = np.abs(r).max()
+    return float(np.abs(c - r).max() / (scale if scale > 0 else 1.0))
+
+
+@dataclass
+class Row:
+    key: str
+    check: str
+    reference: str
+    error: float
+    tolerance: float
+    test: str
+    unit: str = "rel."
+
+    @property
+    def passed(self) -> bool:
+        return math.isfinite(self.error) and self.error <= self.tolerance
+
+
+@dataclass
+class Check:
+    key: str
+    check: str
+    reference: str
+    measure: Callable[[], float]
+    tolerance: float
+    test: str
+    unit: str = "rel."
+
+
+CHECKS: List[Check] = []
+
+
+def check(key, text, reference, tolerance, test, unit="rel."):
+    def register(fn):
+        CHECKS.append(Check(key, text, reference, fn, tolerance, test, unit))
+        return fn
+    return register
+
+
+# --- V1 Closed forms -------------------------------------------------------------------------
+
+ISO = SolidMaterial.isotropic(1.0, 0.3)
+
+
+@check("V1", "Rectangle 0.05 × 0.05 torsion constant J_t, closed form against the solid section",
+       "Roark series (R1.14)", 5e-3, "test_rectangle_torsion_constant_matches_the_solid_section")
+def _():
+    b = h = 0.05
+    G = 1.0 / 2.6
+    J = SolidSectionAnalysis(SectionMesh.rectangle(b, h, 12, 12, ISO)).stiffness[5, 5] / G
+    return rel(rectangle_properties(b, h)["J_t"], J)
+
+
+@check("V1", "Rectangle 0.02 × 0.1 torsion constant J_t, closed form against the solid section",
+       "Roark series (R1.14)", 5e-3, "test_rectangle_torsion_constant_matches_the_solid_section")
+def _():
+    b, h = 0.02, 0.1
+    G = 1.0 / 2.6
+    J = SolidSectionAnalysis(SectionMesh.rectangle(b, h, 12, 60, ISO)).stiffness[5, 5] / G
+    return rel(rectangle_properties(b, h)["J_t"], J)
+
+
+def _channel():
+    b, h, t_f, t_w = 0.1, 0.2, 0.002, 0.003
+    c = channel_properties(b, h, t_f, t_w)
+    pts = {1: (b, h / 2), 2: (0.0, h / 2), 3: (0.0, -h / 2), 4: (b, -h / 2)}
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1)]
+    lams = {1: WallLaminate.isotropic(1.0, 0.3, t_f), 2: WallLaminate.isotropic(1.0, 0.3, t_w)}
+    a = ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), lams, hoop="free")
+    return c, a
+
+
+@check("V1", "Channel EI_y and EI_z (E = 1), thin-walled analysis against the closed form",
+       "closed form", 1e-6, "test_channel_matches_the_thin_walled_analysis")
+def _():
+    c, a = _channel()
+    K = stiffness_about(a.stiffness, *a.tension_centre)
+    return max(rel(K[1, 1], c["I_y"]), rel(K[2, 2], c["I_z"]))
+
+
+@check("V1", "Channel shear-centre offset from the centroid, thin-walled analysis against (R1.15)",
+       "closed form (R1.15)", 1e-3, "test_channel_matches_the_thin_walled_analysis")
+def _():
+    c, a = _channel()
+    return rel(a.shear_centre[0] - a.tension_centre[0], c["y_sc"])
+
+
+def _box(E=70e9, nu=0.3, t=2e-3, b=0.2, h=0.1):
+    pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]
+    return ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), {1: WallLaminate.isotropic(E, nu, t)})
+
+
+@check("V1", "Isotropic box GJ against Bredt, 4A²G/∮ds/t, plus the walls' own G∮t³ds/3", "Bredt (R1.9)", 1e-9, "test_box_bredt_with_two_thicknesses")
+def _():
+    E, nu, t, b, h = 70e9, 0.3, 2e-3, 0.2, 0.1
+    G = E / (2 * (1 + nu))
+    a = _box(E, nu, t, b, h)
+    bredt = 4 * (b * h) ** 2 * G * t / (2 * (b + h))
+    # the thin-walled analysis adds the walls' own St Venant share, G b t^3 / 3 per wall
+    own = G * 2 * (b + h) * t ** 3 / 3
+    return rel(a.stiffness[5, 5], bredt + own)
+
+
+@check("V1", "Isotropic box EA and EI_y against Et∮ds and the thin-wall second moment",
+       "closed form", 1e-12, "")
+def _():
+    E, t, b, h = 70e9, 2e-3, 0.2, 0.1
+    K = _box(E, 0.0, t, b, h).stiffness
+    EA = E * t * 2 * (b + h)
+    # the flanges' own bending, E b t^3 / 12 each, enters through the wall curvature
+    EI = E * t * (2 * b * (h / 2) ** 2 + 2 * h ** 3 / 12) + 2 * E * b * t ** 3 / 12
+    return max(rel(K[0, 0], EA), rel(K[1, 1], EI))
+
+
+# --- V2 BECAS on the same mesh ---------------------------------------------------------------
+
+def _becas_built():
+    from becas_cases import BUILT
+
+    return {name: build(1) for name, build in BUILT.items()}
+
+
+_BUILT: Dict[str, object] = {}
+
+
+def _built(name):
+    if not _BUILT:
+        _BUILT.update(_becas_built())
+    return _BUILT[name]
+
+
+def _becas_round_trip(name):
+    from becas_io import read_becas, write_becas
+
+    mesh = _built(name)
+    with tempfile.TemporaryDirectory() as tmp:
+        back = read_becas(write_becas(mesh, Path(tmp) / name))
+    K = SolidSectionAnalysis(mesh).stiffness
+    Kb = SolidSectionAnalysis(back).stiffness
+    return float((np.abs(Kb - K) / np.sqrt(np.abs(np.outer(np.diag(K), np.diag(K))))).max())
+
+
+for _name in ("mh104", "box_cus", "box_cas", "layered_cylinder"):
+    check("V2", f"{_name}: 6 × 6 after the BECAS input writer and reader", "same mesh, written and read back",
+          1e-12, "test_becas_writer_round_trip", unit="scaled")(lambda n=_name: _becas_round_trip(n))
+
+
+def _becas_built_against_stored(name):
+    ref = json.loads((ROOT / "benchmarks" / "becas_same_mesh" / "becas_reference.json").read_text())[name]
+    a = SolidSectionAnalysis(_built(name))
+    P = [3, 4, 0, 1, 2, 5]  # ASM -> BECAS order
+    K, R = a.stiffness[np.ix_(P, P)], np.asarray(ref["K"])
+    return float((np.abs(K - R) / np.sqrt(np.abs(np.outer(np.diag(R), np.diag(R))))).max())
+
+
+if (ROOT / "benchmarks" / "becas_same_mesh" / "becas_reference.json").exists():
+    for _name in ("mh104", "box_cus", "box_cas", "layered_cylinder"):
+        check("V2", f"{_name}: 6 × 6 against BECAS run on the same mesh", "BECAS (stored by run.py --becas)",
+              1e-6, "test_built_against_becas", unit="scaled")(lambda n=_name: _becas_built_against_stored(n))
+
+
+# --- V3 Published BECAS and VABS results -----------------------------------------------------
+
+def _vabs():
+    import cases
+    import reference
+    import run
+
+    return cases, reference, run
+
+
+def _published(case, n, kind, skip=()):
+    cases, reference, run = _vabs()
+    a = SolidSectionAnalysis(cases.CASES[case](n, kind))
+    p = reference.BECAS_FROM_ASM if reference.PUBLISHED[case]["order"] == "becas" else reference.VABS_FROM_ASM
+    K = a.stiffness[np.ix_(p, p)]
+    terms = reference.PUBLISHED[case]["terms"]
+    return a, K, {k: abs(run.term(K, k) / v - 1.0) for k, v in terms.items() if k not in skip}
+
+
+for _case in ("S1", "S2", "S3_0", "S3_22.5", "S3_90"):
+    def _sq(case=_case):
+        _, reference, run = _vabs()
+        _, _, errs = _published(case, 1, "Q4")
+        # error beyond the printed rounding of each published term
+        return max(0.0, max(e - run.rounding(reference.PUBLISHED[case]["terms"][k]) for k, e in errs.items()))
+    check("V3", f"BECAS square {_case} on BECAS's 10 × 10 Q4 mesh, every published term",
+          "BECAS user guide", 2e-4, "test_becas_squares_on_becas_mesh", unit="beyond the printed rounding")(_sq)
+
+for _case in ("C1", "C2"):
+    check("V3", f"BECAS cylinder {_case}, every published term (Q8)", "BECAS user guide", 2e-3,
+          "test_becas_cylinders")(lambda case=_case: max(_published(case, 1, "Q8")[2].values()))
+
+
+@check("V3", "Aluminium tube, every published term except GJ (Q8)", "VABS, Chen et al.", 5e-4, "test_vabs_aluminium_tube")
+def _():
+    return max(_published("tube", 1, "Q8", skip=("K44",))[2].values())
+
+
+@check("V3", "Aluminium tube GJ against the exact G·π(r_o⁴ − r_i⁴)/2", "closed form", 1e-4, "test_vabs_aluminium_tube")
+def _():
+    _, reference, run = _vabs()
+    _, K, _ = _published("tube", 1, "Q8")
+    return rel(run.term(K, "K44"), run.exact("tube")["K44"])
+
+
+@check("V3", "Composite pipe, main terms (2-level Q8 mesh)", "VABS, Yu et al. 2012", 2.5e-3, "test_vabs_composite_pipe")
+def _():
+    return max(v for k, v in _published("pipe", 2, "Q8")[2].items() if k not in ("K14", "K25", "K36"))
+
+
+@check("V3", "Composite pipe, couplings K14, K25, K36 (2-level Q8 mesh)", "VABS, Yu et al. 2012", 1e-2,
+       "test_vabs_composite_pipe")
+def _():
+    return max(v for k, v in _published("pipe", 2, "Q8")[2].items() if k in ("K14", "K25", "K36"))
+
+
+# --- V5 Reference beams ----------------------------------------------------------------------
+
+EA, EI, GA, GJ, L = 1.0e6, 2.0e3, 5.0e4, 1.5e3, 3.0
+KB = np.diag([GA, GA, EA, EI, EI, GJ])
+
+
+@check("V5", "Cantilever, tip force: tip deflection against PL³/3EI + PL/GA (3 elements)", "closed form",
+       1e-10, "test_cantilever_tip_force")
+def _():
+    s = TimoshenkoBeam(KB, L, 3).clamp(0.0).add_force(L, [0.0, 1.0, 0.0]).solve()
+    return rel(s.node_displacement(L)[1], L ** 3 / (3 * EI) + L / GA)
+
+
+@check("V5", "Cantilever, uniform load: tip deflection against qL⁴/8EI + qL²/2GA (1 element)", "closed form",
+       1e-10, "test_uniform_load_exact_with_one_element")
+def _():
+    s = TimoshenkoBeam(KB, L, 1).clamp(0.0).add_distributed([0.0, 1.0, 0.0]).solve()
+    return rel(s.node_displacement(L)[1], L ** 4 / (8 * EI) + L ** 2 / (2 * GA))
+
+
+@check("V5", "Simply supported, uniform load: mid-span deflection against 5qL⁴/384EI + qL²/8GA", "closed form",
+       1e-10, "test_simply_supported_uniform_load")
+def _():
+    s = TimoshenkoBeam(KB, L, 2).pin(0.0).pin(L, axial=False).add_distributed([0.0, 1.0, 0.0]).solve()
+    return rel(s.node_displacement(L / 2)[1], 5 * L ** 4 / (384 * EI) + L ** 2 / (8 * GA))
+
+
+@check("V5", "Euler–Bernoulli limit: tip deflection against PL³/3EI", "closed form", 1e-10,
+       "test_euler_bernoulli_drops_the_shear")
+def _():
+    s = euler_bernoulli_beam(KB, L, n_elements=3).clamp(0.0).add_force(L, [0.0, 1.0, 0.0]).solve()
+    return rel(s.node_displacement(L)[1], L ** 3 / (3 * EI))
+
+
+# --- V6 Strength and layup derivatives -------------------------------------------------------
+
+CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+STRENGTH = PlyStrength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
+LAYUPS = {1: [(30.0, 1e-3), (0.0, 1e-3), (-60.0, 0.8e-3)], 2: [(45.0, 1.5e-3), (-45.0, 1.5e-3)]}
+
+
+def _coupled_box(param: Optional[LayupParameter] = None, h: float = 0.0):
+    lams = {}
+    for lid, plies in LAYUPS.items():
+        out = []
+        for j, (angle, t) in enumerate(plies):
+            if param is not None and (param.laminate_id, param.ply) == (lid, j):
+                angle, t = (angle + h, t) if param.kind == "angle" else (angle, t + h)
+            out.append(Ply(CFRP, angle, t))
+        lams[lid] = WallLaminate(out)
+    pts = {1: (-0.08, -0.03), 2: (0.12, -0.03), 3: (0.12, 0.07), 4: (-0.08, 0.07)}
+    geometry = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1),
+                                     MidlineWall(4, 4, 1, 2)])
+    return ThinWalledSectionAnalysis(geometry, lams)
+
+
+@check("V6", "Every criterion's exposure is 1 at each uniaxial strength", "definition (R7.9)", 1e-9,
+       "test_every_criterion_is_one_on_a_uniaxial_strength")
+def _():
+    worst = 0.0
+    for i, s in ((0, STRENGTH.Xt), (0, -STRENGTH.Xc), (1, STRENGTH.Yt), (1, -STRENGTH.Yc), (5, STRENGTH.S12)):
+        sig = np.zeros(6)
+        sig[i] = s
+        ex = exposures(sig, STRENGTH)
+        for c in ("max_stress", "tsai_wu", "hashin", "puck"):
+            worst = max(worst, abs(float(ex[c]) - 1.0))
+    return worst
+
+
+@check("V6", "Exposures scale linearly with the section forces (×2.5)", "homogeneity (R7.9)", 1e-9,
+       "test_exposures_scale_linearly_and_match_ply_failure")
+def _():
+    st = SectionStrength.from_thin_walled(_coupled_box(), STRENGTH, points_per_wall=3)
+    f = np.array([2e3, -1e3, 5e4, 300.0, -800.0, 150.0])
+    a, b = st.evaluate(f), st.evaluate(2.5 * f)
+    return rel(b.exposure("exposure"), 2.5 * a.exposure("exposure"))
+
+
+for _p in (LayupParameter(1, 0, "angle"), LayupParameter(2, 1, "angle"), LayupParameter(1, 2, "thickness")):
+    def _dK(param=_p):
+        h = 1e-4 if param.kind == "angle" else 1e-8
+        d = section_derivative(_coupled_box(), param).stiffness
+        fd = (_coupled_box(param, h).stiffness - _coupled_box(param, -h).stiffness) / (2 * h)
+        return rel(d, fd)
+    check("V6", f"Section 6 × 6 derivative, {_p.label}, against central differences", "finite differences",
+          1e-5, "test_section_analysis_derivative_matches_central_differences")(_dK)
+
+for _p in (LayupParameter(1, 0, "angle"), LayupParameter(1, 2, "thickness")):
+    def _dS(param=_p):
+        h = 1e-4 if param.kind == "angle" else 1e-8
+        build = lambda q=None, hh=0.0: SectionStrength.from_thin_walled(  # noqa: E731
+            _coupled_box(q, hh), STRENGTH, points_per_wall=4, points_per_ply=3)
+        d = build().influence_derivative(param)
+        fd = (build(param, h).influence - build(param, -h).influence) / (2 * h)
+        idx = [0, 1, 5]  # in-plane ply stresses
+        return rel(d[:, idx], fd[:, idx])
+    check("V6", f"In-plane ply-stress influence derivative, {_p.label}, against rebuilt sections",
+          "finite differences", 1e-8, "test_influence_derivative_matches_rebuilt_sections")(_dS)
+
+
+# --- Example checks --------------------------------------------------------------------------
+
+#: which V document each example's checks belong to
+EXAMPLE_V = {"03": "V4", "04": "V4", "05": "V4", "06": "V4", "07": "V5", "08": "V1", "09": "V4",
+             "10": "V4", "11": "V3", "14": "V6", "15": "V6"}
+
+
+def run_examples() -> Dict[str, dict]:
+    """Run every example with saved results (``--reuse``) and collect its checks."""
+    out: Dict[str, dict] = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        figs, checks = Path(tmp) / "figures", Path(tmp) / "checks"
+        env = dict(os.environ, MPLBACKEND="Agg", ASM_EXAMPLES_FIGURES=str(figs), ASM_EXAMPLES_CHECKS=str(checks))
+        for data in sorted(EXAMPLES.glob("[0-9][0-9]_*/data/results.json")):
+            folder = data.parent.parent
+            script = next(folder.glob("[a-z]*.py"))
+            res = subprocess.run([sys.executable, str(script), "--reuse"], env=env, capture_output=True, text=True,
+                                 timeout=900)
+            if res.returncode != 0:
+                print(res.stdout[-2000:], res.stderr[-2000:], file=sys.stderr)
+            found = sorted(checks.glob(folder.name[:2] + "_*.json"))
+            if found:
+                d = json.loads(found[-1].read_text())
+                d["folder"] = folder.name
+                out[folder.name[:2]] = d
+            else:
+                out[folder.name[:2]] = {"name": folder.name, "folder": folder.name, "checks": [], "failed_to_run": True}
+            for f in found:
+                f.unlink()
+    return out
+
+
+def example_rows(examples: Dict[str, dict]) -> Dict[str, List[Row]]:
+    rows: Dict[str, List[Row]] = {}
+    for num, ex in examples.items():
+        key = EXAMPLE_V.get(num)
+        if key is None:
+            continue
+        for c in ex["checks"]:
+            if c["error"] is None:
+                err, tol, unit = (0.0 if c["passed"] else math.inf), 0.0, "holds"
+            else:
+                err, tol, unit = float(c["error"]), float(c["tolerance"]), "rel."
+            rows.setdefault(key, []).append(Row(key, f"{num}: {c['label']}", c["source"] or "", err, tol,
+                                                f"example {num}", unit))
+    return rows
+
+
+# --- Tables ----------------------------------------------------------------------------------
+
+def fmt(x: float) -> str:
+    if not math.isfinite(x):
+        return "fails"
+    return "0" if x == 0 else f"{x:.1e}"
+
+
+def table(rows: List[Row]) -> str:
+    lines = ["| Check | Reference | Measured error | Tolerance | Test |", "|---|---|---|---|---|"]
+    for r in rows:
+        if r.unit == "holds":
+            lines.append(f"| {r.check} | {r.reference} | {'holds' if r.passed else 'fails'} | — | {r.test} |")
+            continue
+        test = r.test if r.test.startswith("example") else (f"`{r.test}`" if r.test else "this script")
+        lines.append(f"| {r.check} | {r.reference} | {fmt(r.error)} ({r.unit}) | {r.tolerance:.1e} | {test} |")
+    return "\n".join(lines)
+
+
+def becas_stored_table() -> str:
+    data = json.loads((ROOT / "benchmarks" / "becas_same_mesh" / "results.json").read_text())
+    lines = ["| Case | Mesh | Reference | Max scaled difference |", "|---|---|---|---|"]
+    for case, v in data.items():
+        comps = v.get("comparisons") or {}
+        if not comps:
+            lines.append(f"| {case} | {v.get('source', '')} | none on the same mesh yet | — |")
+        for name, c in comps.items():
+            ms = c.get("max_scaled")
+            lines.append(f"| {case} | {v.get('source', '')} | {name} | {fmt(ms) if ms is not None else 'see RESULTS.md'} |")
+    return "\n".join(lines)
+
+
+def examples_table(examples: Dict[str, dict]) -> str:
+    lines = ["| Example | Checks | Passed | Worst error / tolerance | V document |", "|---|---|---|---|---|"]
+    for num, ex in sorted(examples.items()):
+        cs = ex["checks"]
+        ratios = [c["error"] / c["tolerance"] for c in cs if c["error"] is not None and c["tolerance"]]
+        worst = f"{max(ratios):.2f}" if ratios else "—"
+        link = f"[{ex['folder']}](https://github.com/samhughes-fea/anisotropic-section-model/tree/main/examples/{ex['folder']})"
+        passed = "did not run" if ex.get("failed_to_run") else f"{sum(c['passed'] for c in cs)}"
+        lines.append(f"| {link} | {len(cs)} | {passed} | {worst} | {EXAMPLE_V.get(num, '—')} |")
+    return "\n".join(lines)
+
+
+HEADER = "<!-- Written by scripts/validation.py; do not edit by hand. -->\n\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="compare only; do not rewrite the tables")
+    args = parser.parse_args()
+
+    rows: Dict[str, List[Row]] = {}
+    for c in CHECKS:
+        try:
+            err = float(c.measure())
+        except Exception as exc:  # report, do not hide
+            print(f"{c.key} {c.check}: {exc!r}", file=sys.stderr)
+            err = math.inf
+        rows.setdefault(c.key, []).append(Row(c.key, c.check, c.reference, err, c.tolerance, c.test, c.unit))
+    examples = run_examples()
+    ex_rows = example_rows(examples)
+
+    failed = [r for rs in list(rows.values()) + list(ex_rows.values()) for r in rs if not r.passed]
+    failed += [Row("V7", ex["folder"], "", math.inf, 0.0, "") for ex in examples.values() if ex.get("failed_to_run")]
+    for r in failed:
+        print(f"FAIL {r.key}: {r.check}: {fmt(r.error)} > {r.tolerance:.1e}", file=sys.stderr)
+
+    if not args.check:
+        OUT.mkdir(parents=True, exist_ok=True)
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6"):
+            text = HEADER
+            if rows.get(key):
+                text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"
+            if ex_rows.get(key):
+                text += ("\nRe-checked by the worked examples from their saved results (`--reuse`):\n\n"
+                         + table(ex_rows[key]) + "\n")
+            if key == "V2":
+                text += ("\nStored by `benchmarks/becas_same_mesh/run.py` where BECAS's meshes and outputs were "
+                         "available (scaled difference $|\\Delta K_{ij}|/\\sqrt{K_{ii}K_{jj}}$ over all 36 terms):\n\n"
+                         + becas_stored_table() + "\n")
+            (OUT / f"{key}.md").write_text(text)
+        (OUT / "V7.md").write_text(HEADER + examples_table(examples) + "\n")
+        n = sum(len(v) for v in rows.values()) + sum(len(v) for v in ex_rows.values())
+        print(f"wrote {OUT.relative_to(ROOT)}: {n} rows, {len(failed)} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
