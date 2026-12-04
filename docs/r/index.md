@@ -13,17 +13,13 @@ other manuals cite these documents by key, [R2], and their equations by number,
 | [R1](R1_thin_wall.md) | Classical thin-wall theory: shear flows, GJ, the warping function, centres, EΓ, closed forms | `ThinWalledSection.classical`, `closed_form`, `geometry_to_properties` | Written |
 | [R2](R2_coupled_thin_walled.md) | The coupled thin-walled section analysis: wall laws, the 6 × 6, centres, EΓ, the mass matrix | `thin_walled.ThinWalledSectionAnalysis`, `condensed_wall_stiffness` | Written |
 | [R3](R3_solid_section.md) | The solid section: 2D finite-element warping and the fully coupled 6 × 6 | `solid.SolidSectionAnalysis` | Written |
-| R4 | Restrained torsion: Benscoter and Vlasov | `RestrainedTorsionBeam` | Planned |
-| R5 | Generalised beam theory: warping, shear lag, distortion | `GeneralizedBeam`, `SectionModes` | Planned |
-| R6 | Exact Timoshenko and Euler–Bernoulli beams | `TimoshenkoBeam` | Planned |
-| R7 | Stress recovery and failure exposures | `SectionStrength`, `thin_walled.stress_recovery`, `ply_failure` | Planned |
-| R8 | Layup derivatives of the section and of its ply stresses and exposures | `thin_walled.layup_sensitivity`, `thin_walled.stress_derivative`, `solid.layup_sensitivity` | Planned |
-| R9 | Station modifiers: pretwist and taper | `SectionAnalysis.with_pretwist`, `with_taper`, `thin_walled.taper` | Planned |
-| R10 | BeamDyn and windIO section tables | `BeamDynBlade`, `axes` | Planned |
-
-Until a document is written, the README's
-[theory sections](../../README.md#torsion-saint-venant-restrained-warping-and-distortion)
-and the docstrings in the [API reference](../api/index.md) are the reference.
+| [R4](R4_restrained_torsion.md) | Restrained torsion: Benscoter and Vlasov | `RestrainedTorsionBeam` | Written |
+| [R5](R5_gbt.md) | Generalised beam theory: warping, shear lag, distortion | `GeneralizedBeam`, `SectionModes` | Written |
+| [R6](R6_timoshenko_beam.md) | Exact Timoshenko and Euler–Bernoulli beams | `TimoshenkoBeam` | Written |
+| [R7](R7_stress_recovery_failure.md) | Stress recovery and failure exposures | `SectionStrength`, `thin_walled.stress_recovery`, `ply_failure` | Written |
+| [R8](R8_layup_derivatives.md) | Layup derivatives of the section and of its ply stresses and exposures | `thin_walled.layup_sensitivity`, `thin_walled.stress_derivative`, `solid.layup_sensitivity` | Written |
+| [R9](R9_pretwist_taper.md) | Station modifiers: pretwist and taper | `SectionAnalysis.with_pretwist`, `with_taper`, `thin_walled.taper` | Written |
+| [R10](R10_beamdyn_windio.md) | BeamDyn and windIO section tables | `BeamDynBlade`, `axes` | Written |
 
 ## Document template
 
@@ -40,4 +36,11 @@ R0_notation
 R1_thin_wall
 R2_coupled_thin_walled
 R3_solid_section
+R4_restrained_torsion
+R5_gbt
+R6_timoshenko_beam
+R7_stress_recovery_failure
+R8_layup_derivatives
+R9_pretwist_taper
+R10_beamdyn_windio
 ```
