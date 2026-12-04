@@ -42,9 +42,9 @@ Layup derivatives
 -----------------
 ``influence_derivative(param)`` is the exact derivative of the influence matrices for one
 ply angle or thickness (``thin_walled.layup_sensitivity.LayupParameter``) with the section
-forces held fixed (``thin_walled.stress_derivative``); ``stress_derivative`` applies it to a
-set of forces. How the forces change with the layup along a beam is the beam solver's part
-(1d-fem). Thin-walled checks only so far.
+forces held fixed (``thin_walled.stress_derivative``, ``solid.layup_sensitivity.point_stress_derivative``);
+``stress_derivative`` applies it to a set of forces. How the forces change with the layup
+along a beam is the beam solver's part (1d-fem).
 
 Public API
 ----------
@@ -222,6 +222,8 @@ class SectionStrength:
         self.kind = kind
         #: (analysis, sampling plan, points_per_ply) of a thin-walled check, for layup derivatives
         self._recovery: Optional[Tuple[Any, list, int]] = None
+        #: (analysis, kept quadrature points) of a solid check, for layup derivatives
+        self._solid: Optional[Tuple[Any, np.ndarray]] = None
         self._strengths = list(strengths)
         # group the points by strength so each criterion runs once per material
         groups: Dict[int, List[int]] = {}
@@ -387,7 +389,9 @@ class SectionStrength:
         if not keep:
             raise ValueError("no element of the mesh has a strength")
         m = len(keep)
-        return cls(block[keep], st_list, -np.ones(m, dtype=np.int64), elem, ply, pos, np.zeros(m), names, "solid")
+        out = cls(block[keep], st_list, -np.ones(m, dtype=np.int64), elem, ply, pos, np.zeros(m), names, "solid")
+        out._solid = (analysis, np.asarray(keep, dtype=np.int64))
+        return out
 
     @staticmethod
     def ply_strengths(section) -> Dict[Tuple[int, int], PlyStrength]:
@@ -412,10 +416,17 @@ class SectionStrength:
         The section forces are held fixed: ``d stress = influence_derivative(p) @ f``. A
         thickness keeps every sampling point at its fraction through its ply, so the point
         moves with the ply (``n`` changes; ``position`` does not, the mid-lines being held).
-        Thin-walled checks only (``from_thin_walled``).
+        On a solid check (``from_solid``) each quadrature point moves with its element
+        (``solid.layup_sensitivity.point_stress_derivative``); a thickness needs the mesh's
+        node velocities, as ``solid_section_derivative`` does.
         """
+        if self._solid is not None:
+            from anisotropic_section_model.solid.layup_sensitivity import point_stress_derivative
+
+            an_s, keep = self._solid
+            return point_stress_derivative(an_s, param)[keep]
         if self._recovery is None:
-            raise NotImplementedError("influence_derivative is available for thin-walled checks (from_thin_walled)")
+            raise NotImplementedError("influence_derivative needs a check built by from_thin_walled or from_solid")
         from anisotropic_section_model.thin_walled.layup_sensitivity import _phi, section_derivative
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
         from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
