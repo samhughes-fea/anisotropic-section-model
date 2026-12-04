@@ -119,8 +119,9 @@ not count the same term twice.
 `SectionAnalysis.with_pretwist` (R9.2) and `SectionAnalysis.with_taper`;
 `thin_walled.taper.SectionTaper`, `section_taper` (R9.4), `section_taper_from_geometry`
 (cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
-`solid.taper` for meshed sections. Both modifiers take a section in the engine frame and
-refuse a section already re-signed to frame B.
+`solid.taper` for meshed sections. Both modifiers take a section in frame B, as the section
+contract hands it out, and refuse a section in any other frame; `with_pretwist` takes the
+rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 
 ## 6. Limits
 

@@ -92,8 +92,8 @@ gives the derivative of the warping fields and of $\boldsymbol\Phi$. Then from (
 
 The shortcut $\mathbf{C}_s' = -\int\boldsymbol\Phi^\top\mathbf{k}_c'\boldsymbol\Phi\,ds$ is not
 exact here, because the rate-of-warping problem is not a minimum of the section energy.
-The derivatives are given in the engine frame E; the map of (R0.6) is constant, so in
-frame B they turn as the stiffness does.
+The derivatives are computed in the engine frame E; the map of (R0.6) is constant, so in
+frame B, where the section contract hands them out, they turn as the stiffness does.
 
 The mass matrix (R2.15)–(R2.16) is linear in the wall mass moments, so its derivative
 follows from §3.1 directly. The Benscoter warping (R4.2) is one more linear solve with the
@@ -220,7 +220,7 @@ $MS' = -f'/f^2$.
 
 `thin_walled.layup_sensitivity`: `LayupParameter`, `laminate_derivative` (R8.1)–(R8.3),
 `wall_law_derivative` (R8.4), `section_derivative` (R8.5)–(R8.6), `gbt_section_derivative`
-(R8.7), `section_analysis_derivative` (the station's `SectionAnalysis`, engine frame). `solid.layup_sensitivity`:
+(R8.7), `section_analysis_derivative` (the station's `SectionAnalysis`, frame B). `solid.layup_sensitivity`:
 `material_derivative`, `solid_section_derivative` (R8.8). `thin_walled.stress_derivative.wall_point_stress_derivative`
 (R8.9)–(R8.11) and `solid.layup_sensitivity.point_stress_derivative`.
 `SectionStrength.influence_derivative`, `stress_derivative`, `gradients`, `derivative`,
