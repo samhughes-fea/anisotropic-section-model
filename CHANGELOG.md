@@ -33,7 +33,7 @@
   (replacing `docs/RELEASING.md`, now a signpost), a bug log, a feature log and the
   roadmap, and the first decision records (0001 to 0007): the package boundary, the
   frozen reference beams, frame B, the contract versions, strength derivatives with the
-  forces fixed, no PyPI or 1.0 for now, and this site.
+  forces fixed, no PyPI or 1.0 for now, and this site. (#77)
 
 ### Added
 
