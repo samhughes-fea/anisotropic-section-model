@@ -129,6 +129,8 @@ driver against `TimoshenkoBeam` (`test_beamdyn_driver_matches_timoshenko_beam`).
 [Example 07](../../examples/07_beamdyn_windio_export/) writes and compares the IEA 15 MW
 blade.
 
+The measured errors are tabulated in [V5](../v/V5_beams_beamdyn.md).
+
 ## 8. References
 
 {cite:t}`wang2015`; {cite:t}`windio`.

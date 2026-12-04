@@ -190,6 +190,8 @@ $6\times6$ whose response does not change with the mesh
 [example 10](../../examples/10_coupled_torsion/) use the beam to turn section
 stiffnesses and couplings into tip deflection, twist and extension.
 
+The measured errors are tabulated in [V5](../v/V5_beams_beamdyn.md).
+
 ## 8. References
 
 {cite:t}`wang2015` for the BeamDyn order.

@@ -22,6 +22,13 @@
   code evaluates, equation by equation, and names the functions and tests behind them;
   the bibliography is in R0. `SectionAnalysisDerivative` now says its angle derivatives
   are per degree, as they are; the U manual covers the Hashin and Puck derivatives. (#73)
+- The V manual, V1 to V7: closed forms, BECAS on the same mesh, the published BECAS and
+  VABS results, shell models, the reference beams and BeamDyn, strength and layup
+  derivatives, and the worked examples. `scripts/validation.py` measures every check on
+  the code being documented, and re-checks the examples from their saved results, and
+  writes the tables in `docs/v/measured/`; `docs.yml` runs it before each build and fails
+  if an error exceeds its tolerance. Examples write their checks to
+  `ASM_EXAMPLES_CHECKS` when it is set. (#76)
 
 ### Added
 

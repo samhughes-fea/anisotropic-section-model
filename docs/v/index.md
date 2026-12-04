@@ -9,17 +9,34 @@ back.
 
 ## Documents
 
-| Key | Title | Checks | Tests | Status |
+| Key | Title | Checks | R | Tests |
 |---|---|---|---|---|
-| V1 | Closed forms | Bredt GJ, Benscoter warping, EΓ and Ip of a box; open GJ and Γ of an I-beam; the channel's shear centre; thin tubes; isotropic rectangles and thick tubes in the solid section | `test_closed_form.py`, `test_beam_stiffness.py`, `test_isotropic_sections.py` | Planned |
-| V2 | BECAS on the same mesh | The solid section against BECAS run on identical meshes, term by term | `test_benchmark_becas_same_mesh.py`, `benchmarks/becas_same_mesh` | Planned |
-| V3 | Published BECAS and VABS results | Every published validation case, term by term | `test_benchmark_vabs_becas.py`, `benchmarks/vabs_becas` | Planned |
-| V4 | Shell models | Thin-walled and solid sections, restrained torsion and GBT against shell-fem models of the same structure | `test_section_from_geometry.py`, `test_beam_stiffness.py`, examples 01 to 06 | Planned |
-| V5 | Reference beams and BeamDyn | `TimoshenkoBeam` against closed-form beams; BeamDyn decks against `TimoshenkoBeam` and the IEA 15 MW files | `test_timoshenko_beam.py`, `test_beamdyn_export.py`, example 07 | Planned |
-| V6 | Strength and layup derivatives | Ply stresses against shell models; derivatives against finite differences | `test_strength_checks.py`, `test_strength_layup_derivative.py`, `test_solid_layup_sensitivity.py`, example 14 | Planned |
-| V7 | The worked examples | Each example's checks, with its references and tolerances | `test_examples.py`, CI's `examples` job | Planned |
+| [V1](V1_closed_forms.md) | Closed forms | Rectangle J_t, channel EI and shear centre, Bredt GJ of a box; example 08's tubes, I-beams and rectangles | R1–R3 | `test_closed_form.py`, `test_thin_walled_section_analysis.py`, `test_isotropic_sections.py`, example 08 |
+| [V2](V2_becas_same_mesh.md) | BECAS on the same mesh | The solid section against BECAS run on identical meshes, 23 cases; the BECAS writer and reader | R3 | `test_benchmark_becas_same_mesh.py`, `benchmarks/becas_same_mesh` |
+| [V3](V3_published_becas_vabs.md) | Published BECAS and VABS results | Every published term, couplings included; converged comparisons | R3 | `test_benchmark_vabs_becas.py`, `benchmarks/vabs_becas`, example 11 |
+| [V4](V4_shell_models.md) | Shell models | Sections, restrained torsion, GBT, couplings and taper against shell models and the solid section | R2–R5, R9 | `test_beam_stiffness.py`, `test_torsion.py`, `test_coupled_torsion.py`, examples 01–06, 09, 10 |
+| [V5](V5_beams_beamdyn.md) | Reference beams and BeamDyn | `TimoshenkoBeam` against closed forms; BeamDyn and windIO against the IEA 15 MW files | R6, R10 | `test_timoshenko_beam.py`, `test_beamdyn_export.py`, example 07 |
+| [V6](V6_strength_derivatives.md) | Strength and layup derivatives | Exposures at the strengths, linearity, derivatives against finite differences, ply stresses against a shell model | R7, R8 | `test_ply_failure.py`, `test_strength_checks.py`, `test_strength_layup_derivative.py`, `test_solid_layup_sensitivity.py`, examples 14 and 15 |
+| [V7](V7_examples.md) | The worked examples | Each example's checks, count and margin | all | `test_examples.py`, CI's `examples` job |
 
-Until a document is written, the README's
-[verification list](../../README.md#verification), the
-[benchmarks](../../benchmarks/) and the [worked examples](../../examples/README.md)
-summarise the checks.
+Each page states its method and shows a table of checks: the reference, the error
+measured, the tolerance and the test. The tables are written by
+`scripts/validation.py`, which the docs workflow runs before every build and which
+fails the build if an error exceeds its tolerance, so the published errors are those
+of the code the site documents. Run it locally with `python scripts/validation.py`
+(rewrite the tables) or `--check` (compare only); it needs the test environment.
+
+The closed forms of pretwist and taper (R9.2, R9.5) have no check of their own yet.
+
+```{toctree}
+:maxdepth: 1
+:caption: V documents
+
+V1_closed_forms
+V2_becas_same_mesh
+V3_published_becas_vabs
+V4_shell_models
+V5_beams_beamdyn
+V6_strength_derivatives
+V7_examples
+```

@@ -163,7 +163,7 @@ interlaminar stresses ([R7]).
 ## 6. Limits
 
 - **Mesh convergence.** The result converges with the mesh; quadratic elements with a few
-  rows per ply are needed for interlaminar stresses, and the V manual gives the rates.
+  rows per ply are needed for interlaminar stresses, and [V3](../v/V3_published_becas_vabs.md) gives the rates.
 - **Ties.** A tied junction (`junctions="tie"`) pins the part of an end edge outside the
   master strip, which stiffens corners: distortional modes and long 3D extrusions come
   out too stiff. Mitred junctions conform and have no ties.
@@ -182,7 +182,7 @@ interlaminar stresses ([R7]).
 - [Example 08](../../examples/08_isotropic_sections/) (rectangles, mesh convergence,
   thick tubes) and [example 11](../../examples/11_solid_sections_vs_becas_vabs/).
 
-The V manual gives the measured errors.
+The measured errors are tabulated in [V2](../v/V2_becas_same_mesh.md) and [V3](../v/V3_published_becas_vabs.md).
 
 ## 8. References
 

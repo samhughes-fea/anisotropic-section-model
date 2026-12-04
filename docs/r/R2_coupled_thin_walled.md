@@ -339,8 +339,9 @@ channel's shear centre; a CUS tube's extension–twist coupling $2A_e A_{16}^*$;
 under translation and rotation of the geometry; no couplings for a mirror-symmetric
 section and layup; the wall resultants integrating back to the section forces; one
 cubic element per wall being exact; and the condensed law equal to the inverse of the
-kept compliance and never stiffer. The V manual gives the measured errors and the
-comparison with the solid section and BECAS.
+kept compliance and never stiffer.
+
+The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md).
 
 ## 8. References
 

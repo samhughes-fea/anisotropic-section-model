@@ -287,8 +287,9 @@ closed forms are `rectangle_properties`, `i_section_properties` and
 `tests/test_isotropic_sections.py`: Bredt's GJ, Benscoter's warping function, EΓ and
 $I_p^G$ of an isotropic box; the open GJ and Γ of an I-beam; the channel's shear centre
 and centroid (R1.15); the thin tube's shear coefficient of ½; and the classical and
-coupled values agreeing on balanced, symmetric walls. The V manual gives the measured
-errors.
+coupled values agreeing on balanced, symmetric walls.
+
+The measured errors are tabulated in [V1](../v/V1_closed_forms.md).
 
 ## 8. References
 
