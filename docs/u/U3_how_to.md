@@ -159,9 +159,10 @@ dd.critical()                                               # CriticalDerivative
 ```
 
 Laminate ids follow the order in which each laminate first appears in the walls; in
-the box, `skin` is 0 and `web` is 1. The exposure derivative is exact for the smooth
-criteria (maximum stress and Tsai–Wu) at fixed section forces. When `critical()` sets
-`near_tie`, another point, criterion or maximum-stress component is within `tol` of
+the box, `skin` is 0 and `web` is 1. The exposure derivative is exact at fixed section forces, by default for maximum stress
+and Tsai–Wu; pass `criteria=("hashin",)` or `("puck",)` for the others (they need
+laminate-constitutive-model 0.5.0). When `critical()` sets `near_tie`, another point,
+criterion or mode (a maximum-stress component, a Hashin mode, a Puck fracture plane) is within `tol` of
 the maximum, so the derivative is one-sided: a gradient-based optimiser should treat
 the maximum as non-smooth there.
 

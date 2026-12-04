@@ -87,10 +87,11 @@ def test_restrained_torsion_closed_form_and_fe(aluminium):
         fe = beam.solve(tip_torque=1000.0)
         # Vlasov (S None) on the default 80-element graded mesh is round-off bound: its
         # smallest end elements carry E Gamma / h^3 terms ~1e9 times G J h, so the tip
-        # twist moves by ~1e-5 between CPUs (BLAS kernels); 40 elements give 1e-7
+        # twist moves by ~1e-5 between CPUs (BLAS kernels); 40 elements give 1e-7 to 1.3e-6
+        # (CPU dependent too), an order of magnitude better, so they are checked at 1e-5
         assert fe.twist[-1] == pytest.approx(cf.twist[-1], rel=1e-4)
         coarse = RestrainedTorsionBeam(s.GJ, s.EGamma, 3.0, S, n_elements=40).solve(tip_torque=1000.0)
-        assert coarse.twist[-1] == pytest.approx(cf.twist[-1], rel=1e-6)
+        assert coarse.twist[-1] == pytest.approx(cf.twist[-1], rel=1e-5)
         assert fe.bimoment[0] == pytest.approx(cf.bimoment[0], rel=1e-3)
         assert np.allclose(fe.torque, 1000.0, rtol=1e-4)
         cf_r = beam.cantilever_tip_torque(1000.0, tip_warping="restrained")

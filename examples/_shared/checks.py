@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import List, Optional
@@ -55,7 +56,16 @@ class Checks:
         return [c for c in self.items if not c.passed]
 
     def report(self, json_path: Optional[Path] = None) -> None:
-        """Print every check; write them to ``json_path`` if given; raise if any failed."""
+        """Print every check; write them to ``json_path`` if given; raise if any failed.
+
+        With ``ASM_EXAMPLES_CHECKS`` set to a folder, the checks are also written there as
+        ``<name>.json``, for ``scripts/validation.py`` (the V manual's tables).
+        """
+        folder = os.environ.get("ASM_EXAMPLES_CHECKS")
+        if folder:
+            out = Path(folder) / (self.name.replace(" ", "_").replace("/", "-") + ".json")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps({"name": self.name, "checks": [asdict(c) for c in self.items]}, indent=1))
         width = max([len(c.label) for c in self.items] + [10])
         print(f"\nChecks, {self.name}:")
         for c in self.items:

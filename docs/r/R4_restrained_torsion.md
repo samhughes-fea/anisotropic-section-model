@@ -1,0 +1,197 @@
+# R4 · Restrained torsion: Benscoter and Vlasov
+
+## 1. Problem
+
+Saint-Venant torsion ([R1](R1_thin_wall.md), [R2](R2_coupled_thin_walled.md)) lets
+the section warp freely, so the twist rate is $T/GJ$ everywhere. At a clamped root,
+a stiff rib or a change of section the warping is stopped; axial warping stresses
+build up, described by the bimoment, and the torque is shared between the
+Saint-Venant shear flows and a warping torque. This document derives the section
+stiffness that carries the warping as a degree of freedom, the $7 \times 7$
+Timoshenko–Vlasov and $8 \times 8$ Benscoter matrices, and the prismatic beam
+`RestrainedTorsionBeam` that the examples use to check them.
+
+## 2. Definitions and assumptions
+
+1. **Warping function.** $\omega(s)$ is the torsional warping of R2 per unit twist rate,
+   about the shear centre and orthogonal to extension and bending (§3.8 of R2).
+2. **Warping amplitude.** In Benscoter's theory {cite:p}`benscoter1954` the warping
+   is $w(s, x) = -\omega(s)\,\varphi(x)$ with an amplitude $\varphi$ of its own. In
+   Vlasov's theory {cite:p}`vlasov1961` $\varphi = \theta'$, the twist rate.
+3. **Section quantities.** $GJ$ (or $GJ_{\text{free}} = 1/C_{s,55}$, the other forces
+   zero), $E\Gamma$ (R2.14) and the warping shear stiffness $S$ (§3.1).
+4. **Assumption A1.** The warping shape $\omega$ does not change along the beam: only
+   its amplitude does.
+5. **Assumption A2 (the beam check).** `RestrainedTorsionBeam` is prismatic, and its
+   only degrees of freedom are the twist $\theta$ and the warping amplitude $\varphi$; the
+   extension, bending and shear strains are free (`other_strains="free"`, $GJ_{\text{free}}$)
+   or held (`"held"`, $GJ$).
+
+## 3. Derivation
+
+### 3.1 Benscoter section stiffness
+
+Add to the Saint-Venant warping of the six strains the torsional warping times the
+deviation $d = \varphi - \phi$ of the amplitude from the twist rate. (The section analysis writes this
+warping as $+\omega\varphi$ with its own $\omega$, the negative of Benscoter's; the two
+describe the same field, and the beam of §3.3 uses Benscoter's sign.) By (R2.5) the
+deviation shears the walls and its gradient stretches them:
+
+\begin{equation*}
+\Delta\gamma_{xs} = \partial_s\omega\;d,
+\qquad
+\Delta\varepsilon_{xx} = \omega\;\varphi' .
+\tag{R4.1}
+\end{equation*}
+
+With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma},\ \omega\,\mathbf{e}_{\varepsilon}]$
+for the eight strains $[\boldsymbol\psi, d, \varphi']$, the section stiffness is
+
+\begin{equation*}
+\mathbf{K}_8 = \int\mathbf{G}^\top\mathbf{k}_c\,\mathbf{G}\,ds,
+\qquad
+S = K_{8,66},
+\qquad
+E\Gamma_{\text{primary}} = K_{8,77} .
+\tag{R4.2}
+\end{equation*}
+
+Its leading $6 \times 6$ block is $\mathbf{K}$. $S$ is the stiffness of the warping
+deviation in shear; for uncoupled walls it is $I_p^G - J_m$ of (R1.12). The
+`ThinWalledSection` reports $S$ as `S_warping`, and $I_p = S + J_m$ as `Ip`.
+
+### 3.2 Timoshenko–Vlasov stiffness
+
+In Vlasov's limit $d = 0$, and the seventh strain is $\varphi' = \theta''$, whose force is
+the bimoment. Keeping row and column 7 of (R4.2) and dropping 6 gives
+
+\begin{equation*}
+\mathbf{K}_7 =
+\begin{bmatrix} \mathbf{K} & \mathbf{c} \\ \mathbf{c}^\top & E\Gamma \end{bmatrix},
+\tag{R4.3}
+\end{equation*}
+
+where $\mathbf{c}$ is the coupling of the warping gradient with the six strains. It is zero
+for balanced, symmetric walls, because $\omega$ is orthogonal to extension and bending.
+$E\Gamma$ in (R4.3) is (R2.14), which includes the secondary warping. In B the seventh
+entry changes sign with the other axial quantities (R0.5).
+
+### 3.3 Energy of the torsion beam
+
+For an uncoupled section the energy per unit length of the torsion fields is
+
+\begin{equation*}
+U = \frac12\int_0^L \left[ GJ\,\theta'^2 + S\,(\theta' - \varphi)^2 + E\Gamma\,\varphi'^2 \right] dx .
+\tag{R4.4}
+\end{equation*}
+
+The stress resultants are the Saint-Venant torque, the warping torque and the bimoment:
+
+\begin{equation*}
+T_{sv} = GJ\,\theta',
+\qquad
+T_w = S\,(\theta' - \varphi) = B',
+\qquad
+B = -E\Gamma\,\varphi' .
+\tag{R4.5}
+\end{equation*}
+
+The axial warping stress resultant is $N_{xx}(s) = B\,Et(s)\,\omega(s)/E\Gamma$.
+
+### 3.4 Equilibrium
+
+Varying $\theta$ under a tip torque $T$ gives $GJ\theta' + S(\theta' - \varphi) = T$, so
+
+\begin{equation*}
+\theta' = \frac{T + S\varphi}{GJ + S} .
+\tag{R4.6}
+\end{equation*}
+
+Varying $\varphi$ gives $S(\varphi - \theta') - E\Gamma\varphi'' = 0$. Substituting (R4.6),
+
+\begin{equation*}
+E\Gamma\,\varphi'' - \frac{S\,GJ}{GJ + S}\,\varphi = -\frac{S\,T}{GJ + S},
+\qquad
+k^2 = \frac{S\,GJ}{E\Gamma\,(GJ + S)},
+\tag{R4.7}
+\end{equation*}
+
+the decay rate of (R1.13). Its particular solution is the Saint-Venant rate $\varphi = T/GJ$.
+
+### 3.5 Cantilever under a tip torque
+
+Clamped at $x = 0$ ($\theta = \varphi = 0$) with the tip either free to warp ($B = 0$, so
+$\varphi' = 0$ at $x = L$) or restrained by a rib ($\varphi = 0$ at $x = L$), the solution of
+(R4.7) is
+
+\begin{equation*}
+\varphi = \frac{T}{GJ}\,f(x),
+\qquad
+f = 1 - \frac{\cosh k(x - c)}{\cosh kc},
+\qquad
+c = L \text{ (free tip)},\quad c = \tfrac{L}{2} \text{ (restrained tip)} .
+\tag{R4.8}
+\end{equation*}
+
+With $\rho = S/(GJ + S)$, (R4.6) and integration give the twist rate and twist
+
+\begin{equation*}
+\theta' = \frac{T}{GJ}\left(1 - \rho + \rho f\right),
+\qquad
+\theta = \frac{T}{GJ}\left[(1 - \rho)\,x + \rho\left(x - \frac{1}{k}\left(\frac{\sinh k(x - c)}{\cosh kc} + \tanh kc\right)\right)\right],
+\tag{R4.9}
+\end{equation*}
+
+and the bimoment and warping torque follow from (R4.5) as
+$B = -E\Gamma\,\frac{T}{GJ}\,f'$ and $T_w = -E\Gamma\,\frac{T}{GJ}\,f''$.
+Vlasov's theory is $\rho = 1$.
+
+### 3.6 Limits of the theory
+
+- $S \to \infty$: $\rho \to 1$, $k^2 \to GJ/E\Gamma$ and $\varphi \to \theta'$ (Vlasov).
+- $E\Gamma \to 0$ or warping free everywhere: $\theta' = T/GJ$ (Saint-Venant).
+- A closed section has a large $GJ$, so $1/k$ is of the order of the section size and the
+  restraint changes the tip twist little; an open section has $1/k$ of the order of the
+  span, and the restraint stiffens it strongly.
+
+## 4. Algorithm
+
+`cantilever_tip_torque` evaluates (R4.8) and (R4.9) with the hyperbolic functions
+written as decaying exponentials, so that large $kL$ does not overflow. `solve` discretises
+(R4.4) with cubic Lagrange elements for $\theta$ and quadratic ones for $\varphi$, so $\theta'$ and $\varphi$
+are of the same degree and the shear term does not lock; it integrates each element with
+4-point Gauss, grades the elements towards both ends where the warping boundary layers
+sit, and applies supports as $(\theta, \varphi)$ fixed at the nearest element end. Vlasov's
+theory is a penalty, $S = 10^6\,GJ\max(1, E\Gamma/(GJ L^2))$.
+
+## 5. Implementation
+
+`thin_walled.ThinWalledSectionAnalysis.benscoter_stiffness` (R4.2) and
+`warping_constant` (R2.14); `ThinWalledSection.vlasov_stiffness` (R4.3),
+`S_warping`, `Ip`, `benscoter_mu`, `decay_length`; `RestrainedTorsionBeam` (`k`, `rho`,
+`cantilever_tip_torque`, `saint_venant`, `solve`) and `TorsionResponse`. The solid
+section has the same `benscoter_stiffness`, with all three warping components and an
+in-plane relaxation of the stretched warping.
+
+## 6. Limits
+
+- A1: a single warping shape. Shear lag and distortion need more shapes (GBT, [R5]).
+- The beam check takes the twist as its only displacement. For coupled bending and twist
+  along the span use `TimoshenkoBeam` ([R6]) or `GeneralizedBeam` ([R5]); for anything
+  more, 1d-fem.
+- $\mathbf{K}_8$ leaves out the secondary (through-thickness) warping in $K_{8,77}$; $\mathbf{K}_7$ includes it.
+
+## 7. Verification
+
+`tests/test_torsion.py`: the finite-element solution against the closed form (R4.8)
+(`test_restrained_torsion_closed_form_and_fe`), and Benscoter's warping function, EΓ
+and $I_p^G$ of an isotropic box and of open sections against closed forms; `tests/test_coupled_torsion.py`: $GJ$ against
+$GJ_{\text{free}}$ for coupled walls. [Example 01](../../examples/01_box_spar_torsion/) checks
+twist, bimoment and warping stress against shell models, and
+[example 10](../../examples/10_coupled_torsion/) restrained warping at a clamp.
+
+The measured errors are tabulated in [V4](../v/V4_shell_models.md).
+
+## 8. References
+
+{cite:t}`benscoter1954`; {cite:t}`vlasov1961`.

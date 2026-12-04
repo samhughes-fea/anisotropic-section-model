@@ -1,0 +1,263 @@
+# R8 · Layup derivatives of the section, its ply stresses and its exposures
+
+## 1. Problem
+
+Layup optimisation of a blade needs the derivative of every section quantity with
+respect to each ply angle and ply thickness: the $6 \times 6$ stiffness, the mass matrix,
+the warping and second-order terms, and, for strength constraints, the ply stresses and
+failure exposures at the sampling points of [R7](R7_stress_recovery_failure.md). This
+document derives them exactly, by differentiating each step of [R2](R2_coupled_thin_walled.md),
+[R3](R3_solid_section.md) and R7, with no finite differences. The section forces are held
+fixed: how they change along a statically indeterminate beam is 1d-fem's part
+([D10](../d/D10_package_boundary.md)).
+
+## 2. Definitions and assumptions
+
+1. **Parameter.** $p$ is one ply $k$ of one laminate: its angle $\theta_k$ (derivatives
+   per degree) or its thickness $t_k$ (per metre).
+2. **Assumption A1 (centred stack).** A change of thickness keeps the laminate centred on
+   the wall's mid-surface. With interfaces $n_0 < \dots < n_N$, interface $j$ moves by
+
+   \begin{equation*}
+   \frac{\partial n_j}{\partial t_k} = [\,j > k\,] - \tfrac12 .
+   \tag{R8.1}
+   \end{equation*}
+
+3. **Assumption A2 (fixed mid-lines).** The wall mid-lines, the sampling positions along
+   them and the $s$ stencil of R7 do not move. A sampling height keeps its fraction
+   $\xi$ through its ply, so it follows the material.
+4. **Assumption A3 (fixed forces).** $d\mathbf{F}/dp = \mathbf{0}$.
+
+A prime on a matrix below is $\partial/\partial p$, except on $\boldsymbol\psi$ and
+$\hat{\mathbf w}$, where it keeps its R2 meaning of a rate along the beam; $\delta$ is used
+for $\partial/\partial p$ there.
+
+## 3. Derivation
+
+### 3.1 The laminate
+
+With $\bar{\mathbf{Q}}_i = \mathbf{T}_i^\top\mathbf{Q}_i\mathbf{T}_i$ and
+$\mathbf{A}^{(q)} = \sum_i\bar{\mathbf{Q}}_i\,(n_{i+1}^q - n_i^q)/q$ for $q = 1, 2, 3$ (the
+$\mathbf{A}$, $\mathbf{B}$ and $\mathbf{D}$ blocks of the ABD matrix), an angle changes only
+ply $k$,
+
+\begin{equation*}
+\frac{\partial\mathbf{A}^{(q)}}{\partial\theta_k}
+= \left(\mathbf{T}_k'^\top\mathbf{Q}_k\mathbf{T}_k + \mathbf{T}_k^\top\mathbf{Q}_k\mathbf{T}_k'\right)\frac{n_{k+1}^q - n_k^q}{q},
+\tag{R8.2}
+\end{equation*}
+
+and a thickness moves every interface by (R8.1),
+
+\begin{equation*}
+\frac{\partial\mathbf{A}^{(q)}}{\partial t_k}
+= \sum_i\bar{\mathbf{Q}}_i\left(n_{i+1}^{q-1}\,\partial n_{i+1} - n_i^{q-1}\,\partial n_i\right).
+\tag{R8.3}
+\end{equation*}
+
+The mass moments $m_q = \int\rho\,n^q\,dn$, $q = 0, 1, 2$, change in the same way with
+$\rho_i$ in place of $\bar{\mathbf{Q}}_i$; they do not change with an angle.
+
+### 3.2 The condensed wall law
+
+The condensed law (R2.2) is $\mathbf{k}_c = \mathbf{P}^\top\mathbf{K}_L\mathbf{P}$ with
+$\mathbf{P} = [\mathbf{I};\ -\mathbf{K}_{rr}^{-1}\mathbf{K}_{rk}]$. Because the released
+resultants $\mathbf{K}_{rr}\mathbf{e}_r + \mathbf{K}_{rk}\mathbf{e}_k$ are zero, the
+terms in $\mathbf{P}'$ cancel and
+
+\begin{equation*}
+\mathbf{k}_c' = \mathbf{P}^\top\,\mathbf{K}_L'\,\mathbf{P}.
+\tag{R8.4}
+\end{equation*}
+
+### 3.3 The section
+
+The Saint-Venant solution (R2.10)–(R2.11) is two linear solves whose matrices
+$\mathcal{K}$ and right-hand sides are linear in the wall laws. Differentiating each,
+
+\begin{equation*}
+\delta\mathbf{X}_j = \mathcal{K}^{-1}\left(\delta\mathbf{b}_j - \delta\mathcal{K}\,\mathbf{X}_j\right),
+\qquad j = 0, 1,
+\tag{R8.5}
+\end{equation*}
+
+gives the derivative of the warping fields and of $\boldsymbol\Phi$. Then from (R2.12)
+
+\begin{equation*}
+\mathbf{C}_s' = \int\left(\boldsymbol\Phi'^\top\mathbf{k}_c\boldsymbol\Phi + \boldsymbol\Phi^\top\mathbf{k}_c\boldsymbol\Phi' + \boldsymbol\Phi^\top\mathbf{k}_c'\boldsymbol\Phi\right)ds,
+\qquad
+\mathbf{K}' = -\mathbf{K}\,\mathbf{C}_s'\,\mathbf{K}.
+\tag{R8.6}
+\end{equation*}
+
+The shortcut $\mathbf{C}_s' = -\int\boldsymbol\Phi^\top\mathbf{k}_c'\boldsymbol\Phi\,ds$ is not
+exact here, because the rate-of-warping problem is not a minimum of the section energy.
+The derivatives are given in the engine frame E; the map of (R0.6) is constant, so in
+frame B they turn as the stiffness does.
+
+The mass matrix (R2.15)–(R2.16) is linear in the wall mass moments, so its derivative
+follows from §3.1 directly. The Benscoter warping (R4.2) is one more linear solve with the
+same matrices and a $3 \times 3$ solve that removes its rigid part; both are
+differentiated as (R8.5), and $\mathbf{K}_8$ and $\int m\,\omega^2$ follow by the product
+rule. The second-order terms are linear in the wall law and in the strain fields.
+
+### 3.4 Generalised beam theory
+
+The distortional modes of [R5](R5_gbt.md) are eigenvectors of
+$\mathbf{B}\mathbf{x} = \lambda\,\mathbf{C}\mathbf{x}$ and the shear-lag modes of
+$\mathbf{E}\mathbf{x} = \mu\,\mathbf{A}\mathbf{x}$. For a simple eigenpair normalised by
+$\mathbf{x}_i^\top\mathbf{C}\mathbf{x}_j = \delta_{ij}$ over the complete set,
+
+\begin{equation*}
+\mathbf{x}_i' = \sum_{j\ne i}\frac{\mathbf{x}_j^\top(\mathbf{B}' - \lambda_i\mathbf{C}')\mathbf{x}_i}{\lambda_i - \lambda_j}\,\mathbf{x}_j
+- \tfrac12\left(\mathbf{x}_i^\top\mathbf{C}'\mathbf{x}_i\right)\mathbf{x}_i .
+\tag{R8.7}
+\end{equation*}
+
+Only the components of $\mathbf{x}_i'$ outside the span of the modes kept are formed: a GBT
+beam with one section does not see a change of basis within a block, its amplitudes being free.
+
+### 3.5 The meshed section
+
+For a ply angle the elements tagged with that ply turn: $\mathbf{C} = \mathbf{T}\mathbf{C}_m\mathbf{T}^\top$
+with the Bond matrix $\mathbf{T}$ bilinear in the material axes $\mathbf{R}$, so
+$\mathbf{C}' = \mathbf{T}'\mathbf{C}_m\mathbf{T}^\top + \mathbf{T}\mathbf{C}_m\mathbf{T}'^\top$.
+For a thickness the nodes move with the velocity $\mathbf{V}$ of the mesh
+(`SectionMesh.velocities`, consistent with (R8.1)), and at each quadrature point
+
+\begin{equation*}
+\mathbf{J}' = \nabla_\xi\mathbf{N}\,\mathbf{V},
+\qquad
+(w\det\mathbf{J})' = w\det\mathbf{J}\;\mathrm{tr}(\mathbf{J}^{-1}\mathbf{J}'),
+\qquad
+\mathbf{G}' = -\mathbf{J}^{-1}\mathbf{J}'\,\mathbf{G},
+\tag{R8.8}
+\end{equation*}
+
+with $\mathbf{G} = \mathbf{J}^{-1}\nabla_\xi\mathbf{N}$ the shape-function gradients. The
+matrices (R3.6) are sums of products of $w$, $\mathbf{B}$, $\mathbf{Z}$, $\mathbf{N}_x$ and
+$\mathbf{C}$, so the product rule gives their derivatives, and (R8.5)–(R8.6) apply with
+area integrals. Nodes tied to a master element keep their natural coordinates only if the
+master moves with them; otherwise $\boldsymbol\xi' = \mathbf{J}^{-\top}(\mathbf{v}_{\text{node}} - \mathbf{N}\mathbf{V}_{\text{master}})$.
+
+### 3.6 Ply stresses
+
+Each step of R7 is differentiated with the forces fixed. The kept strains
+$\mathbf{e}_k = \boldsymbol\Phi(s)\mathbf{F}$ change through $\boldsymbol\Phi'$ of §3.3. The
+released strains (R7.2) change as
+
+\begin{equation*}
+\mathbf{e}_u' = -\mathbf{A}_{uu}^{-1}\left(\mathbf{A}_{uu}'\mathbf{e}_u + \mathbf{A}_{uk}'\mathbf{e}_k + \mathbf{A}_{uk}\mathbf{e}_k'\right),
+\tag{R8.9}
+\end{equation*}
+
+on the walls of the parameter's laminate ($\mathbf{A}' = \mathbf{0}$ elsewhere). In (R7.4)
+an angle changes $\bar{\mathbf{Q}}_k$ and $\mathbf{T}_\varepsilon$ of its own ply. A thickness
+moves the sampling height,
+
+\begin{equation*}
+n' = \partial n_k + \xi\left(\partial n_{k+1} - \partial n_k\right),
+\tag{R8.10}
+\end{equation*}
+
+so $\boldsymbol\varepsilon(n)' = \mathbf{e}_{1:3}' + n\,\mathbf{e}_{4:6}' + n'\,\mathbf{e}_{4:6}$.
+The interlaminar integrals of (R7.5), written per ply as
+$I_k(n) = a_k + \int_{n_k}^{n} c_k\,d\eta$ with $a_{k+1} = I_k(n_{k+1})$, change with the
+integrand, with the lower limit and with the carried value,
+
+\begin{equation*}
+I_k'(n) = a_k' + \int_{n_k}^{n} c_k'\,d\eta - c_k(n_k)\,\partial n_k + c_k(n)\,n' .
+\tag{R8.11}
+\end{equation*}
+
+All of these are linear in $\mathbf{F}$, so they assemble into the derivative of the
+influence matrices, $\delta\boldsymbol\sigma_i = \mathbf{S}_i'\,\mathbf{F}$.
+
+### 3.7 Exposures
+
+For a criterion that is smooth at the stress state, the chain rule gives
+
+\begin{equation*}
+f_i' = \frac{\partial f}{\partial\boldsymbol\sigma}\bigg|_{\boldsymbol\sigma_i}\cdot\mathbf{S}_i'\,\mathbf{F},
+\tag{R8.12}
+\end{equation*}
+
+with the stress gradient from laminate-constitutive-model. For Tsai–Wu, differentiating
+$a\,RF^2 + b\,RF = 1$ gives $\partial f/\partial\boldsymbol\sigma = f^2\,(RF^2\,\nabla a + RF\,\nabla b)/(2a\,RF + b)$.
+For maximum stress $f$ is the governing ratio, smooth while the governing component does
+not change; Hashin's and Puck's gradients are smooth within one mode (and, for Puck, one
+fracture plane), and laminate-constitutive-model gives them with the mode gap. The same gradient gives the sensitivity to the forces,
+$\partial f_i/\partial\mathbf{F} = \mathbf{S}_i^\top\,\partial f/\partial\boldsymbol\sigma$, which
+a beam solver chains with its own $\mathbf{F}'$.
+
+### 3.8 The critical point and ties
+
+The critical exposure $\max_i\max_c f_{c,i}$ is not differentiable where two points, two
+criteria or two modes of one criterion are equal; there (R8.12) is one of the one-sided
+derivatives. With the relative lead of the maximum over the runner-up,
+
+\begin{equation*}
+g = \frac{f_{\max} - f_{\text{second}}}{f_{\max}},
+\tag{R8.13}
+\end{equation*}
+
+over points, over criteria and over modes, the derivative is flagged `near_tie` when any
+$g$ falls below the tolerance (default $10^{-3}$). The margin derivative is
+$MS' = -f'/f^2$.
+
+## 4. Algorithm
+
+1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the
+   parameter's laminate only.
+2. Assemble $\delta\mathcal{K}$ and $\delta\mathbf{b}$, solve (R8.5) with the factorisation
+   of $\mathcal{K}$ already held, form (R8.6), the mass, Benscoter and second-order derivatives.
+3. For the stresses, rerun the recovery of R7 for the unit forces with (R8.9)–(R8.11)
+   alongside, giving $\mathbf{S}_i'$.
+4. For exposures, evaluate the criteria and their stress gradients once per force set and
+   reuse them for every parameter (R8.12); find the critical point and its gaps (R8.13).
+
+## 5. Implementation
+
+`thin_walled.layup_sensitivity`: `LayupParameter`, `laminate_derivative` (R8.1)–(R8.3),
+`wall_law_derivative` (R8.4), `section_derivative` (R8.5)–(R8.6), `gbt_section_derivative`
+(R8.7), `section_analysis_derivative` (the station's `SectionAnalysis`, engine frame). `solid.layup_sensitivity`:
+`material_derivative`, `solid_section_derivative` (R8.8). `thin_walled.stress_derivative.wall_point_stress_derivative`
+(R8.9)–(R8.11) and `solid.layup_sensitivity.point_stress_derivative`.
+`SectionStrength.influence_derivative`, `stress_derivative`, `gradients`, `derivative`,
+`derivatives` (R8.12); `SectionStrengthDerivative.critical` and `CriticalDerivative` (R8.13).
+
+## 6. Limits
+
+- A1: a thickness change grows the stack about the mid-surface; a stack grown from one
+  face (a mould line) differs by a rigid offset of the wall that is not modelled.
+- A2: wall mid-lines do not move with thickness. The meshed section moves its nodes, so
+  the two models' derivatives agree only as the walls get thin.
+- A3: forces fixed; the beam solver adds $\partial f/\partial\mathbf{F}\cdot\mathbf{F}'$.
+- Every criterion has a derivative (`ply_failure.GRADIENT_CRITERIA`); maximum stress and
+  Tsai–Wu are the default (`DEFAULT_GRADIENT_CRITERIA`), and Hashin and Puck are asked for
+  by name. Their mode switches (a Hashin mode or stress sign, a Puck mode or fracture
+  plane) are kinks, flagged through the mode gap of (R8.13).
+- (R8.7) needs simple eigenvalues; repeated eigenvalues inside a kept block do not matter,
+  across the block boundary they do.
+- At a tie the derivative is one-sided; aggregate over points (a KS function, say) in the
+  optimiser.
+
+## 7. Verification
+
+`tests/test_section_contract_v2.py`: `test_section_analysis_derivative_matches_central_differences`
+for angles and thicknesses. `tests/test_solid_layup_sensitivity.py`: angle derivatives
+against finite differences, thickness derivatives against rebuilt sections, through tied
+junctions, the isotropic box's axial-stiffness rate equal to its perimeter times $E$, and the
+meshed and thin-walled thickness derivatives in agreement. `tests/test_strength_layup_derivative.py`:
+influence and exposure derivatives against rebuilt sections, thin-walled and meshed; zero
+for a laminate the section does not use; a thicker $0^\circ$ ply lowering the peak fibre
+stress; the critical derivative; a tie flagged between equal points; force gradients
+against finite differences. `tests/test_taper.py`: derivatives of tapered sections.
+
+The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
+
+## 8. References
+
+{cite:t}`jones1999` for the laminate; laminate-constitutive-model's
+[R9](https://samhughes-fea.github.io/laminate-constitutive-model/r/R9_failure.html) for the
+exposure gradients.

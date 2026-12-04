@@ -681,7 +681,8 @@ def _axial_points_derivative(points, dk, dr=None) -> np.ndarray:
 class SectionAnalysisDerivative:
     """Derivative of a station's ``SectionAnalysis`` for one ``LayupParameter``: plain arrays.
 
-    Field for field with ``SectionAnalysis``, in frame B (about the origin), per unit change of the parameter (rad for an angle, m for a thickness). A field
+    Field for field with ``SectionAnalysis``, in frame B (about the origin), per unit change
+    of the parameter (degree for an angle, m for a thickness). A field
     is ``None`` where the section has no such data or the derivative was not asked for.
 
     ``stiffness`` includes the derivative of the section's taper coupling. ``mass_matrix``

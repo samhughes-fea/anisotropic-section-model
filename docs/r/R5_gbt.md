@@ -1,0 +1,180 @@
+# R5 · Generalised beam theory: warping, shear lag and distortion
+
+## 1. Problem
+
+Saint-Venant, Benscoter and Vlasov torsion ([R1](R1_thin_wall.md) to
+[R4](R4_restrained_torsion.md)) keep the cross-section rigid in its own plane and give
+its warping one shape. A thin-walled section is not rigid: a torque introduced as
+forces on the skins or webs rather than as the Saint-Venant shear flows distorts it (a
+box becomes a rhombus, an aerofoil's cells shear against each other), and near a
+clamp or a load the axial stress departs from plane sections (shear lag).
+Generalised beam theory (GBT) {cite:p}`schardt1994,silvestre2002` adds cross-section
+deformation modes as further beam degrees of freedom, each with its own amplitude
+along the span. This document derives the modes of `SectionModes`, the beam energy of
+`GeneralizedBeam`, and the hierarchy of torsion theories they contain.
+
+## 2. Definitions and assumptions
+
+1. **Section degrees of freedom.** Each of the $N$ section points carries an axial
+   warping displacement $w_i$, an in-plane displacement $(u_{x,i}, u_{y,i})$ and an
+   in-plane rotation $r_i$: $4N$ in all. The modes are built in the swapped order S
+   of [R0](R0_notation.md), which is a relabelling of E's section plane; loads and
+   results of `GeneralizedBeam` are in B.
+2. **Wall displacements.** Along a straight wall of length $b$, tangent $\mathbf{t}$ and
+   normal $\mathbf{n}$: $w$ varies linearly; the tangential displacement
+   $v = \mathbf{u}\cdot\mathbf{t}$ is constant (inextensible walls) or linear
+   (`extensible=True`); the normal displacement $u_n$ is the cubic Hermite curve fixed
+   by the end displacements $\mathbf{u}\cdot\mathbf{n}$ and rotations $r$.
+3. **Wall strains.** Kirchhoff plate-strip strains, with $z$ along the beam:
+
+   \begin{equation*}
+   \varepsilon_{zz} = \partial_z w,\quad
+   \gamma_{zs} = \partial_s w + \partial_z v,\quad
+   \kappa_{zz} = -\partial_z^2 u_n,\quad
+   \kappa_{ss} = -\partial_s^2 u_n,\quad
+   \kappa_{zs} = -2\,\partial_s\partial_z u_n ,
+   \tag{R5.1}
+   \end{equation*}
+
+   plus $\varepsilon_{ss} = \partial_s v$ when the walls are extensible.
+4. **Wall law.** The $5 \times 5$ law with no hoop stress, (R2.2) with only $N_{ss}$
+   released, or the full $6 \times 6$ ABD with extensible walls; both about the wall's
+   reference surface, so a laminate offset couples membrane and bending through
+   $\mathbf{B}$.
+5. **Assumption A1.** The section is prismatic and the analysis linear static.
+6. **Assumption A2 (Vlasov's first hypothesis).** With inextensible walls, no wall
+   stretches round the contour: $(\mathbf{u}_j - \mathbf{u}_i)\cdot\mathbf{t}_k = 0$ on every wall $k$.
+
+## 3. Derivation
+
+### 3.1 In-plane modes
+
+The in-plane fields $\mathbf{U}$ ($3N$ entries) that satisfy A2 are the null space
+$\boldsymbol\Phi$ of the constraint matrix $\mathbf{G}$ with rows
+$\mathbf{t}_k$ at point $j$ and $-\mathbf{t}_k$ at point $i$ of wall $k$. Three of them are rigid:
+two translations and the rotation about the shear centre $(x_s, y_s)$,
+
+\begin{equation*}
+\mathbf{R}_3 = \left[\ \mathbf{e}_x,\ \ \mathbf{e}_y,\ \ \left(-(y - y_s),\ x - x_s,\ 1\right)\right],
+\tag{R5.2}
+\end{equation*}
+
+whose third amplitude is the twist. The distortional modes are the rest of $\boldsymbol\Phi$,
+constrained to do no work with the two translations and with the Saint-Venant shear
+flows $q$ of (R1.7):
+
+\begin{equation*}
+\mathbf{f}_{\text{rot}}^\top\,\mathbf{D} = \mathbf{0},
+\qquad
+\mathbf{f}_{\text{rot}} = \sum_k \int_k q_k\,\mathbf{v}_k\,ds,
+\tag{R5.3}
+\end{equation*}
+
+where $\mathbf{v}_k$ maps $\mathbf{U}$ to the tangential displacement of wall $k$. A torque applied as
+those shear flows then twists the section without distorting it. (For an open section,
+which carries no closed shear flow, the rotation mode's metric replaces
+$\mathbf{f}_{\text{rot}}$.) Within that space, the modes are the eigenvectors of the walls'
+transverse bending energy $\mathbf{B}_d = \int k_{ss}\,\kappa_{ss}^\top\kappa_{ss}\,ds$ against the
+displacement metric $\mathbf{M}_d = \int (v^2 + u_n^2)\,ds$,
+
+\begin{equation*}
+\mathbf{B}_d\,\mathbf{y} = \lambda\,\mathbf{M}_d\,\mathbf{y},
+\tag{R5.4}
+\end{equation*}
+
+ordered from the softest (global distortion of the cells) to local plate modes, and each
+scaled so that its largest point translation is 1. $\lambda$ is `distortional_stiffness`.
+
+### 3.2 Warping modes
+
+Three choices of axial modes $\mathbf{W}$ ($N$ entries each):
+
+- `"classical"`: axial, the two bending modes $x - x_c$ and $y - y_c$, and the torsional
+  warping $\omega$ of (R1.9);
+- an integer $n$: the classical modes plus the $n$ softest warping modes in shear,
+  the eigenvectors of the membrane shear energy $\int Gt\,(\partial_s w)^2$ against the axial
+  metric $\int Et\,w^2$ in the complement of the classical modes;
+- `"full"`: every section point free, which captures shear lag fully.
+
+### 3.3 Beam energy
+
+With the mode matrix $\boldsymbol\Psi = \mathrm{diag}(\mathbf{W}, [\mathbf{R}_3, \mathbf{D}])$ and the modal
+amplitudes $\mathbf{a}(z)$, the wall strains (R5.1) are
+$\mathbf{e} = \mathbf{E}_0\boldsymbol\Psi\mathbf{a} + \mathbf{E}_1\boldsymbol\Psi\mathbf{a}' + \mathbf{E}_2\boldsymbol\Psi\mathbf{a}''$:
+$\mathbf{E}_0$ holds the contour derivatives, $\mathbf{E}_1$ the first and $\mathbf{E}_2$ the second span
+derivatives. The energy per unit length is
+
+\begin{equation*}
+U = \frac12\sum_{\alpha,\beta = 0}^{2} \mathbf{a}^{(\alpha)\top}\,\mathbf{S}_{\alpha\beta}\,\mathbf{a}^{(\beta)},
+\qquad
+\mathbf{S}_{\alpha\beta} = \int (\mathbf{E}_\alpha\boldsymbol\Psi)^\top\,\mathbf{k}\,(\mathbf{E}_\beta\boldsymbol\Psi)\,ds,
+\tag{R5.5}
+\end{equation*}
+
+with $\mathbf{k}$ the full wall law, so unbalanced and unsymmetric walls keep their couplings
+in every term. Membrane shear is kept (GBT with shear modes), which closed sections
+need: their torsion lives in the shear terms.
+
+### 3.4 The hierarchy
+
+Choosing the modes recovers each theory:
+
+| Choice | Theory |
+|---|---|
+| `warping="classical"`, `distortional_modes=0` | Benscoter (R4), with Timoshenko bending and every coupling |
+| `warping="full"` | + shear lag and secondary warping |
+| `distortional_modes=n` | + $n$ distortional modes |
+| `extensible=True` | + hoop strain: the Poisson restraint at a clamp and the sideways diffusion of a point load |
+
+## 4. Algorithm
+
+1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
+   of (R5.1) per section degree of freedom.
+2. Form the in-plane null space, the rigid modes (R5.2), the constraint (R5.3) and the
+   eigenproblem (R5.4); form the warping modes.
+3. Form the section matrices $\mathbf{S}_{\alpha\beta}$ (R5.5).
+4. Along the span, interpolate the in-plane amplitudes by cubic Hermite and the warping
+   amplitudes by quadratic elements, so the beam does not lock in the Vlasov limit;
+   integrate, assemble (banded), apply supports and loads, and solve.
+
+Supports: a clamp fixes every amplitude, every warping mode and the walls' slope
+$\partial_z u_n$; a diaphragm (rib) fixes the distortional amplitudes only; warping can be
+restrained on its own. Loads: torques as Saint-Venant shear flows (no distortion), point
+forces at section points, and loads along walls.
+
+## 5. Implementation
+
+`SectionModes` (§3.1, §3.2), `GeneralizedBeam` (§3.3, §4; `clamp`, `diaphragm`,
+`restrain_warping`, `fix_rigid`, `add_torque`, `add_distributed_torque`,
+`add_section_force`, `add_axial_force`, `add_point_force`, `add_wall_load`,
+`add_distributed_wall_load`, `graded_nodes`) and `GBTSolution` (`mean_twist`,
+`bimoment`, `distortion`, `wall_resultants`). 1d-fem's GBT elements read the section
+modes through the section contract (`gbt_*` fields, `gbt_alignment`).
+
+## 6. Limits
+
+- Prismatic, linear static. A tapered beam is handled one cut at a time, and the beam
+  itself is 1d-fem's.
+- The distortional modes are made free of work with the classical Saint-Venant shear
+  flows, not with the coupled ones of R2; for strongly unbalanced walls the split
+  between twist and distortion is approximate, while the energy is exact.
+- Loads and supports must sit at element ends (or warping mid-points); put them in
+  `z_nodes`.
+
+## 7. Verification
+
+`tests/test_torsion.py`: the distortional modes are work-free with the shear flows; with
+a rigid section GBT reproduces Benscoter; GBT against shell models of clamped boxes
+under a tip torque and a web force couple; extensible walls; a wall offset entering the
+wall stiffness. `tests/test_coupled_torsion.py`: the classical modes use the coupled
+warping. Examples [01](../../examples/01_box_spar_torsion/),
+[02](../../examples/02_blade_torsion_hierarchy/),
+[04](../../examples/04_box_spar_bending_axial/) and
+[05](../../examples/05_blade_bending_axial_hierarchy/) check each layer of §3.4 against
+shell models.
+
+The measured errors are tabulated in [V4](../v/V4_shell_models.md).
+
+## 8. References
+
+{cite:t}`schardt1994`; {cite:t}`silvestre2002`.

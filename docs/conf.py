@@ -137,7 +137,11 @@ copybutton_prompt_is_regexp = True
 # checked at build time by ``repo_links`` (a missing file is a build warning), so they
 # are not fetched again; GitHub renders heading anchors with JavaScript, so anchors on
 # github.com cannot be checked.
-linkcheck_ignore = [r"https://github\.com/samhughes-fea/anisotropic-section-model/(blob|tree)/main/"]
+# DOIs are persistent; several publishers (AIAA, SAGE, ASME) answer link checkers with 403.
+linkcheck_ignore = [
+    r"https://github\.com/samhughes-fea/anisotropic-section-model/(blob|tree)/main/",
+    r"https://doi\.org/",
+]
 linkcheck_anchors_ignore_for_url = [r"https://github\.com/"]
 linkcheck_retries = 2
 linkcheck_timeout = 30

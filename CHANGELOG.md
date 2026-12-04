@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- **Section contract v3: `SectionAnalysis` is in frame B** (`SECTION_API_VERSION = (3, 0)`,
+  `docs/d/D10_package_boundary.md`). Every field a beam code reads is converted once, exactly,
+  from the solvers' engine frame: `stiffness` on `axes.STRAINS`, `classical_stiffness` on
+  `[eps, kappa_X, kappa_Y, kappa_Z]` (`CLASSICAL_INDEX = (2, 3, 4, 5)`), centres and
+  `axial_points` in `(X, Y)`, `mass_matrix()` in BeamDyn's form on `axes.DISPLACEMENTS`,
+  the Benscoter, third-order, second-order and GBT data likewise. `frame` is `"B"`; the
+  station modifiers refuse any other. `mass` keys are `m`, `X_m`, `Y_m`, `I_XX` (∫ρY²),
+  `I_YY` (∫ρX²), `I_XY`, `I_p` (`MASS_KEYS`) and `section_constants` keys `A`, `I_XX`,
+  `I_YY`, `I_p`, `J_t`, `Gamma`. `with_pretwist(rate)` takes the rate about `+Z` (the
+  engine's rate with its sign changed). `SectionTaper.matrix()`,
+  `section_derivative`, `solid_section_derivative`, `gbt_section_derivative` and
+  `section_analysis_derivative` hand out B too (`SectionDerivative.frame`, mass-derivative
+  keys `m`, `mX`, `mY`, `XX`, `YY`, `XY`); the taper rows (`section_taper.txt`,
+  `SectionTaper.coupling`, `shear`, `parts`) keep their order. `SectionStrength.influence`
+  and `influence_derivative` act on B forces about the origin, and result `forces` are B.
+  1d-fem needs its matching release. (#75)
+
+### Deprecated
+
+- `SectionAnalysis.from_isotropic(I_y=, I_z=, y_sc=, z_sc=)` are the contract-v2 names: use
+  `I_YY`, `I_XX`, `Y_sc`, `X_sc`. `from_matrices(frame="engine")` (the default is now
+  `"public"`, B) and `SectionStrength` `order="analysis"` are deprecated too. All go in 1.0.
+  (#75)
+
+## [0.11.0] - 2026-12-04
+
 ### Documentation
 
 - A documentation site on GitHub Pages, <https://samhughes-fea.github.io/anisotropic-section-model/>,
@@ -15,6 +43,20 @@
   `src/anisotropic_section_model/README.md`. `docs/package_boundary.md` moved to the D
   manual as D10 and stays as a signpost; the README's axes section moved to U4. A few
   property docstrings were reworded so that autodoc reads them. (#70)
+- The R manual, R0 to R10: notation and frames, classical thin-wall theory, the coupled
+  thin-walled and 2D-meshed section analyses, restrained torsion, generalised beam theory,
+  the exact Timoshenko beam, stress recovery and failure exposures, layup derivatives,
+  pretwist and taper, and the BeamDyn and windIO tables. Each derives the formulas the
+  code evaluates, equation by equation, and names the functions and tests behind them;
+  the bibliography is in R0. `SectionAnalysisDerivative` now says its angle derivatives
+  are per degree, as they are; the U manual covers the Hashin and Puck derivatives. (#73)
+- The V manual, V1 to V7: closed forms, BECAS on the same mesh, the published BECAS and
+  VABS results, shell models, the reference beams and BeamDyn, strength and layup
+  derivatives, and the worked examples. `scripts/validation.py` measures every check on
+  the code being documented, and re-checks the examples from their saved results, and
+  writes the tables in `docs/v/measured/`; `docs.yml` runs it before each build and fails
+  if an error exceeds its tolerance. Examples write their checks to
+  `ASM_EXAMPLES_CHECKS` when it is set. (#76)
 
 ### Added
 
@@ -37,23 +79,6 @@
   2D-meshed box, checked against rebuilt sections (34 checks). (#67)
 
 ### Changed (breaking)
-
-- **Section contract v3: `SectionAnalysis` is in frame B** (`SECTION_API_VERSION = (3, 0)`,
-  `docs/d/D10_package_boundary.md`). Every field a beam code reads is converted once, exactly,
-  from the solvers' engine frame: `stiffness` on `axes.STRAINS`, `classical_stiffness` on
-  `[eps, kappa_X, kappa_Y, kappa_Z]` (`CLASSICAL_INDEX = (2, 3, 4, 5)`), centres and
-  `axial_points` in `(X, Y)`, `mass_matrix()` in BeamDyn's form on `axes.DISPLACEMENTS`,
-  the Benscoter, third-order, second-order and GBT data likewise. `frame` is `"B"`; the
-  station modifiers refuse any other. `mass` keys are `m`, `X_m`, `Y_m`, `I_XX` (∫ρY²),
-  `I_YY` (∫ρX²), `I_XY`, `I_p` (`MASS_KEYS`) and `section_constants` keys `A`, `I_XX`,
-  `I_YY`, `I_p`, `J_t`, `Gamma`. `with_pretwist(rate)` takes the rate about `+Z` (the
-  engine's rate with its sign changed). `SectionTaper.matrix()`,
-  `section_derivative`, `solid_section_derivative`, `gbt_section_derivative` and
-  `section_analysis_derivative` hand out B too (`SectionDerivative.frame`, mass-derivative
-  keys `m`, `mX`, `mY`, `XX`, `YY`, `XY`); the taper rows (`section_taper.txt`,
-  `SectionTaper.coupling`, `shear`, `parts`) keep their order. `SectionStrength.influence`
-  and `influence_derivative` act on B forces about the origin, and result `forces` are B.
-  1d-fem needs its matching release. (#75)
 
 - **The public frame is the geometry kernel's blade frame B** (implicit-geometry-kernel
   R1, decision 0025): X flapwise towards the suction side, Y edgewise towards the trailing
@@ -86,10 +111,6 @@
 
 ### Deprecated
 
-- `SectionAnalysis.from_isotropic(I_y=, I_z=, y_sc=, z_sc=)` are the contract-v2 names: use
-  `I_YY`, `I_XX`, `Y_sc`, `X_sc`. `from_matrices(frame="engine")` (the default is now
-  `"public"`, B) and `SectionStrength` `order="analysis"` are deprecated too. All go in 1.0.
-  (#75)
 - `ThinWalledSection.EI_xx`, `EI_yy` and `EI_xy` keep their old (swapped-order) meaning
   and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
 - `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
