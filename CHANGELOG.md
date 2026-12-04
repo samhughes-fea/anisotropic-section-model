@@ -18,6 +18,12 @@
 
 ### Added
 
+- BECAS run on the same-mesh benchmark (`benchmarks/becas_same_mesh`): BECAS 3.3 under GNU
+  Octave on all 23 cases. ASM matches its full 6 x 6 to 1.3e-10 of the diagonal and both
+  centres to 4e-12 of the section size on the MH-104-style airfoil, the CAS and CUS box
+  beams, the layered composite cylinder and BECAS's own example meshes. BECAS's numbers are
+  stored in `becas_reference.json`, so the tests gate the built sections without BECAS;
+  BECAS's example inputs are now run from a copy, never in place. (#56)
 - Hashin and Puck layup derivatives: `ply_failure.GRADIENT_CRITERIA` now holds all four
   criteria, so `SectionStrength.gradients`, `derivative` and `derivatives` take
   `criteria=("hashin",)` or `("puck",)`, on thin-walled and 2D-meshed checks alike. Their
@@ -25,7 +31,7 @@
   `CriticalDerivative.gap_mode` and `near_tie`, as the max-stress component gap does.
   `ply_failure.DEFAULT_GRADIENT_CRITERIA` (maximum stress and Tsai-Wu) stays the default,
   so calls that name no criterion give the same results. `exposure_gradients` passes the
-  Puck parameters on. Needs laminate-constitutive-model 0.5.0. Section contract 2.4.
+  Puck parameters on. Needs laminate-constitutive-model 0.5.0. Section contract 2.4. (#66)
 - Example 15, layup derivatives of the strength results: the exact derivative of every
   criterion's critical exposure for a ply angle or thickness on a thin-walled and a
   2D-meshed box, checked against rebuilt sections (34 checks). (#67)

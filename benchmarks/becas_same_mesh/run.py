@@ -101,7 +101,12 @@ def mesh_for(case: str):
 
 def becas_input(case: str, mesh) -> Path:
     if case in EXAMPLES:
-        return becas_home() / "examples" / case
+        # BECAS changes into its input folder: run it on a copy, never inside BECAS_HOME
+        dest = WORK / case
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in ("N2D.in", "E2D.in", "EMAT.in", "MATPROPS.in"):
+            shutil.copyfile(becas_home() / "examples" / case / name, dest / name)
+        return dest
     return write_becas(mesh, WORK / case)
 
 
