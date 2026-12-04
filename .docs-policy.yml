@@ -2,7 +2,7 @@
 # and the doc-audit workflow read it. Edit freely outside the generated block.
 # >>> devloop:generated (sync-manifest rewrites this block)
 schema_version: "1.0.0"
-manifest: "2027-q1"
+manifest: "2027-q2"
 # <<< devloop:generated
 scope:
   modules: ["src/**"]
