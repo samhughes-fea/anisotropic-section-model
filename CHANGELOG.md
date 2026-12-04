@@ -39,6 +39,12 @@
   and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
 - `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
 
+### Documentation
+
+- `docs/package_boundary.md` specifies section contract v3.0: every `SectionAnalysis`
+  field, derivative, taper and strength face 1d-fem reads, in frame B with a `"B"` frame
+  tag, and the signed permutation from its v2 engine form. Not implemented yet. (#PR)
+
 ## [0.10.0] - 2026-12-04
 
 ### Added
