@@ -40,6 +40,15 @@ def rectangle_properties(
     -------
     dict
         A, I_p, I_x, I_y, I_z, J_t, kappa, y_sc, z_sc (see the module notes); y_sc = z_sc = 0.
+
+    Examples
+    --------
+    A 0.1 m by 0.2 m rectangle: ``I_y = w h^3 / 12`` and ``I_z = h w^3 / 12``.
+
+    >>> from anisotropic_section_model import rectangle_properties
+    >>> p = rectangle_properties(width=0.1, height=0.2)
+    >>> round(p["A"], 6), round(p["I_y"] * 1e5, 4), round(p["I_z"] * 1e5, 4)
+    (0.02, 6.6667, 1.6667)
     """
     if width <= 0 or height <= 0:
         raise ValueError("width and height must be positive")
@@ -153,6 +162,16 @@ def channel_properties(
     dict
         A, I_p, I_x, I_y, I_z, J_t, kappa, y_sc, z_sc (see the module notes). y_sc is the shear
         centre offset from the centroid.
+
+    Examples
+    --------
+    The shear centre lies on the far side of the web from the flanges:
+
+    >>> from anisotropic_section_model import channel_properties
+    >>> p = channel_properties(width_flange=0.05, height_web=0.2,
+    ...                        thickness_flange=0.004, thickness_web=0.006)
+    >>> round(p["A"], 6), round(p["y_sc"], 5), p["z_sc"]
+    (0.0016, -0.01875, 0.0)
     """
     if any(x <= 0 for x in (width_flange, height_web, thickness_flange, thickness_web)):
         raise ValueError("Channel dimensions must be positive")
