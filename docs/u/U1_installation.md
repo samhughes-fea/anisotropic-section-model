@@ -48,11 +48,11 @@ The tests and most examples check the section theory against shell models, so th
 also need shell-fem and the implicit-geometry-kernel, which in turn needs the GEOS
 library (`libgeos-dev`, or `GEOS_LIBRARY_PATH` pointing at a `libgeos_c`). The
 versions CI uses are pinned in
-[tests.yml](../../.github/workflows/tests.yml):
+[requirements/geometry.txt](../../requirements/geometry.txt) and
+[requirements/suite.txt](../../requirements/suite.txt):
 
 ```bash
-pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.7"
-pip install --no-deps "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e"
+pip install -r requirements/geometry.txt -r requirements/suite.txt
 pytest
 python examples/run_all.py --reuse   # re-check every example from its committed results
 ```
