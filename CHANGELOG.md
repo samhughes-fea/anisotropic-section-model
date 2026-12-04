@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **Docstring examples run in CI.** `rectangle_properties`, `channel_properties` and `principal_axes_from_moments` have doctested examples, and `docs.yml` runs `pytest --doctest-modules` on the package, as the documentation standard asks. The documented range of the principal angle (`principal_axes_from_moments`, `SectionAnalysis.principal_axes`) is corrected to `[-π/2, π/2)`, the range the code has always returned (`principal_axes_from_moments(1, 2, 0)` gives `-π/2`).
+- **Docstring examples run in CI.** `rectangle_properties`, `channel_properties` and `principal_axes_from_moments` have doctested examples, and `docs.yml` runs `pytest --doctest-modules` on the package, as the documentation standard asks. The documented range of the principal angle (`principal_axes_from_moments`, `SectionAnalysis.principal_axes`) is corrected to `[-π/2, π/2)`, the range the code has always returned (`principal_axes_from_moments(1, 2, 0)` gives `-π/2`) (#82).
 - The suite packages CI installs (laminate-constitutive-model, the geometry kernel and
   shell-fem) are pinned once, in `requirements/geometry.txt` (the kernel) and `requirements/suite.txt`
   (the rest); `tests.yml` and `docs.yml` install both, and the geometry kernel's consumer
