@@ -27,6 +27,9 @@ the warping follows the twist rate exactly. The stress resultants are
     warping torque       T_w  = S (theta' - phi) = dB/dz
     bimoment             B    = -EΓ phi'        (N_zz(s) = B Et(s) omega(s) / EΓ)
 
+In Vlasov's theory (``S=None``) ``solve`` imposes phi = theta' exactly, with a Lagrange
+multiplier that is the warping torque T_w, instead of a large S.
+
 Closed-form cantilever solutions (``cantilever_tip_torque``) and a finite element
 solution for any supports and torque distribution (``solve``) are provided; both use
 the same sign conventions.
@@ -190,16 +193,22 @@ class RestrainedTorsionBeam:
         supports = {0.0: (True, True)} if supports is None else supports
         z_end = self._mesh()
         ne = len(z_end) - 1
+        vlasov = self.S is None
         # twist: cubic (4 nodes per element), warping: quadratic (3 nodes per element)
         n_t = 3 * ne + 1
         n_p = 2 * ne + 1
         ndof = n_t + n_p
         K = np.zeros((ndof, ndof))
         F = np.zeros(ndof)
+        # Vlasov: phi = theta' is a constraint, imposed exactly with a Lagrange multiplier
+        # field lam, quadratic and discontinuous between elements. theta' - phi is itself
+        # such a field, so int lam (theta' - phi) dz = 0 for every lam makes phi = theta'
+        # pointwise, and lam is the warping torque T_w (stationarity in theta gives
+        # GJ theta' + lam = T). G[3 e + j] holds int L_j (theta' - phi) dz over element e.
+        G = np.zeros((3 * ne, ndof)) if vlasov else None
         xt = np.array([-1.0, -1.0 / 3.0, 1.0 / 3.0, 1.0])
         xp = np.array([-1.0, 0.0, 1.0])
         gp, gw = np.polynomial.legendre.leggauss(4)
-        S = self.S if self.S is not None else 1e6 * self.GJ * max(1.0, self.EGamma / (self.GJ * self.length**2))
         for e in range(ne):
             h = z_end[e + 1] - z_end[e]
             it = np.arange(3 * e, 3 * e + 4)
@@ -207,6 +216,7 @@ class RestrainedTorsionBeam:
             idx = np.concatenate([it, ip])
             ke = np.zeros((7, 7))
             fe = np.zeros(7)
+            ge = np.zeros((3, 7))
             for xi, w in zip(gp, gw):
                 Nt, dNt = _lagrange(xt, xi)
                 Np, dNp = _lagrange(xp, xi)
@@ -214,11 +224,16 @@ class RestrainedTorsionBeam:
                 rate = np.concatenate([dNt / jac, np.zeros(3)])
                 phi = np.concatenate([np.zeros(4), Np])
                 dphi = np.concatenate([np.zeros(4), dNp / jac])
-                ke += w * jac * (self.GJ * np.outer(rate, rate) + S * np.outer(rate - phi, rate - phi)
-                                 + self.EGamma * np.outer(dphi, dphi))
+                ke += w * jac * (self.GJ * np.outer(rate, rate) + self.EGamma * np.outer(dphi, dphi))
+                if vlasov:
+                    ge += w * jac * np.outer(Np, rate - phi)
+                else:
+                    ke += w * jac * self.S * np.outer(rate - phi, rate - phi)
                 fe[:4] += w * jac * distributed_torque * Nt
             K[np.ix_(idx, idx)] += ke
             F[idx] += fe
+            if G is not None:
+                G[3 * e: 3 * e + 3, idx] = ge
         F[3 * ne] += tip_torque
         for zt, T in point_torques:
             F[3 * int(np.argmin(np.abs(z_end - zt)))] += T
@@ -231,10 +246,20 @@ class RestrainedTorsionBeam:
                 fixed.append(n_t + 2 * j)
         free = np.setdiff1d(np.arange(ndof), fixed)
         U = np.zeros(ndof)
-        U[free] = np.linalg.solve(K[np.ix_(free, free)], F[free])
+        lam = np.zeros(3 * ne)
+        if G is None:
+            U[free] = np.linalg.solve(K[np.ix_(free, free)], F[free])
+        else:
+            nf = len(free)
+            A = np.zeros((nf + 3 * ne, nf + 3 * ne))
+            A[:nf, :nf] = K[np.ix_(free, free)]
+            A[:nf, nf:] = G[:, free].T
+            A[nf:, :nf] = G[:, free]
+            x = np.linalg.solve(A, np.concatenate([F[free], np.zeros(3 * ne)]))
+            U[free], lam = x[:nf], x[nf:]
 
         z = np.linspace(0.0, self.length, n_out)
-        out = {k: np.zeros(n_out) for k in ("t", "r", "p", "dp")}
+        out = {k: np.zeros(n_out) for k in ("t", "r", "p", "dp", "w")}
         for m, zz in enumerate(z):
             e = int(np.clip(np.searchsorted(z_end, zz, side="right") - 1, 0, ne - 1))
             h = z_end[e + 1] - z_end[e]
@@ -247,9 +272,10 @@ class RestrainedTorsionBeam:
             out["r"][m] = dNt @ ut * 2.0 / h
             out["p"][m] = Np @ upp
             out["dp"][m] = dNp @ upp * 2.0 / h
+            out["w"][m] = Np @ lam[3 * e: 3 * e + 3]
         B = -self.EGamma * out["dp"]
         Tsv = self.GJ * out["r"]
-        Tw = S * (out["r"] - out["p"])
+        Tw = out["w"] if self.S is None else self.S * (out["r"] - out["p"])
         return TorsionResponse(z, out["t"], out["r"], out["p"], B, Tsv, Tw)
 
 

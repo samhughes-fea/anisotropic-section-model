@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **`RestrainedTorsionBeam.solve` in Vlasov's theory (`S=None`) imposes φ = θ′ exactly**, with a Lagrange multiplier that is the warping torque, instead of a penalty S = 10⁶ GJ. The penalty's ill-conditioning added round-off of about 10⁻⁵ to the twist on the default 80-element mesh (it grew with refinement and moved between CPUs), which made `test_restrained_torsion_closed_form_and_fe` fail intermittently. The tip twist now converges at fourth order (3·10⁻⁸ on 80 elements) and the torque balances to round-off; the test tolerances are tightened accordingly ([GB-002](docs/d/D6_bug_log.md#gb-002)) (#PR).
+
 ### Changed
 
 - **Docstring examples run in CI.** `rectangle_properties`, `channel_properties` and `principal_axes_from_moments` have doctested examples, and `docs.yml` runs `pytest --doctest-modules` on the package, as the documentation standard asks. The documented range of the principal angle (`principal_axes_from_moments`, `SectionAnalysis.principal_axes`) is corrected to `[-π/2, π/2)`, the range the code has always returned (`principal_axes_from_moments(1, 2, 0)` gives `-π/2`) (#82).

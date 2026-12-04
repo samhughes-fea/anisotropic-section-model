@@ -17,6 +17,7 @@ requests.
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
+| [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #PR | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
 
@@ -83,6 +84,28 @@ laminate's own mid-plane.
 
 **Fix.** The stiffness is taken about the wall's reference line, keeping the offset
 ($\mathbf{B} = e\mathbf{A}$, $\mathbf{D} = \mathbf{D}_0 + e^2\mathbf{A}$).
+
+### GB-002
+
+**Status:** Fixed, found 2026-12-04.
+
+**Symptom.** `test_restrained_torsion_closed_form_and_fe` failed intermittently on the
+Vlasov case (`S=None`): the tip twist on the default 80-element mesh differed from the
+closed form by about $10^{-5}$, by different amounts on different CPUs.
+
+**Root cause.** `solve` imposed Vlasov's $\varphi = \theta'$ with a penalty
+$S = 10^6\,GJ\max(1, E\Gamma/(GJ L^2))$. The penalty made the stiffness matrix
+ill-conditioned, and the round-off grew with refinement: the tip twist error was
+$1.4\times10^{-7}$ on 40 elements, $7\times10^{-6}$ on 80 and $3.5\times10^{-5}$ on 160, and
+a $3\times10^{-16}$ change of $GJ$ moved the 80-element twist by $1.1\times10^{-5}$.
+Benscoter's theory, with the section's own $S$, was unaffected (round-off $10^{-12}$).
+
+**Fix.** The constraint is imposed exactly with a Lagrange multiplier, quadratic and
+discontinuous between elements, which is the warping torque (R4.10 in
+[R4](../r/R4_restrained_torsion.md)). The error now falls at fourth order
+($5\times10^{-7}$, $3\times10^{-8}$, $2\times10^{-9}$ on 40, 80, 160 elements), the same input
+change moves the twist by $10^{-11}$, and $T_{sv} + T_w$ equals the applied torque to
+round-off. `test_vlasov_fe_is_exact_and_converges` checks all three.
 
 ## Closed forms (CF)
 
