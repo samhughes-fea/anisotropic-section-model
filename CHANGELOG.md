@@ -53,7 +53,7 @@
   keys `m`, `mX`, `mY`, `XX`, `YY`, `XY`); the taper rows (`section_taper.txt`,
   `SectionTaper.coupling`, `shear`, `parts`) keep their order. `SectionStrength.influence`
   and `influence_derivative` act on B forces about the origin, and result `forces` are B.
-  1d-fem needs its matching release.
+  1d-fem needs its matching release. (#75)
 
 - **The public frame is the geometry kernel's blade frame B** (implicit-geometry-kernel
   R1, decision 0025): X flapwise towards the suction side, Y edgewise towards the trailing
@@ -89,7 +89,7 @@
 - `SectionAnalysis.from_isotropic(I_y=, I_z=, y_sc=, z_sc=)` are the contract-v2 names: use
   `I_YY`, `I_XX`, `Y_sc`, `X_sc`. `from_matrices(frame="engine")` (the default is now
   `"public"`, B) and `SectionStrength` `order="analysis"` are deprecated too. All go in 1.0.
-
+  (#75)
 - `ThinWalledSection.EI_xx`, `EI_yy` and `EI_xy` keep their old (swapped-order) meaning
   and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
 - `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
