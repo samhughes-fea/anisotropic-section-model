@@ -11,7 +11,7 @@ section, with no span coordinate, element connectivity or mesh of the beam.
 | warping (Benscoter), third-order and GBT section matrices | assembly, supports, loads |
 | station modifiers: pretwist rate, taper (Resal) coupling | static, nonlinear, eigen, buckling, harmonic, transient solves |
 | stress recovery, ply stresses, failure exposures (`SectionStrength`) | ply checks along the beam and load-case envelopes (`ply_strength.txt`) |
-| layup derivatives of the section (`dD`, `dM`) | adjoint sensitivities of beam responses |
+| layup derivatives of the section (`dD`, `dM`) and of its ply stresses and exposures at fixed section forces (`SectionStrength.derivative`) | adjoint sensitivities of beam responses; how section forces change with the layup; aggregating exposure derivatives over points, stations and load cases |
 | builders: walls + laminates, 2D meshes, geometry-kernel cuts, isotropic constants, 6 × 6 tables (`from_matrices`) | job input: `section.txt`, `element_section.txt`, `section_matrix.txt`, `section_taper.txt` ... |
 | BeamDyn / windIO export of section tables at stations | blade models from a loft |
 
@@ -108,6 +108,27 @@ API clean-up toward 1.0, with no change to any field:
 - `SectionAnalysis.from_isotropic(I_x=)`, deprecated in v2.0, is removed: pass `I_p=`.
   Removing a deprecated alias of a field that 1d-fem already reads under its new name
   is a minor bump here, not a major one.
+
+### v2.3 (ASM 0.10.0)
+
+Layup derivatives of the strength results, all optional:
+
+- `SectionStrength.influence_derivative(param)` (m, 6, 6) and `stress_derivative(param,
+  forces)`: the ply stresses' exact derivative for one `LayupParameter`, section forces
+  held fixed; thin-walled and 2D-meshed checks.
+- `SectionStrength.derivative(param, forces)` / `derivatives(params, forces)` ->
+  `SectionStrengthDerivative`: the exposures of `ply_failure.GRADIENT_CRITERIA` (maximum
+  stress, Tsai-Wu) and their derivative per sampling point, the criteria's stress
+  gradients, and `critical(criterion)` -> `CriticalDerivative` with a `near_tie` flag.
+- `SectionStrength.gradients(forces)`: stresses, exposures, stress gradients and mode gaps,
+  for 1d-fem's adjoint of the force part (`d f / d F = influence.T @ gradient`).
+- `SectionDerivative.beam_strains` `(dP0, dP1)` next to `warping_fields`.
+
+The split of `d f / d p = (d f / d stress) (d S / d p F + S d F / d p)`:
+laminate-constitutive-model gives `d f / d stress`, ASM `d S / d p` at fixed `F`, and
+1d-fem `d F / d p` (zero for section forces given from outside the job) and any
+aggregation (a KS function over points, stations and load cases). ASM takes forces, never a
+beam, span or load-case table.
 
 ## Reference beams
 

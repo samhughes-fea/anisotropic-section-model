@@ -39,6 +39,31 @@
   and warn: use `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²) and `EI_XY`. (#61)
 - `axes.MIRROR` and `beamdyn.MIRROR` are `axes.SWAPPED_TO_B` and warn. (#61)
 
+### Added
+
+- `SectionStrength.influence_derivative(param)` and `stress_derivative(param, forces)`:
+  exact derivatives of the recovered ply stresses of a thin-walled check for one ply angle
+  or thickness, the section forces held fixed. Every recovery step is differentiated
+  (`thin_walled.stress_derivative`), the interlaminar stresses included, and a thickness
+  keeps each sampling point at its fraction through its ply. First step of layup
+  derivatives of the strength results.
+- The same for 2D-meshed checks (`SectionStrength.from_solid`):
+  `solid.layup_sensitivity.point_stress_derivative` gives the material-axis stress
+  derivative at every quadrature point, which moves with its element for a thickness
+  (the mesh's node velocities) and turns with its material axes for an angle.
+- `SectionStrength.derivative(param, forces)` and `derivatives(params, forces)`
+  (`SectionStrengthDerivative`): the exposures of the smooth criteria
+  (`ply_failure.GRADIENT_CRITERIA`: maximum stress and Tsai-Wu) and their exact derivative
+  per sampling point, forces held fixed; `critical()` gives the derivative at the most
+  exposed point (`CriticalDerivative`) with a `near_tie` flag when another point, criterion
+  or max-stress component is within a tolerance. `ply_failure.exposure_gradients` maps a
+  `PlyStrength` onto laminate-constitutive-model's `ply_exposure_gradients`, so this needs
+  laminate-constitutive-model 0.4.0. `SectionStrength.gradients(forces)` gives the
+  exposures and their stress gradients alone, for a beam solver's adjoint
+  (`d f_i / d F = influence[i].T @ gradient[i]`). Section contract 2.3.
+- `SectionDerivative.beam_strains`: the derivative `(dP0, dP1)` of the Saint-Venant beam
+  strains per unit section force, next to `warping_fields`.
+
 ## [0.9.0] - 2026-12-03
 
 ### Removed

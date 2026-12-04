@@ -54,7 +54,7 @@ from anisotropic_section_model.solid.material import _PAIRS, bond_matrix, materi
 from anisotropic_section_model.solid.section_analysis import _operators
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, SectionDerivative
 
-__all__ = ["material_derivative", "solid_section_derivative"]
+__all__ = ["material_derivative", "solid_section_derivative", "point_stress_derivative"]
 
 _MASS_KEYS = ("m", "my", "mz", "yy", "zz", "yz")
 
@@ -71,16 +71,20 @@ def _bond_pair(R: np.ndarray, dR: np.ndarray) -> np.ndarray:
     return T
 
 
-def material_derivative(material, theta_deg: float, alpha_deg: float) -> npt.NDArray[np.float64]:
-    """``d C / d theta`` (6, 6, per degree) of ``SolidMaterial.stiffness_in_section``."""
+def _axes_rate(theta_deg: float, alpha_deg: float) -> np.ndarray:
+    """``d material_axes / d theta`` (3, 3, per degree)."""
     th, al = np.deg2rad(theta_deg), np.deg2rad(alpha_deg)
     x = np.array([1.0, 0.0, 0.0])
     s = np.array([0.0, np.cos(al), np.sin(al)])
     de1 = -np.sin(th) * x + np.cos(th) * s
     de2 = -np.cos(th) * x - np.sin(th) * s
-    dR = np.deg2rad(1.0) * np.column_stack([de1, de2, np.zeros(3)])
+    return np.deg2rad(1.0) * np.column_stack([de1, de2, np.zeros(3)])
+
+
+def material_derivative(material, theta_deg: float, alpha_deg: float) -> npt.NDArray[np.float64]:
+    """``d C / d theta`` (6, 6, per degree) of ``SolidMaterial.stiffness_in_section``."""
     R = material_axes(theta_deg, alpha_deg)
-    T, dT = bond_matrix(R), _bond_pair(R, dR)
+    T, dT = bond_matrix(R), _bond_pair(R, _axes_rate(theta_deg, alpha_deg))
     Cm = material.stiffness()
     dC = dT @ Cm @ T.T + T @ Cm @ dT.T
     return 0.5 * (dC + dC.T)
@@ -349,52 +353,27 @@ def _mass_rate(an, rates: List[_Rate]) -> Dict[str, float]:
     return t
 
 
-def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
-                             geometric: bool = False, taper=None) -> SectionDerivative:
-    """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle or ply-thickness ``param``.
-
-    The fields are those of ``thin_walled.layup_sensitivity.SectionDerivative``
-    (right-handed, about the origin). A thickness also gives ``axial_positions``, the
-    motion of the axial quadrature points. A parameter that tags no element of the mesh
-    gives zeros.
-
-    The mesh must carry ``plies`` tags (``SectionMesh.from_thin_walled`` or a
-    ``[Section_Element_Ply]`` block); a thickness needs ``velocities`` (and ``tie_points``
-    where nodes are tied), which ``SectionMesh.from_thin_walled`` fills. A ``taper``
-    (``solid.taper.solid_section_taper`` of this section) adds the derivative of its
-    coupling (``SectionDerivative.taper``).
-    """
-    d = _solid_section_derivative(an, param, benscoter, geometric)
-    if taper is None:
-        return d
-    from dataclasses import replace
-
-    from anisotropic_section_model.thin_walled.taper import taper_derivative
-
-    return replace(d, taper=taper_derivative(taper, d))
-
-
-def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool) -> SectionDerivative:
+def _parameter_rates(an, param: LayupParameter):
+    """The point rates and tie-matrix rate of ``param``, or ``None`` when it tags no element."""
     mesh = an.mesh
     if mesh.plies is None:
         raise ValueError(f"section {mesh.section_id}: the 2D mesh has no ply tags (SectionMesh.plies, "
                          "[Section_Element_Ply] in section_mesh_2d.txt)")
     tag = (param.laminate_id, param.ply)
     elems = [e for e, t in enumerate(mesh.plies) if t is not None and tuple(t) == tag]
-    thickness = param.kind == "thickness"
     if not elems:
-        return _zero(param, an, benscoter, geometric, moves=thickness)
-    if thickness:
+        return None
+    if param.kind == "thickness":
         dC: Dict[int, np.ndarray] = {}
         V = _velocity(mesh, param)
-        rates = _point_rates(an, dC, V)
-        dT = _tie_rate(an, V)
-    else:
-        dC = {e: material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e], mesh.alpha[e])
-              for e in elems}
-        V, dT = None, None
-        rates = _point_rates(an, dC, None)
+        return dC, V, _point_rates(an, dC, V), _tie_rate(an, V)
+    dC = {e: material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e], mesh.alpha[e]) for e in elems}
+    return dC, None, _point_rates(an, dC, None), None
 
+
+def _fields_rate(an, rates: List[_Rate], dT):
+    """``d E``, ``d R`` ... (``_reduce``) and the Saint-Venant fields ``(P0, W0, W1)`` (full
+    DOFs) with their derivative: the two solves of step 3."""
     m = an._matrices
     dm = _reduce(an, _assemble(an, rates), dT)
     nd = an.n_dof
@@ -423,7 +402,78 @@ def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geomet
     dW0f, dW1f = an.T @ dW0, an.T @ dW1
     if dT is not None:
         dW0f, dW1f = dW0f + dT @ W0, dW1f + dT @ W1
-    fields, dfields = (P0, W0f, W1f), (dP0, dW0f, dW1f)
+    return dm, (P0, W0f, W1f), (dP0, dW0f, dW1f)
+
+
+def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64]:
+    """Exact derivative of the material-axis stresses per unit section force at every
+    quadrature point (``point_stresses``, ``stress_material``): (points, 6, 6), forces held fixed.
+
+    A thickness moves each point with its element (fixed natural coordinates), so the
+    derivative follows the material; an angle turns the stiffness and the material axes of
+    the elements it tags. Zeros for a parameter that tags no element.
+    """
+    mesh = an.mesh
+    n = len(an._points)
+    got = _parameter_rates(an, param)
+    if got is None:
+        return np.zeros((n, 6, 6))
+    dC, _, rates, dT = got
+    _, fields, dfields = _fields_rate(an, rates, dT)
+    P0, W0f, W1f = fields
+    out = np.empty((n, 6, 6))
+    for i, (p, q) in enumerate(zip(an._points, rates)):
+        e = p.element
+        eps = an._phi(p, P0, W0f, W1f)
+        deps = _dphi(an, p, q, fields, dfields)
+        sig = p.C @ eps
+        dsig = p.C @ deps
+        if q.dC is not None:
+            dsig = dsig + q.dC @ eps
+        T = bond_matrix(material_axes(mesh.theta[e], mesh.alpha[e]))
+        s_mat = np.linalg.solve(T, sig)
+        if e in dC and param.kind == "angle":
+            R = material_axes(mesh.theta[e], mesh.alpha[e])
+            dsig = dsig - _bond_pair(R, _axes_rate(mesh.theta[e], mesh.alpha[e])) @ s_mat
+        out[i] = np.linalg.solve(T, dsig)
+    return out
+
+
+def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
+                             geometric: bool = False, taper=None) -> SectionDerivative:
+    """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle or ply-thickness ``param``.
+
+    The fields are those of ``thin_walled.layup_sensitivity.SectionDerivative``
+    (right-handed, about the origin). A thickness also gives ``axial_positions``, the
+    motion of the axial quadrature points. A parameter that tags no element of the mesh
+    gives zeros.
+
+    The mesh must carry ``plies`` tags (``SectionMesh.from_thin_walled`` or a
+    ``[Section_Element_Ply]`` block); a thickness needs ``velocities`` (and ``tie_points``
+    where nodes are tied), which ``SectionMesh.from_thin_walled`` fills. A ``taper``
+    (``solid.taper.solid_section_taper`` of this section) adds the derivative of its
+    coupling (``SectionDerivative.taper``).
+    """
+    d = _solid_section_derivative(an, param, benscoter, geometric)
+    if taper is None:
+        return d
+    from dataclasses import replace
+
+    from anisotropic_section_model.thin_walled.taper import taper_derivative
+
+    return replace(d, taper=taper_derivative(taper, d))
+
+
+def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool) -> SectionDerivative:
+    mesh = an.mesh
+    thickness = param.kind == "thickness"
+    got = _parameter_rates(an, param)
+    if got is None:
+        return _zero(param, an, benscoter, geometric, moves=thickness)
+    dC, V, rates, dT = got
+
+    dm, fields, dfields = _fields_rate(an, rates, dT)
+    P0, W0f, W1f = fields
 
     phi = an._phi
     dF = np.zeros((6, 6))
