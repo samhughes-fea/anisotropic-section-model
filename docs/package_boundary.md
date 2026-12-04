@@ -130,7 +130,7 @@ laminate-constitutive-model gives `d f / d stress`, ASM `d S / d p` at fixed `F`
 aggregation (a KS function over points, stations and load cases). ASM takes forces, never a
 beam, span or load-case table.
 
-### v2.4 (next release)
+### v2.4 (ASM 0.11.0)
 
 Optional wall stations in `section_mesh_2d.txt`: `[Section_Element_Station]`
 (`[section_id] [element_id] [station]`, `SectionMesh.stations`), the elements of one column

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-04
+
 ### Changed (breaking)
 
 - **The public frame is the geometry kernel's blade frame B** (implicit-geometry-kernel
