@@ -1,0 +1,27 @@
+# D7 · Feature log
+
+**Audience: internal.** The curated record of features since the package boundary with
+1d-fem (0.5.0), under the shared
+[feature log rules](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/documentation.md#bug-and-feature-logs).
+Each entry names what was added, the theory and validation pages that cover it, and the
+release.
+
+| ID | Feature | Theory | Validation | PR | Release |
+|---|---|---|---|---|---|
+| FD-001 | Section-provider contract v1: `SectionAnalysis`, `SECTION_API_VERSION`, `from_matrices` | [D10](D10_package_boundary.md) | – | #30 | 0.5.0 |
+| FD-002 | One public axis convention and right-handed twist (`axes`) | [R0](../r/R0_notation.md) | `test_axes.py` | #26 | 0.5.0 |
+| FD-003 | Section strength checks: `SectionStrength`, ply stresses and exposures of every criterion | [R7](../r/R7_stress_recovery_failure.md) | [V6](../v/V6_strength_derivatives.md) | #30 | 0.5.0 |
+| FD-004 | Resal coupling of 2D-meshed sections and ply-thickness derivatives of meshed sections | [R8](../r/R8_layup_derivatives.md), [R9](../r/R9_pretwist_taper.md) | [V4](../v/V4_shell_models.md), [V6](../v/V6_strength_derivatives.md) | – | 0.5.0 |
+| FD-005 | Section contract v2: section constants, station derivatives, `section_analysis_derivative` | [R8](../r/R8_layup_derivatives.md), [D10](D10_package_boundary.md) | `test_section_contract_v2.py` | – | 0.6.0 |
+| FD-006 | Contract 2.1: `section_mesh_2d.txt` node velocities | [D10](D10_package_boundary.md) | `test_section_mesh_2d_velocities.py` | – | 0.7.0 |
+| FD-007 | Ply-thickness sensitivities of 2D blade cuts | [R8](../r/R8_layup_derivatives.md) | `test_solid_section_from_geometry_thickness.py` | #43, #44 | 0.8.0 |
+| FD-008 | Contract 2.2 and the API clean-up towards 1.0 | [D10](D10_package_boundary.md) | – | #58 | 0.9.0 |
+| FD-009 | Layup derivatives of the strength results: ply stresses and exposures, with `near_tie` | [R8](../r/R8_layup_derivatives.md) | [V6](../v/V6_strength_derivatives.md) | #64 | 0.10.0 |
+| FD-010 | The public frame is the blade frame B | [R0](../r/R0_notation.md) | `test_axes.py`, every example | #61 | next |
+| FD-011 | Wall stations of 2D meshes; the 2D GBT warping releases its hoop force (contract 2.4) | [R5](../r/R5_gbt.md) | `test_solid_gbt_hoop.py` | #68 | next |
+| FD-012 | Documentation site: the U, R, V and D manuals and the measured V tables | – | – | #70 and after | next |
+
+Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
+windIO export, the worked examples and benchmarks) are in the
+[changelog](https://github.com/samhughes-fea/anisotropic-section-model/blob/main/CHANGELOG.md)
+under 0.2.0 to 0.4.0.

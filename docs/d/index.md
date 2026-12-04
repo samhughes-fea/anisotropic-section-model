@@ -9,29 +9,36 @@ and is linked, not restated.
 
 ## Documents
 
-| Key | Title | Status |
+| Key | Title | Holds |
 |---|---|---|
-| D1 | Architecture: the two section engines, the public wrappers, frames and down-only imports | Planned |
-| D2 | Contributing and workflow | Planned; for now [AGENTS.md](../../AGENTS.md) and [CONTRIBUTING.md](../../CONTRIBUTING.md) |
-| D3 | Testing and CI | Planned; for now [CONTRIBUTING.md](../../CONTRIBUTING.md) |
-| D4 | Releases and consumers | Planned; for now [docs/RELEASING.md](https://github.com/samhughes-fea/anisotropic-section-model/blob/main/docs/RELEASING.md) |
-| D5 | [Decisions](../decisions/README.md) | Index of this repository's decision records |
-| D6 | Bug log | Planned |
-| D7 | Feature log | Planned |
-| D8 | [Tracker](D8_tracker.md) | Written from GitHub Issues at each build |
-| D9 | Roadmap | Planned |
-| D10 | [Package boundary and the section contract](D10_package_boundary.md) | What belongs here and what in 1d-fem; the contract's fields and versions |
+| [D1](D1_architecture.md) | Architecture | The two section engines, the public layer, frames and down-only imports |
+| [D2](D2_workflow.md) | Contributing and workflow | A change from branch to squash merge; docs in the same pull request |
+| [D3](D3_testing.md) | Testing and CI | Workflows and jobs, the test suite by subject, running checks locally |
+| [D4](D4_releases.md) | Releases and consumers | Making a release, pins up and down the suite, version history |
+| [D5](../decisions/README.md) | Decisions | This repository's decision records |
+| [D6](D6_bug_log.md) | Bug log | Defects by area, found to fixed |
+| [D7](D7_feature_log.md) | Feature log | Features since 0.5.0, with their theory and validation |
+| [D8](D8_tracker.md) | Tracker | Written from GitHub Issues at each build |
+| [D9](D9_roadmap.md) | Roadmap | What is next, later and not planned, and why |
+| [D10](D10_package_boundary.md) | Package boundary and the section contract | What belongs here and what in 1d-fem; the contract's fields and versions |
 
 ## Tracking
 
 GitHub Issues is the one live tracker; D8 shows its state at each build. D6 and D7
-will keep the curated technical record of defects and features.
+keep the curated technical record of defects and features.
 
 ```{toctree}
 :maxdepth: 1
 :caption: D documents
 
+D1_architecture
+D2_workflow
+D3_testing
+D4_releases
 ../decisions/README
+D6_bug_log
+D7_feature_log
 D8_tracker
+D9_roadmap
 D10_package_boundary
 ```
