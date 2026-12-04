@@ -14,7 +14,7 @@
   coverage, link check, deploy from `main`), a `docs` extra, `CITATION.cff` and
   `src/anisotropic_section_model/README.md`. `docs/package_boundary.md` moved to the D
   manual as D10 and stays as a signpost; the README's axes section moved to U4. A few
-  property docstrings were reworded so that autodoc reads them.
+  property docstrings were reworded so that autodoc reads them. (#70)
 
 ### Changed (breaking)
 
