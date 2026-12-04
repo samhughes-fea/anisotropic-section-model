@@ -28,6 +28,14 @@
   `"public"`, B) and `SectionStrength` `order="analysis"` are deprecated too. All go in 1.0.
   (#75)
 
+### Documentation
+
+- The D manual, D1 to D9: architecture, workflow, testing and CI, releases and consumers
+  (replacing `docs/RELEASING.md`, now a signpost), a bug log, a feature log and the
+  roadmap, and the first decision records (0001 to 0007): the package boundary, the
+  frozen reference beams, frame B, the contract versions, strength derivatives with the
+  forces fixed, no PyPI or 1.0 for now, and this site. (#77)
+
 ## [0.11.0] - 2026-12-04
 
 ### Documentation
