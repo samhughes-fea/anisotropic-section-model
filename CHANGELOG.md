@@ -629,7 +629,7 @@
 
 ## 0.1.0 (unreleased)
 
-- Split out of [composite-laminate-fea](https://github.com/samhughes-fea/composite-laminate-fea)
+- Split out of a private predecessor repository
   with its history. Its examples 27 to 32 are examples 01 to 06 here.
 - `ThinWalledSection`: Saint-Venant shear flows and GJ in any number of cells, the
   warping function, shear centre and EΓ, and the Timoshenko 6 × 6 and Timoshenko-Vlasov
