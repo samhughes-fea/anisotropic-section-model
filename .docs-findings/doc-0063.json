@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0063",
+  "module": "src/anisotropic_section_model/thin_wall.py",
+  "domain": "documentation",
+  "subclass": "opaque_name",
+  "detected_by": "detector:naming@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "summary_source(nodes)",
+      "result": {
+        "nodes": [
+          {
+            "id": "anisotropic_section_model.thin_wall.ThinWalledSection.EI_XX",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_wall.ThinWalledSection.EI_XY",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_wall.ThinWalledSection.EI_YY",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_wall.ThinWalledSection.EI_xx",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_wall.ThinWalledSection.EI_xy",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_wall.ThinWalledSection.EI_yy",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_wall.ThinWalledSection.r_n",
+            "summary_source": "docstring"
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_wall.py, max_tokens=8000)",
+    "bundle_hash": "sha256:a3d5a32b86245a3e2ecd37fca151f67f36634b4172e92c08c3492e95abc42e8a",
+    "tokens": 6150,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

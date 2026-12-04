@@ -1,0 +1,254 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0111",
+  "module": "src/anisotropic_section_model/solid",
+  "domain": "documentation",
+  "subclass": "directory_cohesion",
+  "detected_by": "detector:layout@0.3.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "cohesion(src/anisotropic_section_model/solid)",
+      "result": {
+        "cohesion": 0.044,
+        "threshold": 0.2,
+        "pairs": [
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/elements.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/from_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/elements.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/from_geometry.py",
+            "jaccard": 0.08333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0.07692307692307693
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0.14285714285714285
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/from_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0.5
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0.125
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0.1111111111111111
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0.36363636363636365
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0.125
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0.2222222222222222
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0.1111111111111111
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0.1111111111111111
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_analysis.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_analysis.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/structured.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          }
+        ]
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid, max_tokens=8000)",
+    "bundle_hash": "sha256:634c16a5f80203e385c0f15c03f4fe6ca0ebe6781b48fcf0c02fd062d4c454c2",
+    "tokens": 5891
+  },
+  "proposed_resolution": "design_note",
+  "status": "open",
+  "severity": "low"
+}
