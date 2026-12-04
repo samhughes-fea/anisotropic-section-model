@@ -35,9 +35,9 @@ jobs:
       - name: Install GEOS, which the geometry kernel loads
         run: sudo apt-get update && sudo apt-get install -y libgeos-dev
       - name: Install the constitutive model, and the geometry kernel and shell FE for the validation
-        # not on PyPI yet: requirements/suite.txt, as in tests.yml
+        # not on PyPI yet: requirements/geometry.txt and suite.txt, as in tests.yml
         run: |
-          pip install -r requirements/suite.txt
+          pip install -r requirements/geometry.txt -r requirements/suite.txt
       - name: Install the package with the docs and dev extras
         run: pip install -e ".[docs,dev]"
       - name: Docstring coverage
