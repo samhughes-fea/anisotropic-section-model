@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **README badges.** The README carries the standard badge set: tests, CodeQL, docs, docs audit, release, Python, licence and Ruff. The Python and licence badges read `pyproject.toml` and `LICENSE`, so they cannot drift.
 - **Docstring examples run in CI.** `rectangle_properties`, `channel_properties` and `principal_axes_from_moments` have doctested examples, and `docs.yml` runs `pytest --doctest-modules` on the package, as the documentation standard asks. The documented range of the principal angle (`principal_axes_from_moments`, `SectionAnalysis.principal_axes`) is corrected to `[-π/2, π/2)`, the range the code has always returned (`principal_axes_from_moments(1, 2, 0)` gives `-π/2`) (#82).
 - Private blade data has generic public names, as the guidelines' data-and-security standard requires: examples find the checkout through `PRIVATE_DATA_DIR` or a git-ignored `private_data/` folder (the old variable and folder names are no longer read), and the loader is `examples/_shared/private_data.py`. No public file names or links the private data repository. A maintainer with a checkout sets `PRIVATE_DATA_DIR` or moves it to `private_data/`.
 - The suite packages CI installs (laminate-constitutive-model, the geometry kernel and

@@ -1,7 +1,13 @@
 # anisotropic-section-model
 
-[![tests](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/tests.yml/badge.svg)](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/tests.yml)
-[![docs](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/docs.yml/badge.svg)](https://samhughes-fea.github.io/anisotropic-section-model/)
+[![tests](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/tests.yml)
+[![CodeQL](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/codeql.yml)
+[![docs](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/docs.yml/badge.svg?branch=main)](https://samhughes-fea.github.io/anisotropic-section-model/)
+[![docs audit](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/doc-audit.yml/badge.svg?branch=main)](https://github.com/samhughes-fea/anisotropic-section-model/actions/workflows/doc-audit.yml)
+[![release](https://img.shields.io/github/v/tag/samhughes-fea/anisotropic-section-model?label=release&sort=semver)](https://github.com/samhughes-fea/anisotropic-section-model/releases)
+[![python](https://img.shields.io/python/required-version-toml?tomlFilePath=https://raw.githubusercontent.com/samhughes-fea/anisotropic-section-model/main/pyproject.toml)](pyproject.toml)
+[![licence](https://img.shields.io/github/license/samhughes-fea/anisotropic-section-model?label=licence)](LICENSE)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 Beam-section theory for anisotropic thin-walled sections: blade, wing and spar
 sections whose walls are composite laminates. Linear static.
