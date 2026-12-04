@@ -27,7 +27,7 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
-### v3.0 (next release, with a 1d-fem pair)
+### v3.0 (0.12.0, with a 1d-fem pair)
 
 1d-fem needs the matching release (`SECTION_API = (3, 0)`); it refuses a 2.x provider and
 a 2.x 1d-fem refuses this one.

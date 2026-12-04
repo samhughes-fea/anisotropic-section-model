@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-04
+
 ### Changed (breaking)
 
 - **Section contract v3: `SectionAnalysis` is in frame B** (`SECTION_API_VERSION = (3, 0)`,

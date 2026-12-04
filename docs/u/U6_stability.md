@@ -43,9 +43,9 @@ from its own ([D10](../d/D10_package_boundary.md)).
 | `thin_wall.BEAMDYN_FROM_ONEDFEM` | 0.9.0 | `axes.FROM_ENGINE`, or `axes.from_engine` | 1.0 |
 | `ThinWalledSection.EI_xx`, `EI_yy`, `EI_xy` (their swapped-order meaning) | 0.11.0 | `EI_YY` (flapwise, ∫E X²), `EI_XX` (edgewise, ∫E Y²), `EI_XY` | 1.0 |
 | `axes.MIRROR`, `beamdyn.MIRROR` | 0.11.0 | `axes.SWAPPED_TO_B` | 1.0 |
-| `SectionAnalysis.from_isotropic(I_y=, I_z=, y_sc=, z_sc=)` | next release | `I_YY=`, `I_XX=`, `Y_sc=`, `X_sc=` (frame B) | 1.0 |
-| `SectionAnalysis.from_matrices(frame="engine")` | next release | `frame="public"` (the default), matrices in B | 1.0 |
-| `SectionStrength` `order="analysis"` | next release | B forces (`order="beam"`, the default) | 1.0 |
+| `SectionAnalysis.from_isotropic(I_y=, I_z=, y_sc=, z_sc=)` | 0.12.0 | `I_YY=`, `I_XX=`, `Y_sc=`, `X_sc=` (frame B) | 1.0 |
+| `SectionAnalysis.from_matrices(frame="engine")` | 0.12.0 | `frame="public"` (the default), matrices in B | 1.0 |
+| `SectionStrength` `order="analysis"` | 0.12.0 | B forces (`order="beam"`, the default) | 1.0 |
 
 ## Migrating to frame B
 

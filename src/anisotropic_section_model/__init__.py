@@ -76,7 +76,7 @@ from .geometry_to_properties import (
     section_properties_from_geometry,
 )
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 __all__ = [
     "axes",
