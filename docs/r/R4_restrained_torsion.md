@@ -161,8 +161,22 @@ written as decaying exponentials, so that large $kL$ does not overflow. `solve` 
 (R4.4) with cubic Lagrange elements for $\theta$ and quadratic ones for $\varphi$, so $\theta'$ and $\varphi$
 are of the same degree and the shear term does not lock; it integrates each element with
 4-point Gauss, grades the elements towards both ends where the warping boundary layers
-sit, and applies supports as $(\theta, \varphi)$ fixed at the nearest element end. Vlasov's
-theory is a penalty, $S = 10^6\,GJ\max(1, E\Gamma/(GJ L^2))$.
+sit, and applies supports as $(\theta, \varphi)$ fixed at the nearest element end.
+
+Vlasov's theory imposes $\varphi = \theta'$ exactly, with a Lagrange multiplier
+$\lambda(z)$ in place of the shear term:
+
+$$\Pi = \tfrac12 \int_0^L \left( GJ\,\theta'^2 + E\Gamma\,\varphi'^2 \right) dz
++ \int_0^L \lambda\,(\theta' - \varphi)\,dz - W. \tag{R4.10}$$
+
+$\lambda$ is quadratic in each element and discontinuous between them. In each element
+$\theta' - \varphi$ is a quadratic too, so the constraint holds pointwise, not only on
+average. Stationarity in $\theta$ gives $GJ\,\theta' + \lambda = T$, so $\lambda$ is the
+warping torque $T_w$, and the computed torque balances the load to round-off. The
+solver forms the symmetric saddle-point system once and solves it directly. An
+earlier version used a penalty, $S = 10^6\,GJ\max(1, E\Gamma/(GJ L^2))$, which added
+round-off of about $10^{-5}$ to the twist on the default mesh, worse on finer meshes
+([GB-002](../d/D6_bug_log.md#gb-002)).
 
 ## 5. Implementation
 

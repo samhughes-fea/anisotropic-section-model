@@ -85,15 +85,13 @@ def test_restrained_torsion_closed_form_and_fe(aluminium):
         beam = RestrainedTorsionBeam(s.GJ, s.EGamma, 3.0, S)
         cf = beam.cantilever_tip_torque(1000.0)
         fe = beam.solve(tip_torque=1000.0)
-        # Vlasov (S None) on the default 80-element graded mesh is round-off bound: its
-        # smallest end elements carry E Gamma / h^3 terms ~1e9 times G J h, so the tip
-        # twist moves by ~1e-5 between CPUs (BLAS kernels); 40 elements give 1e-7 to 1.3e-6
-        # (CPU dependent too), an order of magnitude better, so they are checked at 1e-5
-        assert fe.twist[-1] == pytest.approx(cf.twist[-1], rel=1e-4)
+        # discretisation error only (~1e-9 Benscoter, ~3e-8 Vlasov on 80 elements); the
+        # Vlasov constraint phi = theta' is exact, so no round-off from a penalty
+        assert fe.twist[-1] == pytest.approx(cf.twist[-1], rel=1e-6)
         coarse = RestrainedTorsionBeam(s.GJ, s.EGamma, 3.0, S, n_elements=40).solve(tip_torque=1000.0)
         assert coarse.twist[-1] == pytest.approx(cf.twist[-1], rel=1e-5)
         assert fe.bimoment[0] == pytest.approx(cf.bimoment[0], rel=1e-3)
-        assert np.allclose(fe.torque, 1000.0, rtol=1e-4)
+        assert np.allclose(fe.torque, 1000.0, rtol=1e-9)
         cf_r = beam.cantilever_tip_torque(1000.0, tip_warping="restrained")
         fe_r = beam.solve(tip_torque=1000.0, supports={0.0: (True, True), 3.0: (False, True)})
         assert fe_r.twist[-1] == pytest.approx(cf_r.twist[-1], rel=1e-4)
@@ -239,3 +237,28 @@ def test_wall_offset_enters_the_gbt_wall_stiffness(aluminium):
     twist = [GeneralizedBeam(box(lam), L, 20, "classical", None).clamp(0.0).add_torque(L, 1e3).solve().twist([L])[0]
              for lam in (aluminium, shifted)]
     assert twist[1] != pytest.approx(twist[0], rel=1e-9)
+
+
+def test_vlasov_fe_is_exact_and_converges(aluminium):
+    """Vlasov's phi = theta' holds exactly, and refining the mesh only reduces the error.
+
+    With the earlier penalty the tip twist error grew past 40 elements (round-off) and a
+    1e-16 change of GJ moved it by ~1e-5.
+    """
+    s = box(aluminium)
+    cf = RestrainedTorsionBeam(s.GJ, s.EGamma, 3.0).cantilever_tip_torque(1000.0).twist[-1]
+    errors = []
+    for n in (20, 40, 80, 160):
+        fe = RestrainedTorsionBeam(s.GJ, s.EGamma, 3.0, n_elements=n).solve(tip_torque=1000.0)
+        assert np.allclose(fe.warping, fe.twist_rate, rtol=0.0, atol=1e-10 * np.abs(fe.twist_rate).max())
+        errors.append(abs(fe.twist[-1] / cf - 1.0))
+    assert all(b < a / 8.0 for a, b in zip(errors, errors[1:]))  # fourth order
+    nudged = RestrainedTorsionBeam(s.GJ * (1.0 + 4e-16), s.EGamma, 3.0).solve(tip_torque=1000.0).twist[-1]
+    base = RestrainedTorsionBeam(s.GJ, s.EGamma, 3.0).solve(tip_torque=1000.0).twist[-1]
+    assert nudged == pytest.approx(base, rel=1e-9)
+    # the Vlasov limit of Benscoter's theory, with supports, point and distributed torques
+    sup = {0.0: (True, True), 1.5: (True, False)}
+    load = dict(distributed_torque=200.0, point_torques=[(2.2, -300.0)], supports=sup)
+    vla = RestrainedTorsionBeam(s.GJ, s.EGamma, 3.0).solve(**load)
+    ben = RestrainedTorsionBeam(s.GJ, s.EGamma, 3.0, 1e4 * s.GJ).solve(**load)
+    assert np.abs(ben.twist - vla.twist).max() < 2e-5 * np.abs(vla.twist).max()
