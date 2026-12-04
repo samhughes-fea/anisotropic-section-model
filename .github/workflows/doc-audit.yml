@@ -1,0 +1,25 @@
+name: doc-audit
+
+# Runs the documentation audit from samhughes-fea/repository-guidelines at doc-v0.3.0 and opens a
+# pull request with any new findings for a human to triage. Nothing merges by
+# itself. Jobs outside the generated block are yours.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # >>> devloop:generated (sync-manifest rewrites this block)
+  audit:
+    permissions:
+      contents: write # the findings branch
+      pull-requests: write # the findings pull request
+    uses: samhughes-fea/repository-guidelines/.github/workflows/doc-audit.yml@doc-v0.3.0
+    with:
+      ref: doc-v0.3.0
+      policy: .docs-policy.yml
+      store: .docs-findings
+  # <<< devloop:generated
