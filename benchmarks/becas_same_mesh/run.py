@@ -79,29 +79,49 @@ NOTES = {
 }
 
 
-HASH_DIGITS = 12
-"""Significant digits each real is hashed at. The writer prints 17 so BECAS gets the exact
-doubles, but the last bits of a built mesh's coordinates follow the platform's maths library
-(MH104 wall angles from numpy with and without AVX-512 differ in the 17th digit), and that is not a different
-input. Twelve digits is far finer than any stiffness BECAS reports and far coarser than
-rounding noise."""
-
-
-def _canonical(token: str) -> str:
-    if token.lstrip("+-").isdigit():
-        return token
-    return f"{float(token):.{HASH_DIGITS}g}"
-
-
 def input_sha256(folder: Path) -> str:
-    """SHA-256 over the four BECAS input files our writer wrote in ``folder``, in a fixed
-    order, each real at :data:`HASH_DIGITS` significant digits."""
+    """SHA-256 over the four BECAS input files our writer wrote in ``folder``, in a fixed order:
+    the exact input BECAS ran on, as recorded."""
     h = hashlib.sha256()
     for name in INPUT_FILES:
-        text = (Path(folder) / name).read_text()
-        rows = (" ".join(_canonical(t) for t in line.split()) for line in text.splitlines())
-        h.update(("\n".join(rows) + "\n").encode())
+        h.update((Path(folder) / name).read_bytes())
     return h.hexdigest()
+
+
+def input_fingerprint(folder: Path) -> Dict:
+    """What identifies the input across machines, for the test that the recorded numbers still
+    describe it. The SHA-256 cannot: the writer prints reals at 17 digits so BECAS gets the
+    exact doubles, and their last bits follow the platform's maths library (MH104's wall angles
+    differ in the 17th digit with and without AVX-512), while many MH104 coordinates sit on a
+    rounding boundary at 12 or 13 digits, so no rounding is stable either. Per file: the SHA-256
+    of the integer tokens (ids, connectivity, material numbers), which are exact, and three
+    sums of the real tokens (plain, absolute, weighted by position), compared to a relative
+    1e-10, which any change to the writer or the case moves."""
+    out: Dict = {}
+    for name in INPUT_FILES:
+        ints, reals = [], []
+        for token in (Path(folder) / name).read_text().split():
+            (ints if token.lstrip("+-").isdigit() else reals).append(token)
+        x = np.array([float(t) for t in reals])
+        w = np.arange(1, len(x) + 1)
+        out[name] = {"ints_sha256": hashlib.sha256(" ".join(ints).encode()).hexdigest(),
+                     "reals": len(x),
+                     "sums": [float(x.sum()), float(np.abs(x).sum()), float((w * x).sum())]}
+    return out
+
+
+def fingerprints_match(a: Dict, b: Dict, rtol: float = 1e-10) -> bool:
+    """Whether two :func:`input_fingerprint` results describe the same input."""
+    if set(a) != set(b):
+        return False
+    for name in a:
+        fa, fb = a[name], b[name]
+        if fa["ints_sha256"] != fb["ints_sha256"] or fa["reals"] != fb["reals"]:
+            return False
+        scale = max(abs(fa["sums"][1]), 1.0)
+        if not np.allclose(fa["sums"], fb["sums"], rtol=rtol, atol=rtol * scale):
+            return False
+    return True
 
 
 def provenance(stored: Dict, ran_on: list) -> Dict:
@@ -114,15 +134,21 @@ def provenance(stored: Dict, ran_on: list) -> Dict:
                 command="python benchmarks/becas_same_mesh/run.py --becas",
                 driver="src/anisotropic_section_model/external/run_becas.m")
     hashes = dict(prov.get("input_sha256", {}))
-    hashes.update({c: built_input_sha256(c) for c in ran_on if c in BUILT})
+    prints = dict(prov.get("input_fingerprint", {}))
+    for c in ran_on:
+        if c in BUILT:
+            hashes[c], prints[c] = built_input_identity(c)
     prov["input_sha256"] = hashes
+    prov["input_fingerprint"] = prints
     return prov
 
 
-def built_input_sha256(case: str) -> str:
-    """SHA-256 of the BECAS input our writer writes today for built case ``case``."""
+def built_input_identity(case: str):
+    """``(input_sha256, input_fingerprint)`` of the BECAS input our writer writes today for
+    built case ``case``."""
     with tempfile.TemporaryDirectory() as tmp:
-        return input_sha256(write_becas(BUILT[case](1), Path(tmp) / case))
+        folder = write_becas(BUILT[case](1), Path(tmp) / case)
+        return input_sha256(folder), input_fingerprint(folder)
 
 
 def mesh_for(case: str):

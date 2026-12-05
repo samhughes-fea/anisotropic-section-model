@@ -144,7 +144,7 @@ def test_recorded_numbers_carry_their_provenance():
     prov = _stored()["_provenance"]
     assert prov["program"] == "BECAS" and prov["version"] and prov["runtime"] and prov["recorded"]
     assert prov["command"].startswith("python benchmarks/becas_same_mesh/run.py")
-    assert set(prov["input_sha256"]) == set(BUILT)
+    assert set(prov["input_sha256"]) == set(BUILT) == set(prov["input_fingerprint"])
 
 
 @pytest.mark.parametrize("name", list(BUILT))
@@ -157,7 +157,8 @@ def test_recorded_numbers_match_the_input_written_today(name, tmp_path):
     spec = importlib.util.spec_from_file_location("becas_same_mesh_run", BENCH / "run.py")
     run = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(run)
-    assert run.built_input_sha256(name) == _stored()["_provenance"]["input_sha256"][name]
+    _, today = run.built_input_identity(name)
+    assert run.fingerprints_match(today, _stored()["_provenance"]["input_fingerprint"][name])
 
 
 def test_becas_adapter_is_not_imported_by_the_package():

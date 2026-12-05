@@ -7,10 +7,164 @@
   "command": "python benchmarks/becas_same_mesh/run.py --becas",
   "driver": "src/anisotropic_section_model/external/run_becas.m",
   "input_sha256": {
-   "layered_cylinder": "b5959099cfebabb60a2b4693a5f82efc10d22136df27459e1fd4d894a3440b11",
-   "box_cus": "179de9303265599dc46c05047a83292ec7519ad3300a2461794ad835d6c61a3e",
-   "box_cas": "556517515a15301df99ca4e7a9e61dc1626f8136fa549c91b12bf25c669128c3",
-   "mh104": "b5999e8192e105d934d8463aae8bdc8df7d7b9e58577766545dd233c196e1f21"
+   "layered_cylinder": "3affac704219e90567d08c8042fb9eceb411c0b38ed759a113a5d77a8e3afedf",
+   "box_cus": "b909fdf6713a810deba8916f5c2975b049a30fa3428ef69dac82020201c1b3fa",
+   "box_cas": "b6b7cefa263fb70178652b34bbdb34cdd433f76f97aa426a6b5d783c47435bad",
+   "mh104": "d4457e75eb7b36a1f1e45fe6bd5174508053b2c2f2eb26e90ea748d0633e5128"
+  },
+  "input_fingerprint": {
+   "layered_cylinder": {
+    "N2D.in": {
+     "ints_sha256": "30d5f7d8036a937db39d85bfdd21e6a72ae89791557a52fd2e57caf305d2d28b",
+     "reals": 4975,
+     "sums": [
+      -1.4210854715202004e-14,
+      301.85874368470996,
+      -192376.1060592591
+     ]
+    },
+    "E2D.in": {
+     "ints_sha256": "b9dd32d1fc2ec1c9e59453e232daca106811e11ff38defc3608f2354c41a9ae0",
+     "reals": 0,
+     "sums": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "EMAT.in": {
+     "ints_sha256": "2c4aa9d52289b002fc93e92eef7dbd6778439dc2b225538f4d5521a0213bedb7",
+     "reals": 768,
+     "sums": [
+      3.343302523717284e-09,
+      69120.00000001246,
+      -2213760.0000002636
+     ]
+    },
+    "MATPROPS.in": {
+     "ints_sha256": "5aa2d2e19e46a84acc2a427be02a7f0834702840d9c96e0ea761e3f07bba714b",
+     "reals": 3,
+     "sums": [
+      0.64,
+      0.64,
+      1.28
+     ]
+    }
+   },
+   "box_cus": {
+    "N2D.in": {
+     "ints_sha256": "9b045dd840bc6a9502b103de0ca089835da2244cacc3d9211df1b5589896bab6",
+     "reals": 3468,
+     "sums": [
+      7.105427357601002e-15,
+      1004.1400000000001,
+      167838.02100000012
+     ]
+    },
+    "E2D.in": {
+     "ints_sha256": "e79b1b1de11634a8e11427f5c03d9371e779412187f4eaf1a37306d43a2823c6",
+     "reals": 0,
+     "sums": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "EMAT.in": {
+     "ints_sha256": "4b1269d6d88f8b787e754e68fd069950bb157913a016cd11575754daa820a725",
+     "reals": 0,
+     "sums": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "MATPROPS.in": {
+     "ints_sha256": "944e5d55f966db19d7483256e1ceb2acbe9a0c20bf51ac9a924622165aceb2ab",
+     "reals": 3,
+     "sums": [
+      1.26,
+      1.26,
+      2.52
+     ]
+    }
+   },
+   "box_cas": {
+    "N2D.in": {
+     "ints_sha256": "9b045dd840bc6a9502b103de0ca089835da2244cacc3d9211df1b5589896bab6",
+     "reals": 3468,
+     "sums": [
+      7.105427357601002e-15,
+      1004.1400000000001,
+      167838.02100000012
+     ]
+    },
+    "E2D.in": {
+     "ints_sha256": "e79b1b1de11634a8e11427f5c03d9371e779412187f4eaf1a37306d43a2823c6",
+     "reals": 0,
+     "sums": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "EMAT.in": {
+     "ints_sha256": "45eac8374ad3f24326071ba8b075655bc162ced7a02ec33bc821b98eb3eb2939",
+     "reals": 0,
+     "sums": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "MATPROPS.in": {
+     "ints_sha256": "944e5d55f966db19d7483256e1ceb2acbe9a0c20bf51ac9a924622165aceb2ab",
+     "reals": 3,
+     "sums": [
+      1.26,
+      1.26,
+      2.52
+     ]
+    }
+   },
+   "mh104": {
+    "N2D.in": {
+     "ints_sha256": "791f9ee4b4011ef635f7cbd6b975156b3570f384922fddc2cceae43d590ee611",
+     "reals": 4756,
+     "sums": [
+      947.787897246588,
+      1031.6725413966221,
+      2153575.8381638476
+     ]
+    },
+    "E2D.in": {
+     "ints_sha256": "27642fe646b06b3d9fca13576c2da269c6015e369f1e9956cf62231e5a55f7bf",
+     "reals": 0,
+     "sums": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "EMAT.in": {
+     "ints_sha256": "f7ebb8e9d178085f9f51784b7d0c0c6199c48e844a1c8230eace55fa81de249d",
+     "reals": 668,
+     "sums": [
+      25738.63732176322,
+      59284.62747781428,
+      8632659.71568036
+     ]
+    },
+    "MATPROPS.in": {
+     "ints_sha256": "5590eb4a073fd6101f822f1a8403b6c3a4c0ceff2ab155e0f4f9cf12beeca79e",
+     "reals": 10,
+     "sums": [
+      3192523988.31475,
+      3192523988.31475,
+      3654062459.054211
+     ]
+    }
+   }
   },
   "note": "Added after the run, from the benchmark README (BECAS 3.3 under GNU Octave 11.3) and the commit that recorded the numbers (#56); the writer is unchanged since, so the hashes are of the input BECAS was given. BECAS's example meshes are its own files and are not hashed here."
  },
