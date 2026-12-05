@@ -93,7 +93,7 @@ import scipy.sparse.linalg as spla
 from anisotropic_section_model.stage_log import stage
 from anisotropic_section_model.solid.elements import shape
 from anisotropic_section_model.solid.material import bond_matrix, material_axes
-from anisotropic_section_model.solid.mesh import SectionMesh
+from anisotropic_section_model.solid.mesh import SectionMesh, _middle
 from anisotropic_section_model.thin_walled.section_analysis import CLASSICAL, GEOMETRIC_TERMS, T_RATE
 
 __all__ = ["SolidSectionAnalysis", "PointStress", "BENSCOTER_STRAINS"]
@@ -397,8 +397,6 @@ class SolidSectionAnalysis:
         apart (``end`` further along ``x``): the mean mesh, with node rates
         ``(end - start) / distance``. The two meshes are inputs at one station, as for
         ``solid.taper.solid_section_taper``."""
-        from anisotropic_section_model.solid.taper import _middle
-
         if distance <= 0.0:
             raise ValueError("distance must be positive")
         return cls(_middle(start, end), taper_rates=(end.nodes - start.nodes) / distance)

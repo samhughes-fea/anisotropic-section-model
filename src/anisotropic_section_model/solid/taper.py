@@ -31,19 +31,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from anisotropic_section_model.solid.mesh import SectionMesh
+from anisotropic_section_model.solid.mesh import SectionMesh, _middle
 from anisotropic_section_model.thin_walled.taper import SectionTaper
 
 __all__ = ["solid_section_taper", "solid_taper_derivative"]
-
-
-def _middle(start: SectionMesh, end: SectionMesh) -> SectionMesh:
-    if start.nodes.shape != end.nodes.shape or len(start.elements) != len(end.elements) or any(
-            not np.array_equal(a, b) for a, b in zip(start.elements, end.elements)):
-        raise ValueError("the two meshes must have the same nodes and elements")
-    return SectionMesh(0.5 * (start.nodes + end.nodes), start.elements, start.kinds, start.material_ids,
-                       start.theta, start.alpha, start.materials, start.section_id, start.ties, start.plies,
-                       stations=start.stations)
 
 
 def solid_section_taper(start: SectionMesh, end: SectionMesh, distance: float) -> SectionTaper:
