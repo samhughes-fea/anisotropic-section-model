@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Documentation: `SCOPE.md` opens with the repository's type (tool) and its layer in the suite, as the guidelines' repository-types standard asks (#91).
 - CI: tests run on the shared test workflow (`tests.yml` calls the guidelines' `reusable-tests.yml`): lint and type check, the suite on 3.11 and 3.12, the wheel alone and every worked example (`examples/run_all.py`, in one job), with one required check, `tests / result`. A pull request runs the tests not marked slow; `main`, the nightly run and the `full-ci` label run everything. `requirements/lint.txt` pins NumPy for mypy (#89).
 - Labels follow the shared standard's single source: the `area:` labels come from this repository's scopes in the guidelines' `repos.yml`, so `.github/labels.yml` is removed; `label-sync` also runs weekly and deletes labels made by hand; the PR check asks for exactly one type label; the gap form sets `consumer-gap` (#88).
 ### Fixed
