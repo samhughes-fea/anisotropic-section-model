@@ -18,7 +18,7 @@ span.</p>
 ![Largest ply exposure at each cut of a three-cell blade for two load cases](../examples/14_blade_section_strength/figures/exposure_at_each_cut.png)
 
 ```bash
-pip install "anisotropic-section-model @ git+https://github.com/samhughes-fea/anisotropic-section-model@v0.14.0"
+pip install "anisotropic-section-model @ git+https://github.com/samhughes-fea/anisotropic-section-model@v0.15.0"
 ```
 
 The documentation is four manuals, after the structure used by large open-source

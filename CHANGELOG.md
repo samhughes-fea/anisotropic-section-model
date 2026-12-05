@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-05
+
 ### Added
 
 - **Solid sections solved on a curved and twisted beam** (section contract v3.3). `SolidSectionAnalysis(mesh, initial_curvature=(k_X, k_Y, k_Z))` (and `SolidSection`, `SolidSection.from_cut`) take the prebend and sweep curvatures and the pretwist rate at the station, in frame B. The strain operators and the metric are those of the curved, twisted frame, and the warping of all six forces is solved together because the forces turn with the frame, so the helical stretch of the warping is included and nothing is truncated in the rate times the section size (R12). A curved bar in pure bending matches the exact elasticity solution to 2e-8 at R/h = 2, a thin curved tube has von Kármán's pipe-bend flexibility to 1 % (the section is free to ovalise, so thin flat walls on a curved or twisted beam soften: R12 §6), and a thin pretwisted strip matches the strip's extension–twist coupling and twist stiffening, which is also the first check of `with_pretwist`'s R9.2. `SectionAnalysis.initial_curvature` records the rates; `with_pretwist` refuses a section solved with its pretwist; GBT matrices and layup derivatives of a curved section are refused for now. `SECTION_API_VERSION` is `(3, 3)`. Zero rates give the straight section bit for bit (#99).

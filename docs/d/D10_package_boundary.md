@@ -27,7 +27,7 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
-### v3.3
+### v3.3 (ASM 0.15.0)
 
 Sections solved on a curved and twisted beam ([R12](../r/R12_initial_curvature.md)):
 
