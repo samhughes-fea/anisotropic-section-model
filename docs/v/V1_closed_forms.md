@@ -14,6 +14,12 @@ the thin tube (Bredt–Batho), the slit tube, rectangles, I-beams and thick tube
 the thin-walled and the solid section. Errors are relative; the tolerances are those the
 tests assert.
 
+Example 17 adds solution verification: the grid convergence index (Celik et al. 2008,
+computed by the suite's `gci` package) of every 6 × 6 term under uniform refinement. On
+an isotropic square the observed order is the element's (Q8 h⁴, Q4 h²) and the
+extrapolated values match the closed forms; on the CAS and CUS boxes the re-entrant inner
+corners set it to about h^(4/3), and every term's GCI on the finest mesh is below 1e-3.
+
 ## Results
 
 ```{include} measured/V1.md
