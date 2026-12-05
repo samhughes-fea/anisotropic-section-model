@@ -4,8 +4,8 @@
 
 ### Added
 
-- A public-API snapshot: `tests/golden/api.json` holds every public name and signature, `tests/test_api_snapshot.py` fails when one is removed or changed without a deprecation, and `python scripts/snapshots.py --update` rewrites it after a deliberate change.
-- A typing table in D3 (which part is at which mypy level, and what is next). The package root, `closed_form`, `geometry_to_properties` and `stage_log` already passed level 3 and are now checked at it, so they cannot slip back.
+- A public-API snapshot: `tests/golden/api.json` holds every public name and signature, `tests/test_api_snapshot.py` fails when one is removed or changed without a deprecation, and `python scripts/snapshots.py --update` rewrites it after a deliberate change (#104).
+- A typing table in D3 (which part is at which mypy level, and what is next). The package root, `closed_form`, `geometry_to_properties` and `stage_log` already passed level 3 and are now checked at it, so they cannot slip back (#104).
 - `test_import_boundary.py` also forbids `onedfem` and `rotor_dynamics`, which sit in higher layers of the suite.
 
 - **Solid sections solved on a curved and twisted beam** (section contract v3.3). `SolidSectionAnalysis(mesh, initial_curvature=(k_X, k_Y, k_Z))` (and `SolidSection`, `SolidSection.from_cut`) take the prebend and sweep curvatures and the pretwist rate at the station, in frame B. The strain operators and the metric are those of the curved, twisted frame, and the warping of all six forces is solved together because the forces turn with the frame, so the helical stretch of the warping is included and nothing is truncated in the rate times the section size (R12). A curved bar in pure bending matches the exact elasticity solution to 2e-8 at R/h = 2, a thin curved tube has von Kármán's pipe-bend flexibility to 1 % (the section is free to ovalise, so thin flat walls on a curved or twisted beam soften: R12 §6), and a thin pretwisted strip matches the strip's extension–twist coupling and twist stiffening, which is also the first check of `with_pretwist`'s R9.2. `SectionAnalysis.initial_curvature` records the rates; `with_pretwist` refuses a section solved with its pretwist; GBT matrices and layup derivatives of a curved section are refused for now. `SECTION_API_VERSION` is `(3, 3)`. Zero rates give the straight section bit for bit (#99).
@@ -662,7 +662,7 @@
   (`Laminate`, `integrate_abd`) instead of composite-laminate-model, which was split
   into that package and [shell-fem](https://github.com/samhughes-fea/shell-fem).
   The tests and examples build their shell meshes with `shell_fem`.
-- `tests/test_import_boundary.py` checks that the package imports only NumPy and
+- `tests/test_import_boundary.py` checks that the package imports only NumPy and (#104).
   laminate-constitutive-model.
 
 ## 0.1.0 (unreleased)
