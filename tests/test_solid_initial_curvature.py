@@ -115,3 +115,24 @@ def test_contract_field_and_refusals():
         solid_section_derivative(sec.analysis, LayupParameter(1, 0, "angle"))
     with pytest.raises(ValueError, match="centre of curvature"):
         _ = SolidSectionAnalysis(mesh, initial_curvature=(-25.0, 0.0, 0.0)).stiffness
+
+
+@pytest.mark.parametrize("lam", [1.0, 2.0])
+def test_curved_thin_tube_has_karmans_flexibility(lam):
+    """A thin tube curved in its plane ovalises and is more flexible in bending by Karman's factor
+    ``(10 + 12 l^2) / (1 + 12 l^2)``, with the pipe factor ``l = t R / (r^2 sqrt(1 - nu^2))``. The
+    section is free to distort, so the solved curved section has the effect."""
+    from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
+
+    r, t, nu, n = 0.1, 2e-3, 0.3, 48
+    pts = {i + 1: (r * np.cos(2 * np.pi * i / n), r * np.sin(2 * np.pi * i / n)) for i in range(n)}
+    walls = [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, 1) for i in range(n)]
+    lams = {1: WallLaminate.isotropic(E, nu, t, rho=2700.0)}
+    mesh = SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), lams, elements_along=2)
+    R = lam * r * r / t
+    straight = SolidSectionAnalysis(mesh).flexibility[2, 2]
+    curved = SolidSectionAnalysis(mesh, initial_curvature=(-1.0 / R, 0.0, 0.0)).flexibility[2, 2]
+    lp = lam / np.sqrt(1 - nu**2)
+    karman = (10 + 12 * lp**2) / (1 + 12 * lp**2)
+    # Karman's two-term solution is itself within about 1 % of the exact one at these l
+    assert curved / straight == pytest.approx(karman, rel=0.01)

@@ -105,6 +105,13 @@ reference axis.
   Benscoter terms use the curved operators but have no check of their own yet.
 - Material axes are those of the section frame (A2). A ply laid along the helical surface
   of a strongly twisted section turns by `atan(k1 r)` from them.
+- The section is free to distort in its own plane, as in a long beam of constant rates. Thin
+  flat walls then bow under the pressure that the turning of their own stresses puts on
+  them: the von Kármán effect of a curved tube, and the curved-flange effect of a curved
+  box. For walls of width `b` and thickness `t` it matters when `k b^2 / t` is of order 1:
+  a 0.2 × 0.1 m box with 2 mm walls loses about 35 % of its bending stiffness at
+  `R = 4` m. Where diaphragms or bulkheads hold the section's shape, the solved section is
+  too soft.
 - The station modifier `with_pretwist` refuses a section solved with its pretwist, so the
   rate is never counted twice.
 
@@ -115,6 +122,9 @@ reference axis.
 - a curved bar in pure bending, in both planes, against the exact plane-elasticity
   solution (Golovin) with `nu = 0`, at `R / h` = 2, 5 and 50: within `1e-6` (measured
   `2e-8` at `R / h = 2`, where the straight section is 0.9 % off);
+- a thin circular tube curved in its plane against von Kármán's pipe-bend flexibility
+  factor `(10 + 12 l^2) / (1 + 12 l^2)`, `l = t R / (r^2 sqrt(1 - nu^2))`: within 1 %
+  (measured 0.2 % at `l` = 1 and 0.1 % at 2);
 - a thin pretwisted strip against the extension–twist coupling `E k b^3 t / 12` and the
   twist stiffening `E k^2 b^5 t / 80` of the pretwisted strip {cite:p}`hodges2006`, and
   against `with_pretwist` (R9.2): within `1e-3 + (k b)^2`;
