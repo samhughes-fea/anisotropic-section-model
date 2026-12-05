@@ -27,6 +27,20 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
+### v3.4
+
+Sections solved on a tapered beam ([R9](../r/R9_pretwist_taper.md) section 3.5):
+
+- `solid.SolidSectionAnalysis(mesh, taper_rates=)` (and `SolidSection`) solves the section to
+  first order in the taper, from `dr/dx` of every mesh node; `SolidSectionAnalysis.between`
+  takes two meshes of the same topology a distance apart. The rates are numbers at one
+  station; 1d-fem keeps the change of the section along the span.
+- `SectionAnalysis.taper_solved` (optional, default `False`): the 6 x 6 already carries the
+  taper, so `with_taper` refuses it. GBT matrices, layup derivatives and stresses from
+  Benscoter strains of a tapered section are refused for now; its Benscoter stiffness is the
+  prismatic one with the tapered 6 x 6.
+- `SECTION_API_VERSION = (3, 4)`.
+
 ### v3.3 (ASM 0.15.0)
 
 Sections solved on a curved and twisted beam ([R12](../r/R12_initial_curvature.md)):

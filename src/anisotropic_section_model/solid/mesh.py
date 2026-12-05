@@ -310,6 +310,16 @@ class SectionMesh:
 
 
 # ---------------------------------------------------------------------- helpers
+def _middle(start: "SectionMesh", end: "SectionMesh") -> "SectionMesh":
+    """The mesh at the mean of two meshes' nodes (same topology)."""
+    if start.nodes.shape != end.nodes.shape or len(start.elements) != len(end.elements) or any(
+            not np.array_equal(a, b) for a, b in zip(start.elements, end.elements)):
+        raise ValueError("the two meshes must have the same nodes and elements")
+    return SectionMesh(0.5 * (start.nodes + end.nodes), start.elements, start.kinds, start.material_ids,
+                       start.theta, start.alpha, start.materials, start.section_id, start.ties, start.plies,
+                       stations=start.stations)
+
+
 def _structured_q8(at, n_u: int, n_v: int) -> Tuple[np.ndarray, List[np.ndarray]]:
     """A ``n_u x n_v`` grid of ``Q8`` on the map ``(u, v) in [0, 1]^2 -> (y, z)``."""
     gu, gv = 2 * n_u + 1, 2 * n_v + 1

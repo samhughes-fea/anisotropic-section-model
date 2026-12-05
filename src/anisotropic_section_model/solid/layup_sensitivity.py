@@ -474,6 +474,9 @@ def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool 
     if getattr(an, "_rates", None) is not None:
         raise NotImplementedError("layup derivatives of a section solved with initial_curvature are not "
                                   "available yet")
+    if getattr(an, "taper_rates", None) is not None:
+        raise NotImplementedError("layup derivatives of a section solved with taper_rates are not available "
+                                  "yet: use the prismatic mesh with SectionAnalysis.with_taper")
 
     d = _solid_section_derivative(an, param, benscoter, geometric)
     if laminates is not None and param.laminate_id in laminates:
