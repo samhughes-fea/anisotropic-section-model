@@ -27,7 +27,7 @@ jobs:
   tests:
     # A label other than full-ci starts no new run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@6240e635a774c59584977baf3383ef7cbeb0e2e1 # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@cde057bcb3623b88d5df6f972cc4dbfdbdb2bece # pinned by the sync
     with:
       package: "anisotropic_section_model"
       python: '["3.11", "3.12"]'
