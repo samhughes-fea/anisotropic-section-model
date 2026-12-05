@@ -27,6 +27,20 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
+### v3.1 (ASM 0.13.0)
+
+One optional argument, for 2D sections whose taper is split by laminate:
+
+- `solid.layup_sensitivity.solid_section_derivative(..., laminates=)` takes
+  `{laminate_id: WallLaminate}` (the laminates the mesh's ply tags name) and fills
+  `SectionDerivative.wall_axial`, the derivative of the parameter's laminate's axial wall
+  stiffness. With it, `section_analysis_derivative` differentiates a 2D section carrying a
+  thin-walled taper split by laminate (`SectionTaper.parts`, as
+  `thin_walled.taper.section_taper_from_geometry` gives) exactly as it does a thin-walled
+  one: the taper's derivative is `wall_axial` times the laminate's share. Without
+  `laminates`, `wall_axial` is 0 as before.
+- `SECTION_API_VERSION = (3, 1)`. A 1d-fem that needs the argument sets `SECTION_API = (3, 1)`.
+
 ### v3.0 (0.12.0, with a 1d-fem pair)
 
 1d-fem needs the matching release (`SECTION_API = (3, 0)`); it refuses a 2.x provider and

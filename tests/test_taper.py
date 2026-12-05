@@ -138,3 +138,48 @@ def test_thin_walled_thickness_derivative_of_stiffness_and_mass(ply):
     np.testing.assert_allclose(d.stiffness, axes.from_engine(a.stiffness - b.stiffness) / (2 * h), rtol=1e-5,
                                atol=1e-6 * np.abs(d.stiffness).max())
     assert d.mass["m"] == pytest.approx((a.mass_properties["m"] - b.mass_properties["m"]) / (2 * h), rel=1e-7)
+
+
+@pytest.mark.parametrize("kind, ply", [("angle", (1, 1)), ("thickness", (1, 0)), ("thickness", (2, 1))])
+def test_2d_section_with_a_split_thin_walled_taper(kind, ply):
+    """A 2D section carrying a thin-walled taper split by laminate (``section_taper``, as a
+    blade-cut job writes for 2D sections): ``laminates`` fills ``wall_axial``, the same as
+    the thin-walled one's, so the section derivative includes the taper's."""
+    x, dx = 0.8, 1e-3
+    p = LayupParameter(*ply, kind)
+
+    def taper(lams):
+        return section_taper(*_cuts(x, dx, lams), lams, dx)
+
+    def element(mesh, lams):
+        return SectionAnalysis.from_solid(SolidSectionAnalysis(mesh)).with_taper(taper(lams))
+
+    lams = _lams()
+    mid = SectionMesh.from_thin_walled(_box(_depth(x)), lams, elements_along=3)
+    sa = element(mid, lams)
+    assert sa.taper_parts is not None
+    d = solid_section_derivative(SolidSectionAnalysis(mid), p, laminates=lams)
+    tw = section_derivative(ThinWalledSectionAnalysis(_box(_depth(x)), lams), p)
+    assert d.wall_axial == pytest.approx(tw.wall_axial, rel=1e-12)
+    assert d.wall_axial != 0.0
+    exact = section_analysis_derivative(sa, d).stiffness
+    if kind == "angle":
+        h = 1e-2
+
+        def stiffness(s):
+            changed = _lams(ply, d_angle=s)
+            return element(SectionMesh.from_thin_walled(_box(_depth(x)), changed, elements_along=3), changed).stiffness
+
+        fd = (stiffness(h) - stiffness(-h)) / (2 * h)
+    else:
+        # the untapered 2D thickness derivative is checked in test_solid_layup_sensitivity
+        # (moved meshes with re-made ties); here the taper's share on top of it
+        h = 1e-6
+        untapered = SectionAnalysis.from_solid(SolidSectionAnalysis(mid))
+        exact = exact - section_analysis_derivative(untapered, d).stiffness
+        fd = (taper(_lams(ply, d_thickness=h)).matrix()
+              - taper(_lams(ply, d_thickness=-h)).matrix()) / (2 * h)
+    np.testing.assert_allclose(exact, fd, rtol=1e-5, atol=1e-6 * np.abs(fd).max())
+    # without laminates the taper's share is missing
+    d0 = solid_section_derivative(SolidSectionAnalysis(mid), p)
+    assert d0.wall_axial == 0.0

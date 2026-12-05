@@ -58,7 +58,7 @@ import numpy as np
 import numpy.typing as npt
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 0)
+SECTION_API_VERSION: Tuple[int, int] = (3, 1)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
