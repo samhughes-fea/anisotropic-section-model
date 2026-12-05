@@ -4,7 +4,7 @@
 
 ### Added
 
-- Documentation: worked example 17, solution verification. The grid convergence index (Celik et al. 2008, from the suite's `gci` package, now pinned in `requirements/suite.txt` for the examples) of every 6 × 6 term under uniform refinement: Q8 at h⁴ and Q4 at h² on an isotropic square, with the extrapolated values on the closed forms; about h^(4/3) on the CAS and CUS boxes, set by the re-entrant inner corners, with every term and coupling within 0.06 % on the finest mesh (#113).
+- Documentation: worked example 17, solution verification. The grid convergence index (Celik et al. 2008, from the suite's `gci` package, now pinned in `requirements/suite.txt` for the examples) of every 6 × 6 term under uniform refinement: Q8 at h⁴ and Q4 at h² on an isotropic square, with the extrapolated values on the closed forms; about h^(4/3) on the CAS and CUS boxes, set by the re-entrant inner corners, with every term and coupling within 0.06 % on the finest mesh; and the thin-walled engine, exact on straight walls (a box is independent of its segment count) and converging at h² on curved ones (tube and two-cell ellipse), with the extrapolated tube on the thin-ring formulas (#113).
 
 ### Changed
 

@@ -5,7 +5,8 @@ discretisation error. *Code verification* shows the solver converges to the righ
 where an exact one exists ([example 08](../08_isotropic_sections/),
 [example 11](../11_solid_sections_vs_becas_vabs/)). *Solution verification* estimates the
 error of a result where no exact answer exists, from the result itself on a sequence of
-refined meshes. This example does that for every term of the 6 × 6 with the grid
+refined meshes. This example does that for every term of the 6 × 6, for the solid engine
+and for the thin-walled one, with the grid
 convergence index (GCI), computed by the suite's
 [gci](https://github.com/samhughes-fea/gci) package (`gci.grid_convergence_index`). This
 package does not compute it.
@@ -13,6 +14,8 @@ package does not compute it.
 ![Error against element size: the isotropic square against its exact values, the CAS and CUS boxes against their extrapolated values](figures/convergence.png)
 
 ![GCI of every term and coupling of the CAS and CUS boxes on the finest mesh](figures/box_gci.png)
+
+![Thin-walled engine: relative error against segment size for the tube and the two-cell ellipse](figures/thin_walled_convergence.png)
 
 ## The method
 
@@ -34,6 +37,15 @@ the meshes are in the asymptotic range and the GCI can be trusted.
 |---|---|---|
 | Isotropic square, side 0.1 m, ν = 0 | Q8 at 8, 16, 32 elements a side; Q4 at 8, 16, 32 | GA = 5/6 G A (exact at ν = 0); GJ from the Saint-Venant series; EA and EI exact |
 | CAS and CUS boxes at 15° ([examples 09](../09_composite_box_couplings/) and [10](../10_coupled_torsion/), Chandra et al. 1990 size, AS4/3501-6) | `_shared.composite_box.solid` at refine 1, 2, 3 and 4 (Q8, one element row per ply at refine 1) | none: the GCI is the estimate |
+
+| Thin-walled CAS and CUS boxes | `_shared.composite_box.thin` at 2, 4 and 8 segments a wall | each other: straight walls should give the same 6 × 6 |
+| Thin-walled aluminium tube, R = 0.1 m, t = 2 mm | regular polygon of 16, 32, 64, 128 segments | thin ring: EA = 2πERt, EI = πER³t, GJ = 2πGR³t + 2πGRt³/3 |
+| Thin-walled carbon tube, same size, AS4/3501-6 [30]₄ | 16, 32, 64, 128 segments | none: the GCI is the estimate |
+| Thin-walled two-cell ellipse, 1.0 × 0.24 m, skin [20/20/−45/45], web [45/−45/−45/45] at mid-chord | 32, 64, 128, 256 skin segments, web at n/8 | none: the GCI is the estimate |
+
+The thin-walled engine integrates each straight wall segment exactly, so its only
+discretisation error is the geometry: a curved wall drawn as a polygon. Refining means more,
+shorter segments on the same curve.
 
 Every diagonal term is reported, and every coupling with |K_ij| / √(K_ii K_jj) above 0.05.
 
@@ -80,18 +92,48 @@ The full table, for every term and coupling, is printed by the script.
   would recover a higher rate, but its sizes no longer scale by one factor, so the GCI would
   need a representative size per mesh.
 
+**Thin-walled engine**
+
+| Section | Term | p (coarse, fine window) | GCI (fine) | Extrapolated vs exact |
+|---|---|---|---:|---:|
+| CAS, CUS boxes | all | none: 2, 4 and 8 segments agree to 2e-14 | | |
+| Al tube | EA | 2.00 | 1.3e-4 | 5e-8 |
+| Al tube | EI | 2.00 | 6.3e-4 | 3.9e-5 |
+| Al tube | GJ | 1.99 | 8.8e-4 | 3.0e-6 |
+| +30° carbon tube | GJ | 1.99, 1.99 | 8.8e-4 | |
+| +30° carbon tube | EA–GJ | 2.00, 2.00 | 5.0e-4 | |
+| Two-cell ellipse | GJ | 2.00, 2.00 | 2.2e-4 | |
+| Two-cell ellipse | EA–GJ | 2.00, 2.00 | 1.3e-4 | |
+
+- **Straight walls are exact.** Splitting a box's straight walls into more segments changes
+  nothing beyond round-off, so on a box the thin-walled result has no discretisation error
+  at all; its error against the solid model is the thin-wall modelling error, which mesh
+  refinement cannot reduce.
+- **Curved walls converge at h².** A polygon inscribed in a curve misses its length and
+  enclosed area by O(h²), and every term, coupling and cell inherits that order. The two
+  windows agree to 0.005 in p, so the GCI is reliable, and on the Al tube it bounds the true
+  error on every term.
+- The extrapolated tube lands on the thin-ring formulas within 4e-5. The remainder is
+  O((t/R)²), the wall's own bending through the thickness, which the thin-ring formulas leave
+  out; it is a modelling difference, not a discretisation one.
+- So for a blade section the thin-walled error budget is the airfoil's curvature over the
+  segment length, which the GCI measures directly, and the thin-wall assumption itself, which
+  only the solid engine or a shell model can measure.
+
 ## Checks
 
-86 checks, about 70 s: the square's observed orders, extrapolated values and GCI bounds;
+133 checks, about 80 s: the square's observed orders, extrapolated values and GCI bounds;
 the boxes' GJ order within 0.05 of 4/3, every diagonal term's order in both windows, the
 GCI on the finest mesh below 1e-3 for every term and coupling, and the GCI falling with
-refinement.
+refinement; the thin-walled boxes' independence of segment count, the tubes' and ellipse's
+order within 0.05 of 2 in both windows, the Al tube's extrapolated values on the thin ring
+with its GCI bounding the true error, and every thin-walled GCI below 1e-3.
 
 ## Running it
 
 ```bash
 pip install "gci @ git+https://github.com/samhughes-fea/gci@9ead20a74d83139d2f72c2bb44eb5cf380572eed"
-python examples/17_solution_verification_gci/solution_verification_gci.py           # solve (about 70 s)
+python examples/17_solution_verification_gci/solution_verification_gci.py           # solve (about 80 s)
 python examples/17_solution_verification_gci/solution_verification_gci.py --reuse   # redraw and re-check
 ```
 

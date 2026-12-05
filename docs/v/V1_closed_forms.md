@@ -19,6 +19,9 @@ computed by the suite's `gci` package) of every 6 × 6 term under uniform refine
 an isotropic square the observed order is the element's (Q8 h⁴, Q4 h²) and the
 extrapolated values match the closed forms; on the CAS and CUS boxes the re-entrant inner
 corners set it to about h^(4/3), and every term's GCI on the finest mesh is below 1e-3.
+The thin-walled engine integrates straight walls exactly, so a box does not depend on its
+segment count; on curved walls it converges at h², and the extrapolated tube matches the
+thin-ring formulas.
 
 ## Results
 
