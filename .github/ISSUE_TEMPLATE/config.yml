@@ -2,7 +2,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
-    url: https://github.com/samhughes-fea/anisotropic-section-model#readme
+    url: https://samhughes-fea.github.io/anisotropic-section-model/
     about: Manual and API reference.
   - name: Security report
     url: https://github.com/samhughes-fea/anisotropic-section-model/security/advisories/new

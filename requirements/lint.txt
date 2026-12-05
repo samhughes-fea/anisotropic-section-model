@@ -2,3 +2,5 @@
 # rule set is a deliberate change, so Dependabot leaves ruff alone.
 ruff==0.17.4
 mypy==2.4.1
+# What mypy needs to import, so the types it checks are real (the ci standard).
+numpy==2.5.5

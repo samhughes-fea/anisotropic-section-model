@@ -1,78 +1,39 @@
+# Synced from the shared development standard 0.2.1. Edit it there, not here.
 name: tests
 
+# The standard checks, the same in every repository (shared): lint and type
+# check, the test suite on the Python matrix, the wheel alone, and the examples.
+# A pull request takes the fast lane (tests not marked slow, oldest and newest
+# Python); main, the nightly run and a pull request labelled full-ci run
+# everything. Checks only this repository needs go in a workflow of its own.
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A label other than full-ci gets a group of its own, so it cancels nothing.
+  group: tests-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements/lint.txt
-      - run: pip install -r requirements/lint.txt numpy
-      - run: ruff check .
-      - name: Typecheck
-        run: mypy
-
-  pytest:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12"]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install GEOS, which the geometry kernel loads
-        run: sudo apt-get update && sudo apt-get install -y libgeos-dev
-      - name: Install the constitutive model, and the geometry kernel and shell FE for the tests
-        # not on PyPI yet: requirements/geometry.txt and suite.txt pin them to their repositories
-        run: |
-          pip install -r requirements/geometry.txt -r requirements/suite.txt
-      - name: Install package
-        run: pip install -e ".[dev]"
-      - name: Run tests
-        run: pytest -q
-      - name: Build sdist and wheel
-        run: python -m build
-
-  examples:
-    # every worked example, solved in full; each one checks its results against its
-    # references (closed forms, published values, shell models) and fails if one drifts
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        example: ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "14", "15"]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Install GEOS, which the geometry kernel loads
-        run: sudo apt-get update && sudo apt-get install -y libgeos-dev
-      - name: Install the constitutive model, the geometry kernel and shell FE
-        run: |
-          pip install -r requirements/geometry.txt -r requirements/suite.txt
-      - name: Install package
-        run: pip install -e ".[dev]"
-      - name: Run example ${{ matrix.example }}
-        env:
-          MPLBACKEND: Agg
-        run: python examples/run_all.py ${{ matrix.example }}
+  tests:
+    # A label other than full-ci starts no new run.
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@3dc4ed436173c3f2ff126959da3ae1b24054a096 # pinned by the sync
+    with:
+      package: "anisotropic_section_model"
+      python: '["3.11", "3.12"]'
+      system-packages: "libgeos-dev"
+      setup: "pip install -r requirements/geometry.txt -r requirements/suite.txt"
+      install: "pip install -e \".[dev]\""
+      coverage: true
+      core-install-skip: ""
+      coverage-floor: 0

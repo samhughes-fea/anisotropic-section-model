@@ -17,6 +17,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # the strip-attribution job edits the PR body
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-pr-title.yml@5d7d888bdd1fcffcb06874bae637726dede64d8f # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-pr-title.yml@3dc4ed436173c3f2ff126959da3ae1b24054a096 # pinned by the sync
     with:
       scopes: "solid thin-walled benchmarks"
