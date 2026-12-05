@@ -145,7 +145,8 @@ class _Point:
         self.C = C
         self.sqrt_g = 1.0
         self.B0 = self.B
-        self.rate = self.G = None
+        self.rate: Optional[npt.NDArray[np.float64]] = None
+        self.G: Optional[npt.NDArray[np.float64]] = None
         if rates is not None:
             self.Z, self.B, self.Nx, self.sqrt_g = _curved(q.y, q.z, q.N, q.dN, self.Z, self.B, self.Nx, rates)
             self.weight = q.weight * self.sqrt_g
@@ -219,7 +220,8 @@ def _taper_rates(p: "_Point") -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.f
     """``d/dx`` along the tapered beam of ``Z``, ``B`` and the weight at a point, at fixed
     material point: ``Z`` follows the point (``Z`` at ``r'`` less its constant part), the
     in-plane gradient turns as ``-G^T grad`` and the area grows as ``tr G``."""
-    yp, zp = p.rate
+    assert p.rate is not None and p.G is not None
+    yp, zp = float(p.rate[0]), float(p.rate[1])
     Z_x = np.zeros((6, 6))
     Z_x[_XX, 1:3] = (zp, -yp)
     Z_x[_XZ, 5] = yp
@@ -601,6 +603,7 @@ class SolidSectionAnalysis:
 
         out: Dict[str, Any] = {k: (T.T @ full(k) @ T).tocsr() for k in ("E0", "Cx0", "E_x", "Cx_x", "Mx_x")}
         V = self.taper_rates
+        assert V is not None
         modes_x = np.zeros((nf, 6))                      # the rigid motions follow the nodes
         modes_x[1::3, 3], modes_x[2::3, 3] = -V[:, 1], V[:, 0]
         modes_x[0::3, 4] = V[:, 1]
