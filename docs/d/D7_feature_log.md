@@ -21,6 +21,7 @@ release.
 | FD-011 | Wall stations of 2D meshes; the 2D GBT warping releases its hoop force (contract 2.4) | [R5](../r/R5_gbt.md) | `test_solid_gbt_hoop.py` | #68 | 0.11.0 |
 | FD-012 | Documentation site: the U, R, V and D manuals and the measured V tables | – | – | #70 and after | next |
 | FD-013 | Section contract 3.0: the contract in frame B | [D10](D10_package_boundary.md) | `test_section_contract_v3.py` | #75 | 0.12.0 |
+| FD-014 | Contract 3.1: layup derivatives of a 2D section with a thin-walled taper split by laminate | [D10](D10_package_boundary.md) | `test_taper.py` | #93 | 0.13.0 |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
