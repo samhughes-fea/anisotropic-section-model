@@ -26,7 +26,9 @@ fails the build if an error exceeds its tolerance, so the published errors are t
 of the code the site documents. Run it locally with `python scripts/validation.py`
 (rewrite the tables) or `--check` (compare only); it needs the test environment.
 
-The closed forms of pretwist and taper (R9.2, R9.5) have no check of their own yet.
+The closed forms of pretwist and taper (R9.2, R9.5) have no check of their own yet. The
+second-order, GBT buckling and Brazier terms of R11 are checked in 1d-fem, where the beams
+use them; ASM has no closed-form check of its own for (R11.2) and (R11.3).
 
 ```{toctree}
 :maxdepth: 1
