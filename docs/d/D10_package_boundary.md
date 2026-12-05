@@ -27,7 +27,7 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
-### v3.2 (next release)
+### v3.2 (ASM 0.14.0)
 
 Blade cuts meshed in 2D, with their thin-walled taper:
 

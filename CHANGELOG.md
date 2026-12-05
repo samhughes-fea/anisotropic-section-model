@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-05
+
 ### Added
 
 - **Layup derivatives of blade cuts' tapers in their 2D meshes' ply numbering** (section contract v3.2). A blade cut's thin-walled taper is split by wall stack (a cap on a skin is one stack), but its 2D mesh tags plies by layer. `section_taper_from_geometry(..., ply_laminates=)` takes the mesh's `laminates` and fills the new `SectionTaper.ply_rates`, the coupling's derivative per ply angle or thickness of each layer ply (`sum_s dA_s / dp parts[s]` over the stacks holding it). `taper_derivative`, and so `solid_section_derivative(taper=)`, uses it. `SECTION_API_VERSION` is `(3, 2)`. `tests/test_blade_cut_taper_ply_rates.py` checks the rates against central differences of the taper (#95).

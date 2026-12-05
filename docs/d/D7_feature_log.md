@@ -22,6 +22,7 @@ release.
 | FD-012 | Documentation site: the U, R, V and D manuals and the measured V tables | – | – | #70 and after | next |
 | FD-013 | Section contract 3.0: the contract in frame B | [D10](D10_package_boundary.md) | `test_section_contract_v3.py` | #75 | 0.12.0 |
 | FD-014 | Contract 3.1: layup derivatives of a 2D section with a thin-walled taper split by laminate | [D10](D10_package_boundary.md) | `test_taper.py` | #93 | 0.13.0 |
+| FD-015 | Contract 3.2: ply rates of a blade cut's thin-walled taper in its 2D mesh's ply numbering | [D10](D10_package_boundary.md) | `test_blade_cut_taper_ply_rates.py` | #95 | 0.14.0 |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
