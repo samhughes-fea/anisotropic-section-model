@@ -20,4 +20,4 @@ concurrency:
 
 jobs:
   analyze:
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-codeql.yml@cde057bcb3623b88d5df6f972cc4dbfdbdb2bece # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-codeql.yml@795bd94387a9a73124373c38e35a1d20a91aee47 # pinned by the sync
