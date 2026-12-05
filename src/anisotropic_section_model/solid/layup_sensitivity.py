@@ -52,7 +52,8 @@ import scipy.sparse as sp
 from anisotropic_section_model.solid.elements import quadrature, shape
 from anisotropic_section_model.solid.material import _PAIRS, bond_matrix, material_axes
 from anisotropic_section_model.solid.section_analysis import _operators
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, SectionDerivative, derivative_to_b
+from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, SectionDerivative,
+                                                                     _wall_axial_derivative, derivative_to_b)
 
 __all__ = ["material_derivative", "solid_section_derivative", "point_stress_derivative"]
 
@@ -472,8 +473,6 @@ def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool 
 
     d = _solid_section_derivative(an, param, benscoter, geometric)
     if laminates is not None and param.laminate_id in laminates:
-        from anisotropic_section_model.thin_walled.layup_sensitivity import _wall_axial_derivative
-
         d = replace(d, wall_axial=_wall_axial_derivative(laminates[param.laminate_id], param))
     if taper is None:
         return d
