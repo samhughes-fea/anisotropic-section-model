@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+
+### Changed
+
+- Shared workflows re-pinned to guidelines 795bd94: the bug-log check also takes a bug log split into a folder of area pages (#111).
+
 ## [0.16.0] - 2026-12-05
 
 ### Added
