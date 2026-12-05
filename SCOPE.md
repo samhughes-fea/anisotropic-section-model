@@ -1,5 +1,7 @@
 # Scope
 
+**Type: tool** ([repository types](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/repo-types.md)),
+layer 5 of the suite: it imports laminate-constitutive-model.
 **Type: tool** ([repository types](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/repo-types.md)), layer 5 of the suite.
 
 `anisotropic-section-model` (ASM) answers *what is this cross-section?*: the
