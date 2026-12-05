@@ -3,9 +3,34 @@
 ## [Unreleased]
 
 - `SCOPE.md`: beam solves and their load cases are 1d-fem's; design load cases are the orchestrator's (#92).
+## [0.15.0] - 2026-12-05
+
+### Added
+
+- **Solid sections solved on a curved and twisted beam** (section contract v3.3). `SolidSectionAnalysis(mesh, initial_curvature=(k_X, k_Y, k_Z))` (and `SolidSection`, `SolidSection.from_cut`) take the prebend and sweep curvatures and the pretwist rate at the station, in frame B. The strain operators and the metric are those of the curved, twisted frame, and the warping of all six forces is solved together because the forces turn with the frame, so the helical stretch of the warping is included and nothing is truncated in the rate times the section size (R12). A curved bar in pure bending matches the exact elasticity solution to 2e-8 at R/h = 2, a thin curved tube has von Kármán's pipe-bend flexibility to 1 % (the section is free to ovalise, so thin flat walls on a curved or twisted beam soften: R12 §6), and a thin pretwisted strip matches the strip's extension–twist coupling and twist stiffening, which is also the first check of `with_pretwist`'s R9.2. `SectionAnalysis.initial_curvature` records the rates; `with_pretwist` refuses a section solved with its pretwist; GBT matrices and layup derivatives of a curved section are refused for now. `SECTION_API_VERSION` is `(3, 3)`. Zero rates give the straight section bit for bit (#99).
+
+- Documentation: R11 lists the section terms a beam code uses for geometric nonlinearity and stability (second-order and Wagner terms, the quartic axial points, the GBT geometric terms and the Brazier terms) and which 1d-fem solve reads each; U7 no longer reads as if ASM were linear only, and names the thin-walled engine's Kirchhoff walls. Decisions 0008 (one general engine, with VAM-style asymptotic corrections for twist, curvature and taper; no separate VAM engine) and 0009 (nonlinear material, damage and fatigue out of scope; no oblique sections; the GBT signature curve is 1d-fem's) are recorded, and `SCOPE.md` and the D9 roadmap follow them (#97).
+
+### Changed
+
+- Shared standard re-pinned: AGENTS rule 14 (log a bug when you find it) and the `conventional / bug-log` check; this repository's own rules now number from 15 (#98).
+
+## [0.14.0] - 2026-12-05
+
+### Added
+
+- **Layup derivatives of blade cuts' tapers in their 2D meshes' ply numbering** (section contract v3.2). A blade cut's thin-walled taper is split by wall stack (a cap on a skin is one stack), but its 2D mesh tags plies by layer. `section_taper_from_geometry(..., ply_laminates=)` takes the mesh's `laminates` and fills the new `SectionTaper.ply_rates`, the coupling's derivative per ply angle or thickness of each layer ply (`sum_s dA_s / dp parts[s]` over the stacks holding it). `taper_derivative`, and so `solid_section_derivative(taper=)`, uses it. `SECTION_API_VERSION` is `(3, 2)`. `tests/test_blade_cut_taper_ply_rates.py` checks the rates against central differences of the taper (#95).
+
+## [0.13.0] - 2026-12-05
+
+- Documentation: `SCOPE.md` opens with the repository's type (tool) and its layer in the suite, as the guidelines' repository-types standard asks (#91).
 - **BECAS adapter in the package, recorded numbers with provenance.** Following the shared V&V standard, ASM's BECAS adapter moves from `benchmarks/becas_same_mesh/becas_io.py` and `run_becas.m` to the optional module `anisotropic_section_model.external.becas` (with the driver as package data), so an orchestrator can import it rather than copy it. Nothing in the solvers imports it. `run_becas` runs MATLAB or Octave in its own process group, kills the group on timeout, and returns the runtime's version and BECAS's (from `BECAS_VERSION`, since BECAS does not report it). `becas_reference.json` gains `_provenance` (BECAS 3.3, GNU Octave 11.3, 2026-12-04, the command, the SHA-256 of each built case's input), and tests check it and fail if the writer would now give BECAS a different input. The BECAS tests carry the `external` marker; `slow`, `private_data` and `external` are registered with `--strict-markers`; `.gitignore` blocks BECAS folders and output files. `SCOPE.md` states the repository type (#90).
 - CI: tests run on the shared test workflow (`tests.yml` calls the guidelines' `reusable-tests.yml`): lint and type check, the suite on 3.11 and 3.12, the wheel alone and every worked example (`examples/run_all.py`, in one job), with one required check, `tests / result`. A pull request runs the tests not marked slow; `main`, the nightly run and the `full-ci` label run everything. `requirements/lint.txt` pins NumPy for mypy (#89).
 - Labels follow the shared standard's single source: the `area:` labels come from this repository's scopes in the guidelines' `repos.yml`, so `.github/labels.yml` is removed; `label-sync` also runs weekly and deletes labels made by hand; the PR check asks for exactly one type label; the gap form sets `consumer-gap` (#88).
+### Added
+
+- **Layup derivatives of a 2D section with a thin-walled taper split by laminate** (section contract v3.1). `solid_section_derivative` takes `laminates` (`{laminate_id: WallLaminate}`, the laminates the mesh's ply tags name) and fills `SectionDerivative.wall_axial`, the derivative of the parameter's laminate's axial wall stiffness, as `section_derivative` does for a thin-walled section. `section_analysis_derivative` then adds that laminate's share of a split taper (`SectionTaper.parts`, as `section_taper_from_geometry` writes for 2D blade sections), so a 2D section tapered this way has exact layup derivatives. Without `laminates` nothing changes. `SECTION_API_VERSION` is `(3, 1)`. `tests/test_taper.py` checks it against central differences (#93).
+
 ### Fixed
 
 - **`RestrainedTorsionBeam.solve` in Vlasov's theory (`S=None`) imposes φ = θ′ exactly**, with a Lagrange multiplier that is the warping torque, instead of a penalty S = 10⁶ GJ. The penalty's ill-conditioning added round-off of about 10⁻⁵ to the twist on the default 80-element mesh (it grew with refinement and moved between CPUs), which made `test_restrained_torsion_closed_form_and_fe` fail intermittently. The tip twist now converges at fourth order (3·10⁻⁸ on 80 elements) and the torque balances to round-off; the test tolerances are tightened accordingly ([GB-002](docs/d/D6_bug_log.md#gb-002)) (#84).

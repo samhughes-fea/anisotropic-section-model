@@ -41,6 +41,18 @@ the thin-walled system with its ``Y`` terms zero. With ``eps = Phi F0`` at ``x =
 flexibility is ``int Phi^T C Phi dA``. Tied nodes (``SectionMesh.ties``, where a wall's end
 joins another wall's strip) are eliminated before the solve.
 
+Initial twist and curvature
+---------------------------
+With ``initial_curvature`` the section belongs to a beam whose frame turns as
+``b_i' = k x b_i`` (twist ``k1`` and curvatures ``k2``, ``k3`` in the engine frame). The
+strain operators become ``Z / sqrt(g)``, ``N_x / sqrt(g)`` and ``B + R_k / sqrt(g)``, with
+``sqrt(g) = 1 - y k3 + z k2`` and ``R_k`` the frame's turning applied to the warping, and
+each point weighs ``sqrt(g) dA`` (Yu et al. 2002, in Giavotto's form). The forces turn with
+the frame too, ``F' = (T_RATE - k x) F``, which is no longer nilpotent, so the warping
+equations of all six forces are solved together (``_curved_solution``). Nothing is
+truncated in ``k`` times the section size: a curved bar in pure bending matches the exact
+elasticity solution (Golovin) to round-off, and a pretwisted strip Rosen's coupling.
+
 Stresses and restrained warping
 -------------------------------
 ``point_stresses`` and ``stress_at`` give the 3D stresses anywhere in the section, in
@@ -106,16 +118,72 @@ def _operators(y: float, z: float, N: npt.NDArray[np.float64], dN: npt.NDArray[n
 
 
 class _Point:
-    """A quadrature point with its strain operators and material stiffness."""
+    """A quadrature point with its strain operators and material stiffness.
 
-    __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N")
+    With initial rates ``k = (k1, k2, k3)`` (engine frame) the operators are those of the
+    curved and twisted beam (``_curved``) and ``weight`` carries the metric ``sqrt(g)``;
+    ``dN`` keeps the plain in-plane shape-function gradients.
+    """
 
-    def __init__(self, q, dofs, C):
+    __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g")
+
+    def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
         self.dofs = dofs
         self.N = q.N
+        self.dN = q.dN
         self.Z, self.B, self.Nx = _operators(q.y, q.z, q.N, q.dN)
         self.C = C
+        self.sqrt_g = 1.0
+        if rates is not None:
+            self.Z, self.B, self.Nx, self.sqrt_g = _curved(q.y, q.z, q.N, q.dN, self.Z, self.B, self.Nx, rates)
+            self.weight = q.weight * self.sqrt_g
+
+
+def _curved(y: float, z: float, N, dN, Z, B, Nx, rates: Tuple[float, float, float]):
+    """Strain operators of a beam with initial twist ``k1`` and curvatures ``k2``, ``k3``.
+
+    The section frame ``b_i(x)`` turns as ``b_i' = k x b_i``. A point at ``(y, z)`` has the
+    metric ``sqrt(g) = 1 - y k3 + z k2``, and the derivative along the beam of a field ``u``
+    with components in ``b_i`` is ``(u' + k x u + k1 (z u_,y - y u_,z)) / sqrt(g)`` (Hodges
+    2006; Yu et al. 2002). So, with ``R`` that operator's ``k`` part on the warping::
+
+        Z~ = Z / sqrt(g),   N_x~ = N_x / sqrt(g),   B~ = B + R / sqrt(g),   dA~ = sqrt(g) dA.
+
+    These are exact for the linear strains of a beam whose rates are constant; nothing is
+    truncated in ``k`` times the section size.
+    """
+    k1, k2, k3 = rates
+    sg = 1.0 - y * k3 + z * k2
+    if sg <= 0.0:
+        raise ValueError(
+            f"the section point ({y:.4g}, {z:.4g}) is past the centre of curvature "
+            f"(1 - y k3 + z k2 = {sg:.3g}): the initial curvature is too large for the section")
+    n = N.size
+    K = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])   # k x
+    tw = k1 * (z * dN[0] - y * dN[1])                                  # k1 (z d/dy - y d/dz) N
+    R3 = np.zeros((3, 3 * n))
+    for c in range(3):
+        R3[:, c::3] = np.outer(K[:, c], N)
+        R3[c, c::3] += tw
+    R = np.zeros((6, 3 * n))
+    R[_XX], R[_XY], R[_XZ] = R3[0], R3[1], R3[2]
+    return Z / sg, B + R / sg, Nx / sg, sg
+
+
+def _rate_map(rates: Optional[Tuple[float, float, float]]) -> npt.NDArray[np.float64]:
+    """``F' = T F`` for section forces ``FORCES`` of a beam with initial rates ``k`` (engine
+    frame): ``F' = -k x F``, ``M' = -k x M - e_1 x F`` (no distributed load)."""
+    if rates is None:
+        return T_RATE
+    k1, k2, k3 = rates
+    K = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
+    # FORCES = [N, M_y, M_z, V_y, V_z, T]: force vector (N, V_y, V_z), moment vector (T, M_y, M_z)
+    f, m = [0, 3, 4], [5, 1, 2]
+    out = T_RATE.copy()
+    out[np.ix_(f, f)] -= K
+    out[np.ix_(m, m)] -= K
+    return out
 
 
 @dataclass(frozen=True)
@@ -168,6 +236,15 @@ class SolidSectionAnalysis:
     ----------
     mesh : SectionMesh
         The section (``solid/mesh.py``). Results are about its coordinate origin.
+    initial_curvature : (k_X, k_Y, k_Z), optional
+        Rates [1/m] at which the section frame turns along the beam, in frame B: the
+        curvatures about ``X`` and ``Y`` (prebend, sweep) and the pretwist rate ``k_Z`` about
+        ``+Z`` (the sign ``SectionAnalysis.with_pretwist`` uses). The section is then solved
+        on the curved and twisted beam (``_curved``): its stiffness, centres, mass per unit
+        length of the reference axis and stresses include the rates exactly, with the
+        warping solved for them, so the helical stretch of the warping is in. Each rate
+        times the section size must stay below 1. ``None`` or zeros: the straight beam,
+        bit for bit.
 
     Attributes
     ----------
@@ -180,8 +257,16 @@ class SolidSectionAnalysis:
     (right-handed). See the module docstring for the weak form.
     """
 
-    def __init__(self, mesh: SectionMesh) -> None:
+    def __init__(self, mesh: SectionMesh, initial_curvature: Optional[Sequence[float]] = None) -> None:
         self.mesh = mesh
+        self.initial_curvature: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self._rates: Optional[Tuple[float, float, float]] = None
+        if initial_curvature is not None:
+            kX, kY, kZ = (float(v) for v in initial_curvature)
+            self.initial_curvature = (kX, kY, kZ)
+            if kX or kY or kZ:
+                # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
+                self._rates = (-kZ, -kY, -kX)
         self.section_id = mesh.section_id
         n = mesh.nodes.shape[0]
         used = np.zeros(n, dtype=bool)
@@ -223,7 +308,7 @@ class SolidSectionAnalysis:
         out = []
         for q in mesh.quadrature_points():
             dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
-            out.append(_Point(q, dofs, C_el[q.element]))
+            out.append(_Point(q, dofs, C_el[q.element], self._rates))
         return out
 
     @cached_property
@@ -245,6 +330,7 @@ class SolidSectionAnalysis:
         e_r, e_c, e_v = [], [], []
         c_v = []
         Mv = []
+        x_v = []
         R = np.zeros((nf, 6))
         L = np.zeros((nf, 6))
         A = np.zeros((6, 6))
@@ -257,6 +343,7 @@ class SolidSectionAnalysis:
             Ee = np.zeros((nd, nd))
             Ce = np.zeros((nd, nd))
             Me = np.zeros((nd, nd))
+            Xe = np.zeros((nd, nd))
             for p in pts:
                 CB = p.C @ p.B
                 CZ = p.C @ p.Z
@@ -267,26 +354,38 @@ class SolidSectionAnalysis:
                 L[d] += w * p.Nx.T @ CZ
                 A += w * p.Z.T @ CZ
                 Me += w * np.kron(np.outer(p.N, p.N), np.eye(3))
+                if self._rates is not None:
+                    Xe += w * p.Nx.T @ p.C @ p.Nx
             rr, cc = np.meshgrid(d, d, indexing="ij")
             e_r.append(rr.ravel())
             e_c.append(cc.ravel())
             e_v.append(Ee.ravel())
             c_v.append(Ce.ravel())
             Mv.append(Me.ravel())
+            x_v.append(Xe.ravel())
         r, c = np.concatenate(e_r), np.concatenate(e_c)
         T = self.T
         E = T.T @ sp.csr_matrix((np.concatenate(e_v), (r, c)), shape=(nf, nf)) @ T
         Cx = T.T @ sp.csr_matrix((np.concatenate(c_v), (r, c)), shape=(nf, nf)) @ T
         M = sp.csr_matrix((np.concatenate(Mv), (r, c)), shape=(nf, nf))
         D_full = T.T @ (M @ self._full_modes)
-        return {"E": E.tocsr(), "Cx": Cx.tocsr(), "R": T.T @ R, "L": T.T @ L, "A": A,
-                "D_modes": D_full}
+        out = {"E": E.tocsr(), "Cx": Cx.tocsr(), "R": T.T @ R, "L": T.T @ L, "A": A,
+               "D_modes": D_full}
+        if self._rates is not None:
+            out["Mx"] = (T.T @ sp.csr_matrix((np.concatenate(x_v), (r, c)), shape=(nf, nf)) @ T).tocsr()
+        return out
 
     @staticmethod
     def _independent(D: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """An orthonormal basis of the columns of ``D`` (a strip on ``z = 0`` has no ``g_x = z`` mode)."""
         U, sv, _ = np.linalg.svd(D, full_matrices=False)
         return U[:, sv > 1e-12 * sv[0]]
+
+    def _saddle_matrix(self, D: npt.NDArray[np.float64]):
+        m = self._matrices
+        return sp.bmat([[m["E"], sp.csr_matrix(m["R"]), sp.csr_matrix(D)],
+                        [sp.csr_matrix(m["R"].T), sp.csr_matrix(m["A"]), None],
+                        [sp.csr_matrix(D.T), None, None]], format="csc")
 
     def _saddle(self, D: npt.NDArray[np.float64], with_psi: bool = True):
         m = self._matrices
@@ -305,20 +404,23 @@ class SolidSectionAnalysis:
             m = self._matrices
             nd = self.n_dof
             D = self._independent(m["D_modes"])
-            lu = self._saddle(D)
             n_tot = nd + 6 + D.shape[1]
             Cx, L = m["Cx"], m["L"]
 
-            rhs1 = np.zeros((n_tot, 6))
-            rhs1[nd:nd + 6] = T_RATE
-            X1 = lu.solve(rhs1)
-            W1, P1 = X1[:nd], X1[nd:nd + 6]
+            if self._rates is None:
+                lu = self._saddle(D)
+                rhs1 = np.zeros((n_tot, 6))
+                rhs1[nd:nd + 6] = T_RATE
+                X1 = lu.solve(rhs1)
+                W1, P1 = X1[:nd], X1[nd:nd + 6]
 
-            rhs0 = np.zeros((n_tot, 6))
-            rhs0[:nd] = -(Cx - Cx.T) @ W1 + L @ P1
-            rhs0[nd:nd + 6] = np.eye(6) - L.T @ W1
-            X0 = lu.solve(rhs0)
-            W0, P0 = X0[:nd], X0[nd:nd + 6]
+                rhs0 = np.zeros((n_tot, 6))
+                rhs0[:nd] = -(Cx - Cx.T) @ W1 + L @ P1
+                rhs0[nd:nd + 6] = np.eye(6) - L.T @ W1
+                X0 = lu.solve(rhs0)
+                W0, P0 = X0[:nd], X0[nd:nd + 6]
+            else:
+                W0, P0, W1, P1 = self._curved_solution(D)
             W0f, W1f = self.T @ W0, self.T @ W1
 
             flex = np.zeros((6, 6))
@@ -327,6 +429,38 @@ class SolidSectionAnalysis:
                 flex += p.weight * Phi.T @ p.C @ Phi
             flex = 0.5 * (flex + flex.T)
             return {"W0": W0f, "W1": W1f, "P0": P0, "P1": P1, "flexibility": flex}
+
+    def _curved_solution(self, D: npt.NDArray[np.float64]):
+        """Warping ``W0 = G`` and strains ``P0 = P`` per unit section force of a curved and
+        twisted beam, the solution of
+
+            E G + R P + D lam = -(Cx - Cx^T) G T + L P T + Mx G T^2,   R^T G + A P + L^T G T = I,
+            D^T G = 0,
+
+        with ``T = _rate_map(k)``, from the warping equation ``E g + R psi = -(Cx - Cx^T) g'
+        + L psi' + Mx g''`` and ``g' = G F' = G T F``. For a straight beam ``T^2 = 0`` and this
+        is the two-level solution. With initial rates ``T`` is not nilpotent (the forces turn
+        with the frame), so the six columns couple; they are solved together, as one sparse
+        system ``(I x S - T^T x N1 - (T^2)^T x N2) vec(X) = vec(J)``."""
+        m = self._matrices
+        nd = self.n_dof
+        nD = D.shape[1]
+        n_tot = nd + 6 + nD
+        S = self._saddle_matrix(D)
+        Cx, L, Mx = m["Cx"], m["L"], m["Mx"]
+        N1 = sp.bmat([[-(Cx - Cx.T), sp.csr_matrix(L), None],
+                      [sp.csr_matrix(-L.T), None, None],
+                      [None, None, sp.csr_matrix((nD, nD))]], format="csr")
+        N2 = sp.bmat([[Mx, None], [None, sp.csr_matrix((6 + nD, 6 + nD))]], format="csr")
+        Tk = _rate_map(self._rates)
+        Tk2 = Tk @ Tk
+        big = (sp.kron(sp.identity(6), S) - sp.kron(sp.csr_matrix(Tk.T), N1)
+               - sp.kron(sp.csr_matrix(Tk2.T), N2)).tocsc()
+        J = np.zeros((n_tot, 6))
+        J[nd:nd + 6] = np.eye(6)
+        X = spla.splu(big).solve(J.T.ravel()).reshape(6, n_tot).T
+        G, P = X[:nd], X[nd:nd + 6]
+        return G, P, G @ Tk, P @ Tk
 
     @staticmethod
     def _phi(p: _Point, P0, W0f, W1f) -> npt.NDArray[np.float64]:

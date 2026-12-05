@@ -140,9 +140,11 @@ rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 (`test_solid_taper_matches_the_thin_walled_one`) and the taper's layup derivatives against
 finite differences. `tests/test_gbt_alignment.py`: taper and pretwist reach the GBT
 stiffness. `tests/test_section_contract_v2.py`: the modifiers refuse a re-signed section.
-`tests/test_beamdyn_export.py`: a sweep along a tapered blade. The closed forms (R9.5) and
-the pretwisted-strip coupling (R9.2) have no test of their own yet; the V manual lists
-them as a gap.
+`tests/test_beamdyn_export.py`: a sweep along a tapered blade.
+`tests/test_solid_initial_curvature.py` checks the pretwisted-strip coupling (R9.2) against
+a section solved on the twisted beam ([R12](R12_initial_curvature.md)) and the strip's
+closed form. The tapered-box closed form (R9.5) has no test of its own yet; the V manual
+lists it as a gap.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 

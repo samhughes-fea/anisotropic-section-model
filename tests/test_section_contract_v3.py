@@ -29,7 +29,7 @@ def _box(d_angle=0.0, d_thickness=0.0):
 
 
 def test_package_declares_contract_3_x():
-    assert SECTION_API_VERSION == (3, 0)
+    assert SECTION_API_VERSION == (3, 3)
 
 
 T4 = axes._engine_to_b_matrix(6)[np.ix_((2, 3, 4, 5), (0, 1, 2, 5))]

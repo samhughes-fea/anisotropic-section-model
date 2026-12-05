@@ -58,7 +58,7 @@ import numpy as np
 import numpy.typing as npt
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 0)
+SECTION_API_VERSION: Tuple[int, int] = (3, 3)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -308,6 +308,13 @@ class SectionAnalysis:
     frame : str
         ``"B"`` (module docstring). A beam code that converts a copy for its elements marks
         the copy with its own name; this package's station modifiers then refuse it.
+    initial_curvature : tuple of float or None
+        ``(k_X, k_Y, k_Z)`` [1/m], frame B: the rates at which the section frame turns along
+        the beam (curvatures about ``X`` and ``Y``, prebend and sweep; ``k_Z`` the pretwist
+        rate about ``+Z``) when the section was solved for them
+        (``solid.SolidSectionAnalysis(initial_curvature=)``). Its stiffness, mass and
+        stresses are then those of the curved and twisted beam, and ``with_pretwist``
+        refuses it. ``None`` for a straight section (contract v3.3).
     section_constants : dict or None
         Geometric constants of an isotropic section about its centroid (the origin), keys
         and units in ``SECTION_CONSTANTS``: ``A``, ``I_XX = int Y^2 dA``,
@@ -344,6 +351,7 @@ class SectionAnalysis:
     gbt_brazier: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
     frame: str = B_FRAME
     section_constants: Optional[Dict[str, float]] = None
+    initial_curvature: Optional[Tuple[float, float, float]] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -640,6 +648,12 @@ class SectionAnalysis:
             XB = X3 = None
         K_gbt = M_gbt = G_gbt = mom = brazier = None
         n_sv = 0
+        rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
+        curved = any(rates)
+        if curved and (gbt or gbt_modes or gbt_shear_modes):
+            raise NotImplementedError(
+                "GBT matrices of a section solved with initial_curvature are not checked yet; "
+                "build the GBT section without it")
         if gbt or gbt_modes or gbt_shear_modes:
             from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 
@@ -696,6 +710,12 @@ class SectionAnalysis:
         """
         K_gbt = M_gbt = G_gbt = mom = brazier = None
         n_sv = 0
+        rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
+        curved = any(rates)
+        if curved and (gbt or gbt_modes or gbt_shear_modes):
+            raise NotImplementedError(
+                "GBT matrices of a section solved with initial_curvature are not checked yet; "
+                "build the GBT section without it")
         if gbt or gbt_modes or gbt_shear_modes:
             from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 
@@ -728,6 +748,7 @@ class SectionAnalysis:
             gbt_geometric=G_gbt,
             gbt_brazier=brazier,
             frame=ENGINE_FRAME,
+            initial_curvature=rates if curved else None,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
@@ -813,6 +834,10 @@ class SectionAnalysis:
         if not rate:
             return self
         self._require_b("with_pretwist")
+        if self.initial_curvature is not None and self.initial_curvature[2]:
+            raise ValueError(
+                "this section was solved with its pretwist (initial_curvature k_Z = "
+                f"{self.initial_curvature[2]:g} 1/m); with_pretwist would count it twice")
         if self.axial_points is None:
             raise ValueError("pretwist needs the section's axial_points (a section with area and inertias)")
         # the engine twist rate about x is -rate (engine x = Z, a reflection of B)

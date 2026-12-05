@@ -17,6 +17,8 @@ the suite-wide Tsai–Wu default is laminate-constitutive-model's
 | [0005](0005-strength-derivatives-forces-fixed.md) | Strength derivatives are per point, with the forces fixed | 2026-12-04 |
 | [0006](0006-no-pypi-no-1-0-yet.md) | No PyPI release and no 1.0 for now | 2026-12-03 |
 | [0007](0007-documentation-site.md) | One documentation site, four manuals | 2026-12-04 |
+| [0008](0008-one-general-engine.md) | One general engine, with VAM-style corrections | 2026-12-05 |
+| [0009](0009-modelling-scope.md) | What ASM does not model | 2026-12-05 |
 
 ```{toctree}
 :hidden:

@@ -27,6 +27,51 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
+### v3.3 (ASM 0.15.0)
+
+Sections solved on a curved and twisted beam ([R12](../r/R12_initial_curvature.md)):
+
+- `solid.SolidSectionAnalysis(mesh, initial_curvature=(k_X, k_Y, k_Z))` (and `SolidSection`)
+  solves the section with the rates at which the frame turns along the beam, in B: prebend
+  and sweep curvatures about `X` and `Y`, and the pretwist rate `k_Z` about `+Z`. The rates
+  are numbers at one station; 1d-fem works them out and keeps the frame's turning in its
+  element geometry.
+- `SectionAnalysis.initial_curvature` (optional): those rates, or `None` for a straight
+  section. `with_pretwist` refuses a section with `k_Z` set, so the pretwist is not counted
+  twice; GBT matrices and layup derivatives of a curved section are refused for now.
+- `SECTION_API_VERSION = (3, 3)`.
+
+### v3.2 (ASM 0.14.0)
+
+Blade cuts meshed in 2D, with their thin-walled taper:
+
+- `SectionTaper.ply_rates` (optional): `{(laminate_id, ply, kind): row}`, the derivative
+  of the coupling (as `as_row`) per unit ply angle (degree) or thickness (metre), in the ply
+  numbering of a 2D mesh. A blade cut's thin-walled taper is split by wall stack (`parts`:
+  a cap on a skin is one stack), while its 2D mesh (`section_mesh_from_cut`) tags plies by
+  layer, so the two numberings differ.
+- `thin_walled.taper.section_taper_from_geometry(..., ply_laminates=)` takes the mesh's
+  `laminates` (the same laminate objects the cut's layers use) and fills `ply_rates`: each
+  layer ply's rate is `sum_s dA_s / dp parts[s]` over the stacks that hold it.
+- `taper_derivative`, so `solid_section_derivative(taper=)`, takes the parameter's rate when
+  `ply_rates` is set.
+- `SECTION_API_VERSION = (3, 2)`. 1d-fem writes the rates to `section_taper.txt` and reads
+  them back.
+
+### v3.1 (ASM 0.13.0)
+
+One optional argument, for 2D sections whose taper is split by laminate:
+
+- `solid.layup_sensitivity.solid_section_derivative(..., laminates=)` takes
+  `{laminate_id: WallLaminate}` (the laminates the mesh's ply tags name) and fills
+  `SectionDerivative.wall_axial`, the derivative of the parameter's laminate's axial wall
+  stiffness. With it, `section_analysis_derivative` differentiates a 2D section carrying a
+  thin-walled taper split by laminate (`SectionTaper.parts`, as
+  `thin_walled.taper.section_taper_from_geometry` gives) exactly as it does a thin-walled
+  one: the taper's derivative is `wall_axial` times the laminate's share. Without
+  `laminates`, `wall_axial` is 0 as before.
+- `SECTION_API_VERSION = (3, 1)`. A 1d-fem that needs the argument sets `SECTION_API = (3, 1)`.
+
 ### v3.0 (0.12.0, with a 1d-fem pair)
 
 1d-fem needs the matching release (`SECTION_API = (3, 0)`); it refuses a 2.x provider and
