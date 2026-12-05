@@ -79,11 +79,28 @@ NOTES = {
 }
 
 
+HASH_DIGITS = 12
+"""Significant digits each real is hashed at. The writer prints 17 so BECAS gets the exact
+doubles, but the last bits of a built mesh's coordinates follow the platform's maths library
+(MH104 wall angles from numpy with and without AVX-512 differ in the 17th digit), and that is not a different
+input. Twelve digits is far finer than any stiffness BECAS reports and far coarser than
+rounding noise."""
+
+
+def _canonical(token: str) -> str:
+    if token.lstrip("+-").isdigit():
+        return token
+    return f"{float(token):.{HASH_DIGITS}g}"
+
+
 def input_sha256(folder: Path) -> str:
-    """SHA-256 over the four BECAS input files our writer wrote in ``folder``, in a fixed order."""
+    """SHA-256 over the four BECAS input files our writer wrote in ``folder``, in a fixed
+    order, each real at :data:`HASH_DIGITS` significant digits."""
     h = hashlib.sha256()
     for name in INPUT_FILES:
-        h.update((Path(folder) / name).read_bytes())
+        text = (Path(folder) / name).read_text()
+        rows = (" ".join(_canonical(t) for t in line.split()) for line in text.splitlines())
+        h.update(("\n".join(rows) + "\n").encode())
     return h.hexdigest()
 
 

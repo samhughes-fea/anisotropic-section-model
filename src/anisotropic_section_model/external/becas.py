@@ -232,7 +232,7 @@ def becas_home() -> Optional[Path]:
 
 
 DRIVER = Path(__file__).resolve().parent / "run_becas.m"
-"""Our MATLAB/Octave driver: runs BECAS on one input folder and writes ``read_becas_results`` text."""
+"""The MATLAB/Octave driver shipped with ASM. It runs BECAS on one input folder and writes ``read_becas_results`` text."""
 
 
 def becas_runtime() -> Optional[str]:

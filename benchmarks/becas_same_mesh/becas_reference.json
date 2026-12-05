@@ -7,10 +7,10 @@
   "command": "python benchmarks/becas_same_mesh/run.py --becas",
   "driver": "src/anisotropic_section_model/external/run_becas.m",
   "input_sha256": {
-   "layered_cylinder": "3affac704219e90567d08c8042fb9eceb411c0b38ed759a113a5d77a8e3afedf",
-   "box_cus": "b909fdf6713a810deba8916f5c2975b049a30fa3428ef69dac82020201c1b3fa",
-   "box_cas": "b6b7cefa263fb70178652b34bbdb34cdd433f76f97aa426a6b5d783c47435bad",
-   "mh104": "d4457e75eb7b36a1f1e45fe6bd5174508053b2c2f2eb26e90ea748d0633e5128"
+   "layered_cylinder": "b5959099cfebabb60a2b4693a5f82efc10d22136df27459e1fd4d894a3440b11",
+   "box_cus": "179de9303265599dc46c05047a83292ec7519ad3300a2461794ad835d6c61a3e",
+   "box_cas": "556517515a15301df99ca4e7a9e61dc1626f8136fa549c91b12bf25c669128c3",
+   "mh104": "b5999e8192e105d934d8463aae8bdc8df7d7b9e58577766545dd233c196e1f21"
   },
   "note": "Added after the run, from the benchmark README (BECAS 3.3 under GNU Octave 11.3) and the commit that recorded the numbers (#56); the writer is unchanged since, so the hashes are of the input BECAS was given. BECAS's example meshes are its own files and are not hashed here."
  },

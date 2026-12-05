@@ -151,13 +151,9 @@ def test_recorded_numbers_carry_their_provenance():
 def test_recorded_numbers_match_the_input_written_today(name, tmp_path):
     """A changed writer or case means BECAS's stored numbers no longer describe it: rerun
     ``benchmarks/becas_same_mesh/run.py --becas`` (golden-change)."""
-    import hashlib
+    from run import built_input_sha256
 
-    folder = write_becas(BUILT[name](1), tmp_path / name)
-    h = hashlib.sha256()
-    for part in ("N2D.in", "E2D.in", "EMAT.in", "MATPROPS.in"):
-        h.update((folder / part).read_bytes())
-    assert h.hexdigest() == _stored()["_provenance"]["input_sha256"][name]
+    assert built_input_sha256(name) == _stored()["_provenance"]["input_sha256"][name]
 
 
 def test_becas_adapter_is_not_imported_by_the_package():
