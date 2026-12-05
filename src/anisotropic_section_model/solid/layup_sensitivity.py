@@ -52,7 +52,8 @@ import scipy.sparse as sp
 from anisotropic_section_model.solid.elements import quadrature, shape
 from anisotropic_section_model.solid.material import _PAIRS, bond_matrix, material_axes
 from anisotropic_section_model.solid.section_analysis import _operators
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, SectionDerivative, derivative_to_b
+from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, SectionDerivative,
+                                                                     _wall_axial_derivative, derivative_to_b)
 
 __all__ = ["material_derivative", "solid_section_derivative", "point_stress_derivative"]
 
@@ -440,7 +441,8 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
 
 
 def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
-                             geometric: bool = False, taper=None) -> SectionDerivative:
+                             geometric: bool = False, taper=None,
+                             laminates: Optional[Dict[int, Any]] = None) -> SectionDerivative:
     """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle or ply-thickness ``param``.
 
     The fields are those of ``thin_walled.layup_sensitivity.SectionDerivative`` (frame B,
@@ -453,18 +455,27 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
     where nodes are tied), which ``SectionMesh.from_thin_walled`` fills. A ``taper``
     (``solid.taper.solid_section_taper`` of this section) adds the derivative of its
     coupling (``SectionDerivative.taper``).
+
+    ``laminates`` (``{laminate_id: WallLaminate}``, the laminates the mesh's ply tags name)
+    fills ``SectionDerivative.wall_axial``, the derivative of the parameter's laminate's
+    axial wall stiffness. A section whose taper is split by laminate
+    (``SectionTaper.parts``, a thin-walled taper such as ``section_taper_from_geometry``
+    gives) needs it: ``section_analysis_derivative`` then adds ``d.wall_axial`` times the
+    laminate's share, exactly as for a thin-walled section. Without ``laminates`` it is 0.
     """
-    return derivative_to_b(_engine_solid_section_derivative(an, param, benscoter, geometric, taper))
+    return derivative_to_b(_engine_solid_section_derivative(an, param, benscoter, geometric, taper, laminates))
 
 
 def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool = False, geometric: bool = False,
-                                     taper=None) -> SectionDerivative:
+                                     taper=None, laminates: Optional[Dict[int, Any]] = None) -> SectionDerivative:
     """``solid_section_derivative`` in the engine frame (the solver's own)."""
-    d = _solid_section_derivative(an, param, benscoter, geometric)
-    if taper is None:
-        return d
     from dataclasses import replace
 
+    d = _solid_section_derivative(an, param, benscoter, geometric)
+    if laminates is not None and param.laminate_id in laminates:
+        d = replace(d, wall_axial=_wall_axial_derivative(laminates[param.laminate_id], param))
+    if taper is None:
+        return d
     from anisotropic_section_model.thin_walled.taper import taper_derivative
 
     return replace(d, taper=taper_derivative(taper, d))
