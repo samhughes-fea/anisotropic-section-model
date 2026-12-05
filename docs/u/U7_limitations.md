@@ -34,10 +34,12 @@
   stations are 1d-fem's. Its layup derivatives are taken at fixed section forces, and
   are exact for every criterion away from a tie, including a switch of mode;
   `near_tie` flags where the maximum is about to move.
-- **Pretwist** leaves out the helical stretch of the warping and distortional fields,
-  which is second order in k r for slender blades. Initial curvature (prebend, sweep) is
-  not modelled yet. Both are planned: asymptotic twist, curvature and taper corrections
-  in the solid engine ([0008](../decisions/0008-one-general-engine.md)).
+- **Pretwist and curvature.** A solid section can be solved on the curved and twisted
+  beam (`initial_curvature`, [R12](../r/R12_initial_curvature.md)), warping included. The
+  station modifier `with_pretwist`, which thin-walled sections use, leaves out the helical
+  stretch of the warping and distortional fields, second order in k r for slender
+  blades. GBT matrices and layup derivatives of a curved solid section are not available
+  yet.
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).
