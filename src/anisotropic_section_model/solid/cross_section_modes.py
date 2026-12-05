@@ -73,6 +73,9 @@ class SolidCrossSectionModes:
     """GBT modes, stiffness and mass of a ``SolidSectionAnalysis`` (right-handed)."""
 
     def __init__(self, analysis, max_modes: int = MAX_MODES) -> None:
+        if getattr(analysis, "taper_rates", None) is not None:
+            raise NotImplementedError("GBT modes of a section solved with taper_rates are not available yet; "
+                                      "build them on the prismatic mesh")
         self.analysis = analysis
         self.max_modes = int(max_modes)
 

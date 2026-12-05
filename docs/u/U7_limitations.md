@@ -12,8 +12,11 @@
   The section itself is not re-analysed in its deformed shape.
 - **One section at a time.** Nothing here runs along a span. A tapered or twisted
   blade is handled one cut at a time, with the station modifiers (`with_pretwist`,
-  `with_taper`) adding the coupling of the local taper and pretwist rate; the beam
-  is 1d-fem's ([D10](../d/D10_package_boundary.md)).
+  `with_taper`) adding the coupling of the local taper and pretwist rate, or a 2D
+  section solved with its rates (`initial_curvature`, `taper_rates`); the beam
+  is 1d-fem's ([D10](../d/D10_package_boundary.md)). On solid sections `with_taper`'s
+  Resal coupling overstates the first-order taper (about twice, on a tapered strip);
+  solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
   wall's own transverse shear is left out, which matters most for sandwich walls with
   foam or balsa cores. Curved walls

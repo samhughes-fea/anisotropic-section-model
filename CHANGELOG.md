@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Solid sections solved on a tapered beam** (section contract v3.4). `SolidSectionAnalysis(mesh, taper_rates=)` (and `SolidSection`) takes `dr/dx` of every mesh node, and `SolidSectionAnalysis.between(start, end, distance)` builds it from two meshes. The section is solved to first order in the taper: the fibres tilt with their walls, the warping drifts with the material points, and the change of the section's operators and of its own warping along the beam enter Giavotto's warping equations, so the free inclined surfaces and the Resal effect come out of the solve (R9 section 3.5). On a linearly tapered strip the stations' energy matches a plane-stress finite-element model to 3e-6, where prismatic stations and `with_taper`'s Resal coupling both miss by about 1e-3 (the coupling is about twice the true first-order change on a solid section); on a thin composite box it tends to the Resal closed form (R9.5), which now has its check. `SectionAnalysis.taper_solved` records it and `with_taper` refuses such a section; GBT matrices and layup derivatives of a tapered section are refused for now. `SECTION_API_VERSION` is `(3, 4)` (#105).
+
 ## [0.15.0] - 2026-12-05
 
 ### Added
