@@ -39,9 +39,9 @@ body:
     attributes:
       label: System libraries
       description: >-
-        Native libraries the package loads and their versions, for example GEOS
-        (`python -c "import shapely; print(shapely.geos_version_string)"`), Gmsh or
-        CalculiX, and whether they came from apt, brew, conda or a wheel.
+        Native libraries and external programs the package uses, with their
+        versions (for example GEOS, a mesher or a solver), and whether they came
+        from apt, brew, conda or a wheel.
       placeholder: "GEOS 3.12.1 (apt libgeos-dev)"
     validations:
       required: false
