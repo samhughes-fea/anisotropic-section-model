@@ -4,7 +4,7 @@
 
 ### Added
 
-- Documentation: worked example 17, solution verification. The grid convergence index (Celik et al. 2008, from the suite's `gci` package, now pinned in `requirements/suite.txt` for the examples) of every 6 × 6 term under uniform refinement: Q8 at h⁴ and Q4 at h² on an isotropic square, with the extrapolated values on the closed forms; about h^(4/3) on the CAS and CUS boxes, set by the re-entrant inner corners, with every term and coupling within 0.06 % on the finest mesh (#PR).
+- Documentation: worked example 17, solution verification. The grid convergence index (Celik et al. 2008, from the suite's `gci` package, now pinned in `requirements/suite.txt` for the examples) of every 6 × 6 term under uniform refinement: Q8 at h⁴ and Q4 at h² on an isotropic square, with the extrapolated values on the closed forms; about h^(4/3) on the CAS and CUS boxes, set by the re-entrant inner corners, with every term and coupling within 0.06 % on the finest mesh (#113).
 
 ## [0.16.0] - 2026-12-05
 
