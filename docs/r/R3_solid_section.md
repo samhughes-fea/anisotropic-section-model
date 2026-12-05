@@ -180,7 +180,10 @@ interlaminar stresses ([R7]).
 - `tests/test_benchmark_becas_same_mesh.py`: BECAS on the same meshes, term by term.
 - `tests/test_benchmark_vabs_becas.py`: every published BECAS and VABS validation case.
 - [Example 08](../../examples/08_isotropic_sections/) (rectangles, mesh convergence,
-  thick tubes) and [example 11](../../examples/11_solid_sections_vs_becas_vabs/).
+  thick tubes), [example 11](../../examples/11_solid_sections_vs_becas_vabs/) and
+  [example 16](../../examples/16_shear_coefficients/) (the shear coefficient: rectangles,
+  a solid circle against the energy of Love's exact flexure solution, a thin tube, for
+  Poisson's ratios from 0 to 0.49).
 
 The measured errors are tabulated in [V2](../v/V2_becas_same_mesh.md) and [V3](../v/V3_published_becas_vabs.md).
 

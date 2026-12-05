@@ -121,17 +121,23 @@ part runs alone and the committed IEA 15 MW figures and results are left as they
 - Extension, bending and torsion agree to 0.6% or better. The shell's shear
   stiffnesses are 3–4% higher. `tests/test_beam_stiffness.py` runs the same box with
   Poisson's ratio set to zero, and then every term of the two 6 × 6 agrees within 0.5%.
-  So the gap is Poisson's ratio: the Poisson strain of the bending stress varies along a
-  beam in shear and stiffens it, as in Cowper's shear coefficient. Thin-wall shear flows
-  leave that out.
+  The gap is in how the shear strain is defined, not in thin-wall theory: the solid
+  section, which has the Poisson coupling and the in-plane warping in full, agrees with
+  thin-wall theory within 0.4% in both shear stiffnesses ([example 16](../16_shear_coefficients/)).
+  Both give the energy-consistent shear stiffness. The shell reads the shear strain from
+  the section's averaged motion, a Cowper-type definition, whose shear coefficient rises
+  with Poisson's ratio and equals the energy one at ν = 0.
 - EΓ and S from the shell agree with thin-wall theory to 6% and 12%. Fitting them to
-  a twist curve is less precise than reading a stiffness: in the test, refining the
-  span mesh moves the fitted EΓ by 10% before it settles 3.5% below thin-wall theory.
+  a twist curve is less precise than reading a stiffness: the twist fixes ρ/k (the
+  restraint ratio over the decay rate) well, here within 2% of thin-wall theory, but EΓ
+  and S only together, and in the test refining the span mesh moves the fitted EΓ by 10%
+  before it settles 3.5% below thin-wall theory. The solid section's EΓ is within 0.4% of
+  thin-wall theory's (example 16).
 - With the caps' 0° plies turned to 20°, the shell 6 × 6 shows extension-twist coupling
   (−0.20, both caps turn the same way, so the box twists as it stretches) and
-  shear-bending coupling (+0.38 between γx and κx, +0.13 between γy and κy). Thin-wall
-  theory, with uncoupled walls, has none. Couplings of off-axis walls come from the
-  shell model.
+  shear-bending coupling (+0.38 between γx and κx, +0.13 between γy and κy). The coupled
+  thin-wall analysis has the same couplings (normalised 0.20, 0.36 and 0.12 in B, where
+  the mesh's x and y swap and the moments change sign).
 
 **Shear deflection** (beam tip deflection over the shell's, tip force Fy through the
 webs):
