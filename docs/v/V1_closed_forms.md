@@ -11,7 +11,9 @@ against the solid section's $K_{66}/G$; the channel's second moments and shear-c
 (R1.15) against the thin-walled analysis; a box's $GJ$ against Bredt's formula plus the walls'
 own Saint-Venant share; its $EA$ and $EI$ against the thin-wall integrals. Example 08 adds
 the thin tube (Bredt–Batho), the slit tube, rectangles, I-beams and thick tubes, each by
-the thin-walled and the solid section. Errors are relative; the tolerances are those the
+the thin-walled and the solid section. Example 16 checks the shear coefficient: 5/6 for
+rectangles at ν = 0, the energy of Love's exact flexure stresses for a solid circle, 1/2
+for a thin tube at every ν, and thin-wall against solid on example 03's box. Errors are relative; the tolerances are those the
 tests assert.
 
 Example 17 adds solution verification: the grid convergence index (Celik et al. 2008,

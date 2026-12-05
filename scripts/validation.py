@@ -388,6 +388,7 @@ for _p in (LayupParameter(1, 0, "angle"), LayupParameter(1, 2, "thickness")):
 
 #: which V document each example's checks belong to
 EXAMPLE_V = {"03": "V4", "04": "V4", "05": "V4", "06": "V4", "07": "V5", "08": "V1", "09": "V4",
+             "10": "V4", "11": "V3", "14": "V6", "15": "V6", "16": "V1"}
              "10": "V4", "11": "V3", "14": "V6", "15": "V6", "17": "V1"}
 
 

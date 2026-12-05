@@ -124,8 +124,9 @@ def test_shell_6x6_and_7x7_match_thin_wall_theory():
     """With no Poisson coupling, thin-wall theory and the shell agree on every term of the 6 x 6.
 
     (With Poisson's ratio the shell's shear stiffness rises a few percent above the
-    thin-wall value: the bending stress's Poisson strain in the walls varies along a
-    beam in shear, as in Cowper's shear coefficient, which the shear flows leave out.)
+    thin-wall value, while the solid section stays with thin-wall theory: the shell reads
+    the shear strain from the section's averaged motion, a Cowper-type definition that
+    rises with Poisson's ratio, where the sections give the energy one; example 16.)
     """
     card = MaterialCard("nu0", ElasticProperties3D.transversely_isotropic(E, E, 0.0, E / 2, 0.0),
                         StrengthProperties3D(1e12, 1e12, 1e12, 1e12, 1e12), density=2700.0)
