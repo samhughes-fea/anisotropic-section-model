@@ -33,6 +33,12 @@ for each rule, is in the [development guidelines](https://github.com/samhughes-f
 13. **Commit as the owner.** Set git's author to the repository owner and add no
     co-author trailer, session link or generated-by line
     ([commits](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/commits.md#authorship)).
+14. **Log a bug when you find it.** Before fixing a defect, add its entry to the
+    D manual's bug log: next ID, status **Open**, symptom, evidence, issue. The
+    fixing pull request carries the `bug` label, adds a test that fails before
+    the fix, and moves the entry to **Fixed** with its verification and PR; the
+    `conventional / bug-log` check fails a `bug` pull request that leaves the
+    bug log unchanged ([documentation](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/documentation.md#bug-and-feature-logs)).
 <!-- guidelines:end -->
 
 Read this before changing the repository. It applies to people and to coding
@@ -44,17 +50,17 @@ agents alike. [SCOPE.md](SCOPE.md) says what belongs here;
 
 These are this repository's own rules, numbered on from the shared ones above.
 
-13. **One section, no span.** A function belongs here only if it can be written
+15. **One section, no span.** A function belongs here only if it can be written
     for one cross-section, with no span coordinate, beam element or beam mesh
     ([package boundary](docs/d/D10_package_boundary.md)).
-14. **Imports point down.** `src/` imports laminate-constitutive-model and nothing
+16. **Imports point down.** `src/` imports laminate-constitutive-model and nothing
     else of the suite: the geometry kernel is read by duck typing, and shell-fem
     appears only in tests and examples. ASM never imports 1d-fem.
     `tests/test_import_boundary.py` and `tests/test_package_boundary.py` check it.
-15. **The section contract is versioned.** What 1d-fem reads from a
+17. **The section contract is versioned.** What 1d-fem reads from a
     `SectionAnalysis` is the contract in the package boundary doc; a change to it
     is a new contract version, agreed with 1d-fem.
-16. **Examples are checked.** Every example compares its results with its
+18. **Examples are checked.** Every example compares its results with its
     references (closed forms, published values, shell models) and fails if one
     drifts; CI runs each one.
 

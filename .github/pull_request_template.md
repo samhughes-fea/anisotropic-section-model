@@ -15,6 +15,7 @@ One type (a check asks for it), the areas the change touches, and any flag that 
 - [ ] Checks in `CONTRIBUTING.md` pass locally
 - [ ] `CHANGELOG.md` updated under the next version, line ending with this PR number
 - [ ] Plan doc status updated (when the repository has one)
+- [ ] A `bug` pull request: its bug log entry is **Fixed**, with the test that fails before the fix
 - [ ] No public name removed or changed without a release of `DeprecationWarning`
 - [ ] No private data and no downstream project names in `src/` or `tests/`
 - [ ] Regenerated example figures committed only where the subject changed
