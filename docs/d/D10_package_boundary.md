@@ -27,6 +27,23 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
+### v3.2 (next release)
+
+Blade cuts meshed in 2D, with their thin-walled taper:
+
+- `SectionTaper.ply_rates` (optional): `{(laminate_id, ply, kind): row}`, the derivative
+  of the coupling (as `as_row`) per unit ply angle (degree) or thickness (metre), in the ply
+  numbering of a 2D mesh. A blade cut's thin-walled taper is split by wall stack (`parts`:
+  a cap on a skin is one stack), while its 2D mesh (`section_mesh_from_cut`) tags plies by
+  layer, so the two numberings differ.
+- `thin_walled.taper.section_taper_from_geometry(..., ply_laminates=)` takes the mesh's
+  `laminates` (the same laminate objects the cut's layers use) and fills `ply_rates`: each
+  layer ply's rate is `sum_s dA_s / dp parts[s]` over the stacks that hold it.
+- `taper_derivative`, so `solid_section_derivative(taper=)`, takes the parameter's rate when
+  `ply_rates` is set.
+- `SECTION_API_VERSION = (3, 2)`. 1d-fem writes the rates to `section_taper.txt` and reads
+  them back.
+
 ### v3.1 (ASM 0.13.0)
 
 One optional argument, for 2D sections whose taper is split by laminate:

@@ -34,7 +34,7 @@ rate is ``SectionAnalysis.with_pretwist``.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Mapping, Optional
+from typing import Dict, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -61,6 +61,12 @@ class SectionTaper:
         ``{laminate_id: row}``: each laminate's walls' share of ``C`` and ``Q`` per unit
         axial wall stiffness ``A`` (as ``as_row``), so ``C, Q = sum A_l parts[l]``. Layup
         sensitivities differentiate the coupling through them.
+    ply_rates : dict or None
+        ``{(laminate_id, ply, kind): row}``: the derivative of ``C`` and ``Q`` (as ``as_row``)
+        per unit angle (degree) or thickness (metre) of one ply, ``kind`` ``"angle"`` or
+        ``"thickness"``, with ply ids of another numbering than ``parts`` (a 2D mesh's ply
+        tags, whose laminates are the layers of the walls' stacks). Set by
+        ``section_taper_from_geometry(ply_laminates=)``; ``taper_derivative`` reads it first.
     """
 
     coupling: npt.NDArray[np.float64]
@@ -69,6 +75,8 @@ class SectionTaper:
     #: ``(start, end, distance)``: the two ``SectionMesh`` es of ``solid.taper.solid_section_taper``
     #: (``None`` for a thin-walled taper), for its layup derivatives
     source: Optional[tuple] = field(default=None, compare=False, repr=False)
+    ply_rates: Optional[Dict[Tuple[int, int, str], npt.NDArray[np.float64]]] = field(
+        default=None, compare=False, repr=False)
 
     @staticmethod
     def zero() -> "SectionTaper":
@@ -168,12 +176,20 @@ def section_taper_from_geometry(
     step: float,
     library: Optional[Mapping[int, WallLaminate]] = None,
     thickness_tol: float = 0.01,
+    ply_laminates: Optional[Mapping[int, WallLaminate]] = None,
 ) -> SectionTaper:
     """Taper coupling at span ``z`` of an implicit-geometry-kernel blade, from cuts at ``z -+ step``.
 
     ``laminates`` and ``library`` are as for ``thin_walled_from_cut``. The two cuts must have
     the same wall topology, which a small ``step`` gives; if they do not the step is halved,
     up to four times.
+
+    The coupling is split by wall stack (``parts``: a cap on a skin is one stack). With
+    ``ply_laminates``, the ``{laminate_id: WallLaminate}`` of a 2D mesh of the same cut
+    (``solid.from_geometry.section_mesh_from_cut``'s ``laminates``: the walls' layers, the
+    same laminate objects), it also gives ``ply_rates``: the coupling's derivative for each
+    ply of those laminates, ``sum_s dA_s / dp parts[s]`` over the stacks holding the ply, so a
+    2D section with this taper has exact layup derivatives in its own ply numbering.
     """
     from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut
 
@@ -182,10 +198,55 @@ def section_taper_from_geometry(
         a = thin_walled_from_cut(geometry.section_at(z - h), laminates, library, thickness_tol=thickness_tol)
         b = thin_walled_from_cut(geometry.section_at(z + h), laminates, library, thickness_tol=thickness_tol)
         try:
-            return section_taper(a.section, b.section, a.laminates, 2.0 * h)
+            taper = section_taper(a.section, b.section, a.laminates, 2.0 * h)
         except ValueError:
             h *= 0.5
+            continue
+        if ply_laminates is None:
+            return taper
+        from dataclasses import replace
+
+        rates = _ply_rates(taper, a, geometry.section_at(z - h), laminates, library, ply_laminates)
+        return replace(taper, ply_rates=rates)
     raise ValueError(f"cuts either side of z = {z} differ in topology; no taper coupling")
+
+
+def _ply_rates(taper: SectionTaper, cut_section, cut, laminates, library,
+               ply_laminates: Mapping[int, WallLaminate]) -> Dict[Tuple[int, int, str], npt.NDArray[np.float64]]:
+    """``{(laminate_id, ply, kind): d as_row}`` in ``ply_laminates``' numbering: stack ``s``'s ply
+    ``j`` is ply ``k`` of one layer, so ``dA_s`` of that stack ply times ``parts[s]`` adds to the
+    layer ply's rate. The axial wall stiffness ``A`` (``beam_wall_stiffness``, hoop free) does
+    not depend on the stack's reference surface, so the stack's offset does not enter."""
+    from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
+    from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, _wall_axial_derivative
+
+    if taper.parts is None:
+        raise ValueError("the taper is not split by wall stack (SectionTaper.parts)")
+    mesh_id = {id(lam): int(lid) for lid, lam in ply_laminates.items()}
+    layers_of: Dict[int, Tuple[str, ...]] = {}
+    for w in cut_section.section.walls:
+        layers_of.setdefault(w.laminate_id, cut_section.wall_layers[w.wall_id])
+    rates: Dict[Tuple[int, int, str], npt.NDArray[np.float64]] = {}
+    for s, labels in layers_of.items():
+        part = taper.parts.get(s)
+        if part is None:
+            continue
+        stack = cut_section.laminates[s]
+        j = 0
+        for label in labels:
+            layer = laminate_lookup(cut.wall(label), laminates, library)
+            lid = mesh_id.get(id(layer))
+            if lid is None:
+                raise ValueError(f"wall layer '{label}' has a laminate the 2D mesh does not name (ply_laminates)")
+            for k in range(len(layer.plies)):
+                for kind in ("angle", "thickness"):
+                    dA = _wall_axial_derivative(stack, LayupParameter(s, j, kind))
+                    key = (lid, k, kind)
+                    rates[key] = rates.get(key, np.zeros(9)) + dA * np.asarray(part, dtype=np.float64)
+                j += 1
+        if j != len(stack.plies):
+            raise ValueError(f"stack {s} has {len(stack.plies)} plies, its layers {j}")
+    return rates
 
 
 def taper_derivative(taper: SectionTaper, d) -> SectionTaper:
@@ -194,8 +255,13 @@ def taper_derivative(taper: SectionTaper, d) -> SectionTaper:
     A thin-walled taper is ``sum A_l parts[l]`` with the wall geometry held (the mid-lines
     stay put), so its derivative is ``dA parts[l]`` of the parameter's laminate
     (``d.wall_axial``). A ``solid.taper.solid_section_taper`` one is differentiated through
-    its meshes (``solid_taper_derivative``).
+    its meshes (``solid_taper_derivative``). A taper with ``ply_rates`` (split by wall stack,
+    with the rates of a 2D mesh's plies) takes the parameter's rate.
     """
+    if taper.ply_rates is not None:
+        p = d.parameter
+        row = taper.ply_rates.get((int(p.laminate_id), int(p.ply), str(p.kind)))
+        return SectionTaper.zero() if row is None else SectionTaper.from_row(row)
     if taper.source is not None:
         from anisotropic_section_model.solid.taper import solid_taper_derivative
 
