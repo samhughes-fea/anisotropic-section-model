@@ -19,9 +19,9 @@ permissions:
 
 jobs:
   sync:
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-label-sync.yml@5d7d888bdd1fcffcb06874bae637726dede64d8f # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-label-sync.yml@b0aa54764f713ca8127b5126eb3e86bcbaa50080 # pinned by the sync
     with:
-      guidelines-ref: "5d7d888bdd1fcffcb06874bae637726dede64d8f"
+      guidelines-ref: "b0aa54764f713ca8127b5126eb3e86bcbaa50080"
       areas: |
         {
           "solid": "2D finite-element section analysis (solid/)",
