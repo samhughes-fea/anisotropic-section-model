@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   release:
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-release.yml@3dc4ed436173c3f2ff126959da3ae1b24054a096 # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-release.yml@b0aa54764f713ca8127b5126eb3e86bcbaa50080 # pinned by the sync
     permissions:
       contents: write
       id-token: write
