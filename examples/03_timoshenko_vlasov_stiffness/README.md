@@ -43,7 +43,12 @@ section.timoshenko_stiffness(reference=(0, 0)), section.vlasov_stiffness(referen
 transform_beam_stiffness(K6, offset=(dx, dy), angle=0.0)
 ```
 
-**Shell model.** The segment is clamped at the root and loaded through a rigid tip
+**Shell model.** The section stiffness is read off the shell by beam property
+extraction, the method Malcolm and Laird (2003) introduced for NuMAD shell models of
+wind turbine blades and Resor et al. (2010) compared with 2D cross-section analysis
+and blade tests: unit tip
+loads on a prismatic segment, and the 6 × 6 compliance from the relative motion of two
+sections away from the ends. The segment is clamped at the root and loaded through a rigid tip
 diaphragm. Two RBE3 links measure the mean section motion at the ends of the middle
 fifth. Axial force and moments are constant along a cantilever and give four columns of
 the 6 × 6 compliance directly. A tip shear force also brings a bending moment that
@@ -217,3 +222,13 @@ thin-wall and published values against the shell.
   a cap on one side of a core): GJ 16% and edgewise GA 31% low at r = 44.3 m. The two
   are the same for symmetric walls, so examples 01 and 02 do not change.
 - The 6 × 6 and 7 × 7 describe prismatic sections. Linear static analysis only.
+
+## References
+
+- Malcolm, D. J. and Laird, D. L. (2003). Modeling of blades as equivalent beams for
+  aeroelastic analysis. *ASME Wind Energy Symposium*, AIAA 2003-0870,
+  [doi:10.1115/WIND2003-870](https://doi.org/10.1115/WIND2003-870).
+- Resor, B., Paquette, J., Laird, D. and Griffith, D. T. (2010). An evaluation of wind
+  turbine blade cross section analysis techniques. *51st AIAA/ASME/ASCE/AHS/ASC
+  Structures, Structural Dynamics and Materials Conference*, Sandia report
+  SAND2010-1825C.
