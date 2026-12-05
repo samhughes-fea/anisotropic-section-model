@@ -1,0 +1,22 @@
+# Synced from the shared development standard 0.2.1. Edit it there, not here.
+name: private-words
+
+# No public text names anything private: every tracked file, and each pull
+# request's title, body and commit messages, is scanned for the words in the
+# PRIVATE_WORDS secret. The scan is shared; a required check on main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, synchronize, reopened] # edited: a new title or body is public text too
+
+permissions:
+  contents: read
+
+jobs:
+  private-words:
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-private-words.yml@cde057bcb3623b88d5df6f972cc4dbfdbdb2bece # pinned by the sync
+    with:
+      guidelines-ref: "cde057bcb3623b88d5df6f972cc4dbfdbdb2bece"
+    secrets:
+      PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}

@@ -12,8 +12,11 @@
   The section itself is not re-analysed in its deformed shape.
 - **One section at a time.** Nothing here runs along a span. A tapered or twisted
   blade is handled one cut at a time, with the station modifiers (`with_pretwist`,
-  `with_taper`) adding the coupling of the local taper and pretwist rate; the beam
-  is 1d-fem's ([D10](../d/D10_package_boundary.md)).
+  `with_taper`) adding the coupling of the local taper and pretwist rate, or a 2D
+  section solved with its rates (`initial_curvature`, `taper_rates`); the beam
+  is 1d-fem's ([D10](../d/D10_package_boundary.md)). On solid sections `with_taper`'s
+  Resal coupling overstates the first-order taper (about twice, on a tapered strip);
+  solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
   wall's own transverse shear is left out, which matters most for sandwich walls with
   foam or balsa cores. Curved walls
@@ -34,10 +37,12 @@
   stations are 1d-fem's. Its layup derivatives are taken at fixed section forces, and
   are exact for every criterion away from a tie, including a switch of mode;
   `near_tie` flags where the maximum is about to move.
-- **Pretwist** leaves out the helical stretch of the warping and distortional fields,
-  which is second order in k r for slender blades. Initial curvature (prebend, sweep) is
-  not modelled yet. Both are planned: asymptotic twist, curvature and taper corrections
-  in the solid engine ([0008](../decisions/0008-one-general-engine.md)).
+- **Pretwist and curvature.** A solid section can be solved on the curved and twisted
+  beam (`initial_curvature`, [R12](../r/R12_initial_curvature.md)), warping included. The
+  station modifier `with_pretwist`, which thin-walled sections use, leaves out the helical
+  stretch of the warping and distortional fields, second order in k r for slender
+  blades. GBT matrices and layup derivatives of a curved solid section are not available
+  yet.
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).

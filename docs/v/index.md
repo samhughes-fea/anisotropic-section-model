@@ -26,7 +26,10 @@ fails the build if an error exceeds its tolerance, so the published errors are t
 of the code the site documents. Run it locally with `python scripts/validation.py`
 (rewrite the tables) or `--check` (compare only); it needs the test environment.
 
-The closed forms of pretwist and taper (R9.2, R9.5) have no check of their own yet. The
+The pretwist coupling (R9.2) and the curved and twisted section (R12) are checked in
+`test_solid_initial_curvature.py` against the pretwisted strip and the exact curved bar; the
+taper solved in the section (R9 section 3.5) and the tapered-box closed form (R9.5) in
+`test_solid_taper_solved.py`, against a plane-stress model of a tapered strip. The
 second-order, GBT buckling and Brazier terms of R11 are checked in 1d-fem, where the beams
 use them; ASM has no closed-form check of its own for (R11.2) and (R11.3).
 

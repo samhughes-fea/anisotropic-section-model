@@ -18,9 +18,10 @@ other manuals cite these documents by key, [R2], and their equations by number,
 | [R6](R6_timoshenko_beam.md) | Exact Timoshenko and Euler–Bernoulli beams | `TimoshenkoBeam` | Written |
 | [R7](R7_stress_recovery_failure.md) | Stress recovery and failure exposures | `SectionStrength`, `thin_walled.stress_recovery`, `ply_failure` | Written |
 | [R8](R8_layup_derivatives.md) | Layup derivatives of the section and of its ply stresses and exposures | `thin_walled.layup_sensitivity`, `thin_walled.stress_derivative`, `solid.layup_sensitivity` | Written |
-| [R9](R9_pretwist_taper.md) | Station modifiers: pretwist and taper | `SectionAnalysis.with_pretwist`, `with_taper`, `thin_walled.taper` | Written |
+| [R9](R9_pretwist_taper.md) | Station modifiers: pretwist and taper | `SectionAnalysis.with_pretwist`, `with_taper`, `thin_walled.taper`, `SolidSectionAnalysis(taper_rates=)` | Written |
 | [R10](R10_beamdyn_windio.md) | BeamDyn and windIO section tables | `BeamDynBlade`, `axes` | Written |
 | [R11](R11_second_order_terms.md) | Second-order, buckling and Brazier terms for beam codes | `SectionAnalysis.geometric_terms`, `axial_points`, `gbt_geometric_terms`, `gbt_brazier_terms` | Written |
+| [R12](R12_initial_curvature.md) | Initial twist and curvature: the solid section on a curved beam | `solid.SolidSectionAnalysis(initial_curvature=)` | Written |
 
 ## Document template
 
@@ -45,4 +46,5 @@ R8_layup_derivatives
 R9_pretwist_taper
 R10_beamdyn_windio
 R11_second_order_terms
+R12_initial_curvature
 ```

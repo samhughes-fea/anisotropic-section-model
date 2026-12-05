@@ -2,8 +2,32 @@
 
 ## [Unreleased]
 
+### Added
+
 - Documentation: worked example 16, shear coefficients. The solid section's κ of rectangles (5/6 only at ν = 0 or for deep sections; 0.58 for a section four times as wide as deep at ν = 0.3), of a solid circle (the energy of Love's exact flexure solution to 1e-6) and of a thin tube (1/2 for every ν), against Cowper's definition; thin-wall against solid on example 03's box (within 0.4 % in GA, GJ and EΓ). Example 03's README attributes its shell GA gap to the shell's averaged-motion definition of shear strain and its EΓ gap to the twist fit, and no longer says the thin-wall analysis has no couplings, and cites the beam property extraction its shell model uses (Malcolm and Laird 2003; Resor et al. 2010) (#100).
+
+## [0.16.0] - 2026-12-05
+
+### Added
+
+- **Solid sections solved on a tapered beam** (section contract v3.4). `SolidSectionAnalysis(mesh, taper_rates=)` (and `SolidSection`) takes `dr/dx` of every mesh node, and `SolidSectionAnalysis.between(start, end, distance)` builds it from two meshes. The section is solved to first order in the taper: the fibres tilt with their walls, the warping drifts with the material points, and the change of the section's operators and of its own warping along the beam enter Giavotto's warping equations, so the free inclined surfaces and the Resal effect come out of the solve (R9 section 3.5). On a linearly tapered strip the stations' energy matches a plane-stress finite-element model to 3e-6, where prismatic stations and `with_taper`'s Resal coupling both miss by about 1e-3 (the coupling is about twice the true first-order change on a solid section); on a thin composite box it tends to the Resal closed form (R9.5), which now has its check. `SectionAnalysis.taper_solved` records it and `with_taper` refuses such a section; GBT matrices and layup derivatives of a tapered section are refused for now. `SECTION_API_VERSION` is `(3, 4)` (#105).
+
+## [0.15.0] - 2026-12-05
+
+### Added
+
+- A public-API snapshot: `tests/golden/api.json` holds every public name and signature, `tests/test_api_snapshot.py` fails when one is removed or changed without a deprecation, and `python scripts/snapshots.py --update` rewrites it after a deliberate change (#104).
+- A typing table in D3 (which part is at which mypy level, and what is next). The package root, `closed_form`, `geometry_to_properties` and `stage_log` already passed level 3 and are now checked at it, so they cannot slip back (#104).
+- `test_import_boundary.py` also forbids `onedfem` and `rotor_dynamics`, which sit in higher layers of the suite (#104).
+
+- **Solid sections solved on a curved and twisted beam** (section contract v3.3). `SolidSectionAnalysis(mesh, initial_curvature=(k_X, k_Y, k_Z))` (and `SolidSection`, `SolidSection.from_cut`) take the prebend and sweep curvatures and the pretwist rate at the station, in frame B. The strain operators and the metric are those of the curved, twisted frame, and the warping of all six forces is solved together because the forces turn with the frame, so the helical stretch of the warping is included and nothing is truncated in the rate times the section size (R12). A curved bar in pure bending matches the exact elasticity solution to 2e-8 at R/h = 2, a thin curved tube has von Kármán's pipe-bend flexibility to 1 % (the section is free to ovalise, so thin flat walls on a curved or twisted beam soften: R12 §6), and a thin pretwisted strip matches the strip's extension–twist coupling and twist stiffening, which is also the first check of `with_pretwist`'s R9.2. `SectionAnalysis.initial_curvature` records the rates; `with_pretwist` refuses a section solved with its pretwist; GBT matrices and layup derivatives of a curved section are refused for now. `SECTION_API_VERSION` is `(3, 3)`. Zero rates give the straight section bit for bit (#99).
+
 - Documentation: R11 lists the section terms a beam code uses for geometric nonlinearity and stability (second-order and Wagner terms, the quartic axial points, the GBT geometric terms and the Brazier terms) and which 1d-fem solve reads each; U7 no longer reads as if ASM were linear only, and names the thin-walled engine's Kirchhoff walls. Decisions 0008 (one general engine, with VAM-style asymptotic corrections for twist, curvature and taper; no separate VAM engine) and 0009 (nonlinear material, damage and fatigue out of scope; no oblique sections; the GBT signature curve is 1d-fem's) are recorded, and `SCOPE.md` and the D9 roadmap follow them (#97).
+
+### Changed
+
+- Documentation: `ARCHITECTURE.md` at the root holds the architecture, as the guidelines' architecture standard asks; D1 includes it, so the engines, layers and frames have one source (#103).
+- Shared standard re-pinned: AGENTS rule 14 (log a bug when you find it) and the `conventional / bug-log` check; this repository's own rules now number from 15 (#98).
 
 ## [0.14.0] - 2026-12-05
 
@@ -651,7 +675,7 @@
   (`Laminate`, `integrate_abd`) instead of composite-laminate-model, which was split
   into that package and [shell-fem](https://github.com/samhughes-fea/shell-fem).
   The tests and examples build their shell meshes with `shell_fem`.
-- `tests/test_import_boundary.py` checks that the package imports only NumPy and
+- `tests/test_import_boundary.py` checks that the package imports only NumPy and (#104).
   laminate-constitutive-model.
 
 ## 0.1.0 (unreleased)

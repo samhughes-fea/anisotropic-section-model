@@ -31,19 +31,23 @@ class SolidSection:
     ``SectionMesh.from_gmsh``.
     """
 
-    def __init__(self, mesh) -> None:
+    def __init__(self, mesh, initial_curvature=None, taper_rates=None) -> None:
+        """``initial_curvature`` ``(k_X, k_Y, k_Z)`` [1/m], frame B: solve the section on a beam
+        whose frame turns at those rates (prebend, sweep, pretwist about ``+Z``).
+        ``taper_rates`` ``(n_nodes, 2)``: ``dr/dx`` of the mesh nodes, in the mesh's axes, to
+        solve the section on a tapered beam. See ``solid.SolidSectionAnalysis``."""
         from .solid.section_analysis import SolidSectionAnalysis
 
         self.mesh = mesh
-        self.analysis = SolidSectionAnalysis(mesh)
+        self.analysis = SolidSectionAnalysis(mesh, initial_curvature=initial_curvature, taper_rates=taper_rates)
 
     @classmethod
-    def from_cut(cls, cut, laminates: Mapping[str, object], **options) -> "SolidSection":
+    def from_cut(cls, cut, laminates: Mapping[str, object], initial_curvature=None, **options) -> "SolidSection":
         """The layered mesh of an implicit-geometry-kernel ``SectionCut``
-        (``solid.from_geometry.section_mesh_from_cut``; keywords go to it)."""
+        (``solid.from_geometry.section_mesh_from_cut``; other keywords go to it)."""
         from .solid.from_geometry import section_mesh_from_cut
 
-        return cls(section_mesh_from_cut(cut, laminates, **options))
+        return cls(section_mesh_from_cut(cut, laminates, **options), initial_curvature=initial_curvature)
 
     # ------------------------------------------------------------ stiffness
     def timoshenko_stiffness(self, reference=(0.0, 0.0)) -> np.ndarray:

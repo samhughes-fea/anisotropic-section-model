@@ -102,6 +102,50 @@ at $k$ adds $\mathbf{r}' = k\,(-z, y)$ to each point: the helical fibres' share 
 coupling. Their stretch under a change of twist rate is (R9.2), so the two corrections do
 not count the same term twice.
 
+### 3.5 Taper solved in the section
+
+(R9.4) keeps the section rigid: only the inclined fibres' stretch is added, and the warping
+does not respond to the taper. A section meshed in 2D can instead be solved on its tapered
+beam (`SolidSectionAnalysis(mesh, taper_rates=)`, `SolidSectionAnalysis.between`). Each
+material point moves in the section plane as $\mathbf{r}(x,\boldsymbol\xi) = \boldsymbol\xi + x\,\mathbf{r}'(\boldsymbol\xi)$,
+so at fixed material point
+
+\begin{equation*}
+\partial_X = \partial_x - \mathbf{r}'\cdot\nabla_\xi,
+\qquad
+\nabla_{YZ} = (\mathbf{I} + x\,\mathbf{G})^{-\top}\nabla_\xi,
+\qquad
+dA = \det(\mathbf{I} + x\,\mathbf{G})\,d\xi,
+\qquad \mathbf{G} = \nabla_\xi\mathbf{r}' .
+\tag{R9.6}
+\end{equation*}
+
+The rigid-motion strains $\mathbf{Z}\boldsymbol\psi$ follow the points, and a rigid motion
+still strains nothing. At the station the warping operator becomes
+$\tilde{\mathbf{B}} = \mathbf{B} - \mathbf{R}_t$, with $\mathbf{R}_t$ the drift
+$\mathbf{r}'\cdot\nabla$ of the warping in the rows that carry $\partial_x$, and each
+element's material turns so that its $x$ axis follows the fibre $(1, y', z')$, which keeps
+a ply in its wall. The warping equation of Giavotto's method, integrated by parts along the
+beam, gains the rates of its operators along $x$:
+
+\begin{equation*}
+\mathbf{E}\mathbf{g} + \mathbf{R}\boldsymbol\psi + (\mathbf{C}_x - \mathbf{C}_x^\top)\mathbf{g}' - \mathbf{L}\boldsymbol\psi' - \mathbf{M}_x\mathbf{g}''
+- \partial_x\mathbf{C}_x^\top\,\mathbf{g} - \partial_x\mathbf{L}\,\boldsymbol\psi - \partial_x\mathbf{M}_x\,\mathbf{g}' = \mathbf{0},
+\tag{R9.7}
+\end{equation*}
+
+and $\mathbf{g}' = (\mathbf{G}_x + \mathbf{G}\mathbf{T})\mathbf{F}$ gains $\mathbf{G}_x$, the change of
+the section's own warping along the beam, from the prismatic system differentiated along
+$x$. These terms carry the free inclined surfaces: a wedge's axial stress has a component
+normal to its faces, which the shear stresses must balance. Terms of second order in the
+taper are left out. The flexibility is the energy per unit length at the station, as for
+the prismatic section.
+
+On a thin-walled box this tends to (R9.5) as the walls thin and the taper shrinks. On a
+solid section it differs: on a linearly tapered strip the Resal coupling (R9.4) is about
+twice the true first-order change, while the solved section has the strip's plane-stress
+energy to $3\times10^{-6}$ with $|h'/h|$ up to 0.13.
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
@@ -117,6 +161,7 @@ not count the same term twice.
 ## 5. Implementation
 
 `SectionAnalysis.with_pretwist` (R9.2) and `SectionAnalysis.with_taper`;
+`solid.SolidSectionAnalysis(taper_rates=)` and `SolidSectionAnalysis.between` (section 3.5);
 `thin_walled.taper.SectionTaper`, `section_taper` (R9.4), `section_taper_from_geometry`
 (cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
 `solid.taper` for meshed sections. Both modifiers take a section in frame B, as the section
@@ -125,7 +170,7 @@ rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 
 ## 6. Limits
 
-- A1: first order in $k r$ and $|\mathbf{r}'|$. The helical stretch of the warping and
+- A1: first order in $k r$ and $|\mathbf{r}'|$ (the solved taper of section 3.5 too). The helical stretch of the warping and
   distortional fields is left out (second order in $k r$ for slender blades).
 - A2: only the axial stiffness enters the added terms; the shear and transverse stiffness
   of an inclined wall are not re-projected.
@@ -140,9 +185,14 @@ rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 (`test_solid_taper_matches_the_thin_walled_one`) and the taper's layup derivatives against
 finite differences. `tests/test_gbt_alignment.py`: taper and pretwist reach the GBT
 stiffness. `tests/test_section_contract_v2.py`: the modifiers refuse a re-signed section.
-`tests/test_beamdyn_export.py`: a sweep along a tapered blade. The closed forms (R9.5) and
-the pretwisted-strip coupling (R9.2) have no test of their own yet; the V manual lists
-them as a gap.
+`tests/test_beamdyn_export.py`: a sweep along a tapered blade.
+`tests/test_solid_initial_curvature.py` checks the pretwisted-strip coupling (R9.2) against
+a section solved on the twisted beam ([R12](R12_initial_curvature.md)) and the strip's
+closed form. `tests/test_solid_taper_solved.py` checks the solved taper (section 3.5)
+against a plane-stress finite-element model of a tapered strip (the energy of an interior
+slab, to $3\times10^{-6}$, where the prismatic stations and (R9.4) miss by about $10^{-3}$),
+and a thin composite box against the closed form (R9.5) as the taper goes to zero
+($2\times10^{-4}$).
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 
