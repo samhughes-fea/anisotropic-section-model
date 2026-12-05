@@ -25,6 +25,6 @@ anisotropic.
 | Blade and section geometry | [implicit-geometry-kernel](https://github.com/samhughes-fea/implicit-geometry-kernel) |
 | Ply and laminate constitutive behaviour | [laminate-constitutive-model](https://github.com/samhughes-fea/laminate-constitutive-model) |
 | Shell and solid models of the whole blade | [shell-fem](https://github.com/samhughes-fea/shell-fem) |
-| Anything along the span: beam elements, solves, load cases | [1d-fem](https://github.com/samhughes-fea/1d-fem) |
+| Anything along the span: beam elements, beam solves and their load cases | [1d-fem](https://github.com/samhughes-fea/1d-fem) |
 
 The detailed line with 1d-fem is in [D10 · Package boundary](docs/d/D10_package_boundary.md).
