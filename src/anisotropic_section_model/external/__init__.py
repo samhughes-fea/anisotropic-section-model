@@ -1,0 +1,10 @@
+"""Adapters to external section codes, for ASM's local verification on the same mesh.
+
+Optional: nothing in the section solvers imports this package. Each adapter writes the
+program's input from ASM's own types, runs the program (found through an environment
+variable or ``PATH``, never bundled) and reads its output back, returning the program's
+version with the numbers (the shared standard's external-codes rule).
+
+- :mod:`~anisotropic_section_model.external.becas`: BECAS (licensed; a local copy through
+  ``BECAS_HOME``, run in MATLAB or Octave by our driver ``run_becas.m``).
+"""

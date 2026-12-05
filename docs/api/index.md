@@ -5,7 +5,7 @@ the section contract that 1d-fem reads ([D10](../d/D10_package_boundary.md)). Im
 every top-level name from the package itself
 (`from anisotropic_section_model import ThinWalledSection`); the pages are grouped by
 what the names do, and module paths other than `axes`, `section_analysis`,
-`thin_walled` and `solid` are not part of the public API ([U6](../u/U6_stability.md)).
+`thin_walled`, `solid` and `external` are not part of the public API ([U6](../u/U6_stability.md)).
 
 ```{toctree}
 :maxdepth: 1
@@ -18,5 +18,6 @@ closed_form
 fields
 export
 axes
+external
 contract
 ```

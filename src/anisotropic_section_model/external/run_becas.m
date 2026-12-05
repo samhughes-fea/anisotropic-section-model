@@ -1,6 +1,7 @@
 function run_becas(becas_src, folder, outfile)
 % RUN_BECAS  Run a local, licensed BECAS on the 2D input in FOLDER and write its stiffness
-% matrix and centres to OUTFILE (text, read by becas_io.read_becas_results).
+% matrix and centres to OUTFILE (text, read by
+% anisotropic_section_model.external.becas.read_becas_results).
 %
 %   run_becas('/path/to/BECAS/src/matlab', 'case_folder', 'becas_out.txt')
 %

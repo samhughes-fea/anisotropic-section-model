@@ -10,7 +10,7 @@ benchmark checks that, term by term and couplings included, on:
   T3, the Yu et al. composite pipe (W3) and BECAS's wind-turbine airfoil section. They are read
   from a local, licensed BECAS (`BECAS_HOME`); nothing of BECAS is copied here.
 - **Composite sections built here** (`becas_cases.BUILT`), written to BECAS input by
-  `becas_io.write_becas`: an MH-104-style two-web blade section, CAS and CUS box beams and a
+  `anisotropic_section_model.external.becas.write_becas`: an MH-104-style two-web blade section, CAS and CUS box beams and a
   layered composite cylinder. Their geometry, materials and layups are this benchmark's own
   (stated in each builder) and chosen to exercise every coupling; they are not reproductions of
   published specimens and are not compared with published values.
@@ -22,10 +22,15 @@ python benchmarks/becas_same_mesh/run.py --becas    # also runs BECAS (MATLAB or
 pytest tests/test_benchmark_becas_same_mesh.py
 ```
 
-When BECAS can be run, `run.py` calls it through our driver `run_becas.m` on every case and
+When BECAS can be run, `run.py` calls it through ASM's adapter
+(`anisotropic_section_model.external.becas.run_becas`, with our driver `run_becas.m`) on every case and
 stores the resulting numbers (6 x 6, centres) in `becas_reference.json`. Only those numbers are
 kept: BECAS's code, documents, example inputs and output files never enter this repository
-(`_work/`, where the generated input and BECAS's output go, is git-ignored).
+(`_work/`, where the generated input and BECAS's output go, is git-ignored). The file's `_provenance`
+says which BECAS and runtime made the numbers, when, with which command, and holds the SHA-256 of
+the input our writer gave BECAS for each built case; a test fails if the writer would now write
+anything else, so the numbers are rerun (`--becas`, `golden-change`) rather than silently stale.
+Set `BECAS_VERSION` from your copy when recording: BECAS does not report its version.
 
 ## What the comparison shows
 
@@ -55,7 +60,7 @@ Earlier references, kept in `RESULTS.md`:
 | BECAS user guide tables (3 to 5 digits) | C3, C4, T1, T2, T3 | within the printed rounding (largest 0.26 %) | within the printed rounding |
 | VABS, Yu 2005 (pipe, W3 mesh) | W3 | within 0.13 % on all nine terms | |
 
-The fibre and fibre-plane angle conventions in `becas_io` are fixed by the data: T2's
+The fibre and fibre-plane angle conventions in `anisotropic_section_model.external.becas` are fixed by the data: T2's
 -45° flanges and the pipe's ±45° walls give BECAS's and VABS's coupling signs only with them
 (`test_angle_signs_are_fixed_by_the_data`).
 
