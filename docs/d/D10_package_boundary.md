@@ -27,7 +27,7 @@ from each `section_analysis.SectionAnalysis` is the contract, versioned as
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
 differs.
 
-### v3.4
+### v3.4 (ASM 0.16.0)
 
 Sections solved on a tapered beam ([R9](../r/R9_pretwist_taper.md) section 3.5):
 
