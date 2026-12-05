@@ -5,13 +5,22 @@ holds the live state; this page says why.
 
 ## Next
 
-- **1d-fem on 0.11.0.** 0.11.0 shipped frame B ([0003](../decisions/0003-public-frame-b.md),
-  breaking), the Hashin and Puck layup derivatives
-  ([0005](../decisions/0005-strength-derivatives-forces-fixed.md)) and contract 2.4;
-  1d-fem moves its pin to it ([D4](D4_releases.md)).
-- **Section contract v3.** Matrices and points in frame B with a frame tag (#75), released
-  as a pair with 1d-fem, which converts once on read
-  ([0004](../decisions/0004-section-contract-versions.md), [D10](D10_package_boundary.md)).
+The modelling-gaps plan ([0008](../decisions/0008-one-general-engine.md),
+[0009](../decisions/0009-modelling-scope.md)), in order:
+
+1. Document the section terms for nonlinear and buckling solves
+   ([R11](../r/R11_second_order_terms.md)) and the modelling scope.
+2. Asymptotic corrections in the solid engine: initial twist, then initial curvature
+   (prebend, sweep), then taper, each with its check (R9.2 and R9.5 included). Optional
+   build arguments, section contract minor versions, paired with 1d-fem.
+3. A checked example measuring where the thin-walled engine is good enough against the
+   solid one: sandwich cores, curved walls, pretwisted and prebent cuts.
+4. Thin-walled: shear-deformable (Reissner–Mindlin) walls, opt-in first, and the helical
+   stretch of the warping and distortional fields under pretwist and curvature.
+5. Curved thin walls, only if step 3 shows faceting matters.
+6. Thermal and hygral section loads and residual ply stresses, last.
+
+The GBT signature curve and the corotational GBT element's local modes are 1d-fem's.
 
 ## Later
 
