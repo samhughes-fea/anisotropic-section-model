@@ -10,6 +10,11 @@ private_data/
 
 # generated BECAS input/output of benchmarks/becas_same_mesh (BECAS itself never lives here)
 benchmarks/becas_same_mesh/_work/
+# BECAS is licensed: never commit a copy of it, its documents, examples or output files
+**/BECAS*/
+**/becas/
+BECASresults.txt
+*.vabs.K
 
 # Public reference files example 07 downloads (IEA-15-240-RWT, Apache-2.0)
 examples/07_beamdyn_windio_export/data/reference/

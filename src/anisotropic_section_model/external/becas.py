@@ -2,8 +2,14 @@
 as ASM ``SectionMesh`` objects, and read BECAS's stiffness output.
 
 This is our own reader and writer of BECAS's documented file formats (BECAS user guide,
-section "Input"); no BECAS code is used or copied. BECAS itself is licensed and is never
+section "Input"), and a runner that calls a local BECAS through our MATLAB/Octave driver
+``run_becas.m``; no BECAS code is used or copied. BECAS itself is licensed and is never
 part of this repository: point ``BECAS_HOME`` at a local copy to run the cases that need it.
+
+It is ASM's adapter for local verification against BECAS on the same mesh, under the shared
+standard's external-codes rule: optional (nothing in the solver imports it), the program
+found and never bundled, its version returned with every result, and a run that times out
+killed with every process it started. Orchestrators import it rather than copying it.
 
 Formats
 -------
@@ -29,7 +35,12 @@ meshes, whose couplings change sign if either is wrong.
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import signal
+import subprocess
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -64,7 +75,7 @@ def _ccw(mesh_nodes: np.ndarray, conn: List[int], kind: str) -> List[int]:
     return [c[0], c[3], c[2], c[1], m[3], m[2], m[1], m[0]]
 
 
-def read_becas(folder, theta_sign: float = None, alpha_sign: float = None) -> SectionMesh:
+def read_becas(folder, theta_sign: Optional[float] = None, alpha_sign: Optional[float] = None) -> SectionMesh:
     """The BECAS input in ``folder`` as an ASM ``SectionMesh``."""
     ts = THETA_SIGN if theta_sign is None else theta_sign
     as_ = ALPHA_SIGN if alpha_sign is None else alpha_sign
@@ -75,14 +86,19 @@ def read_becas(folder, theta_sign: float = None, alpha_sign: float = None) -> Se
     emat = {int(r[0]): (int(r[1]), r[2], r[3]) for r in _rows(folder / "EMAT.in")}
     props = _rows(folder / "MATPROPS.in")
     materials = {i + 1: SolidMaterial(*p[:10]) for i, p in enumerate(props)}
-    elements, kinds, mids, theta, alpha, labels = [], [], [], [], [], []
+    elements: List[np.ndarray] = []
+    kinds: List[str] = []
+    mids: List[int] = []
+    theta: List[float] = []
+    alpha: List[float] = []
+    labels: List[int] = []
     for r in _rows(folder / "E2D.in"):
         label = int(r[0])
         ids = [int(v) for v in r[1:] if int(v) != 0]
         kind = {4: "Q4", 8: "Q8", 6: "T6"}[len(ids)]
         conn = _ccw(nodes, [index[i] for i in ids], kind)
         m, fib, plane = emat[label]
-        elements.append(conn)
+        elements.append(np.asarray(conn, dtype=np.int64))
         kinds.append(kind)
         mids.append(m)
         theta.append(ts * fib)
@@ -94,7 +110,7 @@ def read_becas(folder, theta_sign: float = None, alpha_sign: float = None) -> Se
     return mesh
 
 
-def write_becas(mesh: SectionMesh, folder, theta_sign: float = None, alpha_sign: float = None) -> Path:
+def write_becas(mesh: SectionMesh, folder, theta_sign: Optional[float] = None, alpha_sign: Optional[float] = None) -> Path:
     """Write ``mesh`` as BECAS input in ``folder`` (created). Materials are numbered in the
     order of their ASM ids; nodes and elements from 1."""
     ts = THETA_SIGN if theta_sign is None else theta_sign
@@ -131,7 +147,7 @@ def read_matrix_block(text: str, name: str) -> Optional[np.ndarray]:
     lines = text.splitlines()
     for i, line in enumerate(lines):
         if line.strip() == f"{name}=":
-            rows = []
+            rows: List[List[float]] = []
             for row in lines[i + 1:]:
                 vals = row.split()
                 if len(vals) != 6:
@@ -211,10 +227,96 @@ def read_vabs_point(path, title: str) -> Optional[Tuple[float, float]]:
 
 def becas_home() -> Optional[Path]:
     """The local BECAS folder (env ``BECAS_HOME``), or ``None``."""
-    import os
     p = os.environ.get("BECAS_HOME")
     return Path(p) if p and Path(p).is_dir() else None
 
 
+DRIVER = Path(__file__).resolve().parent / "run_becas.m"
+"""Our MATLAB/Octave driver: runs BECAS on one input folder and writes ``read_becas_results`` text."""
+
+
+def becas_runtime() -> Optional[str]:
+    """MATLAB or Octave to run BECAS with: env ``BECAS_RUNTIME``, else the first on ``PATH``."""
+    r = os.environ.get("BECAS_RUNTIME")
+    if r:
+        return r
+    for exe in ("matlab", "octave-cli", "octave"):
+        p = shutil.which(exe)
+        if p:
+            return p
+    return None
+
+
+def runtime_version(exe: str) -> str:
+    """The runtime's own version line ("GNU Octave 11.3.0", "MATLAB 24.1..."), or ``""``."""
+    name = Path(exe).name.lower()
+    args = [exe, "-batch", "disp(['MATLAB ' version])"] if name.startswith("matlab") else [exe, "--version"]
+    try:
+        out = subprocess.run(args, capture_output=True, text=True, timeout=120, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    line = next((ln.strip() for ln in out.splitlines() if ln.strip()), "")
+    m = re.search(r"(GNU Octave|MATLAB)[^0-9]*([0-9][0-9A-Za-z.()\- ]*)", line)
+    return f"{m.group(1)} {m.group(2).strip()}" if m else line
+
+
+def becas_version() -> str:
+    """BECAS's version: env ``BECAS_VERSION``, which the person running it sets from their copy.
+
+    BECAS reports no version through the functions the driver calls, so it is not guessed.
+    """
+    return os.environ.get("BECAS_VERSION", "").strip()
+
+
+def _run_process_group(args: Sequence[str], cwd: Path, timeout: float) -> subprocess.CompletedProcess:
+    """Run ``args`` in its own process group; on timeout kill the whole group and re-raise."""
+    group = ({"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)} if os.name == "nt"
+             else {"start_new_session": True})
+    with subprocess.Popen(list(args), cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, **group) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, check=False)
+            else:
+                try:
+                    os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    process.kill()
+            process.communicate()
+            raise
+    return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+
+
+def run_becas(folder, out, timeout: float = 3600.0) -> Dict[str, object]:
+    """Run a local BECAS (``BECAS_HOME``) on the 2D input in ``folder`` and read its results.
+
+    ``out`` is the text file the driver writes. Returns :func:`read_becas_results`'s dict plus
+    ``seconds``, ``runtime`` (the runtime's version line), ``program`` and ``program_version``.
+    Raises ``RuntimeError`` without BECAS or a runtime, ``CalledProcessError`` if the run fails.
+    """
+    home, exe = becas_home(), becas_runtime()
+    if home is None or exe is None:
+        raise RuntimeError("BECAS needs BECAS_HOME and MATLAB or Octave")
+    folder, out = Path(folder).resolve(), Path(out).resolve()
+    src = (home / "src" / "matlab").as_posix()
+    call = f"run_becas('{src}', '{folder.as_posix()}', '{out.as_posix()}')"
+    driver_dir = DRIVER.parent.as_posix()
+    if Path(exe).name.lower().startswith("matlab"):
+        cmd = [exe, "-batch", f"addpath('{driver_dir}'); {call}"]
+    else:
+        cmd = [exe, "--no-gui", "--quiet", "--eval", f"addpath('{driver_dir}'); {call}"]
+    start = time.perf_counter()
+    completed = _run_process_group(cmd, DRIVER.parent, timeout)
+    if completed.returncode != 0:
+        raise subprocess.CalledProcessError(completed.returncode, cmd, completed.stdout, completed.stderr)
+    res = read_becas_results(out)
+    res.update(seconds=time.perf_counter() - start, runtime=runtime_version(exe),
+               program="BECAS", program_version=becas_version())
+    return res
+
+
 __all__: Sequence[str] = ("THETA_SIGN", "ALPHA_SIGN", "read_becas", "write_becas", "read_becas_results",
-                          "read_vabs_timoshenko", "read_vabs_point", "becas_home")
+                          "read_vabs_timoshenko", "read_vabs_point", "becas_home", "becas_runtime",
+                          "becas_version", "runtime_version", "run_becas", "DRIVER")

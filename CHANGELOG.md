@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **BECAS adapter in the package, recorded numbers with provenance.** Following the shared V&V standard, ASM's BECAS adapter moves from `benchmarks/becas_same_mesh/becas_io.py` and `run_becas.m` to the optional module `anisotropic_section_model.external.becas` (with the driver as package data), so an orchestrator can import it rather than copy it. Nothing in the solvers imports it. `run_becas` runs MATLAB or Octave in its own process group, kills the group on timeout, and returns the runtime's version and BECAS's (from `BECAS_VERSION`, since BECAS does not report it). `becas_reference.json` gains `_provenance` (BECAS 3.3, GNU Octave 11.3, 2026-12-04, the command, the SHA-256 of each built case's input), and tests check it and fail if the writer would now give BECAS a different input. The BECAS tests carry the `external` marker; `slow`, `private_data` and `external` are registered with `--strict-markers`; `.gitignore` blocks BECAS folders and output files. `SCOPE.md` states the repository type (#PR).
 - Labels follow the shared standard's single source: the `area:` labels come from this repository's scopes in the guidelines' `repos.yml`, so `.github/labels.yml` is removed; `label-sync` also runs weekly and deletes labels made by hand; the PR check asks for exactly one type label; the gap form sets `consumer-gap` (#88).
 ### Fixed
 

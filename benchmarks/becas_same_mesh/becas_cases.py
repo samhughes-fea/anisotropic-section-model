@@ -3,10 +3,10 @@
 Two kinds of case:
 
 - ``EXAMPLES``: meshes shipped with BECAS (``$BECAS_HOME/examples/<name>``), read with
-  ``becas_io.read_becas``. They are licensed and never copied here; the cases run only where
+  ``anisotropic_section_model.external.becas.read_becas``. They are licensed and never copied here; the cases run only where
   ``BECAS_HOME`` points at a local BECAS.
 - ``BUILT``: sections meshed here with ``solid.structured`` (Q8), written to BECAS input
-  with ``becas_io.write_becas`` and run through BECAS on that same mesh. Their geometry,
+  with ``external.becas.write_becas`` and run through BECAS on that same mesh. Their geometry,
   materials and layups are **this benchmark's own choice** (stated in each builder); they are
   meant to exercise every coupling, not to reproduce a published specimen.
 
@@ -26,7 +26,7 @@ from scipy.optimize import brentq
 from anisotropic_section_model.solid import SolidMaterial
 from anisotropic_section_model.solid.structured import Patch, arc_patch, structured_mesh
 
-from becas_io import becas_home, read_becas
+from anisotropic_section_model.external.becas import becas_home, read_becas
 
 HERE = Path(__file__).resolve().parent
 

@@ -199,7 +199,7 @@ def _built(name):
 
 
 def _becas_round_trip(name):
-    from becas_io import read_becas, write_becas
+    from anisotropic_section_model.external.becas import read_becas, write_becas
 
     mesh = _built(name)
     with tempfile.TemporaryDirectory() as tmp:

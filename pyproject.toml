@@ -49,6 +49,10 @@ version = { attr = "anisotropic_section_model.__version__" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# our MATLAB/Octave driver for a local BECAS (external.becas.run_becas)
+anisotropic_section_model = ["external/*.m"]
+
 [tool.ruff]
 line-length = 120
 
@@ -98,3 +102,9 @@ verbose = 1
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = [
+    "slow: over about 5 s; left out of the pull request fast lane",
+    "private_data: needs a checkout of a private database repository; skipped without it",
+    "external: needs an external program (BECAS through BECAS_HOME); skipped without it",
+]

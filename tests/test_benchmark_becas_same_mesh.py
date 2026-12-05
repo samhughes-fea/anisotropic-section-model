@@ -7,7 +7,7 @@
   centres match them.
 - When ``BECAS_HOME`` points at a local BECAS: ASM on BECAS's own example meshes matches the
   BECAS and VABS outputs shipped with them (full precision), and the angle conventions of
-  ``becas_io`` are the ones that reproduce BECAS's coupling signs.
+  ``anisotropic_section_model.external.becas`` are the ones that reproduce BECAS's coupling signs.
 """
 
 from __future__ import annotations
@@ -25,7 +25,13 @@ sys.path.insert(0, str(BENCH))
 from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
 
 from becas_cases import BUILT  # noqa: E402
-from becas_io import becas_home, read_becas, read_becas_results, read_vabs_timoshenko, write_becas  # noqa: E402
+from anisotropic_section_model.external.becas import (  # noqa: E402
+    becas_home,
+    read_becas,
+    read_becas_results,
+    read_vabs_timoshenko,
+    write_becas,
+)
 
 P = [3, 4, 0, 1, 2, 5]                     # ASM -> BECAS order
 VABS_FROM_BECAS = [2, 0, 1, 5, 3, 4]
@@ -88,7 +94,13 @@ def test_built_against_becas(built, name):
         assert np.hypot(got[0] - want[0], got[1] - want[1]) / size < 1e-6
 
 
-needs_becas = pytest.mark.skipif(becas_home() is None, reason="BECAS_HOME not set (BECAS is licensed, not in this repo)")
+_skip_without_becas = pytest.mark.skipif(becas_home() is None,
+                                         reason="BECAS_HOME not set (BECAS is licensed, not in this repo)")
+
+
+def needs_becas(test):
+    """An ``external`` test that needs a local BECAS."""
+    return pytest.mark.external(_skip_without_becas(test))
 
 
 @needs_becas
@@ -116,7 +128,7 @@ def test_two_material_cylinder_against_same_mesh_vabs(case):
 @needs_becas
 def test_angle_signs_are_fixed_by_the_data():
     """The pipe's (W3) and T2's couplings take BECAS's / VABS's signs only with the signs in
-    ``becas_io``; flipping the fibre angle flips the pipe's extension-twist term."""
+    ``external.becas``; flipping the fibre angle flips the pipe's extension-twist term."""
     ex = becas_home() / "examples"
     _, K = _K(read_becas(ex / "T2"))
     assert K[0, 2] < 0 and K[3, 5] > 0 and K[1, 3] < 0          # T2: K13, K46, K24 as published
@@ -125,3 +137,32 @@ def test_angle_signs_are_fixed_by_the_data():
     assert Kv[0, 3] == pytest.approx(9.82878e4, rel=2e-3)        # Yu 2005 VABS, extension-twist
     b = SolidSectionAnalysis(read_becas(ex / "W3", theta_sign=-1.0))
     assert b.stiffness[0, 5] == pytest.approx(-a.stiffness[0, 5], rel=1e-9)
+
+
+def test_recorded_numbers_carry_their_provenance():
+    """becas_reference.json says which BECAS made its numbers, how, and from which input."""
+    prov = _stored()["_provenance"]
+    assert prov["program"] == "BECAS" and prov["version"] and prov["runtime"] and prov["recorded"]
+    assert prov["command"].startswith("python benchmarks/becas_same_mesh/run.py")
+    assert set(prov["input_sha256"]) == set(BUILT)
+
+
+@pytest.mark.parametrize("name", list(BUILT))
+def test_recorded_numbers_match_the_input_written_today(name, tmp_path):
+    """A changed writer or case means BECAS's stored numbers no longer describe it: rerun
+    ``benchmarks/becas_same_mesh/run.py --becas`` (golden-change)."""
+    import hashlib
+
+    folder = write_becas(BUILT[name](1), tmp_path / name)
+    h = hashlib.sha256()
+    for part in ("N2D.in", "E2D.in", "EMAT.in", "MATPROPS.in"):
+        h.update((folder / part).read_bytes())
+    assert h.hexdigest() == _stored()["_provenance"]["input_sha256"][name]
+
+
+def test_becas_adapter_is_not_imported_by_the_package():
+    import subprocess
+
+    code = ("import sys, anisotropic_section_model; "
+            "assert 'anisotropic_section_model.external.becas' not in sys.modules")
+    subprocess.run([sys.executable, "-c", code], check=True)
