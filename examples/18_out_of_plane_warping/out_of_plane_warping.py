@@ -176,7 +176,7 @@ def solve():
 
 # ----------------------------------------------------------------------------- checks
 def check(r) -> Checks:
-    c = Checks("out-of-plane warping")
+    c = Checks("18 out-of-plane warping")
     for name, d in r["box"].items():
         for k, v in enumerate(d["corners"]):
             c.close(f"box, {name}: |omega| at corner {k + 1}", abs(v), d["exact"], 1e-6, "Bredt / Benscoter")
