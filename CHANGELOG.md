@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Documentation: worked example 16, shear coefficients. The solid section's κ of rectangles (5/6 only at ν = 0 or for deep sections; 0.58 for a section four times as wide as deep at ν = 0.3), of a solid circle (the energy of Love's exact flexure solution to 1e-6) and of a thin tube (1/2 for every ν), against Cowper's definition; thin-wall against solid on example 03's box (within 0.4 % in GA, GJ and EΓ). Example 03's README attributes its shell GA gap to the shell's averaged-motion definition of shear strain and its EΓ gap to the twist fit, and no longer says the thin-wall analysis has no couplings (#100).
 - Documentation: R11 lists the section terms a beam code uses for geometric nonlinearity and stability (second-order and Wagner terms, the quartic axial points, the GBT geometric terms and the Brazier terms) and which 1d-fem solve reads each; U7 no longer reads as if ASM were linear only, and names the thin-walled engine's Kirchhoff walls. Decisions 0008 (one general engine, with VAM-style asymptotic corrections for twist, curvature and taper; no separate VAM engine) and 0009 (nonlinear material, damage and fatigue out of scope; no oblique sections; the GBT signature curve is 1d-fem's) are recorded, and `SCOPE.md` and the D9 roadmap follow them (#97).
 
 ## [0.14.0] - 2026-12-05
