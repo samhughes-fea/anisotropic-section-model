@@ -22,6 +22,7 @@ builds up from the simplest case:
 | **1 · Foundations** | 08 | [Isotropic sections](08_isotropic_sections/) | Both section engines where the answer is exact: thin-wall theory on a tube, slit tube, I-beam, channel and two-cell box (GJ, EΓ, shear centres); the solid section on rectangles and thick tubes; where thin-wall theory stops | closed forms | 39 | 25 s |
 | | 11 | [Solid sections against BECAS and VABS](11_solid_sections_vs_becas_vabs/) | `SolidSectionAnalysis` on every published BECAS and VABS validation section, term by term: identical to BECAS on its own mesh; within 0.2 % of VABS on a coupled composite pipe | BECAS, VABS, closed forms | 114 | 1 min |
 | | 16 | [Shear coefficients](16_shear_coefficients/) | What κ means and how it is computed: κ of rectangles, a solid circle and a thin tube against the energy (Love) and Cowper definitions for ν from 0 to 0.49; 5/6 only at ν = 0 or for deep sections; example 03's box thin-wall against solid | closed forms, Love's exact flexure | 31 | 1 min |
+| | 17 | [Solution verification: GCI](17_solution_verification_gci/) | The grid convergence index of every 6 × 6 term, with the suite's gci package: Q8 at h⁴ and Q4 at h² on an isotropic square, and h^(4/3) on the CAS and CUS boxes, where the inner corners are singular; every term within 0.06 % on the finest mesh. The thin-walled engine is exact on straight walls and converges at h² on curved ones | closed forms, Richardson extrapolation | 133 | 80 s |
 | **2 · Composite couplings** | 09 | [CAS and CUS box beams](09_composite_box_couplings/) | Extension-twist and bending-twist coupling from the ply angle; thin-wall against the solid section at every angle; what the couplings do to a shell cantilever | solid section, shell | 24 | 40 s |
 | | 10 | [Coupled torsion](10_coupled_torsion/) | GJ against GJ_free: one stiffness with the other strains held, the other with the other forces free; a shell cantilever with a free and a held tip; restrained warping at the clamp | shell, solid section | 12 | 15 s |
 | **3 · Beyond Saint-Venant** | 01 | [Box spar torsion](01_box_spar_torsion/) | Saint-Venant, Vlasov, Benscoter and GBT on a clamped composite box: twist, bimoment, warping stress, distortion under a web force couple, ribs | closed forms, shell | 10 | 20 s |
@@ -52,6 +53,7 @@ The main API each one uses:
 | 14 | `SectionStrength.from_thin_walled`, `from_solid`, `evaluate`, `critical` |
 | 15 | `SectionStrength.derivative`, `derivatives`, `SectionStrengthDerivative.critical`, `LayupParameter` |
 | 16 | `SolidSection.timoshenko_stiffness`, `SectionMesh.rectangle`, `solid.structured`, `ThinWalledSection.from_segments` |
+| 17 | `SolidSection`, `solid.structured`, `ThinWalledSection`, `gci.grid_convergence_index` |
 
 All examples are linear static analyses.
 

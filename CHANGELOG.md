@@ -5,6 +5,7 @@
 ### Added
 
 - Documentation: worked example 16, shear coefficients. The solid section's κ of rectangles (5/6 only at ν = 0 or for deep sections; 0.58 for a section four times as wide as deep at ν = 0.3), of a solid circle (the energy of Love's exact flexure solution to 1e-6) and of a thin tube (1/2 for every ν), against Cowper's definition; thin-wall against solid on example 03's box (within 0.4 % in GA, GJ and EΓ). Example 03's README attributes its shell GA gap to the shell's averaged-motion definition of shear strain and its EΓ gap to the twist fit, and no longer says the thin-wall analysis has no couplings, and cites the beam property extraction its shell model uses (Malcolm and Laird 2003; Resor et al. 2010) (#100).
+- Documentation: worked example 17, solution verification. The grid convergence index (Celik et al. 2008, from the suite's `gci` package, now pinned in `requirements/suite.txt` for the examples) of every 6 × 6 term under uniform refinement: Q8 at h⁴ and Q4 at h² on an isotropic square, with the extrapolated values on the closed forms; about h^(4/3) on the CAS and CUS boxes, set by the re-entrant inner corners, with every term and coupling within 0.06 % on the finest mesh; and the thin-walled engine, exact on straight walls (a box is independent of its segment count) and converging at h² on curved ones (tube and two-cell ellipse), with the extrapolated tube on the thin-ring formulas (#113).
 
 ### Changed
 
