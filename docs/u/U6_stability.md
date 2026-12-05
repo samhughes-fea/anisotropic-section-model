@@ -10,7 +10,9 @@ The public API is:
   the functions listed in [D10](../d/D10_package_boundary.md), versioned by
   `SECTION_API_VERSION`;
 - the engine subpackages `thin_walled` and `solid`, through their own `__all__`, and
-  `ply_failure` and `gbt_alignment`.
+  `ply_failure` and `gbt_alignment`;
+- the optional adapters to external section codes in `external` (BECAS), through each
+  module's `__all__`.
 
 The [API reference](../api/index.md) documents them. Any other module path, such as
 `anisotropic_section_model.thin_wall`, and any name that starts with an underscore

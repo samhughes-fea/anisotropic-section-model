@@ -4,22 +4,27 @@
     python benchmarks/becas_same_mesh/run.py --becas    # fail if BECAS cannot be run
 
 Cases (``becas_cases.py``): BECAS's own validation meshes (``EXAMPLES``, needs ``BECAS_HOME``) and
-the composite sections built here (``BUILT``), written to BECAS input with ``becas_io``.
+the composite sections built here (``BUILT``), written to BECAS input with ASM's adapter
+``anisotropic_section_model.external.becas``.
 
 BECAS is licensed and never part of this repository. With ``BECAS_HOME`` set and MATLAB or
 GNU Octave on ``PATH`` (or ``BECAS_RUNTIME`` naming one), each case is run through BECAS with
-``run_becas.m`` and the resulting numbers are stored in ``becas_reference.json`` (numbers
-only, no BECAS files). Without BECAS the stored numbers are used, so ``RESULTS.md`` can be
+the adapter's driver ``run_becas.m`` and the resulting numbers are stored in
+``becas_reference.json`` (numbers only, no BECAS files), with their provenance under
+``_provenance``: BECAS's version (set ``BECAS_VERSION`` from your copy; BECAS does not report
+it), the runtime's version, the date, this command, and the SHA-256 of each built case's
+input as our writer wrote it. Without BECAS the stored numbers are used, so ``RESULTS.md`` can be
 regenerated and ``tests/test_benchmark_becas_same_mesh.py`` can gate the built cases anywhere.
 """
 
 from __future__ import annotations
 
+import datetime
+import hashlib
 import json
-import os
 import shutil
-import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Dict, Optional
@@ -32,13 +37,22 @@ sys.path.append(str(HERE.parent / "vabs_becas"))
 
 from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
 
-from becas_io import becas_home, read_becas_results, read_vabs_point, read_vabs_timoshenko, write_becas  # noqa: E402
+from anisotropic_section_model.external.becas import (  # noqa: E402
+    becas_home,
+    becas_runtime,
+    read_becas_results,
+    read_vabs_point,
+    read_vabs_timoshenko,
+    run_becas,
+    write_becas,
+)
 from becas_cases import BUILT, EXAMPLES, example  # noqa: E402
 from becas_published import USER_GUIDE  # noqa: E402
 from reference import BECAS_FROM_ASM, PUBLISHED  # noqa: E402
 
 REFERENCE = HERE / "becas_reference.json"
 WORK = HERE / "_work"                     # generated BECAS input and output (git-ignored)
+INPUT_FILES = ("N2D.in", "E2D.in", "EMAT.in", "MATPROPS.in")
 #: BECAS order -> VABS Timoshenko order: VABS [F1 F2 F3 M1 M2 M3] = BECAS [N Vx Vy Mz Mx My]
 VABS_FROM_BECAS = [2, 0, 1, 5, 3, 4]
 #: a term counts as a coupling worth comparing when |K_ij| / sqrt(K_ii K_jj) exceeds this
@@ -65,34 +79,76 @@ NOTES = {
 }
 
 
-def runtime() -> Optional[str]:
-    r = os.environ.get("BECAS_RUNTIME")
-    if r:
-        return r
-    for exe in ("matlab", "octave-cli", "octave"):
-        p = shutil.which(exe)
-        if p:
-            return p
-    return None
+def input_sha256(folder: Path) -> str:
+    """SHA-256 over the four BECAS input files our writer wrote in ``folder``, in a fixed order:
+    the exact input BECAS ran on, as recorded."""
+    h = hashlib.sha256()
+    for name in INPUT_FILES:
+        h.update((Path(folder) / name).read_bytes())
+    return h.hexdigest()
 
 
-def run_becas(folder: Path, out: Path) -> Dict:
-    """BECAS (via ``run_becas.m``) on the input in ``folder``."""
-    home, exe = becas_home(), runtime()
-    if home is None or exe is None:
-        raise RuntimeError("BECAS needs BECAS_HOME and MATLAB or Octave")
-    src = (home / "src" / "matlab").as_posix()
-    call = f"run_becas('{src}', '{folder.resolve().as_posix()}', '{out.resolve().as_posix()}')"
-    name = Path(exe).name.lower()
-    if name.startswith("matlab"):
-        cmd = [exe, "-batch", f"addpath('{HERE.as_posix()}'); {call}"]
-    else:
-        cmd = [exe, "--no-gui", "--quiet", "--eval", f"addpath('{HERE.as_posix()}'); {call}"]
-    t = time.perf_counter()
-    subprocess.run(cmd, check=True, cwd=str(HERE), timeout=3600)
-    res = read_becas_results(out)
-    res.update(seconds=time.perf_counter() - t, runtime=name.split(".")[0])
-    return res
+def input_fingerprint(folder: Path) -> Dict:
+    """What identifies the input across machines, for the test that the recorded numbers still
+    describe it. The SHA-256 cannot: the writer prints reals at 17 digits so BECAS gets the
+    exact doubles, and their last bits follow the platform's maths library (MH104's wall angles
+    differ in the 17th digit with and without AVX-512), while many MH104 coordinates sit on a
+    rounding boundary at 12 or 13 digits, so no rounding is stable either. Per file: the SHA-256
+    of the integer tokens (ids, connectivity, material numbers), which are exact, and three
+    sums of the real tokens (plain, absolute, weighted by position), compared to a relative
+    1e-10, which any change to the writer or the case moves."""
+    out: Dict = {}
+    for name in INPUT_FILES:
+        ints, reals = [], []
+        for token in (Path(folder) / name).read_text().split():
+            (ints if token.lstrip("+-").isdigit() else reals).append(token)
+        x = np.array([float(t) for t in reals])
+        w = np.arange(1, len(x) + 1)
+        out[name] = {"ints_sha256": hashlib.sha256(" ".join(ints).encode()).hexdigest(),
+                     "reals": len(x),
+                     "sums": [float(x.sum()), float(np.abs(x).sum()), float((w * x).sum())]}
+    return out
+
+
+def fingerprints_match(a: Dict, b: Dict, rtol: float = 1e-10) -> bool:
+    """Whether two :func:`input_fingerprint` results describe the same input."""
+    if set(a) != set(b):
+        return False
+    for name in a:
+        fa, fb = a[name], b[name]
+        if fa["ints_sha256"] != fb["ints_sha256"] or fa["reals"] != fb["reals"]:
+            return False
+        scale = max(abs(fa["sums"][1]), 1.0)
+        if not np.allclose(fa["sums"], fb["sums"], rtol=rtol, atol=rtol * scale):
+            return False
+    return True
+
+
+def provenance(stored: Dict, ran_on: list) -> Dict:
+    """``_provenance`` for ``becas_reference.json`` after BECAS has run on ``ran_on``."""
+    prov = dict(stored.get("_provenance", {}))
+    first = stored[ran_on[0]] if ran_on else {}
+    prov.update(program="BECAS", version=first.get("program_version", "") or prov.get("version", ""),
+                runtime=first.get("runtime", "") or prov.get("runtime", ""),
+                recorded=datetime.date.today().isoformat(),
+                command="python benchmarks/becas_same_mesh/run.py --becas",
+                driver="src/anisotropic_section_model/external/run_becas.m")
+    hashes = dict(prov.get("input_sha256", {}))
+    prints = dict(prov.get("input_fingerprint", {}))
+    for c in ran_on:
+        if c in BUILT:
+            hashes[c], prints[c] = built_input_identity(c)
+    prov["input_sha256"] = hashes
+    prov["input_fingerprint"] = prints
+    return prov
+
+
+def built_input_identity(case: str):
+    """``(input_sha256, input_fingerprint)`` of the BECAS input our writer writes today for
+    built case ``case``."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = write_becas(BUILT[case](1), Path(tmp) / case)
+        return input_sha256(folder), input_fingerprint(folder)
 
 
 def mesh_for(case: str):
@@ -146,10 +202,11 @@ def size_of(mesh) -> float:
 
 def run(require_becas: bool = False):
     stored = json.loads(REFERENCE.read_text()) if REFERENCE.exists() else {}
-    can_run = becas_home() is not None and runtime() is not None
+    can_run = becas_home() is not None and becas_runtime() is not None
     if require_becas and not can_run:
         raise SystemExit("BECAS cannot be run here: set BECAS_HOME and put MATLAB or Octave on PATH")
     out = {}
+    ran_on: list = []
     cases = (list(EXAMPLES) if becas_home() else []) + list(BUILT)
     for case in cases:
         mesh = mesh_for(case)
@@ -160,14 +217,16 @@ def run(require_becas: bool = False):
             folder = becas_input(case, mesh)
             WORK.mkdir(exist_ok=True)
             stored[case] = run_becas(folder, WORK / f"{case}_becas_out.txt")
+            ran_on.append(case)
             stored[case].update(elements=len(mesh.elements), nodes=int(mesh.nodes.shape[0]))
         refs = {}
         if case in stored:
             b = stored[case]
             refs["BECAS, same mesh"] = dict(K=b["K"], shear_centre=b["shear_centre"],
                                             tension_centre=b["tension_centre"], runtime=b.get("runtime"))
-        shipped = (becas_home() / "examples" / SHIPPED_RESULTS[case] / "BECASresults.txt"
-                   if case in SHIPPED_RESULTS else None)
+        home = becas_home()
+        shipped = (home / "examples" / SHIPPED_RESULTS[case] / "BECASresults.txt"
+                   if case in SHIPPED_RESULTS and home is not None else None)
         if shipped is not None and shipped.exists():
             b = read_becas_results(shipped)
             refs["BECAS output shipped with the example"] = dict(K=b["K"], shear_centre=b["shear_centre"],
@@ -213,6 +272,7 @@ def run(require_becas: bool = False):
         out[case] = row
         print(f"{case}: done", flush=True)
     if can_run:
+        stored["_provenance"] = provenance(stored, ran_on)
         REFERENCE.write_text(json.dumps(stored, indent=1))
     (HERE / "results.json").write_text(json.dumps(out, indent=1))
     (HERE / "RESULTS.md").write_text(report(out, can_run))
