@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+
+### Changed
+
+- Shared standard re-pinned: AGENTS rule 14 (log a bug when you find it) and the `conventional / bug-log` check; this repository's own rules now number from 15 (#98).
+
 ## [0.14.0] - 2026-12-05
 
 ### Added
