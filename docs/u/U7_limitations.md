@@ -2,13 +2,21 @@
 
 ## Limitations
 
-- **Linear and small-deflection.** Every section property is linear elastic, and the
-  stress recovery assumes small strains and rotations.
+- **Linear section, nonlinear ingredients.** Every section property is linear elastic,
+  and the stress recovery assumes small strains. ASM still supplies what a beam code needs
+  for geometric nonlinearity and stability, as integrals over the section: the
+  second-order terms (preload stiffening and the Wagner, or trapeze, term), the quartic
+  axial points, the GBT geometric terms (local, distortional and global buckling) and the
+  Brazier terms (flattening under bending). 1d-fem's buckling, prestressed vibration,
+  rotating-frame and corotational solves use them ([R11](../r/R11_second_order_terms.md)).
+  The section itself is not re-analysed in its deformed shape.
 - **One section at a time.** Nothing here runs along a span. A tapered or twisted
   blade is handled one cut at a time, with the station modifiers (`with_pretwist`,
   `with_taper`) adding the coupling of the local taper and pretwist rate; the beam
   is 1d-fem's ([D10](../d/D10_package_boundary.md)).
-- **Thin-walled sections** have straight walls between section points. Curved walls
+- **Thin-walled sections** have straight Kirchhoff walls between section points: a
+  wall's own transverse shear is left out, which matters most for sandwich walls with
+  foam or balsa cores. Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in
@@ -27,7 +35,11 @@
   are exact for every criterion away from a tie, including a switch of mode;
   `near_tie` flags where the maximum is about to move.
 - **Pretwist** leaves out the helical stretch of the warping and distortional fields,
-  which is second order in k r for slender blades.
+  which is second order in k r for slender blades. Initial curvature (prebend, sweep) is
+  not modelled yet. Both are planned: asymptotic twist, curvature and taper corrections
+  in the solid engine ([0008](../decisions/0008-one-general-engine.md)).
+- **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
+  sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).
 
 ## Performance

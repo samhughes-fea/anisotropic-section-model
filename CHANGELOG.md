@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Documentation: R11 lists the section terms a beam code uses for geometric nonlinearity and stability (second-order and Wagner terms, the quartic axial points, the GBT geometric terms and the Brazier terms) and which 1d-fem solve reads each; U7 no longer reads as if ASM were linear only, and names the thin-walled engine's Kirchhoff walls. Decisions 0008 (one general engine, with VAM-style asymptotic corrections for twist, curvature and taper; no separate VAM engine) and 0009 (nonlinear material, damage and fatigue out of scope; no oblique sections; the GBT signature curve is 1d-fem's) are recorded, and `SCOPE.md` and the D9 roadmap follow them.
+
 ## [0.14.0] - 2026-12-05
 
 ### Added
