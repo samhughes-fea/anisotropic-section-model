@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Documentation: `ARCHITECTURE.md` at the root holds the architecture, as the guidelines' architecture standard asks; D1 includes it, so the engines, layers and frames have one source (#103).
 - Shared standard re-pinned: AGENTS rule 14 (log a bug when you find it) and the `conventional / bug-log` check; this repository's own rules now number from 15 (#98).
 
 ## [0.14.0] - 2026-12-05
