@@ -7,7 +7,9 @@ are ``Laminate`` and ``integrate_abd``, and for ply failure the strengths and th
 exposures. LCM laminates and materials otherwise plug in by duck typing
 (``WallLaminate.from_laminate``, ``SolidMaterial.from_material_card``). It does not import
 the geometry kernel (``ThinWalledSection.from_geometry`` reads a cut by duck typing) or
-the shell FE (``shell_fem``), which it meets only in tests and examples.
+the shell FE (``shell_fem``), which it meets only in tests and examples. The tools in
+higher layers of the suite (``onedfem``, ``rotor_dynamics``; ``layer`` in the guidelines'
+repos.yml) build on it, so it never imports them either.
 """
 
 import ast
@@ -23,7 +25,8 @@ ALLOWED = {
         "tsai_wu_exposure",
     },
 }
-FORBIDDEN = {"implicit_geometry_kernel", "shell_fem", "composite_laminate_model", "laminate_modelling_package"}
+FORBIDDEN = {"implicit_geometry_kernel", "shell_fem", "composite_laminate_model", "laminate_modelling_package",
+             "onedfem", "rotor_dynamics"}
 
 
 def _imports():
