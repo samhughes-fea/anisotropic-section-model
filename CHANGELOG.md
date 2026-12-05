@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `SCOPE.md`: beam solves and their load cases are 1d-fem's; design load cases are the orchestrator's (#92).
 ## [0.15.0] - 2026-12-05
 
 ### Added
