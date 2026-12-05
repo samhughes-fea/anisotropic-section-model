@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0048",
+  "module": "src/anisotropic_section_model/section_analysis.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R8_layup_derivatives.md)",
+      "result": {
+        "doc": "docs/r/R8_layup_derivatives.md",
+        "broken": [
+          {
+            "ref": "SectionMesh.velocities",
+            "line": 126
+          },
+          {
+            "ref": "thin_walled.layup_sensitivity",
+            "line": 221
+          },
+          {
+            "ref": "solid.layup_sensitivity",
+            "line": 223
+          },
+          {
+            "ref": "thin_walled.stress_derivative.wall_point_stress_derivative",
+            "line": 224
+          },
+          {
+            "ref": "solid.layup_sensitivity.point_stress_derivative",
+            "line": 225
+          },
+          {
+            "ref": "ply_failure.GRADIENT_CRITERIA",
+            "line": 236
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R8_layup_derivatives.md#L126"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/section_analysis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:9e522862ea63650aad75784becd8a48c1285e36aad6352e3b1ce8127f6d617e0",
+    "tokens": 4794,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

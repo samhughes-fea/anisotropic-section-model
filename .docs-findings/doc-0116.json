@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0116",
+  "module": "src/anisotropic_section_model/solid",
+  "domain": "documentation",
+  "subclass": "decorative_hierarchy",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "dependency components of a descriptively named directory",
+      "result": {
+        "name": "solid",
+        "dependency_components": [
+          [
+            "src/anisotropic_section_model/solid/compare.py"
+          ],
+          [
+            "src/anisotropic_section_model/solid/cross_section_modes.py"
+          ],
+          [
+            "src/anisotropic_section_model/solid/elements.py",
+            "src/anisotropic_section_model/solid/from_geometry.py",
+            "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "src/anisotropic_section_model/solid/material.py",
+            "src/anisotropic_section_model/solid/mesh.py",
+            "src/anisotropic_section_model/solid/section_analysis.py",
+            "src/anisotropic_section_model/solid/structured.py",
+            "src/anisotropic_section_model/solid/taper.py"
+          ]
+        ],
+        "cohesion": 0.043
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid, max_tokens=8000)",
+    "bundle_hash": "sha256:24a8baed6abe91f94440e81bef30e6384745d8425e9607c387810fa45357d846",
+    "tokens": 6206
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "high"
+}

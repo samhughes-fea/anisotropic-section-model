@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0027",
+  "module": "src/anisotropic_section_model/thin_walled/laminate.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.thin_walled.laminate",
+          "anisotropic_section_model.thin_walled.laminate.Ply",
+          "anisotropic_section_model.thin_walled.laminate.Ply.angle_rad",
+          "anisotropic_section_model.thin_walled.laminate.Ply.rotated_stiffness",
+          "anisotropic_section_model.thin_walled.laminate.Ply.rotated_transverse_shear_stiffness",
+          "anisotropic_section_model.thin_walled.laminate.PlyMaterial",
+          "anisotropic_section_model.thin_walled.laminate.PlyMaterial.from_elastic",
+          "anisotropic_section_model.thin_walled.laminate.PlyMaterial.from_material_card",
+          "anisotropic_section_model.thin_walled.laminate.PlyMaterial.isotropic",
+          "anisotropic_section_model.thin_walled.laminate.PlyMaterial.nu21",
+          "anisotropic_section_model.thin_walled.laminate.PlyMaterial.reduced_stiffness",
+          "anisotropic_section_model.thin_walled.laminate.PlyMaterial.transverse_shear_stiffness",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.A",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.ABD",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.B",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.D",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.H",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.from_laminate",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.interfaces",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.isotropic",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.mass_per_area",
+          "anisotropic_section_model.thin_walled.laminate.WallLaminate.thickness",
+          "anisotropic_section_model.thin_walled.laminate.shear_rotation",
+          "anisotropic_section_model.thin_walled.laminate.strain_rotation"
+        ],
+        "coverage": 0.261,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/laminate.py, max_tokens=8000)",
+    "bundle_hash": "sha256:3a224a1e4de7d1011af10fd922d60ffc1a10bff861e0df06b0ac2bda9d7da918",
+    "tokens": 5428,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

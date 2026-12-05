@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0059",
+  "module": "src/anisotropic_section_model/beam.py",
+  "domain": "documentation",
+  "subclass": "opaque_name",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "summary_source(nodes)",
+      "result": {
+        "nodes": [
+          {
+            "id": "anisotropic_section_model.beam.TimoshenkoBeam.fix",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.beam.TimoshenkoBeam.pin",
+            "summary_source": "docstring"
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/beam.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fac7838ced050c90f7141c2fc8a20ff1111d46a6ae769577c1d327b786cddb88",
+    "tokens": 2618,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

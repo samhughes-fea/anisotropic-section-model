@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0069",
+  "module": "src/anisotropic_section_model/thin_walled/laminate.py",
+  "domain": "documentation",
+  "subclass": "opaque_name",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "summary_source(nodes)",
+      "result": {
+        "nodes": [
+          {
+            "id": "anisotropic_section_model.thin_walled.laminate.Ply",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_walled.laminate.WallLaminate.A",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_walled.laminate.WallLaminate.ABD",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_walled.laminate.WallLaminate.B",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_walled.laminate.WallLaminate.D",
+            "summary_source": "docstring"
+          },
+          {
+            "id": "anisotropic_section_model.thin_walled.laminate.WallLaminate.H",
+            "summary_source": "docstring"
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/laminate.py, max_tokens=8000)",
+    "bundle_hash": "sha256:3a224a1e4de7d1011af10fd922d60ffc1a10bff861e0df06b0ac2bda9d7da918",
+    "tokens": 5428,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0005",
+  "module": "src/anisotropic_section_model/gbt.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.gbt.GBTSolution.amplitudes",
+          "anisotropic_section_model.gbt.GBTSolution.bimoment",
+          "anisotropic_section_model.gbt.GBTSolution.distortion",
+          "anisotropic_section_model.gbt.GBTSolution.mean_twist",
+          "anisotropic_section_model.gbt.GBTSolution.section_displacement",
+          "anisotropic_section_model.gbt.GBTSolution.twist",
+          "anisotropic_section_model.gbt.GBTSolution.wall_resultants",
+          "anisotropic_section_model.gbt.GeneralizedBeam.add_axial_force",
+          "anisotropic_section_model.gbt.GeneralizedBeam.add_distributed_torque",
+          "anisotropic_section_model.gbt.GeneralizedBeam.add_distributed_wall_load",
+          "anisotropic_section_model.gbt.GeneralizedBeam.add_point_force",
+          "anisotropic_section_model.gbt.GeneralizedBeam.add_section_force",
+          "anisotropic_section_model.gbt.GeneralizedBeam.add_torque",
+          "anisotropic_section_model.gbt.GeneralizedBeam.add_wall_load",
+          "anisotropic_section_model.gbt.GeneralizedBeam.clamp",
+          "anisotropic_section_model.gbt.GeneralizedBeam.diaphragm",
+          "anisotropic_section_model.gbt.GeneralizedBeam.fix_rigid",
+          "anisotropic_section_model.gbt.GeneralizedBeam.graded_nodes",
+          "anisotropic_section_model.gbt.GeneralizedBeam.restrain_warping",
+          "anisotropic_section_model.gbt.GeneralizedBeam.solve",
+          "anisotropic_section_model.gbt.GeneralizedBeam.walls_named",
+          "anisotropic_section_model.gbt.SectionModes.in_plane_shape",
+          "anisotropic_section_model.gbt.SectionModes.n_in_plane",
+          "anisotropic_section_model.gbt.SectionModes.n_warping",
+          "anisotropic_section_model.gbt.SectionModes.wall_points"
+        ],
+        "coverage": 0.261,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/gbt.py, max_tokens=8000)",
+    "bundle_hash": "sha256:dab82716c9239657f86589ebc3ce6b73fbbf7ffeff37da647b20e9e5a408df2d",
+    "tokens": 4672,
+    "summary_source": "docstring"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}
