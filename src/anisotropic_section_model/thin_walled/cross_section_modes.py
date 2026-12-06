@@ -71,6 +71,9 @@ from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffn
 GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
 _BEAM_ROWS = [0, 1, 2, 4]  # the 4 beam wall strains inside the 5 GBT ones
 _NODE_DOF = 4               # dy, dz, beta, u
+#: A Saint-Venant warping field whose shear energy is below this fraction of its
+#: force's complementary energy is round-off, not a field of the section.
+_SV_FIELD_TOL = 1e-10
 
 
 def _hermite(xi: float, le: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -334,7 +337,18 @@ class CrossSectionModes:
             return W @ V[:, keep] / np.sqrt(lam[keep])
 
         Rr = orthonormal(R)
-        Wsv = orthonormal(deflate(np.hstack([sol["W0"], sol["W1"]]), Rr))
+        W0, W1 = deflate(sol["W0"], Rr), deflate(sol["W1"], Rr)
+        # A Saint-Venant field the section does not have (the torsional warping of a
+        # tube, say) comes out of the solve as round-off. Measure each field by its
+        # shear energy against its force's compliance, a section-independent ratio,
+        # not against the largest field: on a tube that is itself a small
+        # discretisation residue, and the round-off would be kept as a mode.
+        flex = np.diag(sol["flexibility"])
+        pts = np.array([g.position for g in an._gauss_points])
+        size = float(np.ptp(pts, axis=0).max())
+        r0 = np.einsum("ik,ij,jk->k", W0, E, W0) / flex
+        r1 = np.einsum("ik,ij,jk->k", W1, E, W1) / (flex * size**2)
+        Wsv = orthonormal(np.hstack([W0[:, r0 > _SV_FIELD_TOL], W1[:, r1 > _SV_FIELD_TOL]]))
         # order the Saint-Venant modes by their shear stiffness too
         mu_sv, Y = eigh(Wsv.T @ E @ Wsv, Wsv.T @ A @ Wsv)
         Wsv = Wsv @ Y

@@ -12,6 +12,10 @@
 
 - Shared workflows re-pinned to guidelines 795bd94: the bug-log check also takes a bug log split into a folder of area pages (#111).
 
+### Fixed
+
+- Thin-walled warping modes: on a thin circular tube of 64 or more segments, round-off was kept as a Saint-Venant warping mode, so one of the n = 2 shear-lag pair fell into the Saint-Venant basis. A Saint-Venant field is now kept by its shear energy against its force's compliance, not against the largest field (GB-003, #117).
+
 ## [0.16.0] - 2026-12-05
 
 ### Added
