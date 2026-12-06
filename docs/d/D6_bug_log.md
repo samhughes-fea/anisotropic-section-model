@@ -18,6 +18,7 @@ requests.
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
+| [GB-003](#gb-003) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
 
@@ -106,6 +107,32 @@ discontinuous between elements, which is the warping torque (R4.10 in
 ($5\times10^{-7}$, $3\times10^{-8}$, $2\times10^{-9}$ on 40, 80, 160 elements), the same input
 change moves the twist by $10^{-11}$, and $T_{sv} + T_w$ equals the applied torque to
 round-off. `test_vlasov_fe_is_exact_and_converges` checks all three.
+
+### GB-003
+
+**Status:** Fixed, found 2026-12-06 (#116).
+
+**Symptom.** On a thin circular tube (R = 0.1 m), `CrossSectionModes.n_sv_warping` was 2
+on 32 segments and 3 on 64 or more. The third "Saint-Venant" mode was one of the n = 2
+shear-lag pair (its $\mu$ about 4 times the closed form, harmonics mixed), so only one of
+the pair was left among the shear-lag modes.
+
+**Root cause.** `_warping_basis` dropped a Saint-Venant field only when its $A$-norm was
+below $10^{-12}$ of the largest field's. A tube has no torsional warping, so that field is
+round-off (about $10^{-20}$), and its largest field, the flexural warping, is itself a
+polygon residue that falls as $h^2$. From 64 segments the ratio passed the test and the
+round-off was normalised into a mode.
+
+**Fix.** Each field is measured by its shear energy against its force's compliance,
+$W_0^T E W_0 / F_{ii}$ (and $W_1^T E W_1 / (F_{ii} L^2)$ with $L$ the section size), a
+ratio that does not depend on the section, and fields below $10^{-10}$ are dropped. On the
+tube the round-off field is at $10^{-31}$ and the real ones at $5\times10^{-5}$ or more; the
+three-cell blade section of example 02 keeps its three Saint-Venant modes (dropped fields
+$3\times10^{-14}$ or less, kept ones $3\times10^{-2}$ or more).
+
+**Verification.** `tests/test_warping_modes_tube.py`: two Saint-Venant modes and the n = 2
+pair equal to $(A_{66}/A_{11})(2/R)^2$ within 0.5 % on 32, 64 and 128 segments. It failed
+on 64 and 128 before the fix.
 
 ## Closed forms (CF)
 
