@@ -15,7 +15,9 @@ the thin-walled and the solid section. Example 16 checks the shear coefficient: 
 rectangles at ν = 0, the energy of Love's exact flexure stresses for a solid circle, 1/2
 for a thin tube at every ν, and thin-wall against solid on example 03's box. Example 12 checks the centres: the tension, mass and area centres of a
 box against their weighted-wall closed forms, and its shear centre against the solid
-section. Example 18 checks the out-of-plane
+section. Example 13 checks the reference coupling of the 6 × 6, EA times the
+offset from the tension centre, and its removal at the centres and in principal axes.
+Example 18 checks the out-of-plane
 warping: Bredt and Benscoter's corner warping of single-cell boxes, and the lowest shear-lag
 eigenvalue of a thin tube, (Ā₆₆/Ā₁₁)(2/R)², converging at second order. Errors are relative; the tolerances are those the
 tests assert.
