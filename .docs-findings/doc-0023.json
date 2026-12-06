@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0023",
+  "module": "src/anisotropic_section_model/thin_walled/__init__.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.thin_walled.__getattr__"
+        ],
+        "coverage": 0.263,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/__init__.py, max_tokens=8000)",
+    "bundle_hash": "sha256:c93da5a38aa0ee9dbfe2eae1df3dc0fe97f3b62318aee3f6fd3fb69f1518f882",
+    "tokens": 2026,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

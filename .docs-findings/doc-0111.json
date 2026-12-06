@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0111",
+  "module": "src/anisotropic_section_model/solid/taper.py",
+  "domain": "documentation",
+  "subclass": "boundary_leak",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "hierarchy_conformance() where leak",
+      "result": [
+        {
+          "from": "anisotropic_section_model.solid.taper",
+          "to": "anisotropic_section_model.solid.mesh",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.mesh._middle"
+        }
+      ],
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/taper.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fc43aed503a32f4bab3494dfb32588f57cac8d16de8af71808670f42d8f7f6e4",
+    "tokens": 1127,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0105",
+  "module": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+  "domain": "documentation",
+  "subclass": "test_mirror_missing",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "test_mirror(module)",
+      "result": {
+        "expected": "tests/anisotropic_section_model/thin_walled/test_thin_walled_geometry.py"
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/thin_walled_geometry.py, max_tokens=8000)",
+    "bundle_hash": "sha256:5cefd9e6da5963906b53df6094b7cefabc22a78b88aa46abd1b43b010e438217",
+    "tokens": 2272,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "test_fix",
+  "status": "open",
+  "severity": "low"
+}

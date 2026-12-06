@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0052",
+  "module": "src/anisotropic_section_model/gbt.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/u/U3_how_to.md)",
+      "result": {
+        "doc": "docs/u/U3_how_to.md",
+        "broken": [
+          {
+            "ref": "section_analysis.SectionAnalysis",
+            "line": 88
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/u/U3_how_to.md#L88"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/gbt.py, max_tokens=8000)",
+    "bundle_hash": "sha256:96c51e651ee02af89de8fc1ead6938e4f197e9bfcbdd86bc614bd5ee2a8424fb",
+    "tokens": 4652,
+    "summary_source": "docstring"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

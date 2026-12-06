@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0110",
+  "module": "src/anisotropic_section_model/solid/structured.py",
+  "domain": "documentation",
+  "subclass": "boundary_leak",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "hierarchy_conformance() where leak",
+      "result": [
+        {
+          "from": "anisotropic_section_model.solid.structured",
+          "to": "anisotropic_section_model.solid.mesh",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.mesh._merge_nodes"
+        }
+      ],
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/structured.py, max_tokens=8000)",
+    "bundle_hash": "sha256:233c47c7c60945df1a1d85c3c18d966849c1542bb4595be99c29943d080b9970",
+    "tokens": 1166,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

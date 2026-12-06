@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0034",
+  "module": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.thin_walled.wall_stiffness",
+          "anisotropic_section_model.thin_walled.wall_stiffness.WallStiffness",
+          "anisotropic_section_model.thin_walled.wall_stiffness.WallStiffness.index"
+        ],
+        "coverage": 0.263,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/wall_stiffness.py, max_tokens=8000)",
+    "bundle_hash": "sha256:7bbf0eb4dc38322ecb93f6bda5d5d72890b2614f6d5ddd140bffec7db7b3f132",
+    "tokens": 2258,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

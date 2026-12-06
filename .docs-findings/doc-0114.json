@@ -1,0 +1,709 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0114",
+  "module": "src/anisotropic_section_model",
+  "domain": "documentation",
+  "subclass": "directory_cohesion",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "cohesion(src/anisotropic_section_model)",
+      "result": {
+        "cohesion": 0.035,
+        "threshold": 0.2,
+        "pairs": [
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/beam.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/beamdyn.py",
+            "jaccard": 1
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/closed_form.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/external",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/gbt.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/gbt_alignment.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/geometry_to_properties.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/ply_failure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0.125
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/axes.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/beamdyn.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/closed_form.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/external",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/gbt.py",
+            "jaccard": 0.3333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/gbt_alignment.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/geometry_to_properties.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/ply_failure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0.03571428571428571
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0.1111111111111111
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.027777777777777776
+          },
+          {
+            "a": "src/anisotropic_section_model/beam.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0.2
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/closed_form.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/external",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/gbt.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/gbt_alignment.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/geometry_to_properties.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/ply_failure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0.125
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/beamdyn.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/external",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/gbt.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/gbt_alignment.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/geometry_to_properties.py",
+            "jaccard": 0.5
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/ply_failure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0.034482758620689655
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/closed_form.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/gbt.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/gbt_alignment.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/geometry_to_properties.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/ply_failure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/gbt_alignment.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/geometry_to_properties.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/ply_failure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0.14285714285714285
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0.3333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/geometry_to_properties.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/ply_failure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0.07142857142857142
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0.07692307692307693
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.058823529411764705
+          },
+          {
+            "a": "src/anisotropic_section_model/gbt_alignment.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/ply_failure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0.06666666666666667
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0.034482758620689655
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.02702702702702703
+          },
+          {
+            "a": "src/anisotropic_section_model/geometry_to_properties.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/ply_failure.py",
+            "b": "src/anisotropic_section_model/section_analysis.py",
+            "jaccard": 0.03333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/ply_failure.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0.2
+          },
+          {
+            "a": "src/anisotropic_section_model/ply_failure.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0.03571428571428571
+          },
+          {
+            "a": "src/anisotropic_section_model/ply_failure.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/ply_failure.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/ply_failure.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/ply_failure.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.027777777777777776
+          },
+          {
+            "a": "src/anisotropic_section_model/ply_failure.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/section_analysis.py",
+            "b": "src/anisotropic_section_model/section_strength.py",
+            "jaccard": 0.03333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/section_analysis.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0.2
+          },
+          {
+            "a": "src/anisotropic_section_model/section_analysis.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/section_analysis.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.4090909090909091
+          },
+          {
+            "a": "src/anisotropic_section_model/section_analysis.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/section_strength.py",
+            "b": "src/anisotropic_section_model/solid",
+            "jaccard": 0.03571428571428571
+          },
+          {
+            "a": "src/anisotropic_section_model/section_strength.py",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/section_strength.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/section_strength.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/section_strength.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.027777777777777776
+          },
+          {
+            "a": "src/anisotropic_section_model/section_strength.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid",
+            "b": "src/anisotropic_section_model/solid_section.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0.037037037037037035
+          },
+          {
+            "a": "src/anisotropic_section_model/solid",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.17647058823529413
+          },
+          {
+            "a": "src/anisotropic_section_model/solid",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid_section.py",
+            "b": "src/anisotropic_section_model/stage_log.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid_section.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid_section.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid_section.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/stage_log.py",
+            "b": "src/anisotropic_section_model/thin_wall.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/stage_log.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.02857142857142857
+          },
+          {
+            "a": "src/anisotropic_section_model/stage_log.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_wall.py",
+            "b": "src/anisotropic_section_model/thin_walled",
+            "jaccard": 0.025
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_wall.py",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0.25
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled",
+            "b": "src/anisotropic_section_model/torsion.py",
+            "jaccard": 0
+          }
+        ]
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model, max_tokens=8000)",
+    "bundle_hash": "sha256:2dc89844bdfc292b83e07c145cc2a56d9d5e4e363c274ef6a702267b356558e6",
+    "tokens": 5553
+  },
+  "proposed_resolution": "design_note",
+  "status": "open",
+  "severity": "low"
+}
