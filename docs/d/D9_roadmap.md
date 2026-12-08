@@ -15,8 +15,9 @@ measurement of where the thin-walled engine is good enough
 
 1. Laminate theory and ply stiffness from laminate-constitutive-model, with every golden
    number unchanged, so the walls' transverse shear and the ply expansion coefficients come
-   from there. In progress: the wall law and the solid ply stiffness are LCM's, and
-   `PlyMaterial` and `Ply` are deprecated for LCM's classes; `PlyStrength` follows.
+   from there. Done in ASM: the wall law, the solid ply stiffness and the ply
+   strengths are LCM's, and `PlyMaterial`, `Ply` and `PlyStrength` are deprecated for LCM's
+   classes (removed in 0.18.0); 1d-fem's examples move to the LCM classes next.
 2. The suite boundary's small items: taper rates passed in, explicit wall laminates, the
    engine frame renamed.
 3. Thin-walled: shear-deformable (Reissner–Mindlin) walls, opt-in first. Example 40 shows

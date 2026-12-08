@@ -147,17 +147,17 @@
    "derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001) -> 'SectionStrengthDerivative'",
    "derivatives": "(self, params: 'Sequence[Any]', forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001) -> 'List[SectionStrengthDerivative]'",
    "evaluate": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam') -> 'SectionStrengthResult'",
-   "from_solid": "(cls, analysis, strengths: 'StrengthSpec') -> \"'SectionStrength'\"",
-   "from_thin_walled": "(cls, section, strengths: 'StrengthSpec' = None, points_per_wall: 'int' = 5, points_per_ply: 'int' = 3, walls: 'Optional[Sequence[int]]' = None, laminates: 'Optional[Mapping[int, object]]' = None) -> \"'SectionStrength'\"",
+   "from_solid": "(cls, analysis, strengths: 'StrengthSpec', *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None) -> \"'SectionStrength'\"",
+   "from_thin_walled": "(cls, section, strengths: 'StrengthSpec' = None, points_per_wall: 'int' = 5, points_per_ply: 'int' = 3, walls: 'Optional[Sequence[int]]' = None, laminates: 'Optional[Mapping[int, object]]' = None, *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None) -> \"'SectionStrength'\"",
    "gradients": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu')) -> 'Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]'",
    "influence": "",
    "influence_derivative": "(self, param) -> 'Array'",
    "n_points": "",
-   "ply_strengths": "(section) -> 'Dict[Tuple[int, int], PlyStrength]'",
+   "ply_strengths": "(section) -> 'Dict[Tuple[int, int], Strength]'",
    "stress_derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam') -> 'Array'",
    "stresses": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam') -> 'Array'"
   },
-  "signature": "(influence: 'Array', strengths: 'Sequence[PlyStrength]', wall, element, ply, position, n, names, kind: 'str')"
+  "signature": "(influence: 'Array', strengths: 'Sequence[Strength]', wall, element, ply, position, n, names, kind: 'str', tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None)"
  },
  "anisotropic_section_model.SectionStrengthDerivative": {
   "kind": "class",

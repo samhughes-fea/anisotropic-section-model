@@ -19,6 +19,7 @@
 ### Deprecated
 
 - `thin_walled.PlyMaterial` and `thin_walled.Ply`, for LCM's `MaterialCard` and `Ply`; both warn and go in 0.18.0. A wall built from them keeps them in `plies` and computes from their LCM equivalents (`PlyMaterial.to_material_card`, `Ply.to_lcm`; `card_from_constants` builds a card from the same constants, with `E3 = E2`, `nu13 = nu12`, `nu23 = E2 / (2 G23) - 1`). Lookups keyed by a `PlyMaterial` (`materials=`, `strengths=`) still find its plies (#129).
+- `ply_failure.PlyStrength`, for LCM's `StrengthProperties3D`; it warns and goes in 0.18.0. Every criterion function and `SectionStrength` take an LCM strength, with the Tsai-Wu interaction and Puck's `PuckParameters` as the new `tsai_wu_interaction` and `puck` keywords (LCM's defaults if not given); a `PlyStrength` keeps its own parameters and gives the same exposures as before. A material card's strength is now used as it is, so a card that sets `S13` apart from `S12` has it used for `tau_13`, and `SectionStrength.ply_strengths` returns the cards' `StrengthProperties3D` (#PR).
 
 ## [0.16.0] - 2026-12-05
 

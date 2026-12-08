@@ -21,13 +21,16 @@ Stresses are in ply axes (1 fibre, 2 transverse in the ply plane, 3 normal), Voi
   plane angle ``theta``. In plane stress it reduces to Puck's modes A, B and C.
 
 The criteria themselves are laminate-constitutive-model's array exposures
-(``ply_exposures`` and friends). ``PlyStrength`` keeps this package's defaults and maps
-onto them: ``S13 = S12``, ``S23`` defaults to Puck's ``R_TT``, and ``F_star`` is the
-Tsai-Wu interaction (``-1/2`` is LCM's ``"tsai-wu"``).
+(``ply_exposures`` and friends), and so are the strengths: every function takes LCM's
+``StrengthProperties3D``, with the Tsai-Wu interaction (``tsai_wu_interaction``, LCM's
+``"tsai-wu"`` by default, which is ``F_star = -1/2``) and Puck's inclinations (``puck``, LCM's
+``PuckParameters``) as keywords. ``PlyStrength`` is deprecated (removed in 0.18.0): it still
+works and carries its own parameters, with this package's old defaults ``S13 = S12`` and
+``S23`` from Puck's ``R_TT``.
 
 The stress gradients ``d f / d stress`` of every criterion (``GRADIENT_CRITERIA``) are
 laminate-constitutive-model's too (``ply_exposure_gradients``); ``exposure_gradients``
-maps a ``PlyStrength`` onto them, as ``exposures`` does. Tsai-Wu is smooth; maximum
+takes the same strengths and keywords as ``exposures``. Tsai-Wu is smooth; maximum
 stress, Hashin and Puck are smooth between switches of their governing component, mode,
 stress sign or (Puck) fracture plane, and give a ``mode_gap``, the relative distance in
 exposure to the nearest switch, where the gradient jumps. ``DEFAULT_GRADIENT_CRITERIA``
@@ -35,19 +38,22 @@ exposure to the nearest switch, where the gradient jumps. ``DEFAULT_GRADIENT_CRI
 
 Public API
 ----------
-PlyStrength, CRITERIA, GRADIENT_CRITERIA, DEFAULT_GRADIENT_CRITERIA, max_stress, tsai_wu, hashin, puck, exposures,
-exposure_gradients.
+Strength, is_strength, CRITERIA, GRADIENT_CRITERIA, DEFAULT_GRADIENT_CRITERIA, max_stress, tsai_wu, hashin, puck,
+exposures, exposure_gradients; PlyStrength (deprecated).
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
+from laminate_constitutive_model.laminate_materials_3d import StrengthProperties3D
+from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
 
-__all__ = ["PlyStrength", "CRITERIA", "GRADIENT_CRITERIA", "DEFAULT_GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
+__all__ = ["Strength", "is_strength", "PlyStrength", "CRITERIA", "GRADIENT_CRITERIA", "DEFAULT_GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
            "exposure_gradients"]
 
 #: criteria in output order
@@ -65,6 +71,11 @@ DEFAULT_GRADIENT_CRITERIA = ("max_stress", "tsai_wu")
 @dataclass(frozen=True)
 class PlyStrength:
     """Ply strengths (all positive, compressive ones as magnitudes) and criterion parameters.
+
+    .. deprecated:: 0.17.0
+        Use laminate-constitutive-model's ``StrengthProperties3D``, with the Tsai-Wu
+        interaction and Puck's ``PuckParameters`` as the ``tsai_wu_interaction`` and ``puck``
+        keywords of the criteria and of ``SectionStrength``. Removed in 0.18.0.
 
     Parameters
     ----------
@@ -100,6 +111,9 @@ class PlyStrength:
     p_TT: float = 0.25
 
     def __post_init__(self) -> None:
+        warnings.warn("ply_failure.PlyStrength is deprecated and will be removed in 0.18.0: use "
+                      "laminate-constitutive-model's StrengthProperties3D (and the tsai_wu_interaction and "
+                      "puck keywords)", DeprecationWarning, stacklevel=3)
         for name in ("Xt", "Xc", "Yt", "Yc", "S12"):
             if not getattr(self, name) > 0.0:
                 raise ValueError(f"PlyStrength.{name} must be positive, got {getattr(self, name)}")
@@ -136,40 +150,61 @@ class PlyStrength:
         return self.Zc if self.Zc is not None else self.Yc
 
 
-def _lcm(st: PlyStrength):
-    """The same strengths and parameters in laminate-constitutive-model's terms."""
-    from laminate_constitutive_model.laminate_materials_3d import StrengthProperties3D
-    from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
-
-    strength = StrengthProperties3D(Xt=st.Xt, Xc=st.Xc, Yt=st.Yt, Yc=st.Yc, S12=st.S12,
-                                    Zt=st.zt, Zc=st.zc, S13=st.S12, S23=st.s23)
-    interaction = "tsai-wu" if st.F_star == -0.5 else st.F_star
-    return strength, interaction, PuckParameters(st.p_TL_t, st.p_TL_c, st.p_TT)
+    def strength_properties(self) -> StrengthProperties3D:
+        """The strengths as laminate-constitutive-model's ``StrengthProperties3D``
+        (``S13 = S12``, ``S23``, ``Zt`` and ``Zc`` with this class's defaults)."""
+        return StrengthProperties3D(Xt=self.Xt, Xc=self.Xc, Yt=self.Yt, Yc=self.Yc, S12=self.S12,
+                                    Zt=self.zt, Zc=self.zc, S13=self.S12, S23=self.s23)
 
 
-def max_stress(s, st: PlyStrength) -> Tuple[np.ndarray, np.ndarray]:
+#: a ply strength: laminate-constitutive-model's ``StrengthProperties3D`` (or the deprecated
+#: ``PlyStrength``)
+Strength = Union[StrengthProperties3D, PlyStrength]
+
+
+def is_strength(value: Any) -> bool:
+    """Whether ``value`` is a ply strength (``StrengthProperties3D`` or ``PlyStrength``)."""
+    return isinstance(value, (StrengthProperties3D, PlyStrength))
+
+
+def _lcm(st: Strength, tsai_wu_interaction: Union[str, float, None] = None,
+         puck: Optional[PuckParameters] = None):
+    """``(strength, interaction, puck)`` in laminate-constitutive-model's terms. A
+    ``PlyStrength`` carries its own parameters; an LCM strength takes the keywords, or
+    LCM's defaults."""
+    if isinstance(st, PlyStrength):
+        interaction = "tsai-wu" if st.F_star == -0.5 else st.F_star
+        return st.strength_properties(), interaction, PuckParameters(st.p_TL_t, st.p_TL_c, st.p_TT)
+    if isinstance(st, StrengthProperties3D):
+        return (st, "tsai-wu" if tsai_wu_interaction is None else tsai_wu_interaction,
+                PuckParameters() if puck is None else puck)
+    raise TypeError(f"a ply strength must be laminate-constitutive-model's StrengthProperties3D, got {type(st).__name__}")
+
+
+def max_stress(s, st: Strength) -> Tuple[np.ndarray, np.ndarray]:
     """Maximum-stress exposure and its governing component (``"s11t"``, ``"s22c"``, ``"t12"`` ...)."""
     from laminate_constitutive_model.laminate_ply_exposure import max_stress_exposure
 
     return max_stress_exposure(s, _lcm(st)[0])
 
 
-def tsai_wu(s, st: PlyStrength) -> np.ndarray:
-    """Tsai-Wu exposure (3D, ``F_ij = F_star sqrt(F_ii F_jj)`` for the normal-stress pairs)."""
+def tsai_wu(s, st: Strength, *, tsai_wu_interaction: Union[str, float, None] = None) -> np.ndarray:
+    """Tsai-Wu exposure (3D, ``F_ij = F_star sqrt(F_ii F_jj)`` for the normal-stress pairs;
+    ``tsai_wu_interaction`` as LCM's ``tsai_wu_exposure`` takes it)."""
     from laminate_constitutive_model.laminate_ply_exposure import tsai_wu_exposure
 
-    strength, interaction, _ = _lcm(st)
+    strength, interaction, _ = _lcm(st, tsai_wu_interaction)
     return tsai_wu_exposure(s, strength, interaction)
 
 
-def hashin(s, st: PlyStrength) -> Tuple[np.ndarray, np.ndarray]:
+def hashin(s, st: Strength) -> Tuple[np.ndarray, np.ndarray]:
     """Hashin (1980) exposure and mode: ``"FT"``, ``"FC"``, ``"MT"`` or ``"MC"``."""
     from laminate_constitutive_model.laminate_ply_exposure import hashin_exposure
 
     return hashin_exposure(s, _lcm(st)[0])
 
 
-def puck(s, st: PlyStrength) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def puck(s, st: Strength, *, puck: Optional[PuckParameters] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Puck exposure, mode (``"FFT"``, ``"FFC"``, ``"IFF-A"``, ``"IFF-B"``, ``"IFF-C"``) and
     the fracture-plane angle in degrees (for inter-fibre failure).
 
@@ -180,20 +215,23 @@ def puck(s, st: PlyStrength) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     from laminate_constitutive_model.laminate_ply_exposure import puck_exposure
 
-    strength, _, params = _lcm(st)
+    strength, _, params = _lcm(st, puck=puck)
     return puck_exposure(s, strength, params)
 
 
-def exposures(s, st: PlyStrength) -> Dict[str, np.ndarray]:
+def exposures(s, st: Strength, *, tsai_wu_interaction: Union[str, float, None] = None,
+              puck: Optional[PuckParameters] = None) -> Dict[str, np.ndarray]:
     """Every criterion's exposure and mode: ``{"max_stress": f, "max_stress_mode": ..., ...,
     "puck_angle": degrees, "exposure": max over criteria, "margin": 1 / exposure - 1}``."""
     from laminate_constitutive_model.laminate_ply_exposure import ply_exposures
 
-    strength, interaction, params = _lcm(st)
+    strength, interaction, params = _lcm(st, tsai_wu_interaction, puck)
     return ply_exposures(s, strength, interaction, params)
 
 
-def exposure_gradients(s, st: PlyStrength, criteria=DEFAULT_GRADIENT_CRITERIA) -> Dict[str, np.ndarray]:
+def exposure_gradients(s, st: Strength, criteria=DEFAULT_GRADIENT_CRITERIA, *,
+                       tsai_wu_interaction: Union[str, float, None] = None,
+                       puck: Optional[PuckParameters] = None) -> Dict[str, np.ndarray]:
     """Exposures and their stress gradients (1/Pa) for ``criteria`` (from ``GRADIENT_CRITERIA``):
     ``{"tsai_wu": f, "tsai_wu_gradient": (..., 6), "max_stress": f, "max_stress_gradient": ...,
     "max_stress_mode": ..., "max_stress_mode_gap": (f - f_2) / f, ...}``. Maximum stress,
@@ -205,7 +243,7 @@ def exposure_gradients(s, st: PlyStrength, criteria=DEFAULT_GRADIENT_CRITERIA) -
     """
     from laminate_constitutive_model.laminate_ply_exposure import ply_exposure_gradients
 
-    strength, interaction, params = _lcm(st)
+    strength, interaction, params = _lcm(st, tsai_wu_interaction, puck)
     return ply_exposure_gradients(s, strength, tuple(criteria), interaction, params)
 
 
