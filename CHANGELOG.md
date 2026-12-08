@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- `thin_walled.laminate.make_ply(material, thickness, angle)`: a laminate-constitutive-model `Ply`, for callers that reach the section code through a section provider and do not import LCM themselves (#134).
+
+### Changed
+
+- `ply_failure.PlyStrength` is no longer deprecated: it is one ply material's strengths with its own Tsai-Wu interaction and Puck inclinations, which LCM has no per-material class for (1d-fem's `ply_strength.txt` sets them per material). It no longer warns, hands LCM a `StrengthProperties3D`, and stays alongside LCM strengths with the `tsai_wu_interaction` and `puck` keywords (#134).
+
 ## [0.17.0] - 2026-12-08
 
 - `SCOPE.md`: beam solves and their load cases are 1d-fem's; design load cases are the orchestrator's (#92).

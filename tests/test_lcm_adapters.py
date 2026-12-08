@@ -57,8 +57,7 @@ def test_materials_from_lcm():
 
 
 def test_strength_from_lcm():
-    with pytest.warns(DeprecationWarning):
-        st = PlyStrength.from_strength_properties(CARD.strength, p_TT=0.3)
+    st = PlyStrength.from_strength_properties(CARD.strength, p_TT=0.3)
     assert (st.Xt, st.Yc, st.S12, st.s23, st.p_TT) == (1500e6, 200e6, 80e6, 80e6, 0.3)
 
 
@@ -96,18 +95,17 @@ def test_deprecated_ply_classes_warn_and_give_the_same_wall():
     assert [p.angle for p in wall_old.lcm_plies] == [0, 45, -45, 90]
 
 
-def test_lcm_strengths_give_the_deprecated_ply_strength_exposures():
+def test_lcm_strengths_give_the_ply_strength_exposures():
     """``StrengthProperties3D`` with the ``tsai_wu_interaction`` and ``puck`` keywords gives what
-    the deprecated ``PlyStrength`` gave; ``PlyStrength`` warns."""
+    a ``PlyStrength`` with the same parameters gives."""
     from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
 
     from anisotropic_section_model.ply_failure import exposure_gradients
 
     ref = np.load(Path(__file__).parent / "data" / "ply_failure_1dfem.npz")
     s = ref["stress"]
-    with pytest.warns(DeprecationWarning, match="0.18.0"):
-        old = PlyStrength(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, S23=60e6, Zt=40e6, F_star=0.2,
-                          p_TL_t=0.35, p_TL_c=0.3)
+    old = PlyStrength(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, S23=60e6, Zt=40e6, F_star=0.2,
+                      p_TL_t=0.35, p_TL_c=0.3)
     new = StrengthProperties3D(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, S23=60e6, Zt=40e6)
     params = {"tsai_wu_interaction": 0.2, "puck": PuckParameters(0.35, 0.3, 0.25)}
     a, b = exposures(s, old), exposures(s, new, **params)
@@ -120,3 +118,12 @@ def test_lcm_strengths_give_the_deprecated_ply_strength_exposures():
     assert np.array_equal(ga["puck_gradient"], gb["puck_gradient"])
     # without the keywords an LCM strength takes LCM's defaults (F_star = -1/2)
     assert not np.allclose(exposures(s, new)["tsai_wu"], b["tsai_wu"])
+
+
+def test_make_ply_is_an_lcm_ply():
+    from laminate_constitutive_model import Ply as LcmPly
+
+    from anisotropic_section_model.thin_walled.laminate import make_ply
+
+    p = make_ply(CARD, 0.25e-3, 45)
+    assert isinstance(p, LcmPly) and (p.material, p.thickness, p.angle) == (CARD, 0.25e-3, 45.0)
