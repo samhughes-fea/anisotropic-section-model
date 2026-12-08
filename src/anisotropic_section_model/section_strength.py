@@ -71,8 +71,10 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.ply_failure import (CRITERIA, DEFAULT_GRADIENT_CRITERIA, GRADIENT_CRITERIA, PlyStrength,
-                                                   exposure_gradients, exposures)
+from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
+
+from anisotropic_section_model.ply_failure import (CRITERIA, DEFAULT_GRADIENT_CRITERIA, GRADIENT_CRITERIA, Strength,
+                                                   exposure_gradients, exposures, is_strength)
 from anisotropic_section_model.thin_walled.laminate import source_material
 
 __all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "SectionStrengthDerivative",
@@ -85,7 +87,7 @@ Array = npt.NDArray[np.float64]
 #: ``to_analysis_forces`` (``axes.to_engine``), which also changes the moments' signs
 ANALYSIS_FROM_BEAM = [2, 3, 4, 0, 1, 5]
 
-StrengthSpec = Union[PlyStrength, Mapping, Callable, None]
+StrengthSpec = Union[Strength, Mapping, Callable, None]
 
 
 def to_analysis_forces(forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0)) -> Array:
@@ -275,23 +277,21 @@ class SectionStrengthDerivative:
         return CriticalDerivative(f, float(self.d_exposures[c][i]), c, i, bool(tie), g_point, g_crit, g_mode)
 
 
-def _strength_lookup(spec: StrengthSpec, default: Callable[[object], Optional[PlyStrength]]):
+def _strength_lookup(spec: StrengthSpec, default: Callable[[object], Optional[Strength]]):
     if spec is None:
         return default
-    if isinstance(spec, PlyStrength):
+    if is_strength(spec):
         return lambda key: spec
     if isinstance(spec, Mapping):
         return lambda key: spec.get(key)
     if callable(spec):
         return spec
-    raise TypeError("strengths must be a PlyStrength, a mapping, a callable or None")
+    raise TypeError("strengths must be a StrengthProperties3D, a mapping, a callable or None")
 
 
-def _strength_of_card(material) -> Optional[PlyStrength]:
-    strength = getattr(material, "strength", None)
-    if strength is None:
-        return None
-    return PlyStrength.from_strength_properties(strength)
+def _strength_of_card(material) -> Optional[Strength]:
+    """The laminate-constitutive-model material card's ``StrengthProperties3D``, if any."""
+    return getattr(material, "strength", None)
 
 
 class SectionStrength:
@@ -313,8 +313,9 @@ class SectionStrength:
         Wall names (thin-walled) or ``"material <id>"`` (solid).
     """
 
-    def __init__(self, influence: Array, strengths: Sequence[PlyStrength], wall, element, ply, position, n, names,
-                 kind: str):
+    def __init__(self, influence: Array, strengths: Sequence[Strength], wall, element, ply, position, n, names,
+                 kind: str, tsai_wu_interaction: Union[str, float, None] = None,
+                 puck: Optional[PuckParameters] = None):
         # (m, 6 stresses, 6 analysis (engine) forces); ``influence`` hands it out on B forces
         self._influence = np.asarray(influence, dtype=np.float64)
         self.wall = np.asarray(wall, dtype=np.int64)
@@ -329,9 +330,11 @@ class SectionStrength:
         #: (analysis, kept quadrature points) of a solid check, for layup derivatives
         self._solid: Optional[Tuple[Any, np.ndarray]] = None
         self._strengths = list(strengths)
+        #: the criteria parameters for laminate-constitutive-model strengths
+        self._criterion_parameters: Dict[str, Any] = {"tsai_wu_interaction": tsai_wu_interaction, "puck": puck}
         # group the points by strength so each criterion runs once per material
         groups: Dict[int, List[int]] = {}
-        uniq: List[PlyStrength] = []
+        uniq: List[Strength] = []
         for i, st in enumerate(self._strengths):
             for k, u in enumerate(uniq):
                 if u is st or u == st:
@@ -360,7 +363,9 @@ class SectionStrength:
     @classmethod
     def from_thin_walled(cls, section, strengths: StrengthSpec = None, points_per_wall: int = 5,
                          points_per_ply: int = 3, walls: Optional[Sequence[int]] = None,
-                         laminates: Optional[Mapping[int, object]] = None) -> "SectionStrength":
+                         laminates: Optional[Mapping[int, object]] = None, *,
+                         tsai_wu_interaction: Union[str, float, None] = None,
+                         puck: Optional[PuckParameters] = None) -> "SectionStrength":
         """Sampling points over the walls of a thin-walled section.
 
         Parameters
@@ -368,8 +373,9 @@ class SectionStrength:
         section : ThinWalledSection or thin_walled.ThinWalledSectionAnalysis
             A ``ThinWalledSection`` (its coupled ``analysis`` is used; wall ``k`` is wall
             index ``k`` and keeps its name) or a section analysis.
-        strengths : PlyStrength, mapping, callable or None
-            The strength of each ply. ``None`` takes it from the laminate-constitutive-model
+        strengths : laminate_constitutive_model.StrengthProperties3D, mapping, callable or None
+            The strength of each ply (laminate-constitutive-model's ``StrengthProperties3D``;
+            the deprecated ``PlyStrength`` still works). ``None`` takes it from the laminate-constitutive-model
             ply material's ``strength`` (``ThinWalledSection`` walls are LCM laminates). A
             mapping or callable is keyed by the ply's material: the LCM material card for a
             ``ThinWalledSection``, the ``PlyMaterial`` for an analysis. Plies with no
@@ -380,6 +386,10 @@ class SectionStrength:
             Heights through each ply, bottom and top included.
         walls : sequence of int, optional
             Only these walls.
+        tsai_wu_interaction, puck : optional
+            The Tsai-Wu interaction and Puck's ``PuckParameters`` for the
+            laminate-constitutive-model strengths (LCM's defaults if not given); a
+            ``PlyStrength`` keeps its own.
         """
         from anisotropic_section_model.thin_walled.stress_recovery import wall_point_stress
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
@@ -444,24 +454,27 @@ class SectionStrength:
             raise ValueError("no ply of the section has a strength")
         m = len(rows)
         out = cls(np.array(rows), meta["strength"], meta["wall"], -np.ones(m, dtype=np.int64), meta["ply"],
-                  np.array(meta["position"]), meta["n"], meta["names"], "thin_walled")
+                  np.array(meta["position"]), meta["n"], meta["names"], "thin_walled", tsai_wu_interaction, puck)
         out._recovery = (analysis, plan, int(points_per_ply))
         return out
 
     @classmethod
-    def from_solid(cls, analysis, strengths: StrengthSpec) -> "SectionStrength":
+    def from_solid(cls, analysis, strengths: StrengthSpec, *, tsai_wu_interaction: Union[str, float, None] = None,
+                   puck: Optional[PuckParameters] = None) -> "SectionStrength":
         """Sampling points at the quadrature points of a ``solid.SolidSectionAnalysis``.
 
         ``strengths`` is one of:
 
-        - a ``PlyStrength`` for every element;
-        - a mapping from the mesh material id to a ``PlyStrength``, or, on a mesh whose
+        - a ``StrengthProperties3D`` (laminate-constitutive-model's; the deprecated
+          ``PlyStrength`` still works) for every element;
+        - a mapping from the mesh material id to a strength, or, on a mesh whose
           elements are tagged with their ply (``SectionMesh.from_thin_walled``), from
           ``(laminate_id, ply)`` (``ply_strengths`` builds it for a ``ThinWalledSection``);
           elements it does not cover, such as a core, are left out;
-        - a callable ``(element) -> PlyStrength or None``.
+        - a callable ``(element) -> strength or None``.
 
-        The analysis' section ``(y, z)`` are ``(x, y)`` here.
+        ``tsai_wu_interaction`` and ``puck`` are as in ``from_thin_walled``. The analysis'
+        section ``(y, z)`` are ``(x, y)`` here.
         """
         mesh = analysis.mesh
         tags = mesh.plies
@@ -469,7 +482,7 @@ class SectionStrength:
         def key_of(e):
             return tags[e] if tags is not None and tags[e] is not None else None
 
-        if isinstance(strengths, PlyStrength):
+        if is_strength(strengths):
             per_element = lambda e: strengths  # noqa: E731
         elif isinstance(strengths, Mapping):
             def per_element(e):
@@ -480,7 +493,7 @@ class SectionStrength:
         elif callable(strengths):
             per_element = strengths
         else:
-            raise TypeError("strengths must be a PlyStrength, a mapping or a callable")
+            raise TypeError("strengths must be a StrengthProperties3D, a mapping or a callable")
         cols = []
         for i in range(6):
             f = np.zeros(6)
@@ -503,17 +516,18 @@ class SectionStrength:
         if not keep:
             raise ValueError("no element of the mesh has a strength")
         m = len(keep)
-        out = cls(block[keep], st_list, -np.ones(m, dtype=np.int64), elem, ply, pos, np.zeros(m), names, "solid")
+        out = cls(block[keep], st_list, -np.ones(m, dtype=np.int64), elem, ply, pos, np.zeros(m), names, "solid", tsai_wu_interaction,
+                  puck)
         out._solid = (analysis, np.asarray(keep, dtype=np.int64))
         return out
 
     @staticmethod
-    def ply_strengths(section) -> Dict[Tuple[int, int], PlyStrength]:
-        """``{(laminate_id, ply): PlyStrength}`` of a ``ThinWalledSection``'s coupled analysis,
+    def ply_strengths(section) -> Dict[Tuple[int, int], Strength]:
+        """``{(laminate_id, ply): StrengthProperties3D}`` of a ``ThinWalledSection``'s coupled analysis,
         from the strengths of its laminate-constitutive-model plies: the keys of the ply tags
         of ``SectionMesh.from_thin_walled(section.analysis.section, section.analysis.laminates)``."""
         geometry = section.analysis.section
-        out: Dict[Tuple[int, int], PlyStrength] = {}
+        out: Dict[Tuple[int, int], Strength] = {}
         for k, w in enumerate(section.walls):
             lid = geometry.wall(k).laminate_id
             for j, p in enumerate(w.laminate.plies):
@@ -616,7 +630,7 @@ class SectionStrength:
         grad = {c: np.empty((m, 6)) for c in criteria}
         gaps: Dict[str, Array] = {}
         for st, idx in self._groups:
-            out = exposure_gradients(s[idx], st, criteria)
+            out = exposure_gradients(s[idx], st, criteria, **self._criterion_parameters)
             for c in criteria:
                 ex[c][idx] = out[c]
                 grad[c][idx] = out[f"{c}_gradient"]
@@ -670,7 +684,7 @@ class SectionStrength:
         s = self._influence @ f
         out: Dict[str, np.ndarray] = {}
         for st, idx in self._groups:
-            ex = exposures(s[idx], st)
+            ex = exposures(s[idx], st, **self._criterion_parameters)
             for key, val in ex.items():
                 val = np.asarray(val)
                 if key not in out:
