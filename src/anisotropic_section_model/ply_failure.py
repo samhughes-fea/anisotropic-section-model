@@ -24,9 +24,10 @@ The criteria themselves are laminate-constitutive-model's array exposures
 (``ply_exposures`` and friends), and so are the strengths: every function takes LCM's
 ``StrengthProperties3D``, with the Tsai-Wu interaction (``tsai_wu_interaction``, LCM's
 ``"tsai-wu"`` by default, which is ``F_star = -1/2``) and Puck's inclinations (``puck``, LCM's
-``PuckParameters``) as keywords. ``PlyStrength`` is deprecated (removed in 0.18.0): it still
-works and carries its own parameters, with this package's old defaults ``S13 = S12`` and
-``S23`` from Puck's ``R_TT``.
+``PuckParameters``) as keywords. ``PlyStrength`` is one ply material's strengths together
+with its own Tsai-Wu interaction and Puck inclinations (LCM has no such per-material
+bundle), with this package's defaults ``S13 = S12`` and ``S23`` from Puck's ``R_TT``; it
+hands LCM a ``StrengthProperties3D`` (``strength_properties``).
 
 The stress gradients ``d f / d stress`` of every criterion (``GRADIENT_CRITERIA``) are
 laminate-constitutive-model's too (``ply_exposure_gradients``); ``exposure_gradients``
@@ -39,12 +40,11 @@ exposure to the nearest switch, where the gradient jumps. ``DEFAULT_GRADIENT_CRI
 Public API
 ----------
 Strength, is_strength, CRITERIA, GRADIENT_CRITERIA, DEFAULT_GRADIENT_CRITERIA, max_stress, tsai_wu, hashin, puck,
-exposures, exposure_gradients; PlyStrength (deprecated).
+exposures, exposure_gradients, PlyStrength.
 """
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple, Union
 
@@ -72,10 +72,9 @@ DEFAULT_GRADIENT_CRITERIA = ("max_stress", "tsai_wu")
 class PlyStrength:
     """Ply strengths (all positive, compressive ones as magnitudes) and criterion parameters.
 
-    .. deprecated:: 0.17.0
-        Use laminate-constitutive-model's ``StrengthProperties3D``, with the Tsai-Wu
-        interaction and Puck's ``PuckParameters`` as the ``tsai_wu_interaction`` and ``puck``
-        keywords of the criteria and of ``SectionStrength``. Removed in 0.18.0.
+    A strength with criterion parameters of its own, per ply material. Where every ply
+    shares the parameters, laminate-constitutive-model's ``StrengthProperties3D`` with the
+    ``tsai_wu_interaction`` and ``puck`` keywords does the same.
 
     Parameters
     ----------
@@ -111,9 +110,6 @@ class PlyStrength:
     p_TT: float = 0.25
 
     def __post_init__(self) -> None:
-        warnings.warn("ply_failure.PlyStrength is deprecated and will be removed in 0.18.0: use "
-                      "laminate-constitutive-model's StrengthProperties3D (and the tsai_wu_interaction and "
-                      "puck keywords)", DeprecationWarning, stacklevel=3)
         for name in ("Xt", "Xc", "Yt", "Yc", "S12"):
             if not getattr(self, name) > 0.0:
                 raise ValueError(f"PlyStrength.{name} must be positive, got {getattr(self, name)}")
@@ -157,8 +153,8 @@ class PlyStrength:
                                     Zt=self.zt, Zc=self.zc, S13=self.S12, S23=self.s23)
 
 
-#: a ply strength: laminate-constitutive-model's ``StrengthProperties3D`` (or the deprecated
-#: ``PlyStrength``)
+#: a ply strength: laminate-constitutive-model's ``StrengthProperties3D``, or a ``PlyStrength``
+#: with criterion parameters of its own
 Strength = Union[StrengthProperties3D, PlyStrength]
 
 

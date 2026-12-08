@@ -93,6 +93,13 @@ def card_from_constants(E1: float, E2: float, G12: float, nu12: float, G13: floa
     return MaterialCard(name, elastic, None, density=float(rho))
 
 
+def make_ply(material: Any, thickness: float, angle: float = 0.0) -> LcmPly:
+    """A laminate-constitutive-model ``Ply(material, thickness, angle)``, angle in degrees from
+    the beam axis ``x`` toward the wall direction ``s``. For callers that take the section
+    code through a section provider and do not import LCM themselves."""
+    return LcmPly(material, float(thickness), float(angle))
+
+
 @lru_cache(maxsize=None)
 def _card_of(material: "PlyMaterial") -> MaterialCard:
     return card_from_constants(material.E1, material.E2, material.G12, material.nu12, material.G13,
