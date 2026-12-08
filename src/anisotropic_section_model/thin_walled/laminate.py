@@ -293,8 +293,9 @@ class WallLaminate:
 
     Parameters
     ----------
-    plies : sequence of laminate-constitutive-model ``Ply``
-        Bottom ply first; angles from the beam axis ``x`` toward the wall direction ``s``.
+    plies : sequence
+        laminate-constitutive-model plies, bottom ply first; angles from the beam axis
+        ``x`` toward the wall direction ``s``.
         Deprecated ``thin_walled.Ply`` objects are accepted: ``plies`` keeps them as given
         and ``lcm_plies`` holds their LCM equivalents, which all the laminate theory uses.
     shear_correction : float, optional
