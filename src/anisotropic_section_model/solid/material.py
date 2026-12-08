@@ -34,6 +34,7 @@ from typing import Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
+from laminate_constitutive_model.laminate_materials_3d import ElasticProperties3D, rotate_stiffness_3d
 
 VOIGT: Tuple[str, ...] = ("xx", "yy", "zz", "yz", "xz", "xy")
 _PAIRS = ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))
@@ -58,8 +59,17 @@ class SolidMaterial:
         for name in ("E1", "E2", "E3", "G12", "G13", "G23"):
             if not getattr(self, name) > 0.0:
                 raise ValueError(f"SolidMaterial.{name} must be positive, got {getattr(self, name)}")
-        if np.linalg.eigvalsh(self.compliance())[0] <= 0.0:
-            raise ValueError("SolidMaterial constants are not positive definite")
+        try:
+            elastic = ElasticProperties3D(E1=self.E1, E2=self.E2, E3=self.E3, v12=self.nu12, v13=self.nu13,
+                                          v23=self.nu23, G12=self.G12, G13=self.G13, G23=self.G23)
+        except ValueError as exc:
+            raise ValueError("SolidMaterial constants are not positive definite") from exc
+        object.__setattr__(self, "_elastic", elastic)
+
+    @property
+    def elastic(self) -> ElasticProperties3D:
+        """The same constants as laminate-constitutive-model's ``ElasticProperties3D``."""
+        return self._elastic  # type: ignore[attr-defined]
 
     @classmethod
     def isotropic(cls, E: float, nu: float, rho: float = 0.0) -> "SolidMaterial":
@@ -78,7 +88,10 @@ class SolidMaterial:
     @classmethod
     def from_ply(cls, ply_material, nu23: Optional[float] = None) -> "SolidMaterial":
         """From a thin-walled ``PlyMaterial`` (``E1, E2, G12, nu12, G13, G23``), with ``E3 = E2``
-        and ``nu13 = nu12``. ``nu23`` defaults to ``E2 / (2 G23) - 1`` (transverse isotropy)."""
+        and ``nu13 = nu12``. ``nu23`` defaults to ``E2 / (2 G23) - 1`` (transverse isotropy).
+        An LCM ``MaterialCard`` (a wall laminate's ply material) gives ``from_material_card``."""
+        if hasattr(ply_material, "elastic") and nu23 is None:
+            return cls.from_material_card(ply_material)
         m = ply_material
         if nu23 is None:
             nu23 = m.E2 / (2.0 * m.G23) - 1.0
@@ -97,24 +110,23 @@ class SolidMaterial:
         return cls.from_elastic(card.elastic, card.density)
 
     def compliance(self) -> npt.NDArray[np.float64]:
-        """``S`` (6, 6) in material axes, Voigt order ``[11, 22, 33, 23, 13, 12]``."""
-        S = np.zeros((6, 6))
-        S[0, 0], S[1, 1], S[2, 2] = 1 / self.E1, 1 / self.E2, 1 / self.E3
-        S[0, 1] = S[1, 0] = -self.nu12 / self.E1
-        S[0, 2] = S[2, 0] = -self.nu13 / self.E1
-        S[1, 2] = S[2, 1] = -self.nu23 / self.E2
-        S[3, 3], S[4, 4], S[5, 5] = 1 / self.G23, 1 / self.G13, 1 / self.G12
-        return S
+        """``S`` (6, 6) in material axes, Voigt order ``[11, 22, 33, 23, 13, 12]`` (LCM's)."""
+        return np.array(self.elastic.compliance_matrix(), dtype=np.float64)
 
     def stiffness(self) -> npt.NDArray[np.float64]:
-        """``C`` (6, 6) in material axes."""
-        C = np.linalg.inv(self.compliance())
+        """``C`` (6, 6) in material axes (LCM's ``stiffness_matrix``)."""
+        C = np.array(self.elastic.stiffness_matrix(), dtype=np.float64)
         return 0.5 * (C + C.T)
 
     def stiffness_in_section(self, theta_deg: float = 0.0, alpha_deg: float = 0.0) -> npt.NDArray[np.float64]:
-        """``C`` (6, 6) in section axes for ply angle ``theta`` in a wall at angle ``alpha``."""
-        T = bond_matrix(material_axes(theta_deg, alpha_deg))
-        C = T @ self.stiffness() @ T.T
+        """``C`` (6, 6) in section axes for ply angle ``theta`` in a wall at angle ``alpha``.
+
+        LCM turns the ply by ``theta`` into the wall's axes ``(x, s, n)``
+        (``rotate_stiffness_3d``); this module turns the wall by ``alpha`` into the section.
+        """
+        C_wall = rotate_stiffness_3d(self.stiffness(), float(theta_deg))
+        T = bond_matrix(material_axes(0.0, alpha_deg))
+        C = T @ C_wall @ T.T
         return 0.5 * (C + C.T)
 
 

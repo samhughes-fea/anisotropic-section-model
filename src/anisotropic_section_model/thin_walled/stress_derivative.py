@@ -36,7 +36,7 @@ import numpy as np
 import numpy.typing as npt
 from numpy.polynomial import polynomial as P
 
-from anisotropic_section_model.thin_walled.laminate import WallLaminate, strain_rotation
+from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_angle_rad, strain_rotation
 from anisotropic_section_model.thin_walled.stress_recovery import _KEPT, _s_stencil
 
 __all__ = ["wall_point_stress_derivative"]
@@ -93,13 +93,13 @@ class _Layup:
         self.z = lam.interfaces
         n = len(lam.plies)
         self.dz = np.zeros(n + 1)
-        self.T = [strain_rotation(p.angle_rad) for p in lam.plies]
-        self.Q = [p.material.reduced_stiffness() for p in lam.plies]
+        self.T = [strain_rotation(ply_angle_rad(p)) for p in lam.lcm_plies]
+        self.Q = [np.array(p.Q, dtype=np.float64) for p in lam.lcm_plies]
         self.Qb = [T.T @ Q @ T for T, Q in zip(self.T, self.Q)]
         self.dT = [np.zeros((3, 3)) for _ in range(n)]
         self.dQb = [np.zeros((3, 3)) for _ in range(n)]
         self.dtheta = np.zeros(n)
-        self.theta = np.array([p.angle_rad for p in lam.plies])
+        self.theta = np.array([ply_angle_rad(p) for p in lam.lcm_plies])
         if kind == "angle" and ply is not None:
             k = ply
             self.dtheta[k] = _DEG

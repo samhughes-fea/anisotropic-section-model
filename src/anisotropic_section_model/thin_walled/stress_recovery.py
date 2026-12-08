@@ -47,7 +47,7 @@ import numpy as np
 import numpy.typing as npt
 from numpy.polynomial import polynomial as P
 
-from anisotropic_section_model.thin_walled.laminate import WallLaminate, strain_rotation
+from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_angle_rad, strain_rotation
 
 #: mid-surface strains of a wall, order of ``WallLaminate.ABD``
 FULL_WALL_STRAINS: Tuple[str, ...] = ("eps_xx", "eps_ss", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
@@ -137,8 +137,8 @@ class PlyPoint:
 def _stress_polys(laminate: WallLaminate, e6: Array) -> List[Array]:
     """Per ply: coefficients (3, 2) of ``sigma_wall(n) = c0 + c1 n``."""
     out = []
-    for ply in laminate.plies:
-        Qb = ply.rotated_stiffness()
+    for ply in laminate.lcm_plies:
+        Qb = np.array(ply.Q_bar, dtype=np.float64)
         out.append(np.column_stack([Qb @ e6[:3], Qb @ e6[3:]]))
     return out
 
@@ -190,10 +190,11 @@ def through_thickness(
     snn = [-c for c in _cumulative(z, _cumulative(z, g))]
 
     out: List[PlyPoint] = []
-    for k, ply in enumerate(laminate.plies):
-        T = strain_rotation(ply.angle_rad)
-        Q = ply.material.reduced_stiffness()
-        c, s = np.cos(ply.angle_rad), np.sin(ply.angle_rad)
+    for k, ply in enumerate(laminate.lcm_plies):
+        theta = ply_angle_rad(ply)
+        T = strain_rotation(theta)
+        Q = np.array(ply.Q, dtype=np.float64)
+        c, s = np.cos(theta), np.sin(theta)
         for n in np.linspace(z[k], z[k + 1], max(points_per_ply, 2)):
             eps = e[:3] + n * e[3:]
             eps_p = T @ eps
