@@ -32,6 +32,7 @@ builds up from the simplest case:
 | | 04 | [Box spar bending and axial load](04_box_spar_bending_axial/) | Beyond Euler-Bernoulli on a composite box: shear deflection at L/h = 6, shear lag in the caps, distortion under a cap pressure, the diffusion and Poisson end effects of an axial load | shell | 9 | 45 s |
 | | 05 | [Blade bending and axial hierarchy](05_blade_bending_axial_hierarchy/) | The same hierarchy on a three-cell blade section: flapwise tip force, shear lag across the spar caps, skin suction and ribs, an axial load fed into the caps | shell | 12 | 2 min |
 | | 18 | [Out-of-plane warping modes](18_out_of_plane_warping/) | The section's warping beyond Saint-Venant: torsional warping and the shear-lag modes of a three-cell blade section built by the geometry kernel, and how far each reaches from a clamp or load (0.15 to 0.30 chords, against 0.22 for Benscoter torsion); a box's corner warping and a tube's shear-lag eigenvalue in closed form | Bredt and Benscoter, closed forms | 23 | 1 min |
+| | 19 | [In-plane distortion](19_section_distortion/) | The section's distortional modes and the wall bending (D₂₂) that resists them: a box's distortional stiffness against its closed form, and how far distortion reaches (1.5 to 2.6 m on a 0.4 × 0.2 m box, against 0.06 to 0.3 m for restrained warping; about a chord on the three-cell blade section) | closed forms | 19 | 90 s |
 | **4 · From geometry to a turbine model** | 06 | [Blade from its implicit geometry](06_blade_from_implicit_geometry/) | Any of the 40 section layouts lofted along a blade, cut anywhere and meshed; the thin-walled section and the shell model from the same cut, against shell-fem's [example 20](https://github.com/samhughes-fea/shell-fem/tree/main/examples/20_blade_beam_properties/) model; a tapered, twisted segment | shell-fem example 20 | 16 | 1 min |
 | | 07 | [BeamDyn and windIO export](07_beamdyn_windio_export/) | A blade swept station by station into an OpenFAST BeamDyn deck and windIO 2.0 elastic properties: the IEA 15 MW windIO file reproduces the official BeamDyn blade file, and BeamDyn matches `TimoshenkoBeam` on a twisted, coupled section | IEA 15 MW files, BeamDyn | 14 | 10 s |
 | **5 · Strength** | 14 | [Strength check of blade sections](14_blade_section_strength/) | Ply stresses in every ply of a section under its six forces, maximum stress, Tsai-Wu, Hashin and Puck exposures and the critical ply, at every cut of a blade; thin-walled and solid sections; the clamp effect a Saint-Venant check misses | shell, solid section | 49 | 1 min |
@@ -58,6 +59,7 @@ The main API each one uses:
 | 16 | `SolidSection.timoshenko_stiffness`, `SectionMesh.rectangle`, `solid.structured`, `ThinWalledSection.from_segments` |
 | 17 | `SolidSection`, `solid.structured`, `ThinWalledSection`, `gci.grid_convergence_index` |
 | 18 | `CrossSectionModes` (`warping_eigenvalues`, `warping_mode`), `ThinWalledSection.from_geometry`, `decay_length` |
+| 19 | `CrossSectionModes` (`eigenvalues`, `mode`, `frame_matrices`), `gbt_wall_stiffness`, `decay_length` |
 
 All examples are linear static analyses.
 
