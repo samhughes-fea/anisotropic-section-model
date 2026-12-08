@@ -69,7 +69,7 @@ class SolidMaterial:
     @property
     def elastic(self) -> ElasticProperties3D:
         """The same constants as laminate-constitutive-model's ``ElasticProperties3D``."""
-        return self._elastic  # type: ignore[attr-defined, no-any-return]
+        return self._elastic  # type: ignore[attr-defined]
 
     @classmethod
     def isotropic(cls, E: float, nu: float, rho: float = 0.0) -> "SolidMaterial":

@@ -51,7 +51,7 @@ from __future__ import annotations
 import warnings
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Any, Optional, Sequence, Tuple
+from typing import Any, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -90,7 +90,7 @@ def card_from_constants(E1: float, E2: float, G12: float, nu12: float, G13: floa
             continue
     else:
         raise ValueError(f"ply constants E1={E1}, E2={E2}, G12={G12}, nu12={nu12} are not admissible")
-    return MaterialCard(name, elastic, None, density=float(rho))  # type: ignore[arg-type]
+    return MaterialCard(name, elastic, None, density=float(rho))
 
 
 @lru_cache(maxsize=None)
