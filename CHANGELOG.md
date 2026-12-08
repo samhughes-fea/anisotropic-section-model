@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-08
+
 ### Added
 
 - `thin_walled.laminate.make_ply(material, thickness, angle)`: a laminate-constitutive-model `Ply`, for callers that reach the section code through a section provider and do not import LCM themselves (#134).
