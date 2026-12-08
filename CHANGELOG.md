@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `SCOPE.md`: beam solves and their load cases are 1d-fem's; design load cases are the orchestrator's (#92).
 ### Added
 
 - Documentation: worked example 16, shear coefficients. The solid section's κ of rectangles (5/6 only at ν = 0 or for deep sections; 0.58 for a section four times as wide as deep at ν = 0.3), of a solid circle (the energy of Love's exact flexure solution to 1e-6) and of a thin tube (1/2 for every ν), against Cowper's definition; thin-wall against solid on example 03's box (within 0.4 % in GA, GJ and EΓ). Example 03's README attributes its shell GA gap to the shell's averaged-motion definition of shear strain and its EΓ gap to the twist fit, and no longer says the thin-wall analysis has no couplings, and cites the beam property extraction its shell model uses (Malcolm and Laird 2003; Resor et al. 2010) (#100).
