@@ -67,10 +67,8 @@ select = ["E9", "F"]
 
 [tool.mypy]
 # Typing levels: https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/typing.md
-# This repository: the whole package is at level 2 (checked bodies)
-# Next 1: `thin_walled` to level 3, then `solid`, then the top-level modules.
-#   Many private helpers take duck-typed cut and laminate objects; give them
-#   protocols rather than `Any` as they move up.
+# Which part is at which level, and the next steps: docs/d/D3_testing.md#typing.
+# Level 2 (checked bodies) for the whole package; the modules below are at level 3.
 # 3.12, not 3.11: NumPy 2.5's stubs reject ndarray.min() with no arguments under 3.11.
 python_version = "3.12"
 files = ["src/anisotropic_section_model"]
@@ -88,6 +86,18 @@ module = [
     "shell_fem", "shell_fem.*",
 ]
 follow_imports = "skip"
+
+# Level 3: every signature annotated. A module or subpackage moves here in the pull
+# request that annotates it, and never moves back.
+[[tool.mypy.overrides]]
+module = [
+    "anisotropic_section_model",
+    "anisotropic_section_model.closed_form",
+    "anisotropic_section_model.geometry_to_properties",
+    "anisotropic_section_model.stage_log",
+]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
 
 [tool.interrogate]
 # Docstring coverage of public functions, classes and methods: 86.9 % when the docs

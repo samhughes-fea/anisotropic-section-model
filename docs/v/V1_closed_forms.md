@@ -11,8 +11,23 @@ against the solid section's $K_{66}/G$; the channel's second moments and shear-c
 (R1.15) against the thin-walled analysis; a box's $GJ$ against Bredt's formula plus the walls'
 own Saint-Venant share; its $EA$ and $EI$ against the thin-wall integrals. Example 08 adds
 the thin tube (Bredt–Batho), the slit tube, rectangles, I-beams and thick tubes, each by
-the thin-walled and the solid section. Errors are relative; the tolerances are those the
+the thin-walled and the solid section. Example 16 checks the shear coefficient: 5/6 for
+rectangles at ν = 0, the energy of Love's exact flexure stresses for a solid circle, 1/2
+for a thin tube at every ν, and thin-wall against solid on example 03's box. Example 12 checks the centres: the tension, mass and area centres of a
+box against their weighted-wall closed forms, and its shear centre against the solid
+section. Example 18 checks the out-of-plane
+warping: Bredt and Benscoter's corner warping of single-cell boxes, and the lowest shear-lag
+eigenvalue of a thin tube, (Ā₆₆/Ā₁₁)(2/R)², converging at second order. Errors are relative; the tolerances are those the
 tests assert.
+
+Example 17 adds solution verification: the grid convergence index (Celik et al. 2008,
+computed by the suite's `gci` package) of every 6 × 6 term under uniform refinement. On
+an isotropic square the observed order is the element's (Q8 h⁴, Q4 h²) and the
+extrapolated values match the closed forms; on the CAS and CUS boxes the re-entrant inner
+corners set it to about h^(4/3), and every term's GCI on the finest mesh is below 1e-3.
+The thin-walled engine integrates straight walls exactly, so a box does not depend on its
+segment count; on curved walls it converges at h², and the extrapolated tube matches the
+thin-ring formulas.
 
 ## Results
 

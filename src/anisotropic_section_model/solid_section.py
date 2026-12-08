@@ -31,14 +31,15 @@ class SolidSection:
     ``SectionMesh.from_gmsh``.
     """
 
-    def __init__(self, mesh, initial_curvature=None) -> None:
+    def __init__(self, mesh, initial_curvature=None, taper_rates=None) -> None:
         """``initial_curvature`` ``(k_X, k_Y, k_Z)`` [1/m], frame B: solve the section on a beam
-        whose frame turns at those rates (prebend, sweep, pretwist about ``+Z``); see
-        ``solid.SolidSectionAnalysis``."""
+        whose frame turns at those rates (prebend, sweep, pretwist about ``+Z``).
+        ``taper_rates`` ``(n_nodes, 2)``: ``dr/dx`` of the mesh nodes, in the mesh's axes, to
+        solve the section on a tapered beam. See ``solid.SolidSectionAnalysis``."""
         from .solid.section_analysis import SolidSectionAnalysis
 
         self.mesh = mesh
-        self.analysis = SolidSectionAnalysis(mesh, initial_curvature=initial_curvature)
+        self.analysis = SolidSectionAnalysis(mesh, initial_curvature=initial_curvature, taper_rates=taper_rates)
 
     @classmethod
     def from_cut(cls, cut, laminates: Mapping[str, object], initial_curvature=None, **options) -> "SolidSection":

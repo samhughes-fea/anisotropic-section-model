@@ -58,7 +58,7 @@ import numpy as np
 import numpy.typing as npt
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 3)
+SECTION_API_VERSION: Tuple[int, int] = (3, 4)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -315,6 +315,9 @@ class SectionAnalysis:
         (``solid.SolidSectionAnalysis(initial_curvature=)``). Its stiffness, mass and
         stresses are then those of the curved and twisted beam, and ``with_pretwist``
         refuses it. ``None`` for a straight section (contract v3.3).
+    taper_solved : bool
+        The section was solved on a tapered beam (``solid.SolidSectionAnalysis(taper_rates=)``):
+        its 6 x 6 already carries the taper, so ``with_taper`` refuses it (contract v3.4).
     section_constants : dict or None
         Geometric constants of an isotropic section about its centroid (the origin), keys
         and units in ``SECTION_CONSTANTS``: ``A``, ``I_XX = int Y^2 dA``,
@@ -352,6 +355,7 @@ class SectionAnalysis:
     frame: str = B_FRAME
     section_constants: Optional[Dict[str, float]] = None
     initial_curvature: Optional[Tuple[float, float, float]] = None
+    taper_solved: bool = False
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -712,10 +716,11 @@ class SectionAnalysis:
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
-        if curved and (gbt or gbt_modes or gbt_shear_modes):
+        taper_solved = getattr(analysis, "taper_rates", None) is not None
+        if (curved or taper_solved) and (gbt or gbt_modes or gbt_shear_modes):
             raise NotImplementedError(
-                "GBT matrices of a section solved with initial_curvature are not checked yet; "
-                "build the GBT section without it")
+                "GBT matrices of a section solved with initial_curvature or taper_rates are not checked yet; "
+                "build the GBT section without them")
         if gbt or gbt_modes or gbt_shear_modes:
             from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 
@@ -749,6 +754,7 @@ class SectionAnalysis:
             gbt_brazier=brazier,
             frame=ENGINE_FRAME,
             initial_curvature=rates if curved else None,
+            taper_solved=taper_solved,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
@@ -881,6 +887,9 @@ class SectionAnalysis:
         if not np.any(dK):
             return self
         self._require_b("with_taper")
+        if self.taper_solved:
+            raise ValueError("this section was solved on its tapered beam (taper_solved); with_taper would "
+                             "count the taper twice")
 
         def add(K):
             if K is None:

@@ -1,8 +1,10 @@
 # The other suite packages the tests, examples and docs need: the constitutive
-# model (a core dependency) and shell-fem (tests and examples only). Neither is
+# model (a core dependency), shell-fem (tests and examples only) and gci (example 17's
+# grid convergence index only). Neither is
 # on PyPI yet, so both are pinned on GitHub. Install geometry.txt first:
 # shell-fem needs the kernel.
 # One home for these pins: tests.yml and docs.yml install this file, and so does
 # the geometry kernel's consumer check (`pip install -r consumer/requirements/suite.txt`).
 laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0
 shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e
+gci @ git+https://github.com/samhughes-fea/gci@9ead20a74d83139d2f72c2bb44eb5cf380572eed

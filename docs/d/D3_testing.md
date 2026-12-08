@@ -36,6 +36,7 @@ example 03.
 | `test_section_contract_v2`, `test_section_matrices`, `test_section_mesh_2d_velocities` | the section contract, [D10](D10_package_boundary.md) |
 | `test_axes`, `test_deprecated_names` | frames and the deprecation path, [U4](../u/U4_conventions.md), [U6](../u/U6_stability.md) |
 | `test_import_boundary`, `test_package_boundary` | the import and package boundaries, [D1](D1_architecture.md) |
+| `test_api_snapshot` | the public API against `tests/golden/api.json` (below) |
 | `test_examples` | every example re-checks its saved results (`--reuse`) |
 
 ## Running them
@@ -47,7 +48,42 @@ ruff check . && mypy
 pytest -q tests/test_closed_form.py          # one file while working on it
 MPLBACKEND=Agg python examples/run_all.py 08 # one example, full solve
 python scripts/validation.py --check         # the V manual's checks
+python scripts/snapshots.py                  # the public-API snapshot (--update after a deliberate change)
 ```
+
+## Public-API snapshot
+
+`tests/golden/api.json` lists every public name with its call signature and its
+public methods' signatures: the `__all__` of the package root, of `solid` and of
+`thin_walled`, and the public classes and functions of `external`, which is what the
+[API reference](../api/index.md) documents (`API_MODULES` in `scripts/snapshots.py`).
+`test_api_snapshot` compares the package with it. Adding a name or an optional
+parameter after the existing ones passes; removing or changing one fails until it has
+been deprecated for a release
+([API stability](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/api-stability.md)).
+A new public name goes into the snapshot in the pull request that adds it. After a
+deliberate change, run `python scripts/snapshots.py --update`, label the pull request
+`golden-change` and say why in `CHANGELOG.md`.
+
+## Typing
+
+mypy checks the whole package in the `lint` job, at the levels of the shared
+[typing standard](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/typing.md),
+set in `pyproject.toml`. A module or subpackage moves up in the pull request that
+annotates it, and never moves down.
+
+| Level | mypy settings | Modules |
+|-------|---------------|---------|
+| 3, strict | `disallow_untyped_defs`, `disallow_incomplete_defs`, `check_untyped_defs` | the package root, `closed_form`, `geometry_to_properties`, `stage_log` |
+| 2, checked bodies | `check_untyped_defs`, `warn_unused_ignores` | `solid`, `thin_walled`, `external` and the other top-level modules |
+| 1, default | annotated functions only | none |
+
+### Next
+
+1. `thin_walled` to level 3 (about 40 unannotated or partly annotated signatures,
+   16 in `layup_sensitivity`), then `solid` (about 95), then the top-level modules.
+   Many private helpers take duck-typed cut and laminate objects; give them protocols
+   rather than `Any` as they move up.
 
 ## Examples are tests
 

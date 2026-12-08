@@ -12,6 +12,7 @@ One type (a check asks for it), the areas the change touches, and any flag that 
 ## Checks
 
 - [ ] Title is a Conventional Commit; labels and milestone set
+- [ ] Answers an issue: `Closes #N` or `Refs #N` above
 - [ ] Checks in `CONTRIBUTING.md` pass locally
 - [ ] `CHANGELOG.md` updated under the next version, line ending with this PR number
 - [ ] Plan doc status updated (when the repository has one)
