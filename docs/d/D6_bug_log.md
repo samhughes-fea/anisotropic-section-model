@@ -19,6 +19,7 @@ requests.
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
+| [GB-004](#gb-004) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
 
@@ -133,6 +134,32 @@ $3\times10^{-14}$ or less, kept ones $3\times10^{-2}$ or more).
 **Verification.** `tests/test_warping_modes_tube.py`: two Saint-Venant modes and the n = 2
 pair equal to $(A_{66}/A_{11})(2/R)^2$ within 0.5 % on 32, 64 and 128 segments. It failed
 on 64 and 128 before the fix.
+
+### GB-004
+
+**Status:** Open, found 2026-12-08 (#125).
+
+**Symptom.** `CrossSectionModes` returned wrong distortional modes, with no warning, on a
+section with a wall far shorter than its neighbours. On a 0.3 x 0.2 m aluminium box with
+12 segments a side, an extra 0.01 mm segment beside each point gave unordered eigenvalues
+(21.8, 13.97, 1.03, ... against 0.9377, 20614, ...), and a 0.001 mm one a `LinAlgError`
+(B not positive definite). On example 18's three-cell section cut by the geometry kernel at
+81 aerofoil points it gave spurious modes; at 161, unordered and partly negative ones.
+
+**Evidence.** Found by the distortion example's thread. The kernel cuts carried sliver walls
+down to 41 µm (kernel SG-042, issue #226 there); merging the walls under 1 mm gave the
+lowest mode 2.388 at 41, 81 and 161 points.
+
+**Root cause.** Two parts. `_admissible` takes the null space of the constraint matrix with
+a tolerance of $10^{-10}\max|G|$; the no-shear rows carry $1/l_e$, so the shortest wall sets
+the tolerance and vectors that violate the constraints get in (residual $6\times10^{-3}$ at
+161 points). And a wall's transverse bending stiffness goes as $1/l_e^3$, so a 10 µm wall puts
+entries about $10^{15}$ times the lowest mode's energy into $B$ and the low eigenvalues are
+lost to round-off, even with exact constraints.
+
+**Intended fix.** Scale the constraint rows to unit length, and refuse or warn on a wall
+shorter than a set fraction of the section, naming it. Workaround: cut kernel sections at
+41 aerofoil points, or use a kernel with SG-042 fixed.
 
 ## Closed forms (CF)
 
