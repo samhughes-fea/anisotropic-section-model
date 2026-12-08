@@ -13,12 +13,12 @@
 
 ### Changed
 
-- **Laminate theory and ply stiffness come from laminate-constitutive-model (LCM).** `WallLaminate`'s `A`, `B`, `D` and `H` are LCM's `integrate_abd` and `FSDTModel` on the wall's LCM plies (`WallLaminate.lcm_plies`, `WallLaminate.laminate`), and the solid engine's 3D ply stiffness and its rotation are LCM's `ElasticProperties3D` and `rotate_stiffness_3d` (`SolidMaterial.elastic`). Every golden number is unchanged (LCM and the old code agree to round-off). `WallLaminate` takes LCM `Ply(material, thickness, angle)` objects; `WallLaminate.from_laminate` now keeps the LCM plies as they are, so its `plies` have `angle` (degrees) instead of `angle_deg` (#ISSUE).
+- **Laminate theory and ply stiffness come from laminate-constitutive-model (LCM).** `WallLaminate`'s `A`, `B`, `D` and `H` are LCM's `integrate_abd` and `FSDTModel` on the wall's LCM plies (`WallLaminate.lcm_plies`, `WallLaminate.laminate`), and the solid engine's 3D ply stiffness and its rotation are LCM's `ElasticProperties3D` and `rotate_stiffness_3d` (`SolidMaterial.elastic`). Every golden number is unchanged (LCM and the old code agree to round-off). `WallLaminate` takes LCM `Ply(material, thickness, angle)` objects; `WallLaminate.from_laminate` now keeps the LCM plies as they are, so its `plies` have `angle` (degrees) instead of `angle_deg` (#129).
 - Shared workflows re-pinned to guidelines 795bd94: the bug-log check also takes a bug log split into a folder of area pages (#111).
 
 ### Deprecated
 
-- `thin_walled.PlyMaterial` and `thin_walled.Ply`, for LCM's `MaterialCard` and `Ply`; both warn and go in 0.18.0. A wall built from them keeps them in `plies` and computes from their LCM equivalents (`PlyMaterial.to_material_card`, `Ply.to_lcm`; `card_from_constants` builds a card from the same constants, with `E3 = E2`, `nu13 = nu12`, `nu23 = E2 / (2 G23) - 1`). Lookups keyed by a `PlyMaterial` (`materials=`, `strengths=`) still find its plies (#ISSUE).
+- `thin_walled.PlyMaterial` and `thin_walled.Ply`, for LCM's `MaterialCard` and `Ply`; both warn and go in 0.18.0. A wall built from them keeps them in `plies` and computes from their LCM equivalents (`PlyMaterial.to_material_card`, `Ply.to_lcm`; `card_from_constants` builds a card from the same constants, with `E3 = E2`, `nu13 = nu12`, `nu23 = E2 / (2 G23) - 1`). Lookups keyed by a `PlyMaterial` (`materials=`, `strengths=`) still find its plies (#129).
 
 ## [0.16.0] - 2026-12-05
 
