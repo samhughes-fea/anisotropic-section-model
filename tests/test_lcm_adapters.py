@@ -32,7 +32,8 @@ def test_wall_laminate_from_lcm_laminate_has_the_same_stiffness():
     swap = np.array([[0, 1], [1, 0]])  # LCM [gamma_yz, gamma_xz] -> wall [gamma_xn, gamma_sn]
     assert np.allclose(wall.H(), wall.shear_correction * swap @ integrate_shear(lam) @ swap, rtol=1e-13)
     assert wall.mass_per_area == pytest.approx(1550.0 * lam.thickness)
-    assert [p.angle_deg for p in wall.plies] == [0, 45, -45, 90, 30]
+    assert [p.angle for p in wall.plies] == [0, 45, -45, 90, 30]
+    assert wall.plies == tuple(lam.plies)  # the LCM plies, as they are
 
 
 def test_offset_laminates_keep_their_eccentricity():
@@ -71,3 +72,24 @@ def test_exposures_match_the_criteria_moved_from_1d_fem():
             assert np.allclose(new[key], ref[f"{i}_{key}"], rtol=1e-12, atol=0.0), key
         for key in ("max_stress_mode", "hashin_mode", "puck_mode"):
             assert list(new[key]) == list(ref[f"{i}_{key}"]), key
+
+
+def test_deprecated_ply_classes_warn_and_give_the_same_wall():
+    """``PlyMaterial`` and ``Ply`` are deprecated for LCM's ``MaterialCard`` and ``Ply``; a wall
+    built from them keeps them in ``plies`` and is the same as one built from LCM plies."""
+    from laminate_constitutive_model import Ply as LcmPly
+
+    from anisotropic_section_model.thin_walled.laminate import Ply, card_from_constants
+
+    with pytest.warns(DeprecationWarning, match="0.18.0"):
+        mat = PlyMaterial(135e9, 9.5e9, 5.2e9, 0.30, 5.0e9, 3.3e9, rho=1550.0)
+    with pytest.warns(DeprecationWarning, match="0.18.0"):
+        old = [Ply(mat, a, 0.25e-3) for a in (0, 45, -45, 90)]
+    wall_old = WallLaminate(old)
+    assert wall_old.plies == tuple(old)
+    card = card_from_constants(135e9, 9.5e9, 5.2e9, 0.30, 5.0e9, 3.3e9, rho=1550.0)
+    wall_new = WallLaminate([LcmPly(card, 0.25e-3, a) for a in (0, 45, -45, 90)])
+    assert np.array_equal(wall_old.ABD(), wall_new.ABD())
+    assert np.array_equal(wall_old.H(), wall_new.H())
+    assert wall_old.mass_per_area == wall_new.mass_per_area
+    assert [p.angle for p in wall_old.lcm_plies] == [0, 45, -45, 90]

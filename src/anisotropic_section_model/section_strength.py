@@ -73,6 +73,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.ply_failure import (CRITERIA, DEFAULT_GRADIENT_CRITERIA, GRADIENT_CRITERIA, PlyStrength,
                                                    exposure_gradients, exposures)
+from anisotropic_section_model.thin_walled.laminate import source_material
 
 __all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "SectionStrengthDerivative",
            "CriticalDerivative", "ANALYSIS_FROM_BEAM", "to_analysis_forces"]
@@ -405,7 +406,7 @@ class SectionStrength:
             ends = analysis.element_ends(wid)
             ply_strength = []
             for k, ply in enumerate(lam.plies):
-                key = cards[wid][k] if wid in cards else ply.material
+                key = cards[wid][k] if wid in cards else (source_material(ply.material) or ply.material)
                 ply_strength.append(lookup(key))
             if all(st is None for st in ply_strength):
                 continue

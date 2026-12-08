@@ -35,6 +35,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import SolidMaterial
+from anisotropic_section_model.thin_walled.laminate import material_lookup
 
 
 @dataclass(frozen=True)
@@ -261,16 +262,16 @@ class SectionMesh:
             strips[w.wall_id] = list(range(len(elements), len(elements) + len(elems)))
             for e, conn in enumerate(elems):
                 row = e % (len(rows) - 1)
-                ply = lam.plies[ply_of_row[row]]
+                ply = lam.lcm_plies[ply_of_row[row]]
                 mkey = id(ply.material)
                 if mkey not in mat_ids:
                     mid = len(mat_ids) + 1
                     mat_ids[mkey] = mid
-                    mats[mid] = (materials or {}).get(ply.material) or SolidMaterial.from_ply(ply.material)
+                    mats[mid] = material_lookup(materials, ply.material) or SolidMaterial.from_material_card(ply.material)
                 elements.append(conn + offset)
                 kinds.append("Q8")
                 mids.append(mat_ids[mkey])
-                thetas.append(float(ply.angle_deg))
+                thetas.append(float(ply.angle))
                 alphas.append(alpha)
                 plies.append((int(w.laminate_id), int(ply_of_row[row])))
                 stations.append(station0 + e // (len(rows) - 1))

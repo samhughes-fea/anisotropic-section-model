@@ -2,9 +2,10 @@
 
     laminate_constitutive_model  <-  anisotropic_section_model
 
-Walls are laminates, so the names this package takes from ``laminate_constitutive_model``
-are ``Laminate`` and ``integrate_abd``, and for ply failure the strengths and the array
-exposures. LCM laminates and materials otherwise plug in by duck typing
+Walls are laminates, so the laminate theory is ``laminate_constitutive_model``'s: plies and
+material cards (``Ply``, ``MaterialCard``), ``Laminate``, ``integrate_abd`` and ``FSDTModel``
+for the wall law, ``ElasticProperties3D`` and ``rotate_stiffness_3d`` for the solid
+engine's 3D ply stiffness, and for ply failure the strengths and the array exposures. LCM laminates and materials otherwise plug in by duck typing
 (``WallLaminate.from_laminate``, ``SolidMaterial.from_material_card``). It does not import
 the geometry kernel (``ThinWalledSection.from_geometry`` reads a cut by duck typing) or
 the shell FE (``shell_fem``), which it meets only in tests and examples. The tools in
@@ -17,9 +18,11 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "anisotropic_section_model"
 ALLOWED = {
-    "laminate_constitutive_model.laminate_mechanics": {"Laminate"},
-    "laminate_constitutive_model.laminate_kinematics": {"integrate_abd"},
-    "laminate_constitutive_model.laminate_materials_3d": {"StrengthProperties3D"},
+    "laminate_constitutive_model.laminate_mechanics": {"Laminate", "Ply"},
+    "laminate_constitutive_model.laminate_kinematics": {"FSDTModel", "integrate_abd"},
+    "laminate_constitutive_model.laminate_materials": {"MaterialCard"},
+    "laminate_constitutive_model.laminate_materials_3d": {"ElasticProperties3D", "StrengthProperties3D",
+                                                          "rotate_stiffness_3d"},
     "laminate_constitutive_model.laminate_ply_exposure": {
         "PuckParameters", "hashin_exposure", "max_stress_exposure", "ply_exposures", "ply_exposure_gradients", "puck_exposure",
         "tsai_wu_exposure",
