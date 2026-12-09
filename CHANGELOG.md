@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-09
+
 ### Added
 
 - `ply_failure.material_strength(...)`: laminate-constitutive-model's `MaterialStrength` (one ply material's strengths with its own Tsai-Wu interaction and Puck inclinations) with this package's defaults (`S13 = S12`, `S23` from Puck's `R_TT`), for callers that do not import LCM. Every strength argument (`exposures`, `SectionStrength`, the derivatives) takes a `MaterialStrength`, which keeps its own settings (#137).
