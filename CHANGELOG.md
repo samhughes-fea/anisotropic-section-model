@@ -4,7 +4,7 @@
 
 ### Added
 
-- Documentation: worked example 45, the section contract. One aluminium channel built by `from_isotropic`, `from_thin_walled`, `from_solid` and `from_matrices`: EA, EI, G J_t, the centres and the mass agree, and `from_isotropic`'s κGA overstates a thin-walled channel's shear stiffness (GA_Y 4.7 times); `from_matrices` recovers the classical stiffness and the centres; the twist term about the centroid is G J_t + GA_X Y_sc²; an off-axis and a twisted channel (`axes.to_beamdyn_frame`); frame B, the engine round trip and the station modifiers' refusal of a re-signed copy (#PR).
+- Documentation: worked example 45, the section contract. One aluminium channel built by `from_isotropic`, `from_thin_walled`, `from_solid` and `from_matrices`: EA, EI, G J_t, the centres and the mass agree, and `from_isotropic`'s κGA overstates a thin-walled channel's shear stiffness (GA_Y 4.7 times); `from_matrices` recovers the classical stiffness and the centres; the twist term about the centroid is G J_t + GA_X Y_sc²; an off-axis and a twisted channel (`axes.to_beamdyn_frame`); frame B, the engine round trip and the station modifiers' refusal of a re-signed copy (#159).
 
 ### Changed
 
