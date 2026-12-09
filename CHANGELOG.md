@@ -6,6 +6,10 @@
 
 - Documentation: worked example 08 checks the solid section's warping. The I-beam and channel meshed through their wall thickness: `warping_constant` (EΓ) within 0.05 % of Vlasov's thin-wall value and the channel's shear centre within 0.02 % of the flange width; and the shear-rigid `classical_stiffness` of the thin tube and the solid annulus against diag(EA, EI, EI, GJ). The solid section's Benscoter shear stiffness is left out pending GB-003 (#143), now in the bug log (#145).
 
+### Changed
+
+- Documentation: the worked examples are grouped into six chapters by what they ask of a section (foundations, couplings, warping and GBT, strength and layup derivatives, geometry to a beam model, verification and range of use); the index's API table is in number order and no longer lists `SectionModes` for example 02, and the README counts all eighteen examples (#142).
+
 ## [0.17.1] - 2026-12-08
 
 ### Added
