@@ -341,7 +341,7 @@ section and layup; the wall resultants integrating back to the section forces; o
 cubic element per wall being exact; and the condensed law equal to the inverse of the
 kept compliance and never stiffer.
 
-The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md).
+The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 
 ## 8. References
 

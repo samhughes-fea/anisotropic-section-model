@@ -63,11 +63,11 @@ The package is not on PyPI yet. It depends on
 (walls are its `Laminate`s). The tests and examples also build shell models with
 [shell-fem](https://github.com/samhughes-fea/shell-fem), which needs
 [implicit-geometry-kernel](https://github.com/samhughes-fea/implicit-geometry-kernel).
-Install them, then this package from a clone (laminate-constitutive-model v0.5.0 or
+Install them, then this package from a clone (laminate-constitutive-model v0.7.0 or
 later, which has the ply exposures and their stress gradients that `ply_failure` uses):
 
 ```bash
-pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
+pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.7.0"
 # for the tests and examples (the kernel needs the system GEOS library: libgeos-dev):
 pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.8"
 pip install "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@v0.2.0"
