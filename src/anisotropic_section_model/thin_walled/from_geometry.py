@@ -41,6 +41,12 @@ whatever their thickness, so a web laminate may differ.
 The geometry kernel is an optional dependency (Python 3.11 or later):
 ``pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel"``.
 Only the cut object is used here, so this module imports nothing from it.
+
+Layer extents. Where a layup tool places plies as the kernel's layer extents,
+``cut_layer_assignment(cut, geo, extents)`` gives each mid-surface segment its own
+layer keys and thicknesses; ``segment_laminates`` (and
+``ThinWalledSection.from_layered_cut``) then take one laminate per segment from a
+``laminate_for(keys, thicknesses, z)`` callable, as a ply book gives it.
 """
 
 from __future__ import annotations
@@ -55,7 +61,7 @@ import numpy as np
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
 from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry, MidlineWall
 
-__all__ = ["GeometrySection", "thin_walled_from_cut", "laminate_lookup"]
+__all__ = ["GeometrySection", "thin_walled_from_cut", "laminate_lookup", "segment_laminates"]
 
 LaminateMap = Union[Mapping[str, Union[WallLaminate, int]], Callable[[Any], Union[WallLaminate, int]]]
 
@@ -136,6 +142,70 @@ def _resolve(lam: Any, key: str, library: Optional[Mapping[int, WallLaminate]]) 
     if library is None or int(lam) not in library:
         raise KeyError(f"region '{key}' names laminate {lam}, which is not defined")
     return library[int(lam)]
+
+
+def segment_laminates(cut, layers, laminate_for, thickness_tol: Optional[float] = 0.01):
+    """One laminate per segment of ``cut.mid_surface()``, from the segment's own layer keys.
+
+    ``layers`` is the kernel's ``cut_layer_assignment(cut, geo, extents)`` for this cut
+    (``implicit_geometry_kernel.blade``): per mid-surface segment, the layer keys and
+    thicknesses of the extents that reach it, innermost first. A segment no extent
+    reaches keeps its wall labels and wall thicknesses (a capped skin: cap, then skin).
+    ``laminate_for(keys, thicknesses, z)`` is called once per distinct set of
+    arguments, with ``z`` the cut's, and returns the segment's whole stack, bottom
+    (inside, or leading-edge face on webs) ply first, as a laminate-constitutive-model
+    ``Laminate`` (a ply book such as plybook's ``PlyBook.laminate`` fits; this package
+    never imports one) or a ``WallLaminate``.
+
+    The segment lies on its outermost wall's mid-surface, where the geometry puts it.
+    On skins and caps the stack keeps its outer face on the outer mould line, so its
+    offset is the returned laminate's less half the thickness it adds inside that
+    wall; webs stay centred. Each stack must be the sum of its layer thicknesses
+    within ``thickness_tol`` (a fraction; ``None`` skips the check).
+
+    Returns ``(keys, laminate)`` per segment, the laminate an LCM ``Laminate`` with
+    that offset.
+    """
+    from laminate_constitutive_model.laminate_mechanics import Laminate
+
+    segments = cut.mid_surface().segments
+    if len(layers.layers) != len(segments):
+        raise ValueError(f"the layer assignment has {len(layers.layers)} segments but the cut has {len(segments)}; "
+                         "make it from this cut")
+    z = float(getattr(cut, "z", getattr(layers, "z", 0.0)))
+    calls: Dict[Tuple, Any] = {}
+    placed: Dict[Tuple, Any] = {}
+    out = []
+    for k, seg in enumerate(segments):
+        walls = [cut.wall(label) for label in seg.layers]
+        keys = tuple(layers.layers[k])
+        if keys:
+            thicknesses = tuple(float(t) for t in layers.layer_thicknesses[k])
+        else:
+            keys = tuple(seg.layers)
+            thicknesses = tuple(float(w.thickness) for w in walls)
+        call = (keys, thicknesses, z)
+        if call not in calls:
+            lam = laminate_for(keys, thicknesses, z)
+            if isinstance(lam, WallLaminate):
+                lam = lam.laminate
+            if not isinstance(lam, Laminate):
+                raise TypeError(f"laminate_for returned {type(lam).__name__}, not a Laminate, for {keys}")
+            total = sum(thicknesses)
+            if thickness_tol is not None and abs(lam.thickness - total) > thickness_tol * total:
+                raise ValueError(f"layers {', '.join(map(repr, keys))} are {total * 1e3:.4g} mm thick at z = {z:g} "
+                                 f"in the geometry but their laminate is {lam.thickness * 1e3:.4g} mm")
+            calls[call] = lam
+        lam = calls[call]
+        outer = walls[-1]
+        shift = 0.0 if outer.kind == "web" else 0.5 * (lam.thickness - float(outer.thickness))
+        if shift:
+            key = (id(lam), round(shift, 15))
+            if key not in placed:
+                placed[key] = Laminate(list(lam.plies), lam.name, offset=lam.offset - shift)
+            lam = placed[key]
+        out.append((keys, lam))
+    return out
 
 
 def thin_walled_from_cut(
