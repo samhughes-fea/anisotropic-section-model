@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Documentation: worked example 43, second-order section terms against closed forms (R11 listed this as missing). The trapeze (Wagner) term W = N I_p / A on six thin-walled and solid sections, and the torsional stiffening G J_t + σ I_p it gives: 0.4 to 1.9 % on closed sections at 100 MPa, more than 20 times on the I-beam. The Wagner coefficient −∫ X r² dA / I_YY of a T-section. `axial_points` exact to every fourth moment. The GBT geometric matrix under uniform strain equal to E/ρ times the in-plane mass. Brazier's ovalisation ζ and 1.5 ζ stiffness drop of a long tube from `gbt_brazier_terms` at small ζ. A new chapter of the examples index, second-order and stability terms.
+
 ### Changed
 
 - Documentation: the worked examples are grouped into six chapters by what they ask of a section (foundations, couplings, warping and GBT, strength and layup derivatives, geometry to a beam model, verification and range of use); the index's API table is in number order and no longer lists `SectionModes` for example 02, and the README counts all eighteen examples (#142).
