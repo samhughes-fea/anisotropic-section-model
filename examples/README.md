@@ -21,7 +21,7 @@ builds up from the simplest case:
 | Step | # | Example | What it shows | Reference | Checks | Run time |
 |---|---|---|---|---|---:|---:|
 | **1 · Foundations** | 08 | [Isotropic sections](08_isotropic_sections/) | Both section engines where the answer is exact: thin-wall theory on a tube, slit tube, I-beam, channel and two-cell box (GJ, EΓ, shear centres); the solid section on rectangles and thick tubes; where thin-wall theory stops | closed forms | 39 | 25 s |
-| | 12 | [Centres and axes of a section](12_section_centres/) | The geometric centroid, tension centre, shear centre and mass centre, and the elastic axis: a box whose top flange moves the tension centre with E t and the shear centre with G t, to opposite sides; a three-cell blade section from the geometry kernel as the rear web moves aft, with glass and carbon caps | closed forms, solid section | 53 | 15 s |
+| | 12 | [Centres and axes of a section](12_section_centres/) | The geometric centroid, tension centre, shear centre and mass centre, and the elastic axis: a box whose top flange moves the tension centre with E t and the shear centre with G t, to opposite sides; a three-cell blade section from the geometry kernel as the rear web moves aft, with glass and carbon caps; J_t against I_p on six sections, and the mass and bending principal axes of a box with no symmetry | closed forms, solid section | 84 | 20 s |
 | | 11 | [Solid sections against BECAS and VABS](11_solid_sections_vs_becas_vabs/) | `SolidSectionAnalysis` on every published BECAS and VABS validation section, term by term: identical to BECAS on its own mesh; within 0.2 % of VABS on a coupled composite pipe | BECAS, VABS, closed forms | 114 | 1 min |
 | | 16 | [Shear coefficients](16_shear_coefficients/) | What κ means and how it is computed: κ of rectangles, a solid circle and a thin tube against the energy (Love) and Cowper definitions for ν from 0 to 0.49; 5/6 only at ν = 0 or for deep sections; example 03's box thin-wall against solid | closed forms, Love's exact flexure | 31 | 1 min |
 | | 17 | [Solution verification: GCI](17_solution_verification_gci/) | The grid convergence index of every 6 × 6 term, with the suite's gci package: Q8 at h⁴ and Q4 at h² on an isotropic square, and h^(4/3) on the CAS and CUS boxes, where the inner corners are singular; every term within 0.06 % on the finest mesh. The thin-walled engine is exact on straight walls and converges at h² on curved ones | closed forms, Richardson extrapolation | 133 | 80 s |
@@ -54,7 +54,7 @@ The main API each one uses:
 | 09 | `ThinWalledSection.timoshenko_stiffness`, `SolidSectionAnalysis`, `TimoshenkoBeam` |
 | 10 | `ThinWalledSection.GJ_free`, `RestrainedTorsionBeam.from_section(other_strains=...)`, `GeneralizedBeam` |
 | 11 | `SolidSectionAnalysis`, `solid.structured` (`arc_patch`, `rectangle_patch`) |
-| 12 | `ThinWalledSection.centroid`, `shear_centre`, `mass_matrix`, `SolidSection.tension_centre`, `BladeGeometry.section_at` |
+| 12 | `ThinWalledSection.centroid`, `shear_centre`, `mass_matrix`, `SolidSection.tension_centre`, `BladeGeometry.section_at`, `SectionAnalysis.mass`, `principal_axes_from_mass`, `principal_axes_from_moments`, `from_isotropic` |
 | 14 | `SectionStrength.from_thin_walled`, `from_solid`, `evaluate`, `critical` |
 | 15 | `SectionStrength.derivative`, `derivatives`, `SectionStrengthDerivative.critical`, `LayupParameter` |
 | 16 | `SolidSection.timoshenko_stiffness`, `SectionMesh.rectangle`, `solid.structured`, `ThinWalledSection.from_segments` |
