@@ -46,6 +46,7 @@ written in and do not change.
 | **8 · Verification and range of use** | 11 | [Solid sections against BECAS and VABS](11_solid_sections_vs_becas_vabs/) | `SolidSectionAnalysis` on every published BECAS and VABS validation section, term by term: identical to BECAS on its own mesh; within 0.2 % of VABS on a coupled composite pipe | BECAS, VABS, closed forms | 114 | 1 min |
 |  | 17 | [Solution verification: GCI](17_solution_verification_gci/) | The grid convergence index of every 6 × 6 term, with the suite's gci package: Q8 at h⁴ and Q4 at h² on an isotropic square, and h^(4/3) on the CAS and CUS boxes, where the inner corners are singular; every term within 0.06 % on the finest mesh. The thin-walled engine is exact on straight walls and converges at h² on curved ones | closed forms, Richardson extrapolation | 133 | 80 s |
 |  | 40 | [Where the thin-walled engine is good enough](40_thin_walled_range_of_use/) | The thin-walled engine against the solid one on the same walls: thick monolithic walls (t/D 1/80 to 1/5), foam and balsa sandwich walls, an unsymmetric wall laminate, a tube drawn as 8 to 128 walls, and pretwist and curvature. Within 1 % on the 6 × 6 up to t/D = 1/30 and from 5 walls per radian; Kirchhoff walls make a cored box's distortion mode 12 % (5 mm balsa) to over 4 times (40 mm foam) too stiff. Its range of use, in U7 | solid section, closed forms | 34 | 3 min |
+|  | 46 | [PreComp against the thin-walled and solid sections](46_thin_walled_vs_precomp/) | PreComp (through WISDEM) on the same sections: tubes from t/D = 1/200 to 1/10 against the closed forms (its outer-perimeter factor R_outer / R_mid); a two-web blade section where EA, EI and the centres agree within 1 % but PreComp's GJ is half, from the webs it leaves out of torsion and its per-ply hoop condensation, each predicted; its "shear centre" is its tension centre | closed forms, solid section | 58 | 15 s |
 
 The main API each one uses:
 
@@ -75,6 +76,7 @@ The main API each one uses:
 | 43 | `SectionAnalysis.geometric_terms`, `axial_points`, `gbt_geometric_terms`, `gbt_brazier_terms`, `gbt_matrices` |
 | 44 | `section_derivative`, `solid_section_derivative`, `section_analysis_derivative`, `LayupParameter` |
 | 45 | `SectionAnalysis.from_isotropic`, `from_thin_walled`, `from_solid`, `from_matrices`, `axes.to_beamdyn_frame`, `axes.to_engine`, `SECTION_API_VERSION` |
+| 46 | `external.precomp` (`run_precomp`, `PrecompSection`, `aerofoil_nodes`), `ThinWalledSectionAnalysis`, `SectionMesh.from_thin_walled`, `wall_law` |
 
 Every example is a linear elastic section analysis. Example 43 adds the second-order terms a
 beam code builds on them, and minimises the Brazier energy of a tube at each curvature.

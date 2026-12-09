@@ -258,7 +258,7 @@ file to 1e-12, and BeamDyn (OpenFAST 4.1 and 5.0) on a written deck matches
 
 ## Examples
 
-Twenty-three worked examples in [examples/](examples/). Each has its script, figures and a
+Twenty-five worked examples in [examples/](examples/). Each has its script, figures and a
 README on the physics and the results, and each checks itself against its references
 (closed forms, BECAS and VABS, the IEA 15 MW files, shell models built with shell-fem). The
 [index](examples/README.md) groups them into chapters:
@@ -280,8 +280,8 @@ README on the physics and the results, and each checks itself against its refere
    sections cut from the implicit geometry (06), and a blade written for BeamDyn and
    windIO (07).
 8. **Verification and range of use:** the solid section against every BECAS and VABS
-   validation case (11), the grid convergence index (17), and where the thin-walled
-   engine is good enough (40).
+   validation case (11), the grid convergence index (17), where the thin-walled
+   engine is good enough (40), and PreComp on the same sections (46).
 
 ```bash
 pip install -e ".[dev]"
