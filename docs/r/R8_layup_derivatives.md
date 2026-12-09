@@ -256,6 +256,11 @@ against finite differences. `tests/test_taper.py`: derivatives of tapered sectio
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 
+Worked example 44 checks the stiffness, mass, Benscoter and second-order derivatives of a
+composite box on both engines against rebuilt sections, and records that the 2D mesh's
+butt-jointed corners put up to 0.3 % into the thickness derivatives of outer plies
+([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)).
+
 ## 8. References
 
 {cite:t}`jones1999` for the laminate; laminate-constitutive-model's
