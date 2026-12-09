@@ -241,7 +241,11 @@ Tsai–Wu and Hashin, Puck's modes A, B and C in plane stress and its fracture a
 transverse compression. `tests/test_formulation_fields.py`: the ply fields against
 `SaintVenantRecovery` and box torsion against Bredt's shear flow.
 [Example 14](../../examples/14_blade_section_strength/) finds the critical ply of a blade
-section by every criterion.
+section by every criterion. It also checks the 2D section's interface stresses
+(`SolidSectionAnalysis.interface_stresses`): against a layered beam's $VQ/(Db)$ to round-off on
+a strip with $\nu = 0$, as the width mean with $\nu = 0.3$, and against the thin-walled
+interlaminar stresses through a blade's spar cap and skin (within 9 % where the shear is over a
+fifth of its peak).
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 
