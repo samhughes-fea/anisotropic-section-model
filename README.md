@@ -255,7 +255,7 @@ file to 1e-12, and BeamDyn (OpenFAST 4.1 and 5.0) on a written deck matches
 
 ## Examples
 
-Eighteen worked examples in [examples/](examples/). Each has its script, figures and a
+Nineteen worked examples in [examples/](examples/). Each has its script, figures and a
 README on the physics and the results, and each checks itself against its references
 (closed forms, BECAS and VABS, the IEA 15 MW files, shell models built with shell-fem). The
 [index](examples/README.md) groups them into chapters:
@@ -266,11 +266,13 @@ README on the physics and the results, and each checks itself against its refere
 3. **Warping and GBT:** torsion, bending and axial load on a box spar and a three-cell
    blade section: restrained warping, shear lag, distortion, and the 6 × 6 and 7 × 7
    stiffness (01 to 05), and the out-of-plane warping modes (18).
-4. **Strength and layup derivatives:** ply stresses and failure exposures of blade
+4. **Second-order and stability terms:** the trapeze (Wagner) term, the quartic axial
+   term, GBT geometric terms and Brazier flattening against closed forms (43).
+5. **Strength and layup derivatives:** ply stresses and failure exposures of blade
    sections (14), and their layup derivatives (15).
-5. **From geometry to a beam model:** sections cut from the implicit geometry (06), and a
+6. **From geometry to a beam model:** sections cut from the implicit geometry (06), and a
    blade written for BeamDyn and windIO (07).
-6. **Verification and range of use:** the solid section against every BECAS and VABS
+7. **Verification and range of use:** the solid section against every BECAS and VABS
    validation case (11), the grid convergence index (17), and where the thin-walled
    engine is good enough (40).
 

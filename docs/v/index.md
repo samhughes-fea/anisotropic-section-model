@@ -32,7 +32,7 @@ The pretwist coupling (R9.2) and the curved and twisted section (R12) are checke
 taper solved in the section (R9 section 3.5) and the tapered-box closed form (R9.5) in
 `test_solid_taper_solved.py`, against a plane-stress model of a tapered strip. The
 second-order, GBT buckling and Brazier terms of R11 are checked in 1d-fem, where the beams
-use them; ASM has no closed-form check of its own for (R11.2) and (R11.3).
+use them, and against closed forms in example 43 (V1).
 
 ```{toctree}
 :maxdepth: 1
