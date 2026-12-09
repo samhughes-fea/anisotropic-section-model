@@ -2,16 +2,10 @@
 
 ## [Unreleased]
 
-### Deprecated
-
-- The fallback from a wall's label to its region and then its kind when the geometry builders (`ThinWalledSection.from_geometry`, `thin_walled_from_cut`, the solid `section_mesh_from_cut`, `section_taper_from_geometry`, `BeamDynBlade.from_geometry`) look up its laminate: it warns, removal in 0.20.0. Key the laminates by full wall label, or pass a callable `laminates(wall)`, now accepted everywhere a laminates map is (`thin_walled.from_geometry.wall_entry`); binding layers to laminates is plybook's job (tidalshell boundaries). Tests and examples 06, 07, 12 and 18 bind by kind with a small callable map (#163).
-
-### Documentation
-
-- The manual calls the solvers' engine frame A, not E: E is the geometry kernel's laminate frame (R0 and the R manual; decision 0003 notes the rename) (#163).
-
 ### Added
 
+- `axes.ply_angle_from_laminate_frame(angle, normal_alignment)`: the named map from a ply angle in the geometry kernel's laminate frame E (plybook's angles) to this package's `theta` and stacking order. `tests/test_kernel_frames_drift.py` checks it against the kernel's `reference_frames` on every partition of a blade (E is the wall axes `(x, s, n)`, so the map is the identity on walls `thin_walled_from_cut` builds) and checks `axes.SWAPPED_TO_B` and the point swap against `implicit_geometry_kernel.frames` (the kernel is a test-only dependency) (#165).
+- `SolidSection(node_rates=)`: a tapered section's node rates `(dX/dZ, dY/dZ)` in B, as the suite boundary asks rates to enter (#165).
 - `external.precomp`: an optional adapter that runs PreComp through WISDEM (`pip install wisdem`) and returns its stiffnesses, centres and mass with the WISDEM version. Benchmark `precomp_same_section` and V8: ASM's thin-walled section against PreComp on four public tubes, within 0.012 % once PreComp's outer-perimeter integration and its ply-by-ply hoop condensation (which keeps a third of a balanced ±45° wall's shear stiffness) are taken out (#140).
 - Documentation: worked example 08 checks the solid section's warping. The I-beam and channel meshed through their wall thickness: `warping_constant` (EΓ) within 0.05 % of Vlasov's thin-wall value and the channel's shear centre within 0.02 % of the flange width; and the shear-rigid `classical_stiffness` of the thin tube and the solid annulus against diag(EA, EI, EI, GJ). The solid section's Benscoter shear stiffness is left out pending GB-003 (#143), now in the bug log (#145).
 - Documentation: worked example 12 separates the torsion constant J_t (G J_t, the torsional stiffness) from the polar second moment I_p (ρ I_p, the rotary inertia), with units and reference points: J_t = I_p on a thick and a thin tube, 0.843 I_p on a square, 0.593 on a box, 0.198 on a 4:1 rectangle and 1.3e-4 on a slit tube, each against its closed forms, and `from_isotropic` keeping the two apart; and the mass and bending principal axes of a box with no symmetry (`principal_axes_from_mass`, `principal_axes_from_moments`), 4.5° apart, against weighted-wall closed forms (#147).
@@ -23,6 +17,17 @@
 - Documentation: worked example 14 checks the 2D section's interlaminar stresses at ply interfaces (`SolidSectionAnalysis.interface_stresses`, until now without a test or example): a layered strip under a shear force against a layered beam's V Q / (D b), to round-off with nu = 0 and as the width mean with nu = 0.3, where the free edges carry 16 to 31 % more; and the blade's spar cap and skin against the thin-walled interlaminar stresses, within 9 % where the shear is over a fifth of its peak (#161).
 - Documentation: worked example 13, where the couplings of a 6 × 6 come from. A section's 6 × 6 about an arbitrary point, moved to the tension centre and turned to principal axes: on an asymmetric aluminium box the N–M terms vanish at the tension centre (and equal EA times the offset away from it), EI_XY vanishes in principal axes, and the F–M_Z terms left are set by the shear-centre offset; the same box with a bend-twist carbon layup keeps its bending-twist (0.70) and extension-shear (0.68) couplings, which flip sign with the ply angle; a blade section from the geometry kernel has no material coupling with balanced skins and an extension-twist coupling with skins at 20° (#121).
 - Documentation: worked example 19, in-plane distortion. The lowest GBT distortional eigenvalue of rectangular boxes against the closed form 2304 D₂₂/(Et b²h²(b + h)²) (within 2e-4 for aluminium, [0/90]s and [±45]s walls, scaling with t²), and how far distortion reaches along the beam: 1.5 to 2.6 m on a 0.4 × 0.2 m box, 6 to 25 times the Benscoter warping decay, and 1.1 chords for the first mode of the three-cell blade section from the geometry kernel, which flattens the trailing-edge cell (#123).
+
+### Deprecated
+
+- The removal of `PlyMaterial`, `Ply`, `PlyStrength` and `solid.bond_matrix` moves from 0.19.0 to 0.20.0, with the region and kind laminate fallback and `SolidSection(taper_rates=)`, so 1d-fem can move off every deprecated name against one release (#169).
+- `SolidSection(taper_rates=)` in the mesh's own axes, for `node_rates` in B; removal in 0.20.0. `solid.SolidSectionAnalysis(taper_rates=)` (the engine) is unchanged (#165).
+- The fallback from a wall's label to its region and then its kind when the geometry builders (`ThinWalledSection.from_geometry`, `thin_walled_from_cut`, the solid `section_mesh_from_cut`, `section_taper_from_geometry`, `BeamDynBlade.from_geometry`) look up its laminate: it warns, removal in 0.20.0. Key the laminates by full wall label, or pass a callable `laminates(wall)`, now accepted everywhere a laminates map is (`thin_walled.from_geometry.wall_entry`); binding layers to laminates is plybook's job (tidalshell boundaries). Tests and examples 06, 07, 12 and 18 bind by kind with a small callable map (#163).
+
+### Documentation
+
+- `SCOPE.md` matches the suite boundary (tidalshell `docs/boundaries.md`): builders take a given section and given laminates, rates enter in B, benchmarks are this package's own checks and its BECAS adapter; Out of scope gains plybook (layups and binding), the kernel's ply placement and exact rates, and tidalshell's studies (#165).
+- The manual calls the solvers' engine frame A, not E: E is the geometry kernel's laminate frame (R0 and the R manual; decision 0003 notes the rename) (#163).
 
 ### Changed
 
