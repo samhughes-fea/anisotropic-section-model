@@ -40,13 +40,13 @@ from anisotropic_section_model.solid.mesh import SectionMesh  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall,  # noqa: E402
                                                    ThinWalledSectionAnalysis, WallLaminate)
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
 
 #: a representative unidirectional carbon/epoxy ply
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
 #: laminate id -> plies (angle in degrees, thickness in m), from the wall's bottom face
 LAYUPS = {
@@ -77,7 +77,7 @@ def laminates(param=None, h=0.0):
         for j, (angle, t) in enumerate(plies):
             if param is not None and (param.laminate_id, param.ply) == (lid, j):
                 angle, t = (angle + h, t) if param.kind == "angle" else (angle, t + h)
-            ps.append(Ply(CFRP, angle, t))
+            ps.append(make_ply(CFRP, t, angle))
         out[lid] = WallLaminate(ps)
     return out
 
