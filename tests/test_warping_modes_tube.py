@@ -1,4 +1,4 @@
-"""Warping modes of a thin circular tube: the Saint-Venant basis keeps no round-off (GB-003)."""
+"""Warping modes of a thin circular tube: the Saint-Venant basis keeps no round-off (GB-004)."""
 
 from __future__ import annotations
 

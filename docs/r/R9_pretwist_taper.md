@@ -141,10 +141,16 @@ normal to its faces, which the shear stresses must balance. Terms of second orde
 taper are left out. The flexibility is the energy per unit length at the station, as for
 the prismatic section.
 
-On a thin-walled box this tends to (R9.5) as the walls thin and the taper shrinks. On a
-solid section it differs: on a linearly tapered strip the Resal coupling (R9.4) is about
-twice the true first-order change, while the solved section has the strip's plane-stress
-energy to $3\times10^{-6}$ with $|h'/h|$ up to 0.13.
+On a homogeneous solid section the two differ: on a linearly tapered strip the Resal
+coupling (R9.4) is twice the true first-order change, while the solved section has the
+strip's plane-stress energy to $3\times10^{-6}$ with $|h'/h|$ up to 0.13. On a thin-walled
+box they agree only as far as the webs allow, at any wall thickness and taper (example 42):
+within 0.5 % with UD or $[0/\pm45]$ walls or webs much thinner than the caps, 3 to 5 %
+apart on aluminium boxes with equal walls, and 11 % apart with UD caps and $\pm45^\circ$
+webs. The solved section is not exact either where the stiffness varies across the
+section: on a strip with stiff faces and a softer core it misses 4 to 6 % of the change
+the taper makes to the strain energy
+([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
 
 ## 4. Algorithm
 
@@ -172,6 +178,9 @@ rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 
 - A1: first order in $k r$ and $|\mathbf{r}'|$ (the solved taper of section 3.5 too). The helical stretch of the warping and
   distortional fields is left out (second order in $k r$ for slender blades).
+- The solved taper (section 3.5) is exact to first order on a homogeneous section, but misses
+  4 to 6 % of the taper's first-order effect on a layered one
+  ([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
 - A2: only the axial stiffness enters the added terms; the shear and transverse stiffness
   of an inclined wall are not re-projected.
 - The taper rate is a finite difference between two cuts; cuts too far apart blur a
@@ -193,6 +202,10 @@ against a plane-stress finite-element model of a tapered strip (the energy of an
 slab, to $3\times10^{-6}$, where the prismatic stations and (R9.4) miss by about $10^{-3}$),
 and a thin composite box against the closed form (R9.5) as the taper goes to zero
 ($2\times10^{-4}$).
+
+Worked example 42 checks `with_taper` on a thin box against (R9.5) and the tapered-beam
+shear formula, the solved taper against plane-stress models of homogeneous and layered
+strips, and compares the two on boxes with different webs.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 

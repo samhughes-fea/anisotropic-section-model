@@ -255,19 +255,30 @@ file to 1e-12, and BeamDyn (OpenFAST 4.1 and 5.0) on a written deck matches
 
 ## Examples
 
-Eleven worked examples in [examples/](examples/). Each has its script, figures and a
+Twenty-three worked examples in [examples/](examples/). Each has its script, figures and a
 README on the physics and the results, and each checks itself against its references
 (closed forms, BECAS and VABS, the IEA 15 MW files, shell models built with shell-fem). The
-[index](examples/README.md) suggests a reading order:
-1. **Foundations:** isotropic sections against the closed forms (08), and the solid
-   section against every BECAS and VABS validation case (11).
+[index](examples/README.md) groups them into chapters:
+1. **Foundations:** isotropic sections against the closed forms (08), the centres and axes
+   of a section (12), and shear coefficients (16).
 2. **Composite couplings:** CAS and CUS box beams (09), and GJ against GJ_free in coupled
    torsion (10).
-3. **Beyond Saint-Venant:** torsion, bending and axial load on a box spar and a
-   three-cell blade section: restrained warping, shear lag, distortion, and the 6 × 6 and
-   7 × 7 stiffness (01 to 05).
-4. **From geometry to a turbine model:** sections cut from the implicit geometry (06),
-   and a blade written for BeamDyn and windIO (07).
+3. **Warping and GBT:** torsion, bending and axial load on a box spar and a three-cell
+   blade section: restrained warping, shear lag, distortion, and the 6 × 6 and 7 × 7
+   stiffness (01 to 05), and the out-of-plane warping modes (18).
+4. **Station modifiers:** a section on a pretwisted or curved beam against closed forms
+   (41), and a tapered section, by the Resal coupling and solved on its
+   tapered beam, against closed forms and plane-stress elasticity (42).
+5. **Second-order and stability terms:** the trapeze (Wagner) term, the quartic axial
+   term, GBT geometric terms and Brazier flattening against closed forms (43).
+6. **Strength and layup derivatives:** ply stresses and failure exposures of blade
+   sections (14), their layup derivatives (15), and those of the stiffness and mass (44).
+7. **From geometry to a beam model:** the section contract a beam code relies on (45),
+   sections cut from the implicit geometry (06), and a blade written for BeamDyn and
+   windIO (07).
+8. **Verification and range of use:** the solid section against every BECAS and VABS
+   validation case (11), the grid convergence index (17), and where the thin-walled
+   engine is good enough (40).
 
 ```bash
 pip install -e ".[dev]"
