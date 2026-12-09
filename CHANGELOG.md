@@ -4,11 +4,29 @@
 
 ### Added
 
+- `external.precomp`: an optional adapter that runs PreComp through WISDEM (`pip install wisdem`) and returns its stiffnesses, centres and mass with the WISDEM version. Benchmark `precomp_same_section` and V8: ASM's thin-walled section against PreComp on four public tubes, within 0.012 % once PreComp's outer-perimeter integration and its ply-by-ply hoop condensation (which keeps a third of a balanced ±45° wall's shear stiffness) are taken out (#140).
 - Documentation: worked example 08 checks the solid section's warping. The I-beam and channel meshed through their wall thickness: `warping_constant` (EΓ) within 0.05 % of Vlasov's thin-wall value and the channel's shear centre within 0.02 % of the flange width; and the shear-rigid `classical_stiffness` of the thin tube and the solid annulus against diag(EA, EI, EI, GJ). The solid section's Benscoter shear stiffness is left out pending GB-003 (#143), now in the bug log (#145).
 
 ### Changed
 
 - Documentation: the worked examples are grouped into six chapters by what they ask of a section (foundations, couplings, warping and GBT, strength and layup derivatives, geometry to a beam model, verification and range of use); the index's API table is in number order and no longer lists `SectionModes` for example 02, and the README counts all eighteen examples (#142).
+
+## [0.18.0] - 2026-12-09
+
+### Added
+
+- `ply_failure.material_strength(...)`: laminate-constitutive-model's `MaterialStrength` (one ply material's strengths with its own Tsai-Wu interaction and Puck inclinations) with this package's defaults (`S13 = S12`, `S23` from Puck's `R_TT`), for callers that do not import LCM. Every strength argument (`exposures`, `SectionStrength`, the derivatives) takes a `MaterialStrength`, which keeps its own settings (#137).
+
+### Changed
+
+- Needs laminate-constitutive-model 0.7.0. `card_from_constants` is LCM's `ElasticProperties3D.from_ply_constants`; the solid engine's wall rotation (`SolidMaterial.stiffness_in_section`, ply stress recovery, layup sensitivities) is LCM's `ply_axes_3d` / `bond_matrix_3d` / `rotate_stiffness_to_axes`; the thin-walled ply rotations are LCM's `strain_transformation` / `shear_transformation`. Every golden number is unchanged, as the suite boundary asks (#137).
+- The removal of the deprecated `PlyMaterial` and `Ply` moves to 0.19.0, so 1d-fem can move off them after this release (#137).
+- Examples 14, 15 and 40 use LCM's classes (`material_strength`, `card_from_constants`, `make_ply`); example 40's numbers are unchanged (#137).
+
+### Deprecated
+
+- `ply_failure.PlyStrength`, for LCM's `MaterialStrength` (`material_strength` builds one; `PlyStrength.material_strength()` converts). Removal in 0.19.0 (#137).
+- `solid.bond_matrix`, for LCM's `bond_matrix_3d`. Removal in 0.19.0 (#137).
 
 ## [0.17.1] - 2026-12-08
 

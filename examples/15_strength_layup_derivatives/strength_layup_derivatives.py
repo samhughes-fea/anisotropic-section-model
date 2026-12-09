@@ -34,7 +34,7 @@ import numpy as np  # noqa: E402
 
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
-from anisotropic_section_model.ply_failure import GRADIENT_CRITERIA, PlyStrength  # noqa: E402
+from anisotropic_section_model.ply_failure import GRADIENT_CRITERIA, material_strength  # noqa: E402
 from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
 from anisotropic_section_model.solid.mesh import SectionMesh  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
@@ -47,7 +47,7 @@ DATA = HERE / "data" / "results.json"
 
 #: a representative unidirectional carbon/epoxy ply
 CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
-STRENGTH = PlyStrength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
+STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
 #: laminate id -> plies (angle in degrees, thickness in m), from the wall's bottom face
 LAYUPS = {
     1: [(45.0, 0.5e-3), (-45.0, 0.5e-3), (0.0, 2.0e-3), (-45.0, 0.5e-3), (45.0, 0.5e-3)],   # bottom flange

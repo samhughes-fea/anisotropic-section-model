@@ -24,10 +24,11 @@ The criteria themselves are laminate-constitutive-model's array exposures
 (``ply_exposures`` and friends), and so are the strengths: every function takes LCM's
 ``StrengthProperties3D``, with the Tsai-Wu interaction (``tsai_wu_interaction``, LCM's
 ``"tsai-wu"`` by default, which is ``F_star = -1/2``) and Puck's inclinations (``puck``, LCM's
-``PuckParameters``) as keywords. ``PlyStrength`` is one ply material's strengths together
-with its own Tsai-Wu interaction and Puck inclinations (LCM has no such per-material
-bundle), with this package's defaults ``S13 = S12`` and ``S23`` from Puck's ``R_TT``; it
-hands LCM a ``StrengthProperties3D`` (``strength_properties``).
+``PuckParameters``) as keywords, or LCM's ``MaterialStrength``, one ply material's strengths
+with its own Tsai-Wu interaction and Puck inclinations, which keeps its own settings.
+``material_strength`` builds one with this package's defaults (``S13 = S12``, ``S23`` from
+Puck's ``R_TT``) for callers that do not import LCM. ``PlyStrength``, the same bundle as
+this package's own type, is deprecated (``PlyStrength.material_strength`` converts it).
 
 The stress gradients ``d f / d stress`` of every criterion (``GRADIENT_CRITERIA``) are
 laminate-constitutive-model's too (``ply_exposure_gradients``); ``exposure_gradients``
@@ -40,20 +41,21 @@ exposure to the nearest switch, where the gradient jumps. ``DEFAULT_GRADIENT_CRI
 Public API
 ----------
 Strength, is_strength, CRITERIA, GRADIENT_CRITERIA, DEFAULT_GRADIENT_CRITERIA, max_stress, tsai_wu, hashin, puck,
-exposures, exposure_gradients, PlyStrength.
+exposures, exposure_gradients, material_strength, PlyStrength (deprecated).
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
 from laminate_constitutive_model.laminate_materials_3d import StrengthProperties3D
-from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
+from laminate_constitutive_model.laminate_ply_exposure import MaterialStrength, PuckParameters
 
-__all__ = ["Strength", "is_strength", "PlyStrength", "CRITERIA", "GRADIENT_CRITERIA", "DEFAULT_GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
+__all__ = ["Strength", "is_strength", "material_strength", "PlyStrength", "CRITERIA", "GRADIENT_CRITERIA", "DEFAULT_GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
            "exposure_gradients"]
 
 #: criteria in output order
@@ -70,11 +72,11 @@ DEFAULT_GRADIENT_CRITERIA = ("max_stress", "tsai_wu")
 
 @dataclass(frozen=True)
 class PlyStrength:
-    """Ply strengths (all positive, compressive ones as magnitudes) and criterion parameters.
+    """Deprecated: use laminate-constitutive-model's ``MaterialStrength`` (``material_strength``
+    builds one with the same arguments and defaults); removal in 0.19.0.
 
-    A strength with criterion parameters of its own, per ply material. Where every ply
-    shares the parameters, laminate-constitutive-model's ``StrengthProperties3D`` with the
-    ``tsai_wu_interaction`` and ``puck`` keywords does the same.
+    Ply strengths (all positive, compressive ones as magnitudes) and criterion parameters,
+    per ply material.
 
     Parameters
     ----------
@@ -119,6 +121,9 @@ class PlyStrength:
                 raise ValueError(f"PlyStrength.{name} must be positive, got {v}")
         if not -1.0 < self.F_star < 1.0:
             raise ValueError(f"PlyStrength.F_star must lie in (-1, 1), got {self.F_star}")
+        warnings.warn("ply_failure.PlyStrength is deprecated and will be removed in 0.19.0: use "
+                      "laminate-constitutive-model's MaterialStrength (ply_failure.material_strength "
+                      "builds one; PlyStrength.material_strength converts)", DeprecationWarning, stacklevel=3)
 
     @classmethod
     def from_strength_properties(cls, strength, **parameters) -> "PlyStrength":
@@ -152,25 +157,76 @@ class PlyStrength:
         return StrengthProperties3D(Xt=self.Xt, Xc=self.Xc, Yt=self.Yt, Yc=self.Yc, S12=self.S12,
                                     Zt=self.zt, Zc=self.zc, S13=self.S12, S23=self.s23)
 
+    def material_strength(self) -> MaterialStrength:
+        """The same strengths and criterion parameters as laminate-constitutive-model's
+        ``MaterialStrength``."""
+        return MaterialStrength(self.strength_properties(), _interaction(self.F_star),
+                                PuckParameters(self.p_TL_t, self.p_TL_c, self.p_TT))
 
-#: a ply strength: laminate-constitutive-model's ``StrengthProperties3D``, or a ``PlyStrength``
-#: with criterion parameters of its own
-Strength = Union[StrengthProperties3D, PlyStrength]
+
+def _interaction(F_star: float) -> Union[str, float]:
+    return "tsai-wu" if F_star == -0.5 else float(F_star)
+
+
+def material_strength(Xt: float, Xc: float, Yt: float, Yc: float, S12: float, S23: Optional[float] = None,
+                      Zt: Optional[float] = None, Zc: Optional[float] = None, F_star: float = -0.5,
+                      p_TL_t: float = 0.30, p_TL_c: float = 0.25, p_TT: float = 0.25,
+                      S13: Optional[float] = None) -> MaterialStrength:
+    """laminate-constitutive-model's ``MaterialStrength``: one ply material's strengths with its
+    own Tsai-Wu interaction and Puck inclinations, for callers that do not import LCM.
+
+    Parameters
+    ----------
+    Xt, Xc : float
+        Fibre-direction tensile and compressive strengths (positive).
+    Yt, Yc : float
+        Transverse tensile and compressive strengths.
+    S12 : float
+        In-plane shear strength.
+    S23 : float, optional
+        Transverse (2-3) shear strength. Default Puck's ``R_TT^A = Yc / (2 (1 + p_TT))``.
+    Zt, Zc : float, optional
+        Through-thickness strengths. Default ``Yt``, ``Yc``.
+    F_star : float
+        Normalised Tsai-Wu interaction in (-1, 1); ``-1/2`` (LCM's ``"tsai-wu"``) by default.
+    p_TL_t, p_TL_c, p_TT : float
+        Puck inclination parameters; defaults 0.30, 0.25 and 0.25 (glass-epoxy).
+    S13 : float, optional
+        The 1-3 shear strength. Default ``S12``.
+
+    Returns
+    -------
+    laminate_constitutive_model.MaterialStrength
+        The bundle every function here, and ``SectionStrength``, takes as a strength.
+    """
+    if not -1.0 < F_star < 1.0:
+        raise ValueError(f"F_star must lie in (-1, 1), got {F_star}")
+    puck_parameters = PuckParameters(p_TL_t, p_TL_c, p_TT)
+    st = StrengthProperties3D(Xt=Xt, Xc=Xc, Yt=Yt, Yc=Yc, S12=S12, Zt=Zt, Zc=Zc, S13=S13,
+                              S23=Yc / (2.0 * (1.0 + p_TT)) if S23 is None else S23)
+    return MaterialStrength(st, _interaction(F_star), puck_parameters)
+
+
+#: a ply strength: laminate-constitutive-model's ``StrengthProperties3D``, or its
+#: ``MaterialStrength`` with criterion parameters of its own (or the deprecated ``PlyStrength``)
+Strength = Union[StrengthProperties3D, MaterialStrength, PlyStrength]
 
 
 def is_strength(value: Any) -> bool:
-    """Whether ``value`` is a ply strength (``StrengthProperties3D`` or ``PlyStrength``)."""
-    return isinstance(value, (StrengthProperties3D, PlyStrength))
+    """Whether ``value`` is a ply strength (``StrengthProperties3D``, ``MaterialStrength`` or a
+    deprecated ``PlyStrength``)."""
+    return isinstance(value, (StrengthProperties3D, MaterialStrength, PlyStrength))
 
 
 def _lcm(st: Strength, tsai_wu_interaction: Union[str, float, None] = None,
          puck: Optional[PuckParameters] = None):
     """``(strength, interaction, puck)`` in laminate-constitutive-model's terms. A
-    ``PlyStrength`` carries its own parameters; an LCM strength takes the keywords, or
+    ``MaterialStrength`` (or ``PlyStrength``) carries its own parameters; an LCM strength takes the keywords, or
     LCM's defaults."""
     if isinstance(st, PlyStrength):
-        interaction = "tsai-wu" if st.F_star == -0.5 else st.F_star
-        return st.strength_properties(), interaction, PuckParameters(st.p_TL_t, st.p_TL_c, st.p_TT)
+        st = st.material_strength()
+    if isinstance(st, MaterialStrength):
+        return st.strength, st.tsai_wu_interaction, st.puck
     if isinstance(st, StrengthProperties3D):
         return (st, "tsai-wu" if tsai_wu_interaction is None else tsai_wu_interaction,
                 PuckParameters() if puck is None else puck)

@@ -7,4 +7,6 @@ version with the numbers (the shared standard's external-codes rule).
 
 - :mod:`~anisotropic_section_model.external.becas`: BECAS (licensed; a local copy through
   ``BECAS_HOME``, run in MATLAB or Octave by our driver ``run_becas.m``).
+- :mod:`~anisotropic_section_model.external.precomp`: PreComp, through WISDEM (an optional
+  ``pip install wisdem``; Apache-2.0).
 """
