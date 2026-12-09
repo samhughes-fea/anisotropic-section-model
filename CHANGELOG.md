@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Documentation: the worked examples are grouped into six chapters by what they ask of a section (foundations, couplings, warping and GBT, strength and layup derivatives, geometry to a beam model, verification and range of use); the index's API table is in number order and no longer lists `SectionModes` for example 02, and the README counts all eighteen examples.
+
 ## [0.17.1] - 2026-12-08
 
 ### Added
