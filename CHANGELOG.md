@@ -6,6 +6,10 @@
 
 - `external.precomp`: an optional adapter that runs PreComp through WISDEM (`pip install wisdem`) and returns its stiffnesses, centres and mass with the WISDEM version. Benchmark `precomp_same_section` and V8: ASM's thin-walled section against PreComp on four public tubes, within 0.012 % once PreComp's outer-perimeter integration and its ply-by-ply hoop condensation (which keeps a third of a balanced ±45° wall's shear stiffness) are taken out (#140).
 
+### Changed
+
+- Documentation: the worked examples are grouped into six chapters by what they ask of a section (foundations, couplings, warping and GBT, strength and layup derivatives, geometry to a beam model, verification and range of use); the index's API table is in number order and no longer lists `SectionModes` for example 02, and the README counts all eighteen examples (#142).
+
 ## [0.18.0] - 2026-12-09
 
 ### Added

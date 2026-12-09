@@ -36,7 +36,7 @@ FORBIDDEN = {"implicit_geometry_kernel", "shell_fem", "composite_laminate_model"
 
 def _imports():
     for path in sorted(PACKAGE.rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 yield path.name, node.module, {a.name for a in node.names}
             elif isinstance(node, ast.Import):
