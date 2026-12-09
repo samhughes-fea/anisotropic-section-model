@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Puck's default `S23 = R_TT` in `material_strength` and `PlyStrength.R_TT` come from laminate-constitutive-model's `PuckParameters.R_TT` instead of ASM's own copy of the formula; numbers unchanged (#PR).
+- Puck's default `S23 = R_TT` in `material_strength` and `PlyStrength.R_TT` come from laminate-constitutive-model's `PuckParameters.R_TT` instead of ASM's own copy of the formula; numbers unchanged (#177).
 
 ### Added
 
