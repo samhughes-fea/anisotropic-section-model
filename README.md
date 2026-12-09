@@ -268,11 +268,13 @@ README on the physics and the results, and each checks itself against its refere
    stiffness (01 to 05), and the out-of-plane warping modes (18).
 4. **Station modifiers:** a tapered section, by the Resal coupling and solved on its
    tapered beam, against closed forms and plane-stress elasticity (42).
-5. **Strength and layup derivatives:** ply stresses and failure exposures of blade
+5. **Second-order and stability terms:** the trapeze (Wagner) term, the quartic axial
+   term, GBT geometric terms and Brazier flattening against closed forms (43).
+6. **Strength and layup derivatives:** ply stresses and failure exposures of blade
    sections (14), and their layup derivatives (15).
-6. **From geometry to a beam model:** sections cut from the implicit geometry (06), and a
+7. **From geometry to a beam model:** sections cut from the implicit geometry (06), and a
    blade written for BeamDyn and windIO (07).
-7. **Verification and range of use:** the solid section against every BECAS and VABS
+8. **Verification and range of use:** the solid section against every BECAS and VABS
    validation case (11), the grid convergence index (17), and where the thin-walled
    engine is good enough (40).
 

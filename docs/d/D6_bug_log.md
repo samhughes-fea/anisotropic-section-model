@@ -19,6 +19,7 @@ requests.
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
+| [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
 
@@ -121,6 +122,23 @@ discontinuous between elements, which is the warping torque (R4.10 in
 ($5\times10^{-7}$, $3\times10^{-8}$, $2\times10^{-9}$ on 40, 80, 160 elements), the same input
 change moves the twist by $10^{-11}$, and $T_{sv} + T_w$ equals the applied torque to
 round-off. `test_vlasov_fe_is_exact_and_converges` checks all three.
+
+### GB-003
+
+**Status:** Open, found 2026-12-09 ([#143](https://github.com/samhughes-fea/anisotropic-section-model/issues/143)).
+
+**Symptom.** On a thin isotropic closed box (0.3 × 0.15 m, walls 1 to 4 mm), the solid
+section's `benscoter_stiffness[6, 6]`, the shear stiffness $S$ of the warping deviation, is
+about 5.5 times the thin-walled engine's. The thin-walled $S$ is Benscoter's
+$I_p^G - J$ (R4.2), checked against shell models in example 01. The warping constants
+agree within 1 to 4 %, so the solid section's restrained-warping decay length
+$\sqrt{E\Gamma/S}$ is 0.043 m against 0.100 m.
+
+**Evidence.** The difference is $G t \int r_t^2\,ds$ to within 1 % at every thickness
+($r_t$ the tangential distance from the shear centre): the deviation $d$ scales the solid
+section's whole warping, its through-thickness (secondary) part included, so it also
+strains each wall in through-thickness shear, $\gamma_{xn} \approx -r_t\,d$. In thin-wall
+theory the secondary warping follows the twist rate, not the warping amplitude.
 
 ## Closed forms (CF)
 
