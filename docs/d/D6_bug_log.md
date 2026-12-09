@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
+| [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -70,6 +71,20 @@ layer label.
 ignoring the laminate's `offset`.
 
 **Fix.** The plies are meshed from `offset - h/2` to `offset + h/2` along the wall normal.
+
+### SM-002
+
+**Status:** Open, found 2026-12-09 ([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
+
+**Symptom.** `SolidSectionAnalysis(taper_rates=)` (R9 section 3.5) has the plane-stress
+strain energy of a homogeneous tapered strip to $2\times10^{-7}$, but on a strip with stiff
+faces (10 % of the depth each) and a softer core it misses the energy of an interior slab by
+4 % (core modulus 0.5 of the faces') to 6 % (0.1 and 0.01) of the change the taper makes.
+
+**Evidence.** Worked example 42 against a plane-stress Q8 model of the whole cantilever. The
+gap does not change when either mesh is refined twice over or the slab is shortened, the
+same strips without taper match to $5\times10^{-5}$, and it scales linearly with the taper, so it is a
+first-order term the solved section leaves out, not the second-order terms R9.6 drops.
 
 ## GBT and restrained torsion (GB)
 

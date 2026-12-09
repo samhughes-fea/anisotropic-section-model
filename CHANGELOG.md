@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Documentation: worked example 42, taper. The Resal coupling of a thin box of varying depth (`with_taper`) against the closed form (R9.5) and the tapered-beam shear strain `(F_X + (h'/h) M_Y) / GA`; the section solved on its tapered beam (`SolidSectionAnalysis.between`, `taper_rates=`) against plane-stress models of tapered strips, to 5e-7 on a homogeneous strip, where Resal is twice the true coupling; and the two compared on boxes with different webs, 0 to 11 % apart. R9 section 3.5 no longer says that the solved coupling tends to (R9.5) on every thin box, and R9 section 6 and the bug log (SM-002) record that the solved taper misses 4 to 6 % of the taper's effect on a layered section (#150) (#PR).
+
 ### Changed
 
 - Documentation: the worked examples are grouped into six chapters by what they ask of a section (foundations, couplings, warping and GBT, strength and layup derivatives, geometry to a beam model, verification and range of use); the index's API table is in number order and no longer lists `SectionModes` for example 02, and the README counts all eighteen examples (#142).
