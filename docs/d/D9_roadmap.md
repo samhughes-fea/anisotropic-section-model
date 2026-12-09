@@ -6,19 +6,33 @@ holds the live state; this page says why.
 ## Next
 
 The modelling-gaps plan ([0008](../decisions/0008-one-general-engine.md),
-[0009](../decisions/0009-modelling-scope.md)), in order:
+[0009](../decisions/0009-modelling-scope.md)). Done: the section terms for nonlinear and
+buckling solves ([R11](../r/R11_second_order_terms.md)) and the modelling scope; the solid
+engine solved with initial twist, curvature and taper (R12, R9 section 3.5); and the
+measurement of where the thin-walled engine is good enough
+([example 40](../../examples/40_thin_walled_range_of_use/), range of use in
+[U7](../u/U7_limitations.md)). Next, in order:
 
-1. Document the section terms for nonlinear and buckling solves
-   ([R11](../r/R11_second_order_terms.md)) and the modelling scope.
-2. Asymptotic corrections in the solid engine: initial twist, then initial curvature
-   (prebend, sweep), then taper, each with its check (R9.2 and R9.5 included). Optional
-   build arguments, section contract minor versions, paired with 1d-fem.
-3. A checked example measuring where the thin-walled engine is good enough against the
-   solid one: sandwich cores, curved walls, pretwisted and prebent cuts.
-4. Thin-walled: shear-deformable (Reissner–Mindlin) walls, opt-in first, and the helical
-   stretch of the warping and distortional fields under pretwist and curvature.
-5. Curved thin walls, only if step 3 shows faceting matters.
-6. Thermal and hygral section loads and residual ply stresses, last.
+1. Laminate theory and ply stiffness from laminate-constitutive-model, with every golden
+   number unchanged, so the walls' transverse shear and the ply expansion coefficients come
+   from there. Done in ASM: the wall law, the solid ply stiffness and the ply
+   strengths are LCM's, and `PlyMaterial` and `Ply` are deprecated for LCM's classes
+   (removed in 0.19.0). The per-material criterion settings, the 3D constants from ply
+   constants and the wall rotation are LCM's too (`MaterialStrength`,
+   `ElasticProperties3D.from_ply_constants`, `ply_axes_3d` / `bond_matrix_3d`), so
+   `PlyStrength` and `solid.bond_matrix` are deprecated (removed in 0.19.0). 1d-fem moves
+   to the LCM classes next.
+2. The suite boundary's small items: taper rates passed in, explicit wall laminates, the
+   engine frame renamed.
+3. Thin-walled: shear-deformable (Reissner–Mindlin) walls, opt-in first. Example 40 shows
+   why: Kirchhoff walls overstate a cored box's distortion modes by 12 % to over four times.
+4. Thin-walled: the helical stretch of the warping and distortional fields under pretwist
+   and curvature, and the first-order shear–bending and extension–bending rate couplings
+   that example 40 finds missing.
+5. Thermal and hygral section loads and residual ply stresses, last.
+
+Curved thin walls are not planned while sections are drawn with at least 5 straight walls
+per radian of turn: example 40 has the polygon within 1 % there.
 
 The GBT signature curve and the corotational GBT element's local modes are 1d-fem's.
 

@@ -4,16 +4,59 @@
 
 ### Added
 
-- Documentation: worked example 16, shear coefficients. The solid section's κ of rectangles (5/6 only at ν = 0 or for deep sections; 0.58 for a section four times as wide as deep at ν = 0.3), of a solid circle (the energy of Love's exact flexure solution to 1e-6) and of a thin tube (1/2 for every ν), against Cowper's definition; thin-wall against solid on example 03's box (within 0.4 % in GA, GJ and EΓ). Example 03's README attributes its shell GA gap to the shell's averaged-motion definition of shear strain and its EΓ gap to the twist fit, and no longer says the thin-wall analysis has no couplings, and cites the beam property extraction its shell model uses (Malcolm and Laird 2003; Resor et al. 2010) (#100).
-- Documentation: worked example 17, solution verification. The grid convergence index (Celik et al. 2008, from the suite's `gci` package, now pinned in `requirements/suite.txt` for the examples) of every 6 × 6 term under uniform refinement: Q8 at h⁴ and Q4 at h² on an isotropic square, with the extrapolated values on the closed forms; about h^(4/3) on the CAS and CUS boxes, set by the re-entrant inner corners, with every term and coupling within 0.06 % on the finest mesh; and the thin-walled engine, exact on straight walls (a box is independent of its segment count) and converging at h² on curved ones (tube and two-cell ellipse), with the extrapolated tube on the thin-ring formulas (#113).
-
-### Changed
-
-- Shared workflows re-pinned to guidelines 795bd94: the bug-log check also takes a bug log split into a folder of area pages (#111).
+- `external.precomp`: an optional adapter that runs PreComp through WISDEM (`pip install wisdem`) and returns its stiffnesses, centres and mass with the WISDEM version. Benchmark `precomp_same_section` and V8: ASM's thin-walled section against PreComp on four public tubes, within 0.012 % once PreComp's outer-perimeter integration and its ply-by-ply hoop condensation (which keeps a third of a balanced ±45° wall's shear stiffness) are taken out (#140).
 
 ### Fixed
 
 - Thin-walled warping modes: on a thin circular tube of 64 or more segments, round-off was kept as a Saint-Venant warping mode, so one of the n = 2 shear-lag pair fell into the Saint-Venant basis. A Saint-Venant field is now kept by its shear energy against its force's compliance, not against the largest field (GB-003, #117).
+
+## [0.18.0] - 2026-12-09
+
+### Added
+
+- `ply_failure.material_strength(...)`: laminate-constitutive-model's `MaterialStrength` (one ply material's strengths with its own Tsai-Wu interaction and Puck inclinations) with this package's defaults (`S13 = S12`, `S23` from Puck's `R_TT`), for callers that do not import LCM. Every strength argument (`exposures`, `SectionStrength`, the derivatives) takes a `MaterialStrength`, which keeps its own settings (#137).
+
+### Changed
+
+- Needs laminate-constitutive-model 0.7.0. `card_from_constants` is LCM's `ElasticProperties3D.from_ply_constants`; the solid engine's wall rotation (`SolidMaterial.stiffness_in_section`, ply stress recovery, layup sensitivities) is LCM's `ply_axes_3d` / `bond_matrix_3d` / `rotate_stiffness_to_axes`; the thin-walled ply rotations are LCM's `strain_transformation` / `shear_transformation`. Every golden number is unchanged, as the suite boundary asks (#137).
+- The removal of the deprecated `PlyMaterial` and `Ply` moves to 0.19.0, so 1d-fem can move off them after this release (#137).
+- Examples 14, 15 and 40 use LCM's classes (`material_strength`, `card_from_constants`, `make_ply`); example 40's numbers are unchanged (#137).
+
+### Deprecated
+
+- `ply_failure.PlyStrength`, for LCM's `MaterialStrength` (`material_strength` builds one; `PlyStrength.material_strength()` converts). Removal in 0.19.0 (#137).
+- `solid.bond_matrix`, for LCM's `bond_matrix_3d`. Removal in 0.19.0 (#137).
+
+## [0.17.1] - 2026-12-08
+
+### Added
+
+- `thin_walled.laminate.make_ply(material, thickness, angle)`: a laminate-constitutive-model `Ply`, for callers that reach the section code through a section provider and do not import LCM themselves (#134).
+
+### Changed
+
+- `ply_failure.PlyStrength` is no longer deprecated: it is one ply material's strengths with its own Tsai-Wu interaction and Puck inclinations, which LCM has no per-material class for (1d-fem's `ply_strength.txt` sets them per material). It no longer warns, hands LCM a `StrengthProperties3D`, and stays alongside LCM strengths with the `tsai_wu_interaction` and `puck` keywords (#134).
+
+## [0.17.0] - 2026-12-08
+
+- `SCOPE.md`: beam solves and their load cases are 1d-fem's; design load cases are the orchestrator's (#92).
+### Added
+
+- Documentation: worked example 16, shear coefficients. The solid section's κ of rectangles (5/6 only at ν = 0 or for deep sections; 0.58 for a section four times as wide as deep at ν = 0.3), of a solid circle (the energy of Love's exact flexure solution to 1e-6) and of a thin tube (1/2 for every ν), against Cowper's definition; thin-wall against solid on example 03's box (within 0.4 % in GA, GJ and EΓ). Example 03's README attributes its shell GA gap to the shell's averaged-motion definition of shear strain and its EΓ gap to the twist fit, and no longer says the thin-wall analysis has no couplings, and cites the beam property extraction its shell model uses (Malcolm and Laird 2003; Resor et al. 2010) (#100).
+- Documentation: worked example 17, solution verification. The grid convergence index (Celik et al. 2008, from the suite's `gci` package, now pinned in `requirements/suite.txt` for the examples) of every 6 × 6 term under uniform refinement: Q8 at h⁴ and Q4 at h² on an isotropic square, with the extrapolated values on the closed forms; about h^(4/3) on the CAS and CUS boxes, set by the re-entrant inner corners, with every term and coupling within 0.06 % on the finest mesh; and the thin-walled engine, exact on straight walls (a box is independent of its segment count) and converging at h² on curved ones (tube and two-cell ellipse), with the extrapolated tube on the thin-ring formulas (#113).
+- Documentation: worked example 18, out-of-plane warping. The torsional warping and the shear-lag modes beyond Saint-Venant (`CrossSectionModes`) of example 02's three-cell blade section, now built by the geometry kernel, with each mode's decay length: 0.15 to 0.30 chords against 0.22 for Benscoter torsion, so every mode dies out within about a third of a chord of a clamp, load or ply drop. Closed-form checks: Bredt and Benscoter's corner warping of three single-cell boxes (to round-off, including the warping-free box) and the lowest shear-lag eigenvalue of a thin tube, (Ā₆₆/Ā₁₁)(2/R)², converging at second order (#115).
+- Documentation: worked example 12, centres and axes of a section. The geometric centroid, tension centre, shear centre and mass centre, and the elastic axis, defined and computed: on a box with three top flanges the tension and mass centres match their weighted-wall closed forms, the shear centre matches the solid section within 0.3 % of the depth, and a unidirectional carbon flange moves the tension centre towards it (with E t) and the shear centre away from it (with G t), 60 % of the depth apart; on the three-cell blade section from the geometry kernel, the four centres in chord fraction as the rear web moves aft with glass and carbon caps (#119).
+- Documentation: worked example 40, where the thin-walled engine is good enough. The thin-walled engine against the solid one on the same walls (`SectionMesh.from_thin_walled`), with the solid checked against a thick box's exact EA and EI and by refinement: EA and EI within 1 % up to t/D = 1/10 and GA and GJ up to about 1/30, always on the soft side; a tube within 1 % from 5 walls per radian (h²); an unsymmetric [0/45/−45/0] wall 4 % soft in GA and GJ where the symmetric wall is within 0.7 %; Kirchhoff walls overstate a sandwich box's lowest distortion frequency by 12 % (5 mm balsa) to more than four times (40 mm foam); and the first-order shear–bending (pretwist) and extension–bending (curvature) couplings and the in-plane softening of thin flat walls that the solid section has and the thin-walled one does not. U7 gives the resulting range of use. This package's example numbers now go on from 40, after shell-fem's 20 to 39 (#127).
+
+### Changed
+
+- **Laminate theory and ply stiffness come from laminate-constitutive-model (LCM).** `WallLaminate`'s `A`, `B`, `D` and `H` are LCM's `integrate_abd` and `FSDTModel` on the wall's LCM plies (`WallLaminate.lcm_plies`, `WallLaminate.laminate`), and the solid engine's 3D ply stiffness and its rotation are LCM's `ElasticProperties3D` and `rotate_stiffness_3d` (`SolidMaterial.elastic`). Every golden number is unchanged (LCM and the old code agree to round-off). `WallLaminate` takes LCM `Ply(material, thickness, angle)` objects; `WallLaminate.from_laminate` now keeps the LCM plies as they are, so its `plies` have `angle` (degrees) instead of `angle_deg` (#129).
+- Shared workflows re-pinned to guidelines 795bd94: the bug-log check also takes a bug log split into a folder of area pages (#111).
+
+### Deprecated
+
+- `thin_walled.PlyMaterial` and `thin_walled.Ply`, for LCM's `MaterialCard` and `Ply`; both warn and go in 0.18.0. A wall built from them keeps them in `plies` and computes from their LCM equivalents (`PlyMaterial.to_material_card`, `Ply.to_lcm`; `card_from_constants` builds a card from the same constants, with `E3 = E2`, `nu13 = nu12`, `nu23 = E2 / (2 G23) - 1`). Lookups keyed by a `PlyMaterial` (`materials=`, `strengths=`) still find its plies (#129).
+- `ply_failure.PlyStrength`, for LCM's `StrengthProperties3D`; it warns and goes in 0.18.0. Every criterion function and `SectionStrength` take an LCM strength, with the Tsai-Wu interaction and Puck's `PuckParameters` as the new `tsai_wu_interaction` and `puck` keywords (LCM's defaults if not given); a `PlyStrength` keeps its own parameters and gives the same exposures as before. A material card's strength is now used as it is, so a card that sets `S13` apart from `S12` has it used for `tau_13`, and `SectionStrength.ply_strengths` returns the cards' `StrengthProperties3D` (#131).
 
 ## [0.16.0] - 2026-12-05
 
