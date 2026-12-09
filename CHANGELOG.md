@@ -4,7 +4,7 @@
 
 ### Added
 
-- Documentation: worked example 41, pretwist and initial curvature. A pretwisted strip's extension-twist coupling and twist stiffening against Rosen's first-order terms and, beyond them, the helical-fibre model (the solved section within 0.2 % up to k b = 0.5 at nu = 0; `with_pretwist` exact to first order); a curved bar in pure bending against Golovin's elasticity solution in both planes from R / h = 1 to 100 (1e-6; the straight section 4 % off at R / h = 1); a thin curved tube against von Kármán's flexibility factor (0.3 %); the mass per unit length of the axis of an offset curved bar, and the contract field and refusals (#PR).
+- Documentation: worked example 41, pretwist and initial curvature. A pretwisted strip's extension-twist coupling and twist stiffening against Rosen's first-order terms and, beyond them, the helical-fibre model (the solved section within 0.2 % up to k b = 0.5 at nu = 0; `with_pretwist` exact to first order); a curved bar in pure bending against Golovin's elasticity solution in both planes from R / h = 1 to 100 (1e-6; the straight section 4 % off at R / h = 1); a thin curved tube against von Kármán's flexibility factor (0.3 %); the mass per unit length of the axis of an offset curved bar, and the contract field and refusals (#154).
 
 ### Changed
 
