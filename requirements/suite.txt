@@ -5,6 +5,6 @@
 # shell-fem needs the kernel.
 # One home for these pins: tests.yml and docs.yml install this file, and so does
 # the geometry kernel's consumer check (`pip install -r consumer/requirements/suite.txt`).
-laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0
+laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.7.0
 shell-fem @ git+https://github.com/samhughes-fea/shell-fem@944dcc188a45529e36c9498b1c6bf1b6dfdea60e
 gci @ git+https://github.com/samhughes-fea/gci@9ead20a74d83139d2f72c2bb44eb5cf380572eed
