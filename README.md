@@ -266,7 +266,8 @@ README on the physics and the results, and each checks itself against its refere
 3. **Warping and GBT:** torsion, bending and axial load on a box spar and a three-cell
    blade section: restrained warping, shear lag, distortion, and the 6 × 6 and 7 × 7
    stiffness (01 to 05), and the out-of-plane warping modes (18).
-4. **Station modifiers:** a tapered section, by the Resal coupling and solved on its
+4. **Station modifiers:** a section on a pretwisted or curved beam against closed forms
+   (41), and a tapered section, by the Resal coupling and solved on its
    tapered beam, against closed forms and plane-stress elasticity (42).
 5. **Second-order and stability terms:** the trapeze (Wagner) term, the quartic axial
    term, GBT geometric terms and Brazier flattening against closed forms (43).

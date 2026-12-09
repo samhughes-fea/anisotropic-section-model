@@ -131,6 +131,13 @@ reference axis.
 - zero rates give the straight section bit for bit; the mass per unit length of an offset
   curved bar; the contract field and the refusals.
 
+Worked example 41 runs the same checks over wider ranges (R / h from 1 to 100, pipe factors
+1 to 5), and follows the pretwisted strip past Rosen's first-order terms with the
+helical-fibre model, whose terms carry the factor $\cos^4$ of the helix angle: at $\nu = 0$ the
+solved section matches it within 0.2 % up to $k b = 0.5$ and 1.1 % at $k b = 1$, where the
+strip's EA has fallen by 14 % and `with_pretwist`, first order by construction, stays at
+Rosen's values.
+
 ## 8. References
 
 {cite:t}`yu2002` for the curved and twisted beam; {cite:t}`giavotto1983` for the section
