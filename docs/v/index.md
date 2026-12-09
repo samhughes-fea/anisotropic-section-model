@@ -11,7 +11,7 @@ back.
 
 | Key | Title | Checks | R | Tests |
 |---|---|---|---|---|
-| [V1](V1_closed_forms.md) | Closed forms | Rectangle J_t, channel EI and shear centre, Bredt GJ of a box; example 08's tubes, I-beams and rectangles | R1–R3 | `test_closed_form.py`, `test_thin_walled_section_analysis.py`, `test_isotropic_sections.py`, example 08 |
+| [V1](V1_closed_forms.md) | Closed forms | Rectangle J_t, channel EI and shear centre, Bredt GJ of a box; example 08's tubes, I-beams and rectangles | R1–R3 | `test_closed_form.py`, `test_thin_walled_section_analysis.py`, `test_isotropic_sections.py`, examples 08 and 41 |
 | [V2](V2_becas_same_mesh.md) | BECAS on the same mesh | The solid section against BECAS run on identical meshes, 23 cases; the BECAS writer and reader | R3 | `test_benchmark_becas_same_mesh.py`, `benchmarks/becas_same_mesh` |
 | [V3](V3_published_becas_vabs.md) | Published BECAS and VABS results | Every published term, couplings included; converged comparisons | R3 | `test_benchmark_vabs_becas.py`, `benchmarks/vabs_becas`, example 11 |
 | [V4](V4_shell_models.md) | Shell models | Sections, restrained torsion, GBT, couplings and taper against shell models and the solid section | R2–R5, R9 | `test_beam_stiffness.py`, `test_torsion.py`, `test_coupled_torsion.py`, examples 01–06, 09, 10, 40 |
