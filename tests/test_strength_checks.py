@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model import ThinWalledSection, TimoshenkoBeam, axes
-from anisotropic_section_model.ply_failure import PlyStrength, exposures
+from anisotropic_section_model.ply_failure import exposures, material_strength
 from anisotropic_section_model.section_strength import SectionStrength, to_analysis_forces
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
@@ -38,7 +38,7 @@ def composite_box(composite):
     return box(composite, B, H)
 
 
-ALU = PlyStrength(Xt=290e6, Xc=290e6, Yt=290e6, Yc=290e6, S12=190e6)
+ALU = material_strength(Xt=290e6, Xc=290e6, Yt=290e6, Yc=290e6, S12=190e6)
 
 
 def test_bending_stress_is_my_over_i(aluminium_box):
@@ -54,7 +54,7 @@ def test_bending_stress_is_my_over_i(aluminium_box):
     assert np.allclose(r.stress[mid, 0], E * M / s.EI_XX * y[mid], rtol=1e-2, atol=1e-3 * np.abs(r.stress[:, 0]).max())
     # the maximum-stress exposure is sigma / X at the extreme fibre
     c = r.critical("max_stress")
-    assert c.exposure == pytest.approx(np.abs(r.stress[:, 0]).max() / ALU.Xt, rel=1e-9)
+    assert c.exposure == pytest.approx(np.abs(r.stress[:, 0]).max() / ALU.strength.Xt, rel=1e-9)
     assert c.mode in ("s11t", "s11c")
 
 
@@ -93,7 +93,7 @@ def test_exposures_scale_linearly_and_match_ply_failure(composite_box):
 
 def test_missing_strengths_are_left_out(composite_box, lib):
     carbon = lib.get("T300/5208")
-    only_carbon = SectionStrength.from_thin_walled(composite_box, {carbon: PlyStrength(1e9, 1e9, 5e7, 2e8, 7e7)})
+    only_carbon = SectionStrength.from_thin_walled(composite_box, {carbon: material_strength(1e9, 1e9, 5e7, 2e8, 7e7)})
     assert only_carbon.n_points > 0
     with pytest.raises(ValueError):
         SectionStrength.from_thin_walled(composite_box, {})
