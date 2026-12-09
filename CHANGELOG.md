@@ -19,6 +19,7 @@
 - Documentation: worked example 14 checks the 2D section's interlaminar stresses at ply interfaces (`SolidSectionAnalysis.interface_stresses`, until now without a test or example): a layered strip under a shear force against a layered beam's V Q / (D b), to round-off with nu = 0 and as the width mean with nu = 0.3, where the free edges carry 16 to 31 % more; and the blade's spar cap and skin against the thin-walled interlaminar stresses, within 9 % where the shear is over a fifth of its peak (#161).
 - Documentation: worked example 13, where the couplings of a 6 × 6 come from. A section's 6 × 6 about an arbitrary point, moved to the tension centre and turned to principal axes: on an asymmetric aluminium box the N–M terms vanish at the tension centre (and equal EA times the offset away from it), EI_XY vanishes in principal axes, and the F–M_Z terms left are set by the shear-centre offset; the same box with a bend-twist carbon layup keeps its bending-twist (0.70) and extension-shear (0.68) couplings, which flip sign with the ply angle; a blade section from the geometry kernel has no material coupling with balanced skins and an extension-twist coupling with skins at 20° (#121).
 - Documentation: worked example 19, in-plane distortion. The lowest GBT distortional eigenvalue of rectangular boxes against the closed form 2304 D₂₂/(Et b²h²(b + h)²) (within 2e-4 for aluminium, [0/90]s and [±45]s walls, scaling with t²), and how far distortion reaches along the beam: 1.5 to 2.6 m on a 0.4 × 0.2 m box, 6 to 25 times the Benscoter warping decay, and 1.1 chords for the first mode of the three-cell blade section from the geometry kernel, which flattens the trailing-edge cell (#123).
+- Documentation: worked example 46, PreComp against the thin-walled and solid sections (`external.precomp`). Isotropic tubes from t/D = 1/200 to 1/10: PreComp's EA, EI and GJ are the closed forms times its outer-perimeter factor R_outer / R_mid (11 % at t/D = 1/10), and its GJ leaves out the walls' own Saint-Venant torsion. A two-web blade section: EA, EI and the tension centre within 1 % of the solid section, but PreComp's GJ is 51 % of it, because its torsion leaves out the webs and condenses the hoop stress ply by ply (Bredt's formula predicts the ratio within 0.6 % at every skin angle from 0° to 60°); its reported shear centre is its tension centre, 7 cm aft of the solid section's. V8 links to it (#167).
 
 ### Deprecated
 
@@ -38,7 +39,7 @@
 ### Fixed
 
 - Thin-walled warping modes: on a thin circular tube of 64 or more segments, round-off was kept as a Saint-Venant warping mode, so one of the n = 2 shear-lag pair fell into the Saint-Venant basis. A Saint-Venant field is now kept by its shear energy against its force's compliance, not against the largest field (GB-004, #117).
-
+- `external.precomp.PrecompResult` says that `x_sc, y_sc` are WISDEM's first-pass tension centre, not a shear centre (DC-002, #167). Example 44's check on the known butt-joint error (SM-003) allows 2 %, not 1 %, so CI's round-off no longer fails it (EX-002, #167). The bug log records EX-001, the Windows encoding failure fixed in #142.
 ## [0.18.0] - 2026-12-09
 
 ### Added

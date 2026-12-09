@@ -44,3 +44,10 @@ within 0.012 % on every stiffness of every tube (the polygon's 256 sides). The Â
 show why PreComp's torsional stiffness of off-axis skins sits well below ASM's, the solid
 section's and a shell model's: that gap is PreComp's ply-by-ply condensation, not a
 difference in the laminate.
+
+[Worked example 46](https://github.com/samhughes-fea/anisotropic-section-model/tree/main/examples/46_thin_walled_vs_precomp)
+takes the same adapter to thick tubes and a two-web blade section. On the tubes, PreComp's GJ is
+also missing the walls' own Saint-Venant torsion, G S tÂ³ / 3. On the blade section, PreComp's
+torsion is the outer cell's alone, so it leaves out the webs, and the shear centre it reports is
+its tension centre. Together with the per-ply condensation, that makes its GJ half of the solid
+section's.

@@ -94,7 +94,14 @@ class PrecompSection:
 
 @dataclass(frozen=True)
 class PrecompResult:
-    """PreComp's section properties (SI units, PreComp's axes) and the program that made them."""
+    """PreComp's section properties (SI units, PreComp's axes) and the program that made them.
+
+    ``x_sc, y_sc`` are what WISDEM returns as the shear centre. That value is the
+    modulus-weighted centroid of PreComp's first pass (``q11ya / eabar`` in
+    ``precomp.properties``), so it sits within about a millimetre of the tension centre
+    ``x_tc, y_tc``. It is not a shear centre: on a two-web blade section the solid
+    section's shear centre is centimetres away (worked example 46). PreComp's GJ is that of
+    the outer cell alone; it leaves out the webs."""
 
     EA: float
     EI_flap: float
