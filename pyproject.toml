@@ -116,5 +116,5 @@ addopts = ["--strict-markers"]
 markers = [
     "slow: over about 5 s; left out of the pull request fast lane",
     "private_data: needs a checkout of a private database repository; skipped without it",
-    "external: needs an external program (BECAS through BECAS_HOME); skipped without it",
+    "external: needs an external program (BECAS through BECAS_HOME, PreComp through WISDEM); skipped without it",
 ]
