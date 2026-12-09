@@ -103,11 +103,60 @@ each wall's laminate, cap stacks offset inward included. Where a web meets a cap
 overlaps the 11 mm stack, which the mid-line model does not see: the solid section is a
 little stiffer in flapwise bending, and its critical exposure 3 % higher at the junctions.
 
+## Interlaminar stresses at ply interfaces
+
+A delamination check needs the stresses on the interfaces between plies: the peel stress
+σ_nn and the two interlaminar shears τ_sn and τ_xn. On a section meshed in 2D,
+`SolidSectionAnalysis.interface_stresses` gives them at every interface (a change of
+material, ply angle or wall direction). Each ply's stresses are fitted through the Gauss
+lines of its two rows nearest the interface and taken to it, and the two plies' values are
+averaged. The mesh needs two rows per ply (`rows_per_ply=2`).
+
+**A layered strip.** The strip is 50 mm wide and 16 mm deep, with four isotropic layers
+(70, 3.5, 35 and 70 GPa; 2, 10, 1 and 3 mm thick) and 8 × 2 Q8 elements per layer. Under a
+1 kN shear force, a layered beam's interface shear is V Q / (D b), with Q and D the
+modulus-weighted first and second moments about the tension centre:
+
+| interface X [mm] | V Q / (D b) [MPa] | ν = 0 | ν = 0.3, mean across the width | ν = 0.3, centre / edge |
+|---:|---:|---:|---:|---:|
+| −6 | 1.405 | 1.405 | 1.405 | 0.93 / 1.16 |
+| 4 | 1.499 | 1.499 | 1.499 | 0.93 / 1.16 |
+| 5 | 1.358 | 1.358 | 1.358 | 0.92 / 1.31 |
+
+With ν = 0 the 2D section is exact. The shear is uniform across the width, there is no
+peel, and every interface matches the closed form to round-off. With ν = 0.3 the layers'
+anticlastic curvature makes the shear vary across the width: 7 % low at the centre, and 16
+to 31 % high at the free edges. The width mean still matches to round-off, as equilibrium
+requires. A beam formula gives the mean; the free edges are where delamination starts.
+
+**The blade.** The mid-span section is meshed with two rows per ply. Under each load
+case's mid-span forces, the interlaminar shear (the magnitude of τ_sn and τ_xn) is taken at
+each interface through the pressure-side spar cap and its skin, at the cap's middle. It is
+compared with the thin-walled section's interlaminar stresses, which come from 3D
+equilibrium through each wall (R7), at the same interface:
+
+| interface (n from the wall mid-line) | flapwise, thin [kPa] | 2D-meshed | edgewise, thin [kPa] | 2D-meshed |
+|---|---:|---:|---:|---:|
+| cap / skin 0° (−1.5 mm) | 118.4 | 118.3 | 41.7 | 40.0 |
+| skin 0° / 45° (−1.0 mm) | 113.1 | 112.6 | 40.5 | 38.8 |
+| skin 45° / −45° (−0.5 mm) | 87.3 | 88.8 | 21.5 | 22.0 |
+| skin −45° / 45° (0.5 mm) | 38.7 | 36.5 | 20.6 | 18.8 |
+| skin 45° / 0° (1.0 mm) | 5.2 | 5.8 | 2.0 | 2.9 |
+
+The two engines agree within 9 % wherever the shear is over a fifth of its peak, and within
+0.5 % at the most loaded interfaces, the cap's bond to the skin. The last interface,
+half a ply from the free surface, carries a few kPa, and there they differ by up to 45 %.
+
+![Interface shear on the layered strip, and through the blade's spar cap](figures/interlaminar.png)
+
 ## Checks
 
-49 checks: the saved forces against statics; σ₁₁, σ₂₂ and τ₁₂ in each part against the
+69 checks: the saved forces against statics; σ₁₁, σ₂₂ and τ₁₂ in each part against the
 shell (RMS within 5 % of the part's largest value); every criterion's largest exposure at
 the valid cuts within 5 % of the shell; the same critical part and criterion at every valid
 row and the same ply (or double ply) at three quarters of them or more; the root as the
-critical cut; and the solid section within 5 % of the thin-walled one away from the
-junctions.
+critical cut; the solid section within 5 % of the thin-walled one away from the
+junctions; the layered strip's interface shear against V Q / (D b) (to round-off with
+ν = 0, and as the width mean with ν = 0.3, where the edges carry more than the centre); and the blade's
+interlaminar shear in the 2D mesh within 10 % of the thin-walled one wherever it is over a fifth of its
+peak.

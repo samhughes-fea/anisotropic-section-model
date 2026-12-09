@@ -255,7 +255,7 @@ file to 1e-12, and BeamDyn (OpenFAST 4.1 and 5.0) on a written deck matches
 
 ## Examples
 
-Nineteen worked examples in [examples/](examples/). Each has its script, figures and a
+Twenty-three worked examples in [examples/](examples/). Each has its script, figures and a
 README on the physics and the results, and each checks itself against its references
 (closed forms, BECAS and VABS, the IEA 15 MW files, shell models built with shell-fem). The
 [index](examples/README.md) groups them into chapters:
