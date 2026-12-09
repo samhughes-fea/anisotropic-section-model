@@ -16,7 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
-| [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #PRN | next |
+| [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
@@ -81,7 +81,7 @@ ignoring the laminate's `offset`.
 
 ### SM-002
 
-**Status:** Fixed (#PRN), found 2026-12-09 ([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
+**Status:** Fixed (#184), found 2026-12-09 ([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
 
 **Symptom.** `SolidSectionAnalysis(taper_rates=)` (R9 section 3.5) has the plane-stress
 strain energy of a homogeneous tapered strip to $2\times10^{-7}$, but on a strip with stiff
