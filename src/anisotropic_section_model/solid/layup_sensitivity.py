@@ -162,7 +162,8 @@ def _tie_rate(an, V: np.ndarray) -> Optional[sp.csr_matrix]:
         # a kink there, and the rate is the mean of the two one-sided rates, as a central
         # difference of the rebuilt section gives (#155)
         sides = [(int(e), xi, eta)] + _tie_neighbours(mesh, elements_of, int(n), int(e))
-        row, drow = {}, {}
+        row: Dict[int, float] = {}
+        drow: Dict[int, float] = {}
         for e_k, xi_k, eta_k in sides:
             r_k, d_k = _tie_row(mesh, V, rows, drows, int(n), e_k, xi_k, eta_k)
             row = r_k if not row else row
