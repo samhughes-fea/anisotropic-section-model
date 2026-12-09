@@ -73,7 +73,7 @@ DEFAULT_GRADIENT_CRITERIA = ("max_stress", "tsai_wu")
 @dataclass(frozen=True)
 class PlyStrength:
     """Deprecated: use laminate-constitutive-model's ``MaterialStrength`` (``material_strength``
-    builds one with the same arguments and defaults); removal in 0.19.0.
+    builds one with the same arguments and defaults); removal in 0.20.0.
 
     Ply strengths (all positive, compressive ones as magnitudes) and criterion parameters,
     per ply material.
@@ -121,7 +121,7 @@ class PlyStrength:
                 raise ValueError(f"PlyStrength.{name} must be positive, got {v}")
         if not -1.0 < self.F_star < 1.0:
             raise ValueError(f"PlyStrength.F_star must lie in (-1, 1), got {self.F_star}")
-        warnings.warn("ply_failure.PlyStrength is deprecated and will be removed in 0.19.0: use "
+        warnings.warn("ply_failure.PlyStrength is deprecated and will be removed in 0.20.0: use "
                       "laminate-constitutive-model's MaterialStrength (ply_failure.material_strength "
                       "builds one; PlyStrength.material_strength converts)", DeprecationWarning, stacklevel=3)
 

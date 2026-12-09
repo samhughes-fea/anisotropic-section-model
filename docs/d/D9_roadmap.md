@@ -17,13 +17,17 @@ measurement of where the thin-walled engine is good enough
    number unchanged, so the walls' transverse shear and the ply expansion coefficients come
    from there. Done in ASM: the wall law, the solid ply stiffness and the ply
    strengths are LCM's, and `PlyMaterial` and `Ply` are deprecated for LCM's classes
-   (removed in 0.19.0). The per-material criterion settings, the 3D constants from ply
+   (removed in 0.20.0). The per-material criterion settings, the 3D constants from ply
    constants and the wall rotation are LCM's too (`MaterialStrength`,
    `ElasticProperties3D.from_ply_constants`, `ply_axes_3d` / `bond_matrix_3d`), so
-   `PlyStrength` and `solid.bond_matrix` are deprecated (removed in 0.19.0). 1d-fem moves
+   `PlyStrength` and `solid.bond_matrix` are deprecated (removed in 0.20.0). 1d-fem moves
    to the LCM classes next.
-2. The suite boundary's small items: taper rates passed in, explicit wall laminates, the
-   engine frame renamed.
+2. The suite boundary's small items. Done: explicit wall laminates (the region and kind
+   fallback is deprecated, removed in 0.20.0), the engine frame called A in the manual, the
+   ply-angle map from the kernel's laminate frame named and tested against the kernel's
+   frames, a tapered `SolidSection`'s node rates taken in B, `SCOPE.md` matching the
+   suite boundary. Left: `section_taper_from_geometry` cuts two stations until the kernel
+   gives exact span rates of a cut (its gap G33).
 3. Thin-walled: shear-deformable (Reissner–Mindlin) walls, opt-in first. Example 40 shows
    why: Kirchhoff walls overstate a cored box's distortion modes by 12 % to over four times.
 4. Thin-walled: the helical stretch of the warping and distortional fields under pretwist
