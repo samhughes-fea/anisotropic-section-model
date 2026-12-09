@@ -380,7 +380,8 @@ def report(r):
     tb = r["thin box"]
     print("1. Thin box, with_taper against (R9.5)")
     for cs in tb["cases"]:
-        print(f"   h'/h {cs['h\'/h']:+.3f}: dK(kY,gX) {cs['dK kY gX']:.4e} (closed {-cs['h\'/h'] * tb['EI_YY mid-line']:.4e}),"
+        rate = cs["h'/h"]
+        print(f"   h'/h {rate:+.3f}: dK(kY,gX) {cs['dK kY gX']:.4e} (closed {-rate * tb['EI_YY mid-line']:.4e}),"
               f" gamma_X {cs['gamma_X']:.4e} (closed {cs['gamma_X closed form']:.4e}, prismatic {cs['gamma_X prismatic']:.4e})")
     print("2. Homogeneous strip, slab energy error against plane-stress FE")
     for s in r["strips"]["homogeneous"]:
