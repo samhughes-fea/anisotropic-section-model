@@ -1,0 +1,122 @@
+# 42 · Taper
+
+A tapered beam is not a row of prismatic sections. Where the depth changes, the caps run at
+an angle to the beam axis, so they carry part of the shear force and the webs carry less.
+The same forces then strain the beam differently from a prismatic beam with the same local
+section ([R9](../../docs/r/R9_pretwist_taper.md)). ASM has two models of this. Both work
+station by station, from two cuts a short distance apart:
+
+- **Resal** (`thin_walled.taper.section_taper`, `solid.taper.solid_section_taper`, added
+  with `SectionAnalysis.with_taper`, R9.4): each inclined fibre stretches under the shear
+  strains, and the section warps as the prismatic one does.
+- **Solved** (`SolidSectionAnalysis.between`, or `SolidSectionAnalysis(taper_rates=)`, R9
+  section 3.5): the 2D section's warping is solved on the tapered beam, with its free,
+  inclined surfaces.
+
+This example checks each model where the answer is known and measures where the two part.
+
+![Taper: the homogeneous strip, the layered strip, and boxes with different webs](figures/taper.png)
+
+## The models
+
+| Part | Section | Reference |
+|---|---|---|
+| 1 | Thin aluminium box, 0.3 × 0.15 m on the mid-line, 2 mm walls; depth rate h'/h from −0.033 to −0.33; thin-walled engine | closed form (R9.5), tapered-beam shear strain (Megson) |
+| 2 | Strip of unit width, depth 1 at the clamp, length 6, losing 1/16 to 1/4 of its depth; E = 1, ν = 0 | plane-stress Q8 model of the whole cantilever (48 × 10 elements), energy of the slab from 1.5 to 4.5 under a unit tip shear |
+| 3 | The same strip, losing 1/8 of its depth, with faces of E = 1 (each 10 % of the depth) on a core of E = 1 to 0.01 | the same plane-stress model with the layers |
+| 4 | Boxes meshed in 2D from their walls (`SectionMesh.from_thin_walled`): aluminium with webs as thick as the caps or thinner, CFRP (T300/5208) with UD walls, UD caps on ±45° webs, and [0/45/−45] caps on [45/−45/0] webs | solved against Resal |
+
+In parts 2 and 3 each model's flexibility gives the beam energy ½ ∫ Fᵀ S(x) F dx over the
+slab, which is compared with the plane-stress energy of the same slab. The slab is far
+enough from the clamp and the tip for their end effects to have died out: the prismatic
+strips match it to 1.5e-7, and the softest core to 5e-5.
+
+## Results
+
+**1. A thin box of varying depth.** `with_taper` adds exactly the closed form (R9.5) and
+nothing else: the bending–shear coupling −(h'/h) EI_YY and its square on the shear
+stiffness, to 1e-11. The webs' shear strain under F_X = 1 kN and M_Y = 5 kN m is the
+tapered-beam formula (F_X + (h'/h) M_Y) / GA to 1e-4, even at h'/h = −1/3. At
+h'/h = −0.13 the webs strain a third as much as a prismatic box's (3.2e-5 against 9.6e-5);
+at −1/3 the caps carry more than all the shear force and the webs' strain changes sign.
+
+**2. A homogeneous tapered strip.** Energy of the slab, relative to the plane-stress model:
+
+| depth lost | solved | prismatic stations | Resal | coupling, solved / Resal |
+|---:|---:|---:|---:|---:|
+| 1/16 | +3.0e-7 | +5.8e-4 | −6.3e-4 | 0.500 |
+| 1/8 | +2.5e-7 | +1.1e-3 | −1.3e-3 | 0.500 |
+| 1/4 | +4.9e-7 | +1.8e-3 | −2.5e-3 | 0.500 |
+
+The solved stations are exact to first order. Resal overshoots by about as much as the
+prismatic stations undershoot, because its coupling is twice the true one: on a solid
+section the inclined surfaces carry a normal stress that the fibre model has no room for.
+
+**3. A layered strip.** Taper 1/8, the error as a share of the change the taper makes (the
+prismatic stations' error):
+
+| core E / face E | solved | Resal |
+|---:|---:|---:|
+| 1 | 0.0 % | 116 % |
+| 0.5 | 4.2 % | 77 % |
+| 0.1 | 6.3 % | 18 % |
+| 0.01 | 6.2 % | 2 % |
+
+On a layered section the solved stations miss 4 to 6 % of the taper's effect: a
+first-order gap, which scales with the taper and does not change with the mesh (bug log
+SM-002, [#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
+Resal gets better as the core softens. A soft core is a web that carries little bending, so
+the faces act as inclined caps, the case Resal is exact for.
+
+**4. Boxes.** Solved coupling over Resal's, at h'/h = −0.1, −0.01 and −0.001:
+
+| box | −0.1 | −0.01 | −0.001 |
+|---|---:|---:|---:|
+| aluminium, walls 2 mm | 0.972 | 0.972 | 0.972 |
+| aluminium, walls 0.5 mm | 0.972 | 0.972 | 0.972 |
+| aluminium, caps 2 mm, webs 0.5 mm | 0.991 | 0.991 | 0.991 |
+| aluminium, caps 2 mm, webs 0.2 mm | 0.996 | 0.996 | 0.996 |
+| aluminium 0.2 × 0.12 m, walls 0.5 mm | 0.948 | 0.949 | 0.949 |
+| CFRP, UD caps and webs | 0.996 | 0.996 | 0.996 |
+| CFRP, UD caps, ±45° webs | 0.893 | 0.893 | 0.893 |
+| CFRP, [0/45/−45] caps, [45/−45/0] webs | 0.998 | 0.998 | 0.998 |
+
+The two models agree where the webs carry little: thin webs, or UD webs, whose shear
+stiffness is small next to their axial stiffness. They part by 3 to 5 % on aluminium boxes
+and by 11 % with ±45° webs, at any wall thickness and taper. So the difference is a
+first-order effect of the webs, not of the walls' thickness. R9 section 3.5 used to say the
+solved coupling tends to (R9.5) on every thin box as the walls thin and the taper shrinks;
+that holds for the composite box of `tests/test_solid_taper_solved.py`, but not in general.
+Parts 2 and 3 show that neither model is exact on every section, so a shell model of a
+tapered box is needed to say which is right here.
+
+## What it means
+
+- For a thin-walled box with UD or thin webs, either model will do, and Resal is the cheap
+  one.
+- For a solid or thick section, use the solved stations: Resal doubles the coupling.
+- For a sandwich or a box with stiff ±45° webs, the two differ by up to 11 % in the coupling
+  and the solved stations still miss about 6 % of the taper's effect (#150). The taper's
+  effect itself is small next to the section's own stiffness (1e-3 to 6e-2 of the energy
+  here), so a few per cent of it is usually well below other modelling errors.
+
+## Running
+
+```bash
+python examples/42_taper/taper.py           # solve, about 25 s
+python examples/42_taper/taper.py --reuse   # re-check from data/results.json
+```
+
+## Checks
+
+39 checks: the closed forms of part 1; the solved strip energy to 1e-6, the prismatic and
+Resal strips off by more than 4e-4, and the coupling ratio 0.5 to 2e-3; the layered strips'
+gap below 7 % of the taper's effect (a known limit, #150); every box within 15 % of Resal,
+the [0/45/−45] box within 0.5 %, and the aluminium ratio the same at two wall thicknesses
+and two tapers.
+
+## References
+
+- R9: [Station modifiers: pretwist and taper](../../docs/r/R9_pretwist_taper.md).
+- T. H. G. Megson, *Aircraft Structures for Engineering Students*, 6th ed., 2017: shear of
+  tapered beams.
