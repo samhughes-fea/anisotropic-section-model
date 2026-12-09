@@ -159,7 +159,9 @@ lost to round-off, even with exact constraints.
 
 **Intended fix.** Scale the constraint rows to unit length, and refuse or warn on a wall
 shorter than a set fraction of the section, naming it. Workaround: cut kernel sections at
-41 aerofoil points, or use a kernel with SG-042 fixed.
+41 aerofoil points, or use a kernel with SG-042 fixed. Shorter walls (0.343 mm and 0.180 mm, at 81 and 161 points)
+remain where the cap-skin bond spills past the aft web foot; that is kernel SG-043
+(issue #242 there).
 
 ## Closed forms (CF)
 
