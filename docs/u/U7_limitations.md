@@ -26,6 +26,21 @@
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
+- **Where the thin-walled engine is good enough.** Measured against the solid section on
+  the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
+  1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
+
+  | Condition | Limit |
+  |---|---|
+  | Wall thickness over section depth (EA, EI) | ≤ 1/10 |
+  | Wall thickness over section depth (GA, GJ) | ≤ 1/30 |
+  | Curved walls | ≥ 5 straight walls per radian of turn |
+  | Wall laminates | symmetric (an unsymmetric 4 mm wall was 4 % soft in GA and GJ) |
+  | Sandwich walls with foam or balsa cores | 6 × 6 only: Kirchhoff walls overstate the distortion modes, and so local and distortional buckling, by 12 % (5 mm balsa) to over four times (40 mm foam) |
+  | Pretwist and curvature rates | k ≤ 0.03 1/m and k b² / t ≤ 0.2 for the widest flat wall |
+
+  The thin-walled section is on the soft side for thick walls. Outside these limits use the
+  solid section.
 - **The reference beams** `TimoshenkoBeam`, `RestrainedTorsionBeam` and
   `GeneralizedBeam` are prismatic and are kept as checks of a section; they get no new
   features. `RestrainedTorsionBeam` has the twist as its only degree of freedom: it

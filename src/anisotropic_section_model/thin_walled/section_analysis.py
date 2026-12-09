@@ -92,7 +92,7 @@ import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.stage_log import stage
-from anisotropic_section_model.thin_walled.laminate import WallLaminate
+from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_density
 from anisotropic_section_model.thin_walled.thin_walled_geometry import (
     MidlineGeometry,
 )
@@ -863,7 +863,7 @@ class ThinWalledSectionAnalysis:
         for w in sec.walls:
             lam = self.laminates[w.laminate_id]
             n_if = lam.interfaces
-            rho = [p.material.rho for p in lam.plies]
+            rho = [ply_density(p) for p in lam.lcm_plies]
             m0 = sum(r * (n_if[k + 1] - n_if[k]) for k, r in enumerate(rho))
             m1 = sum(r * (n_if[k + 1] ** 2 - n_if[k] ** 2) / 2 for k, r in enumerate(rho))
             m2 = sum(r * (n_if[k + 1] ** 3 - n_if[k] ** 3) / 3 for k, r in enumerate(rho))

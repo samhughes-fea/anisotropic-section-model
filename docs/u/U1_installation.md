@@ -7,7 +7,7 @@
 | Python | 3.11 or newer (3.11 and 3.12 in CI) | |
 | NumPy | 1.22 or newer | Arrays |
 | SciPy | 1.8 or newer | Sparse solves of the section and GBT problems |
-| [laminate-constitutive-model](https://samhughes-fea.github.io/laminate-constitutive-model/) | 0.4.0 or newer (0.5.0 for the Hashin and Puck derivatives) | Walls are its `Laminate`s; ply exposures and their stress gradients |
+| [laminate-constitutive-model](https://samhughes-fea.github.io/laminate-constitutive-model/) | 0.7.0 or newer | Walls are its `Laminate`s; ply exposures and their stress gradients |
 
 ## Install a release
 
@@ -15,8 +15,8 @@ The package is not on PyPI, and neither is laminate-constitutive-model. Install 
 release tag of each from GitHub and pin it:
 
 ```bash
-pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
-pip install "anisotropic-section-model @ git+https://github.com/samhughes-fea/anisotropic-section-model@v0.16.0"
+pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.7.0"
+pip install "anisotropic-section-model @ git+https://github.com/samhughes-fea/anisotropic-section-model@v0.18.0"
 ```
 
 A package that depends on this one pins it the same way; 1d-fem does.

@@ -19,7 +19,9 @@ section. Example 13 checks the reference coupling of the 6 × 6, EA times the
 offset from the tension centre, and its removal at the centres and in principal axes.
 Example 18 checks the out-of-plane
 warping: Bredt and Benscoter's corner warping of single-cell boxes, and the lowest shear-lag
-eigenvalue of a thin tube, (Ā₆₆/Ā₁₁)(2/R)², converging at second order. Errors are relative; the tolerances are those the
+eigenvalue of a thin tube, (Ā₆₆/Ā₁₁)(2/R)², converging at second order. Example 43 checks
+the second-order terms of R11: the Wagner term N I_p / A, the quartic quadrature, the GBT
+geometric matrix under uniform strain, and Brazier's ovalisation of a long tube. Errors are relative; the tolerances are those the
 tests assert.
 
 Example 17 adds solution verification: the grid convergence index (Celik et al. 2008,

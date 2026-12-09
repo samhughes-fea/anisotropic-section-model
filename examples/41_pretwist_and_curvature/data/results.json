@@ -1,0 +1,319 @@
+{
+ "strip": {
+  "b": 0.1,
+  "t": 0.001,
+  "cases": [
+   {
+    "nu": 0.0,
+    "kb": 0.005,
+    "EA0": 6999999.999999979,
+    "solved EA": 6999970.842148543,
+    "solved coupling": 291.57760349137857,
+    "solved dGJ": 0.021855730223585335,
+    "modifier EA": 6999999.999999979,
+    "modifier coupling": 291.6958333333334,
+    "modifier dGJ": 0.021877430774305484,
+    "Rosen coupling": 291.6666666666667,
+    "Rosen dGJ": 0.021875000000000002,
+    "helical EA": 6999970.833497396,
+    "helical coupling": 291.6644791813184,
+    "helical dGJ": 0.021874804688924644
+   },
+   {
+    "nu": 0.0,
+    "kb": 0.05,
+    "EA0": 6999999.999999979,
+    "solved EA": 6997085.476563913,
+    "solved coupling": 2913.6131447527678,
+    "solved dGJ": 2.183643800772299,
+    "modifier EA": 6999999.999999979,
+    "modifier coupling": 2916.958333333334,
+    "modifier dGJ": 2.1877430774305564,
+    "Rosen coupling": 2916.6666666666674,
+    "Rosen dGJ": 2.187500000000001,
+    "helical EA": 6997084.972982365,
+    "helical coupling": 2914.4806305616216,
+    "helical dGJ": 2.1855482981833236
+   },
+   {
+    "nu": 0.0,
+    "kb": 0.1,
+    "EA0": 6999999.999999979,
+    "solved EA": 6988357.177965244,
+    "solved coupling": 5814.146583255178,
+    "solved dGJ": 8.711249449863661,
+    "modifier EA": 6999999.999999979,
+    "modifier coupling": 5833.916666666668,
+    "modifier dGJ": 8.750972309722226,
+    "Rosen coupling": 5833.333333333335,
+    "Rosen dGJ": 8.750000000000004,
+    "helical EA": 6988359.520984873,
+    "helical coupling": 5815.880087115564,
+    "helical dGJ": 8.718840897909583
+   },
+   {
+    "nu": 0.0,
+    "kb": 0.2,
+    "EA0": 6999999.999999979,
+    "solved EA": 6953671.756256287,
+    "solved coupling": 11524.513172205223,
+    "solved dGJ": 34.47529074856732,
+    "modifier EA": 6999999.999999979,
+    "modifier coupling": 11667.833333333336,
+    "modifier dGJ": 35.0038892388889,
+    "Rosen coupling": 11666.66666666667,
+    "Rosen dGJ": 35.000000000000014,
+    "helical EA": 6953749.371844137,
+    "helical coupling": 11528.151268602942,
+    "helical dGJ": 34.505770363118735
+   },
+   {
+    "nu": 0.0,
+    "kb": 0.5,
+    "EA0": 6999999.999999979,
+    "solved EA": 6720724.625413256,
+    "solved coupling": 27087.11636615316,
+    "solved dGJ": 200.22919063706055,
+    "modifier EA": 6999999.999999979,
+    "modifier coupling": 29169.58333333334,
+    "modifier dGJ": 218.77430774305563,
+    "Rosen coupling": 29166.66666666667,
+    "Rosen dGJ": 218.75000000000006,
+    "helical EA": 6723818.93083492,
+    "helical coupling": 27116.727343455226,
+    "helical dGJ": 200.5518292211666
+   },
+   {
+    "nu": 0.0,
+    "kb": 1.0,
+    "EA0": 6999999.999999979,
+    "solved EA": 6011150.924594225,
+    "solved coupling": 44079.34750156579,
+    "solved dGJ": 627.1759228557199,
+    "modifier EA": 6999999.999999979,
+    "modifier coupling": 58339.16666666668,
+    "modifier dGJ": 875.0972309722225,
+    "Rosen coupling": 58333.33333333334,
+    "Rosen dGJ": 875.0000000000002,
+    "helical EA": 6045533.263005634,
+    "helical coupling": 44553.32630056469,
+    "helical dGJ": 634.0021098307282
+   },
+   {
+    "nu": 0.0,
+    "kb": 2.0,
+    "EA0": 6999999.999999979,
+    "solved EA": 4325691.723473167,
+    "solved coupling": 45927.33124323995,
+    "solved dGJ": 1161.1174086950664,
+    "modifier EA": 6999999.999999979,
+    "modifier coupling": 116678.33333333336,
+    "modifier dGJ": 3500.38892388889,
+    "Rosen coupling": 116666.66666666669,
+    "Rosen dGJ": 3500.000000000001,
+    "helical EA": 4498893.571891053,
+    "helical coupling": 49944.6785945537,
+    "helical dGJ": 1258.2982108170004
+   },
+   {
+    "nu": 0.3,
+    "kb": 0.005,
+    "EA0": 7000000.000000002,
+    "solved EA": 6999962.094842558,
+    "solved coupling": 291.5771662118585,
+    "solved dGJ": 0.021858465588947662,
+    "modifier EA": 7000000.000000002,
+    "modifier coupling": 291.6958333333334,
+    "modifier dGJ": 0.021877430774305595,
+    "Rosen coupling": 291.6666666666667,
+    "Rosen dGJ": 0.021875000000000002,
+    "helical EA": 6999970.833497396,
+    "helical coupling": 291.6644791813184,
+    "helical dGJ": 0.021874804688924644
+   },
+   {
+    "nu": 0.3,
+    "kb": 0.05,
+    "EA0": 7000000.000000002,
+    "solved EA": 6996211.616425414,
+    "solved coupling": 2913.176383398076,
+    "solved dGJ": 2.1837241484658736,
+    "modifier EA": 7000000.000000002,
+    "modifier coupling": 2916.958333333334,
+    "modifier dGJ": 2.1877430774305564,
+    "Rosen coupling": 2916.6666666666674,
+    "Rosen dGJ": 2.187500000000001,
+    "helical EA": 6997084.972982365,
+    "helical coupling": 2914.4806305616216,
+    "helical dGJ": 2.1855482981833236
+   },
+   {
+    "nu": 0.3,
+    "kb": 0.1,
+    "EA0": 7000000.000000002,
+    "solved EA": 6984872.258516337,
+    "solved coupling": 5810.66501458916,
+    "solved dGJ": 8.70924222978342,
+    "modifier EA": 7000000.000000002,
+    "modifier coupling": 5833.916666666668,
+    "modifier dGJ": 8.750972309722226,
+    "Rosen coupling": 5833.333333333335,
+    "Rosen dGJ": 8.750000000000004,
+    "helical EA": 6988359.520984873,
+    "helical coupling": 5815.880087115564,
+    "helical dGJ": 8.718840897909583
+   },
+   {
+    "nu": 0.3,
+    "kb": 0.2,
+    "EA0": 7000000.000000002,
+    "solved EA": 6939898.652995127,
+    "solved coupling": 11497.056653497128,
+    "solved dGJ": 34.43077935546764,
+    "modifier EA": 7000000.000000002,
+    "modifier coupling": 11667.833333333336,
+    "modifier dGJ": 35.0038892388889,
+    "Rosen coupling": 11666.66666666667,
+    "Rosen dGJ": 35.000000000000014,
+    "helical EA": 6953749.371844137,
+    "helical coupling": 11528.151268602942,
+    "helical dGJ": 34.505770363118735
+   },
+   {
+    "nu": 0.3,
+    "kb": 0.5,
+    "EA0": 7000000.000000002,
+    "solved EA": 6641462.8986221375,
+    "solved coupling": 26698.33862308327,
+    "solved dGJ": 198.55426828340876,
+    "modifier EA": 7000000.000000002,
+    "modifier coupling": 29169.58333333334,
+    "modifier dGJ": 218.77430774305563,
+    "Rosen coupling": 29166.66666666667,
+    "Rosen dGJ": 218.75000000000006,
+    "helical EA": 6723818.93083492,
+    "helical coupling": 27116.727343455226,
+    "helical dGJ": 200.5518292211666
+   },
+   {
+    "nu": 0.3,
+    "kb": 1.0,
+    "EA0": 7000000.000000002,
+    "solved EA": 5769875.224789431,
+    "solved coupling": 41837.90689859247,
+    "solved dGJ": 608.7668809888869,
+    "modifier EA": 7000000.000000002,
+    "modifier coupling": 58339.16666666668,
+    "modifier dGJ": 875.0972309722225,
+    "Rosen coupling": 58333.33333333334,
+    "Rosen dGJ": 875.0000000000002,
+    "helical EA": 6045533.263005634,
+    "helical coupling": 44553.32630056469,
+    "helical dGJ": 634.0021098307282
+   },
+   {
+    "nu": 0.3,
+    "kb": 2.0,
+    "EA0": 7000000.000000002,
+    "solved EA": 3906781.348524744,
+    "solved coupling": 39462.891272063134,
+    "solved dGJ": 1073.6835724327034,
+    "modifier EA": 7000000.000000002,
+    "modifier coupling": 116678.33333333336,
+    "modifier dGJ": 3500.38892388889,
+    "Rosen coupling": 116666.66666666669,
+    "Rosen dGJ": 3500.000000000001,
+    "helical EA": 4498893.571891053,
+    "helical coupling": 49944.6785945537,
+    "helical dGJ": 1258.2982108170004
+   }
+  ]
+ },
+ "bar": [
+  {
+   "R/h": 1.0,
+   "Golovin": 8.898228205032567e-06,
+   "solved about X": 8.898225483635297e-06,
+   "solved about Y": 8.898225483635273e-06,
+   "straight": 8.571428571428717e-06,
+   "straight other": 8.571428571428578e-06
+  },
+  {
+   "R/h": 2.0,
+   "Golovin": 8.645129423491067e-06,
+   "solved about X": 8.645129240794983e-06,
+   "solved about Y": 8.64512924079423e-06,
+   "straight": 8.571428571428717e-06,
+   "straight other": 8.571428571428578e-06
+  },
+  {
+   "R/h": 5.0,
+   "Golovin": 8.582913524437384e-06,
+   "solved about X": 8.582913505574013e-06,
+   "solved about Y": 8.582913505574055e-06,
+   "straight": 8.571428571428717e-06,
+   "straight other": 8.571428571428578e-06
+  },
+  {
+   "R/h": 20.0,
+   "Golovin": 8.57214307620393e-06,
+   "solved about X": 8.572143075102186e-06,
+   "solved about Y": 8.572143075102191e-06,
+   "straight": 8.571428571428717e-06,
+   "straight other": 8.571428571428578e-06
+  },
+  {
+   "R/h": 100.0,
+   "Golovin": 8.571457138159615e-06,
+   "solved about X": 8.571457143164379e-06,
+   "solved about Y": 8.571457143164414e-06,
+   "straight": 8.571428571428717e-06,
+   "straight other": 8.571428571428578e-06
+  }
+ ],
+ "tube": [
+  {
+   "lambda": 1.0,
+   "R": 5.000000000000001,
+   "solved": 1.6307315341677016,
+   "Karman": 1.6343919442292796
+  },
+  {
+   "lambda": 1.5,
+   "R": 7.500000000000001,
+   "solved": 1.2913592617156975,
+   "Karman": 1.2934432103188822
+  },
+  {
+   "lambda": 2.0,
+   "R": 10.000000000000002,
+   "solved": 1.1662101009923025,
+   "Karman": 1.1674504191371908
+  },
+  {
+   "lambda": 3.0,
+   "R": 15.000000000000002,
+   "solved": 1.0746304582782273,
+   "Karman": 1.0751997061794143
+  },
+  {
+   "lambda": 5.0,
+   "R": 25.0,
+   "solved": 1.0270096469251278,
+   "Karman": 1.0272174404306935
+  }
+ ],
+ "contract": {
+  "mass": 2.030400000000003,
+  "mass closed form": 2.0304,
+  "mass straight": 2.16,
+  "contract rates": [
+   -2.0,
+   0.0,
+   0.0
+  ],
+  "frame": "B",
+  "with_pretwist on curved refused": false,
+  "with_pretwist on twisted refused": true
+ }
+}

@@ -212,7 +212,7 @@ and then mapped to $\mathbf{F}$ in E by the permutation and signs of (R0.6).
 `SaintVenantRecovery` (R7.1). `solid.SolidSectionAnalysis.point_stresses` (R7.7).
 `SectionStrength.from_thin_walled`, `from_solid` (R7.8), `evaluate`, `stresses`;
 `section_strength.to_analysis_forces` (R7.10); `SectionStrengthResult.critical`.
-`ply_failure`: `PlyStrength` and its defaults, `exposures`, `max_stress`, `tsai_wu`,
+`ply_failure`: `material_strength` and its defaults (LCM's `MaterialStrength`; `PlyStrength` deprecated), `exposures`, `max_stress`, `tsai_wu`,
 `hashin`, `puck`, which call laminate-constitutive-model's `laminate_ply_exposure` (R7.9).
 
 ## 6. Limits
@@ -241,7 +241,11 @@ Tsai–Wu and Hashin, Puck's modes A, B and C in plane stress and its fracture a
 transverse compression. `tests/test_formulation_fields.py`: the ply fields against
 `SaintVenantRecovery` and box torsion against Bredt's shear flow.
 [Example 14](../../examples/14_blade_section_strength/) finds the critical ply of a blade
-section by every criterion.
+section by every criterion. It also checks the 2D section's interface stresses
+(`SolidSectionAnalysis.interface_stresses`): against a layered beam's $VQ/(Db)$ to round-off on
+a strip with $\nu = 0$, as the width mean with $\nu = 0.3$, and against the thin-walled
+interlaminar stresses through a blade's spar cap and skin (within 9 % where the shear is over a
+fifth of its peak).
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 

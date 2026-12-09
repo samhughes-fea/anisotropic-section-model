@@ -20,20 +20,25 @@ Stresses and engineering strains in the order ``VOIGT``::
     [xx, yy, zz, yz, xz, xy]
 
 The 6 x 6 stiffness in section axes is ``C = T C_123 T^T`` with ``T`` the stress
-transformation (Bond) matrix of the rotation from material to section axes.
+transformation (Bond) matrix of the rotation from material to section axes. The rotation
+is laminate-constitutive-model's (``ply_axes_3d``, ``bond_matrix_3d``,
+``rotate_stiffness_to_axes``); this module only names the wall's directions ``x`` and ``s``.
 
 Public API
 ----------
-VOIGT, SolidMaterial, material_axes, bond_matrix.
+VOIGT, SolidMaterial, material_axes, bond_matrix (deprecated: LCM's ``bond_matrix_3d``).
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
+from laminate_constitutive_model.laminate_materials_3d import (ElasticProperties3D, bond_matrix_3d, ply_axes_3d,
+                                                              rotate_stiffness_to_axes)
 
 VOIGT: Tuple[str, ...] = ("xx", "yy", "zz", "yz", "xz", "xy")
 _PAIRS = ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))
@@ -58,8 +63,17 @@ class SolidMaterial:
         for name in ("E1", "E2", "E3", "G12", "G13", "G23"):
             if not getattr(self, name) > 0.0:
                 raise ValueError(f"SolidMaterial.{name} must be positive, got {getattr(self, name)}")
-        if np.linalg.eigvalsh(self.compliance())[0] <= 0.0:
-            raise ValueError("SolidMaterial constants are not positive definite")
+        try:
+            elastic = ElasticProperties3D(E1=self.E1, E2=self.E2, E3=self.E3, v12=self.nu12, v13=self.nu13,
+                                          v23=self.nu23, G12=self.G12, G13=self.G13, G23=self.G23)
+        except ValueError as exc:
+            raise ValueError("SolidMaterial constants are not positive definite") from exc
+        object.__setattr__(self, "_elastic", elastic)
+
+    @property
+    def elastic(self) -> ElasticProperties3D:
+        """The same constants as laminate-constitutive-model's ``ElasticProperties3D``."""
+        return self._elastic  # type: ignore[attr-defined]
 
     @classmethod
     def isotropic(cls, E: float, nu: float, rho: float = 0.0) -> "SolidMaterial":
@@ -78,7 +92,10 @@ class SolidMaterial:
     @classmethod
     def from_ply(cls, ply_material, nu23: Optional[float] = None) -> "SolidMaterial":
         """From a thin-walled ``PlyMaterial`` (``E1, E2, G12, nu12, G13, G23``), with ``E3 = E2``
-        and ``nu13 = nu12``. ``nu23`` defaults to ``E2 / (2 G23) - 1`` (transverse isotropy)."""
+        and ``nu13 = nu12``. ``nu23`` defaults to ``E2 / (2 G23) - 1`` (transverse isotropy).
+        An LCM ``MaterialCard`` (a wall laminate's ply material) gives ``from_material_card``."""
+        if hasattr(ply_material, "elastic") and nu23 is None:
+            return cls.from_material_card(ply_material)
         m = ply_material
         if nu23 is None:
             nu23 = m.E2 / (2.0 * m.G23) - 1.0
@@ -97,50 +114,33 @@ class SolidMaterial:
         return cls.from_elastic(card.elastic, card.density)
 
     def compliance(self) -> npt.NDArray[np.float64]:
-        """``S`` (6, 6) in material axes, Voigt order ``[11, 22, 33, 23, 13, 12]``."""
-        S = np.zeros((6, 6))
-        S[0, 0], S[1, 1], S[2, 2] = 1 / self.E1, 1 / self.E2, 1 / self.E3
-        S[0, 1] = S[1, 0] = -self.nu12 / self.E1
-        S[0, 2] = S[2, 0] = -self.nu13 / self.E1
-        S[1, 2] = S[2, 1] = -self.nu23 / self.E2
-        S[3, 3], S[4, 4], S[5, 5] = 1 / self.G23, 1 / self.G13, 1 / self.G12
-        return S
+        """``S`` (6, 6) in material axes, Voigt order ``[11, 22, 33, 23, 13, 12]`` (LCM's)."""
+        return np.array(self.elastic.compliance_matrix(), dtype=np.float64)
 
     def stiffness(self) -> npt.NDArray[np.float64]:
-        """``C`` (6, 6) in material axes."""
-        C = np.linalg.inv(self.compliance())
+        """``C`` (6, 6) in material axes (LCM's ``stiffness_matrix``)."""
+        C = np.array(self.elastic.stiffness_matrix(), dtype=np.float64)
         return 0.5 * (C + C.T)
 
     def stiffness_in_section(self, theta_deg: float = 0.0, alpha_deg: float = 0.0) -> npt.NDArray[np.float64]:
-        """``C`` (6, 6) in section axes for ply angle ``theta`` in a wall at angle ``alpha``."""
-        T = bond_matrix(material_axes(theta_deg, alpha_deg))
-        C = T @ self.stiffness() @ T.T
-        return 0.5 * (C + C.T)
+        """``C`` (6, 6) in section axes for ply angle ``theta`` in a wall at angle ``alpha``
+        (laminate-constitutive-model's ``rotate_stiffness_to_axes`` with ``material_axes``)."""
+        return rotate_stiffness_to_axes(self.stiffness(), material_axes(theta_deg, alpha_deg))
 
 
 def material_axes(theta_deg: float, alpha_deg: float) -> npt.NDArray[np.float64]:
-    """Columns ``e1, e2, e3`` in section axes ``(x, y, z)`` (see the module notes)."""
-    th, al = np.deg2rad(theta_deg), np.deg2rad(alpha_deg)
-    x = np.array([1.0, 0.0, 0.0])
-    s = np.array([0.0, np.cos(al), np.sin(al)])
-    n = np.cross(x, s)
-    e1 = np.cos(th) * x + np.sin(th) * s
-    e2 = -np.sin(th) * x + np.cos(th) * s
-    return np.column_stack([e1, e2, n])
+    """Columns ``e1, e2, e3`` in section axes ``(x, y, z)`` (see the module notes): LCM's
+    ``ply_axes_3d`` in the plane of ``x`` and the wall direction ``s`` at angle ``alpha``."""
+    al = np.deg2rad(alpha_deg)
+    return ply_axes_3d(float(theta_deg), [1.0, 0.0, 0.0], [0.0, np.cos(al), np.sin(al)])
 
 
 def bond_matrix(R: npt.ArrayLike) -> npt.NDArray[np.float64]:
-    """Stress transformation ``sigma_section = T sigma_material`` for the rotation ``R``
-    (columns: material axes in section axes), Voigt order ``VOIGT``.
+    """Deprecated: use laminate-constitutive-model's ``bond_matrix_3d``; removal in 0.19.0.
 
-    Engineering strains transform with ``T^-T``, so ``C_section = T C_material T^T``.
+    Stress transformation ``sigma_section = T sigma_material`` for the rotation ``R``
+    (columns: material axes in section axes), Voigt order ``VOIGT``.
     """
-    R = np.asarray(R, dtype=np.float64)
-    T = np.zeros((6, 6))
-    for I, (i, j) in enumerate(_PAIRS):
-        for J, (k, m) in enumerate(_PAIRS):
-            if k == m:
-                T[I, J] = R[i, k] * R[j, m]
-            else:
-                T[I, J] = R[i, k] * R[j, m] + R[i, m] * R[j, k]
-    return T
+    warnings.warn("solid.bond_matrix is deprecated and will be removed in 0.19.0: use "
+                  "laminate-constitutive-model's bond_matrix_3d", DeprecationWarning, stacklevel=2)
+    return bond_matrix_3d(R)

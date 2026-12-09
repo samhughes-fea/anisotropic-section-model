@@ -30,7 +30,7 @@ anisotropic.
 | Blade and section geometry | [implicit-geometry-kernel](https://github.com/samhughes-fea/implicit-geometry-kernel) |
 | Ply and laminate constitutive behaviour | [laminate-constitutive-model](https://github.com/samhughes-fea/laminate-constitutive-model) |
 | Shell and solid models of the whole blade | [shell-fem](https://github.com/samhughes-fea/shell-fem) |
-| Anything along the span: beam elements, solves, load cases, buckling and the GBT signature curve | [1d-fem](https://github.com/samhughes-fea/1d-fem) |
+| Anything along the span: beam elements, beam solves and their load cases, buckling and the GBT signature curve | [1d-fem](https://github.com/samhughes-fea/1d-fem) |
 | Nonlinear material, damage and fatigue | Not modelled ([0009](docs/decisions/0009-modelling-scope.md)) |
 | Oblique sections | Not planned ([0009](docs/decisions/0009-modelling-scope.md)) |
 
