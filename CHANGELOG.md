@@ -26,6 +26,10 @@
 
 - Documentation: the worked examples are grouped into eight chapters by what they ask of a section (foundations, couplings, warping and GBT, station modifiers, second-order and stability terms, strength and layup derivatives, geometry to a beam model, verification and range of use); the index's API table is in number order and no longer lists `SectionModes` for example 02, and the README counts all twenty-three examples (#142).
 
+### Fixed
+
+- Thin-walled warping modes: on a thin circular tube of 64 or more segments, round-off was kept as a Saint-Venant warping mode, so one of the n = 2 shear-lag pair fell into the Saint-Venant basis. A Saint-Venant field is now kept by its shear energy against its force's compliance, not against the largest field (GB-004, #117).
+
 ## [0.18.0] - 2026-12-09
 
 ### Added

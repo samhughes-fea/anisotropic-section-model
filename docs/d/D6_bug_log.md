@@ -21,6 +21,8 @@ requests.
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Open | – | – |
+| [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
+| [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
 
@@ -156,6 +158,60 @@ $\sqrt{E\Gamma/S}$ is 0.043 m against 0.100 m.
 section's whole warping, its through-thickness (secondary) part included, so it also
 strains each wall in through-thickness shear, $\gamma_{xn} \approx -r_t\,d$. In thin-wall
 theory the secondary warping follows the twist rate, not the warping amplitude.
+
+### GB-004
+
+**Status:** Fixed, found 2026-12-06 (#116).
+
+**Symptom.** On a thin circular tube (R = 0.1 m), `CrossSectionModes.n_sv_warping` was 2
+on 32 segments and 3 on 64 or more. The third "Saint-Venant" mode was one of the n = 2
+shear-lag pair (its $\mu$ about 4 times the closed form, harmonics mixed), so only one of
+the pair was left among the shear-lag modes.
+
+**Root cause.** `_warping_basis` dropped a Saint-Venant field only when its $A$-norm was
+below $10^{-12}$ of the largest field's. A tube has no torsional warping, so that field is
+round-off (about $10^{-20}$), and its largest field, the flexural warping, is itself a
+polygon residue that falls as $h^2$. From 64 segments the ratio passed the test and the
+round-off was normalised into a mode.
+
+**Fix.** Each field is measured by its shear energy against its force's compliance,
+$W_0^T E W_0 / F_{ii}$ (and $W_1^T E W_1 / (F_{ii} L^2)$ with $L$ the section size), a
+ratio that does not depend on the section, and fields below $10^{-10}$ are dropped. On the
+tube the round-off field is at $10^{-31}$ and the real ones at $5\times10^{-5}$ or more; the
+three-cell blade section of example 02 keeps its three Saint-Venant modes (dropped fields
+$3\times10^{-14}$ or less, kept ones $3\times10^{-2}$ or more).
+
+**Verification.** `tests/test_warping_modes_tube.py`: two Saint-Venant modes and the n = 2
+pair equal to $(A_{66}/A_{11})(2/R)^2$ within 0.5 % on 32, 64 and 128 segments. It failed
+on 64 and 128 before the fix.
+
+### GB-005
+
+**Status:** Open, found 2026-12-08 (#125).
+
+**Symptom.** `CrossSectionModes` returned wrong distortional modes, with no warning, on a
+section with a wall far shorter than its neighbours. On a 0.3 x 0.2 m aluminium box with
+12 segments a side, an extra 0.01 mm segment beside each point gave unordered eigenvalues
+(21.8, 13.97, 1.03, ... against 0.9377, 20614, ...), and a 0.001 mm one a `LinAlgError`
+(B not positive definite). On example 18's three-cell section cut by the geometry kernel at
+81 aerofoil points it gave spurious modes; at 161, unordered and partly negative ones.
+
+**Evidence.** Found by the distortion example's thread. The kernel cuts carried sliver walls
+down to 41 µm (kernel SG-042, issue #226 there); merging the walls under 1 mm gave the
+lowest mode 2.388 at 41, 81 and 161 points.
+
+**Root cause.** Two parts. `_admissible` takes the null space of the constraint matrix with
+a tolerance of $10^{-10}\max|G|$; the no-shear rows carry $1/l_e$, so the shortest wall sets
+the tolerance and vectors that violate the constraints get in (residual $6\times10^{-3}$ at
+161 points). And a wall's transverse bending stiffness goes as $1/l_e^3$, so a 10 µm wall puts
+entries about $10^{15}$ times the lowest mode's energy into $B$ and the low eigenvalues are
+lost to round-off, even with exact constraints.
+
+**Intended fix.** Scale the constraint rows to unit length, and refuse or warn on a wall
+shorter than a set fraction of the section, naming it. Workaround: cut kernel sections at
+41 aerofoil points, or use a kernel with SG-042 fixed. Shorter walls (0.343 mm and 0.180 mm, at 81 and 161 points)
+remain where the cap-skin bond spills past the aft web foot; that is kernel SG-043
+(issue #242 there).
 
 ## Closed forms (CF)
 
