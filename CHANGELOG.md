@@ -4,7 +4,7 @@
 
 ### Added
 
-- Documentation: worked example 44, layup derivatives of the stiffness and mass. The exact derivatives of the 6 × 6, classical, mass, Benscoter and second-order matrices (`section_derivative`, `solid_section_derivative`, `section_analysis_derivative`) for ply angles and thicknesses on a thin-walled and a 2D-meshed composite box, against sections rebuilt with the ply changed (1e-6 on the thin-walled section); mass rates against ρ times the wall lengths; the two engines' rates side by side. Bug log SM-003 records that the 2D mesh's butt-jointed corners put up to 0.3 % into the thickness derivatives of outer plies (#155) (#PR).
+- Documentation: worked example 44, layup derivatives of the stiffness and mass. The exact derivatives of the 6 × 6, classical, mass, Benscoter and second-order matrices (`section_derivative`, `solid_section_derivative`, `section_analysis_derivative`) for ply angles and thicknesses on a thin-walled and a 2D-meshed composite box, against sections rebuilt with the ply changed (1e-6 on the thin-walled section); mass rates against ρ times the wall lengths; the two engines' rates side by side. Bug log SM-003 records that the 2D mesh's butt-jointed corners put up to 0.3 % into the thickness derivatives of outer plies (#155) (#157).
 
 ### Changed
 
