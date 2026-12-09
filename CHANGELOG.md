@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- `ply_failure.material_strength(...)`: laminate-constitutive-model's `MaterialStrength` (one ply material's strengths with its own Tsai-Wu interaction and Puck inclinations) with this package's defaults (`S13 = S12`, `S23` from Puck's `R_TT`), for callers that do not import LCM. Every strength argument (`exposures`, `SectionStrength`, the derivatives) takes a `MaterialStrength`, which keeps its own settings (#137).
+
+### Changed
+
+- Needs laminate-constitutive-model 0.7.0. `card_from_constants` is LCM's `ElasticProperties3D.from_ply_constants`; the solid engine's wall rotation (`SolidMaterial.stiffness_in_section`, ply stress recovery, layup sensitivities) is LCM's `ply_axes_3d` / `bond_matrix_3d` / `rotate_stiffness_to_axes`; the thin-walled ply rotations are LCM's `strain_transformation` / `shear_transformation`. Every golden number is unchanged, as the suite boundary asks (#137).
+- The removal of the deprecated `PlyMaterial` and `Ply` moves to 0.19.0, so 1d-fem can move off them after this release (#137).
+- Examples 14, 15 and 40 use LCM's classes (`material_strength`, `card_from_constants`, `make_ply`); example 40's numbers are unchanged (#137).
+
+### Deprecated
+
+- `ply_failure.PlyStrength`, for LCM's `MaterialStrength` (`material_strength` builds one; `PlyStrength.material_strength()` converts). Removal in 0.19.0 (#137).
+- `solid.bond_matrix`, for LCM's `bond_matrix_3d`. Removal in 0.19.0 (#137).
+
 ## [0.17.1] - 2026-12-08
 
 ### Added

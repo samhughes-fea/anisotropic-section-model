@@ -128,12 +128,14 @@ positions in `z_nodes`. [Examples 01](../../examples/01_box_spar_torsion/) to
 ## Check ply strength
 
 Ply strengths come from the laminate's material cards by default. To use other
-allowables, pass one `PlyStrength`, a mapping from the material card, or a callable:
+allowables, pass one strength (laminate-constitutive-model's `StrengthProperties3D`, or its
+`MaterialStrength` with the material's own Tsai–Wu interaction and Puck parameters, which
+`material_strength` builds), a mapping from the material card, or a callable:
 
 ```python
-from anisotropic_section_model.ply_failure import PlyStrength
+from anisotropic_section_model.ply_failure import material_strength
 
-allowables = PlyStrength(Xt=1.2e9, Xc=0.9e9, Yt=40e6, Yc=150e6, S12=70e6)
+allowables = material_strength(Xt=1.2e9, Xc=0.9e9, Yt=40e6, Yc=150e6, S12=70e6)
 check = SectionStrength.from_thin_walled(section, strengths={card: allowables},
                                          points_per_wall=9, points_per_ply=3)
 result = check.evaluate(forces, reference=(0.0, 0.05))   # forces about the reference point

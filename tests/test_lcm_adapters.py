@@ -81,9 +81,9 @@ def test_deprecated_ply_classes_warn_and_give_the_same_wall():
 
     from anisotropic_section_model.thin_walled.laminate import Ply, card_from_constants
 
-    with pytest.warns(DeprecationWarning, match="0.18.0"):
+    with pytest.warns(DeprecationWarning, match="0.19.0"):
         mat = PlyMaterial(135e9, 9.5e9, 5.2e9, 0.30, 5.0e9, 3.3e9, rho=1550.0)
-    with pytest.warns(DeprecationWarning, match="0.18.0"):
+    with pytest.warns(DeprecationWarning, match="0.19.0"):
         old = [Ply(mat, a, 0.25e-3) for a in (0, 45, -45, 90)]
     wall_old = WallLaminate(old)
     assert wall_old.plies == tuple(old)
@@ -127,3 +127,53 @@ def test_make_ply_is_an_lcm_ply():
 
     p = make_ply(CARD, 0.25e-3, 45)
     assert isinstance(p, LcmPly) and (p.material, p.thickness, p.angle) == (CARD, 0.25e-3, 45.0)
+
+
+def test_material_strength_replaces_ply_strength():
+    """``material_strength`` gives LCM's ``MaterialStrength`` with ``PlyStrength``'s defaults, and
+    the same exposures; ``PlyStrength`` is deprecated and converts to it."""
+    from laminate_constitutive_model import MaterialStrength, PuckParameters
+
+    from anisotropic_section_model.ply_failure import is_strength, material_strength
+
+    ref = np.load(Path(__file__).parent / "data" / "ply_failure_1dfem.npz")
+    s = ref["stress"]
+    args = dict(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, Zt=40e6, F_star=0.2, p_TL_t=0.35, p_TL_c=0.3)
+    with pytest.warns(DeprecationWarning, match="0.19.0"):
+        old = PlyStrength(**args)
+    new = material_strength(**args)
+    assert isinstance(new, MaterialStrength) and is_strength(new)
+    assert new == old.material_strength()
+    assert new.strength.S23 == pytest.approx(200e6 / 2.5) and new.strength.S13 == 80e6
+    assert (new.tsai_wu_interaction, new.puck) == (0.2, PuckParameters(0.35, 0.3, 0.25))
+    assert material_strength(**{**args, "F_star": -0.5}).tsai_wu_interaction == "tsai-wu"
+    a, b = exposures(s, old), exposures(s, new)
+    for key in ("max_stress", "tsai_wu", "hashin", "puck", "puck_angle", "exposure"):
+        assert np.array_equal(a[key], b[key]), key
+    # a MaterialStrength keeps its own settings, as PlyStrength did
+    c = exposures(s, new, tsai_wu_interaction="hoffman")
+    assert np.array_equal(c["tsai_wu"], b["tsai_wu"])
+    with pytest.raises(ValueError):
+        material_strength(**{**args, "F_star": 1.0})
+
+
+def test_wall_rotations_are_lcm_rotations():
+    """The solid wall rotation and the thin-walled ply rotations are LCM's, equal to the
+    formulas this package had."""
+    from laminate_constitutive_model import bond_matrix_3d
+
+    from anisotropic_section_model.solid.material import bond_matrix, material_axes
+    from anisotropic_section_model.thin_walled.laminate import shear_rotation, strain_rotation
+
+    for th, al in ((0.0, 0.0), (30.0, 73.0), (-45.0, 200.0), (90.0, -35.0)):
+        t, a = np.deg2rad(th), np.deg2rad(al)
+        x, s_ = np.array([1.0, 0, 0]), np.array([0.0, np.cos(a), np.sin(a)])
+        e1, e2 = np.cos(t) * x + np.sin(t) * s_, -np.sin(t) * x + np.cos(t) * s_
+        assert np.allclose(material_axes(th, al), np.column_stack([e1, e2, np.cross(x, s_)]), atol=1e-15)
+        c, s = np.cos(t), np.sin(t)
+        assert np.allclose(strain_rotation(t), [[c * c, s * s, c * s], [s * s, c * c, -c * s],
+                                                [-2 * c * s, 2 * c * s, c * c - s * s]], atol=1e-15)
+        assert np.allclose(shear_rotation(t), [[c, s], [-s, c]], atol=1e-15)
+    R = material_axes(30.0, 73.0)
+    with pytest.warns(DeprecationWarning, match="bond_matrix_3d"):
+        assert np.array_equal(bond_matrix(R), bond_matrix_3d(R))

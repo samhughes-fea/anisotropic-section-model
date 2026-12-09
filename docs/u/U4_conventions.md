@@ -72,9 +72,9 @@ its sign, so its twist has the opposite sign to windIO's and to
 | `SectionStrength.from_thin_walled` | `strengths`, `points_per_wall`, `points_per_ply` | `None`, 5, 3 | strengths from the material cards; points along each wall and through each ply, ends included |
 | `SectionStrength.evaluate`, `stresses`, `derivative` | `order` | `"beam"` | forces in B's `axes.FORCES` order; `"analysis"` takes engine forces about the origin |
 | `SectionStrength.derivative`, `gradients` | `criteria`, `tol` | `("max_stress", "tsai_wu")`, 1e-3 | the smooth criteria; the relative gap below which `near_tie` is set |
-| `PlyStrength` | `S23`; `Zt`, `Zc` | Puck's Yc / (2 (1 + p_TT)); Yt, Yc | transversely isotropic ply |
-| `PlyStrength` | `F_star` | −0.5 | normalised Tsai–Wu interaction |
-| `PlyStrength` | `p_TL_t`, `p_TL_c`, `p_TT` | 0.30, 0.25, 0.25 | Puck inclination parameters (glass/epoxy; carbon/epoxy is about 0.35, 0.30, 0.25 to 0.30) |
+| `material_strength` | `S23`; `Zt`, `Zc` | Puck's Yc / (2 (1 + p_TT)); Yt, Yc | transversely isotropic ply |
+| `material_strength` | `F_star` | −0.5 | normalised Tsai–Wu interaction |
+| `material_strength` | `p_TL_t`, `p_TL_c`, `p_TT` | 0.30, 0.25, 0.25 | Puck inclination parameters (glass/epoxy; carbon/epoxy is about 0.35, 0.30, 0.25 to 0.30) |
 | `TimoshenkoBeam` | `n_elements`, `shear` | 20, `True` | exact elements; `shear=False` or a 4 × 4 gives Euler–Bernoulli |
 | `RestrainedTorsionBeam.from_section` | `vlasov`, `other_strains`, `n_elements` | `False`, `"free"`, 80 | Benscoter; GJ_free; finite elements for general supports |
 | `RestrainedTorsionBeam.cantilever_tip_torque` | `tip_warping` | `"free"` | |
@@ -96,7 +96,7 @@ Errors are raised when an object is built or a function is called.
 | `TypeError`, `ValueError` | `SectionStrength.from_thin_walled`, `from_solid` | `strengths` of the wrong type; no ply or element with a strength |
 | `ValueError` | `SectionStrength.evaluate` and the derivatives | forces without six entries; an unknown `order`; a `reference` with `order="analysis"`; a criterion with no exposure gradient |
 | `NotImplementedError` | `SectionStrength.influence_derivative` | a check not built by `from_thin_walled` or `from_solid` |
-| `ValueError` | `PlyStrength` | a strength that is not positive, or `F_star` outside (−1, 1) |
+| `ValueError` | `material_strength` | a strength that is not positive, or `F_star` outside (−1, 1) |
 | `ValueError` | `TimoshenkoBeam` | a stiffness that is not 6 × 6 or 4 × 4, no length, decreasing `z_nodes`, a load or support off a node, or supports that leave a rigid-body motion free |
 | `ValueError` | `RestrainedTorsionBeam` | GJ, EΓ or length not positive; an unknown `other_strains` or `tip_warping` |
 | `ValueError` | `GeneralizedBeam` | an unknown `warping`, decreasing `z_nodes`, a load or support not at an element end, or a bad axial-load `distribution` |
