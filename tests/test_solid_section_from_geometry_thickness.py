@@ -27,6 +27,7 @@ from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
+from laminate_binding import by_kind  # noqa: E402
 
 GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
 CARBON = PlyMaterial(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
@@ -38,7 +39,7 @@ def lam(mat, angles, t=0.5e-3):
 
 SKIN, WEB, CAP = lam(GLASS, [0, 45, -45, -45, 45, 0]), lam(GLASS, [45, -45, -45, 45]), lam(CARBON, [0] * 16)
 LIBRARY = {11: SKIN, 12: WEB, 13: CAP}
-BINDING = {"skin": 11, "web": 12, "cap": 13}
+BINDING = by_kind({"skin": 11, "web": 12, "cap": 13})
 H = 0.02
 
 
@@ -81,7 +82,7 @@ def test_cut_mesh_carries_ply_tags_and_velocities(box):
 
 def test_unnamed_laminates_get_fresh_ids():
     cut = _cut()
-    mesh = section_mesh_from_cut(cut, {"skin": SKIN, "web": 12, "cap": CAP}, {12: WEB}, element_size=0.04)
+    mesh = section_mesh_from_cut(cut, by_kind({"skin": SKIN, "web": 12, "cap": CAP}), {12: WEB}, element_size=0.04)
     assert mesh.laminates[12] is WEB
     assert {id(v) for k, v in mesh.laminates.items() if k != 12} == {id(SKIN), id(CAP)}
     assert min(k for k in mesh.laminates if k != 12) == 13

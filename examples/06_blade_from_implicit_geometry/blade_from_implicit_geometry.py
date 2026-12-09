@@ -32,6 +32,7 @@ import numpy as np
 from _shared.checks import Checks
 from _shared.frames import mesh_xy
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save
+from _shared.binding import by_kind  # noqa: E402
 from anisotropic_section_model import ThinWalledSection
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
@@ -48,11 +49,11 @@ GALLERY = ["0A", "1C-F", "2B-F", "2D-F", "3C-CN", "5D-F"]
 
 def laminates(lib):
     glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
-    return {
+    return by_kind({
         "skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
         "web": Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3),
         "cap": Laminate.from_angles(carbon, [0] * 16, 0.5e-3),
-    }
+    })
 
 
 def prismatic():
@@ -131,7 +132,7 @@ def tapered(lams):
         z_owner = zs[max(i, 1) - 1]
         owned = BladeGeometry(stations, "2D-F-LE-0R", SKIN_T, float(cap_t(z_owner)), 0.004,
                               web_offsets=(0.3, 0.75), pitch_axis=0.3)
-        direct = ThinWalledSection.from_geometry(owned.section_at(float(z)), dict(lams, cap=cap(z_owner)))
+        direct = ThinWalledSection.from_geometry(owned.section_at(float(z)), by_kind(lams, cap=cap(z_owner)))
         meshed = ThinWalledSection.from_blade_mesh(blade, z=float(z))
         for name, sec in (("geometry", direct), ("mesh", meshed)):
             for k, v in section_numbers(sec).items():

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Deprecated
+
+- The fallback from a wall's label to its region and then its kind when the geometry builders (`ThinWalledSection.from_geometry`, `thin_walled_from_cut`, the solid `section_mesh_from_cut`, `section_taper_from_geometry`, `BeamDynBlade.from_geometry`) look up its laminate: it warns, removal in 0.20.0. Key the laminates by full wall label, or pass a callable `laminates(wall)`, now accepted everywhere a laminates map is (`thin_walled.from_geometry.wall_entry`); binding layers to laminates is plybook's job (tidalshell boundaries). Tests and examples 06, 07, 12 and 18 bind by kind with a small callable map (#163).
+
+### Documentation
+
+- The manual calls the solvers' engine frame A, not E: E is the geometry kernel's laminate frame (R0 and the R manual; decision 0003 notes the rename) (#163).
+
 ### Added
 
 - `external.precomp`: an optional adapter that runs PreComp through WISDEM (`pip install wisdem`) and returns its stiffnesses, centres and mass with the WISDEM version. Benchmark `precomp_same_section` and V8: ASM's thin-walled section against PreComp on four public tubes, within 0.012 % once PreComp's outer-perimeter integration and its ply-by-ply hoop condensation (which keeps a third of a balanced ±45° wall's shear stiffness) are taken out (#140).

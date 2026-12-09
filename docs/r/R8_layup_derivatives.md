@@ -92,7 +92,7 @@ gives the derivative of the warping fields and of $\boldsymbol\Phi$. Then from (
 
 The shortcut $\mathbf{C}_s' = -\int\boldsymbol\Phi^\top\mathbf{k}_c'\boldsymbol\Phi\,ds$ is not
 exact here, because the rate-of-warping problem is not a minimum of the section energy.
-The derivatives are computed in the engine frame E; the map of (R0.6) is constant, so in
+The derivatives are computed in the engine frame A; the map of (R0.6) is constant, so in
 frame B, where the section contract hands them out, they turn as the stiffness does.
 
 The mass matrix (R2.15)–(R2.16) is linear in the wall mass moments, so its derivative

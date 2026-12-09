@@ -191,7 +191,7 @@ M_Z \leftarrow M_Z + X_r F_Y - Y_r F_X,
 \tag{R7.10}
 \end{equation*}
 
-and then mapped to $\mathbf{F}$ in E by the permutation and signs of (R0.6).
+and then mapped to $\mathbf{F}$ in A by the permutation and signs of (R0.6).
 
 ## 4. Algorithm
 
