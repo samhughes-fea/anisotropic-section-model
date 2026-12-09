@@ -212,7 +212,7 @@ and then mapped to $\mathbf{F}$ in E by the permutation and signs of (R0.6).
 `SaintVenantRecovery` (R7.1). `solid.SolidSectionAnalysis.point_stresses` (R7.7).
 `SectionStrength.from_thin_walled`, `from_solid` (R7.8), `evaluate`, `stresses`;
 `section_strength.to_analysis_forces` (R7.10); `SectionStrengthResult.critical`.
-`ply_failure`: `PlyStrength` and its defaults, `exposures`, `max_stress`, `tsai_wu`,
+`ply_failure`: `material_strength` and its defaults (LCM's `MaterialStrength`; `PlyStrength` deprecated), `exposures`, `max_stress`, `tsai_wu`,
 `hashin`, `puck`, which call laminate-constitutive-model's `laminate_ply_exposure` (R7.9).
 
 ## 6. Limits

@@ -18,6 +18,7 @@ back.
 | [V5](V5_beams_beamdyn.md) | Reference beams and BeamDyn | `TimoshenkoBeam` against closed forms; BeamDyn and windIO against the IEA 15 MW files | R6, R10 | `test_timoshenko_beam.py`, `test_beamdyn_export.py`, example 07 |
 | [V6](V6_strength_derivatives.md) | Strength and layup derivatives | Exposures at the strengths, linearity, derivatives against finite differences, ply stresses against a shell model | R7, R8 | `test_ply_failure.py`, `test_strength_checks.py`, `test_strength_layup_derivative.py`, `test_solid_layup_sensitivity.py`, examples 14 and 15 |
 | [V7](V7_examples.md) | The worked examples | Each example's checks, count and margin | all | `test_examples.py`, CI's `examples` job |
+| [V8](V8_precomp_same_section.md) | PreComp on the same section | The thin-walled section against PreComp (through WISDEM) on four tubes, after PreComp's outer perimeter and per-ply hoop condensation | R2 | `test_benchmark_precomp_same_section.py`, `benchmarks/precomp_same_section` |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -44,4 +45,5 @@ V4_shell_models
 V5_beams_beamdyn
 V6_strength_derivatives
 V7_examples
+V8_precomp_same_section
 ```

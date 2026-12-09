@@ -228,6 +228,30 @@ if (ROOT / "benchmarks" / "becas_same_mesh" / "becas_reference.json").exists():
               1e-6, "test_built_against_becas", unit="scaled")(lambda n=_name: _becas_built_against_stored(n))
 
 
+# --- V8 PreComp on the same section -----------------------------------------------------------
+
+def _precomp_bench():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "precomp_same_section_run", ROOT / "benchmarks" / "precomp_same_section" / "run.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _precomp_against_stored(case):
+    bench = _precomp_bench()
+    rows = bench.compare()["cases"][case]
+    return max(abs(rows[q]["difference"]) for q in bench.QUANTITIES)
+
+
+if (ROOT / "benchmarks" / "precomp_same_section" / "precomp_reference.json").exists():
+    for _name in ("iso_tube", "ud_tube", "pm45_tube", "pm45_unsym_tube"):
+        check("V8", f"{_name}: EA, EI and GJ against PreComp, after its outer perimeter and per-ply "
+              "hoop condensation", "PreComp (stored by run.py --precomp)", 2e-3,
+              "test_asm_against_recorded_precomp")(lambda n=_name: _precomp_against_stored(n))
+
+
 # --- V3 Published BECAS and VABS results -----------------------------------------------------
 
 def _vabs():
@@ -503,7 +527,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"
