@@ -273,8 +273,9 @@ README on the physics and the results, and each checks itself against its refere
    term, GBT geometric terms and Brazier flattening against closed forms (43).
 6. **Strength and layup derivatives:** ply stresses and failure exposures of blade
    sections (14), their layup derivatives (15), and those of the stiffness and mass (44).
-7. **From geometry to a beam model:** sections cut from the implicit geometry (06), and a
-   blade written for BeamDyn and windIO (07).
+7. **From geometry to a beam model:** the section contract a beam code relies on (45),
+   sections cut from the implicit geometry (06), and a blade written for BeamDyn and
+   windIO (07).
 8. **Verification and range of use:** the solid section against every BECAS and VABS
    validation case (11), the grid convergence index (17), and where the thin-walled
    engine is good enough (40).
