@@ -18,6 +18,7 @@
 
 ### Deprecated
 
+- The removal of `PlyMaterial`, `Ply`, `PlyStrength` and `solid.bond_matrix` moves from 0.19.0 to 0.20.0, with the region and kind laminate fallback and `SolidSection(taper_rates=)`, so 1d-fem can move off every deprecated name against one release (#169).
 - `SolidSection(taper_rates=)` in the mesh's own axes, for `node_rates` in B; removal in 0.20.0. `solid.SolidSectionAnalysis(taper_rates=)` (the engine) is unchanged (#165).
 - The fallback from a wall's label to its region and then its kind when the geometry builders (`ThinWalledSection.from_geometry`, `thin_walled_from_cut`, the solid `section_mesh_from_cut`, `section_taper_from_geometry`, `BeamDynBlade.from_geometry`) look up its laminate: it warns, removal in 0.20.0. Key the laminates by full wall label, or pass a callable `laminates(wall)`, now accepted everywhere a laminates map is (`thin_walled.from_geometry.wall_entry`); binding layers to laminates is plybook's job (tidalshell boundaries). Tests and examples 06, 07, 12 and 18 bind by kind with a small callable map (#163).
 
