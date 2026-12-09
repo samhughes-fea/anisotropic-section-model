@@ -92,7 +92,7 @@ Errors are raised when an object is built or a function is called.
 |---|---|---|
 | `ValueError` | `ThinWalledSection` | no walls, a wall whose ends coincide or whose length is zero, a point on no wall, walls that do not form one connected section, or an unknown `wall_bending` |
 | `ValueError` | `ThinWalledSection.from_blade_mesh` | no `z` for a plain mesh, an element whose material axis is not the beam axis, or no element edges on the plane `z` |
-| `KeyError`, `ValueError` | `ThinWalledSection.from_geometry` | no laminate for a wall's label, region or kind; a skin or cap laminate thicker or thinner than the cut by more than `thickness_tol` |
+| `KeyError`, `ValueError` | `ThinWalledSection.from_geometry` | no laminate for a wall (by exact label or callable); a skin or cap laminate thicker or thinner than the cut by more than `thickness_tol` |
 | `TypeError`, `ValueError` | `SectionStrength.from_thin_walled`, `from_solid` | `strengths` of the wrong type; no ply or element with a strength |
 | `ValueError` | `SectionStrength.evaluate` and the derivatives | forces without six entries; an unknown `order`; a `reference` with `order="analysis"`; a criterion with no exposure gradient |
 | `NotImplementedError` | `SectionStrength.influence_derivative` | a check not built by `from_thin_walled` or `from_solid` |

@@ -52,6 +52,7 @@ from matplotlib.patches import Patch as Swatch  # noqa: E402
 
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
+from _shared.binding import by_kind  # noqa: E402
 from anisotropic_section_model import (  # noqa: E402
     SolidSection,
     ThinWalledSection,
@@ -189,9 +190,9 @@ def box_results(lib):
 # ----------------------------------------------------------------------------- the blade
 def blade_section(lib, rear_web, caps):
     glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
-    lams = {"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
+    lams = by_kind({"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
             "web": Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3),
-            "cap": Laminate.from_angles(carbon if caps == "carbon" else glass, [0] * 16, 0.5e-3)}
+            "cap": Laminate.from_angles(carbon if caps == "carbon" else glass, [0] * 16, 0.5e-3)})
     airfoil = Airfoil.naca4("0024")
     stations = [Station(0.0, CHORD, airfoil, pitch_axis=PITCH_AXIS), Station(LENGTH, CHORD, airfoil, pitch_axis=PITCH_AXIS)]
     geo = BladeGeometry(stations, "2D-F-LC-0R", lams["skin"].thickness, spar_cap_thickness=lams["cap"].thickness,

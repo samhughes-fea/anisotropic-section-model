@@ -23,6 +23,7 @@ from anisotropic_section_model.solid.mesh import parse_section_mesh_2d  # noqa: 
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut  # noqa: E402
+from laminate_binding import by_kind  # noqa: E402
 
 GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
 CARBON = PlyMaterial(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
@@ -33,9 +34,9 @@ def lam(mat, angles, t=0.5e-3):
     return WallLaminate([Ply(mat, a, t) for a in angles])
 
 
-COMPOSITE = {"skin": lam(GLASS, [0, 45, -45, -45, 45, 0]), "web": lam(GLASS, [45, -45, -45, 45]),
-             "cap": lam(CARBON, [0] * 16)}
-ISOTROPIC = {"skin": lam(ISO, [0] * 6), "web": lam(ISO, [0] * 4), "cap": lam(ISO, [0] * 16)}
+COMPOSITE = by_kind({"skin": lam(GLASS, [0, 45, -45, -45, 45, 0]), "web": lam(GLASS, [45, -45, -45, 45]),
+                     "cap": lam(CARBON, [0] * 16)})
+ISOTROPIC = by_kind({"skin": lam(ISO, [0] * 6), "web": lam(ISO, [0] * 4), "cap": lam(ISO, [0] * 16)})
 
 
 def stations():
@@ -114,11 +115,11 @@ def test_cut_mesh_stations_are_columns_across_the_wall():
 def test_missing_laminate_names_the_wall():
     cut = BladeGeometry(stations(), "1A-F-LC-0R", 0.003, 0.008, 0.002, pitch_axis=0.3).section_at(1.0)
     with pytest.raises(KeyError, match="shear_web_0"):
-        section_mesh_from_cut(cut, {"skin": ISOTROPIC["skin"]})
+        section_mesh_from_cut(cut, by_kind({"skin": ISOTROPIC["skin"]}))
 
 
-THICK = {"skin": lam(GLASS, [0, 45, -45, -45, 45, 0], t=3e-3), "web": lam(GLASS, [45, -45, -45, 45], t=2e-3),
-         "cap": lam(CARBON, [0] * 8, t=3e-3)}
+THICK = by_kind({"skin": lam(GLASS, [0, 45, -45, -45, 45, 0], t=3e-3), "web": lam(GLASS, [45, -45, -45, 45], t=2e-3),
+                 "cap": lam(CARBON, [0] * 8, t=3e-3)})
 
 
 def _overlapping_elements(mesh):

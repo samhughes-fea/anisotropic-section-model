@@ -222,10 +222,13 @@ from anisotropic_section_model import ThinWalledSection
 
 geo = BladeGeometry(stations, "2D-F-LC-0R", skin_thickness=0.003, spar_cap_thickness=0.008,
                     shear_web_thickness=0.002, web_positions=(0.18, 0.48), pitch_axis=0.3)
-section = ThinWalledSection.from_geometry(geo.section_at(1.0), {"skin": skin, "cap": cap, "web": web})
+by_kind = {"skin": skin, "cap": cap, "web": web}
+section = ThinWalledSection.from_geometry(geo.section_at(1.0), lambda wall: by_kind[wall.kind])
 ```
 
-Laminates bind by label, region or kind, and spar caps are merged into the skin they
+Laminates bind by exact wall label, or through a callable `laminates(wall)` as here (the
+shape a layup tool such as plybook hands over); the old fallback from a label to its
+region and kind is deprecated. Spar caps are merged into the skin they
 are bonded to. On shell-fem's example 20 section it matches
 `from_blade_mesh` within 1% in EA, EI and GJ
 ([example 06](examples/06_blade_from_implicit_geometry/)).

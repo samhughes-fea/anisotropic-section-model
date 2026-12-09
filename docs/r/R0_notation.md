@@ -26,7 +26,8 @@ it and derives the maps to the others, so that no other document restates them.
    document key: (R2.4) is the fourth numbered equation of R2.
 4. **Citations.** Author and year, for example {cite:t}`giavotto1983`. Full entries
    are listed at the end of this document.
-5. **The engine frame E** (Figure R0.1). The beam axis is $x$, the section lies in
+5. **The engine frame A** (Figure R0.1). It was called E in earlier releases; the letter
+   E is the geometry kernel's laminate frame, so this manual uses A. The beam axis is $x$, the section lies in
    the $(y, z)$ plane, and $(x, y, z)$ is right-handed. Rotations follow the
    right-hand rule. Every derivation from R1 to R9 is written in this frame, which
    is the frame of the `thin_walled` and `solid` solvers and of
@@ -39,16 +40,16 @@ it and derives the maps to the others, so that no other document restates them.
 
 ```{mermaid}
 flowchart LR
-    S["S: kernel cuts, shell meshes<br/>(x_S, y_S, z_S) = (Y, X, Z)"] -->|"relabel, (R0.3)"| E["E: section solvers, SectionAnalysis<br/>(x, y, z) = (Z, Y, X)"]
+    S["S: kernel cuts, shell meshes<br/>(x_S, y_S, z_S) = (Y, X, Z)"] -->|"relabel, (R0.3)"| A["A: section solvers, SectionAnalysis<br/>(x, y, z) = (Z, Y, X)"]
     S -->|"reflect, (R0.5)"| B["B: public classes, BeamDyn<br/>(X, Y, Z)"]
-    E -->|"from_engine, (R0.6)"| B
+    A -->|"from_engine, (R0.6)"| B
 ```
 
 *Figure R0.1. The three frames and the maps between them (`axes`).*
 
 ## 3. Derivation
 
-### 3.1 Generalised strains and forces in E
+### 3.1 Generalised strains and forces in A
 
 The section is rigid in its own plane and warps out of it (R2). Its axial
 displacement is $u_x = u - y\,\theta_z + z\,\theta_y$ plus warping, and its in-plane
@@ -83,7 +84,7 @@ M_y' = V_z, \qquad M_z' = -V_y,
 where $\mathbf{T}_r$ is zero except $T_{r,24} = 1$ and $T_{r,33} = -1$ (rows and columns
 counted from 0 in the order of (R0.1)). This is `thin_walled.section_analysis.T_RATE`.
 
-### 3.2 From E to the swapped order
+### 3.2 From A to the swapped order
 
 The engine's $(x, y, z)$ are the swapped order's $(z_S, x_S, y_S)$: a cyclic
 relabelling, which keeps right-handedness and so needs no sign change. The swapped
@@ -127,7 +128,7 @@ $\mathbf{S}$ is `axes.SWAPPED_TO_B`; it is its own inverse. A warping degree of 
 the seventh entry of a Vlasov stiffness, is a twist rate's derivative and so changes
 sign too. A section point maps by $\mathbf{R}_{XY}$ alone (`axes.point_from_swapped`).
 
-### 3.4 From E to B
+### 3.4 From A to B
 
 Composing (R0.3) and (R0.5),
 
@@ -173,7 +174,7 @@ $\mathbf{N}^2 = \mathbf{0}$ gives $\mathbf{G}^{-1} = \mathbf{I} - \mathbf{N}$,
 \end{equation*}
 
 `thin_walled.section_analysis.translation_matrix` is $\mathbf{G}$ and `stiffness_about`
-evaluates (R0.8) in E; `axes.stiffness_about` applies it and then (R0.6).
+evaluates (R0.8) in A; `axes.stiffness_about` applies it and then (R0.6).
 
 ### 3.6 Twist
 
@@ -197,7 +198,7 @@ geometry kernel's own twist input is nose up, $\tau = -\theta$
 ## 4. Algorithm
 
 Each public class converts at its edges: a section cut or shell mesh is read in S and
-its points mapped by $\mathbf{R}_{XY}$; the solvers compute in E; results leave by
+its points mapped by $\mathbf{R}_{XY}$; the solvers compute in A; results leave by
 (R0.6), about the reference point the caller asks for (R0.8). Nothing else in the
 package spells out a frame change.
 
@@ -228,13 +229,13 @@ the public one. The V manual collects these checks.
 
 | Symbol | Meaning | Unit | Defined in |
 |---|---|---|---|
-| $x, y, z$ | Engine frame E: beam axis $x$, section $(y, z)$ | m | §2 |
+| $x, y, z$ | Engine frame A: beam axis $x$, section $(y, z)$ | m | §2 |
 | $X, Y, Z$ | Public frame B: flapwise, edgewise, root to tip | m | §2 |
 | $\boldsymbol\psi$ | Generalised strains $[\varepsilon, \kappa_y, \kappa_z, \gamma_{xy}, \gamma_{xz}, \phi]$ | 1, 1/m | (R0.1) |
 | $\mathbf{F}$ | Section forces $[N, M_y, M_z, V_y, V_z, T]$ | N, N m | (R0.1) |
 | $\mathbf{K}$, $\mathbf{C}$ | Section stiffness and flexibility, $\mathbf{C} = \mathbf{K}^{-1}$ | N, N m, N m² | (R0.1) |
 | $\mathbf{T}_r$ | Force-rate map of beam equilibrium | 1/m | (R0.2) |
-| $\mathbf{P}$, $\mathbf{S}$ | E to swapped relabelling; swapped to B reflection | – | (R0.3), (R0.5) |
+| $\mathbf{P}$, $\mathbf{S}$ | A to swapped relabelling; swapped to B reflection | – | (R0.3), (R0.5) |
 | $s$, $n$ | Contour coordinate along a wall; distance through the wall | m | [R1](R1_thin_wall.md) |
 | $\mathbf{t}$, $\mathbf{n}$ | Unit wall tangent and normal | – | R1 |
 | $t$ | Wall thickness | m | R1 |

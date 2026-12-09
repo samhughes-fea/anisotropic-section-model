@@ -15,7 +15,7 @@ properties.
 
 ## 2. Definitions and assumptions
 
-1. **Frame and order.** Engine frame E, strains $\boldsymbol\psi$ and forces $\mathbf{F}$
+1. **Frame and order.** Engine frame A, strains $\boldsymbol\psi$ and forces $\mathbf{F}$
    of (R0.1), about the section origin, and the force-rate map $\mathbf{T}_r$ of (R0.2).
 2. **Walls.** Straight walls on the midline, as in R1. On a wall with unit tangent
    $\mathbf{t} = (t_y, t_z)$ the laminate normal is $\mathbf{n} = (-t_z, t_y)$, and

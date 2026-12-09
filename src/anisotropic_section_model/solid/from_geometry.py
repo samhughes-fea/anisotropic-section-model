@@ -23,7 +23,8 @@ per ply, and no overlaps or ties:
 
 The section is placed like the thin-walled one (``thin_walled.from_geometry``):
 coordinates ``(y, z) = (x, y)`` of the blade frame, measured from the pitch-axis point.
-Laminates are bound by label, region or kind, plies listed from the inside of the
+Laminates are bound as ``thin_walled.from_geometry.laminate_lookup`` binds them (exact
+label or a callable ``laminates(wall)``), plies listed from the inside of the
 section out on skins and caps and from the leading-edge face to the trailing-edge face
 on webs. Each element gets its ply's material, the ply angle ``theta`` and the wall
 angle ``alpha`` of its wall direction ``e_s`` (with ``x cross e_s`` along the stacking
