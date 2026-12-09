@@ -14,9 +14,13 @@ are checked where the answer is known exactly.
    convergence with mesh size for Q4, Q8 and T6 elements.
 4. Where thin-wall theory stops: a tube of growing wall thickness, thin-wall and solid
    against the exact thick-tube stiffness.
+5. Warping from the solid section: the I-beam and the channel meshed through their wall
+   thickness, with the solid engine's warping constant ``E Gamma`` and shear centre against
+   the closed forms, and the shear-rigid 4 x 4 ``classical_stiffness`` of the tube and the
+   thick annulus against ``diag(EA, EI, EI, GJ)``.
 
 Figures: the five sections with their warping and shear centres; the convergence of the
-polygon and of the solid mesh; the thick tube.
+polygon and of the solid mesh; the thick tube; the solid I-beam and channel's warping.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ import numpy as np  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import DIVERGING, REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
 from anisotropic_section_model import ThinWalledSection  # noqa: E402
+from anisotropic_section_model.section_analysis import SectionAnalysis  # noqa: E402
 from anisotropic_section_model.solid import SolidMaterial, SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.solid.structured import arc_patch, rectangle_patch, structured_mesh  # noqa: E402
 from laminate_constitutive_model import Laminate, create_default_library  # noqa: E402
@@ -204,6 +209,64 @@ def solid_results():
     return out
 
 
+# ----------------------------------------------------------------------------- solid warping
+def solid_open_section(name, refine=1):
+    """The I-beam or channel of part 1 as a Q8 mesh through the wall thickness, in the mesh's
+    (x, y) = (Y, X): flanges along x at y = +-H/2, the web along y at x = 0."""
+    iso = lambda u, v: (1, 0.0)  # noqa: E731
+    t, n = T, refine
+    patches = []
+    for yc in (-H / 2, H / 2):
+        if name == "I-beam":
+            patches += [rectangle_patch(-B / 2, yc - t / 2, (B - t) / 2, t, 12 * n, 2 * n, iso),
+                        rectangle_patch(-t / 2, yc - t / 2, t, t, 2 * n, 2 * n, iso),
+                        rectangle_patch(t / 2, yc - t / 2, (B - t) / 2, t, 12 * n, 2 * n, iso)]
+        else:
+            patches += [rectangle_patch(-t / 2, yc - t / 2, t, t, 2 * n, 2 * n, iso),
+                        rectangle_patch(t / 2, yc - t / 2, B - t / 2, t, 20 * n, 2 * n, iso)]
+    patches.append(rectangle_patch(-t / 2, -H / 2 + t / 2, t, H - t, 2 * n, 40 * n, iso))
+    return patches
+
+
+def solid_warping_results(lib):
+    al = lib.get("Al-6061-T6")
+    E, G = al.elastic.E1, al.elastic.G12
+    mat = {1: SolidMaterial.from_material_card(al)}
+    ex = closed_forms(E, G)
+    out = {"sections": {}, "classical": {}}
+    for name in ("I-beam", "channel"):
+        rows = []
+        for n in (1, 2):
+            mesh = structured_mesh(solid_open_section(name, n), mat, "Q8")
+            a = SolidSectionAnalysis(mesh)
+            # the mesh's (x, y) is (Y, X): the shear centre's X is the mesh's y and its Y the mesh's x
+            rows.append({"elements through t": 2 * n, "EGamma": a.warping_constant,
+                         "X_sc": float(a.shear_centre[1]), "Y_sc": float(a.shear_centre[0])})
+            if n == 1:
+                out.setdefault("drawing", {})[name] = {
+                    "nodes": mesh.nodes.tolist(), "omega": np.asarray(a.warping_function()).tolist(),
+                    "elements": [list(map(int, e[:4])) for e in mesh.elements]}
+        # in part 1 the channel's web is at x = 0 with its flanges along +x: here they run along
+        # the mesh's +x, which is +Y, so its closed-form shear centre is at Y = -3 B^2 / (H + 6 B)
+        out["sections"][name] = {"solid": rows, "EGamma": ex[name]["EGamma"],
+                                 "Y_sc": ex[name]["x_sc"], "thin": None}
+    # shear-rigid 4 x 4 [eps, kappa_X, kappa_Y, kappa_Z]: the thin tube and the solid annulus t = R
+    lam = Laminate.from_angles(al, [0], T)
+    tube = SectionAnalysis.from_thin_walled(ThinWalledSection.from_segments(arc(256, lam)).analysis)
+    t = R
+    ro, ri = R + t / 2, R - t / 2
+    mesh = structured_mesh([arc_patch((0.0, 0.0), ri, ro, 0.0, 2 * np.pi, 96, 4, lambda u, v: (1, 0.0))],
+                           {1: SolidMaterial.isotropic(E, al.elastic.v12)}, "Q8")
+    annulus = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh))
+    I_ann = np.pi / 4 * (ro**4 - ri**4)
+    out["classical"] = {
+        "tube": {"computed": tube.classical_stiffness.tolist(),
+                 "exact": [ex["tube"]["EA"], ex["tube"]["EI"], ex["tube"]["EI"], ex["tube"]["GJ"]]},
+        "annulus t = R": {"computed": annulus.classical_stiffness.tolist(),
+                          "exact": [E * np.pi * (ro**2 - ri**2), E * I_ann, E * I_ann, G * 2 * I_ann]}}
+    return out
+
+
 # ----------------------------------------------------------------------------- checks
 def check(r) -> Checks:
     c = Checks("08 isotropic sections")
@@ -233,6 +296,25 @@ def check(r) -> Checks:
     for k in ("solid_GJ", "solid_EI"):
         c.close(f"thick tube t = R, {k.replace('_', ' ')}", th[k][-1], 1.0, 1e-4, "exact annulus")
     c.close("thin-wall tube t = 0.01 R, GJ", th["thin_GJ"][0], 1.0, 1e-3, "exact annulus")
+    w = r.get("solid_warping")
+    if w:
+        for name, v in w["sections"].items():
+            src = "Vlasov, thin I" if name == "I-beam" else "thin channel"
+            for row in v["solid"]:
+                k = row["elements through t"]
+                c.close(f"solid {name}, {k} elements through t: EGamma", row["EGamma"], v["EGamma"], 1e-3, src)
+                c.close(f"solid {name}, {k} elements through t: shear centre Y", row["Y_sc"], v["Y_sc"], 1e-3, src,
+                        scale=B)
+                c.close(f"solid {name}, {k} elements through t: shear centre X (symmetry)", row["X_sc"], 0.0, 1e-9,
+                        "symmetry", scale=H)
+        for name, v in w["classical"].items():
+            C = np.asarray(v["computed"])
+            for i, term in enumerate(("EA", "EI_XX", "EI_YY", "GJ")):
+                c.close(f"{name}: classical 4 x 4 {term}", C[i, i], v["exact"][i],
+                        3e-4 if name == "tube" else 1e-6, "thin ring" if name == "tube" else "exact annulus")
+            off = C - np.diag(np.diag(C))
+            c.close(f"{name}: classical 4 x 4 uncoupled", float(np.max(np.abs(off))), 0.0, 1e-9, "isotropic, symmetric",
+                    scale=float(np.max(np.diag(C))))
     return c
 
 
@@ -307,6 +389,39 @@ def figure_convergence(r):
     save(fig, __file__, "isotropic_convergence.png")
 
 
+def figure_solid_warping(r):
+    w = r.get("solid_warping")
+    if not w:
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(9, 4.6))
+    for ax, name in zip(axes, ("I-beam", "channel")):
+        d = w["drawing"][name]
+        P, om = np.array(d["nodes"]), np.array(d["omega"])
+        lim = np.max(np.abs(om))
+        for e in d["elements"]:
+            q = P[e]
+            col = DIVERGING(0.5 + 0.5 * om[e].mean() / lim)
+            ax.fill(q[:, 0], q[:, 1], facecolor=col, edgecolor=col, lw=3)   # widened so a 2 mm wall shows
+        v = w["sections"][name]
+        row = v["solid"][-1]
+        ax.plot(row["Y_sc"], row["X_sc"], "o", color=SERIES[1], ms=8, label="solid shear centre")
+        ax.plot(v["Y_sc"], 0.0, "x", color=REFERENCE, ms=10, mew=1.5, label="closed form")
+        ratio = row["EGamma"] / v["EGamma"]
+        ax.set_title(f"{name}: solid EΓ / closed form = {ratio:.4f}", loc="left")
+        ax.set_aspect("equal")
+        ax.set_xlabel("Y [m]")
+        ax.set_ylabel("X [m]")
+        ax.tick_params(labelsize=7)
+    axes[0].legend(fontsize=7, loc="center left")
+    fig.suptitle("The solid section's warping constant and shear centre sit on the thin-wall closed forms",
+                 x=0.0, ha="left", fontsize=11, fontweight="bold")
+    fig.text(0.0, -0.02, f"Aluminium 6061-T6, walls {T * 1e3:g} mm meshed with 2 and 4 Q8 elements through the "
+             f"thickness; {B:g} x {H:g} m on the mid-line. Colour: the solid section's warping function ω.",
+             fontsize=7.5, color=TEXT_SECONDARY)
+    fig.tight_layout()
+    save(fig, __file__, "solid_warping.png")
+
+
 def report(r):
     t, ex = r["thin"]["computed"], r["thin"]["exact"]
     print("Thin-wall sections against the closed forms (computed / exact):")
@@ -322,6 +437,9 @@ def report(r):
     th = r["solid"]["thick_tube"]
     print("Thick tube GJ / exact: " + ", ".join(f"t/R {a:g}: thin {b:.3f}, solid {c:.5f}"
                                                 for a, b, c in zip(th["t_over_R"], th["thin_GJ"], th["solid_GJ"])))
+    for name, v in r.get("solid_warping", {}).get("sections", {}).items():
+        print(f"Solid {name}: EGamma / closed form " + ", ".join(
+            f"{row['EGamma'] / v['EGamma']:.5f} ({row['elements through t']} through t)" for row in v["solid"]))
 
 
 def main():
@@ -331,12 +449,14 @@ def main():
     if args.reuse and DATA.exists():
         r = json.loads(DATA.read_text())
     else:
-        r = {"thin": thin_results(create_default_library()), "solid": solid_results()}
+        lib = create_default_library()
+        r = {"thin": thin_results(lib), "solid": solid_results(), "solid_warping": solid_warping_results(lib)}
         DATA.parent.mkdir(exist_ok=True)
         DATA.write_text(json.dumps(r, indent=1))
     report(r)
     figure_sections(r)
     figure_convergence(r)
+    figure_solid_warping(r)
     check(r).report()
 
 
