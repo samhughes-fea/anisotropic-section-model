@@ -4,7 +4,7 @@
 
 ### Added
 
-- Documentation: worked example 12 separates the torsion constant J_t (G J_t, the torsional stiffness) from the polar second moment I_p (ρ I_p, the rotary inertia), with units and reference points: J_t = I_p on a thick and a thin tube, 0.843 I_p on a square, 0.593 on a box, 0.198 on a 4:1 rectangle and 1.3e-4 on a slit tube, each against its closed forms, and `from_isotropic` keeping the two apart; and the mass and bending principal axes of a box with no symmetry (`principal_axes_from_mass`, `principal_axes_from_moments`), 4.5° apart, against weighted-wall closed forms.
+- Documentation: worked example 12 separates the torsion constant J_t (G J_t, the torsional stiffness) from the polar second moment I_p (ρ I_p, the rotary inertia), with units and reference points: J_t = I_p on a thick and a thin tube, 0.843 I_p on a square, 0.593 on a box, 0.198 on a 4:1 rectangle and 1.3e-4 on a slit tube, each against its closed forms, and `from_isotropic` keeping the two apart; and the mass and bending principal axes of a box with no symmetry (`principal_axes_from_mass`, `principal_axes_from_moments`), 4.5° apart, against weighted-wall closed forms (#147).
 
 ## [0.17.1] - 2026-12-08
 
