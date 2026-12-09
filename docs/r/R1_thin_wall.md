@@ -19,7 +19,7 @@ unbalanced ones. The Saint-Venant shear flow `shear_flow` stays the classical on
 ## 2. Definitions and assumptions
 
 1. **Midline.** The section is a set of points $\mathbf{x}_i = (y_i, z_i)$ in the
-   engine frame E ([R0](R0_notation.md)) and straight walls between them. Wall $k$
+   engine frame A ([R0](R0_notation.md)) and straight walls between them. Wall $k$
    runs from point $a_k$ to point $b_k$, has length $b_k = |\mathbf{x}_{b} -
    \mathbf{x}_{a}|$ (the context distinguishes it from a point index), unit tangent
    $\mathbf{t}_k$ along its contour coordinate $s$, and laminate normal $\mathbf{n}_k$.

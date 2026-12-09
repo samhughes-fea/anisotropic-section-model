@@ -63,11 +63,11 @@ The package is not on PyPI yet. It depends on
 (walls are its `Laminate`s). The tests and examples also build shell models with
 [shell-fem](https://github.com/samhughes-fea/shell-fem), which needs
 [implicit-geometry-kernel](https://github.com/samhughes-fea/implicit-geometry-kernel).
-Install them, then this package from a clone (laminate-constitutive-model v0.5.0 or
+Install them, then this package from a clone (laminate-constitutive-model v0.7.0 or
 later, which has the ply exposures and their stress gradients that `ply_failure` uses):
 
 ```bash
-pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
+pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.7.0"
 # for the tests and examples (the kernel needs the system GEOS library: libgeos-dev):
 pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.8"
 pip install "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@v0.2.0"
@@ -222,10 +222,13 @@ from anisotropic_section_model import ThinWalledSection
 
 geo = BladeGeometry(stations, "2D-F-LC-0R", skin_thickness=0.003, spar_cap_thickness=0.008,
                     shear_web_thickness=0.002, web_positions=(0.18, 0.48), pitch_axis=0.3)
-section = ThinWalledSection.from_geometry(geo.section_at(1.0), {"skin": skin, "cap": cap, "web": web})
+by_kind = {"skin": skin, "cap": cap, "web": web}
+section = ThinWalledSection.from_geometry(geo.section_at(1.0), lambda wall: by_kind[wall.kind])
 ```
 
-Laminates bind by label, region or kind, and spar caps are merged into the skin they
+Laminates bind by exact wall label, or through a callable `laminates(wall)` as here (the
+shape a layup tool such as plybook hands over); the old fallback from a label to its
+region and kind is deprecated. Spar caps are merged into the skin they
 are bonded to. On shell-fem's example 20 section it matches
 `from_blade_mesh` within 1% in EA, EI and GJ
 ([example 06](examples/06_blade_from_implicit_geometry/)).
@@ -255,19 +258,30 @@ file to 1e-12, and BeamDyn (OpenFAST 4.1 and 5.0) on a written deck matches
 
 ## Examples
 
-Eleven worked examples in [examples/](examples/). Each has its script, figures and a
+Twenty-three worked examples in [examples/](examples/). Each has its script, figures and a
 README on the physics and the results, and each checks itself against its references
 (closed forms, BECAS and VABS, the IEA 15 MW files, shell models built with shell-fem). The
-[index](examples/README.md) suggests a reading order:
-1. **Foundations:** isotropic sections against the closed forms (08), and the solid
-   section against every BECAS and VABS validation case (11).
+[index](examples/README.md) groups them into chapters:
+1. **Foundations:** isotropic sections against the closed forms (08), the centres and axes
+   of a section (12), and shear coefficients (16).
 2. **Composite couplings:** CAS and CUS box beams (09), and GJ against GJ_free in coupled
    torsion (10).
-3. **Beyond Saint-Venant:** torsion, bending and axial load on a box spar and a
-   three-cell blade section: restrained warping, shear lag, distortion, and the 6 × 6 and
-   7 × 7 stiffness (01 to 05).
-4. **From geometry to a turbine model:** sections cut from the implicit geometry (06),
-   and a blade written for BeamDyn and windIO (07).
+3. **Warping and GBT:** torsion, bending and axial load on a box spar and a three-cell
+   blade section: restrained warping, shear lag, distortion, and the 6 × 6 and 7 × 7
+   stiffness (01 to 05), and the out-of-plane warping modes (18).
+4. **Station modifiers:** a section on a pretwisted or curved beam against closed forms
+   (41), and a tapered section, by the Resal coupling and solved on its
+   tapered beam, against closed forms and plane-stress elasticity (42).
+5. **Second-order and stability terms:** the trapeze (Wagner) term, the quartic axial
+   term, GBT geometric terms and Brazier flattening against closed forms (43).
+6. **Strength and layup derivatives:** ply stresses and failure exposures of blade
+   sections (14), their layup derivatives (15), and those of the stiffness and mass (44).
+7. **From geometry to a beam model:** the section contract a beam code relies on (45),
+   sections cut from the implicit geometry (06), and a blade written for BeamDyn and
+   windIO (07).
+8. **Verification and range of use:** the solid section against every BECAS and VABS
+   validation case (11), the grid convergence index (17), and where the thin-walled
+   engine is good enough (40).
 
 ```bash
 pip install -e ".[dev]"

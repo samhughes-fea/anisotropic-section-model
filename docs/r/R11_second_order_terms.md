@@ -124,8 +124,12 @@ engines' second-order and GBT terms against each other (`test_solid_section_anal
 (`test_gbt_buckling.py`, `validation/gbt_2d_box`), Brazier's long tube
 {cite:p}`brazier1927` (`test_gbt_brazier.py`) and a solid box flattening
 (`test_nonlinear_solid_box.py`). In ASM, `tests/test_solid_layup_sensitivity.py` checks the
-layup derivative of `geometric_terms` against finite differences. ASM has no check of its
-own of (R11.2) and (R11.3) against a closed form; the V manual lists it as a gap.
+layup derivative of `geometric_terms` against finite differences.
+[Example 43](../../examples/43_second_order_terms/) checks each term against a closed form:
+the Wagner term $N I_p/A$ on six sections and the Wagner coefficient of a T-section
+(R11.1); every moment of `axial_points` up to the fourth (R11.2); the GBT geometric matrix
+under a uniform strain against $E/\rho$ times the in-plane mass (R11.3); and the
+ovalisation and $1.5\,\zeta$ stiffness drop of Brazier's long tube at small $\zeta$ (R11.3).
 
 ## 8. References
 

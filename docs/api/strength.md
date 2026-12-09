@@ -25,6 +25,8 @@ ply and point, and their layup derivatives at fixed section forces.
 ## Ply strengths and criteria
 
 ```{eval-rst}
+.. autofunction:: anisotropic_section_model.ply_failure.material_strength
+
 .. autoclass:: anisotropic_section_model.ply_failure.PlyStrength
    :members:
 ```

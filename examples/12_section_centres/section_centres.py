@@ -24,12 +24,22 @@ The example computes the four on two sections:
 2. **The three-cell blade section** of examples 02 and 18 (NACA 0024, 1 m chord), built by
    the geometry kernel: the four centres in chord fraction as the rear web moves aft,
    with glass and with carbon spar caps.
+3. **Axes and inertia.** Two geometric constants of torsion that are easy to mix up: the
+   Saint-Venant torsion constant ``J_t`` [m^4], which gives the torsional stiffness
+   ``G J_t`` [N m^2] about the shear centre, and the polar second moment
+   ``I_p = int (X^2 + Y^2) dA`` [m^4] about the mass centre, which gives the twist rotary
+   inertia ``rho I_p`` [kg m] (``mass_matrix()[5, 5]``). They are equal only for a circular
+   section. Then the principal axes of a box with no symmetry: those of the mass moments
+   (``principal_axes_from_mass``) and those of the bending stiffness
+   (``principal_axes_from_moments``) point in different directions once the walls differ in
+   ``rho / E``.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -37,12 +47,21 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 import numpy as np  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch as Swatch  # noqa: E402
 
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
-from anisotropic_section_model import SolidSection, ThinWalledSection  # noqa: E402
-from anisotropic_section_model.solid import SolidMaterial  # noqa: E402
-from anisotropic_section_model.solid.structured import Patch, structured_mesh  # noqa: E402
+from _shared.binding import by_kind  # noqa: E402
+from anisotropic_section_model import (  # noqa: E402
+    SolidSection,
+    ThinWalledSection,
+    principal_axes_from_mass,
+    principal_axes_from_moments,
+)
+from anisotropic_section_model.section_analysis import SectionAnalysis  # noqa: E402
+from anisotropic_section_model.solid import SolidMaterial, SolidSectionAnalysis  # noqa: E402
+from anisotropic_section_model.solid.structured import Patch, arc_patch, rectangle_patch, structured_mesh  # noqa: E402
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
 from laminate_constitutive_model import Laminate, create_default_library, integrate_abd  # noqa: E402
 
@@ -171,9 +190,9 @@ def box_results(lib):
 # ----------------------------------------------------------------------------- the blade
 def blade_section(lib, rear_web, caps):
     glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
-    lams = {"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
+    lams = by_kind({"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
             "web": Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3),
-            "cap": Laminate.from_angles(carbon if caps == "carbon" else glass, [0] * 16, 0.5e-3)}
+            "cap": Laminate.from_angles(carbon if caps == "carbon" else glass, [0] * 16, 0.5e-3)})
     airfoil = Airfoil.naca4("0024")
     stations = [Station(0.0, CHORD, airfoil, pitch_axis=PITCH_AXIS), Station(LENGTH, CHORD, airfoil, pitch_axis=PITCH_AXIS)]
     geo = BladeGeometry(stations, "2D-F-LC-0R", lams["skin"].thickness, spar_cap_thickness=lams["cap"].thickness,
@@ -203,9 +222,131 @@ def blade_results(lib):
     return out
 
 
+# ----------------------------------------------------------------------------- axes and inertia
+TUBE_R, TUBE_T = 0.1, 2e-3          # thin tube and slit tube: mid-line radius, wall [m]
+SLIT = 1e-4                          # slit tube: the gap angle [rad]
+
+
+def rectangle_torsion(a, b, terms=400):
+    """Saint-Venant torsion constant of an a x b rectangle, a >= b (Timoshenko and Goodier)."""
+    s = sum(math.tanh(n * math.pi * a / (2 * b)) / n**5 for n in range(1, 2 * terms, 2))
+    return a * b**3 / 3 * (1 - 192 * b / (math.pi**5 * a) * s)
+
+
+def polar_about_mass_centre(sa, rho):
+    """I_p [m^4] about the mass centre, from SectionAnalysis.mass (moments about the origin)."""
+    m = sa.mass
+    return (m["I_p"] - m["m"] * (m["X_m"] ** 2 + m["Y_m"] ** 2)) / rho
+
+
+def torsion_and_polar(lib):
+    """J_t against I_p on aluminium sections, each against its closed forms."""
+    al = lib.get("Al-6061-T6")
+    G, rho = al.elastic.G12, al.density
+    mat = {1: SolidMaterial.from_material_card(al)}
+    iso = lambda u, v: (1, 0.0)  # noqa: E731
+    lam = Laminate.from_angles(al, [0], TUBE_T)
+    R, t = TUBE_R, TUBE_T
+    out = {}
+
+    def solid(name, mesh, J, Ip):
+        sa = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh))
+        out[name] = {"engine": "solid", "J_t": sa.stiffness[5, 5] / G, "I_p": polar_about_mass_centre(sa, rho),
+                     "rotary": sa.mass_matrix()[5, 5] / rho, "J_t exact": J, "I_p exact": Ip}
+
+    def thin(name, sec, J, Ip):
+        sa = SectionAnalysis.from_thin_walled(sec.analysis)
+        out[name] = {"engine": "thin-walled", "J_t": sec.GJ / G, "I_p": polar_about_mass_centre(sa, rho),
+                     "rotary": None, "J_t exact": J, "I_p exact": Ip}
+
+    ri, ro = 0.5 * R, 1.5 * R
+    solid("thick tube", structured_mesh([arc_patch((0.0, 0.0), ri, ro, 0.0, 2 * np.pi, 96, 4, iso)], mat, "Q8"),
+          np.pi / 2 * (ro**4 - ri**4), np.pi / 2 * (ro**4 - ri**4))
+    th = np.linspace(0.0, 2 * np.pi, 257)
+    ring = np.c_[R * np.cos(th), R * np.sin(th)]
+    thin("thin tube", ThinWalledSection.from_segments([(ring[k], ring[k + 1], lam) for k in range(256)]),
+         2 * np.pi * R**3 * t + 2 * np.pi * R * t**3 / 3, 2 * np.pi * R**3 * t + np.pi * R * t**3 / 2)
+    for name, (a, b) in {"square": (0.1, 0.1), "rectangle 4:1": (0.2, 0.05)}.items():
+        solid(name, structured_mesh([rectangle_patch(-a / 2, -b / 2, a, b, 32, max(8, int(32 * b / a)), iso)], mat, "Q8"),
+              rectangle_torsion(a, b), a * b * (a * a + b * b) / 12)
+    b, h = BOX_B, BOX_H
+    c = ((-h / 2, -b / 2), (-h / 2, b / 2), (h / 2, b / 2), (h / 2, -b / 2))
+    box = ThinWalledSection.from_segments(segments(c[0], c[1], 16, lam) + segments(c[1], c[2], 8, lam)
+                                          + segments(c[2], c[3], 16, lam) + segments(c[3], c[0], 8, lam))
+    perimeter = 2 * (b + h)
+    thin("box", box, 4 * (b * h) ** 2 * t / perimeter + perimeter * t**3 / 3,
+         t * (b * h**2 / 2 + h**3 / 6 + h * b**2 / 2 + b**3 / 6) + perimeter * t**3 / 12)
+    th = np.linspace(SLIT / 2, 2 * np.pi - SLIT / 2, 257)
+    slit = np.c_[R * np.cos(th), R * np.sin(th)]
+    thin("slit tube", ThinWalledSection.from_segments([(slit[k], slit[k + 1], lam) for k in range(256)]),
+         2 * np.pi * R * t**3 / 3, 2 * np.pi * R**3 * t + np.pi * R * t**3 / 2)
+    # from_isotropic keeps the two apart: G J_t is the torsional stiffness, rho I_p the rotary inertia
+    bx = out["box"]
+    iso_sa = SectionAnalysis.from_isotropic(E=al.elastic.E1, G=G, A=perimeter * t, J_t=bx["J_t"], I_XX=1.0, I_YY=1.0,
+                                            rho=rho, I_p=bx["I_p"])
+    out["from_isotropic"] = {"GJ": iso_sa.stiffness[5, 5], "rotary": iso_sa.mass_matrix()[5, 5],
+                             "G J_t": G * bx["J_t"], "rho I_p": rho * bx["I_p"]}
+    return out
+
+
+#: the box of part 1 with a carbon top flange, an aluminium bottom flange and one thick web
+ASYM = {"bottom": ("Al-6061-T6", [0], 2e-3), "web +Y": ("Al-6061-T6", [0], 6e-3),
+        "top": ("T300/5208", [0] * 8, T_PLY), "web -Y": ("Al-6061-T6", [0], 2e-3)}
+
+
+def asymmetric_box(lib):
+    lams = {k: Laminate.from_angles(lib.get(m), a, t) for k, (m, a, t) in ASYM.items()}
+    b, h = BOX_B, BOX_H
+    c = ((-h / 2, -b / 2), (-h / 2, b / 2), (h / 2, b / 2), (h / 2, -b / 2))
+    walls = [("bottom", c[0], c[1], 16), ("web +Y", c[1], c[2], 8), ("top", c[2], c[3], 16), ("web -Y", c[3], c[0], 8)]
+    sec = ThinWalledSection.from_segments(sum((segments(a, e, n, lams[k], k) for k, a, e, n in walls), []))
+    return sec, lams, walls
+
+
+def weighted_moments(lams, walls, weight):
+    """Closed form: each straight wall as a strip of weight w (rho t or E t) per length; centre,
+    then second moments about it [w m^2] (X^2, Y^2, X Y), its own t^2 / 12 across the thickness."""
+    tot = np.zeros(6)
+    for k, a, e, _ in walls:
+        lam = lams[k]
+        w, t = weight(lam), lam.thickness
+        a, e = np.asarray(a), np.asarray(e)
+        L = float(np.linalg.norm(e - a))
+        (X, Y), (dX, dY) = 0.5 * (a + e), (e - a) / L
+        nX, nY = -dY, dX
+        m = w * L
+        xx = m * (X * X + (L * dX) ** 2 / 12 + (t * nX) ** 2 / 12)
+        yy = m * (Y * Y + (L * dY) ** 2 / 12 + (t * nY) ** 2 / 12)
+        xy = m * (X * Y + L * L * dX * dY / 12 + t * t * nX * nY / 12)
+        tot += [m, m * X, m * Y, xx, yy, xy]
+    m = tot[0]
+    Xc, Yc = tot[1] / m, tot[2] / m
+    return {"centre": [Xc, Yc], "XX": tot[3] - m * Xc**2, "YY": tot[4] - m * Yc**2, "XY": tot[5] - m * Xc * Yc}
+
+
+def principal_results(lib):
+    sec, lams, walls = asymmetric_box(lib)
+    sa = SectionAnalysis.from_thin_walled(sec.analysis)
+    th_m, (m1, m2) = principal_axes_from_mass(sa.mass)
+    # bending: the second-moment tensor of E about the tension centre, X first as for the mass
+    th_e, (e1, e2) = principal_axes_from_moments(sec.EI_YY, sec.EI_XX, sec.EI_XY)
+    cm = weighted_moments(lams, walls, lambda lam: sum(p.thickness * p.material.density for p in lam.plies))
+    ce = weighted_moments(lams, walls, lambda lam: wall_props(lib, lam)["Et"])
+    return {"mass": {"angle": th_m, "moments": [m1, m2], "centre": [sa.mass["X_m"], sa.mass["Y_m"]],
+                     "method angle": sa.principal_angle,
+                     "closed": {"angle": principal_axes_from_moments(cm["XX"], cm["YY"], cm["XY"])[0], **cm}},
+            "bending": {"angle": th_e, "moments": [e1, e2], "centre": list(sec.centroid),
+                        "closed": {"angle": principal_axes_from_moments(ce["XX"], ce["YY"], ce["XY"])[0], **ce}},
+            "contour": [[list(map(float, sec.points[i])), list(map(float, sec.points[j]))]
+                        for i, j in zip(sec.start, sec.end)],
+            "kind": ["cap" if w.name == "top" else "al" for w in sec.walls],
+            "thickness": [float(lams[w.name].thickness) for w in sec.walls]}
+
+
 def solve():
     lib = create_default_library()
-    return {"box": box_results(lib), "blade": blade_results(lib)}
+    return {"box": box_results(lib), "blade": blade_results(lib),
+            "inertia": {"torsion": torsion_and_polar(lib), "principal": principal_results(lib)}}
 
 
 # ----------------------------------------------------------------------------- checks
@@ -248,6 +389,40 @@ def check(r) -> Checks:
     gg = [x["chordwise"]["tension centre"] - x["chordwise"]["geometric centroid"] for x in bl["glass"]]
     c.true("blade: carbon caps pull the tension centre further from the geometric centroid than glass caps",
            bool(np.all(np.abs(g) > np.abs(gg))), "cap stiffness")
+    inertia = r.get("inertia")
+    if inertia:
+        tp = inertia["torsion"]
+        for name, v in tp.items():
+            if name == "from_isotropic":
+                continue
+            src = {"thick tube": "annulus", "thin tube": "thin ring", "square": "Saint-Venant series",
+                   "rectangle 4:1": "Saint-Venant series", "box": "Bredt-Batho", "slit tube": "open thin ring"}[name]
+            tol = 3e-4 if v["engine"] == "thin-walled" else 1e-4
+            c.close(f"{name}: J_t = G J_t / G", v["J_t"], v["J_t exact"], tol, src)
+            c.close(f"{name}: I_p about the mass centre", v["I_p"], v["I_p exact"], tol, "polar second moment")
+            if v["rotary"] is not None:
+                c.close(f"{name}: mass_matrix()[5, 5] = rho I_p", v["rotary"], v["I_p"], 1e-12, "rotary inertia")
+        for name in ("thick tube", "thin tube"):
+            c.close(f"{name}: J_t = I_p, circular", tp[name]["J_t"], tp[name]["I_p"], 3e-4, "circular section")
+        for name, hi in (("square", 0.9), ("box", 0.7), ("rectangle 4:1", 0.3), ("slit tube", 1e-3)):
+            ratio = tp[name]["J_t"] / tp[name]["I_p"]
+            c.true(f"{name}: J_t / I_p = {ratio:.3g}, below {hi}", ratio < hi, "non-circular section", ratio)
+        fi = tp["from_isotropic"]
+        c.close("from_isotropic: stiffness[5, 5] = G J_t", fi["GJ"], fi["G J_t"], 1e-12, "SectionAnalysis.from_isotropic")
+        c.close("from_isotropic: mass_matrix()[5, 5] = rho I_p", fi["rotary"], fi["rho I_p"], 1e-12,
+                "SectionAnalysis.from_isotropic")
+        pr = inertia["principal"]
+        for kind, src in (("mass", "rho t weighted walls"), ("bending", "E t weighted walls")):
+            v = pr[kind]
+            c.close(f"asymmetric box: {kind} principal angle", v["angle"], v["closed"]["angle"],
+                    1e-9 if kind == "mass" else 1e-5, src, scale=1.0)
+            for i in (0, 1):
+                c.close(f"asymmetric box: {kind} centre {'XY'[i]}", v["centre"][i], v["closed"]["centre"][i], 1e-9,
+                        src, scale=BOX_H)
+        c.close("asymmetric box: SectionAnalysis.principal_angle = principal_axes_from_mass", pr["mass"]["method angle"],
+                pr["mass"]["angle"], 1e-12, "same moments", scale=1.0)
+        d = math.degrees(abs(pr["mass"]["angle"] - pr["bending"]["angle"]))
+        c.true(f"asymmetric box: mass and bending principal axes differ by {d:.2f} deg", d > 1.0, "rho / E differs")
     return c
 
 
@@ -297,6 +472,56 @@ def figures(r):
     save(fig, __file__, "centres_against_web.png")
 
 
+def figure_inertia(r):
+    inertia = r.get("inertia")
+    if not inertia:
+        return
+    tp = {k: v for k, v in inertia["torsion"].items() if k != "from_isotropic"}
+    fig, axs = plt.subplots(1, 2, figsize=(12, 4.2), gridspec_kw={"width_ratios": [1.1, 1]})
+    ax = axs[0]
+    names = sorted(tp, key=lambda k: tp[k]["J_t"] / tp[k]["I_p"])
+    ratio = [tp[k]["J_t"] / tp[k]["I_p"] for k in names]
+    ax.barh(names, ratio, color=[SERIES[0] if tp[k]["engine"] == "solid" else SERIES[1] for k in names])
+    ax.set_xscale("log")
+    ax.axvline(1.0, color=REFERENCE, ls="--", lw=1, zorder=0)
+    for y, v in enumerate(ratio):
+        if v > 1e-2:
+            ax.text(v / 1.2, y, f"{v:.3g}", va="center", ha="right", fontsize=8, color="white", fontweight="bold")
+        else:
+            ax.text(v * 1.2, y, f"{v:.3g}", va="center", fontsize=8)
+    ax.set_xlim(5e-5, 2)
+    ax.set_xlabel("J_t / I_p")
+    ax.set_title("Torsion constant against polar moment", loc="left")
+    ax.legend(handles=[Swatch(color=SERIES[0], label="solid section"), Swatch(color=SERIES[1], label="thin-walled section"),
+                       Line2D([], [], color=REFERENCE, ls="--", lw=1, label="J_t = I_p")],
+              frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3)
+    ax = axs[1]
+    pr = inertia["principal"]
+    for (p, q), k, t in zip(pr["contour"], pr["kind"], pr["thickness"]):
+        ax.plot([p[1], q[1]], [p[0], q[0]], color=SERIES[3] if k == "cap" else TEXT_SECONDARY, lw=1 + 600 * t)
+    for kind, col, label in (("mass", SERIES[2], "mass principal axis"), ("bending", SERIES[0], "bending principal axis")):
+        v = pr[kind]
+        X, Y = v["centre"]
+        a = v["angle"]
+        L = 0.22
+        ax.plot([Y - L * math.sin(a), Y + L * math.sin(a)], [X - L * math.cos(a), X + L * math.cos(a)], color=col, lw=2,
+                label=f"{label}, {math.degrees(a):.1f}° from X")
+        ax.plot(Y, X, "o", color=col, ms=6)
+    ax.set_aspect("equal")
+    ax.set_xlabel("Y, edgewise [m]")
+    ax.set_ylabel("X, flapwise [m]")
+    ax.set_title("Major principal axes of a box with no symmetry", loc="left")
+    ax.legend(frameon=False, fontsize=8, loc="lower center", bbox_to_anchor=(0.5, -0.45))
+    fig.suptitle("J_t equals I_p only for a circle; mass and bending principal axes differ when ρ/E does",
+                 x=0.0, ha="left", fontsize=11, fontweight="bold")
+    fig.text(0.0, -0.06, "Aluminium 6061-T6. Left: J_t from G J_t / G about the shear centre, I_p about the mass centre "
+             "from the mass moments; thick tube 0.05-0.15 m, thin tube and slit tube R = 0.1 m, t = 2 mm, box 0.4 x 0.2 m, "
+             "t = 2 mm. Right: box 0.4 x 0.2 m, aluminium 2 mm walls, one 6 mm web, carbon [0]8 top flange (thicker lines).",
+             fontsize=7.5, color=TEXT_SECONDARY, wrap=True)
+    fig.tight_layout()
+    save(fig, __file__, "axes_and_inertia.png")
+
+
 # ----------------------------------------------------------------------------- main
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -320,7 +545,15 @@ def main(argv=None) -> int:
         for x in r["blade"][caps]:
             print(f"blade {caps:6s} rear web {x['rear_web']:.2f} c: " + ", ".join(
                 f"{k.split()[0]} {x['chordwise'][k]:.3f}" for k in CENTRES))
+    if "inertia" in r:
+        for name, v in r["inertia"]["torsion"].items():
+            if name != "from_isotropic":
+                print(f"{name:14s} J_t {v['J_t']:.4e} m^4, I_p {v['I_p']:.4e} m^4, J_t / I_p {v['J_t'] / v['I_p']:.4g}")
+        pr = r["inertia"]["principal"]
+        print("asymmetric box: major principal axis from X, mass {:.2f} deg, bending {:.2f} deg".format(
+            math.degrees(pr["mass"]["angle"]), math.degrees(pr["bending"]["angle"])))
     figures(r)
+    figure_inertia(r)
     c = check(r)
     c.report()
     return 1 if c.failed else 0

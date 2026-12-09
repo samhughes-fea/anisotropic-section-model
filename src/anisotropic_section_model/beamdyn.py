@@ -161,15 +161,16 @@ class BeamDynBlade:
         """Sweep a ``BladeGeometry``: one ``ThinWalledSection.from_geometry`` cut per station.
 
         ``laminates`` maps wall labels to laminates as ``from_geometry`` takes them, or
-        is a function of z returning that mapping (for layups that change along the
-        span). ``z`` defaults to the geometry's stations. Other keywords go to
+        is a function of z returning what ``from_geometry`` takes (for layups that change
+        along the span; for one wall binder ``laminates(wall)`` at every station, pass
+        ``lambda z: binder``). ``z`` defaults to the geometry's stations. Other keywords go to
         ``ThinWalledSection.from_geometry`` (``thickness_tol``, ``wall_bending``).
         """
         if z is None:
             z = [s.z for s in geometry.stations]
         z = [float(v) for v in z]
         cuts = [geometry.section_at(v) for v in z]
-        lams = laminates if callable(laminates) else (lambda _z: laminates)
+        lams = (lambda _z: laminates) if isinstance(laminates, Mapping) else laminates
         sections = [ThinWalledSection.from_geometry(c, lams(v), **section_options) for c, v in zip(cuts, z)]
         return cls.from_sections(sections, z, twist=twist_from_kernel([c.twist for c in cuts]), offset=[point_from_swapped(c.offset) for c in cuts],
                                  name=name)

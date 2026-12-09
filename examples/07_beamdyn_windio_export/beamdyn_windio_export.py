@@ -37,6 +37,7 @@ import numpy as np
 
 from _shared.checks import Checks
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save
+from _shared.binding import by_kind  # noqa: E402
 from anisotropic_section_model import BeamDynBlade, TimoshenkoBeam
 from anisotropic_section_model.axes import point_from_swapped
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
@@ -57,9 +58,9 @@ LENGTH = 20.0
 
 def laminates(lib, cap_angle=0.0, cap_plies=16):
     glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
-    return {"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
+    return by_kind({"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
             "web": Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3),
-            "cap": Laminate.from_angles(carbon, [cap_angle] * cap_plies, 0.5e-3)}
+            "cap": Laminate.from_angles(carbon, [cap_angle] * cap_plies, 0.5e-3)})
 
 
 # ---------------------------------------------------------------- BeamDyn driver

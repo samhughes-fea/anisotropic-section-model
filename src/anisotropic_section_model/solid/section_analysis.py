@@ -90,9 +90,11 @@ import numpy.typing as npt
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+
 from anisotropic_section_model.stage_log import stage
 from anisotropic_section_model.solid.elements import shape
-from anisotropic_section_model.solid.material import bond_matrix, material_axes
+from anisotropic_section_model.solid.material import material_axes
 from anisotropic_section_model.solid.mesh import SectionMesh, _middle
 from anisotropic_section_model.thin_walled.section_analysis import CLASSICAL, GEOMETRIC_TERMS, T_RATE
 
@@ -195,7 +197,7 @@ def _tilt(C: npt.NDArray[np.float64], rate: npt.NDArray[np.float64]) -> npt.NDAr
     k = axis / s
     K = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
     R = np.eye(3) + s * K + (1.0 - t[0]) * K @ K
-    Tb = bond_matrix(R)
+    Tb = bond_matrix_3d(R)
     out = Tb @ C @ Tb.T
     return 0.5 * (out + out.T)
 
@@ -904,8 +906,8 @@ class SolidSectionAnalysis:
         C = p.C
         sig = C @ eps
         th, al = self.mesh.theta[e], self.mesh.alpha[e]
-        s_mat = np.linalg.solve(bond_matrix(material_axes(th, al)), sig)
-        s_wall = np.linalg.solve(bond_matrix(material_axes(0.0, al)), sig)
+        s_mat = np.linalg.solve(bond_matrix_3d(material_axes(th, al)), sig)
+        s_wall = np.linalg.solve(bond_matrix_3d(material_axes(0.0, al)), sig)
         return PointStress(e, float(p.y), float(p.z), eps, sig, s_mat, s_wall)
 
     def point_stresses(self, forces: Optional[npt.ArrayLike] = None,

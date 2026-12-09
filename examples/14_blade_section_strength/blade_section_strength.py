@@ -20,8 +20,17 @@ mid-span, the largest exposure at every element row along the span, and the crit
 ply and criterion. Then the same section meshed in 2D (``SectionStrength.from_solid``)
 gives the same critical exposure away from the wall junctions.
 
+4. **Interlaminar stresses at ply interfaces.** ``SolidSectionAnalysis.interface_stresses``
+   takes each ply's stresses to the interface from its two rows nearest it. On a layered
+   strip under a shear force it gives the closed form ``V Q / (D b)`` of a layered beam to
+   round-off with nu = 0; with nu = 0.3 its mean across the width still does, and the free
+   edges carry up to 30 % more. On the blade's spar cap it matches the thin-walled
+   section's interlaminar stresses (from 3D equilibrium) at every interface through the cap
+   and skin.
+
 Figures: the exposure along the span for both cases and their envelope; the ply stresses
-against the shell at mid-span; the exposure over the root section with its critical point.
+against the shell at mid-span; the exposure over the root section with its critical point;
+the interlaminar shear on the layered strip and through the blade's spar cap.
 
 Run with ``--reuse`` to redraw the figures and re-run the checks from ``data/results.json``.
 """
@@ -114,11 +123,15 @@ def cut_forces(z, tip, centre):
 # ============================================================================ the whole pipeline
 def solve(lib):
     from anisotropic_section_model import ThinWalledSection
-    from anisotropic_section_model.ply_failure import CRITERIA, PlyStrength, exposures
+    from anisotropic_section_model.ply_failure import CRITERIA, exposures, material_strength
     from anisotropic_section_model.section_strength import SectionStrength
     from anisotropic_section_model.solid import SolidSectionAnalysis
     from anisotropic_section_model.solid.mesh import SectionMesh
     from shell_fem import BoundaryConditions, ExactStressRecoverer, LoadCase, StructuralGlobalSolver
+
+    def _strength(s):
+        # the card's strengths with this package's S13 = S12 and default criterion settings
+        return material_strength(Xt=s.Xt, Xc=s.Xc, Yt=s.Yt, Yc=s.Yc, S12=s.S12, S23=s.S23, Zt=s.Zt, Zc=s.Zc)
 
     blade = blade_model(lib)
     sec = ThinWalledSection.from_blade_mesh(blade, z=MID)  # prismatic: one section for every station
@@ -175,7 +188,7 @@ def solve(lib):
                 for k, n, i_asm in pts:
                     stress.append(rec.recover(e, u, n, 0.0, 0.0).material_stress_3d())
                     card = e.laminate.plies[k].material
-                    st.append(strengths.setdefault(card.name, PlyStrength.from_strength_properties(card.strength)))
+                    st.append(strengths.setdefault(card.name, _strength(card.strength)))
                     idx_asm.append(i_asm)
             stress, idx_asm = np.array(stress), np.array(idx_asm)
             ex = {c: np.zeros(len(stress)) for c in CRITERIA + ("exposure",)}
@@ -235,9 +248,97 @@ def solve(lib):
             "thin": t.critical().as_dict(), "solid": s_.critical().as_dict(),
             "thin_away": t.critical(where=away(check)).as_dict(), "solid_away": s_.critical(where=away(solid)).as_dict(),
         }
+    mid = int(np.argmin(np.abs(stations - MID)))
+    out["interlaminar"] = {"strip": {f"{nu:g}": strip_interlaminar(nu) for nu in (0.0, 0.3)},
+                           "blade": blade_interlaminar(sec, SectionStrength.from_thin_walled(
+                               sec, points_per_wall=9, points_per_ply=3),
+                               {n: np.array(out["cases"][n]["forces"])[mid] for n in CASES})}
     out["section"] = {"points": sec.points.tolist(), "start": list(map(int, sec.start)), "end": list(map(int, sec.end)),
                       "shear_centre": list(sec.shear_centre), "n_points": check.n_points, "matched": int(sum(len(p) for _, p in sampled[0])),
                       "solid_points": solid.n_points}
+    return out
+
+
+# ============================================================================ interlaminar stresses
+#: layered strip: (modulus over 70 GPa, thickness [m]) from the bottom; width [m]; shear force [N]
+STRIP_LAYERS = [(1.0, 2e-3), (0.05, 10e-3), (0.5, 1e-3), (1.0, 3e-3)]
+STRIP_B, STRIP_V = 0.05, 1.0e3
+CAP_Y, CAP_HALF = 0.03, 0.02   # the pressure-side cap's middle and the band compared [m]
+
+
+def strip_interlaminar(nu):
+    """Interface shear of a layered strip under V_X (depth along X) against V Q / (D b)."""
+    from anisotropic_section_model import axes
+    from anisotropic_section_model.solid import SolidMaterial, SolidSectionAnalysis
+    from anisotropic_section_model.solid.structured import rectangle_patch, structured_mesh
+
+    h = sum(t for _, t in STRIP_LAYERS)
+    mats = {i + 1: SolidMaterial.isotropic(e * 70e9, nu, 1.0) for i, (e, _) in enumerate(STRIP_LAYERS)}
+    patches, z0 = [], -h / 2
+    for i, (_, t) in enumerate(STRIP_LAYERS):
+        patches.append(rectangle_patch(-STRIP_B / 2, z0, STRIP_B, t, 8, 2, lambda u, v, i=i: (i + 1, 0.0)))
+        z0 += t
+    an = SolidSectionAnalysis(structured_mesh(patches, mats, "Q8"))
+    zs = np.concatenate([[-h / 2], -h / 2 + np.cumsum([t for _, t in STRIP_LAYERS])])
+    Es = [e * 70e9 for e, _ in STRIP_LAYERS]
+    zc = sum(E * (zs[i + 1] ** 2 - zs[i] ** 2) / 2 for i, E in enumerate(Es)) / sum(
+        E * (zs[i + 1] - zs[i]) for i, E in enumerate(Es))
+    D = sum(E * ((zs[i + 1] - zc) ** 3 - (zs[i] - zc) ** 3) / 3 for i, E in enumerate(Es))
+
+    def closed(z):
+        Q = sum(E * ((zs[i + 1] - zc) ** 2 - (max(zs[i], z) - zc) ** 2) / 2
+                for i, E in enumerate(Es) if zs[i + 1] > z)
+        return STRIP_V * Q / (D * STRIP_B)
+
+    F = axes.to_engine(np.array([STRIP_V, 0, 0, 0, 0, 0]))   # V_X in B is the engine's V_z
+    g = np.sqrt(3 / 5)
+    w = np.array([5, 8, 5]) / 18                             # Gauss weights over each element's width
+    out = []
+    for zi in zs[1:-1]:
+        vals, ys, peel = [], [], []
+        for e, f, y, z, s in an.interface_stresses(forces=F, xi=(-g, 0.0, g)):
+            if abs(z - zi) < 1e-9:
+                vals.append(s[2])
+                ys.append(y)
+                peel.append(abs(s[0]))
+        vals = np.array(vals)[np.argsort(ys)]
+        mean = float(np.dot(np.tile(w, len(vals) // 3), vals) / (len(vals) // 3))
+        out.append({"X": float(zi), "closed form": closed(zi), "mean": mean, "centre": float(vals[len(vals) // 2]),
+                    "max": float(vals.max()), "min": float(vals.min()), "peel": float(max(peel))})
+    return out
+
+
+def blade_interlaminar(sec, check, forces):
+    """Interlaminar shear at every ply interface through the pressure-side spar cap and skin, at
+    the cap's middle: the 2D-meshed section (two rows per ply) against the thin-walled one."""
+    from anisotropic_section_model import axes
+    from anisotropic_section_model.solid import SolidSectionAnalysis
+    from anisotropic_section_model.solid.mesh import SectionMesh
+
+    a = sec.analysis
+    mesh = SectionMesh.from_thin_walled(a.section, a.laminates, elements_along=2, rows_per_ply=2)
+    an = SolidSectionAnalysis(mesh)
+    out = {}
+    for name, F in forces.items():
+        res = check.evaluate(F)
+        solid = {}
+        for e, f in an.ply_interfaces():
+            le, ke = mesh.plies[e]
+            lf, kf = mesh.plies[f]
+            if le != lf:
+                continue
+            y, z, s = an.interface_stress(e, f, 0.0, forces=axes.to_engine(F))
+            if z < 0 and abs(y - CAP_Y) < CAP_HALF:      # pressure side: X < 0
+                solid.setdefault(min(ke, kf), []).append(float(np.hypot(s[1], s[2])))
+        rows = []
+        for k, v in sorted(solid.items()):
+            sel = [i for i in range(check.n_points) if check.names[i].startswith("spar_cap_pressure")
+                   and int(check.ply[i]) == k and abs(check.position[i][1] - CAP_Y) < CAP_HALF]
+            top = max(check.n[i] for i in sel)
+            thin = [float(np.hypot(*res.stress[i, 3:5])) for i in sel if check.n[i] == top]
+            rows.append({"below": k, "solid": float(np.mean(v)), "thin": float(np.mean(thin)),
+                         "n": float(top)})
+        out[name] = rows
     return out
 
 
@@ -316,6 +417,23 @@ def check(r):
                ref="thin-walled")
     env = np.maximum(r["cases"]["flapwise"]["asm_all"], r["cases"]["edgewise"]["asm_all"])
     c.true("both cases give an exposure at every cut", bool(np.all(env > 0)))
+    il = r["interlaminar"]
+    for row in il["strip"]["0"]:
+        c.close(f"layered strip, nu = 0, X = {1e3 * row['X']:.0f} mm: interface shear = V Q / (D b) across the width",
+                row["max"], row["closed form"], 1e-9, ref="layered beam")
+        c.close(f"layered strip, nu = 0, X = {1e3 * row['X']:.0f} mm: no peel stress", row["peel"], 0.0, 1e-9,
+                ref="layered beam", scale=row["closed form"])
+    for row in il["strip"]["0.3"]:
+        c.close(f"layered strip, nu = 0.3, X = {1e3 * row['X']:.0f} mm: mean interface shear = V Q / (D b)",
+                row["mean"], row["closed form"], 1e-9, ref="equilibrium")
+        c.true(f"layered strip, nu = 0.3, X = {1e3 * row['X']:.0f} mm: the free edges carry more than the centre",
+               row["max"] > 1.1 * row["centre"], ref="Saint-Venant flexure", value=row["max"] / row["centre"])
+    for name, rows in il["blade"].items():
+        peak = max(x["thin"] for x in rows)
+        for x in rows:
+            if x["thin"] > 0.2 * peak:
+                c.close(f"{name}: spar cap interface above ply {x['below']}, 2D-meshed against thin-walled", x["solid"],
+                        x["thin"], 0.1, ref="thin-walled (3D equilibrium)")
     return c
 
 
@@ -390,6 +508,33 @@ def figure_root(r):
     save(fig, __file__, "root_section_exposure.png")
 
 
+def figure_interlaminar(r):
+    il = r["interlaminar"]
+    fig, ax = plt.subplots(1, 2, figsize=(10.5, 3.6), constrained_layout=True)
+    for k, (nu, rows) in enumerate(il["strip"].items()):
+        X = [1e3 * x["X"] for x in rows]
+        ax[0].plot([x["mean"] / 1e6 for x in rows], X, "o" if k == 0 else "s", color=SERIES[k], ms=6,
+                   label=f"ASM, nu = {nu}, mean across the width")
+        if k == 1:
+            for x, xx in zip(rows, X):
+                ax[0].plot([x["min"] / 1e6, x["max"] / 1e6], [xx, xx], color=SERIES[k], lw=2, alpha=0.5)
+    ax[0].plot([x["closed form"] / 1e6 for x in il["strip"]["0"]], [1e3 * x["X"] for x in il["strip"]["0"]], "x",
+               color=REFERENCE, ms=9, label="V Q / (D b)")
+    ax[0].set_xlabel("interface shear [MPa] (bar: range across the width)")
+    ax[0].set_ylabel("interface height X [mm]")
+    ax[0].set_title("Layered strip under a shear force", fontsize=10)
+    ax[0].legend(frameon=False, fontsize=8)
+    for k, (name, rows) in enumerate(il["blade"].items()):
+        n = [1e3 * x["n"] for x in rows]
+        ax[1].plot([x["thin"] / 1e3 for x in rows], n, "-", color=SERIES[k], label=f"{name}, thin-walled")
+        ax[1].plot([x["solid"] / 1e3 for x in rows], n, "o", color=SERIES[k], label=f"{name}, 2D-meshed")
+    ax[1].set_xlabel("interlaminar shear [kPa]")
+    ax[1].set_ylabel("interface, from the wall mid-line [mm]")
+    ax[1].set_title("Pressure-side spar cap and skin, mid-span", fontsize=10)
+    ax[1].legend(frameon=False, fontsize=8)
+    save(fig, __file__, "interlaminar.png")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--reuse", action="store_true", help="redraw from data/results.json")
@@ -403,6 +548,7 @@ def main():
         DATA.parent.mkdir(exist_ok=True)
         DATA.write_text(json.dumps(r, indent=1))
     report(r)
+    figure_interlaminar(r)
     figure_span(r)
     figure_stresses(r)
     figure_root(r)

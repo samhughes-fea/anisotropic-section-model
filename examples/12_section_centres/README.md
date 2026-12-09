@@ -5,13 +5,16 @@ and on a composite section none of them coincide. Every coupling term of a 6 × 
 matrix taken about another point is an offset of one of them. Each section code also
 reports its matrices about a different point. This example defines the four, computes them
 on a box and on a blade section, checks them against closed forms and the solid section,
-and shows what moves them.
+and shows what moves them. A last part separates the two torsion constants that are most
+often confused, J_t and I_p, and the principal axes of mass and of bending.
 
 ![The four centres of a box with three top flanges](figures/box_centres.png)
 
 ![The four centres of the three-cell blade section with carbon caps](figures/blade_centres.png)
 
 ![Chordwise position of each centre as the rear web moves aft, with glass and carbon caps](figures/centres_against_web.png)
+
+![J_t against I_p on six sections, and the mass and bending principal axes of a box with no symmetry](figures/axes_and_inertia.png)
 
 ## The definitions
 
@@ -32,15 +35,28 @@ the blade without twisting it, so it is a property of the blade, and only of a p
 or slowly varying one. The pitch axis and the reference axis are chosen, not computed,
 and are not any of these.
 
+### J_t and I_p
+
+| Constant | Definition | Units | Reference point | What it gives | In the package |
+|---|---|---|---|---|---|
+| Torsion constant J_t | Saint-Venant: the torque per unit G and twist rate, from the warping solution | m⁴ | none: the same about any point, with the twist taken about the shear centre | torsional stiffness G J_t [N m²] | `stiffness[5, 5]` (= G J_t), `ThinWalledSection.GJ`, `from_isotropic(J_t=)` |
+| Polar second moment I_p | ∫ (X² + Y²) dA | m⁴ | the mass centre (the centroid of an isotropic section) | twist rotary inertia ρ I_p [kg m] and the Wagner term I_p / A | `mass["I_p"]` and `mass_matrix()[5, 5]` (ρ I_p, about the reference), `from_isotropic(I_p=)` |
+
+They are equal only for a circular section, solid or hollow. Anywhere else the warping
+relieves the shear and J_t < I_p. `ThinWalledSection.Ip` is neither: it is Benscoter's
+polar shear stiffness Σ G t b r_n² [N m²], used in restrained torsion (R4).
+
 ## The models
 
 | Item | Value |
 |---|---|
 | Box | 0.4 × 0.2 m on the mid-line, 2 mm aluminium 6061-T6 webs and bottom flange. Three top flanges: 4 mm aluminium; T300/5208 [0]₈; T300/5208 [45/−45/−45/45]₂ (0.5 mm plies, 4 mm). Thin walls with 8 segments per web and 16 per flange; a Q8 solid mesh with walls centred on the mid-lines and a row per top-flange ply |
+| J_t and I_p | aluminium 6061-T6: a thick tube 0.05 to 0.15 m (solid, 96 × 4 Q8); a thin tube and a slit tube, R = 0.1 m, t = 2 mm (256 thin walls); a square 0.1 m and a 0.2 × 0.05 m rectangle (solid, 32 Q8 along each side); the box above in 2 mm aluminium all round |
+| Box with no symmetry | the box above with 2 mm aluminium bottom flange and −Y web, a 6 mm aluminium +Y web and a T300/5208 [0]₈ top flange |
 | Blade section | example 02's: NACA 0024, 1 m chord, pitch axis at 0.3 chord, front web at 0.18 chord, built by the geometry kernel and cut at mid-span. Glass skins and webs. Caps of [0]₁₆ in E-glass or T300/5208 between the webs. Rear web from 0.36 to 0.66 chord |
 
 ```bash
-python examples/12_section_centres/section_centres.py           # about 15 s
+python examples/12_section_centres/section_centres.py           # about 20 s
 python examples/12_section_centres/section_centres.py --reuse   # figures and checks from data/results.json
 ```
 
@@ -95,9 +111,23 @@ The other walls have E t = 138 and G t = 52 MN/m.
   the mass centre and the shear centre 0.11 chord ahead of it. That offset between the mass
   and shear centres couples flap and twist in the blade's dynamics and drives flutter.
 
+**J_t and I_p.** Both tubes have J_t = I_p, to 2 × 10⁻⁴ for the thin one (its polygon).
+The square's J_t is 0.843 I_p, the box's 0.593 I_p, the 4:1 rectangle's 0.198 I_p, and the
+slit tube's 1.3 × 10⁻⁴ I_p: slitting the tube leaves I_p and the rotary inertia as they were
+and takes 7,500 times off J_t. A beam code that takes ρ J_t as the rotary inertia, or
+G I_p as the torsional stiffness, is wrong by these factors.
+`SectionAnalysis.from_isotropic` keeps them apart: its `stiffness[5, 5]` is G J_t and its
+`mass_matrix()[5, 5]` is ρ I_p, to round-off.
+
+**Principal axes.** On the box with no symmetry the major principal axis of the mass
+moments is 89.3° from X and that of the bending stiffness 84.8°, 4.5° apart, through
+different centres. The carbon flange is about 4 times stiffer than the aluminium for
+its density, so it pulls the bending axes more than the mass axes. Both match their
+closed forms from walls weighted by ρ t and by E t.
+
 ## Checks
 
-53 checks.
+84 checks.
 - **Box, for each top flange:**
   - the X of the tension, mass and geometric centres against their weighted-centroid closed forms (to 10⁻⁹ of the depth);
   - every centre on the axis of symmetry;
@@ -109,6 +139,12 @@ The other walls have E t = 138 and G t = 52 MN/m.
   - the shear centre moving aft with the rear web, with both cap materials;
   - every centre inside the chord;
   - carbon caps pulling the tension centre further from the geometric centroid than glass caps.
+- **J_t and I_p, on six sections:**
+  - J_t against Saint-Venant's series, Bredt-Batho and the thin rings, and I_p against the polar second moment (within 10⁻⁴ for the solid sections and 3 × 10⁻⁴ for the thin-walled ones);
+  - `mass_matrix()[5, 5]` equal to ρ I_p;
+  - J_t = I_p on both tubes, and J_t below I_p by the margins above on the others;
+  - `from_isotropic` giving G J_t and ρ I_p back.
+- **Box with no symmetry:** the mass and bending principal angles and centres against the weighted walls, `SectionAnalysis.principal_angle` against `principal_axes_from_mass`, and the two axes more than 1° apart.
 
 ## References
 

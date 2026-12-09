@@ -25,7 +25,9 @@ couplings alike. ASM never imports 1d-fem.
 from each `section_analysis.SectionAnalysis` is the contract, versioned as
 `SECTION_API_VERSION = (major, minor)`. A new optional field is a minor bump; renaming,
 re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose major version
-differs.
+differs. Worked example 45 builds one section by each builder and checks what the contract
+promises: the same section from every route, the centres a 6 × 6 implies, the reference
+axis and twist, and the refusals of a re-signed copy.
 
 ### v3.4 (ASM 0.16.0)
 

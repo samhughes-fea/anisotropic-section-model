@@ -92,7 +92,7 @@ gives the derivative of the warping fields and of $\boldsymbol\Phi$. Then from (
 
 The shortcut $\mathbf{C}_s' = -\int\boldsymbol\Phi^\top\mathbf{k}_c'\boldsymbol\Phi\,ds$ is not
 exact here, because the rate-of-warping problem is not a minimum of the section energy.
-The derivatives are computed in the engine frame E; the map of (R0.6) is constant, so in
+The derivatives are computed in the engine frame A; the map of (R0.6) is constant, so in
 frame B, where the section contract hands them out, they turn as the stiffness does.
 
 The mass matrix (R2.15)–(R2.16) is linear in the wall mass moments, so its derivative
@@ -255,6 +255,11 @@ stress; the critical derivative; a tie flagged between equal points; force gradi
 against finite differences. `tests/test_taper.py`: derivatives of tapered sections.
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
+
+Worked example 44 checks the stiffness, mass, Benscoter and second-order derivatives of a
+composite box on both engines against rebuilt sections, and records that the 2D mesh's
+butt-jointed corners put up to 0.3 % into the thickness derivatives of outer plies
+([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)).
 
 ## 8. References
 
