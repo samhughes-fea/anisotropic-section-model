@@ -230,3 +230,22 @@ def test_contract_field_and_refusals():
         SolidSectionAnalysis(a, initial_curvature=(0.1, 0, 0), taper_rates=np.ones_like(a.nodes))
     with pytest.raises(ValueError, match="n_nodes"):
         SolidSectionAnalysis(a, taper_rates=np.ones((3, 2)))
+
+
+def test_solid_section_takes_node_rates_in_b():
+    """``SolidSection(node_rates=)`` takes ``(dX/dZ, dY/dZ)`` per node in B, the mesh's
+    ``(z, y)``; the deprecated ``taper_rates`` in the mesh's axes gives the same section."""
+    from anisotropic_section_model.solid_section import SolidSection
+
+    mat = SolidMaterial.isotropic(70e9, 0.3, 2700.0)
+    mesh = SectionMesh.rectangle(0.1, 0.04, 6, 3, mat)
+    rates = np.column_stack([0.02 * mesh.nodes[:, 0], -0.05 * mesh.nodes[:, 1]])   # mesh axes (y, z)
+    ref = SolidSectionAnalysis(mesh, taper_rates=rates)
+    b = SolidSection(mesh, node_rates=rates[:, ::-1])                               # B: (X, Y) = (z, y)
+    np.testing.assert_array_equal(b.analysis.taper_rates, rates)
+    np.testing.assert_array_equal(b.analysis.stiffness, ref.stiffness)
+    with pytest.warns(DeprecationWarning, match="node_rates"):
+        old = SolidSection(mesh, taper_rates=rates)
+    np.testing.assert_array_equal(old.analysis.stiffness, ref.stiffness)
+    with pytest.raises(ValueError, match="not both"):
+        SolidSection(mesh, taper_rates=rates, node_rates=rates)

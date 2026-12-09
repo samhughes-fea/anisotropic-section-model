@@ -2,16 +2,10 @@
 
 ## [Unreleased]
 
-### Deprecated
-
-- The fallback from a wall's label to its region and then its kind when the geometry builders (`ThinWalledSection.from_geometry`, `thin_walled_from_cut`, the solid `section_mesh_from_cut`, `section_taper_from_geometry`, `BeamDynBlade.from_geometry`) look up its laminate: it warns, removal in 0.20.0. Key the laminates by full wall label, or pass a callable `laminates(wall)`, now accepted everywhere a laminates map is (`thin_walled.from_geometry.wall_entry`); binding layers to laminates is plybook's job (tidalshell boundaries). Tests and examples 06, 07, 12 and 18 bind by kind with a small callable map (#163).
-
-### Documentation
-
-- The manual calls the solvers' engine frame A, not E: E is the geometry kernel's laminate frame (R0 and the R manual; decision 0003 notes the rename) (#163).
-
 ### Added
 
+- `axes.ply_angle_from_laminate_frame(angle, normal_alignment)`: the named map from a ply angle in the geometry kernel's laminate frame E (plybook's angles) to this package's `theta` and stacking order. `tests/test_kernel_frames_drift.py` checks it against the kernel's `reference_frames` on every partition of a blade (E is the wall axes `(x, s, n)`, so the map is the identity on walls `thin_walled_from_cut` builds) and checks `axes.SWAPPED_TO_B` and the point swap against `implicit_geometry_kernel.frames` (the kernel is a test-only dependency) (#PR).
+- `SolidSection(node_rates=)`: a tapered section's node rates `(dX/dZ, dY/dZ)` in B, as the suite boundary asks rates to enter (#PR).
 - `external.precomp`: an optional adapter that runs PreComp through WISDEM (`pip install wisdem`) and returns its stiffnesses, centres and mass with the WISDEM version. Benchmark `precomp_same_section` and V8: ASM's thin-walled section against PreComp on four public tubes, within 0.012 % once PreComp's outer-perimeter integration and its ply-by-ply hoop condensation (which keeps a third of a balanced ±45° wall's shear stiffness) are taken out (#140).
 - Documentation: worked example 08 checks the solid section's warping. The I-beam and channel meshed through their wall thickness: `warping_constant` (EΓ) within 0.05 % of Vlasov's thin-wall value and the channel's shear centre within 0.02 % of the flange width; and the shear-rigid `classical_stiffness` of the thin tube and the solid annulus against diag(EA, EI, EI, GJ). The solid section's Benscoter shear stiffness is left out pending GB-003 (#143), now in the bug log (#145).
 - Documentation: worked example 12 separates the torsion constant J_t (G J_t, the torsional stiffness) from the polar second moment I_p (ρ I_p, the rotary inertia), with units and reference points: J_t = I_p on a thick and a thin tube, 0.843 I_p on a square, 0.593 on a box, 0.198 on a 4:1 rectangle and 1.3e-4 on a slit tube, each against its closed forms, and `from_isotropic` keeping the two apart; and the mass and bending principal axes of a box with no symmetry (`principal_axes_from_mass`, `principal_axes_from_moments`), 4.5° apart, against weighted-wall closed forms (#147).
@@ -21,6 +15,16 @@
 - Documentation: worked example 44, layup derivatives of the stiffness and mass. The exact derivatives of the 6 × 6, classical, mass, Benscoter and second-order matrices (`section_derivative`, `solid_section_derivative`, `section_analysis_derivative`) for ply angles and thicknesses on a thin-walled and a 2D-meshed composite box, against sections rebuilt with the ply changed (1e-6 on the thin-walled section); mass rates against ρ times the wall lengths; the two engines' rates side by side. Bug log SM-003 records that the 2D mesh's butt-jointed corners put up to 0.3 % into the thickness derivatives of outer plies (#155) (#157).
 - Documentation: worked example 45, the section contract. One aluminium channel built by `from_isotropic`, `from_thin_walled`, `from_solid` and `from_matrices`: EA, EI, G J_t, the centres and the mass agree, and `from_isotropic`'s κGA overstates a thin-walled channel's shear stiffness (GA_Y 4.7 times); `from_matrices` recovers the classical stiffness and the centres; the twist term about the centroid is G J_t + GA_X Y_sc²; an off-axis and a twisted channel (`axes.to_beamdyn_frame`); frame B, the engine round trip and the station modifiers' refusal of a re-signed copy (#159).
 - Documentation: worked example 14 checks the 2D section's interlaminar stresses at ply interfaces (`SolidSectionAnalysis.interface_stresses`, until now without a test or example): a layered strip under a shear force against a layered beam's V Q / (D b), to round-off with nu = 0 and as the width mean with nu = 0.3, where the free edges carry 16 to 31 % more; and the blade's spar cap and skin against the thin-walled interlaminar stresses, within 9 % where the shear is over a fifth of its peak (#161).
+
+### Deprecated
+
+- `SolidSection(taper_rates=)` in the mesh's own axes, for `node_rates` in B; removal in 0.20.0. `solid.SolidSectionAnalysis(taper_rates=)` (the engine) is unchanged (#PR).
+- The fallback from a wall's label to its region and then its kind when the geometry builders (`ThinWalledSection.from_geometry`, `thin_walled_from_cut`, the solid `section_mesh_from_cut`, `section_taper_from_geometry`, `BeamDynBlade.from_geometry`) look up its laminate: it warns, removal in 0.20.0. Key the laminates by full wall label, or pass a callable `laminates(wall)`, now accepted everywhere a laminates map is (`thin_walled.from_geometry.wall_entry`); binding layers to laminates is plybook's job (tidalshell boundaries). Tests and examples 06, 07, 12 and 18 bind by kind with a small callable map (#163).
+
+### Documentation
+
+- `SCOPE.md` matches the suite boundary (tidalshell `docs/boundaries.md`): builders take a given section and given laminates, rates enter in B, benchmarks are this package's own checks and its BECAS adapter; Out of scope gains plybook (layups and binding), the kernel's ply placement and exact rates, and tidalshell's studies (#PR).
+- The manual calls the solvers' engine frame A, not E: E is the geometry kernel's laminate frame (R0 and the R manual; decision 0003 notes the rename) (#163).
 
 ### Changed
 

@@ -16,11 +16,12 @@ SolidSection.
 
 from __future__ import annotations
 
+import warnings
 from typing import Mapping, Tuple
 
 import numpy as np
 
-from .axes import from_engine, mass_matrix, stiffness_about, to_engine
+from .axes import from_engine, mass_matrix, point_to_swapped, stiffness_about, to_engine
 
 
 class SolidSection:
@@ -31,13 +32,22 @@ class SolidSection:
     ``SectionMesh.from_gmsh``.
     """
 
-    def __init__(self, mesh, initial_curvature=None, taper_rates=None) -> None:
+    def __init__(self, mesh, initial_curvature=None, taper_rates=None, *, node_rates=None) -> None:
         """``initial_curvature`` ``(k_X, k_Y, k_Z)`` [1/m], frame B: solve the section on a beam
         whose frame turns at those rates (prebend, sweep, pretwist about ``+Z``).
-        ``taper_rates`` ``(n_nodes, 2)``: ``dr/dx`` of the mesh nodes, in the mesh's axes, to
-        solve the section on a tapered beam. See ``solid.SolidSectionAnalysis``."""
+        ``node_rates`` ``(n_nodes, 2)``: ``(dX/dZ, dY/dZ)`` of each mesh node, frame B, to
+        solve the section on a tapered beam (rates enter in B, as the curvatures do). See
+        ``solid.SolidSectionAnalysis``. ``taper_rates``, the same rates in the mesh's own
+        axes ``(y, z)`` = B's ``(Y, X)``, is deprecated (removal 0.20.0)."""
         from .solid.section_analysis import SolidSectionAnalysis
 
+        if taper_rates is not None:
+            if node_rates is not None:
+                raise ValueError("give node_rates (frame B) or the deprecated taper_rates, not both")
+            warnings.warn("SolidSection(taper_rates=) in the mesh's axes is deprecated and will be removed in "
+                          "0.20.0: give node_rates=(dX/dZ, dY/dZ) per node, in B", DeprecationWarning, stacklevel=2)
+        elif node_rates is not None:
+            taper_rates = point_to_swapped(np.asarray(node_rates, dtype=float))
         self.mesh = mesh
         self.analysis = SolidSectionAnalysis(mesh, initial_curvature=initial_curvature, taper_rates=taper_rates)
 
