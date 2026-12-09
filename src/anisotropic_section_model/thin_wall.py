@@ -375,6 +375,27 @@ class ThinWalledSection:
         section.z = float(getattr(cut, "z", 0.0))
         return section
 
+    @classmethod
+    def from_layered_cut(cls, cut, layers, laminate_for, thickness_tol: Optional[float] = 0.01,
+                         **options) -> "ThinWalledSection":
+        """The section of a ``SectionCut`` with one laminate per wall segment from its own layers.
+
+        ``layers`` is the kernel's ``cut_layer_assignment(cut, geo, extents)``;
+        ``laminate_for(keys, thicknesses, z)`` gives each segment's whole stack, bottom
+        ply first (``thin_walled.from_geometry.segment_laminates``, which places it:
+        skins and caps keep their outer face on the outer mould line, webs stay
+        centred). Walls follow the cut's midline segments, named as in
+        :meth:`from_geometry`.
+        """
+        from anisotropic_section_model.thin_walled.from_geometry import segment_laminates
+
+        mid = cut.mid_surface()
+        stacks = segment_laminates(cut, layers, laminate_for, thickness_tol)
+        walls = [Wall(seg.start, seg.end, lam, seg.name) for seg, (_keys, lam) in zip(mid.segments, stacks)]
+        section = cls(point_from_swapped(mid.points), walls, **options)
+        section.z = float(getattr(cut, "z", 0.0))
+        return section
+
     # ------------------------------------------------------------ analysis
     def _integrals(self, fi, fj, gi=None, gj=None, weight=None):
         w = np.ones(len(self.walls)) if weight is None else weight
