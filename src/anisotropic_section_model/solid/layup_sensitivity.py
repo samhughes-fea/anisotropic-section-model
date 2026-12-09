@@ -50,7 +50,9 @@ import numpy.typing as npt
 import scipy.sparse as sp
 
 from anisotropic_section_model.solid.elements import quadrature, shape
-from anisotropic_section_model.solid.material import _PAIRS, bond_matrix, material_axes
+from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+
+from anisotropic_section_model.solid.material import _PAIRS, material_axes
 from anisotropic_section_model.solid.section_analysis import _operators
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, SectionDerivative,
                                                                      _wall_axial_derivative, derivative_to_b)
@@ -85,7 +87,7 @@ def _axes_rate(theta_deg: float, alpha_deg: float) -> np.ndarray:
 def material_derivative(material, theta_deg: float, alpha_deg: float) -> npt.NDArray[np.float64]:
     """``d C / d theta`` (6, 6, per degree) of ``SolidMaterial.stiffness_in_section``."""
     R = material_axes(theta_deg, alpha_deg)
-    T, dT = bond_matrix(R), _bond_pair(R, _axes_rate(theta_deg, alpha_deg))
+    T, dT = bond_matrix_3d(R), _bond_pair(R, _axes_rate(theta_deg, alpha_deg))
     Cm = material.stiffness()
     dC = dT @ Cm @ T.T + T @ Cm @ dT.T
     return 0.5 * (dC + dC.T)
@@ -431,7 +433,7 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
         dsig = p.C @ deps
         if q.dC is not None:
             dsig = dsig + q.dC @ eps
-        T = bond_matrix(material_axes(mesh.theta[e], mesh.alpha[e]))
+        T = bond_matrix_3d(material_axes(mesh.theta[e], mesh.alpha[e]))
         s_mat = np.linalg.solve(T, sig)
         if e in dC and param.kind == "angle":
             R = material_axes(mesh.theta[e], mesh.alpha[e])

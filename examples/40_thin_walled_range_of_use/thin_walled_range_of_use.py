@@ -48,17 +48,17 @@ from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysi
 from anisotropic_section_model.solid.structured import arc_patch, structured_mesh  # noqa: E402
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall,  # noqa: E402
                                                    ThinWalledSectionAnalysis, WallLaminate)
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
 
 #: a unidirectional E-glass/epoxy ply (blade-skin glass), and an isotropic aluminium
-GLASS = PlyMaterial(E1=39e9, E2=8.6e9, G12=3.8e9, nu12=0.28, G13=3.8e9, G23=3.0e9, rho=1900.0)
-ALU = PlyMaterial(E1=70e9, E2=70e9, G12=70e9 / 2.6, nu12=0.3, G13=70e9 / 2.6, G23=70e9 / 2.6, rho=2700.0)
+GLASS = card_from_constants(E1=39e9, E2=8.6e9, G12=3.8e9, nu12=0.28, G13=3.8e9, G23=3.0e9, rho=1900.0)
+ALU = card_from_constants(E1=70e9, E2=70e9, G12=70e9 / 2.6, nu12=0.3, G13=70e9 / 2.6, G23=70e9 / 2.6, rho=2700.0)
 #: a PVC foam core (about 100 kg/m3) and an end-grain balsa core (about 150 kg/m3). Balsa's
 #: grain runs through the wall (axis 3), so its 3D material is given to the solid engine.
-FOAM = PlyMaterial(E1=105e6, E2=105e6, G12=40e6, nu12=0.31, G13=40e6, G23=40e6, rho=100.0)
-BALSA = PlyMaterial(E1=110e6, E2=110e6, G12=20e6, nu12=0.3, G13=150e6, G23=150e6, rho=150.0)
+FOAM = card_from_constants(E1=105e6, E2=105e6, G12=40e6, nu12=0.31, G13=40e6, G23=40e6, rho=100.0)
+BALSA = card_from_constants(E1=110e6, E2=110e6, G12=20e6, nu12=0.3, G13=150e6, G23=150e6, rho=150.0)
 BALSA_3D = SolidMaterial(110e6, 110e6, 4.0e9, 20e6, 150e6, 150e6, 0.3, 0.01, 0.01, 150.0)
 CORES = {"foam": (FOAM, None), "balsa": (BALSA, {BALSA: BALSA_3D})}
 
@@ -106,12 +106,12 @@ def box_geometry(per_side=PER_SIDE, lids=(1, 1, 1, 2)):
 
 
 def monolithic(t, material=GLASS, layup=QUASI):
-    return WallLaminate([Ply(material, a, t / len(layup)) for a in layup])
+    return WallLaminate([make_ply(material, t / len(layup), a) for a in layup])
 
 
 def sandwich(core, tc, face_angles=FACE):
-    face = [Ply(GLASS, a, FACE_PLY) for a in face_angles]
-    return WallLaminate(face + [Ply(core, 0.0, tc / CORE_SPLIT)] * CORE_SPLIT + face[::-1])
+    face = [make_ply(GLASS, FACE_PLY, a) for a in face_angles]
+    return WallLaminate(face + [make_ply(core, tc / CORE_SPLIT, 0.0)] * CORE_SPLIT + face[::-1])
 
 
 def ring_frequencies(section):
@@ -161,7 +161,7 @@ def thick_exact():
     mesh = SectionMesh.from_thin_walled(box_geometry(), lams, elements_along=ALONG, rows_per_ply=4)
     named = named_stiffness(SolidSectionAnalysis(mesh))
     bo, ho, bi, hi = WIDTH + t, DEPTH + t, WIDTH - t, DEPTH - t
-    E = ALU.E1
+    E = ALU.elastic.E1
     exact = {"EA": E * (bo * ho - bi * hi), "EI_flap": E * (bo * ho ** 3 - bi * hi ** 3) / 12,
              "EI_edge": E * (ho * bo ** 3 - hi * bi ** 3) / 12}
     return {"solid": {k: named[k] for k in exact}, "exact": exact}
