@@ -9,6 +9,7 @@ from shell_fem import BladeBuilder, FSDTModel, Laminate, create_default_library
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel import SYSTEM_TYPE_LAYOUT_KEYS
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
+from laminate_binding import by_kind  # noqa: E402
 
 
 AIRFOIL = Airfoil.naca4("0024")
@@ -48,11 +49,11 @@ def cut():
 def laminates():
     lib = create_default_library()
     glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
-    return {
+    return by_kind({
         "skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
         "web": Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3),
         "cap": Laminate.from_angles(carbon, [0] * 16, 0.5e-3),
-    }
+    })
 
 
 @pytest.fixture(scope="module")
@@ -88,16 +89,32 @@ def test_from_geometry_laminate_lookup_and_checks(cut, laminates):
     lib = create_default_library()
     thick = Laminate.from_angles(lib.get("E-glass/epoxy"), [0, 45, -45, -45, 45, 0, 0, 0], 0.5e-3)
     with pytest.raises(ValueError, match="mm thick"):
-        ThinWalledSection.from_geometry(cut, dict(laminates, skin=thick))
+        ThinWalledSection.from_geometry(cut, by_kind(laminates, skin=thick))
     with pytest.raises(KeyError, match="shear_web_0"):
-        ThinWalledSection.from_geometry(cut, {"skin": laminates["skin"], "cap": laminates["cap"]})
-    # a full label beats the region, which beats the kind
+        ThinWalledSection.from_geometry(cut, by_kind(skin=laminates["skin"], cap=laminates["cap"]))
+    # a callable binds each wall; a full label in it beats the kind
     stiff_web = Laminate.from_angles(lib.get("E-glass/epoxy"), [45, -45, 0, 0, -45, 45], 0.5e-3)
     base = ThinWalledSection.from_geometry(cut, laminates)
-    one = ThinWalledSection.from_geometry(cut, dict(laminates, shear_web_1=stiff_web))
+    one = ThinWalledSection.from_geometry(cut, by_kind(laminates, shear_web_1=stiff_web))
     assert any(w.laminate is stiff_web for w in one.walls if w.name == "shear_web_1")
     assert all(w.laminate is not stiff_web for w in one.walls if w.name == "shear_web_0")
     assert one.EA > base.EA
+
+
+def test_laminate_lookup_takes_exact_labels_and_deprecates_the_fallback(cut, laminates):
+    from anisotropic_section_model.thin_walled import WallLaminate
+    from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
+
+    web = cut.wall("shear_web_0")
+    lam = WallLaminate.from_laminate(laminates["web"])
+    other = WallLaminate.from_laminate(laminates["skin"])
+    assert laminate_lookup(web, {"shear_web_0": lam, "web": other}) is lam  # exact label, no warning
+    assert laminate_lookup(web, lambda wall: lam if wall.kind == "web" else other) is lam
+    assert laminate_lookup(web, {"shear_web_0": 7}, {7: lam}) is lam
+    with pytest.warns(DeprecationWarning, match="0.20.0"):
+        assert laminate_lookup(web, {"web": lam}) is lam
+    with pytest.raises(KeyError, match="shear_web_0"):
+        laminate_lookup(web, {"skin": other})
 
 
 @pytest.fixture(scope="module")

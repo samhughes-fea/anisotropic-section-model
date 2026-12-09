@@ -1,0 +1,39 @@
+{
+ "iso_tube": {
+  "EA": 2199109162.9401517,
+  "EI_flap": 269424746.2108708,
+  "EI_edge": 269424693.2345125,
+  "GJ": 207241641.1147577
+ },
+ "ud_tube": {
+  "EA": 3518574660.704184,
+  "EI_flap": 432817756.1540699,
+  "EI_edge": 432817671.38945657,
+  "GJ": 30914718.106874865
+ },
+ "pm45_tube": {
+  "EA": 445859513.5000026,
+  "EI_flap": 54844911.02269097,
+  "EI_edge": 54844900.28166289,
+  "GJ": 74530812.5588535
+ },
+ "pm45_unsym_tube": {
+  "EA": 445859513.5000026,
+  "EI_flap": 54844911.02269097,
+  "EI_edge": 54844900.281662904,
+  "GJ": 74530812.5588535
+ },
+ "_provenance": {
+  "program": "PreComp",
+  "version": "WISDEM 4.3.0",
+  "recorded": "2026-12-09",
+  "command": "python benchmarks/precomp_same_section/run.py --precomp",
+  "adapter": "anisotropic_section_model.external.precomp.run_precomp",
+  "input_sha256": {
+   "iso_tube": "97ad0afd19987585c7d5a7fa9503dab9186c1b96059ccb78cfed2c0797b00a14",
+   "ud_tube": "08f727b4900b2b2da41ce1a4c72418d3ddce48a80513085898a39f6cba6b7b37",
+   "pm45_tube": "5f7c391648454a0d2bbc32e25d531e4c8baf41ea2dbb61fb0846fa6f1d256c47",
+   "pm45_unsym_tube": "51f1daa98ae6fe5b9173e6f8d90777974a85136ee672e314783300ebd6b7ee5e"
+  }
+ }
+}

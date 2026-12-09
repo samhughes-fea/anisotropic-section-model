@@ -29,3 +29,11 @@ The $6\times6$ of a thin-walled box agrees with the shell's to 0.1 % in extensio
 bending and to 0.6 % in torsion; the shear stiffness, which the shell model recovers less
 precisely, within 4 %. Beam responses built on the section agree with the shell to a few per
 cent, and GBT with its distortional and shear-lag modes closes most of the remaining gap.
+
+The taper models are checked without a shell (example 42): the Resal coupling of a thin box
+equals the closed form (R9.5), and the section solved on its tapered beam has the
+plane-stress energy of a homogeneous tapered strip to $5\times10^{-7}$. On a layered strip it
+misses 4 to 6 % of the change the taper makes
+([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)), and on
+boxes it stays up to 11 % below the Resal coupling, by an amount set by the webs. A shell
+model of a tapered box would settle which is right there.

@@ -49,6 +49,7 @@ from matplotlib.collections import LineCollection  # noqa: E402
 
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import DIVERGING, REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
+from _shared.binding import by_kind  # noqa: E402
 from anisotropic_section_model import ThinWalledSection  # noqa: E402
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes  # noqa: E402
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
@@ -70,9 +71,9 @@ TUBE_N = [32, 64, 128, 256]
 # ----------------------------------------------------------------------------- sections
 def blade_laminates(lib):
     glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
-    return {"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
+    return by_kind({"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
             "web": Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3),
-            "cap": Laminate.from_angles(carbon, [0] * 16, 0.5e-3)}
+            "cap": Laminate.from_angles(carbon, [0] * 16, 0.5e-3)})
 
 
 def blade_section(lib):

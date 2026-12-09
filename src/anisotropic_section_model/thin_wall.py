@@ -328,9 +328,10 @@ class ThinWalledSection:
         """The section of an ``implicit_geometry_kernel.SectionCut`` (``BladeGeometry.section_at(z)``).
 
         Walls follow the cut's wall midlines, one wall per midline segment, and take
-        their laminate by label from ``laminates``: the full label
-        (``"skin_suction_surface:bay_0"``), then its region (``"skin_suction_surface"``),
-        then its kind (``"skin"``, ``"web"``, ``"cap"``). A spar cap is merged with the
+        their laminate from ``laminates``, by full label (``"skin_suction_surface:bay_0"``)
+        or from a callable ``laminates(wall)``; the fallback to the region
+        (``"skin_suction_surface"``) and then the kind (``"skin"``, ``"web"``, ``"cap"``) is
+        deprecated, removal in 0.20.0 (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the
         skin it is bonded to: along the bond the wall is the skin and cap stacked (cap
         plies inside, skin plies outside), named after the cap, as a cap laid on a skin
         is in a shell model. The wall stays on the skin mid-surface and the stacked
@@ -348,13 +349,10 @@ class ThinWalledSection:
         def laminate_for(label):
             if label in chosen:
                 return chosen[label]
+            from anisotropic_section_model.thin_walled.from_geometry import wall_entry
+
             wall = cut.wall(label)
-            for key in wall.lookup_keys:
-                if key in laminates:
-                    lam = laminates[key]
-                    break
-            else:
-                raise KeyError(f"no laminate for wall '{wall.label}' (tried {', '.join(map(repr, wall.lookup_keys))})")
+            _, lam = wall_entry(wall, laminates)
             if wall.kind != "web" and abs(lam.thickness - wall.thickness) > thickness_tol * wall.thickness:
                 raise ValueError(f"wall '{wall.label}' is {wall.thickness * 1e3:.4g} mm thick in the geometry but its "
                                  f"laminate is {lam.thickness * 1e3:.4g} mm")

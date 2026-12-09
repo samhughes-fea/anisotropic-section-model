@@ -12,7 +12,7 @@ contract.
 
 ## 2. Definitions and assumptions
 
-1. **Frame.** Engine frame E, strains $\boldsymbol\psi$, forces $\mathbf{F}$ and force rates
+1. **Frame.** Engine frame A, strains $\boldsymbol\psi$, forces $\mathbf{F}$ and force rates
    $\mathbf{T}_r$ of (R0.1) and (R0.2).
 2. **Voigt order.** 3D stresses and engineering strains in section axes are ordered
    $[xx, yy, zz, yz, xz, xy]$.

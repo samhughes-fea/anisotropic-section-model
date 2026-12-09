@@ -34,7 +34,7 @@ def main() -> int:
         print(f"\n=== {script.parent.name} ===", flush=True)
         start = time.perf_counter()
         argv = sys.argv
-        sys.argv = [str(script)] + (["--reuse"] if args.reuse and "--reuse" in script.read_text() else [])
+        sys.argv = [str(script)] + (["--reuse"] if args.reuse and "--reuse" in script.read_text(encoding="utf-8") else [])
         try:
             runpy.run_path(str(script), run_name="__main__")
         except (Exception, SystemExit) as exc:  # keep going so one broken example does not hide the rest

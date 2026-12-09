@@ -22,6 +22,7 @@ from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysi
 from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
 from anisotropic_section_model.thin_walled.taper import section_taper_from_geometry  # noqa: E402
+from laminate_binding import by_kind  # noqa: E402
 
 GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
 CARBON = PlyMaterial(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
@@ -44,7 +45,7 @@ def _laminates(change=None):
             plies[k] = Ply(mat, p.angle_deg + h, p.thickness) if kind == "angle" else Ply(mat, p.angle_deg,
                                                                                             p.thickness + h)
         out[name] = WallLaminate(plies)
-    return out
+    return by_kind(out)
 
 
 def _geometry():

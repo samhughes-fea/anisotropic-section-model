@@ -15,7 +15,7 @@ properties.
 
 ## 2. Definitions and assumptions
 
-1. **Frame and order.** Engine frame E, strains $\boldsymbol\psi$ and forces $\mathbf{F}$
+1. **Frame and order.** Engine frame A, strains $\boldsymbol\psi$ and forces $\mathbf{F}$
    of (R0.1), about the section origin, and the force-rate map $\mathbf{T}_r$ of (R0.2).
 2. **Walls.** Straight walls on the midline, as in R1. On a wall with unit tangent
    $\mathbf{t} = (t_y, t_z)$ the laminate normal is $\mathbf{n} = (-t_z, t_y)$, and
@@ -341,7 +341,7 @@ section and layup; the wall resultants integrating back to the section forces; o
 cubic element per wall being exact; and the condensed law equal to the inverse of the
 kept compliance and never stiffer.
 
-The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md).
+The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 
 ## 8. References
 

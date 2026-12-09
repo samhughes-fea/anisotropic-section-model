@@ -4,7 +4,7 @@
 
 **Decision.** Every public vector and matrix is reported in the blade frame B: $X$
 flapwise towards the suction side, $Y$ edgewise towards the trailing edge, $Z$ from root to
-tip, right-handed. The engines keep their engine frame E; `axes` holds every conversion.
+tip, right-handed. The engines keep their engine frame E (called A in the manual from 2026-12-09, as E is the geometry kernel's laminate frame); `axes` holds every conversion.
 
 **Why.** One frame across the suite (geometry kernel, ASM, 1d-fem, BeamDyn) removes the
 reflection between the kernel's Cartesian order and B that every caller had to apply, and

@@ -16,6 +16,7 @@ from anisotropic_section_model.axes import SWAPPED_TO_B, point_from_swapped, twi
 from anisotropic_section_model.beamdyn import rotation6, to_beamdyn_frame
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from shell_fem import Laminate, create_default_library
+from laminate_binding import by_kind  # noqa: E402
 
 AIRFOIL = Airfoil.naca4("0024")
 LENGTH = 20.0
@@ -30,9 +31,9 @@ def materials():
 @pytest.fixture(scope="module")
 def laminates(materials):
     glass, carbon = materials
-    return {"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
+    return by_kind({"skin": Laminate.from_angles(glass, [0, 45, -45, -45, 45, 0], 0.5e-3),
             "web": Laminate.from_angles(glass, [45, -45, -45, 45], 0.5e-3),
-            "cap": Laminate.from_angles(carbon, [20] * 16, 0.5e-3)}  # off-axis caps: couplings
+            "cap": Laminate.from_angles(carbon, [20] * 16, 0.5e-3)})  # off-axis caps: couplings
 
 
 def _geometry(twist=0.0, offset=(0.0, 0.0), chord=(1.0, 1.0), layout="2D-CN-LC-0R"):
@@ -174,7 +175,7 @@ def test_sweep_along_a_tapered_blade(laminates, materials):
 
     def lams(z):  # the caps thin with the span: 24 plies to 16
         n = int(round((0.012 - 0.0002 * z) / 0.5e-3))
-        return {**laminates, "cap": Laminate.from_angles(carbon, [0] * n, 0.5e-3)}
+        return by_kind({**laminates, "cap": Laminate.from_angles(carbon, [0] * n, 0.5e-3)})
 
     z = np.linspace(0.0, LENGTH, 5)
     blade = BeamDynBlade.from_geometry(geo, lams, z=z)

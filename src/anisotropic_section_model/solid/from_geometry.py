@@ -23,7 +23,8 @@ per ply, and no overlaps or ties:
 
 The section is placed like the thin-walled one (``thin_walled.from_geometry``):
 coordinates ``(y, z) = (x, y)`` of the blade frame, measured from the pitch-axis point.
-Laminates are bound by label, region or kind, plies listed from the inside of the
+Laminates are bound as ``thin_walled.from_geometry.laminate_lookup`` binds them (exact
+label or a callable ``laminates(wall)``), plies listed from the inside of the
 section out on skins and caps and from the leading-edge face to the trailing-edge face
 on webs. Each element gets its ply's material, the ply angle ``theta`` and the wall
 angle ``alpha`` of its wall direction ``e_s`` (with ``x cross e_s`` along the stacking
@@ -45,6 +46,7 @@ import numpy as np
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
+from anisotropic_section_model.thin_walled.laminate import material_lookup
 
 __all__ = ["section_mesh_from_cut", "write_section_mesh_2d"]
 
@@ -448,7 +450,7 @@ def section_mesh_from_cut(
         key = id(ply.material)
         if key not in mat_ids:
             mat_ids[key] = len(mat_ids) + 1
-            mats[mat_ids[key]] = (materials or {}).get(ply.material) or SolidMaterial.from_ply(ply.material)
+            mats[mat_ids[key]] = material_lookup(materials, ply.material) or SolidMaterial.from_material_card(ply.material)
         return mat_ids[key]
 
     def rows_of(lam):
@@ -470,7 +472,7 @@ def section_mesh_from_cut(
         elements.append(np.array(c))
         kinds.append("Q8")
         mids.append(mid_)
-        thetas.append(float(ply.angle_deg))
+        thetas.append(float(ply.angle))
         alphas.append(float(np.degrees(np.arctan2(e_s[1], e_s[0]))))
         labels.append(label)
         plies.append(tag)
@@ -522,7 +524,7 @@ def section_mesh_from_cut(
             c = [skin_node(I0, J0), skin_node(I1, J0), skin_node(I1, J1), skin_node(I0, J1),
                  skin_node(I0 + 1, J0), skin_node(I1, J0 + 1), skin_node(I0 + 1, J1), skin_node(I0, J0 + 1)]
             k = ply_at_depth(lam, 0.5 * (depth_skin[j] + depth_skin[j + 1]))
-            ply = lam.plies[k]
+            ply = lam.lcm_plies[k]
             add_q8(c, material_id(ply), label, ply, e_s, (lam_ids[id(lam)], k), i)
         # cap rows below the skin
         cr = cap_at(s_mid)
@@ -547,7 +549,7 @@ def section_mesh_from_cut(
                 c = [cap_node(I0, J0), cap_node(I1, J0), cap_node(I1, J1), cap_node(I0, J1),
                      cap_node(I0 + 1, J0), cap_node(I1, J0 + 1), cap_node(I0 + 1, J1), cap_node(I0, J0 + 1)]
                 n_out = loop.outward(s_mid, hn)
-                ply = clam.plies[cply_from_outer[j]]
+                ply = clam.lcm_plies[cply_from_outer[j]]
                 add_q8(c, material_id(ply), cr[0], ply, np.array([n_out[1], -n_out[0]]),
                        (lam_ids[id(clam)], int(cply_from_outer[j])), i)
 
@@ -622,7 +624,7 @@ def section_mesh_from_cut(
                 I0, I1, J0, J1 = 2 * i, 2 * i + 2, 2 * j, 2 * j + 2
                 c = [web_node(I0, J0), web_node(I1, J0), web_node(I1, J1), web_node(I0, J1),
                      web_node(I0 + 1, J0), web_node(I1, J0 + 1), web_node(I0 + 1, J1), web_node(I0, J0 + 1)]
-                ply = lam.plies[wply[j]]
+                ply = lam.lcm_plies[wply[j]]
                 add_q8(c, material_id(ply), wi["wall"].label, ply, e_s, (lam_ids[id(lam)], int(wply[j])),
                        web_station0 + i)
         web_station0 += n_al

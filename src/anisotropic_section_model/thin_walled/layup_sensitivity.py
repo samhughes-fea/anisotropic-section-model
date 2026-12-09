@@ -97,7 +97,7 @@ def _interface_derivative(lam: WallLaminate, ply: int) -> np.ndarray:
 
 def laminate_derivative(lam: WallLaminate, param: LayupParameter) -> Tuple[np.ndarray, np.ndarray]:
     """``d ABD`` (6, 6) and ``d [m0, m1, m2]`` (the mass moments ``int rho n^p dn``, p = 0, 1, 2)."""
-    from anisotropic_section_model.thin_walled.laminate import strain_rotation
+    from anisotropic_section_model.thin_walled.laminate import ply_angle_rad, ply_density, strain_rotation
 
     k = int(param.ply)
     if not 0 <= k < len(lam.plies):
@@ -106,21 +106,21 @@ def laminate_derivative(lam: WallLaminate, param: LayupParameter) -> Tuple[np.nd
     dM = [np.zeros((3, 3)) for _ in range(3)]
     dm = np.zeros(3)
     if param.kind == "angle":
-        p = lam.plies[k]
-        T = strain_rotation(p.angle_rad)
-        dTk = _dT(p.angle_rad) * np.pi / 180.0
-        Q = p.material.reduced_stiffness()
+        p = lam.lcm_plies[k]
+        T = strain_rotation(ply_angle_rad(p))
+        dTk = _dT(ply_angle_rad(p)) * np.pi / 180.0
+        Q = np.array(p.Q, dtype=np.float64)
         dQ = dTk.T @ Q @ T + T.T @ Q @ dTk
         for i, power in enumerate((1, 2, 3)):
             dM[i] = dQ * (z[k + 1] ** power - z[k] ** power) / power
     else:
         dz = _interface_derivative(lam, k)
         for i, power in enumerate((1, 2, 3)):
-            for j, p in enumerate(lam.plies):
-                dM[i] += p.rotated_stiffness() * (z[j + 1] ** (power - 1) * dz[j + 1] - z[j] ** (power - 1) * dz[j])
+            for j, p in enumerate(lam.lcm_plies):
+                dM[i] += np.array(p.Q_bar, dtype=np.float64) * (z[j + 1] ** (power - 1) * dz[j + 1] - z[j] ** (power - 1) * dz[j])
         for power in range(3):
-            dm[power] = sum(p.material.rho * (z[j + 1] ** power * dz[j + 1] - z[j] ** power * dz[j])
-                            for j, p in enumerate(lam.plies))
+            dm[power] = sum(ply_density(p) * (z[j + 1] ** power * dz[j + 1] - z[j] ** power * dz[j])
+                            for j, p in enumerate(lam.lcm_plies))
     dA, dB, dD = dM
     return np.block([[dA, dB], [dB, dD]]), dm
 

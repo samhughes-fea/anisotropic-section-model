@@ -11,13 +11,14 @@ back.
 
 | Key | Title | Checks | R | Tests |
 |---|---|---|---|---|
-| [V1](V1_closed_forms.md) | Closed forms | Rectangle J_t, channel EI and shear centre, Bredt GJ of a box; example 08's tubes, I-beams and rectangles | R1–R3 | `test_closed_form.py`, `test_thin_walled_section_analysis.py`, `test_isotropic_sections.py`, example 08 |
+| [V1](V1_closed_forms.md) | Closed forms | Rectangle J_t, channel EI and shear centre, Bredt GJ of a box; example 08's tubes, I-beams and rectangles | R1–R3 | `test_closed_form.py`, `test_thin_walled_section_analysis.py`, `test_isotropic_sections.py`, examples 08, 41 and 45 |
 | [V2](V2_becas_same_mesh.md) | BECAS on the same mesh | The solid section against BECAS run on identical meshes, 23 cases; the BECAS writer and reader | R3 | `test_benchmark_becas_same_mesh.py`, `benchmarks/becas_same_mesh` |
 | [V3](V3_published_becas_vabs.md) | Published BECAS and VABS results | Every published term, couplings included; converged comparisons | R3 | `test_benchmark_vabs_becas.py`, `benchmarks/vabs_becas`, example 11 |
-| [V4](V4_shell_models.md) | Shell models | Sections, restrained torsion, GBT, couplings and taper against shell models and the solid section | R2–R5, R9 | `test_beam_stiffness.py`, `test_torsion.py`, `test_coupled_torsion.py`, examples 01–06, 09, 10 |
+| [V4](V4_shell_models.md) | Shell models | Sections, restrained torsion, GBT, couplings and taper against shell models and the solid section | R2–R5, R9 | `test_beam_stiffness.py`, `test_torsion.py`, `test_coupled_torsion.py`, examples 01–06, 09, 10, 40, 42 |
 | [V5](V5_beams_beamdyn.md) | Reference beams and BeamDyn | `TimoshenkoBeam` against closed forms; BeamDyn and windIO against the IEA 15 MW files | R6, R10 | `test_timoshenko_beam.py`, `test_beamdyn_export.py`, example 07 |
-| [V6](V6_strength_derivatives.md) | Strength and layup derivatives | Exposures at the strengths, linearity, derivatives against finite differences, ply stresses against a shell model | R7, R8 | `test_ply_failure.py`, `test_strength_checks.py`, `test_strength_layup_derivative.py`, `test_solid_layup_sensitivity.py`, examples 14 and 15 |
+| [V6](V6_strength_derivatives.md) | Strength and layup derivatives | Exposures at the strengths, linearity, derivatives against finite differences, ply stresses against a shell model | R7, R8 | `test_ply_failure.py`, `test_strength_checks.py`, `test_strength_layup_derivative.py`, `test_solid_layup_sensitivity.py`, examples 14, 15 and 44 |
 | [V7](V7_examples.md) | The worked examples | Each example's checks, count and margin | all | `test_examples.py`, CI's `examples` job |
+| [V8](V8_precomp_same_section.md) | PreComp on the same section | The thin-walled section against PreComp (through WISDEM) on four tubes, after PreComp's outer perimeter and per-ply hoop condensation | R2 | `test_benchmark_precomp_same_section.py`, `benchmarks/precomp_same_section` |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -31,7 +32,7 @@ The pretwist coupling (R9.2) and the curved and twisted section (R12) are checke
 taper solved in the section (R9 section 3.5) and the tapered-box closed form (R9.5) in
 `test_solid_taper_solved.py`, against a plane-stress model of a tapered strip. The
 second-order, GBT buckling and Brazier terms of R11 are checked in 1d-fem, where the beams
-use them; ASM has no closed-form check of its own for (R11.2) and (R11.3).
+use them, and against closed forms in example 43 (V1).
 
 ```{toctree}
 :maxdepth: 1
@@ -44,4 +45,5 @@ V4_shell_models
 V5_beams_beamdyn
 V6_strength_derivatives
 V7_examples
+V8_precomp_same_section
 ```
