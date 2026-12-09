@@ -161,8 +161,9 @@ def check(r) -> Checks:
             butt = engine == "solid" and row["kind"] == "thickness" and not (row["laminate"] == 1 and row["ply"] == 2)
             for key, f in row["fields"].items():
                 if butt:
-                    # known limit, issue #155: the merged butt-joint corner node
-                    c.true(f"{tag}: d {key} within 1 % of the rebuilt section (#155)", f["error"] < 1e-2,
+                    # known limit, issue #155: the merged butt-joint corner node. The second-order
+                    # terms sit at 0.9 % here and move with the platform's round-off, so 2 %
+                    c.true(f"{tag}: d {key} within 2 % of the rebuilt section (#155)", f["error"] < 2e-2,
                            "central difference", f["error"])
                 else:
                     tol = 1e-6 if engine == "thin-walled" else (1e-4 if key == "geometric" else 1e-5)

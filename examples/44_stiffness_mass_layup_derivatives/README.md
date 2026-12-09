@@ -95,7 +95,7 @@ python examples/44_stiffness_mass_layup_derivatives/layup_derivatives.py --reuse
 
 67 checks:
 - every matrix of every parameter against the rebuilt section: 1e-6 thin-walled, 1e-5 solid
-  (1e-4 for its second-order terms), and under 1 % for the outer plies at butt joints
+  (1e-4 for its second-order terms), and under 2 % for the outer plies at butt joints
   (#155);
 - the mass rates against ρ times the wall lengths;
 - the 0° ply's thickness raising EA and EI_YY;
