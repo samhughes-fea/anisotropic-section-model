@@ -837,10 +837,41 @@ class SolidSectionAnalysis:
         om = self._omega_tilde[p.dofs]
         G = np.zeros((6, 8))
         G[:, :6] = self._phi(p, sol["P0"], sol["W0"], sol["W1"]) @ self._stiffness
-        G[:, 6] = p.B @ om        # warping deviation d = psi - phi strains the section in shear
+        # warping deviation d = psi - phi strains the section in shear; in a wall only the
+        # primary warping: the through-thickness shear of the secondary warping is left out
+        G[:, 6] = self._primary_shear(p.element, p.B @ om)
         # warping amplitude gradient psi' stretches it; the section relaxes in its own plane
         G[:, 7] = p.Nx @ om + p.B @ self._relaxed_gradient[p.dofs]
         return G
+
+    @cached_property
+    def _wall_directions(self) -> Dict[int, npt.NDArray[np.float64]]:
+        """``{element: e_s}``, the wall direction ``(cos alpha, sin alpha)`` of each element of a wall
+        (``SectionMesh.stations``); elements of no wall are left out."""
+        mesh = self.mesh
+        if mesh.stations is None:
+            return {}
+        return {e: np.array([np.cos(np.radians(a)), np.sin(np.radians(a))])
+                for e, (st, a) in enumerate(zip(mesh.stations, mesh.alpha)) if st is not None}
+
+    def _primary_shear(self, element: int, strain: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """The strain (6,) of the warping deviation ``d`` with, in a wall, its through-thickness
+        shear ``gamma_xn`` left out.
+
+        Through a thin wall the torsional warping also varies linearly (secondary warping,
+        ``d omega / d n = -r_t``). The wall's normals stay normal, so in restrained warping that
+        part follows the twist rate, not the warping amplitude, and ``d`` does not strain the
+        wall in through-thickness shear: ``S`` is the shear stiffness of the primary warping,
+        as in the thin-walled engine. Keeping ``gamma_xn = -r_t d`` adds ``G t int r_t^2 ds`` to
+        ``S`` (GB-003, #143). Elements of no wall (``SectionMesh.stations`` ``None``) keep it all.
+        """
+        es = self._wall_directions.get(element)
+        if es is None:
+            return strain
+        out = strain.copy()
+        g = strain[[_XY, _XZ]]                                # (gamma_xy, gamma_xz)
+        out[[_XY, _XZ]] = es * (es @ g)                       # keep gamma_xs only
+        return out
 
     @cached_property
     def _benscoter(self) -> Tuple[npt.NDArray[np.float64], float, npt.NDArray[np.float64]]:
@@ -873,8 +904,10 @@ class SolidSectionAnalysis:
         ``d = psi - phi``, with ``psi`` the warping amplitude. Then ``eps += N_x omega psi'``
         and ``eps += B omega d``. The order and meaning are those of
         ``ThinWalledSectionAnalysis.benscoter_stiffness``; here the warping also varies
-        through the wall thickness (secondary warping). The leading 6 x 6 block is
-        ``stiffness``; ``K[7, 7]`` is ``warping_constant``.
+        through the wall thickness (secondary warping). In an element of a wall
+        (``SectionMesh.stations``) ``d`` does not strain the wall in through-thickness shear
+        (``_primary_shear``), so ``K[6, 6]`` is the primary warping's ``S``, as in thin-wall
+        theory. The leading 6 x 6 block is ``stiffness``; ``K[7, 7]`` is ``warping_constant``.
         """
         return self._benscoter[0].copy()
 

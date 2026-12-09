@@ -83,7 +83,7 @@ def _moved(m: SectionMesh, V: np.ndarray, h: float) -> SectionMesh:
                 row[mm] = row.get(mm, 0.0) + c * cc
         ties[n] = [(a, c) for a, c in row.items() if abs(c) > 1e-14]
     return SectionMesh(X, m.elements, m.kinds, m.material_ids, m.theta, m.alpha, m.materials, m.section_id,
-                       ties, m.plies)
+                       ties, m.plies, stations=m.stations)
 
 
 def _values(an):

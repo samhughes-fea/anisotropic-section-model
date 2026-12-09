@@ -18,6 +18,11 @@ are checked where the answer is known exactly.
    thickness, with the solid engine's warping constant ``E Gamma`` and shear centre against
    the closed forms, and the shear-rigid 4 x 4 ``classical_stiffness`` of the tube and the
    thick annulus against ``diag(EA, EI, EI, GJ)``.
+6. Restrained warping from the solid section: a thin closed box meshed wall by wall
+   (``SectionMesh.from_thin_walled``), its Benscoter shear stiffness ``S`` and decay length
+   ``sqrt(E Gamma / S)`` against the thin-walled engine (Benscoter's closed form), and the
+   same mesh with no walls, where ``S`` also carries the secondary warping's through-thickness
+   shear (GB-003).
 
 Figures: the five sections with their warping and shear centres; the convergence of the
 polygon and of the solid mesh; the thick tube; the solid I-beam and channel's warping.
@@ -41,7 +46,10 @@ from _shared.plotting import DIVERGING, REFERENCE, SERIES, TEXT_SECONDARY, plt, 
 from anisotropic_section_model import ThinWalledSection  # noqa: E402
 from anisotropic_section_model.section_analysis import SectionAnalysis  # noqa: E402
 from anisotropic_section_model.solid import SolidMaterial, SolidSectionAnalysis  # noqa: E402
+from anisotropic_section_model.solid.mesh import SectionMesh  # noqa: E402
 from anisotropic_section_model.solid.structured import arc_patch, rectangle_patch, structured_mesh  # noqa: E402
+from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall,  # noqa: E402
+                                                   ThinWalledSectionAnalysis, WallLaminate)
 from laminate_constitutive_model import Laminate, create_default_library  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
@@ -52,6 +60,8 @@ B, H = 0.1, 0.2       # I-beam and channel: flange width and mid-line height
 CELL_A, CELL_B, CELL_H = 0.3, 0.15, 0.12   # two-cell box: cell widths and height
 WEB_T = 1.0e-3        # two-cell box: middle web thickness
 SLIT = 1.0e-4         # slit tube: the gap angle [rad]
+BOX_B, BOX_H = 0.3, 0.15                   # restrained-warping box: mid-line width and height
+BOX_T = (1.0e-3, 2.0e-3, 4.0e-3)           # its wall thicknesses
 
 
 # ----------------------------------------------------------------------------- sections
@@ -267,6 +277,30 @@ def solid_warping_results(lib):
     return out
 
 
+def box_benscoter_results(lib):
+    """Benscoter's S and E Gamma of a thin closed box: thin-walled, solid meshed wall by wall,
+    and the same solid mesh with no walls (its secondary warping strained by ``d``)."""
+    al = lib.get("Al-6061-T6")
+    G = al.elastic.G12
+    pts = {1: (-BOX_B / 2, -BOX_H / 2), 2: (BOX_B / 2, -BOX_H / 2), 3: (BOX_B / 2, BOX_H / 2), 4: (-BOX_B / 2, BOX_H / 2)}
+    geom = MidlineGeometry(pts, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)])
+    rows = []
+    for t in BOX_T:
+        lams = {1: WallLaminate.from_laminate(Laminate.from_angles(al, [0], t))}
+        thin = ThinWalledSectionAnalysis(geom, lams).benscoter_stiffness
+        mesh = SectionMesh.from_thin_walled(geom, lams, elements_along=32, rows_per_ply=2)
+        solid = SolidSectionAnalysis(mesh).benscoter_stiffness
+        bare = SectionMesh(mesh.nodes, mesh.elements, mesh.kinds, mesh.material_ids, mesh.theta, mesh.alpha,
+                           mesh.materials, ties=mesh.ties)
+        no_walls = SolidSectionAnalysis(bare).benscoter_stiffness
+        rows.append({"t": t, "S thin": float(thin[6, 6]), "EGamma thin": float(thin[7, 7]),
+                     "S solid": float(solid[6, 6]), "EGamma solid": float(solid[7, 7]),
+                     "S no walls": float(no_walls[6, 6]),
+                     # the through-thickness shear of the secondary warping, G t int r_t^2 ds
+                     "G t int r_t^2": float(G * t * 2 * (BOX_B**3 + BOX_H**3) / 12)})
+    return rows
+
+
 # ----------------------------------------------------------------------------- checks
 def check(r) -> Checks:
     c = Checks("08 isotropic sections")
@@ -315,6 +349,13 @@ def check(r) -> Checks:
             off = C - np.diag(np.diag(C))
             c.close(f"{name}: classical 4 x 4 uncoupled", float(np.max(np.abs(off))), 0.0, 1e-9, "isotropic, symmetric",
                     scale=float(np.max(np.diag(C))))
+    for row in r.get("box_benscoter", []):
+        tag = f"solid box t = {row['t'] * 1e3:g} mm"
+        c.close(f"{tag}: Benscoter S", row["S solid"], row["S thin"], 8e-2, "Benscoter, thin-walled engine")
+        c.close(f"{tag}: decay length sqrt(E Gamma / S)", math.sqrt(row["EGamma solid"] / row["S solid"]),
+                math.sqrt(row["EGamma thin"] / row["S thin"]), 1e-2, "Benscoter, thin-walled engine")
+        c.close(f"{tag}, no walls: S = S thin + G t int r_t^2 ds (GB-003)", row["S no walls"],
+                row["S thin"] + row["G t int r_t^2"], 3e-2, "secondary warping strained by d")
     return c
 
 
@@ -440,6 +481,11 @@ def report(r):
     for name, v in r.get("solid_warping", {}).get("sections", {}).items():
         print(f"Solid {name}: EGamma / closed form " + ", ".join(
             f"{row['EGamma'] / v['EGamma']:.5f} ({row['elements through t']} through t)" for row in v["solid"]))
+    for row in r.get("box_benscoter", []):
+        print(f"Box t = {row['t'] * 1e3:g} mm: S solid / thin {row['S solid'] / row['S thin']:.4f}, "
+              f"no walls {row['S no walls'] / row['S thin']:.3f}; decay solid "
+              f"{math.sqrt(row['EGamma solid'] / row['S solid']):.4f} m, thin "
+              f"{math.sqrt(row['EGamma thin'] / row['S thin']):.4f} m")
 
 
 def main():
@@ -450,7 +496,8 @@ def main():
         r = json.loads(DATA.read_text())
     else:
         lib = create_default_library()
-        r = {"thin": thin_results(lib), "solid": solid_results(), "solid_warping": solid_warping_results(lib)}
+        r = {"thin": thin_results(lib), "solid": solid_results(), "solid_warping": solid_warping_results(lib),
+             "box_benscoter": box_benscoter_results(lib)}
         DATA.parent.mkdir(exist_ok=True)
         DATA.write_text(json.dumps(r, indent=1))
     report(r)

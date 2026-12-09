@@ -20,7 +20,7 @@ requests.
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
-| [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Open | – | – |
+| [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #PRN | next |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -147,7 +147,7 @@ round-off. `test_vlasov_fe_is_exact_and_converges` checks all three.
 
 ### GB-003
 
-**Status:** Open, found 2026-12-09 ([#143](https://github.com/samhughes-fea/anisotropic-section-model/issues/143)).
+**Status:** Fixed (#PRN), found 2026-12-09 ([#143](https://github.com/samhughes-fea/anisotropic-section-model/issues/143)).
 
 **Symptom.** On a thin isotropic closed box (0.3 × 0.15 m, walls 1 to 4 mm), the solid
 section's `benscoter_stiffness[6, 6]`, the shear stiffness $S$ of the warping deviation, is
@@ -161,6 +161,23 @@ $\sqrt{E\Gamma/S}$ is 0.043 m against 0.100 m.
 section's whole warping, its through-thickness (secondary) part included, so it also
 strains each wall in through-thickness shear, $\gamma_{xn} \approx -r_t\,d$. In thin-wall
 theory the secondary warping follows the twist rate, not the warping amplitude.
+
+**Root cause.** `SolidSectionAnalysis._benscoter_operator` strained the section with the
+whole torsional warping times $d$. In a thin wall the warping's through-thickness part
+follows the twist rate: the wall's normals stay normal, so $\gamma_{xn}$ costs only bending,
+of order $t^3$, and a 3D or shell model pays no through-thickness shear for it. The same held
+on open sections (an I-section's $S$ was 1.42 times too large).
+
+**Fix.** In an element of a wall (`SectionMesh.stations`, which `from_thin_walled` and
+`section_mesh_from_cut` fill) the strain of $d$ keeps $\gamma_{xs}$ and leaves out
+$\gamma_{xn}$ in the wall axes of the element's `alpha` (`_primary_shear`). The layup
+derivatives apply the same projection. A mesh without stations keeps the whole strain, as a
+thick solid section should; the 6 × 6, $E\Gamma$ and the warping are unchanged.
+
+**Verification.** `tests/test_solid_benscoter.py`: on the box and on an I-section the
+solid $S$ and decay length against the thin-walled engine (box within 6 % and 1 %, the
+I-section within 1e-3; both fail before the fix), and the same box mesh without stations
+against $S + G t \oint r_t^2\,ds$. Worked example 08 checks the box at 1, 2 and 4 mm.
 
 ### GB-004
 
