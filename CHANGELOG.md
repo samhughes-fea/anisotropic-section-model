@@ -4,7 +4,7 @@
 
 ### Added
 
-- Documentation: worked example 14 checks the 2D section's interlaminar stresses at ply interfaces (`SolidSectionAnalysis.interface_stresses`, until now without a test or example): a layered strip under a shear force against a layered beam's V Q / (D b), to round-off with nu = 0 and as the width mean with nu = 0.3, where the free edges carry 16 to 31 % more; and the blade's spar cap and skin against the thin-walled interlaminar stresses, within 9 % where the shear is over a fifth of its peak (#PR).
+- Documentation: worked example 14 checks the 2D section's interlaminar stresses at ply interfaces (`SolidSectionAnalysis.interface_stresses`, until now without a test or example): a layered strip under a shear force against a layered beam's V Q / (D b), to round-off with nu = 0 and as the width mean with nu = 0.3, where the free edges carry 16 to 31 % more; and the blade's spar cap and skin against the thin-walled interlaminar stresses, within 9 % where the shear is over a fifth of its peak (#161).
 
 ### Changed
 
