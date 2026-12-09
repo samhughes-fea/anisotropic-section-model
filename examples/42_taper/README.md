@@ -44,9 +44,9 @@ at −1/3 the caps carry more than all the shear force and the webs' strain chan
 
 | depth lost | solved | prismatic stations | Resal | coupling, solved / Resal |
 |---:|---:|---:|---:|---:|
-| 1/16 | +3.0e-7 | +5.8e-4 | −6.3e-4 | 0.500 |
-| 1/8 | +2.5e-7 | +1.1e-3 | −1.3e-3 | 0.500 |
-| 1/4 | +4.9e-7 | +1.8e-3 | −2.5e-3 | 0.500 |
+| 1/16 | +2.7e-7 | +5.8e-4 | −6.3e-4 | 0.500 |
+| 1/8 | +1.6e-7 | +1.1e-3 | −1.3e-3 | 0.500 |
+| 1/4 | +2.5e-7 | +1.8e-3 | −2.5e-3 | 0.500 |
 
 The solved stations are exact to first order. Resal overshoots by about as much as the
 prismatic stations undershoot, because its coupling is twice the true one: on a solid
@@ -58,13 +58,16 @@ prismatic stations' error):
 | core E / face E | solved | Resal |
 |---:|---:|---:|
 | 1 | 0.0 % | 116 % |
-| 0.5 | 4.2 % | 77 % |
-| 0.1 | 6.3 % | 18 % |
-| 0.01 | 6.2 % | 2 % |
+| 0.5 | 0.0 % | 77 % |
+| 0.1 | 0.1 % | 18 % |
+| 0.01 | 0.6 % | 2 % |
 
-On a layered section the solved stations miss 4 to 6 % of the taper's effect: a
-first-order gap, which scales with the taper and does not change with the mesh (bug log
-SM-002, [#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
+The solved stations have the layered strip's energy to 2e-7 down to a core of half the
+faces' modulus, and 5e-6 at a tenth. On the softest core they miss 0.6 % of the taper's
+effect, which grows as the square of the taper (−1.5e-5, 7.2e-5 and 3.3e-4 of the energy
+at tapers of 1/32, 1/16 and 1/8): a second-order remainder, which R9 section 6 leaves out.
+They used to miss 4 to 6 % at first order, because the tapered solve was never called
+(bug log SM-002, [#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
 Resal gets better as the core softens. A soft core is a web that carries little bending, so
 the faces act as inclined caps, the case Resal is exact for.
 
@@ -72,33 +75,33 @@ the faces act as inclined caps, the case Resal is exact for.
 
 | box | −0.1 | −0.01 | −0.001 |
 |---|---:|---:|---:|
-| aluminium, walls 2 mm | 0.972 | 0.972 | 0.972 |
-| aluminium, walls 0.5 mm | 0.972 | 0.972 | 0.972 |
-| aluminium, caps 2 mm, webs 0.5 mm | 0.991 | 0.991 | 0.991 |
-| aluminium, caps 2 mm, webs 0.2 mm | 0.996 | 0.996 | 0.996 |
-| aluminium 0.2 × 0.12 m, walls 0.5 mm | 0.948 | 0.949 | 0.949 |
-| CFRP, UD caps and webs | 0.996 | 0.996 | 0.996 |
-| CFRP, UD caps, ±45° webs | 0.893 | 0.893 | 0.893 |
-| CFRP, [0/45/−45] caps, [45/−45/0] webs | 0.998 | 0.998 | 0.998 |
+| aluminium, walls 2 mm | 1.074 | 1.066 | 1.066 |
+| aluminium, walls 0.5 mm | 1.447 | 1.068 | 1.066 |
+| aluminium, caps 2 mm, webs 0.5 mm | 1.013 | 1.013 | 1.013 |
+| aluminium, caps 2 mm, webs 0.2 mm | 1.004 | 1.004 | 1.004 |
+| aluminium 0.2 × 0.12 m, walls 0.5 mm | 1.074 | 1.034 | 1.034 |
+| CFRP, UD caps and webs | 1.046 | 1.042 | 1.042 |
+| CFRP, UD caps, ±45° webs | 1.017 | 1.020 | 1.020 |
+| CFRP, [0/45/−45] caps, [45/−45/0] webs | 1.194 | 1.194 | 1.194 |
 
-The two models agree where the webs carry little: thin webs, or UD webs, whose shear
-stiffness is small next to their axial stiffness. They part by 3 to 5 % on aluminium boxes
-and by 11 % with ±45° webs, at any wall thickness and taper. So the difference is a
-first-order effect of the webs, not of the walls' thickness. R9 section 3.5 used to say the
-solved coupling tends to (R9.5) on every thin box as the walls thin and the taper shrinks;
-that holds for the composite box of `tests/test_solid_taper_solved.py`, but not in general.
-Parts 2 and 3 show that neither model is exact on every section, so a shell model of a
-tapered box is needed to say which is right here.
+The two models agree where the webs carry little: webs much thinner than the caps. They
+part by 2 to 7 % on the other aluminium and UD boxes, the same at every wall thickness as
+the taper shrinks, so the difference is a first-order effect of the webs. The [0/45/−45]
+caps couple extension and shear, which Resal's fibre model (only the axial stiffness
+enters, R9 A2) leaves out, and there the two part by 19 %. At h'/h = −0.1 the thinnest
+walls show the second-order terms. Before #150 was fixed the solved coupling sat 0 to 11 %
+*below* Resal; the solved stations now match the plane-stress strips of parts 2 and 3, but
+a shell model of a tapered box is still needed to settle the boxes.
 
 ## What it means
 
-- For a thin-walled box with UD or thin webs, either model will do, and Resal is the cheap
-  one.
-- For a solid or thick section, use the solved stations: Resal doubles the coupling.
-- For a sandwich or a box with stiff ±45° webs, the two differ by up to 11 % in the coupling
-  and the solved stations still miss about 6 % of the taper's effect (#150). The taper's
-  effect itself is small next to the section's own stiffness (1e-3 to 6e-2 of the energy
-  here), so a few per cent of it is usually well below other modelling errors.
+- For a thin-walled box with webs much thinner than its caps, either model will do, and
+  Resal is the cheap one.
+- For a solid, thick or layered section, use the solved stations: Resal doubles the
+  coupling of a solid strip and misses 2 to 77 % of a layered strip's taper effect.
+- For a box with stiff or coupled webs, the two differ by up to 19 % in the coupling. The
+  taper's effect itself is small next to the section's own stiffness (1e-3 to 6e-2 of the
+  energy here), so a few per cent of it is usually well below other modelling errors.
 
 ## Running
 
@@ -109,11 +112,12 @@ python examples/42_taper/taper.py --reuse   # re-check from data/results.json
 
 ## Checks
 
-39 checks: the closed forms of part 1; the solved strip energy to 1e-6, the prismatic and
+46 checks: the closed forms of part 1; the solved strip energy to 1e-6, the prismatic and
 Resal strips off by more than 4e-4, and the coupling ratio 0.5 to 2e-3; the layered strips'
-gap below 7 % of the taper's effect (a known limit, #150); every box within 15 % of Resal,
-the [0/45/−45] box within 0.5 %, and the aluminium ratio the same at two wall thicknesses
-and two tapers.
+energy to 1e-5 down to a core of a tenth, and under 1 % of the taper's effect on the
+softest; every box within 25 % of Resal with the same ratio at two small tapers (first
+order), the box with 0.2 mm webs within 1 %, and the aluminium ratio the same at two wall
+thicknesses.
 
 ## References
 

@@ -143,14 +143,18 @@ the prismatic section.
 
 On a homogeneous solid section the two differ: on a linearly tapered strip the Resal
 coupling (R9.4) is twice the true first-order change, while the solved section has the
-strip's plane-stress energy to $3\times10^{-6}$ with $|h'/h|$ up to 0.13. On a thin-walled
-box they agree only as far as the webs allow, at any wall thickness and taper (example 42):
-within 0.5 % with UD or $[0/\pm45]$ walls or webs much thinner than the caps, 3 to 5 %
-apart on aluminium boxes with equal walls, and 11 % apart with UD caps and $\pm45^\circ$
-webs. The solved section is not exact either where the stiffness varies across the
-section: on a strip with stiff faces and a softer core it misses 4 to 6 % of the change
-the taper makes to the strain energy
-([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
+strip's plane-stress energy to $3\times10^{-7}$ with $|h'/h|$ up to 0.13. Where the stiffness
+varies across the section it is exact to first order too: on a strip with stiff faces (10 %
+of the depth each) it has the energy to $2\times10^{-7}$ on a core of half the faces'
+modulus and $5\times10^{-6}$ on a tenth; on a hundredth it misses 0.6 % of the change the
+taper makes, a remainder that grows as the square of the taper. On thin-walled boxes the
+solved coupling is 0.4 to 7 % above Resal's, at any wall thickness as the taper shrinks, and
+19 % above on $[0/45/-45]$ caps, whose extension–shear coupling (R9.4) leaves out
+(example 42); a shell model of a tapered box is still to settle the boxes. Up to 0.19.0
+(SM-002, [#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)) the
+tapered solve (R9.7) was never reached: a tapered section was solved as a prismatic one
+with only the drift and the fibre tilt, which missed 4 to 6 % of a layered strip's taper
+effect and left the solved coupling 0 to 11 % below Resal's on boxes.
 
 ## 4. Algorithm
 
@@ -178,9 +182,9 @@ rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 
 - A1: first order in $k r$ and $|\mathbf{r}'|$ (the solved taper of section 3.5 too). The helical stretch of the warping and
   distortional fields is left out (second order in $k r$ for slender blades).
-- The solved taper (section 3.5) is exact to first order on a homogeneous section, but misses
-  4 to 6 % of the taper's first-order effect on a layered one
-  ([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
+- The solved taper (section 3.5) leaves out second-order terms, which grow where the
+  stiffness contrast is large: 0.6 % of the taper's effect on a strip whose core is a
+  hundredth as stiff as its faces, at a taper of 1/8.
 - A2: only the axial stiffness enters the added terms; the shear and transverse stiffness
   of an inclined wall are not re-projected.
 - The taper rate is a finite difference between two cuts; cuts too far apart blur a
@@ -200,8 +204,8 @@ a section solved on the twisted beam ([R12](R12_initial_curvature.md)) and the s
 closed form. `tests/test_solid_taper_solved.py` checks the solved taper (section 3.5)
 against a plane-stress finite-element model of a tapered strip (the energy of an interior
 slab, to $3\times10^{-6}$, where the prismatic stations and (R9.4) miss by about $10^{-3}$),
-and a thin composite box against the closed form (R9.5) as the taper goes to zero
-($2\times10^{-4}$).
+a layered strip against the same model (to $10^{-3}$ of the taper's effect), and a thin
+composite box whose solved coupling is first order in the taper and near (R9.5).
 
 Worked example 42 checks `with_taper` on a thin box against (R9.5) and the tapered-beam
 shear formula, the solved taper against plane-stress models of homogeneous and layered

@@ -5,8 +5,9 @@
   interior slab of a tapered cantilever, from a Q8 finite-element model of the whole strip,
   against the beam energy ``1/2 int F^T S(x) F dx`` of the stations' flexibilities. The
   prismatic stations and the Resal modifier (``with_taper``) both miss it by about 1e-3.
-- A thin composite box of varying depth against the Resal closed form (R9.5) as the taper
-  goes to zero.
+- A layered strip (stiff faces on a softer core) against the same plane-stress model.
+- A thin composite box of varying depth: its coupling first order in the taper and near the
+  Resal closed form (R9.5).
 - The contract field and the refusals.
 """
 
@@ -24,6 +25,7 @@ from anisotropic_section_model.solid.layup_sensitivity import LayupParameter, so
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+from anisotropic_section_model.solid.structured import rectangle_patch, structured_mesh
 from anisotropic_section_model.solid.taper import solid_section_taper
 from anisotropic_section_model.thin_walled import WallLaminate
 from anisotropic_section_model.thin_walled.laminate import Ply
@@ -59,9 +61,10 @@ def _q8(xi, eta):
     return N, dN
 
 
-def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0):
+def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0, modulus=None):
     """Energy in ``SLAB`` of a strip of depth ``h(x)`` and unit thickness, clamped at ``x = 0``,
-    with a unit parabolic shear load at ``x = L`` (nu = 0, plane stress, Q8)."""
+    with a unit parabolic shear load at ``x = L`` (nu = 0, plane stress, Q8). ``modulus(eta)``,
+    if given, is E across the depth (eta from -1 to 1 at the element row's middle)."""
     X, Et = np.linspace(0, L, 2 * nx + 1), np.linspace(-1, 1, 2 * nz + 1)
     idx = -np.ones((X.size, Et.size), int)
     xy = []
@@ -73,8 +76,9 @@ def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0):
     xy = np.array(xy)
     els = [[idx[i, j], idx[i + 2, j], idx[i + 2, j + 2], idx[i, j + 2], idx[i + 1, j], idx[i + 2, j + 1],
             idx[i + 1, j + 2], idx[i, j + 1]] for i in range(0, 2 * nx, 2) for j in range(0, 2 * nz, 2)]
+    mods = [E if modulus is None else modulus(0.5 * (Et[j] + Et[j + 2]))
+            for i in range(0, 2 * nx, 2) for j in range(0, 2 * nz, 2)]
     g, gw = np.polynomial.legendre.leggauss(3)
-    Dm = np.diag([E, E, E / 2])
 
     def bmat(conn, a, b):
         _, dN = _q8(a, b)
@@ -85,7 +89,8 @@ def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0):
         return B, np.linalg.det(J)
 
     rows, cols, vals = [], [], []
-    for conn in els:
+    for conn, Ee in zip(els, mods):
+        Dm = np.diag([Ee, Ee, Ee / 2])
         dofs = np.ravel([[2 * c, 2 * c + 1] for c in conn])
         Ke = np.zeros((16, 16))
         for a, wa in zip(g, gw):
@@ -112,9 +117,10 @@ def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0):
     u = np.zeros(n)
     u[free] = spla.spsolve(K[free][:, free].tocsc(), f[free])
     U = 0.0
-    for conn in els:
+    for conn, Ee in zip(els, mods):
         if not SLAB[0] <= xy[conn, 0].mean() <= SLAB[1]:
             continue
+        Dm = np.diag([Ee, Ee, Ee / 2])
         dofs = np.ravel([[2 * c, 2 * c + 1] for c in conn])
         for a, wa in zip(g, gw):
             for b, wb in zip(g, gw):
@@ -167,6 +173,37 @@ def test_tapered_strip_has_the_plane_stress_energy(taper):
     assert abs(_beam_slab_energy(resal) / ref - 1) > 1e-3
 
 
+@pytest.mark.parametrize("core", [0.5, 0.1])
+def test_tapered_layered_strip_has_the_plane_stress_energy(core):
+    """SM-002 (#150): stiff faces (a fifth of the depth each here, one element row of the
+    reference) on a softer core. The tapered solve was never called, so the stations missed
+    4 to 6 % of the change the taper makes (core 0.5: -7e-5 of the energy, against 2e-6 now)."""
+    taper, face = 0.125, 0.2
+    mats = {1: SolidMaterial.isotropic(1.0, 0.0, 1.0), 2: SolidMaterial.isotropic(core, 0.0, 1.0)}
+
+    def h(x):
+        return H0 * (1 - taper * x / LENGTH)
+
+    hp = -taper * H0 / LENGTH
+
+    def mesh(x):
+        f = face * h(x)
+        return structured_mesh([rectangle_patch(-0.5, -h(x) / 2, 1, f, 2, 2, lambda u, v: (1, 0.0)),
+                                rectangle_patch(-0.5, -h(x) / 2 + f, 1, h(x) - 2 * f, 2, 6, lambda u, v: (2, 0.0)),
+                                rectangle_patch(-0.5, h(x) / 2 - f, 1, f, 2, 2, lambda u, v: (1, 0.0))], mats, "Q8")
+
+    def solved(x):
+        m = mesh(x)
+        return SolidSectionAnalysis(m, taper_rates=_strip_rates(m, hp, h(x))).flexibility
+
+    def prismatic(x):
+        return SolidSectionAnalysis(mesh(x)).flexibility
+
+    ref = _plane_stress_slab_energy(h, LENGTH, nz=5, modulus=lambda eta: 1.0 if abs(eta) > 1 - 2 * face else core)
+    change = _beam_slab_energy(prismatic) / ref - 1
+    assert abs(change) > 1e-3
+    assert abs(_beam_slab_energy(solved) / ref - 1) < 1e-3 * abs(change)
+
 def test_prismatic_strip_energy_is_the_beam_energy():
     """The plane-stress reference itself: a prismatic strip's slab energy is ``M^2/2EI + V^2/2kGA``."""
     ref = _plane_stress_slab_energy(lambda x: H0, LENGTH)
@@ -175,11 +212,16 @@ def test_prismatic_strip_energy_is_the_beam_energy():
     assert ref == pytest.approx(bending + shear, rel=2e-6)
 
 
-def test_thin_box_converges_to_the_resal_closed_form():
+def test_thin_box_coupling_is_first_order_and_near_resal():
+    """A thin composite box of varying depth: the solved coupling is linear in the taper (the
+    same share of Resal's at two depth rates) and near Resal's closed form (R9.5). Its caps
+    couple extension and shear, which Resal's fibre model leaves out (R9 A2), so the two part
+    by about 7 % here (example 42 has the other boxes)."""
     lams = {k: WallLaminate([Ply(p.material, p.angle_deg, 0.25 * p.thickness) for p in v.plies])
             for k, v in tt._lams().items()}
     x, dx = 0.8, 1e-3
-    for h1, tol in ((0.119, 2e-3), (0.1199, 2e-4)):
+    ratios = []
+    for h1 in (0.119, 0.1199):
         def depth(s):
             return tt.H0 + (h1 - tt.H0) * s / tt.LENGTH
 
@@ -189,8 +231,9 @@ def test_thin_box_converges_to_the_resal_closed_form():
         K = an.stiffness
         np.testing.assert_allclose(K, K.T, rtol=0, atol=1e-12 * np.abs(K).max())
         K0 = SolidSectionAnalysis(an.mesh).stiffness
-        resal = solid_section_taper(a, b, dx)
-        assert K[1, 4] - K0[1, 4] == pytest.approx(resal.coupling[1, 1], rel=tol)
+        ratios.append((K[1, 4] - K0[1, 4]) / solid_section_taper(a, b, dx).coupling[1, 1])
+    assert ratios[0] == pytest.approx(ratios[1], rel=2e-3)
+    assert 1.0 < ratios[1] < 1.25
 
 
 def test_zero_rates_are_the_prismatic_section_bit_for_bit():

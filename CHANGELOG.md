@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- A section solved on its tapered beam (`SolidSectionAnalysis(taper_rates=)`, `SolidSectionAnalysis.between`) now runs the tapered solve of R9 section 3.5. It was solved as a prismatic section with only the warping's drift and the fibre tilt, which missed 4 to 6 % of the taper's effect on a layered strip; the tapered solve's rate of `M_x` also had the wrong sign. Layered strips now match plane stress to 2e-7 to 5e-6 (0.6 % of the taper's effect on a core 100 times softer than its faces, second order). Golden change: tapered solid stiffnesses move; the solved coupling on thin boxes is now 0.4 to 19 % above Resal's instead of 0 to 11 % below. Example 42 checks the layered strips (SM-002, #150) (#PRN).
 - `external.precomp.PrecompResult` says that `x_sc, y_sc` are WISDEM's first-pass tension centre, not a shear centre (DC-002, #167). Example 44's check on the known butt-joint error (SM-003) allows 2 %, not 1 %, so CI's round-off no longer fails it (EX-002, #167). The bug log records EX-001, the Windows encoding failure fixed in #142.
 
 ## [0.19.0] - 2026-12-09
