@@ -6,6 +6,7 @@
 
 - `external.precomp`: an optional adapter that runs PreComp through WISDEM (`pip install wisdem`) and returns its stiffnesses, centres and mass with the WISDEM version. Benchmark `precomp_same_section` and V8: ASM's thin-walled section against PreComp on four public tubes, within 0.012 % once PreComp's outer-perimeter integration and its ply-by-ply hoop condensation (which keeps a third of a balanced ±45° wall's shear stiffness) are taken out (#140).
 - Documentation: worked example 12 separates the torsion constant J_t (G J_t, the torsional stiffness) from the polar second moment I_p (ρ I_p, the rotary inertia), with units and reference points: J_t = I_p on a thick and a thin tube, 0.843 I_p on a square, 0.593 on a box, 0.198 on a 4:1 rectangle and 1.3e-4 on a slit tube, each against its closed forms, and `from_isotropic` keeping the two apart; and the mass and bending principal axes of a box with no symmetry (`principal_axes_from_mass`, `principal_axes_from_moments`), 4.5° apart, against weighted-wall closed forms (#147).
+- Documentation: worked example 08 checks the solid section's warping. The I-beam and channel meshed through their wall thickness: `warping_constant` (EΓ) within 0.05 % of Vlasov's thin-wall value and the channel's shear centre within 0.02 % of the flange width; and the shear-rigid `classical_stiffness` of the thin tube and the solid annulus against diag(EA, EI, EI, GJ). The solid section's Benscoter shear stiffness is left out pending GB-003 (#143), now in the bug log (#145).
 
 ### Changed
 
