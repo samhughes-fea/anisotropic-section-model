@@ -255,7 +255,7 @@ file to 1e-12, and BeamDyn (OpenFAST 4.1 and 5.0) on a written deck matches
 
 ## Examples
 
-Eighteen worked examples in [examples/](examples/). Each has its script, figures and a
+Nineteen worked examples in [examples/](examples/). Each has its script, figures and a
 README on the physics and the results, and each checks itself against its references
 (closed forms, BECAS and VABS, the IEA 15 MW files, shell models built with shell-fem). The
 [index](examples/README.md) groups them into chapters:
@@ -267,7 +267,7 @@ README on the physics and the results, and each checks itself against its refere
    blade section: restrained warping, shear lag, distortion, and the 6 × 6 and 7 × 7
    stiffness (01 to 05), and the out-of-plane warping modes (18).
 4. **Strength and layup derivatives:** ply stresses and failure exposures of blade
-   sections (14), and their layup derivatives (15).
+   sections (14), their layup derivatives (15), and those of the stiffness and mass (44).
 5. **From geometry to a beam model:** sections cut from the implicit geometry (06), and a
    blade written for BeamDyn and windIO (07).
 6. **Verification and range of use:** the solid section against every BECAS and VABS

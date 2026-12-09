@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
+| [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -70,6 +71,22 @@ layer label.
 ignoring the laminate's `offset`.
 
 **Fix.** The plies are meshed from `offset - h/2` to `offset + h/2` along the wall normal.
+
+### SM-003
+
+**Status:** Open, found 2026-12-09 ([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)).
+
+**Symptom.** On a box meshed by `SectionMesh.from_thin_walled` whose walls differ in
+thickness (butt-jointed corners), `solid_section_derivative` for the thickness of an outer
+ply of a flange or a web differs from the rebuilt section by up to 0.3 % in the 6 × 6
+stiffness and 0.9 % in the second-order terms, and the mass rate is 0.1 kg/m² short (650.3
+against 650.4). Angles, and the flange's middle ply, match to 1e-9.
+
+**Evidence.** Worked example 44. The error does not fall as the mesh is refined along the
+walls; the mass error halves with two rows per ply. At the butt joint the web's end-edge
+node on its mid-line coincides with the flange's outer corner node and they merge; the
+derivative moves the merged node at the mean of the two walls' rates (`_merged_velocity`),
+while the rebuilt mesh splits them (one more node) and ties the web's node into the flange.
 
 ## GBT and restrained torsion (GB)
 
