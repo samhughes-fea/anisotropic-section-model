@@ -266,11 +266,16 @@ README on the physics and the results, and each checks itself against its refere
 3. **Warping and GBT:** torsion, bending and axial load on a box spar and a three-cell
    blade section: restrained warping, shear lag, distortion, and the 6 × 6 and 7 × 7
    stiffness (01 to 05), and the out-of-plane warping modes (18).
-4. **Strength and layup derivatives:** ply stresses and failure exposures of blade
+4. **Station modifiers:** a section on a pretwisted or curved beam against closed forms
+   (41), and a tapered section, by the Resal coupling and solved on its
+   tapered beam, against closed forms and plane-stress elasticity (42).
+5. **Second-order and stability terms:** the trapeze (Wagner) term, the quartic axial
+   term, GBT geometric terms and Brazier flattening against closed forms (43).
+6. **Strength and layup derivatives:** ply stresses and failure exposures of blade
    sections (14), their layup derivatives (15), and those of the stiffness and mass (44).
-5. **From geometry to a beam model:** sections cut from the implicit geometry (06), and a
+7. **From geometry to a beam model:** sections cut from the implicit geometry (06), and a
    blade written for BeamDyn and windIO (07).
-6. **Verification and range of use:** the solid section against every BECAS and VABS
+8. **Verification and range of use:** the solid section against every BECAS and VABS
    validation case (11), the grid convergence index (17), and where the thin-walled
    engine is good enough (40).
 
