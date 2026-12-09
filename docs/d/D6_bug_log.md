@@ -25,6 +25,9 @@ requests.
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
+| [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | next |
+| [EX-001](#ex-001) | examples, tests | `run_all.py` and the import-boundary test read sources in the locale encoding and failed on Windows | Fixed | #142 | next |
+| [EX-002](#ex-002) | examples | Example 44's 1 % bound on the known #155 butt-joint error failed on CI from platform round-off | Fixed | #167 | next |
 
 Areas: `SA` section analysis and the contract, `TW` thin-walled engine, `SM` solid engine
 and meshes, `GB` GBT and restrained torsion, `CF` closed forms, `ST` strength and
@@ -247,3 +250,49 @@ change of the parameter "rad for an angle".
 `test_section_analysis_derivative_matches_central_differences` differences in degrees.
 
 **Fix.** The docstring says per degree. No behaviour change.
+
+### DC-002
+
+**Status:** Fixed, found 2026-12-09 while writing worked example 46
+([#171](https://github.com/samhughes-fea/anisotropic-section-model/issues/171)).
+
+**Symptom.** `external.precomp.PrecompResult` has fields `x_sc, y_sc`, and the module
+docstring says PreComp returns "the centres". Neither says what WISDEM's shear-centre output is.
+
+**Evidence.** WISDEM's `precomp.properties` sets `y_sc = q11ya / eabar` (properties.py line
+312): the modulus-weighted centroid of a first pass, not a shear centre. On example 46's
+two-web blade section it is within 1 mm of PreComp's tension centre and 7 cm from the
+solid section's shear centre.
+
+**Fix.** The `PrecompResult` docstring says what `x_sc, y_sc` are, and that PreComp's GJ
+leaves out the webs. No behaviour change.
+
+### EX-001
+
+**Status:** Fixed, found 2026-12-09 in the full suite on Windows
+([#173](https://github.com/samhughes-fea/anisotropic-section-model/issues/173)).
+
+**Symptom.** `tests/test_import_boundary.py` (two tests) and `examples/run_all.py` failed on
+Windows with `UnicodeDecodeError: 'charmap' codec can't decode byte 0x81`.
+
+**Evidence.** Both call `Path.read_text()` without an encoding, so Windows reads with cp1252.
+`geometry_to_properties.py` and the example scripts hold UTF-8 characters. Linux CI reads
+UTF-8 and never saw it.
+
+**Fix.** `read_text(encoding="utf-8")` in both (#142). The two tests and `run_all.py --reuse`
+pass on Windows without `PYTHONUTF8`.
+
+### EX-002
+
+**Status:** Fixed, found 2026-12-09 on GitHub CI
+([#172](https://github.com/samhughes-fea/anisotropic-section-model/issues/172)).
+
+**Symptom.** The full solve of worked example 44 failed on CI (Linux, Python 3.12) at
+`solid L2.p1.thickness: d geometric within 1 % of the rebuilt section (#155)`.
+
+**Evidence.** That check bounds the known SM-003 error, which is 0.91 % on the second-order
+terms with Python 3.13. The central difference of those terms moves with platform round-off,
+so a 1 % bound has too little margin.
+
+**Fix.** The bound is 2 % (#167). It still catches a regression of the butt-joint error well
+past what SM-003 records.

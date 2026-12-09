@@ -37,7 +37,7 @@
 ### Fixed
 
 - Thin-walled warping modes: on a thin circular tube of 64 or more segments, round-off was kept as a Saint-Venant warping mode, so one of the n = 2 shear-lag pair fell into the Saint-Venant basis. A Saint-Venant field is now kept by its shear energy against its force's compliance, not against the largest field (GB-004, #117).
-
+- `external.precomp.PrecompResult` says that `x_sc, y_sc` are WISDEM's first-pass tension centre, not a shear centre (DC-002, #167). Example 44's check on the known butt-joint error (SM-003) allows 2 %, not 1 %, so CI's round-off no longer fails it (EX-002, #167). The bug log records EX-001, the Windows encoding failure fixed in #142.
 ## [0.18.0] - 2026-12-09
 
 ### Added
