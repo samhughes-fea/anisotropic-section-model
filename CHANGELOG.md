@@ -14,7 +14,7 @@
 
 ### Fixed
 
-- The solid section's Benscoter shear stiffness `benscoter_stiffness[6, 6]` (S) on a mesh of walls (`SectionMesh.from_thin_walled`, `section_mesh_from_cut`) is the primary warping's, as in thin-wall theory: in a wall the warping deviation no longer strains the secondary warping in through-thickness shear, which added G t ∮ r_t² ds (5.5 times S on a thin box, so restrained warping died out 2.3 times too fast). Golden change: S, the Benscoter stresses and their layup derivatives move on such meshes; the 6 × 6, EΓ and the warping do not; meshes without wall stations are unchanged. Example 08 checks S and the decay length on a thin box (GB-003, #143) (#PRN).
+- The solid section's Benscoter shear stiffness `benscoter_stiffness[6, 6]` (S) on a mesh of walls (`SectionMesh.from_thin_walled`, `section_mesh_from_cut`) is the primary warping's, as in thin-wall theory: in a wall the warping deviation no longer strains the secondary warping in through-thickness shear, which added G t ∮ r_t² ds (5.5 times S on a thin box, so restrained warping died out 2.3 times too fast). Golden change: S, the Benscoter stresses and their layup derivatives move on such meshes; the 6 × 6, EΓ and the warping do not; meshes without wall stations are unchanged. Example 08 checks S and the decay length on a thin box (GB-003, #143) (#183).
 - `external.precomp.PrecompResult` says that `x_sc, y_sc` are WISDEM's first-pass tension centre, not a shear centre (DC-002, #167). Example 44's check on the known butt-joint error (SM-003) allows 2 %, not 1 %, so CI's round-off no longer fails it (EX-002, #167). The bug log records EX-001, the Windows encoding failure fixed in #142.
 
 ## [0.19.0] - 2026-12-09

@@ -20,7 +20,7 @@ requests.
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
-| [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #PRN | next |
+| [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -147,7 +147,7 @@ round-off. `test_vlasov_fe_is_exact_and_converges` checks all three.
 
 ### GB-003
 
-**Status:** Fixed (#PRN), found 2026-12-09 ([#143](https://github.com/samhughes-fea/anisotropic-section-model/issues/143)).
+**Status:** Fixed (#183), found 2026-12-09 ([#143](https://github.com/samhughes-fea/anisotropic-section-model/issues/143)).
 
 **Symptom.** On a thin isotropic closed box (0.3 × 0.15 m, walls 1 to 4 mm), the solid
 section's `benscoter_stiffness[6, 6]`, the shear stiffness $S$ of the warping deviation, is
