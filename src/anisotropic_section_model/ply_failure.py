@@ -47,7 +47,7 @@ exposures, exposure_gradients, material_strength, PlyStrength (deprecated).
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Optional, Tuple, Union
 
 import numpy as np
@@ -136,7 +136,8 @@ class PlyStrength:
     @property
     def R_TT(self) -> float:
         """Puck's fracture resistance of the action plane against transverse shear, ``R_perp_perp^A``."""
-        return self.Yc / (2.0 * (1.0 + self.p_TT))
+        return PuckParameters(p_TT=self.p_TT).R_TT(
+            StrengthProperties3D(Xt=self.Xt, Xc=self.Xc, Yt=self.Yt, Yc=self.Yc, S12=self.S12))
 
     @property
     def s23(self) -> float:
@@ -202,8 +203,9 @@ def material_strength(Xt: float, Xc: float, Yt: float, Yc: float, S12: float, S2
     if not -1.0 < F_star < 1.0:
         raise ValueError(f"F_star must lie in (-1, 1), got {F_star}")
     puck_parameters = PuckParameters(p_TL_t, p_TL_c, p_TT)
-    st = StrengthProperties3D(Xt=Xt, Xc=Xc, Yt=Yt, Yc=Yc, S12=S12, Zt=Zt, Zc=Zc, S13=S13,
-                              S23=Yc / (2.0 * (1.0 + p_TT)) if S23 is None else S23)
+    st = StrengthProperties3D(Xt=Xt, Xc=Xc, Yt=Yt, Yc=Yc, S12=S12, Zt=Zt, Zc=Zc, S13=S13, S23=S23)
+    if S23 is None:
+        st = replace(st, S23=puck_parameters.R_TT(st))
     return MaterialStrength(st, _interaction(F_star), puck_parameters)
 
 
