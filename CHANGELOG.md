@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Puck's default `S23 = R_TT` in `material_strength` and `PlyStrength.R_TT` come from laminate-constitutive-model's `PuckParameters.R_TT` instead of ASM's own copy of the formula; numbers unchanged (#PR).
+
 ### Added
 
 - Documentation: worked example 46, PreComp against the thin-walled and solid sections (`external.precomp`). Isotropic tubes from t/D = 1/200 to 1/10: PreComp's EA, EI and GJ are the closed forms times its outer-perimeter factor R_outer / R_mid (11 % at t/D = 1/10), and its GJ leaves out the walls' own Saint-Venant torsion. A two-web blade section: EA, EI and the tension centre within 1 % of the solid section, but PreComp's GJ is 51 % of it, because its torsion leaves out the webs and condenses the hoop stress ply by ply (Bredt's formula predicts the ratio within 0.6 % at every skin angle from 0° to 60°); its reported shear centre is its tension centre, 7 cm aft of the solid section's. V8 links to it (#167).
