@@ -4,10 +4,11 @@ The place to start. Before laminates, couplings and blades, both section engines
 on aluminium sections whose answers are in every textbook, and checked against them:
 thin-wall theory (`ThinWalledSection`) on tubes, open sections and a two-cell box, and the
 solid 2D finite-element section (`SolidSectionAnalysis`) on rectangles and thick tubes.
-The last part shows where thin-wall theory stops being accurate.
+Then it shows where thin-wall theory stops being accurate, and checks the solid section's
+warping constant, its shear centre and its shear-rigid 4 × 4 against the same closed forms.
 
 ```bash
-python examples/08_isotropic_sections/isotropic_sections.py          # about 25 s
+python examples/08_isotropic_sections/isotropic_sections.py          # about 35 s
 python examples/08_isotropic_sections/isotropic_sections.py --reuse  # redraw and re-check only
 ```
 
@@ -58,6 +59,9 @@ all three directions) by finite elements, so it needs no thin-wall assumption.
 | Two-cell box | GJ, flow ratio q₂/q₁ | 1.00000, 1.00000 |
 | Solid rectangles 1:1 to 10:1 (8 × 8 per square, Q8) | J (series), shear factor (5/6) | within 1e-4 |
 | Solid annulus, t = R | GJ, EI (exact) | within 1e-7 |
+| Solid I-beam, 2 and 4 Q8 through t | EΓ (`warping_constant`), shear centre | 0.9998, on the web |
+| Solid channel, 2 and 4 Q8 through t | EΓ, shear centre 3b²/(h + 6b) behind the web | 1.0005, 0.9996 |
+| Tube (thin) and annulus t = R (solid) | `classical_stiffness`: EA, EI, EI, GJ on the diagonal, nothing off it | within 2e-4 and 1e-7 |
 
 The remaining thin-wall errors come from two sources: the polygon is not quite a circle,
 and the open sections' corners overlap at the mid-line. Both shrink with the wall size.
@@ -75,6 +79,26 @@ and the open sections' corners overlap at the mid-line. Both shrink with the wal
   and wing skins, and the solid section for thick roots, spar caps and bonded joints
   (examples 09 and 11).
 
+![The solid I-beam and channel, coloured by their warping function, with the shear centres](figures/solid_warping.png)
+
+**Warping from the solid section.** The I-beam and the channel are meshed again, this time
+through their 2 mm wall thickness with 2 and then 4 Q8 elements. The solid section's
+warping constant `warping_constant` (EΓ, with the section relaxing in its own plane) is
+within 0.05 % of Vlasov's thin-wall value, and the channel's shear centre within 0.02 % of
+the flange width of 3b²/(h + 6b). The small remainder is the wall thickness, which the
+closed form leaves out; it does not change with the mesh. The warping colour is the same
+as in the thin-wall drawing at the top, now spread through the wall.
+
+`classical_stiffness` is the shear-rigid 4 × 4 on [ε, κ_X, κ_Y, κ_Z] that an
+Euler-Bernoulli beam reads. For an isotropic section about its centroid it is
+diag(EA, EI, EI, GJ), with nothing off the diagonal, which both engines give.
+
+The solid section's Benscoter shear stiffness of the warping deviation
+(`benscoter_stiffness[6, 6]`) is not checked here. On a thin closed box it comes out about
+5.5 times the thin-walled engine's, by the through-thickness shear of the secondary
+warping ([#143](https://github.com/samhughes-fea/anisotropic-section-model/issues/143),
+GB-003 in the bug log).
+
 ## Using it
 
 ```python
@@ -88,7 +112,10 @@ s.EA, s.EI_XX, s.GJ, s.EGamma, s.shear_centre, s.omega, s.shear_flow   # points 
 
 mesh = structured_mesh([rectangle_patch(-a/2, -b/2, a, b, 16, 8, lambda u, v: (1, 0.0))],
                        {1: SolidMaterial.isotropic(E, nu)}, "Q8")
-K = SolidSectionAnalysis(mesh).stiffness   # [eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]
+a = SolidSectionAnalysis(mesh)
+K = a.stiffness                            # [eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]
+a.warping_constant, a.shear_centre, a.warping_function()   # E Gamma, (y, z) in the mesh, omega per node
+SectionAnalysis.from_solid(a).classical_stiffness           # 4 x 4 on [eps, kappa_X, kappa_Y, kappa_Z], frame B
 ```
 
 The solid section uses the 1d-fem strain order, with the beam along x. The top-level API
@@ -97,5 +124,5 @@ order").
 
 ## Checks
 
-The script ends with 39 checks against the closed forms above, and fails if any of them
+The script ends with 61 checks against the closed forms above, and fails if any of them
 is out of tolerance (`_shared/checks.py`). This is what CI runs.

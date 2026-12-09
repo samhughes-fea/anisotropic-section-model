@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Documentation: worked example 08 checks the solid section's warping. The I-beam and channel meshed through their wall thickness: `warping_constant` (EΓ) within 0.05 % of Vlasov's thin-wall value and the channel's shear centre within 0.02 % of the flange width; and the shear-rigid `classical_stiffness` of the thin tube and the solid annulus against diag(EA, EI, EI, GJ). The solid section's Benscoter shear stiffness is left out pending GB-003 (#143), now in the bug log.
+
 ## [0.17.1] - 2026-12-08
 
 ### Added

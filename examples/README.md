@@ -20,7 +20,7 @@ builds up from the simplest case:
 
 | Step | # | Example | What it shows | Reference | Checks | Run time |
 |---|---|---|---|---|---:|---:|
-| **1 · Foundations** | 08 | [Isotropic sections](08_isotropic_sections/) | Both section engines where the answer is exact: thin-wall theory on a tube, slit tube, I-beam, channel and two-cell box (GJ, EΓ, shear centres); the solid section on rectangles and thick tubes; where thin-wall theory stops | closed forms | 39 | 25 s |
+| **1 · Foundations** | 08 | [Isotropic sections](08_isotropic_sections/) | Both section engines where the answer is exact: thin-wall theory on a tube, slit tube, I-beam, channel and two-cell box (GJ, EΓ, shear centres); the solid section on rectangles and thick tubes; where thin-wall theory stops; the solid section's warping constant, shear centre and 4 × 4 | closed forms | 61 | 35 s |
 | | 12 | [Centres and axes of a section](12_section_centres/) | The geometric centroid, tension centre, shear centre and mass centre, and the elastic axis: a box whose top flange moves the tension centre with E t and the shear centre with G t, to opposite sides; a three-cell blade section from the geometry kernel as the rear web moves aft, with glass and carbon caps | closed forms, solid section | 53 | 15 s |
 | | 11 | [Solid sections against BECAS and VABS](11_solid_sections_vs_becas_vabs/) | `SolidSectionAnalysis` on every published BECAS and VABS validation section, term by term: identical to BECAS on its own mesh; within 0.2 % of VABS on a coupled composite pipe | BECAS, VABS, closed forms | 114 | 1 min |
 | | 16 | [Shear coefficients](16_shear_coefficients/) | What κ means and how it is computed: κ of rectangles, a solid circle and a thin tube against the energy (Love) and Cowper definitions for ν from 0 to 0.49; 5/6 only at ν = 0 or for deep sections; example 03's box thin-wall against solid | closed forms, Love's exact flexure | 31 | 1 min |
@@ -50,7 +50,7 @@ The main API each one uses:
 | 05 | `TimoshenkoBeam`, `GeneralizedBeam`, `beam_section_properties` |
 | 06 | `BladeGeometry.section_at`, `ThinWalledSection.from_geometry`, `BladeBuilder.from_geometry` |
 | 07 | `BeamDynBlade.from_geometry`, `write`, `write_windio`, `from_windio` |
-| 08 | `ThinWalledSection.from_segments`, `SolidSectionAnalysis`, `solid.structured` |
+| 08 | `ThinWalledSection.from_segments`, `SolidSectionAnalysis` (`warping_constant`, `warping_function`), `classical_stiffness`, `solid.structured` |
 | 09 | `ThinWalledSection.timoshenko_stiffness`, `SolidSectionAnalysis`, `TimoshenkoBeam` |
 | 10 | `ThinWalledSection.GJ_free`, `RestrainedTorsionBeam.from_section(other_strains=...)`, `GeneralizedBeam` |
 | 11 | `SolidSectionAnalysis`, `solid.structured` (`arc_patch`, `rectangle_patch`) |
