@@ -123,11 +123,15 @@ def cut_forces(z, tip, centre):
 # ============================================================================ the whole pipeline
 def solve(lib):
     from anisotropic_section_model import ThinWalledSection
-    from anisotropic_section_model.ply_failure import CRITERIA, PlyStrength, exposures
+    from anisotropic_section_model.ply_failure import CRITERIA, exposures, material_strength
     from anisotropic_section_model.section_strength import SectionStrength
     from anisotropic_section_model.solid import SolidSectionAnalysis
     from anisotropic_section_model.solid.mesh import SectionMesh
     from shell_fem import BoundaryConditions, ExactStressRecoverer, LoadCase, StructuralGlobalSolver
+
+    def _strength(s):
+        # the card's strengths with this package's S13 = S12 and default criterion settings
+        return material_strength(Xt=s.Xt, Xc=s.Xc, Yt=s.Yt, Yc=s.Yc, S12=s.S12, S23=s.S23, Zt=s.Zt, Zc=s.Zc)
 
     blade = blade_model(lib)
     sec = ThinWalledSection.from_blade_mesh(blade, z=MID)  # prismatic: one section for every station
@@ -184,7 +188,7 @@ def solve(lib):
                 for k, n, i_asm in pts:
                     stress.append(rec.recover(e, u, n, 0.0, 0.0).material_stress_3d())
                     card = e.laminate.plies[k].material
-                    st.append(strengths.setdefault(card.name, PlyStrength.from_strength_properties(card.strength)))
+                    st.append(strengths.setdefault(card.name, _strength(card.strength)))
                     idx_asm.append(i_asm)
             stress, idx_asm = np.array(stress), np.array(idx_asm)
             ex = {c: np.zeros(len(stress)) for c in CRITERIA + ("exposure",)}

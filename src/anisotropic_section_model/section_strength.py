@@ -375,7 +375,7 @@ class SectionStrength:
             index ``k`` and keeps its name) or a section analysis.
         strengths : laminate_constitutive_model.StrengthProperties3D, mapping, callable or None
             The strength of each ply (laminate-constitutive-model's ``StrengthProperties3D``,
-            or a ``PlyStrength`` with criterion parameters of its own). ``None`` takes it from the laminate-constitutive-model
+            or its ``MaterialStrength`` with criterion parameters of its own). ``None`` takes it from the laminate-constitutive-model
             ply material's ``strength`` (``ThinWalledSection`` walls are LCM laminates). A
             mapping or callable is keyed by the ply's material: the LCM material card for a
             ``ThinWalledSection``, the ``PlyMaterial`` for an analysis. Plies with no
@@ -389,7 +389,7 @@ class SectionStrength:
         tsai_wu_interaction, puck : optional
             The Tsai-Wu interaction and Puck's ``PuckParameters`` for the
             laminate-constitutive-model strengths (LCM's defaults if not given); a
-            ``PlyStrength`` keeps its own.
+            ``MaterialStrength`` keeps its own.
         """
         from anisotropic_section_model.thin_walled.stress_recovery import wall_point_stress
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
@@ -465,7 +465,7 @@ class SectionStrength:
 
         ``strengths`` is one of:
 
-        - a ``StrengthProperties3D`` (laminate-constitutive-model's) or a ``PlyStrength`` for
+        - a ``StrengthProperties3D`` or ``MaterialStrength`` (laminate-constitutive-model's) for
           every element;
         - a mapping from the mesh material id to a strength, or, on a mesh whose
           elements are tagged with their ply (``SectionMesh.from_thin_walled``), from

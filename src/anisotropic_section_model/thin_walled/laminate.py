@@ -39,7 +39,7 @@ the reverse of this module's, so ``H`` is swapped.
 ``PlyMaterial`` and ``Ply`` still work, with a ``DeprecationWarning``: a ``WallLaminate``
 turns them into LCM plies (``PlyMaterial.to_material_card``: ``E3 = E2``, ``nu13 = nu12``
 and ``nu23 = E2 / (2 G23) - 1``, as ``SolidMaterial.from_ply`` assumes, and no strengths).
-They will be removed in 0.18.0; use LCM's ``MaterialCard`` and ``Ply``.
+They will be removed in 0.19.0; use LCM's ``MaterialCard`` and ``Ply``.
 
 See Also
 --------
@@ -58,12 +58,12 @@ import numpy.typing as npt
 from laminate_constitutive_model.laminate_kinematics import FSDTModel, integrate_abd
 from laminate_constitutive_model.laminate_materials import MaterialCard
 from laminate_constitutive_model.laminate_materials_3d import ElasticProperties3D
-from laminate_constitutive_model.laminate_mechanics import Laminate
+from laminate_constitutive_model.laminate_mechanics import Laminate, shear_transformation, strain_transformation
 from laminate_constitutive_model.laminate_mechanics import Ply as LcmPly
 
 DEFAULT_SHEAR_CORRECTION = 5.0 / 6.0
 _SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
-_REMOVAL = "0.18.0"
+_REMOVAL = "0.19.0"
 
 
 def _deprecated(name: str, use: str) -> None:
@@ -75,21 +75,13 @@ def card_from_constants(E1: float, E2: float, G12: float, nu12: float, G13: floa
                         rho: float = 0.0, name: str = "ply") -> MaterialCard:
     """An LCM ``MaterialCard`` from the in-plane and transverse shear constants of a ply.
 
-    The out-of-plane constants a wall laminate does not use are those of a transversely
-    isotropic ply: ``E3 = E2``, ``nu13 = nu12``, ``nu23 = E2 / (2 G23) - 1``. Where those are
-    not admissible (``G23`` above ``E2``, say), ``nu23 = 0`` and then ``nu13 = 0`` are used
-    instead; the wall's ``A``, ``B``, ``D`` and ``H`` do not depend on them. The card has no
-    strengths.
+    The 3D constants are laminate-constitutive-model's ``ElasticProperties3D.from_ply_constants``:
+    the out-of-plane constants a wall laminate does not use are those of a transversely
+    isotropic ply (``E3 = E2``, ``nu13 = nu12``, ``nu23 = E2 / (2 G23) - 1``, with LCM's
+    fallbacks where those are not admissible); the wall's ``A``, ``B``, ``D`` and ``H`` do not
+    depend on them. The card has no strengths.
     """
-    for nu13, nu23 in ((nu12, E2 / (2.0 * G23) - 1.0), (nu12, 0.0), (0.0, 0.0)):
-        try:
-            elastic = ElasticProperties3D(E1=E1, E2=E2, E3=E2, v12=nu12, v23=nu23, v13=nu13,
-                                          G12=G12, G23=G23, G13=G13)
-            break
-        except ValueError:
-            continue
-    else:
-        raise ValueError(f"ply constants E1={E1}, E2={E2}, G12={G12}, nu12={nu12} are not admissible")
+    elastic = ElasticProperties3D.from_ply_constants(E1, E2, nu12, G12, G13, G23)
     return MaterialCard(name, elastic, None, density=float(rho))
 
 
@@ -210,23 +202,17 @@ def strain_rotation(theta_rad: float) -> npt.NDArray[np.float64]:
     """Engineering in-plane strain transform ``T_eps`` with ``eps_ply = T_eps @ eps_wall``.
 
     ``eps_wall = [eps_xx, eps_ss, gamma_xs]`` and ``eps_ply = [eps_11, eps_22, gamma_12]``,
-    with fibre direction 1 at angle ``theta`` from ``x`` toward ``s``.
+    with fibre direction 1 at angle ``theta`` from ``x`` toward ``s``: laminate-constitutive-model's
+    ``strain_transformation`` with ``(x, s)`` for its ``(x, y)``.
     """
-    c, s = np.cos(theta_rad), np.sin(theta_rad)
-    return np.array(
-        [
-            [c * c, s * s, c * s],
-            [s * s, c * c, -c * s],
-            [-2.0 * c * s, 2.0 * c * s, c * c - s * s],
-        ],
-        dtype=np.float64,
-    )
+    return np.asarray(strain_transformation(float(np.rad2deg(theta_rad))), dtype=np.float64)
 
 
 def shear_rotation(theta_rad: float) -> npt.NDArray[np.float64]:
-    """Transverse shear strain transform with ``[gamma_13, gamma_23] = R @ [gamma_xn, gamma_sn]``."""
-    c, s = np.cos(theta_rad), np.sin(theta_rad)
-    return np.array([[c, s], [-s, c]], dtype=np.float64)
+    """Transverse shear strain transform with ``[gamma_13, gamma_23] = R @ [gamma_xn, gamma_sn]``:
+    laminate-constitutive-model's ``shear_transformation`` (``[g23, g13]`` from ``[g_yz, g_xz]``),
+    reordered."""
+    return np.asarray(_SWAP @ shear_transformation(float(np.rad2deg(theta_rad))) @ _SWAP, dtype=np.float64)
 
 
 def ply_angle_rad(ply) -> float:
