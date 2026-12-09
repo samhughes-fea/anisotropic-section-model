@@ -81,9 +81,9 @@ def test_deprecated_ply_classes_warn_and_give_the_same_wall():
 
     from anisotropic_section_model.thin_walled.laminate import Ply, card_from_constants
 
-    with pytest.warns(DeprecationWarning, match="0.19.0"):
+    with pytest.warns(DeprecationWarning, match="0.20.0"):
         mat = PlyMaterial(135e9, 9.5e9, 5.2e9, 0.30, 5.0e9, 3.3e9, rho=1550.0)
-    with pytest.warns(DeprecationWarning, match="0.19.0"):
+    with pytest.warns(DeprecationWarning, match="0.20.0"):
         old = [Ply(mat, a, 0.25e-3) for a in (0, 45, -45, 90)]
     wall_old = WallLaminate(old)
     assert wall_old.plies == tuple(old)
@@ -139,7 +139,7 @@ def test_material_strength_replaces_ply_strength():
     ref = np.load(Path(__file__).parent / "data" / "ply_failure_1dfem.npz")
     s = ref["stress"]
     args = dict(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, Zt=40e6, F_star=0.2, p_TL_t=0.35, p_TL_c=0.3)
-    with pytest.warns(DeprecationWarning, match="0.19.0"):
+    with pytest.warns(DeprecationWarning, match="0.20.0"):
         old = PlyStrength(**args)
     new = material_strength(**args)
     assert isinstance(new, MaterialStrength) and is_strength(new)
