@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model import axes
-from anisotropic_section_model.ply_failure import PlyStrength
+from anisotropic_section_model.ply_failure import material_strength
 from anisotropic_section_model.section_strength import SectionStrength
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
@@ -15,7 +15,7 @@ from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
 
 CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
-STRENGTH = PlyStrength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
+STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
 #: an off-centre box with unbalanced, unsymmetric walls: every coupling is non-zero
 LAYUPS = {1: [(30.0, 1e-3), (0.0, 1e-3), (-60.0, 0.8e-3)], 2: [(45.0, 1.5e-3), (-45.0, 1.5e-3)]}
 #: rebuilt-section central-difference steps (degrees, metres) and relative tolerances, per

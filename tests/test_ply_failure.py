@@ -8,6 +8,7 @@ import pytest
 from anisotropic_section_model.ply_failure import (
     CRITERIA,
     PlyStrength,
+    material_strength,
     exposures,
     hashin,
     max_stress,
@@ -16,7 +17,7 @@ from anisotropic_section_model.ply_failure import (
 )
 
 # a carbon-epoxy ply (T300/914C-like strengths, Pa)
-ST = PlyStrength(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, p_TL_t=0.35, p_TL_c=0.30, p_TT=0.25)
+ST = material_strength(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, p_TL_t=0.35, p_TL_c=0.30, p_TT=0.25)
 
 
 def _s(s11=0.0, s22=0.0, s33=0.0, t23=0.0, t13=0.0, t12=0.0):
@@ -52,8 +53,8 @@ def test_exposure_is_linear_in_the_load():
 
 def test_tsai_wu_hand_value():
     s11, s22, t12 = 500e6, 10e6, 30e6
-    F1, F2 = 1 / ST.Xt - 1 / ST.Xc, 1 / ST.Yt - 1 / ST.Yc
-    F11, F22, F66 = 1 / (ST.Xt * ST.Xc), 1 / (ST.Yt * ST.Yc), 1 / ST.S12**2
+    F1, F2 = 1 / ST.strength.Xt - 1 / ST.strength.Xc, 1 / ST.strength.Yt - 1 / ST.strength.Yc
+    F11, F22, F66 = 1 / (ST.strength.Xt * ST.strength.Xc), 1 / (ST.strength.Yt * ST.strength.Yc), 1 / ST.strength.S12**2
     F12 = -0.5 * np.sqrt(F11 * F22)
     a = F11 * s11**2 + F22 * s22**2 + 2 * F12 * s11 * s22 + F66 * t12**2
     b = F1 * s11 + F2 * s22
@@ -68,16 +69,17 @@ def test_hashin_hand_values():
     assert m == "MT" and f == pytest.approx(np.sqrt((15 / 27) ** 2 + (50 / 80) ** 2), rel=1e-12)
 
 
-def _puck_plane_stress(s2, t21, st):
+def _puck_plane_stress(s2, t21, m):
     """Puck's closed-form plane-stress IFF modes A, B, C (VDI 2014)."""
-    RTT = st.R_TT
-    t21c = st.S12 * np.sqrt(1 + 2 * st.p_TT)
+    st, p = m.strength, m.puck
+    RTT = p.R_TT(st)
+    t21c = st.S12 * np.sqrt(1 + 2 * p.p_TT)
     if s2 >= 0:
-        return np.sqrt((t21 / st.S12) ** 2 + (1 - st.p_TL_t * st.Yt / st.S12) ** 2 * (s2 / st.Yt) ** 2) \
-            + st.p_TL_t * s2 / st.S12, "IFF-A"
+        return np.sqrt((t21 / st.S12) ** 2 + (1 - p.p_TL_t * st.Yt / st.S12) ** 2 * (s2 / st.Yt) ** 2) \
+            + p.p_TL_t * s2 / st.S12, "IFF-A"
     if abs(s2 / t21) <= RTT / abs(t21c) if t21 else False:
-        return (np.sqrt(t21**2 + (st.p_TL_c * s2) ** 2) + st.p_TL_c * s2) / st.S12, "IFF-B"
-    return ((t21 / (2 * (1 + st.p_TT) * st.S12)) ** 2 + (s2 / st.Yc) ** 2) * st.Yc / (-s2), "IFF-C"
+        return (np.sqrt(t21**2 + (p.p_TL_c * s2) ** 2) + p.p_TL_c * s2) / st.S12, "IFF-B"
+    return ((t21 / (2 * (1 + p.p_TT) * st.S12)) ** 2 + (s2 / st.Yc) ** 2) * st.Yc / (-s2), "IFF-C"
 
 
 @pytest.mark.parametrize("s2, t21", [(10e6, 30e6), (20e6, 5e6), (-20e6, 70e6), (-60e6, 60e6), (-150e6, 20e6),
@@ -86,9 +88,9 @@ def test_puck_reduces_to_modes_a_b_c_in_plane_stress(s2, t21):
     """The action-plane search reproduces the closed-form plane-stress modes. Mode C is
     consistent only with p_TL_c / R_TL = p_TT / R_TT, Puck's own coupling of the two."""
     k = 0.30 * 200e6 / 80e6                       # p_TT 2 (1 + p_TT) / Yc = p_TL_c / S12
-    st = PlyStrength(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, p_TL_t=0.35, p_TL_c=0.30,
-                     p_TT=(-2 + np.sqrt(4 + 8 * k)) / 4)
-    assert st.p_TT / st.R_TT == pytest.approx(st.p_TL_c / st.S12, rel=1e-12)
+    st = material_strength(Xt=1500e6, Xc=900e6, Yt=27e6, Yc=200e6, S12=80e6, p_TL_t=0.35, p_TL_c=0.30,
+                           p_TT=(-2 + np.sqrt(4 + 8 * k)) / 4)
+    assert st.puck.p_TT / st.puck.R_TT(st.strength) == pytest.approx(st.puck.p_TL_c / st.strength.S12, rel=1e-12)
     ref, mode = _puck_plane_stress(s2, t21, st)
     f, m, _ = puck(_s(s22=s2, t12=t21), st)
     assert m == mode
@@ -100,7 +102,7 @@ def test_puck_fracture_angle_under_transverse_compression():
     _, m, ang = puck(_s(s22=-100e6), ST)
     assert m == "IFF-C"
     # theta_fp = arccos(sqrt(R_TT^A / (R_perp^- ... )): for p_TT = 0.25, cos^2 = 1 / (2 (1 + p_TT))
-    assert abs(ang) == pytest.approx(np.degrees(np.arccos(np.sqrt(1 / (2 * (1 + ST.p_TT))))), abs=0.2)
+    assert abs(ang) == pytest.approx(np.degrees(np.arccos(np.sqrt(1 / (2 * (1 + ST.puck.p_TT))))), abs=0.2)
 
 
 def test_max_stress_mode_names():

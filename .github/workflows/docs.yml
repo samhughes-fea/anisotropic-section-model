@@ -69,7 +69,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.5.0"
+      - run: pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.7.0"
       - run: pip install -e ".[docs]"
       - name: Check links
         run: sphinx-build -b linkcheck docs docs/_build/linkcheck

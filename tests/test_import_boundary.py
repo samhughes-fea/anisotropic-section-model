@@ -18,13 +18,15 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "anisotropic_section_model"
 ALLOWED = {
-    "laminate_constitutive_model.laminate_mechanics": {"Laminate", "Ply"},
+    "laminate_constitutive_model.laminate_mechanics": {"Laminate", "Ply", "shear_transformation",
+                                                       "strain_transformation"},
     "laminate_constitutive_model.laminate_kinematics": {"FSDTModel", "integrate_abd"},
     "laminate_constitutive_model.laminate_materials": {"MaterialCard"},
     "laminate_constitutive_model.laminate_materials_3d": {"ElasticProperties3D", "StrengthProperties3D",
-                                                          "rotate_stiffness_3d"},
+                                                          "bond_matrix_3d", "ply_axes_3d",
+                                                          "rotate_stiffness_to_axes"},
     "laminate_constitutive_model.laminate_ply_exposure": {
-        "PuckParameters", "hashin_exposure", "max_stress_exposure", "ply_exposures", "ply_exposure_gradients", "puck_exposure",
+        "MaterialStrength", "PuckParameters", "hashin_exposure", "max_stress_exposure", "ply_exposures", "ply_exposure_gradients", "puck_exposure",
         "tsai_wu_exposure",
     },
 }
