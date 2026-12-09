@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- `solid_section_derivative` for a ply thickness on a section meshed by `SectionMesh.from_thin_walled` matches the rebuilt section at butt-jointed corners and T-junctions (it was off by up to 0.3 % in the stiffness and 0.1 kg/m² in the mass rate). The mesh merges two coincident nodes of different walls only if they move together for every ply thickness and ties the other into the master strip, as the rebuilt mesh does; a tie on a ply interface takes the mean of its two one-sided rates. Section values are unchanged; such meshes have one node more per junction. Example 44 now checks these derivatives to 1e-5 (SM-003, #155) (#182).
 - `external.precomp.PrecompResult` says that `x_sc, y_sc` are WISDEM's first-pass tension centre, not a shear centre (DC-002, #167). Example 44's check on the known butt-joint error (SM-003) allows 2 %, not 1 %, so CI's round-off no longer fails it (EX-002, #167). The bug log records EX-001, the Windows encoding failure fixed in #142.
 
 ## [0.19.0] - 2026-12-09

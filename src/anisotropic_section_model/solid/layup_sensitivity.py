@@ -151,28 +151,23 @@ def _tie_rate(an, V: np.ndarray) -> Optional[sp.csr_matrix]:
                          "thickness sensitivities need how each node was tied (SectionMesh.from_thin_walled)")
     rows: Dict[int, Dict[int, float]] = {}       # the ties as they were built (unfiltered)
     drows: Dict[int, Dict[int, float]] = {}
+    elements_of: Dict[int, List[int]] = {}       # node -> the elements that have it
+    for k, c in enumerate(mesh.elements):
+        for m in c:
+            elements_of.setdefault(int(m), []).append(k)
     for n, e, xi, eta in mesh.tie_points:
-        conn = mesh.elements[e]
-        X, Ve = mesh.nodes[conn], V[conn]
-        N, dNn = shape(mesh.kinds[e], xi, eta)
-        Jt = (dNn @ X).T                          # columns d(y, z)/dxi, d(y, z)/deta
-        free = [k for k, c in enumerate((xi, eta)) if abs(abs(c) - 1.0) > 1e-12]
-        dxi = np.zeros(2)
-        # a coordinate on the element's edge stays there: the strips' edges move with the
-        # nodes on them (a point clamped onto an edge from outside keeps its clamp)
-        inside = np.linalg.norm(N @ X - mesh.nodes[n]) < 1e-9 * max(float(np.ptp(X, axis=0).max()), 1e-300)
-        if inside:
-            dxi = np.linalg.solve(Jt, V[n] - N @ Ve)
-        elif free:
-            dxi[free] = np.linalg.lstsq(Jt[:, free], V[n] - N @ Ve, rcond=None)[0]
-        dN = dNn.T @ dxi
-        row: Dict[int, float] = {}
-        drow: Dict[int, float] = {}
-        for m, c, dc in zip(conn, N, dN):
-            m = int(m)
-            for mm, cc in rows.get(m, {m: 1.0}).items():
-                row[mm] = row.get(mm, 0.0) + c * cc
-                drow[mm] = drow.get(mm, 0.0) + dc * cc + c * drows.get(m, {}).get(mm, 0.0)
+        # a tied node that sits on a node or edge its master element shares with a neighbour
+        # (a butt joint whose other wall's outer face meets a ply interface of the master) moves
+        # into one element or the other as the thickness grows or shrinks: the tie weights have
+        # a kink there, and the rate is the mean of the two one-sided rates, as a central
+        # difference of the rebuilt section gives (#155)
+        sides = [(int(e), xi, eta)] + _tie_neighbours(mesh, elements_of, int(n), int(e))
+        row, drow = {}, {}
+        for e_k, xi_k, eta_k in sides:
+            r_k, d_k = _tie_row(mesh, V, rows, drows, int(n), e_k, xi_k, eta_k)
+            row = r_k if not row else row
+            for m, dc in d_k.items():
+                drow[m] = drow.get(m, 0.0) + dc / len(sides)
         rows[int(n)], drows[int(n)] = row, drow
     r, c, v = [], [], []
     for n, drow in drows.items():
@@ -186,6 +181,54 @@ def _tie_rate(an, V: np.ndarray) -> Optional[sp.csr_matrix]:
                 c.append(3 * an._free_index[m] + k)
                 v.append(dc)
     return sp.csr_matrix((v, (r, c)), shape=(an.n_full, an.n_dof))
+
+
+def _tie_row(mesh, V, rows, drows, n, e, xi, eta):
+    """The tie row of node ``n`` on element ``e`` at ``(xi, eta)`` and its rate for ``V``."""
+    conn = mesh.elements[e]
+    X, Ve = mesh.nodes[conn], V[conn]
+    N, dNn = shape(mesh.kinds[e], xi, eta)
+    Jt = (dNn @ X).T                          # columns d(y, z)/dxi, d(y, z)/deta
+    free = [k for k, c in enumerate((xi, eta)) if abs(abs(c) - 1.0) > 1e-12]
+    dxi = np.zeros(2)
+    # a coordinate on the element's edge stays there: the strips' edges move with the
+    # nodes on them (a point clamped onto an edge from outside keeps its clamp)
+    inside = np.linalg.norm(N @ X - mesh.nodes[n]) < 1e-9 * max(float(np.ptp(X, axis=0).max()), 1e-300)
+    if inside:
+        dxi = np.linalg.solve(Jt, V[n] - N @ Ve)
+    elif free:
+        dxi[free] = np.linalg.lstsq(Jt[:, free], V[n] - N @ Ve, rcond=None)[0]
+    dN = dNn.T @ dxi
+    row: Dict[int, float] = {}
+    drow: Dict[int, float] = {}
+    for m, c, dc in zip(conn, N, dN):
+        m = int(m)
+        for mm, cc in rows.get(m, {m: 1.0}).items():
+            row[mm] = row.get(mm, 0.0) + c * cc
+            drow[mm] = drow.get(mm, 0.0) + dc * cc + c * drows.get(m, {}).get(mm, 0.0)
+    return row, drow
+
+
+def _tie_neighbours(mesh, elements_of, n: int, e: int):
+    """Elements next to ``e`` (sharing a node with it, not having ``n``) whose boundary holds
+    the tied node ``n`` exactly where ``e``'s does: ``[(element, xi, eta)]``."""
+    from anisotropic_section_model.solid.mesh import _closest_natural
+
+    conn = [int(m) for m in mesh.elements[e]]
+    X = mesh.nodes[mesh.elements[e]]
+    tol = 1e-9 * max(float(np.ptp(X, axis=0).max()), 1e-300)
+    N, _ = shape(mesh.kinds[e], *_closest_natural(X, mesh.nodes[n])[:2])
+    if np.linalg.norm(N @ X - mesh.nodes[n]) > tol:
+        return []                                # clamped onto e from outside: no kink
+    out = []
+    for k in sorted({k for m in conn for k in elements_of.get(m, [])} - {e}):
+        c = mesh.elements[k]
+        if mesh.kinds[k] != "Q8" or n in c:
+            continue
+        xi, eta, d = _closest_natural(mesh.nodes[c], mesh.nodes[n])
+        if d < tol:
+            out.append((k, xi, eta))
+    return out
 
 
 def _assemble(an, rates: List[_Rate]) -> Dict[str, Any]:

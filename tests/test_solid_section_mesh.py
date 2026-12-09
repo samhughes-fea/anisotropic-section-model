@@ -123,8 +123,13 @@ def test_thin_walled_section_as_a_2d_mesh():
     assert len(m.elements) == 4 * 6 * 8 + 6 * 4
     web = [e for e, a in enumerate(m.alpha) if abs(a - 90.0) < 1e-9]
     assert len(web) == 6 * 4 and sorted({m.theta[e] for e in web}) == [-45.0, 45.0]
-    # walls share the nodes at the section points
-    assert m.nodes.shape[0] == len(np.unique(np.round(m.nodes, 12), axis=0))
+    # walls share the nodes at the section points that move together; a node that coincides
+    # with another only for these thicknesses (the web's mid-line node on the flange's) is
+    # tied to it instead (SM-003, #155)
+    n_unique = len(np.unique(np.round(m.nodes, 12), axis=0))
+    doubles = [n for n, row in m.ties.items() if any(np.allclose(m.nodes[n], m.nodes[mm], atol=1e-12)
+                                                     and c == pytest.approx(1.0) for mm, c in row)]
+    assert m.nodes.shape[0] - n_unique == len(doubles) == 2
 
 
 GMSH = """$MeshFormat
@@ -199,9 +204,10 @@ def test_inverted_elements_are_refused():
 def test_wall_junctions_are_tied():
     sec, lams = _i_section()
     m = SectionMesh.from_thin_walled(sec, lams, elements_along=6)
-    # the web (listed last) meets the flanges at points 2 and 5: its end-edge nodes off the
-    # flange mid-line node are tied into the flange strips
-    assert len(m.ties) == 2 * (2 * 4 + 1 - 1)
+    # the web (listed last) meets the flanges at points 2 and 5: its end-edge nodes are tied
+    # into the flange strips, the one on the flange's mid-line node too, as it does not move
+    # with it when a ply thickness changes (SM-003, #155)
+    assert len(m.ties) == 2 * (2 * 4 + 1)
     for n, row in m.ties.items():
         assert sum(c for _, c in row) == pytest.approx(1.0)
         assert all(mm not in m.ties for mm, _ in row)
@@ -230,7 +236,7 @@ def _two_cell_box():
     return MidlineGeometry(pts, walls), lams
 
 
-@pytest.mark.parametrize("make, n_ties", [(_i_section, 16), (_l_section, 8), (_two_cell_box, 16)])
+@pytest.mark.parametrize("make, n_ties", [(_i_section, 18), (_l_section, 9), (_two_cell_box, 18)])
 def test_auto_junctions_never_pin_a_tied_node(make, n_ties):
     """With ``junctions="auto"`` every tied node lies inside its master strip, so the tie
     reproduces its position: T-junctions are embedded, two-wall corners are mitred, and a

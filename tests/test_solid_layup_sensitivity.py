@@ -1,9 +1,8 @@
 """Exact ply-angle and ply-thickness derivatives of 2D-meshed sections (``solid.layup_sensitivity``).
 
 The derivatives are checked against central differences of the section rebuilt with the
-changed ply (conforming meshes), or with its nodes moved along the mesh velocity and its
-ties re-made at the moved nodes (meshes whose junction nodes would otherwise change
-topology), and against the thin-walled derivatives and closed forms.
+changed ply (mitred, butt-jointed and T-junction meshes alike: a rebuilt mesh keeps the
+nodes of the one it changes), and against the thin-walled derivatives and closed forms.
 """
 
 from __future__ import annotations
@@ -14,9 +13,8 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model.section_analysis import _FIELD_MAPS, SectionAnalysis
-from anisotropic_section_model.solid.elements import shape
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
-from anisotropic_section_model.solid.mesh import SectionMesh, _closest_natural, _merge_nodes
+from anisotropic_section_model.solid.mesh import SectionMesh, _merge_nodes
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
@@ -53,37 +51,6 @@ def _changed(lams, lid, ply, d_angle=0.0, d_thickness=0.0):
                                  p.thickness + (d_thickness if j == ply else 0.0))
                              for j, p in enumerate(lams[lid].plies)])
     return out
-
-
-def _natural(X: np.ndarray, p: np.ndarray, start) -> np.ndarray:
-    """Natural coordinates of ``p`` in the ``Q8`` with nodes ``X``, unclamped: a node tied on an
-    element's edge stays tied to that element as the edge moves past it."""
-    xi = np.array(start, dtype=float)
-    for _ in range(30):
-        N, dN = shape("Q8", *xi)
-        step = np.linalg.solve((dN @ X).T, p - N @ X)
-        xi += step
-        if np.linalg.norm(step) < 1e-14:
-            break
-    return xi
-
-
-def _moved(m: SectionMesh, V: np.ndarray, h: float) -> SectionMesh:
-    """``m`` with its nodes moved by ``h V`` and its ties re-made there, on the same masters."""
-    X = m.nodes + h * V
-    ties = {}
-    for n, e, xi0, eta0 in m.tie_points:
-        inside = np.linalg.norm(shape("Q8", xi0, eta0)[0] @ m.nodes[m.elements[e]] - m.nodes[n]) < 1e-12
-        xi, eta = _natural(X[m.elements[e]], X[n], (xi0, eta0)) if inside else \
-            _closest_natural(X[m.elements[e]], X[n])[:2]
-        N, _ = shape("Q8", xi, eta)
-        row = {}
-        for a, c in zip(m.elements[e], N):
-            for mm, cc in ties.get(int(a), [(int(a), 1.0)]):
-                row[mm] = row.get(mm, 0.0) + c * cc
-        ties[n] = [(a, c) for a, c in row.items() if abs(c) > 1e-14]
-    return SectionMesh(X, m.elements, m.kinds, m.material_ids, m.theta, m.alpha, m.materials, m.section_id,
-                       ties, m.plies)
 
 
 def _values(an):
@@ -158,17 +125,50 @@ def test_ply_thickness_derivatives_match_the_rebuilt_section():
 
 @pytest.mark.parametrize("make, lid, ply", [(lambda: _box(True), 2, 1), (_two_cell, 2, 1), (_two_cell, 1, 0)])
 def test_ply_thickness_derivatives_through_tied_junctions(make, lid, ply):
-    """Butt-jointed corners and T-junctions: the tie weights move with the nodes."""
+    """Butt-jointed corners and T-junctions: the tie weights move with the nodes. The sections
+    rebuilt with the ply changed keep the mesh's nodes (SM-003, #155: a T-junction's mid-line
+    nodes used to merge, and split when rebuilt)."""
     sec, lams = make()
     m = SectionMesh.from_thin_walled(sec, lams, elements_along=3)
     assert m.ties
     an = SolidSectionAnalysis(m)
     d = solid_section_derivative(an, LayupParameter(lid, ply, "thickness"), benscoter=True, geometric=True)
     h = 1e-6
-    V = m.velocities[(lid, ply)]
-    plus, minus = (_values(SolidSectionAnalysis(_moved(m, V, s))) for s in (h, -h))
+    rebuilt = [SectionMesh.from_thin_walled(sec, _changed(lams, lid, ply, d_thickness=s), elements_along=3)
+               for s in (h, -h)]
+    assert all(r.nodes.shape == m.nodes.shape for r in rebuilt)
+    plus, minus = (_values(SolidSectionAnalysis(r)) for r in rebuilt)
     _check(_exact(d), plus, minus, h, 2e-5)
 
+
+
+def _butt_box(web_plies):
+    """A 400 x 200 mm box whose 1 mm-ply webs butt into 0.5 mm-ply flanges (issue #155)."""
+    pts = {1: (-0.2, -0.1), 2: (0.2, -0.1), 3: (0.2, 0.1), 4: (-0.2, 0.1)}
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 2)]
+    lams = {1: WallLaminate([Ply(CFRP, 0.0, 0.5e-3) for _ in range(3)]),
+            2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45, 0)[:web_plies]])}
+    return MidlineGeometry(pts, walls), lams
+
+
+@pytest.mark.parametrize("web_plies, ply", [(4, 0), (4, 1), (3, 0)])
+def test_ply_thickness_derivatives_at_butt_joints_match_the_rebuilt_section(web_plies, ply):
+    """SM-003 (#155): the web's end-edge node on its mid-line lands on the flange's outer corner
+    node. They used to merge and move at the mean of the two walls' rates, while the rebuilt
+    mesh splits them (one node more), which put 0.1 % into the stiffness rate and 0.1 kg/m into
+    the mass rate. Now the rebuilt mesh keeps the base mesh's nodes, and the derivative matches it."""
+    sec, lams = _butt_box(web_plies)
+    m = SectionMesh.from_thin_walled(sec, lams, elements_along=4)
+    d = solid_section_derivative(SolidSectionAnalysis(m), LayupParameter(2, ply, "thickness"))
+    h = 1e-6
+    rebuilt = [SectionMesh.from_thin_walled(sec, _changed(lams, 2, ply, d_thickness=s), elements_along=4)
+               for s in (h, -h)]
+    assert all(r.nodes.shape == m.nodes.shape for r in rebuilt)
+    plus, minus = (SectionAnalysis.from_solid(SolidSectionAnalysis(r)) for r in rebuilt)
+    fd = (plus.stiffness - minus.stiffness) / (2 * h)
+    assert np.abs(d.stiffness - fd).max() <= 1e-5 * np.abs(fd).max()
+    dm = (plus.mass_matrix()[0, 0] - minus.mass_matrix()[0, 0]) / (2 * h)
+    assert d.mass["m"] == pytest.approx(dm, rel=1e-7)
 
 def test_solid_and_thin_walled_thickness_derivatives_agree():
     """The two models hold the mid-line and centre the stack on it, so they agree to the

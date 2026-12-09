@@ -279,7 +279,16 @@ class SectionMesh:
             offset += nodes.shape[0]
             station0 += elements_along
         nodes = np.vstack(all_nodes)
-        nodes, elements, rank = _merge_nodes(nodes, elements, return_map=True)
+        # nodes of different walls that coincide only for these ply thicknesses (a thickness
+        # change moves them apart: a butt joint's master edge node on the other wall's outer
+        # corner, a T-junction's mid-line nodes) stay two nodes, and the later wall's node is
+        # tied into the master strip, as it is in the mesh rebuilt with that thickness changed;
+        # so the derivative and the rebuilt section see the same mesh (#155). Mitred corners
+        # share their nodes by construction.
+        rates = np.hstack([np.vstack(velocity[key]) for key in thickness_keys]) if thickness_keys \
+            else np.zeros((nodes.shape[0], 0))
+        mitred = {n for (wid, pid), v in edges.items() if pid in corners for n in v}
+        nodes, elements, rank = _merge_nodes(nodes, elements, return_map=True, rates=rates, shared=mitred)
         edges = {k: [int(rank[n]) for n in v] for k, v in edges.items()}
         tie_points: List[Tuple[int, int, float, float]] = []
         ties = _junction_ties(section, nodes, elements, strips, edges, skip=set(corners), record=tie_points)
@@ -420,9 +429,9 @@ def _butt_extension_rates(section, laminates, corners) -> Dict[Tuple[int, int, i
 def _merged_velocity(v: np.ndarray, rank: np.ndarray, n: int) -> np.ndarray:
     """Velocities of the merged nodes: the mean of the strips' nodes merged into each.
 
-    Where strips share a node that their own velocities would move apart (a mitred corner of
-    two laminates with the same ply thicknesses, or mid-line nodes of walls meeting at a tied
-    junction) the shared node moves with their mean: the mesh stays conforming, and the
+    Strips share a node only where their own velocities agree, except at a mitred corner of
+    two laminates with the same ply thicknesses, which a thickness change of one of them
+    moves apart: the shared node moves with their mean, the mesh stays conforming, and the
     derivative is that of the discrete section with that motion, the same in the limit of a
     fine mesh (only the motion of the boundaries and ply interfaces matters there).
     """
@@ -486,8 +495,12 @@ def _closest_natural(X: np.ndarray, p: np.ndarray) -> Tuple[float, float, float]
     return float(xi[0]), float(xi[1]), float(np.linalg.norm(N @ X - p))
 
 
-def _merge_nodes(nodes: np.ndarray, elements: List[np.ndarray], tol: float = 1e-10, return_map: bool = False):
-    """Merge coincident nodes (walls that meet at a section point)."""
+def _merge_nodes(nodes: np.ndarray, elements: List[np.ndarray], tol: float = 1e-10, return_map: bool = False,
+                 rates: Optional[np.ndarray] = None, shared=frozenset()):
+    """Merge coincident nodes (walls that meet at a section point).
+
+    With ``rates`` (a row per node: its velocities for every ply thickness), two coincident
+    nodes merge only if they move together, or if both are in ``shared`` (mitred corners)."""
     from scipy.spatial import cKDTree
 
     scale = max(float(np.ptp(nodes, axis=0).max()), 1e-300)
@@ -502,6 +515,9 @@ def _merge_nodes(nodes: np.ndarray, elements: List[np.ndarray], tol: float = 1e-
         return i
 
     for i, j in sorted(cKDTree(nodes).query_pairs(tol * scale)):
+        if rates is not None and not (i in shared and j in shared) \
+                and np.abs(rates[i] - rates[j]).max(initial=0.0) > 1e-9:
+            continue
         ri, rj = root(i), root(j)
         if ri != rj:
             parent[max(ri, rj)] = min(ri, rj)
