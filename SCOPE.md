@@ -19,9 +19,12 @@ anisotropic.
   second-order (Wagner) terms, GBT geometric terms and Brazier terms.
 - Stress recovery, ply stresses and failure exposures of a section, and layup
   derivatives.
-- Section builders (walls and laminates, 2D meshes, geometry-kernel cuts) and
-  BeamDyn / windIO export of section tables.
-- Section benchmarks against published and external results.
+- Section builders for a section that is given: walls and laminates, and 2D meshes of a
+  geometry-kernel cut read by duck typing (never imported), with the laminates a layup
+  tool binds to each wall. Twist, curvature and taper enter as local rates in B, never
+  derived from two cuts. BeamDyn / windIO export of section tables.
+- Checks of a section against published results in its own tests and examples, and the
+  adapter its checks use for an external section code (`external.becas`, G-0024).
 
 ## Out of scope
 
@@ -31,7 +34,12 @@ anisotropic.
 | Ply and laminate constitutive behaviour | [laminate-constitutive-model](https://github.com/samhughes-fea/laminate-constitutive-model) |
 | Shell and solid models of the whole blade | [shell-fem](https://github.com/samhughes-fea/shell-fem) |
 | Anything along the span: beam elements, beam solves and their load cases, buckling and the GBT signature curve | [1d-fem](https://github.com/samhughes-fea/1d-fem) |
+| Layups: building, choosing or editing a laminate, drop and stagger rules, and binding a wall or layer to its laminate | [plybook](https://github.com/samhughes-fea/plybook) (handed over as a laminates map or callable; ASM does not import it) |
+| Where a ply lies on the blade in metres, and exact rates along the span | [implicit-geometry-kernel](https://github.com/samhughes-fea/implicit-geometry-kernel) |
+| Studies of reference or private blades against other section codes (global V&V), orchestration | tidalshell |
 | Nonlinear material, damage and fatigue | Not modelled ([0009](docs/decisions/0009-modelling-scope.md)) |
 | Oblique sections | Not planned ([0009](docs/decisions/0009-modelling-scope.md)) |
 
-The detailed line with 1d-fem is in [D10 · Package boundary](docs/d/D10_package_boundary.md).
+The line with every neighbour is listed in tidalshell's `docs/boundaries.md` ("Section:
+anisotropic-section-model"), which wins where the two disagree; the detailed contract with
+1d-fem is in [D10 · Package boundary](docs/d/D10_package_boundary.md).

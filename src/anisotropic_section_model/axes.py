@@ -263,7 +263,42 @@ def stiffness_about(K_engine: npt.ArrayLike, reference=(0.0, 0.0)) -> npt.NDArra
     return from_engine(_about(K_engine, float(reference[1]), float(reference[0])))
 
 
+def ply_angle_from_laminate_frame(angle_deg: float, normal_alignment: float = 1.0) -> Tuple[float, bool]:
+    """This package's ply angle ``theta`` and stacking order for a ply given in the geometry
+    kernel's laminate frame E (as plybook gives a layup).
+
+    On a blade wall the kernel's E (``mesh.shell.frames.reference_frames``) has ``e1`` the
+    span axis projected onto the wall, ``e3`` the wall normal (out of the section on skins
+    and caps, towards the trailing edge on webs) and ``e2 = e3 x e1``; a ply angle turns
+    from ``e1`` towards ``e2`` and plies are listed along ``e3``. A wall here has axes
+    ``(x, s, n)``: ``x`` the beam axis, ``s`` along the wall, ``n = x cross s`` the stacking
+    direction, and ``theta`` turns from ``x`` towards ``s``. As ``x = e1`` and
+    ``s = n cross x``, the two agree where ``n = e3`` (``normal_alignment`` +1, the case for
+    every wall ``thin_walled_from_cut`` builds): ``theta`` is the angle and the plies keep
+    their order. Where ``n = -e3`` (-1), ``s = -e2``: ``theta`` is minus the angle and the
+    plies are listed in reverse.
+
+    Parameters
+    ----------
+    angle_deg : float
+        Ply angle about ``e3`` from ``e1`` towards ``e2``, in degrees.
+    normal_alignment : float
+        The sign of ``n . e3``.
+
+    Returns
+    -------
+    (float, bool)
+        ``theta`` in degrees, and whether the plies are listed in reverse.
+    """
+    if normal_alignment == 0.0:
+        raise ValueError("normal_alignment must be the sign of n . e3, not 0")
+    if normal_alignment > 0.0:
+        return float(angle_deg), False
+    return -float(angle_deg) + 0.0, True
+
+
 __all__ = [
+    "ply_angle_from_laminate_frame",
     "DISPLACEMENTS",
     "ENGINE_FORCES",
     "ENGINE_STRAINS",
