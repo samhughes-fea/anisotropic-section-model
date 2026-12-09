@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-09
+
 ### Added
 
 - `axes.ply_angle_from_laminate_frame(angle, normal_alignment)`: the named map from a ply angle in the geometry kernel's laminate frame E (plybook's angles) to this package's `theta` and stacking order. `tests/test_kernel_frames_drift.py` checks it against the kernel's `reference_frames` on every partition of a blade (E is the wall axes `(x, s, n)`, so the map is the identity on walls `thin_walled_from_cut` builds) and checks `axes.SWAPPED_TO_B` and the point swap against `implicit_geometry_kernel.frames` (the kernel is a test-only dependency) (#165).
