@@ -22,8 +22,8 @@ needs.
 4. The two engines' derivatives against each other.
 
 On the 2D-meshed section the thickness of a ply in a wall that meets another at a butt
-joint is off by up to 0.3 % (issue #155): the meshes' merged corner node moves differently
-in the derivative and the rebuilt section.
+joint was off by up to 0.3 % until #155 was fixed (bug log SM-003); it now matches the
+rebuilt section as closely as the other parameters do.
 """
 
 from __future__ import annotations
@@ -158,17 +158,10 @@ def check(r) -> Checks:
     for engine, rows in r["engines"].items():
         for row in rows:
             tag = f"{engine} {row['parameter']}"
-            butt = engine == "solid" and row["kind"] == "thickness" and not (row["laminate"] == 1 and row["ply"] == 2)
             for key, f in row["fields"].items():
-                if butt:
-                    # known limit, issue #155: the merged butt-joint corner node. The second-order
-                    # terms sit at 0.9 % here and move with the platform's round-off, so 2 %
-                    c.true(f"{tag}: d {key} within 2 % of the rebuilt section (#155)", f["error"] < 2e-2,
-                           "central difference", f["error"])
-                else:
-                    tol = 1e-6 if engine == "thin-walled" else (1e-4 if key == "geometric" else 1e-5)
-                    c.close(f"{tag}: d {key} = rebuilt section", f["error"], 0.0, tol, "central difference",
-                            scale=1.0)
+                tol = 1e-6 if engine == "thin-walled" else (1e-4 if key == "geometric" else 1e-5)
+                c.close(f"{tag}: d {key} = rebuilt section", f["error"], 0.0, tol, "central difference",
+                        scale=1.0)
             if row["kind"] == "thickness":
                 lid = str(row["laminate"])
                 if engine == "thin-walled":
@@ -177,6 +170,8 @@ def check(r) -> Checks:
                 elif lid in r["flange length, meshed"]:
                     c.close(f"{tag}: rebuilt dm/dt = rho x meshed flange length", row["dm fd"],
                             rho * r["flange length, meshed"][lid], 1e-6, "closed form")
+                    c.close(f"{tag}: dm/dt = rho x meshed flange length", row["dm"],
+                            rho * r["flange length, meshed"][lid], 1e-9, "closed form")
     for engine, rows in r["engines"].items():
         p0 = [row for row in rows if row["parameter"] == "L1.p3.thickness"][0]
         for name in ("EA", "EI_YY"):
@@ -242,7 +237,7 @@ def figures(r):
 
     groups = [("thin-walled", lambda e, row: e == "thin-walled", SERIES[0]),
               ("solid", lambda e, row: e == "solid" and not butt(e, row), SERIES[1]),
-              ("solid, plies at butt joints (#155)", butt, SERIES[3])]
+              ("solid, plies at butt joints", butt, SERIES[3])]
     cols = [(kind, k) for kind in ("angle", "thickness") for k in keys if not (kind == "angle" and k == "mass")]
     for g, (label, member, colour) in enumerate(groups):
         xs, ys = [], []

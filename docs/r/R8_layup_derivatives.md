@@ -140,6 +140,14 @@ $\mathbf{C}$, so the product rule gives their derivatives, and (R8.5)–(R8.6) a
 area integrals. Nodes tied to a master element keep their natural coordinates only if the
 master moves with them; otherwise $\boldsymbol\xi' = \mathbf{J}^{-\top}(\mathbf{v}_{\text{node}} - \mathbf{N}\mathbf{V}_{\text{master}})$.
 
+At a butt joint the master strip's end edge reaches the other wall's outer face, where one
+of its nodes can land on the other wall's corner node. `SectionMesh.from_thin_walled` keeps
+the two apart and ties the other wall's node into the master strip, as it does for any
+thickness that moves them apart. Where the tied node sits on a node or edge two master
+elements share (a ply interface), it passes into one element or the other as the thickness
+grows or shrinks, and the tie weights have a kink there: the rate is the mean of the two
+one-sided rates, which is what a central difference of rebuilt sections gives.
+
 ### 3.6 Ply stresses
 
 Each step of R7 is differentiated with the forces fixed. The kept strains
@@ -257,9 +265,10 @@ against finite differences. `tests/test_taper.py`: derivatives of tapered sectio
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 
 Worked example 44 checks the stiffness, mass, Benscoter and second-order derivatives of a
-composite box on both engines against rebuilt sections, and records that the 2D mesh's
-butt-jointed corners put up to 0.3 % into the thickness derivatives of outer plies
-([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)).
+composite box with butt-jointed corners on both engines against rebuilt sections, to 1e-5
+(1e-4 for the second-order terms) for every ply angle and thickness. Until SM-003
+([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)) was fixed,
+the 2D mesh's butt joints put up to 0.3 % into the thickness derivatives of outer plies.
 
 ## 8. References
 
