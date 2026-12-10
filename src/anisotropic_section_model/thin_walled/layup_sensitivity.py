@@ -595,6 +595,9 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     with ``dH`` the strains of the derivatives of the distortional modes (``_mode_derivative``)
     and of the warping modes (``_warping_derivative``).
     """
+    if getattr(modes, "wall_theory", "kirchhoff") != "kirchhoff":
+        raise NotImplementedError("GBT layup derivatives of Mindlin walls are not built yet; "
+                                  "use wall_theory='kirchhoff' for gbt_section_derivative")
     param = d.parameter
     an = modes.analysis
     X, Om = modes._check(n_modes), modes._check_warping(n_shear)

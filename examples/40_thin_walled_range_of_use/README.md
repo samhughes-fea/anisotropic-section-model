@@ -29,6 +29,8 @@ The thresholds are **1 % on a section term** and **5 % on a distortion frequency
 
 ![Pretwist and curvature: the largest gap in a normalised 6 × 6 term](figures/rates.png)
 
+![Sandwich distortion mode: Kirchhoff against Mindlin walls, on a ring and on the box](figures/mindlin.png)
+
 ## The models
 
 | Case | Walls | What varies |
@@ -37,6 +39,7 @@ The thresholds are **1 % on a section term** and **5 % on a distortion frequency
 | Sandwich box | same box; 2 mm glass faces [0/45/−45] and their mirror, foam or balsa core; the leading web's faces unidirectional, so the shear centre moves | core 5 to 40 mm |
 | Laminate symmetry | the box with 4 mm of glass, [0/45/−45]s against [0/45/−45/0] | symmetric or not |
 | Tube | R = 0.2 m, 6 mm glass [0/45/−45]s; solid on the true arc (128 × 12 Q8) | 8 to 128 straight walls round it |
+| Sandwich ring | the sandwich walls (one laminate) on a ring of 32 walls, R = 0.2 m: no corners | core 5 to 40 mm; Kirchhoff or Mindlin walls |
 | Rates | the 4 mm glass box and a 20 mm foam sandwich box; `with_pretwist` against the solid section solved with `initial_curvature` | pretwist, flap and edge curvature, k = 0.003 to 0.03 1/m |
 
 The foam is a PVC foam of about 100 kg/m³ (E = 105 MPa, G = 40 MPa). The balsa is
@@ -92,6 +95,32 @@ more than four times too high with 40 mm; balsa, about four times stiffer in she
 gives 12 % at 5 mm. A buckling stress taken from these modes is too high by the same
 factor, on the unsafe side.
 
+**Mindlin walls** (`gbt_wall_theory="mindlin"`, [R5](../../docs/r/R5_gbt.md) §3.5) let each
+wall's ring bending shear, with the core's shear stiffness G_c d² / t_c from
+laminate-constitutive-model. Mode 1, thin-walled minus solid, in %, Kirchhoff / Mindlin:
+
+| Core | ring, Kirchhoff | ring, Mindlin | box, Kirchhoff | box, Mindlin |
+|---|---:|---:|---:|---:|
+| foam 5 mm | 20 | 2.2 | 64 | 37 |
+| foam 10 mm | 40 | 3.3 | 128 | 62 |
+| foam 20 mm | 80 | 4.0 | 229 | 81 |
+| foam 40 mm | 157 | 3.8 | 336 | 62 |
+| balsa 5 mm | 4.5 | −0.2 | 12 | 6.2 |
+| balsa 10 mm | 9.4 | −0.2 | 25 | 13 |
+| balsa 20 mm | 19 | −0.3 | 44 | 19 |
+| balsa 40 mm | 38 | −1.0 | 54 | 6.8 |
+
+On the ring, which has no corners, Mindlin walls bring every one of the four modes within
+4 % of the solid. On the box they close half to five sixths of the gap, but mode 1 stays up
+to 81 % too stiff with foam. That mode racks the box, so its corners carry the bending, and
+the frame of walls joins two sandwich walls rigidly at their mid-lines. In the solid the
+corner is a block of soft core with the faces running round it. Stiffening only the solid's
+core with a 5 mm foam core (G₁₃, G₂₃ and E₃ a hundred times) raises its mode 1 by 64 %, the
+whole Kirchhoff gap; E₃ alone, which Mindlin walls also leave out, gives 31 % of it. The corner of
+two sandwich walls is a joint flexibility that walls alone cannot give. In a blade the
+sandwich panels usually end on monolithic caps or bond lines; check sections where two cored
+panels meet against the solid section.
+
 **Laminate symmetry.** With the symmetric 4 mm wall the thin-walled box is within 0.7 % on
 every term. With the unsymmetric [0/45/−45/0] the shear stiffness and GJ are 4.0 to 4.5 %
 lower than the solid's, ten times the symmetric gap, at the same thickness. The likely
@@ -143,12 +172,11 @@ distortion modes when **all** of these hold:
 | Wall thickness over box depth, for GA and GJ | ≤ 1/30 |
 | Curved walls | ≥ 5 walls per radian of turn |
 | Wall laminates | symmetric, or check the unsymmetric walls against the solid section |
-| Sandwich walls with a foam or balsa core | 6 × 6 only; **not** for distortion modes or local and distortional buckling |
+| Sandwich walls with a foam or balsa core | 6 × 6 with any walls; distortion modes with Mindlin walls where no corner joins two sandwich walls (within 4 % on the ring); **not** where cored walls meet at a corner |
 | Pretwist and curvature rates | k ≤ 0.03 1/m, and k b² / t ≤ 0.2 for the widest flat wall |
 
-Outside them, use the solid section. Shear-deformable (Mindlin) thin walls, the next step
-of the plan, are aimed at the sandwich distortion gap; the first-order rate couplings and
-the helical stretch of the warping are the step after.
+Outside them, use the solid section. The first-order rate couplings and the helical stretch
+of the warping are the plan's next step.
 
 ## Checks
 
@@ -165,12 +193,15 @@ should agree:
   core thickens; the unsymmetric laminate's GJ gap is larger than the symmetric one's;
 - the tube: the polygon's error falls at h² from 16 to 32 walls, and 128 walls are within
   0.1 % of the solid on the true arc;
-- at the smallest pretwist, `with_pretwist` within 1 % of the solid section.
+- at the smallest pretwist, `with_pretwist` within 1 % of the solid section;
+- the sandwich ring: Mindlin walls within 5 % on every mode, for both cores and every core
+  thickness; on the ring and the box, Mindlin walls close at least 40 % of the Kirchhoff
+  walls' mode-1 gap.
 
 ## Running
 
 ```bash
-python examples/40_thin_walled_range_of_use/thin_walled_range_of_use.py           # solve (about 3 min)
+python examples/40_thin_walled_range_of_use/thin_walled_range_of_use.py           # solve (about 4 min)
 python examples/40_thin_walled_range_of_use/thin_walled_range_of_use.py --reuse   # redraw and re-check
 ```
 

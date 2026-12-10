@@ -24,6 +24,25 @@ so its wall strains, in the order of the 5 x 5 GBT wall law
     a_k' :  [0, u_k,s + v_k (= 0), 0, 0, -2 w_k,s]
     a_k  :  [0, 0, 0, -w_k,ss, 0]
 
+Mindlin walls (opt-in)
+----------------------
+``wall_theory="mindlin"`` lets the ring bending shear: the node DOF ``beta`` is then the
+rotation ``theta`` of the wall normal, ``w`` and ``theta`` follow the exact Timoshenko
+interpolation of each frame element (``_cubic``) with the wall's ring-bending stiffness
+``D`` (``kappa_ss`` of the GBT law) and transverse shear stiffness ``S`` on ``gamma_sn``
+(``ring_shear_stiffness``: laminate-constitutive-model's energy-consistent shear of
+cylindrical bending by default, which is what a soft core needs; a fixed factor of 5/6
+adds the plies in parallel and lets the faces hide the core), and
+
+    a_k' :  kappa_xs = -(w_k,s + theta_k)
+    a_k  :  kappa_ss = -theta_k,s,   plus the shear energy S (w_k,s - theta_k)^2.
+
+The longitudinal plate shear ``gamma_xn`` stays zero (the wall normal follows ``w_,x``),
+and the beam (Saint-Venant) stiffness is unchanged: only the cross-section modes and
+their GBT matrices change. Sandwich walls with soft cores are what this is for; for
+monolithic walls the two theories agree to ``(t / l)^2``. Corners where two sandwich
+walls meet stay rigid joints of the frame: the core there is not modelled.
+
 The admissible space contains the rigid-section modes (axial, two translations
 with their plane-section warping and, for open sections, the rotation with its
 sectorial warping). Those are carried by the beam DOFs, so the distortional
@@ -64,16 +83,34 @@ import numpy as np
 import numpy.typing as npt
 from scipy.linalg import eigh, null_space
 
+from laminate_constitutive_model.laminate_kinematics import FSDTModel
+
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
 
 #: GBT wall strains (5 x 5 law, ``N_ss`` released)
 GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
+#: wall theories of the ring (in-plane) bending: thin plates, or plates with transverse shear
+WALL_THEORIES = ("kirchhoff", "mindlin")
 _BEAM_ROWS = [0, 1, 2, 4]  # the 4 beam wall strains inside the 5 GBT ones
 _NODE_DOF = 4               # dy, dz, beta, u
 #: A Saint-Venant warping field whose shear energy is below this fraction of its
 #: force's complementary energy is round-off, not a field of the section.
 _SV_FIELD_TOL = 1e-10
+
+
+def ring_shear_stiffness(laminate, model=None) -> float:
+    """Transverse shear stiffness ``S`` (N/m) of a wall's ring bending, on ``gamma_sn``.
+
+    ``model`` is a laminate-constitutive-model ``SectionModel``; its ``transverse_shear_matrix``
+    (order ``[Q_yz, Q_xz]`` with the laminate's ``x`` along the beam, so ``y`` is the wall's
+    ``s``) gives ``S`` as its first entry. The default, ``FSDTModel("equilibrium")``, takes the
+    energy-consistent shear of cylindrical bending (LCM R4.13): ``5/6 G h`` for a homogeneous
+    wall and about ``G_c d^2 / t_c`` for a sandwich. ``FSDTModel()`` with ``k = 5/6`` (what
+    ``WallLaminate.H`` uses) adds the plies in parallel and lets stiff faces hide a soft core.
+    """
+    model = FSDTModel("equilibrium") if model is None else model
+    return float(np.asarray(model.transverse_shear_matrix(laminate.laminate))[0, 0])
 
 
 def _hermite(xi: float, le: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -95,6 +132,12 @@ class CrossSectionModes:
         subdivision (``n_sub > 1`` adds local plate-bending modes). The modes
         carry the hoop bending, so an analysis with ``hoop="free"`` (the default)
         is rebuilt with ``hoop="restrained"`` first; ``self.analysis`` is that one.
+    wall_theory : {"kirchhoff", "mindlin"}
+        Ring bending of the walls: thin plates (default) or with transverse shear, for
+        sandwich walls.
+    shear_model : laminate_constitutive_model SectionModel, optional
+        Theory that gives the walls' transverse shear stiffness for ``"mindlin"``
+        (``ring_shear_stiffness``). Default ``FSDTModel("equilibrium")``.
 
     Attributes
     ----------
@@ -106,7 +149,11 @@ class CrossSectionModes:
         ``B_kk / C_kk`` of each distortional mode, ascending.
     """
 
-    def __init__(self, analysis: ThinWalledSectionAnalysis) -> None:
+    def __init__(self, analysis: ThinWalledSectionAnalysis, wall_theory: str = "kirchhoff",
+                 shear_model=None) -> None:
+        if wall_theory not in WALL_THEORIES:
+            raise ValueError(f"wall_theory must be one of {WALL_THEORIES}, got {wall_theory!r}")
+        self.wall_theory = wall_theory
         if analysis.hoop != "restrained":
             analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
                                                  n_sub=analysis.n_sub)
@@ -114,6 +161,12 @@ class CrossSectionModes:
         self.section = analysis.section
         self.n_sub = analysis.n_sub
         self._laws = {lid: gbt_wall_stiffness(lam).matrix for lid, lam in analysis.laminates.items()}
+        # transverse shear stiffness of the ring bending (gamma_sn), from an LCM section model
+        if wall_theory == "mindlin":
+            model = FSDTModel("equilibrium") if shear_model is None else shear_model
+            self._shear = {lid: ring_shear_stiffness(lam, model) for lid, lam in analysis.laminates.items()}
+        else:
+            self._shear = {lid: 0.0 for lid in analysis.laminates}
         self._build_frame()
 
     # ------------------------------------------------------------------ #
@@ -137,25 +190,60 @@ class CrossSectionModes:
             self._wall_elements[w.wall_id] = []
             for k in range(self.n_sub):
                 self._wall_elements[w.wall_id].append(len(self._elements))
-                self._elements.append(dict(wall=w, i=nodes[k], j=nodes[k + 1], t=t, n=n, le=le, a=a + k * le * t))
+                self._elements.append(dict(wall=w, i=nodes[k], j=nodes[k + 1], t=t, n=n, le=le, a=a + k * le * t,
+                                           cubic=self._cubic(w.laminate_id, le)))
         self.node_xy = np.array(xy)
         self.n_nodes = len(xy)
         self.n_frame_dof = _NODE_DOF * self.n_nodes
+
+    def _cubic(self, laminate_id: int, le: float) -> np.ndarray:
+        """``A`` (4, 4): cubic coefficients of ``w(s) = sum a_k s^k`` per ``(w_i, theta_i, w_j, theta_j)``.
+
+        Exact Timoshenko interpolation: with the ring-bending stiffness ``D`` (``kappa_ss`` of the
+        GBT law) and the transverse shear stiffness ``S``, a load-free wall has ``theta = w_s -
+        gamma`` with the constant shear strain ``gamma = -D theta_ss / S = -phi a_3``,
+        ``phi = 6 D / S`` (moment ``D theta_s``, shear ``S gamma``, ``(D theta_s)_s + S gamma = 0``). Kirchhoff
+        walls (``S`` infinite) give the cubic Hermite element.
+        """
+        S = self._shear[laminate_id]
+        phi = 6.0 * self._laws[laminate_id][3, 3] / S if S > 0.0 else 0.0
+        M = np.array([[1.0, 0.0, 0.0, 0.0],
+                      [0.0, 1.0, 0.0, phi],
+                      [1.0, le, le**2, le**3],
+                      [0.0, 1.0, 2 * le, 3 * le**2 + phi]])
+        return np.linalg.inv(M)
 
     def _element_dofs(self, e: Dict) -> np.ndarray:
         i, j = e["i"], e["j"]
         return np.r_[_NODE_DOF * i:_NODE_DOF * i + 4, _NODE_DOF * j:_NODE_DOF * j + 4]
 
     def _fields(self, e: Dict, xi: float) -> Dict[str, np.ndarray]:
-        """Rows (8,) mapping the element's nodal vector to ``u, u_s, v, w, w_s, w_ss`` at ``xi`` in [0, 1]."""
+        """Rows (8,) mapping the element's nodal vector to ``u, u_s, v, w, w_s, w_ss, th, th_s, gam``
+        at ``xi`` in [0, 1].
+
+        ``th`` is the rotation of the wall normal in the section plane (the node DOF ``beta``) and
+        ``gam = w_s - th`` the transverse shear strain ``gamma_sn``; Kirchhoff walls have
+        ``th = w_s``, ``th_s = w_ss`` and ``gam = 0``.
+        """
         t, n, le = e["t"], e["n"], e["le"]
-        H, dH, d2H = _hermite(xi, le)
-        out = {k: np.zeros(8) for k in ("u", "u_s", "v", "w", "w_s", "w_ss")}
+        s = xi * le
+        if self.wall_theory == "kirchhoff":
+            H, dH, d2H = _hermite(xi, le)
+            gam = np.zeros(4)
+        else:
+            A = e["cubic"]
+            H = np.array([1.0, s, s**2, s**3]) @ A
+            dH = np.array([0.0, 1.0, 2 * s, 3 * s**2]) @ A
+            d2H = np.array([0.0, 0.0, 2.0, 6 * s]) @ A
+            # constant shear strain gamma = -phi a_3; theta' = w'' since gamma is constant
+            gam = -(6.0 * self._laws[e["wall"].laminate_id][3, 3] / self._shear[e["wall"].laminate_id]) * A[3]
+        th, th_s = dH - gam, d2H
+        out = {k: np.zeros(8) for k in ("u", "u_s", "v", "w", "w_s", "w_ss", "th", "th_s", "gam")}
         for side, base, Lv in ((0, 0, 1.0 - xi), (1, 4, xi)):
             out["v"][base:base + 2] = Lv * t
             out["u"][base + 3] = Lv
             out["u_s"][base + 3] = (-1.0 if side == 0 else 1.0) / le
-            for key, sh in (("w", H), ("w_s", dH), ("w_ss", d2H)):
+            for key, sh in (("w", H), ("w_s", dH), ("w_ss", d2H), ("th", th), ("th_s", th_s), ("gam", gam)):
                 out[key][base:base + 2] += sh[2 * side] * n
                 out[key][base + 2] += sh[2 * side + 1]
         return out
@@ -196,9 +284,9 @@ class CrossSectionModes:
             K = self._laws[lid]
             d = self._element_dofs(e)
             E2 = np.vstack([f["u"], np.zeros(8), -f["w"], np.zeros(8), np.zeros(8)])
-            E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["w_ss"], np.zeros(8)])
+            E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["th_s"], np.zeros(8)])
             C[np.ix_(d, d)] += wt * E2.T @ K @ E2
-            B[np.ix_(d, d)] += wt * E0.T @ K @ E0
+            B[np.ix_(d, d)] += wt * (E0.T @ K @ E0 + self._shear[lid] * np.outer(f["gam"], f["gam"]))
         return {"C": 0.5 * (C + C.T), "B": 0.5 * (B + B.T)}
 
     @cached_property
@@ -281,11 +369,13 @@ class CrossSectionModes:
             K = self._laws[lid]
             q = X[self._element_dofs(e)]
             E2 = np.vstack([f["u"] @ q, 0 * f["u"] @ q, -f["w"] @ q, 0 * f["u"] @ q, 0 * f["u"] @ q])
-            E1 = np.vstack([0 * f["u"] @ q, (f["u_s"] + f["v"]) @ q, 0 * f["u"] @ q, 0 * f["u"] @ q, -2 * f["w_s"] @ q])
-            E0 = np.vstack([0 * f["u"] @ q, 0 * f["u"] @ q, 0 * f["u"] @ q, -f["w_ss"] @ q, 0 * f["u"] @ q])
+            E1 = np.vstack([0 * f["u"] @ q, (f["u_s"] + f["v"]) @ q, 0 * f["u"] @ q, 0 * f["u"] @ q,
+                            -(f["w_s"] + f["th"]) @ q])
+            E0 = np.vstack([0 * f["u"] @ q, 0 * f["u"] @ q, 0 * f["u"] @ q, -f["th_s"] @ q, 0 * f["u"] @ q])
+            g = f["gam"] @ q
             C += wt * E2.T @ K @ E2
             D += wt * E1.T @ K @ E1
-            B += wt * E0.T @ K @ E0
+            B += wt * (E0.T @ K @ E0 + self._shear[lid] * np.outer(g, g))
         return {"C": C, "D": D, "B": B}
 
     def _check(self, n_modes: int) -> npt.NDArray[np.float64]:
@@ -417,17 +507,26 @@ class CrossSectionModes:
             eps_xx   = Z_0 psi6 + Omega b' + u_k a_k''
             gamma_xs = Z_1 psi6 + Omega_s b
             kappa_xx = Z_2 psi6 - w_k a_k''
-            kappa_ss = -w_k,ss a_k
-            kappa_xs = -2 phi - 2 w_k,s a_k'
+            kappa_ss = -theta_k,s a_k
+            kappa_xs = -2 phi - (w_k,s + theta_k) a_k'
+
+        with ``theta_k = w_k,s`` for Kirchhoff walls. Mindlin walls (``wall_theory="mindlin"``)
+        add the ring shear energy ``S gamma_sn^2`` with ``gamma_sn = (w_k,s - theta_k) a_k``.
         """
         X = self._check(n_modes)
         Om = self._check_warping(n_shear)
         m, p = X.shape[1], Om.shape[1]
         n = 6 + 2 * p + 3 * m
         K = np.zeros((n, n))
+        o_a = 6 + 2 * p + 2 * m
         for g in self.analysis._gauss_points:
             H, e = self._strain_map(g, X, Om)
-            K += g.weight * H.T @ self._laws[e["wall"].laminate_id] @ H
+            lid = e["wall"].laminate_id
+            K += g.weight * H.T @ self._laws[lid] @ H
+            if self._shear[lid] > 0.0:
+                ex, xi = self._locate(g.wall_id, g.position)
+                gam = self._fields(ex, xi)["gam"] @ X[self._element_dofs(ex)]
+                K[o_a:, o_a:] += g.weight * self._shear[lid] * np.outer(gam, gam)
         return 0.5 * (K + K.T)
 
     def _strain_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:
@@ -445,8 +544,8 @@ class CrossSectionModes:
         H[0, o_a:o_a + m] = f["u"] @ q
         H[2, o_a:o_a + m] = -(f["w"] @ q)
         H[1, o_a + m:o_a + 2 * m] = (f["u_s"] + f["v"]) @ q
-        H[4, o_a + m:o_a + 2 * m] = -2.0 * (f["w_s"] @ q)
-        H[3, o_a + 2 * m:] = -(f["w_ss"] @ q)
+        H[4, o_a + m:o_a + 2 * m] = -((f["w_s"] + f["th"]) @ q)
+        H[3, o_a + 2 * m:] = -(f["th_s"] @ q)
         return H, e
 
     def wall_strain_map(self, wall_id: int, s: float, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:

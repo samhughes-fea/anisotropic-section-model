@@ -11,7 +11,9 @@ so its range of use can be stated in numbers:
 - sandwich walls with a foam or a balsa core from 5 to 40 mm;
 - a wall laminate that is not symmetric about its mid-surface;
 - a curved wall drawn as a polygon of 8 to 128 straight walls;
-- a pretwisted or curved beam (``with_pretwist`` against ``initial_curvature``).
+- a pretwisted or curved beam (``with_pretwist`` against ``initial_curvature``);
+- sandwich walls again with Mindlin ring bending (``gbt_wall_theory="mindlin"``), on the box
+  and on a sandwich ring with no corners.
 
 Each case reports the named section terms (EA, EI, GA, GJ), the shear centre and the
 lowest in-plane distortion mode of the section (its GBT ring frequency, which sets local and
@@ -22,7 +24,8 @@ The solid engine is the reference. It is checked against the exact stiffness of 
 isotropic box, and by refining its mesh.
 
 Figures: the thin-walled error against wall thickness and core thickness; against the number
-of walls on a tube; against the rate parameter ``k b^2 / t``.
+of walls on a tube; against the rate parameter ``k b^2 / t``; Kirchhoff against Mindlin walls
+on sandwich cores.
 """
 
 from __future__ import annotations
@@ -80,6 +83,7 @@ THICK = [2.5e-3, 5e-3, 10e-3, 20e-3, 40e-3]     # monolithic walls, t / DEPTH = 
 CORE_T = [5e-3, 10e-3, 20e-3, 40e-3]
 TUBE_R = 0.2
 TUBE_N = [8, 16, 32, 64, 128]
+RING_N = 32                                     # walls round the sandwich ring
 RATE_WALL = 4e-3                                # the rate cases' monolithic wall
 RATES = [0.003, 0.01, 0.03]                     # 1/m
 
@@ -122,8 +126,9 @@ def ring_frequencies(section):
     return np.sort(sl.eigh(K[-MODES:, -MODES:], M[-2 * MODES:-MODES, -2 * MODES:-MODES], eigvals_only=True))
 
 
-def pair(geometry, laminates, materials=None, along=ALONG, rows=1, gbt=True):
-    """Thin-walled and solid analyses of the same walls: named terms and distortion modes."""
+def pair(geometry, laminates, materials=None, along=ALONG, rows=1, gbt=True, mindlin=False):
+    """Thin-walled and solid analyses of the same walls: named terms and distortion modes
+    (with ``mindlin``, also the thin-walled modes with Mindlin ring bending)."""
     thin = ThinWalledSectionAnalysis(geometry, laminates)
     mesh = SectionMesh.from_thin_walled(geometry, laminates, elements_along=along, rows_per_ply=rows,
                                         materials=materials)
@@ -132,6 +137,9 @@ def pair(geometry, laminates, materials=None, along=ALONG, rows=1, gbt=True):
     if gbt:
         out["thin_modes"] = ring_frequencies(SectionAnalysis.from_thin_walled(thin, gbt_modes=MODES)).tolist()
         out["solid_modes"] = ring_frequencies(SectionAnalysis.from_solid(solid, gbt_modes=MODES)).tolist()
+    if gbt and mindlin:
+        out["mindlin_modes"] = ring_frequencies(SectionAnalysis.from_thin_walled(
+            thin, gbt_modes=MODES, gbt_wall_theory="mindlin")).tolist()
     return out
 
 
@@ -142,6 +150,9 @@ def errors(row):
     e["shear_centre"] = (row["thin"]["shear_centre_y"] - row["solid"]["shear_centre_y"]) / WIDTH
     if "thin_modes" in row:
         e["mode_1"] = row["thin_modes"][0] / row["solid_modes"][0] - 1.0
+    if "mindlin_modes" in row:
+        e["mindlin_1"] = row["mindlin_modes"][0] / row["solid_modes"][0] - 1.0
+        e["mindlin_worst"] = max(abs(a / b - 1.0) for a, b in zip(row["mindlin_modes"], row["solid_modes"]))
     return e
 
 
@@ -176,8 +187,23 @@ def sandwich_walls():
         rows = []
         for tc in CORE_T:
             lams = {1: sandwich(core, tc), 2: sandwich(core, tc, UD_FACE)}
-            rows.append({"tc": tc, **pair(box_geometry(), lams, materials)})
+            rows.append({"tc": tc, **pair(box_geometry(), lams, materials, mindlin=True)})
         out[name] = rows
+    return out
+
+
+def ring_geometry(n=RING_N, radius=TUBE_R):
+    pts = {i + 1: (radius * np.cos(2 * np.pi * i / n), radius * np.sin(2 * np.pi * i / n)) for i in range(n)}
+    return MidlineGeometry(pts, [MidlineWall(i, i, i % n + 1, 1) for i in range(1, n + 1)])
+
+
+def sandwich_ring():
+    """The sandwich walls on a ring of ``RING_N`` walls: no corners, so the walls' own ring
+    bending and core shear are all that differ from the solid."""
+    out = {}
+    for name, (core, materials) in CORES.items():
+        out[name] = [{"tc": tc, **pair(ring_geometry(), {1: sandwich(core, tc)}, materials, mindlin=True)}
+                     for tc in CORE_T]
     return out
 
 
@@ -258,7 +284,7 @@ def rates():
 def solve():
     return {"thick": thick_walls(), "thick_exact": thick_exact(), "sandwich": sandwich_walls(),
             "convergence": solid_convergence(), "unsymmetric": unsymmetric_walls(), "tube": tube(),
-            "rates": rates()}
+            "rates": rates(), "sandwich_ring": sandwich_ring()}
 
 
 # ---------------------------------------------------------------- report
@@ -283,6 +309,13 @@ def report(r):
             e = errors(row)
             print(f"  {1e3 * row['tc']:4.0f}mm " + " ".join(f"{100 * e[k]:8.2f}" for k in TERMS)
                   + f" {100 * e['shear_centre']:7.2f} {100 * e['mode_1']:7.1f}")
+    for where in ("sandwich", "sandwich_ring"):
+        for name, rows in r[where].items():
+            print(f"\nDistortion mode 1, {where.replace('_', ' ')}, {name} core: Kirchhoff / Mindlin walls (%):")
+            for row in rows:
+                e = errors(row)
+                print(f"  {1e3 * row['tc']:4.0f}mm {100 * e['mode_1']:7.1f} {100 * e['mindlin_1']:7.1f}"
+                      f"   (Mindlin, worst of {MODES} modes {100 * e['mindlin_worst']:5.1f})")
     print("\nWall laminate symmetry, 4 mm glass box (%):")
     for name, row in r["unsymmetric"].items():
         e = errors(row)
@@ -360,6 +393,25 @@ def figure_rates(r):
     save(fig, __file__, "rates.png")
 
 
+def figure_mindlin(r):
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.8), sharey=True)
+    for ax, where, title in zip(axes, ("sandwich_ring", "sandwich"), (f"Sandwich ring, {RING_N} walls",
+                                                                      "Sandwich box (corners)")):
+        for c, (name, rows) in enumerate(r[where].items()):
+            tc = [1e3 * row["tc"] for row in rows]
+            ax.plot(tc, [100 * abs(errors(row)["mode_1"]) for row in rows], "o--", color=SERIES[c],
+                    label=f"{name}, Kirchhoff")
+            ax.plot(tc, [100 * abs(errors(row)["mindlin_1"]) for row in rows], "s-", color=SERIES[c],
+                    label=f"{name}, Mindlin")
+        ax.set_yscale("log")
+        ax.axhline(100 * MODE_TOL, color=TEXT_SECONDARY, lw=1, ls="-.")
+        ax.set_xlabel("core thickness (mm)")
+        ax.set_title(title)
+    axes[0].set_ylabel("|mode 1 thin-walled / solid - 1| (%)")
+    axes[0].legend(fontsize=7.5)
+    save(fig, __file__, "mindlin.png")
+
+
 # ---------------------------------------------------------------- checks
 def check(r) -> Checks:
     c = Checks("40 thin-walled range of use")
@@ -384,6 +436,16 @@ def check(r) -> Checks:
         m = [errors(row)["mode_1"] for row in rows]
         c.true(f"{name} core: Kirchhoff walls make distortion stiffer as the core thickens",
                m[-1] > m[0], ref="no core shear in the thin-walled walls", value=m[-1])
+    for name, rows in r["sandwich_ring"].items():
+        for row in rows:
+            e = errors(row)
+            c.true(f"{name} ring, {1e3 * row['tc']:.0f} mm core: Mindlin walls within 5 % on every mode",
+                   e["mindlin_worst"] < MODE_TOL, ref="solid section", value=e["mindlin_worst"])
+    for where in ("sandwich", "sandwich_ring"):
+        for name, rows in r[where].items():
+            c.true(f"{name} {where.replace('_', ' ')}: Mindlin walls close most of the mode-1 gap",
+                   all(abs(errors(row)["mindlin_1"]) < 0.6 * errors(row)["mode_1"] for row in rows),
+                   ref="Kirchhoff walls", value=max(abs(errors(row)["mindlin_1"]) for row in rows))
     sym, uns = errors(r["unsymmetric"]["symmetric"]), errors(r["unsymmetric"]["unsymmetric"])
     c.true("unsymmetric wall laminate: the GJ gap is larger than for the symmetric one",
            abs(uns["GJ"]) > abs(sym["GJ"]), value=uns["GJ"])
@@ -415,6 +477,7 @@ def main():
     figure_walls(r)
     figure_tube(r)
     figure_rates(r)
+    figure_mindlin(r)
     check(r).report()
 
 
