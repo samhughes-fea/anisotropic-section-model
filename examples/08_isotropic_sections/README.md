@@ -5,7 +5,8 @@ on aluminium sections whose answers are in every textbook, and checked against t
 thin-wall theory (`ThinWalledSection`) on tubes, open sections and a two-cell box, and the
 solid 2D finite-element section (`SolidSectionAnalysis`) on rectangles and thick tubes.
 Then it shows where thin-wall theory stops being accurate, and checks the solid section's
-warping constant, its shear centre and its shear-rigid 4 × 4 against the same closed forms.
+warping constant, its shear centre and its shear-rigid 4 × 4 against the same closed forms,
+and its restrained-warping shear stiffness on a thin box against Benscoter's.
 
 ```bash
 python examples/08_isotropic_sections/isotropic_sections.py          # about 35 s
@@ -93,11 +94,28 @@ as in the thin-wall drawing at the top, now spread through the wall.
 Euler-Bernoulli beam reads. For an isotropic section about its centroid it is
 diag(EA, EI, EI, GJ), with nothing off the diagonal, which both engines give.
 
-The solid section's Benscoter shear stiffness of the warping deviation
-(`benscoter_stiffness[6, 6]`) is not checked here. On a thin closed box it comes out about
-5.5 times the thin-walled engine's, by the through-thickness shear of the secondary
-warping ([#143](https://github.com/samhughes-fea/anisotropic-section-model/issues/143),
-GB-003 in the bug log).
+**Restrained warping from the solid section.** A 0.3 × 0.15 m aluminium box (mid-line) is
+meshed wall by wall with `SectionMesh.from_thin_walled` (32 Q8 along each wall, 2 through
+it). Its Benscoter shear stiffness of the warping deviation, `benscoter_stiffness[6, 6]`
+(S), against the thin-walled engine's, which is Benscoter's I_p^G − J (R4.2):
+
+| t | S solid / thin | decay length √(EΓ/S), solid / thin | same mesh, no walls: S / thin |
+|---|---:|---:|---:|
+| 1 mm | 1.025 | 0.0996 / 0.0999 m | 5.46 |
+| 2 mm | 1.036 | 0.0994 / 0.0999 m | 5.45 |
+| 4 mm | 1.061 | 0.0990 / 0.0999 m | 5.42 |
+
+Through a thin wall the solid section's torsional warping also varies linearly (the
+secondary warping, ∂ω/∂n = −r_t). The wall's normals stay normal, so in restrained warping
+that part follows the twist rate and not the warping amplitude: in a wall, the warping
+deviation strains only the primary warping, and the decay length is the thin-walled one to
+1 %. S and EΓ both sit a few per cent above the thin-walled values, growing with t, as
+the thin wall's corners and mid-line idealisation leave out. Without wall stations (a
+Gmsh or `structured_mesh` mesh), the solid section keeps the secondary warping's
+through-thickness shear, which adds G t ∮ r_t² ds. On this box that is 5.5 times S, and
+restrained warping would die out 2.3 times too fast. This was bug log GB-003
+([#143](https://github.com/samhughes-fea/anisotropic-section-model/issues/143)), so mesh
+thin walls wall by wall.
 
 ## Using it
 
@@ -124,5 +142,5 @@ order").
 
 ## Checks
 
-The script ends with 61 checks against the closed forms above, and fails if any of them
+The script ends with 70 checks against the closed forms above, and fails if any of them
 is out of tolerance (`_shared/checks.py`). This is what CI runs.

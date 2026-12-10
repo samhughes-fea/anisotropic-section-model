@@ -187,6 +187,17 @@ round-off of about $10^{-5}$ to the twist on the default mesh, worse on finer me
 section has the same `benscoter_stiffness`, with all three warping components and an
 in-plane relaxation of the stretched warping.
 
+Through a thin wall the solid section's torsional warping also varies linearly, with
+$\partial\omega/\partial n = -r_t$ (secondary warping, $r_t$ the tangential distance from
+the shear centre). The wall's normals stay normal, so in restrained warping that part follows
+the twist rate $\theta'$, not the warping amplitude $\varphi$, and the deviation $d$ does not
+strain the wall in through-thickness shear. In an element of a wall (`SectionMesh.stations`)
+the strain of $d$ therefore keeps $\gamma_{xs}$ and leaves out $\gamma_{xn}$, so $S$ is the
+shear stiffness of the primary warping, as in (R4.2). Keeping $\gamma_{xn} = -r_t\,d$ would
+add $G t \oint r_t^2\,ds$ to $S$: 5.5 times the thin-walled $S$ on a thin box (GB-003). A
+mesh with no wall stations (Gmsh, `structured_mesh`) keeps the whole strain, which is right
+for a thick solid section, whose through-thickness warping has no normal to hold it.
+
 ## 6. Limits
 
 - A1: a single warping shape. Shear lag and distortion need more shapes (GBT, [R5]).
@@ -194,6 +205,9 @@ in-plane relaxation of the stretched warping.
   along the span use `TimoshenkoBeam` ([R6]) or `GeneralizedBeam` ([R5]); for anything
   more, 1d-fem.
 - $\mathbf{K}_8$ leaves out the secondary (through-thickness) warping in $K_{8,77}$; $\mathbf{K}_7$ includes it.
+- On a mesh of thin walls without wall stations the solid section's $S$ includes the
+  secondary warping's through-thickness shear (§5); mesh the walls with
+  `SectionMesh.from_thin_walled` or `section_mesh_from_cut`.
 
 ## 7. Verification
 
@@ -203,6 +217,11 @@ and $I_p^G$ of an isotropic box and of open sections against closed forms; `test
 $GJ_{\text{free}}$ for coupled walls. [Example 01](../../examples/01_box_spar_torsion/) checks
 twist, bimoment and warping stress against shell models, and
 [example 10](../../examples/10_coupled_torsion/) restrained warping at a clamp.
+[Example 08](../../examples/08_isotropic_sections/) checks the solid section's $S$ and decay
+length $\sqrt{E\Gamma/S}$ on a thin box meshed wall by wall against the thin-walled engine
+(within 2.5 to 6 % and 1 %, the gap growing with the wall thickness as $E\Gamma$'s does), and
+the same mesh without walls against $S + G t \oint r_t^2\,ds$;
+`tests/test_solid_benscoter.py` checks the same on a box and an I-section.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 
