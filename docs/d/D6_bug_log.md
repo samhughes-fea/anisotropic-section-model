@@ -16,7 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
-| [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Open | – | – |
+| [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
@@ -81,7 +81,7 @@ ignoring the laminate's `offset`.
 
 ### SM-002
 
-**Status:** Open, found 2026-12-09 ([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
+**Status:** Fixed (#184), found 2026-12-09 ([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)).
 
 **Symptom.** `SolidSectionAnalysis(taper_rates=)` (R9 section 3.5) has the plane-stress
 strain energy of a homogeneous tapered strip to $2\times10^{-7}$, but on a strip with stiff
@@ -92,6 +92,24 @@ faces (10 % of the depth each) and a softer core it misses the energy of an inte
 gap does not change when either mesh is refined twice over or the slab is shortened, the
 same strips without taper match to $5\times10^{-5}$, and it scales linearly with the taper, so it is a
 first-order term the solved section leaves out, not the second-order terms R9.6 drops.
+
+**Root cause.** `SolidSectionAnalysis._solution` took the prismatic branch whenever the
+section had no initial curvature, so `_tapered_solution` (R9.7: the rates of the operators
+along the beam and the change $\mathbf{G}_x$ of the section's own warping) was never called.
+A tapered section was solved as a prismatic one with only the warping's drift and the
+fibre tilt, which happens to be exact on a homogeneous strip. `_tapered_solution` also
+carried the rate $\partial_x\mathbf{M}_x\,\mathbf{g}'$ with the wrong sign.
+
+**Fix.** A section with `taper_rates` takes `_tapered_solution`, with the sign of
+$\partial_x\mathbf{M}_x$ as (R9.7) has it. The layered strips now have the plane-stress
+energy to $2\times10^{-7}$ (core 0.5) and $5\times10^{-6}$ (core 0.1); on a core of 0.01
+they miss 0.6 % of the taper's effect, which grows as the square of the taper (second
+order). The solved coupling on thin boxes moves from 0 to 11 % below Resal's to 0.4 to 19 %
+above; a shell model of a tapered box is still to settle which is right there.
+
+**Verification.** `test_tapered_layered_strip_has_the_plane_stress_energy` (fails before the
+fix) and the box test of `tests/test_solid_taper_solved.py`; worked example 42 checks the
+layered strips to $10^{-5}$ (under 1 % of the taper's effect on the softest core), 46 of 46.
 
 ### SM-003
 

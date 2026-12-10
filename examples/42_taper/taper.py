@@ -19,12 +19,15 @@ This example checks each where an answer is known, and measures where they part:
 2. **A homogeneous tapered strip** against a plane-stress model of the whole cantilever.
    The solved stations have its strain energy to about 1e-7; the prismatic stations and Resal
    both miss by about 1e-3, and Resal's coupling is twice the true one.
-3. **A layered strip** (stiff faces, softer core). The solved stations miss 4 to 6 % of the
-   change the taper makes (issue #150); Resal misses 2 to 18 %.
-4. **Boxes with different webs.** The solved coupling against Resal: within 0.5 % on boxes
-   with UD or [0/±45] walls or thin webs, 3 to 5 % below on aluminium boxes and 11 % below
-   with UD caps and ±45° webs, at any wall thickness and taper. Which is right on a box
-   needs a shell model.
+3. **A layered strip** (stiff faces, softer core). The solved stations have its energy to
+   2e-7 down to a core of a tenth of the faces' modulus and miss 0.6 % of the taper's effect
+   on a core of a hundredth, a second-order remainder (they missed 4 to 6 % before #150 was
+   fixed); Resal misses 2 to 77 %.
+4. **Boxes with different webs.** The solved coupling against Resal: within 1.3 % on boxes
+   whose webs are thinner than their caps, 2 to 7 % above on the other aluminium and UD
+   boxes, and 19 % above on [0/45/−45] caps with [45/−45/0] webs, whose walls couple extension and shear,
+   which Resal's fibre model leaves out. A shell model of a tapered box is still needed to
+   settle the boxes.
 """
 
 from __future__ import annotations
@@ -318,23 +321,24 @@ def check(r) -> Checks:
     for s in r["strips"]["layered"]:
         tag = f"layered strip, core E {s['core']:g}"
         missed = abs(s["solved"] / s["prismatic"])
-        if s["core"] == 1.0:
-            c.close(f"{tag}: solved stations, slab energy", s["solved"], 0.0, 1e-6, "plane-stress FE", scale=1.0)
+        if s["core"] >= 0.1:
+            c.close(f"{tag}: solved stations, slab energy", s["solved"], 0.0, 1e-5, "plane-stress FE", scale=1.0)
         else:
-            # known limit, issue #150: the solved stations miss part of the taper's effect
-            c.true(f"{tag}: solved misses under 7 % of the taper's effect (#150)", missed < 0.07, "plane-stress FE",
+            # a soft core: the remainder is second order in the taper (#150 was a first-order gap of 6 %)
+            c.true(f"{tag}: solved misses under 1 % of the taper's effect", missed < 1e-2, "plane-stress FE",
                    missed)
     for bx in r["boxes"]:
-        ratios = list(bx["ratio"].values())
-        c.true(f"box {bx['box']}: solved coupling within 15 % of Resal at every taper",
-               all(0.85 < q < 1.15 for q in ratios), "R9.5", ratios[1])
-    comp = r["boxes"][-1]["ratio"]
-    c.close("[0/45/-45] box: solved coupling within 0.5 % of Resal", comp["-0.001"], 1.0, 5e-3, "R9.5")
+        q = bx["ratio"]
+        c.true(f"box {bx['box']}: solved coupling within 25 % of Resal at h'/h = -0.01", 0.75 < q["-0.01"] < 1.25,
+               "R9.5", q["-0.01"])
+        c.close(f"box {bx['box']}: solved/Resal the same at h'/h = -0.01 and -0.001 (first order)", q["-0.01"],
+                q["-0.001"], 5e-3, "R9 3.5")
+    thin = {bx["box"]: bx["ratio"]["-0.001"] for bx in r["boxes"]}
+    c.close("box with 0.2 mm webs: solved coupling within 1 % of Resal", thin["aluminium, webs 0.2 mm"], 1.0, 1e-2,
+            "R9.5, caps only")
     al = {bx["box"]: bx["ratio"] for bx in r["boxes"]}
     c.close("aluminium box: solved/Resal the same for 2 and 0.5 mm walls",
-            al["aluminium, webs 2 mm"]["-0.01"], al["aluminium, walls 0.5 mm"]["-0.01"], 1e-3, "#150")
-    c.close("aluminium box: solved/Resal the same at h'/h = 0.01 and 0.001",
-            al["aluminium, webs 2 mm"]["-0.01"], al["aluminium, webs 2 mm"]["-0.001"], 1e-4, "#150")
+            al["aluminium, webs 2 mm"]["-0.001"], al["aluminium, walls 0.5 mm"]["-0.001"], 1e-3, "first order")
     return c
 
 

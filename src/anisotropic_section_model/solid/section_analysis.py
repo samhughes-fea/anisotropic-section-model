@@ -507,7 +507,7 @@ class SolidSectionAnalysis:
             n_tot = nd + 6 + D.shape[1]
             Cx, L = m["Cx"], m["L"]
 
-            if self._rates is None:
+            if self._rates is None and self.taper_rates is None:
                 lu = self._saddle(D)
                 rhs1 = np.zeros((n_tot, 6))
                 rhs1[nd:nd + 6] = T_RATE
@@ -682,7 +682,7 @@ class SolidSectionAnalysis:
                       [None, None, csr((nD, nD))]], format="csr")
         K1 = second(t["Mx_x"])
         rhs = J + N1 @ Xx + 2.0 * N2 @ Xx @ Tk
-        X = solve(spla.splu(kron(S + K0, N1 - K1, N2)), rhs)
+        X = solve(spla.splu(kron(S + K0, N1 + K1, N2)), rhs)
         G, P = X[:nd], X[nd:nd + 6]
         return G, P, G @ Tk + Xx[:nd], P @ Tk + Xx[nd:nd + 6]
 
