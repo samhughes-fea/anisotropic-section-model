@@ -17,7 +17,7 @@ requests.
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Open | – | – |
-| [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Open | – | – |
+| [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -95,7 +95,7 @@ first-order term the solved section leaves out, not the second-order terms R9.6 
 
 ### SM-003
 
-**Status:** Open, found 2026-12-09 ([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)).
+**Status:** Fixed (#182), found 2026-12-09 ([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)).
 
 **Symptom.** On a box meshed by `SectionMesh.from_thin_walled` whose walls differ in
 thickness (butt-jointed corners), `solid_section_derivative` for the thickness of an outer
@@ -108,6 +108,29 @@ walls; the mass error halves with two rows per ply. At the butt joint the web's 
 node on its mid-line coincides with the flange's outer corner node and they merge; the
 derivative moves the merged node at the mean of the two walls' rates (`_merged_velocity`),
 while the rebuilt mesh splits them (one more node) and ties the web's node into the flange.
+
+**Root cause.** `_merge_nodes` merged every pair of coincident nodes, including nodes of
+different walls that coincide only for the current ply thicknesses. A thickness change moves
+them apart, so the rebuilt mesh has one node more than the mesh the derivative works on.
+The same happened at T-junctions, where the web's mid-line end node merged with the flange's
+mid-line node (2e-4 in the mass rate on the two-cell box of
+`tests/test_solid_layup_sensitivity.py`, which compared against moved, not rebuilt, meshes
+and so did not see it). Where such a node, once kept apart and tied, sits on a ply interface
+of the master strip, it passes into one element or the other as the thickness changes, and
+the tie weights have a kink there.
+
+**Fix.** `from_thin_walled` merges two coincident nodes of different walls only if they
+move together for every ply thickness (mitred corners keep their shared nodes); the other
+node is tied into the master strip, as in the rebuilt mesh. The tie's natural-coordinate
+rate at a node or edge two master elements share is the mean of its two one-sided rates,
+which is what a central difference of rebuilt sections gives. The section's values do not
+change (a node tied onto a coincident node moves with it).
+
+**Verification.** `test_ply_thickness_derivatives_at_butt_joints_match_the_rebuilt_section`
+(the issue's box, fails before the fix at 1.2e-3 and passes at 3e-7) and
+`test_ply_thickness_derivatives_through_tied_junctions`, now against rebuilt sections.
+Worked example 44 checks every thickness derivative to 1e-5 (1e-4 for the second-order
+terms) and the mass rate to ρ times the meshed flange length, 69 of 69 checks.
 
 ## GBT and restrained torsion (GB)
 

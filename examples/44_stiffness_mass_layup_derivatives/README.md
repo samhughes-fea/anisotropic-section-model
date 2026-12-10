@@ -48,23 +48,23 @@ second-order terms (example 43), all in frame B about the origin.
 
 | | thin-walled | solid, angles | solid, the 0° ply's thickness | solid, outer plies' thickness |
 |---|---:|---:|---:|---:|
-| 6 × 6 stiffness | 1e-9 to 9e-7 | 3e-7 to 2e-6 | 2e-9 | 2e-4 to 3e-3 |
-| classical 4 × 4 | 5e-11 to 7e-8 | 2e-7 | 5e-10 | 2e-4 to 3e-4 |
-| mass matrix | 4e-13 | 0 | 1e-11 | 2e-4 |
-| Benscoter 8 × 8 | 1e-9 to 9e-7 | 3e-7 to 2e-6 | 2e-9 | 2e-4 to 3e-3 |
-| second-order terms | 1e-9 to 8e-7 | 2e-6 to 3e-5 | 2e-7 | 2e-3 to 9e-3 |
+| 6 × 6 stiffness | 1e-9 to 9e-7 | 4e-7 to 3e-6 | 2e-9 | 3e-7 to 2e-6 |
+| classical 4 × 4 | 5e-11 to 7e-8 | 1e-7 to 4e-7 | 6e-10 | 4e-8 to 9e-8 |
+| mass matrix | 4e-13 | 0 | 1e-11 | 1e-11 |
+| Benscoter 8 × 8 | 1e-9 to 9e-7 | 5e-7 to 3e-6 | 2e-9 | 3e-7 to 2e-6 |
+| second-order terms | 1e-9 to 8e-7 | 3e-6 to 5e-5 | 2e-7 | 8e-7 to 2e-6 |
 
-The thin-walled derivatives, and the solid ones for angles and for the flange's middle ply,
-are exact to the central difference's own precision. On the 2D mesh the thickness of an
-**outer ply of a wall that meets another at a butt joint** is off by up to 0.3 % in the
-stiffness and 0.9 % in the second-order terms. The rebuilt section's mass rate is ρ times
-the flange's meshed length (0.404 m, as the flange runs on under the webs' butt ends), and
-the derivative's is 0.1 kg/m² short. At a butt joint the web's end-edge node on its own
-mid-line lands on the flange's outer corner node, and the two merge. The derivative moves the
-merged node at the mean of the two walls' rates, but the rebuilt mesh splits them and ties
-the web's node into the flange. This is bug log SM-003,
-[#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155). Mitred
-corners and T-junctions are unaffected (`tests/test_solid_layup_sensitivity.py`).
+All the derivatives are exact to the central difference's own precision. On the 2D mesh
+the thickness of an **outer ply of a wall that meets another at a butt joint** was off by
+up to 0.3 % in the stiffness and 0.9 % in the second-order terms until bug log SM-003
+([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)) was fixed:
+the web's end-edge node on its own mid-line landed on the flange's outer corner node, the
+two were merged, and the derivative moved the merged node at the mean of the two walls'
+rates while the rebuilt mesh split them. The mesh now keeps such nodes apart and ties the
+other wall's node into the master strip, as the rebuilt mesh does, and where the tied node
+sits on a ply interface the tie's rate is the mean of its two one-sided rates. The mass
+rate is now ρ times the flange's meshed length (0.404 m, as the flange runs on under the
+webs' butt ends) for the derivative as for the rebuilt section.
 
 **Closed forms.** A ply thickness adds ρ per metre of wall to the mass: 1600 × 0.4 = 640
 kg/m² for a ply of either flange or of the two webs, on the thin-walled section exactly.
@@ -79,10 +79,8 @@ all only because the section is already coupled.
 
 ## What it means
 
-A gradient-based layup optimiser can use the thin-walled derivatives, and the solid ones
-for ply angles, as they are. For ply thicknesses on a 2D-meshed section with butt-jointed
-corners, the outer plies' derivatives carry an error of up to 0.3 % until #155 is fixed;
-mitring the corners (equal ply thicknesses in walls that meet) avoids it.
+A gradient-based layup optimiser can use the derivatives of either engine as they are, for
+ply angles and ply thicknesses, with mitred or butt-jointed corners.
 
 ## Running
 
@@ -93,11 +91,11 @@ python examples/44_stiffness_mass_layup_derivatives/layup_derivatives.py --reuse
 
 ## Checks
 
-67 checks:
+69 checks:
 - every matrix of every parameter against the rebuilt section: 1e-6 thin-walled, 1e-5 solid
-  (1e-4 for its second-order terms), and under 2 % for the outer plies at butt joints
-  (#155);
-- the mass rates against ρ times the wall lengths;
+  (1e-4 for its second-order terms);
+- the mass rates against ρ times the wall lengths (the meshed flange lengths on the 2D
+  mesh, for the derivative and the rebuilt section);
 - the 0° ply's thickness raising EA and EI_YY;
 - turning the 0° ply moving every diagonal term by under 1e-3 per degree and the coupling by
   over 1 %;
