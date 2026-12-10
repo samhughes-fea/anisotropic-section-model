@@ -668,6 +668,7 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
         if q.moves:
             dGp[:, 6] += q.dB @ om_t[p.dofs]
             dGp[:, 7] += q.dB @ g[p.dofs]
+        dGp[:, 6] = an._primary_shear(p.element, dGp[:, 6])     # linear, and the wall stays put
         dK8 += _energy_rate(p, q, Gp, dGp)
         om = p.N @ om_t[p.dofs[0::3]]
         dom = p.N @ dom_t[p.dofs[0::3]]
