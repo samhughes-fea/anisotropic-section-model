@@ -87,6 +87,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
+import scipy.linalg as sla
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
@@ -245,6 +246,48 @@ def _rate_map(rates: Optional[Tuple[float, float, float]]) -> npt.NDArray[np.flo
     out[np.ix_(f, f)] -= K
     out[np.ix_(m, m)] -= K
     return out
+
+
+def _solve_rate_system(S, N1, N2, Tk: npt.NDArray[np.float64], rhs: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """``X`` (n, 6) with ``S X - N1 X Tk - N2 X Tk^2 = rhs``, ``Tk`` the 6 x 6 rate map.
+
+    The six columns couple through ``Tk``. Rather than factor the Kronecker system
+    ``I x S - Tk^T x N1 - (Tk^2)^T x N2``, six times the size of ``S`` with a fill-in that
+    runs out of memory on a blade section (SM-007), ``Tk = Q U Q^H`` is put in complex Schur
+    form (Bartels and Stewart). With ``Y = X Q`` the system is upper triangular in the
+    columns: column ``j`` solves ``(S - u_jj N1 - (U^2)_jj N2) y_j = (rhs Q)_j +
+    sum_{i<j} (u_ij N1 + (U^2)_ij N2) y_i``. One matrix the size of ``S`` is factored for
+    each new diagonal shift (once for a nilpotent ``Tk``, up to six times for curved
+    rates), one at a time, so the memory is that of one factorization of ``S``.
+    """
+    U, Q = sla.schur(np.asarray(Tk, dtype=complex), output="complex")
+    U2 = U @ U
+    B = np.asarray(rhs, dtype=complex) @ Q
+    n = B.shape[0]
+    Y = np.zeros((n, 6), dtype=complex)
+    lu = None
+    real = True
+    shift: Optional[Tuple[complex, complex]] = None
+    for j in range(6):
+        b = B[:, j].copy()
+        for i in range(j):
+            if U[i, j] != 0.0:
+                b += U[i, j] * (N1 @ Y[:, i])
+            if U2[i, j] != 0.0:
+                b += U2[i, j] * (N2 @ Y[:, i])
+        if shift is None or (U[j, j], U2[j, j]) != shift:
+            shift = (U[j, j], U2[j, j])
+            real = shift[0].imag == 0.0 and shift[1].imag == 0.0
+            A = sp.csc_matrix(S) - shift[0] * N1 - shift[1] * N2
+            # a contiguous copy of the real part: SuperLU refuses a strided view
+            A = sp.csc_matrix(A.real.astype(np.float64) if real else A.astype(np.complex128))
+            A.sort_indices()
+            lu = None                                   # free the last factors first
+            lu = spla.splu(A)
+        assert lu is not None
+        Y[:, j] = lu.solve(b.real) + 1j * lu.solve(b.imag) if real else lu.solve(b)
+    X = Y @ Q.conj().T
+    return np.ascontiguousarray(X.real)
 
 
 @dataclass(frozen=True)
@@ -542,8 +585,8 @@ class SolidSectionAnalysis:
         with ``T = _rate_map(k)``, from the warping equation ``E g + R psi = -(Cx - Cx^T) g'
         + L psi' + Mx g''`` and ``g' = G F' = G T F``. For a straight beam ``T^2 = 0`` and this
         is the two-level solution. With initial rates ``T`` is not nilpotent (the forces turn
-        with the frame), so the six columns couple; they are solved together, as one sparse
-        system ``(I x S - T^T x N1 - (T^2)^T x N2) vec(X) = vec(J)``."""
+        with the frame), so the six columns couple; ``_solve_rate_system`` solves them
+        together, one column at a time in the Schur basis of ``T``."""
         m = self._matrices
         nd = self.n_dof
         nD = D.shape[1]
@@ -555,12 +598,9 @@ class SolidSectionAnalysis:
                       [None, None, sp.csr_matrix((nD, nD))]], format="csr")
         N2 = sp.bmat([[Mx, None], [None, sp.csr_matrix((6 + nD, 6 + nD))]], format="csr")
         Tk = _rate_map(self._rates)
-        Tk2 = Tk @ Tk
-        big = (sp.kron(sp.identity(6), S) - sp.kron(sp.csr_matrix(Tk.T), N1)
-               - sp.kron(sp.csr_matrix(Tk2.T), N2)).tocsc()
         J = np.zeros((n_tot, 6))
         J[nd:nd + 6] = np.eye(6)
-        X = spla.splu(big).solve(J.T.ravel()).reshape(6, n_tot).T
+        X = _solve_rate_system(S, N1, N2, Tk, J)
         G, P = X[:nd], X[nd:nd + 6]
         return G, P, G @ Tk, P @ Tk
 
@@ -659,30 +699,21 @@ class SolidSectionAnalysis:
             return sp.bmat([[Mx, None], [None, csr((6 + nD, 6 + nD))]], format="csr")
 
         Tk = T_RATE
-        I6 = sp.identity(6)
-
-        def kron(S, N1, N2):
-            return (sp.kron(I6, S) - sp.kron(csr(Tk.T), N1) - sp.kron(csr((Tk @ Tk).T), N2)).tocsc()
-
-        def solve(lu, rhs):
-            return lu.solve(rhs.T.ravel()).reshape(6, n_tot).T
-
         J = np.zeros((n_tot, 6))
         J[nd:nd + 6] = np.eye(6)
         # the prismatic section at the station and its change along the beam
         S0, N10, N2 = saddle(t["E0"], t["R0"], m["A"], D), first(t["Cx0"], m["L"]), second(m["Mx"])
-        lu0 = spla.splu(kron(S0, N10, N2))
-        X0 = solve(lu0, J)
+        X0 = _solve_rate_system(S0, N10, N2, Tk, J)
         S_x = saddle(t["E_x"], t["R_x"], t["A_x"], D_x)
         N1_x, N2_x = first(t["Cx_x"], t["L_x"]), second(t["Mx_x"])
-        Xx = solve(lu0, -(S_x @ X0) + N1_x @ X0 @ Tk + N2_x @ X0 @ Tk @ Tk)
+        Xx = _solve_rate_system(S0, N10, N2, Tk, -(S_x @ X0) + N1_x @ X0 @ Tk + N2_x @ X0 @ Tk @ Tk)
         # the tapered station
         S, N1 = saddle(m["E"], m["R"], m["A"], D), first(m["Cx"], m["L"])
         K0 = sp.bmat([[-t["Cx_x"].T, csr(-t["L_x"]), None], [None, csr((6, 6)), None],
                       [None, None, csr((nD, nD))]], format="csr")
         K1 = second(t["Mx_x"])
         rhs = J + N1 @ Xx + 2.0 * N2 @ Xx @ Tk
-        X = solve(spla.splu(kron(S + K0, N1 + K1, N2)), rhs)
+        X = _solve_rate_system(S + K0, N1 + K1, N2, Tk, rhs)
         G, P = X[:nd], X[nd:nd + 6]
         return G, P, G @ Tk + Xx[:nd], P @ Tk + Xx[nd:nd + 6]
 
