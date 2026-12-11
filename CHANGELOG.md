@@ -4,7 +4,7 @@
 
 ### Changed
 
-- The bug log records three mesh defects found by the IEA 15 MW section benchmark: `SectionMesh.from_thin_walled` folds elements at a thick blunt trailing edge (SM-004, #187), `section_mesh_from_cut` returns an inverted curved Q8 on the tip section (SM-005, #188), and `write_becas` writes a tied mesh without its ties (SM-006, #189) (#190).
+- The bug log records four defects found by the IEA 15 MW section benchmark: `SectionMesh.from_thin_walled` folds elements at a thick blunt trailing edge (SM-004, #187), `section_mesh_from_cut` returns an inverted curved Q8 on the tip section (SM-005, #188), `write_becas` writes a tied mesh without its ties (SM-006, #189), and `SolidSectionAnalysis` with `initial_curvature` runs out of memory factoring its coupled system (SM-007, #192) (#190).
 - Example 15 builds its plies with LCM's card and ply (`card_from_constants`, `make_ply`) instead of the deprecated `PlyMaterial` and `Ply`, so it runs past their removal in 0.20.0; its numbers agree to round-off (#179).
 - Puck's default `S23 = R_TT` in `material_strength` and `PlyStrength.R_TT` come from laminate-constitutive-model's `PuckParameters.R_TT` instead of ASM's own copy of the formula; numbers unchanged (#177).
 
