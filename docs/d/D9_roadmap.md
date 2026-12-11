@@ -35,6 +35,15 @@ measurement of where the thin-walled engine is good enough
    that example 40 finds missing.
 5. Thermal and hygral section loads and residual ply stresses, last.
 
+The generalised section model: a basis of section fields that a 1d-fem element carries with
+strains `[q', q]`, so no mode is slaved or split to fit the beam. The contract fields are
+specified in [D10](D10_package_boundary.md) (planned mode basis). In order: the basis-to-matrices
+step on today's bases (beam, thin and solid GBT) so 1d-fem can build its element; the exact
+decaying spectrum of the solid section and the spectral basis cut from it; second-order terms,
+Brazier terms and the alignment between stations; then lateral, body and thermal loads on the
+basis. Each step ships as a contract minor with its 1d-fem pair. The checks along the span run
+in 1d-fem; the reference beams stay frozen ([0002](../decisions/0002-reference-beams-frozen.md)).
+
 Curved thin walls are not planned while sections are drawn with at least 5 straight walls
 per radian of turn: example 40 has the polygon within 1 % there.
 
