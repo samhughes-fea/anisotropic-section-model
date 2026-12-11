@@ -270,6 +270,9 @@ def _derivative_to_engine(d: SectionDerivative) -> SectionDerivative:
 def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool) -> SectionDerivative:
     from anisotropic_section_model.thin_walled.section_analysis import _solve
 
+    if any(getattr(an, "initial_curvature", (0.0, 0.0, 0.0))):
+        raise NotImplementedError("layup derivatives of a section solved with initial_curvature are not "
+                                  "available yet")
     lam = an.laminates.get(param.laminate_id)
     used = lam is not None and any(w.laminate_id == param.laminate_id for w in an.section.walls)
     if not used:

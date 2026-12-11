@@ -34,9 +34,12 @@ measurement of where the thin-walled engine is good enough
    sandwich shear stiffness from laminate-constitutive-model): a sandwich ring within 4 %.
    Left: the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
    up to 80 % stiff) and the layup derivatives of Mindlin modes.
-4. Thin-walled: the helical stretch of the warping and distortional fields under pretwist
-   and curvature, and the first-order shear–bending and extension–bending rate couplings
-   that example 40 finds missing.
+4. Thin-walled: pretwist and curvature solved in the section. Done:
+   `ThinWalledSectionAnalysis(initial_curvature=)` (R12 section 8), with a ring that lets the
+   walls move in the section plane, within 4 % of the solid section on homogeneous walls and
+   with its torsional softening of twisted closed cells and von Kármán's factor. Left: a
+   Mindlin ring for sandwich walls, ply-level terms of `±45°` stacks, and the wall strains,
+   GBT matrices and layup derivatives of a curved thin-walled section.
 5. Thermal and hygral section loads and residual ply stresses, last.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
