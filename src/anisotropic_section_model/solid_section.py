@@ -108,5 +108,34 @@ class SolidSection:
         """
         return self.analysis.point_stresses(to_engine(np.asarray(forces, dtype=float)))
 
+    def hygrothermal(self, load, reference=(0.0, 0.0)):
+        """Free beam strains and thermal section forces under a temperature and moisture change.
+
+        Parameters
+        ----------
+        load : laminate_constitutive_model.HygrothermalState, mapping, anisotropic_section_model.thin_walled.hygrothermal.LinearSectionField or callable
+            The change from the stress-free state (so a cure residual is
+            ``T_service - T_stress_free``): laminate-constitutive-model's
+            ``HygrothermalState`` everywhere; a mapping from the mesh's material id to a
+            state (materials not named have none); a
+            ``thin_walled.hygrothermal.LinearSectionField`` with gradients ``(d/dX, d/dY)``
+            in B; or ``load(element, (X, Y))``. A state gives the change at a point, so its
+            through-thickness gradients must be zero. The expansion coefficients are the
+            materials' ``SolidMaterial.hygrothermal`` (from the ply cards).
+        reference : (X, Y), optional
+            Reference point of the strains and forces. Default the origin.
+
+        Returns
+        -------
+        thin_walled.hygrothermal.HygrothermalBeamLoad
+            ``free_strains`` (B, ``axes.STRAINS``) and ``forces = timoshenko_stiffness(reference)
+            @ free_strains``, so ``F = K (psi - free_strains)``; its ``response``
+            (``solid.hygrothermal.SolidHygrothermalResponse``, engine frame) gives the residual
+            3D stresses through ``analysis.point_stresses(hygrothermal=response)``.
+        """
+        from .thin_walled.hygrothermal import beam_load, load_to_engine
+
+        return beam_load(self.analysis.hygrothermal(load_to_engine(load)), reference)
+
 
 __all__ = ["SolidSection"]

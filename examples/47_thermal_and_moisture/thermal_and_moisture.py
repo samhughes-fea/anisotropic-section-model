@@ -27,6 +27,12 @@ things (R14):
    average of two larger and opposite wall rotations, and the distortion takes metres to die
    away: at mid-span of a 3 m box the beam strains are not reached, at 20 m they are within
    a few per cent.
+4. **The section meshed in 2D** (``SolidSectionAnalysis.hygrothermal``, the plies resolved
+   through the thickness): Timoshenko's bimetal strip again; the cross-ply and helical boxes
+   of part 1 meshed ply by ply against the thin-walled solution; and a [0/90]s strip cooled
+   from cure, whose free edges carry interlaminar stresses the walls cannot: classical
+   laminate theory away from the edges, and the interface shear from the centre to the edge
+   equal to the top ply's transverse force.
 """
 
 from __future__ import annotations
@@ -44,6 +50,8 @@ import numpy as np  # noqa: E402
 from _shared import composite_box as box  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
+from anisotropic_section_model.solid.mesh import SectionMesh  # noqa: E402
+from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.thin_walled import (  # noqa: E402
     MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate)
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
@@ -252,8 +260,65 @@ def shell_results():
     return {"cases": out, "CAS": cas}
 
 
+# ----------------------------------------------------------------------------- 4: solid section
+def _strip_mesh(lam, half_width, along, rows):
+    geo = MidlineGeometry({1: (-half_width, 0.0), 2: (half_width, 0.0)}, [MidlineWall(1, 1, 2, 1)])
+    return SolidSectionAnalysis(SectionMesh.from_thin_walled(geo, {1: lam}, elements_along=along, rows_per_ply=rows))
+
+
+def solid_results():
+    out = {}
+    t1, t2, dT = 1e-3, 1.5e-3, 100.0
+    lam = WallLaminate([make_ply(_iso_card(200e9, 0.3, 12e-6), t1), make_ply(_iso_card(70e9, 0.3, 23e-6), t2)])
+    r = _strip_mesh(lam, 0.02, 20, 2).hygrothermal(HygrothermalState(delta_temperature=dT))
+    out["bimetal kappa"] = r.free_strains[1]
+    lib = create_default_library()
+    card = lib.get("T300/5208")
+    geo = _box(per_side=1)
+    boxes = {"cross-ply box, cure": ([0, 90, 90, 0], 0.25e-3, HygrothermalState(delta_temperature=CURE)),
+             f"helical box {THETA:g} deg, cured and wet": ([THETA] * 4, 0.5e-3,
+                                                          HygrothermalState(delta_temperature=-100.0, delta_moisture=0.005))}
+    out["boxes"] = {}
+    for name, (angles, tp, state) in boxes.items():
+        lam = WallLaminate([make_ply(card, tp, a) for a in angles])
+        thin = ThinWalledSectionAnalysis(geo, {1: lam}).hygrothermal(state)
+        an = SolidSectionAnalysis(SectionMesh.from_thin_walled(geo, {1: lam}, elements_along=16))
+        sol = an.hygrothermal(state)
+        F = sum(p.weight * p.Z.T @ q.stress for p, q in zip(an._points, an.point_stresses(hygrothermal=sol)))
+        out["boxes"][name] = {"thin": thin.free_strains.tolist(), "solid": sol.free_strains.tolist(),
+                              "residual forces": F.tolist(), "force scale": abs(sol.forces[0])}
+    # [0/90]s strip cooled from cure: free-edge interlaminar stresses
+    tp, b = 0.25e-3, 0.01
+    lam = WallLaminate([make_ply(card, tp, a) for a in (0, 90, 90, 0)])
+    state = HygrothermalState(delta_temperature=CURE)
+    N_T, _ = HygrothermalEngine().resultants(lam.laminate, state)
+    e = np.linalg.solve(lam.A(), N_T)
+    ply = lam.lcm_plies[0]
+    s_clt = np.asarray(ply.Q_bar) @ (e - HygrothermalEngine().global_free_strain(ply, state, 0.0, lam.offset))
+    out["edge"] = {"CLT sigma_xx": s_clt[0], "CLT sigma_yy": s_clt[1], "ply thickness": tp, "half width": b,
+                   "meshes": []}
+    g, _ = np.polynomial.legendre.leggauss(6)
+    for along, rows in ((40, 2), (80, 4)):
+        an = _strip_mesh(lam, b, along, rows)
+        sol = an.hygrothermal(state)
+        centre = [q for q in an.point_stresses(hygrothermal=sol) if abs(q.y) < b / along and q.z > tp]
+        top = sorted((x for x in an.interface_stresses(hygrothermal=sol, xi=tuple(g)) if abs(x[3] - tp) < 1e-9),
+                     key=lambda x: x[2])
+        y = np.array([x[2] for x in top])
+        st = np.array([x[4] for x in top])
+        half = y > 0
+        out["edge"]["meshes"].append({
+            "elements along": along, "rows per ply": rows,
+            "centre sigma_xx": float(np.mean([q.stress[0] for q in centre])),
+            "centre sigma_yy": float(np.mean([q.stress[1] for q in centre])),
+            "int tau_yz centre to edge": float(np.trapezoid(st[half, 1], y[half])),
+            "int sigma_zz across": float(np.trapezoid(st[:, 0], y)),
+            "y": y.tolist(), "sigma_zz": st[:, 0].tolist(), "tau_yz": st[:, 1].tolist()})
+    return out
+
+
 def solve():
-    return {"closed forms": closed_forms(), "shell": shell_results()}
+    return {"closed forms": closed_forms(), "shell": shell_results(), "solid": solid_results()}
 
 
 # ----------------------------------------------------------------------------- checks
@@ -310,12 +375,31 @@ def check(r) -> Checks:
     last = cas[-1]
     for q in ("eps", "kappa_y", "twist"):
         c.close(f"CAS, cooled 100 K, {last['length']:g} m: {q}", last["thin"][q], last["shell"][q], 0.05, "shell")
+    so = r["solid"]
+    c.close("solid: bimetal strip curvature", so["bimetal kappa"], cf["bimetal"]["Timoshenko"], 1e-9, "Timoshenko 1925")
+    for name, bx in so["boxes"].items():
+        tol = 1e-4 if "cross" in name else 2e-2
+        c.close(f"solid {name}: eps = thin-walled", bx["solid"][0], bx["thin"][0], tol, "thin-walled section")
+        if abs(bx["thin"][5]) > 1e-9:
+            c.close(f"solid {name}: twist = thin-walled", bx["solid"][5], bx["thin"][5], tol, "thin-walled section")
+        c.close(f"solid {name}: residual state carries no axial force or moment",
+                float(np.abs(bx["residual forces"][:3]).max()), 0.0, 1e-8, "equilibrium", scale=bx["force scale"])
+    ed = so["edge"]
+    fine = ed["meshes"][-1]
+    c.close("solid [0/90]s strip, cure: sigma_yy of the 0 ply at the centre = CLT", fine["centre sigma_yy"],
+            ed["CLT sigma_yy"], 1e-3, "CLT")
+    force = abs(ed["CLT sigma_yy"]) * ed["ply thickness"]
+    c.close("solid [0/90]s strip: interface shear, centre to edge = top ply's transverse force",
+            abs(fine["int tau_yz centre to edge"]), force, 5e-2, "equilibrium")
+    c.close("solid [0/90]s strip: interface sigma_zz has no resultant across the width",
+            fine["int sigma_zz across"], 0.0, 5e-3, "equilibrium",
+            scale=float(np.abs(fine["sigma_zz"]).max()) * ed["half width"])
     return c
 
 
 # ----------------------------------------------------------------------------- figures
 def figures(r):
-    fig, axs = plt.subplots(2, 2, figsize=(13.0, 9.0))
+    fig, axs = plt.subplots(3, 2, figsize=(13.0, 13.0))
     ax = axs.ravel()
     s = r["shell"]["cases"]["cross-ply box, top cap 60 K hot"]
     res = np.array(s["residual"])
@@ -374,6 +458,37 @@ def figures(r):
     ax[3].set_ylabel("rate over the thin-walled twist rate")
     ax[3].set_title("CAS box cooled 100 K: the clamp's end zone")
     ax[3].legend(fontsize=8)
+
+    ed = r["solid"]["edge"]
+    b = ed["half width"]
+    for k, m in enumerate(ed["meshes"]):
+        y = (b - np.abs(np.array(m["y"]))) / ed["ply thickness"]
+        mask = np.array(m["y"]) > 0
+        lab = f"{m['elements along']} x {m['rows per ply']} per ply"
+        ax[4].plot(y[mask], np.array(m["sigma_zz"])[mask] / 1e6, color=SERIES[0], alpha=0.5 + 0.5 * k,
+                   label=f"sigma_zz, {lab}")
+        ax[4].plot(y[mask], np.array(m["tau_yz"])[mask] / 1e6, color=SERIES[1], alpha=0.5 + 0.5 * k,
+                   label=f"tau_yz, {lab}")
+    ax[4].axhline(0.0, color=TEXT_SECONDARY, lw=0.6)
+    ax[4].set_xscale("log")
+    ax[4].set_xlabel("distance from the free edge / ply thickness")
+    ax[4].set_ylabel("stress on the 0/90 interface [MPa]")
+    ax[4].set_title(f"[0/90]s strip, {CURE:g} K: free-edge stresses (2D section)")
+    ax[4].legend(fontsize=8)
+
+    labels, rel = [], []
+    for name, bx in r["solid"]["boxes"].items():
+        for k, q in ((0, "eps"), (5, "twist")):
+            if abs(bx["thin"][k]) > 1e-9:
+                labels.append(f"{name}: {q}")
+                rel.append(100 * (bx["solid"][k] / bx["thin"][k] - 1.0))
+    x = np.arange(len(labels))[::-1]
+    ax[5].barh(x, rel, color=SERIES[0])
+    ax[5].axvline(0.0, color=REFERENCE, lw=0.8)
+    ax[5].set_yticks(x)
+    ax[5].set_yticklabels(labels, fontsize=8)
+    ax[5].set_xlabel("2D section over thin-walled section - 1 [%]")
+    ax[5].set_title("Boxes meshed ply by ply against the thin-walled section")
     fig.tight_layout()
     save(fig, __file__, "thermal_and_moisture.png")
 
@@ -395,6 +510,17 @@ def report(r):
         for q in ("eps", "kappa_y", "kappa_z", "twist"):
             print(f"      {q:8s} thin {th[q]: .6e}  shell {sh[q]: .6e}")
         print(f"      caps / webs rotation rate {sh['caps rotation rate']: .3e} / {sh['webs rotation rate']: .3e}")
+    so = r["solid"]
+    print("4. Section meshed in 2D")
+    print(f"   bimetal strip curvature {so['bimetal kappa']:.8g} 1/m")
+    for name, bx in so["boxes"].items():
+        print(f"   {name}: eps {bx['solid'][0]:.6e} (thin {bx['thin'][0]:.6e}), twist {bx['solid'][5]:.6e} "
+              f"(thin {bx['thin'][5]:.6e})")
+    ed = so["edge"]
+    for m in ed["meshes"]:
+        print(f"   [0/90]s strip {m['elements along']} x {m['rows per ply']}: centre sigma_xx {m['centre sigma_xx'] / 1e6:.2f} "
+              f"(CLT {ed['CLT sigma_xx'] / 1e6:.2f}) MPa, sigma_yy {m['centre sigma_yy'] / 1e6:.2f} "
+              f"(CLT {ed['CLT sigma_yy'] / 1e6:.2f}) MPa; peak interface sigma_zz {np.abs(m['sigma_zz']).max() / 1e6:.1f} MPa")
 
 
 def main(argv=None) -> int:
