@@ -58,6 +58,8 @@ The exact spectrum (P1) is in: `solid.SectionSpectrum` ([R13](../r/R13_section_s
 example 48, #197), for prismatic sections; curved and twisted sections come with P6.
 P3 is in: `gbt_decay_rates` and `benscoter_decay_rates` match each beam basis's
 restrained modes with the exact spectrum (R13 section 6a, example 49, #212).
+P4 is in: `solid.SectionLoads` gives the load-dependent solutions for skin pressure,
+self-weight and centrifugal loads (R15, example 50, #218).
 
 ```{mermaid}
 flowchart TB

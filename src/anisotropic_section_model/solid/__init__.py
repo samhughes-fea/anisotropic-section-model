@@ -13,6 +13,7 @@ from anisotropic_section_model.solid.compare import (
 from anisotropic_section_model.solid.material import SolidMaterial, bond_matrix, material_axes
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+from anisotropic_section_model.solid.section_loads import LoadResponse, SectionLoad, SectionLoads
 from anisotropic_section_model.solid.spectrum import (SectionSpectrum, SpectralMode, benscoter_decay_rates,
                                                       gbt_decay_rates)
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
@@ -32,6 +33,9 @@ __all__ = [
     "parse_section_mesh_2d",
     "published_from_record",
     "read_gmsh",
+    "LoadResponse",
+    "SectionLoad",
+    "SectionLoads",
     "SectionMesh",
     "SectionSpectrum",
     "SpectralMode",
