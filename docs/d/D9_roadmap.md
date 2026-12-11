@@ -52,6 +52,8 @@ basis. Each step ships as a contract minor with its 1d-fem pair. The checks alon
 in 1d-fem; the reference beams stay frozen ([0002](../decisions/0002-reference-beams-frozen.md)).
 The exact spectrum (P1) is in: `solid.SectionSpectrum` ([R13](../r/R13_section_spectrum.md),
 example 48, #197), for prismatic sections; curved and twisted sections come with P6.
+P3 is in: `gbt_decay_rates` and `benscoter_decay_rates` match each beam basis's
+restrained modes with the exact spectrum (R13 section 6a, example 49, #212).
 
 ```{mermaid}
 flowchart TB

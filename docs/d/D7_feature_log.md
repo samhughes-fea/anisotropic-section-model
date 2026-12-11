@@ -27,6 +27,7 @@ release.
 | FD-017 | Contract 3.4: solid sections solved on a tapered beam | [R9](../r/R9_pretwist_taper.md) | `test_solid_taper_solved.py` | #105 | 0.16.0 |
 | FD-018 | Laminate theory, ply stiffness and ply strengths from laminate-constitutive-model; `PlyMaterial`, `Ply`, `PlyStrength` deprecated | [D10](D10_package_boundary.md) | `test_lcm_adapters.py` | #129, #131 | 0.17.0 |
 | FD-019 | The exact decaying spectrum of a prismatic section: `solid.SectionSpectrum` | [R13](../r/R13_section_spectrum.md) | `test_section_spectrum.py`, example 48 | – | next |
+| FD-020 | Beam bases against the exact spectrum: `gbt_decay_rates`, `benscoter_decay_rates`, `SectionSpectrum.compare` | [R13](../r/R13_section_spectrum.md) §6a | `test_beam_decay_rates.py`, example 49 | – | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
