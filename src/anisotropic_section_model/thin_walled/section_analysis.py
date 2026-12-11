@@ -219,8 +219,8 @@ class ThinWalledSectionAnalysis:
         Hoop behaviour of the walls; see ``wall_law``. Default ``"free"``.
     n_sub : int, optional
         Cubic elements per wall (default 1, exact for straight walls).
-    initial_curvature : (k_X, k_Y, k_Z), optional
-        Frame B rates [1/m] at which the section frame turns along the beam: curvatures
+    initial_curvature : tuple of float, optional
+        ``(k_X, k_Y, k_Z)``, frame B rates [1/m] at which the section frame turns along the beam: curvatures
         about ``X`` and ``Y`` (prebend, sweep) and the pretwist rate ``k_Z`` about ``+Z``,
         as ``solid.SolidSectionAnalysis(initial_curvature=)``. The stiffness, flexibility,
         centres and mass are then those of the curved and twisted beam: the wall strains to
