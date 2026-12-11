@@ -20,7 +20,7 @@ requests.
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
 | [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Open | – | – |
 | [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Open | – | – |
-| [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #PRNUM | next |
+| [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
@@ -192,7 +192,7 @@ would invert the element; otherwise refuse and name the element.
 
 ### SM-006
 
-**Status:** Fixed (#PRNUM), found 2026-12-10 ([#189](https://github.com/samhughes-fea/anisotropic-section-model/issues/189)).
+**Status:** Fixed (#193), found 2026-12-10 ([#189](https://github.com/samhughes-fea/anisotropic-section-model/issues/189)).
 
 **Symptom.** `external.becas.write_becas` writes a `SectionMesh` with ties (`mesh.ties`) as if it
 had none. BECAS's input has no ties, so BECAS solves a mesh whose tied walls have come apart,
