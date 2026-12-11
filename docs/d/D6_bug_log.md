@@ -20,7 +20,7 @@ requests.
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
 | [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Open | – | – |
 | [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Open | – | – |
-| [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Open | – | – |
+| [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #PRNUM | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
@@ -192,7 +192,7 @@ would invert the element; otherwise refuse and name the element.
 
 ### SM-006
 
-**Status:** Open, found 2026-12-10 ([#189](https://github.com/samhughes-fea/anisotropic-section-model/issues/189)).
+**Status:** Fixed (#PRNUM), found 2026-12-10 ([#189](https://github.com/samhughes-fea/anisotropic-section-model/issues/189)).
 
 **Symptom.** `external.becas.write_becas` writes a `SectionMesh` with ties (`mesh.ties`) as if it
 had none. BECAS's input has no ties, so BECAS solves a mesh whose tied walls have come apart,
@@ -202,8 +202,19 @@ and no warning says so.
 ties nodes at every butt joint and web foot: 66 to 484 tied nodes on each IEA 15 MW station.
 On the untied meshes from `section_mesh_from_cut`, BECAS and ASM agree to 1e-10.
 
-**Intended fix.** Refuse a mesh with ties and name them, or merge the tied nodes into a
-conforming mesh before writing.
+**Root cause.** `write_becas` wrote nodes, elements and materials only; it never looked at
+`mesh.ties`. A tied node is a node of its own wall that lies on another wall's edge, so the
+mesh is not conforming without the tie, and BECAS's input has no way to carry one.
+
+**Fix.** `write_becas` refuses a mesh with ties: it raises `ValueError` with the number of
+tied nodes and the first ten of them, before it writes any file. A tied node generally sits
+part-way along its master's edge, so merging it into the master would not give a
+conforming mesh. To compare with BECAS, mesh the section conformingly, such as with
+`solid.from_geometry.section_mesh_from_cut`.
+
+**Verification.** `tests/test_becas_writer.py` writes an untied two-element mesh and reads it
+back, and checks that the same mesh with two tied nodes is refused, naming them, with no file
+written (it failed before the fix). The same-mesh BECAS tests are unchanged.
 
 ### SM-007
 
