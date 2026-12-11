@@ -19,7 +19,7 @@ requests.
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
 | [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Open | – | – |
-| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Fixed | #PRNUM | next |
+| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Fixed | #224 | next |
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
@@ -177,7 +177,7 @@ thicker than that radius.
 
 ### SM-005
 
-**Status:** Fixed (#PRNUM), found 2026-12-10 ([#188](https://github.com/samhughes-fea/anisotropic-section-model/issues/188)).
+**Status:** Fixed (#224), found 2026-12-10 ([#188](https://github.com/samhughes-fea/anisotropic-section-model/issues/188)).
 
 **Symptom.** `solid.from_geometry.section_mesh_from_cut` returns a Q8 element (element 3) with a
 non-positive Jacobian at its quadrature points on the IEA 15 MW tip section (r/L = 0.95,

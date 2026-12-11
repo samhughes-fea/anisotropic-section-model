@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- `section_mesh_from_cut` no longer inverts the skin element beside a short blunt trailing edge (as on the IEA 15 MW tip section): the trailing-edge column runs along the bisector of the two skin elements that meet there, instead of a tangent-stencil normal that a blunt face shorter than the stencil tilts past one of them. Other columns are unchanged (SM-005, #188) (#PRNUM).
+- `section_mesh_from_cut` no longer inverts the skin element beside a short blunt trailing edge (as on the IEA 15 MW tip section): the trailing-edge column runs along the bisector of the two skin elements that meet there, instead of a tangent-stencil normal that a blunt face shorter than the stencil tilts past one of them. Other columns are unchanged (SM-005, #188) (#224).
 
 ## [0.20.0] - 2026-12-11
 
