@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-11
+
 ### Changed
 
 - The removal of `PlyMaterial`, `Ply`, `PlyStrength`, `solid.bond_matrix`, the region and kind laminate fallback and `SolidSection(taper_rates=)` moves from 0.20.0 to 0.21.0: 1d-fem still uses some of them, and 0.20.0 ships the layered-cut builders it needs first. No public name is removed (#199).
