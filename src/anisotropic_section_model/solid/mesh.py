@@ -197,6 +197,8 @@ class SectionMesh:
         normal_of = {w.wall_id: _wall_normal(section, w) for w in section.walls}
         extend = _butt_extensions(section, laminates, corners) if junctions == "auto" else {}
         extend_rate = _butt_extension_rates(section, laminates, corners) if junctions == "auto" else {}
+        # walls on a mitred turn that the stack is too thick for: each fills its share of the turn
+        fills = _turn_fills(section, laminates, corners, extend)
         used_laminates = sorted({w.laminate_id for w in section.walls})
         thickness_keys = [(int(lid), k) for lid in used_laminates for k in range(len(laminates[lid].plies))]
         velocity: Dict[Tuple[int, int], List[np.ndarray]] = {key: [] for key in thickness_keys}
@@ -244,7 +246,9 @@ class SectionMesh:
                 return at
 
             e0, e1 = extend.get((w.wall_id, w.start), 0.0), extend.get((w.wall_id, w.end), 0.0)
-            nodes, elems = _structured_q8(place(rows, e0, e1), elements_along, len(rows) - 1)
+            fill = fills.get(w.wall_id)
+            nodes, elems = _structured_q8(place(rows, e0, e1) if fill is None else fill.place(w.wall_id, rows),
+                                          elements_along, len(rows) - 1)
             for key in thickness_keys:
                 lid, k = key
                 drows = _rows(_interface_derivative(len(lam.plies), k), rows_per_ply) \
@@ -253,8 +257,8 @@ class SectionMesh:
                 if not (np.any(drows) or d0 or d1):
                     velocity[key].append(np.zeros_like(nodes))
                     continue
-                velocity[key].append(_structured_q8(place(drows, d0, d1, origin=False), elements_along,
-                                                    len(rows) - 1)[0])
+                rate = place(drows, d0, d1, origin=False) if fill is None else fill.rate(w.wall_id, rows, drows)
+                velocity[key].append(_structured_q8(rate, elements_along, len(rows) - 1)[0])
             gv = 2 * (len(rows) - 1) + 1
             n_edge = gv                                      # nodes on the u = 0 (and u = 1) edge
             edges[(w.wall_id, w.start)] = list(range(offset, offset + n_edge))
@@ -375,6 +379,209 @@ def _mitre_points(section, laminates) -> Dict[int, Tuple[int, int]]:
         if 1.0 + _wall_normal(section, w0) @ _wall_normal(section, w1) < 0.2:
             continue
         out[pid] = (w0.wall_id, w1.wall_id)
+    return out
+
+
+def _trim_local_loops(Q: np.ndarray, T: np.ndarray) -> Tuple[np.ndarray, List[Tuple[int, int]]]:
+    """The offset polyline ``Q`` with the edges that run backwards collapsed, and the
+    vertices each collapse removed.
+
+    ``Q`` is an offset of a mid-line polyline whose edge ``k`` runs along ``T[k]``, its
+    vertices on the bisectors of the mid-line's corners. Where the offset is deeper than
+    the mid-line's radius of turn, an edge comes out reversed (its bisectors have crossed)
+    and the polyline loops back on itself. The edge that runs farthest backwards is
+    collapsed: its two neighbours are joined where their lines meet, as they meet once the
+    edge between them has shrunk to nothing, and this is repeated until no edge runs
+    backwards. A crossing of two parts of the polyline with no backward edge between them
+    (two sides of a section closing on each other) is not a local loop and is left alone.
+    Returns the trimmed points and, for each group of collapses, the first and last index
+    of the vertices of ``Q`` it removed. An end vertex of ``Q`` is never removed: a
+    collapse that would need it raises ``ValueError``.
+    """
+    pts = [np.asarray(q, dtype=float) for q in Q]
+    vid: List[Optional[int]] = list(range(len(pts)))        # vertex of Q, or None for a joined point
+    edge = list(range(len(pts) - 1))                         # the mid-line edge each edge follows
+    removed: set = set()
+    while True:
+        run = [float((pts[e + 1] - pts[e]) @ T[edge[e]]) for e in range(len(pts) - 1)]
+        e = int(np.argmin(run))
+        if run[e] > 0.0:
+            break
+        if e == 0 or e == len(pts) - 2:
+            raise ValueError("the offset folds at the end of the run")
+        p, r = pts[e - 1], T[edge[e - 1]]
+        q, s = pts[e + 1], T[edge[e + 1]]
+        den = float(r[0] * s[1] - r[1] * s[0])
+        if abs(den) <= 1e-12:
+            raise ValueError("the offset closes a turn of 180 degrees on itself")
+        d = q - p
+        x = p + (float(d[0] * s[1] - d[1] * s[0]) / den) * r
+        removed.update(v for v in vid[e:e + 2] if v is not None)
+        pts = pts[:e] + [x] + pts[e + 2:]
+        vid = vid[:e] + [None] + vid[e + 2:]
+        edge = edge[:e] + [edge[e + 1]] + edge[e + 2:]
+    cuts: List[Tuple[int, int]] = []
+    for v in sorted(removed):
+        if cuts and v == cuts[-1][1] + 1:
+            cuts[-1] = (cuts[-1][0], v)
+        else:
+            cuts.append((v, v))
+    return np.array(pts), cuts
+
+
+class _TurnFill:
+    """The walls of a mitred run that cross where the stack is thicker than the run's turn.
+
+    The faces and ply interfaces of a stack on a run of mitred walls are offset curves of
+    the mid-line, and each wall's strip ends on the bisector of its corner. Where the stack
+    reaches deeper than the mid-line's radius of turn, neighbouring bisectors cross inside
+    the stack and the offset curve loops back on itself: the strips fold over each other
+    (#187). Here every row of the stack follows its offset curve with the loops cut off
+    (``_trim_local_loops``), and the section points between the last bisectors that do not
+    cross, ``first`` and ``last``, are spread along each trimmed row in proportion to their
+    arc length on the mid-line. The two end columns are the usual mitred ones, so the
+    strips around the turn are unchanged and still share their nodes with it.
+    """
+
+    def __init__(self, points: np.ndarray, mitres: np.ndarray, tangents: np.ndarray, walls: Sequence[int]):
+        self.points = points                                 # section points first .. last
+        self.mitres = mitres                                 # their bisector per unit offset
+        self.tangents = tangents                             # direction of each wall between them
+        length = np.linalg.norm(np.diff(points, axis=0), axis=1)
+        self.s = np.concatenate([[0.0], np.cumsum(length)]) / length.sum()
+        self.walls = {wid: k for k, wid in enumerate(walls)}
+        self._rows: Dict[float, Tuple[np.ndarray, np.ndarray]] = {}
+
+    def _row(self, r: float) -> Tuple[np.ndarray, np.ndarray]:
+        if r not in self._rows:
+            pts, _ = _trim_local_loops(self.points + r * self.mitres, self.tangents)
+            seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+            keep = np.r_[True, seg > 0.0]                    # a cut point can fall on a vertex
+            pts, seg = pts[keep], seg[keep[1:]]
+            if len(pts) < 2:
+                raise ValueError("internal: a trimmed row of a turn has no length")
+            self._rows[r] = (pts, np.concatenate([[0.0], np.cumsum(seg)]) / seg.sum())
+        return self._rows[r]
+
+    def at(self, r: float, f: float) -> np.ndarray:
+        """The point at fraction ``f`` of the arc length of the trimmed row at offset ``r``."""
+        pts, frac = self._row(float(r))
+        k = int(np.clip(np.searchsorted(frac, f, side="right") - 1, 0, len(pts) - 2))
+        g = (f - frac[k]) / (frac[k + 1] - frac[k])
+        return (1.0 - g) * pts[k] + g * pts[k + 1]
+
+    def place(self, wall_id: int, rows: np.ndarray):
+        """The ``(u, v)`` map of a wall's strip, as ``from_thin_walled``'s ``place`` gives it."""
+        k = self.walls[wall_id]
+
+        def at(u, v):
+            r = np.interp(v * (len(rows) - 1), np.arange(len(rows)), rows)
+            p = self.at(r, self.s[k] + u * (self.s[k + 1] - self.s[k]))
+            return p[0], p[1]
+        return at
+
+    def rate(self, wall_id: int, rows: np.ndarray, drows: np.ndarray):
+        """How the strip's nodes move per unit change of the row offsets ``drows``: the
+        central difference of ``place`` (the trimmed rows are not affine in the offsets)."""
+        eps = 1e-5 * max(float(np.ptp(rows)), 1e-300)
+        plus, minus = self.place(wall_id, rows + eps * drows), self.place(wall_id, rows - eps * drows)
+
+        def at(u, v):
+            a, b = np.array(plus(u, v)), np.array(minus(u, v))
+            d = (a - b) / (2.0 * eps)
+            return d[0], d[1]
+        return at
+
+
+def _turn_fills(section, laminates, corners, extend) -> Dict[int, "_TurnFill"]:
+    """``{wall id: _TurnFill}`` for the walls of mitred runs whose stacks fold at a turn."""
+    if not corners:
+        return {}
+    walls = {w.wall_id: w for w in section.walls}
+    after = {w0: w1 for w0, w1 in corners.values()}
+    before = {w1: w0 for w0, w1 in corners.values()}
+    seen: set = set()
+    out: Dict[int, _TurnFill] = {}
+    for wid in after:
+        if wid in seen:
+            continue
+        # the run through this wall, from its first wall (or round a closed run once)
+        first = wid
+        while first in before and before[first] != wid:
+            first = before[first]
+        closed = first in before
+        run = [first]
+        while run[-1] in after and after[run[-1]] != first:
+            run.append(after[run[-1]])
+        seen.update(run)
+        bounds = []
+        for i in run:
+            lam = laminates[walls[i].laminate_id]
+            off = float(getattr(lam, "offset", 0.0))
+            bounds += [-0.5 * lam.thickness + off, 0.5 * lam.thickness + off]
+        if closed:
+            # open a closed run at the corner farthest from any wall that runs backwards on
+            # the deepest offsets, so no fold reaches the opening
+            P = np.array([section.endpoints(walls[i])[0] for i in run], dtype=float)
+            T = np.roll(P, -1, axis=0) - P
+            T /= np.linalg.norm(T, axis=1)[:, None]
+            N = np.column_stack([-T[:, 1], T[:, 0]])
+            B = (np.roll(N, 1, axis=0) + N) / (1.0 + np.einsum("ij,ij->i", np.roll(N, 1, axis=0), N))[:, None]
+            back = [k for r in (min(bounds), max(bounds))
+                    for k in np.flatnonzero(np.einsum("ij,ij->i", np.roll(P + r * B, -1, axis=0) - (P + r * B), T) <= 0.0)]
+            if not back:
+                continue
+            n = len(run)                                     # corner k: between walls k - 1 and k
+            gap = [min(min((k - j - 1) % n, (j - k) % n) for j in back) for k in range(n)]
+            k0 = int(np.argmax(gap))
+            run = run[k0:] + run[:k0]
+        ws = [walls[i] for i in run]
+        P = np.array([section.endpoints(ws[0])[0]] + [section.endpoints(w)[1] for w in ws], dtype=float)
+        T = np.diff(P, axis=0)
+        T /= np.linalg.norm(T, axis=1)[:, None]
+        N = np.column_stack([-T[:, 1], T[:, 0]])
+        B = np.empty_like(P)
+        B[0], B[-1] = N[0], N[-1]
+        for k in range(1, len(P) - 1):
+            B[k] = (N[k - 1] + N[k]) / (1.0 + N[k - 1] @ N[k])
+        if closed:
+            B[0] = B[-1] = (N[-1] + N[0]) / (1.0 + N[-1] @ N[0])
+        # the run's end points as the strips place them: a butt-jointed end runs past its point
+        ends = P.copy()
+        if not closed:
+            ends[0] -= extend.get((ws[0].wall_id, ws[0].start), 0.0) * T[0]
+            ends[-1] += extend.get((ws[-1].wall_id, ws[-1].end), 0.0) * T[-1]
+        windows: List[List[int]] = []
+        for r in (min(bounds), max(bounds)):
+            try:
+                cuts = _trim_local_loops(ends + r * B, T)[1]
+            except ValueError as exc:
+                raise ValueError(f"walls {[w.wall_id for w in ws]}: the stack is thicker than the turn of the "
+                                 f"mid-line and the turn cannot be filled: {exc}") from None
+            windows += [[i - 1, j + 1] for i, j in cuts]
+        if not windows:
+            continue
+        windows.sort()
+        merged = [windows[0]]
+        for a, b in windows[1:]:
+            if a < merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], b)
+            else:
+                merged.append([a, b])
+        for a, b in merged:
+            names = [ws[k].wall_id for k in range(max(a, 0), min(b, len(ws)))]
+            if not closed and (a < 1 or b > len(ws) - 1):
+                raise ValueError(f"walls {names}: the stack is thicker than the turn of the mid-line and the fold "
+                                 "reaches the end of the mitred run, so it cannot be filled; split the walls "
+                                 "differently or mesh the section with junctions='tie'")
+            lams = {(tuple(p.thickness for p in laminates[ws[k].laminate_id].plies),
+                     float(getattr(laminates[ws[k].laminate_id], "offset", 0.0))) for k in range(a, b)}
+            if len(lams) != 1:
+                raise ValueError(f"walls {names}: the stack is thicker than the turn of the mid-line, and the "
+                                 "walls' laminate offsets differ, so the turn cannot be filled")
+            fill = _TurnFill(P[a:b + 1], B[a:b + 1], T[a:b], [ws[k].wall_id for k in range(a, b)])
+            for k in range(a, b):
+                out[ws[k].wall_id] = fill
     return out
 
 
