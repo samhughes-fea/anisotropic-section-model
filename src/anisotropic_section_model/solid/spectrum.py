@@ -486,7 +486,7 @@ def _n_parts(mesh) -> int:
         if ra != rb:
             parent[ra] = rb
 
-    used = set()
+    used: set[int] = set()
     for conn in mesh.elements:
         used.update(int(v) for v in conn)
         for v in conn[1:]:
