@@ -4,7 +4,6 @@
 
 ### Changed
 
-- The bug log records four defects found by the IEA 15 MW section benchmark: `SectionMesh.from_thin_walled` folds elements at a thick blunt trailing edge (SM-004, #187), `section_mesh_from_cut` returns an inverted curved Q8 on the tip section (SM-005, #188), `write_becas` writes a tied mesh without its ties (SM-006, #189), and `SolidSectionAnalysis` with `initial_curvature` runs out of memory factoring its coupled system (SM-007, #192) (#190).
 - Example 15 builds its plies with LCM's card and ply (`card_from_constants`, `make_ply`) instead of the deprecated `PlyMaterial` and `Ply`, so it runs past their removal in 0.20.0; its numbers agree to round-off (#179).
 - Puck's default `S23 = R_TT` in `material_strength` and `PlyStrength.R_TT` come from laminate-constitutive-model's `PuckParameters.R_TT` instead of ASM's own copy of the formula; numbers unchanged (#177).
 
@@ -12,6 +11,10 @@
 
 - New `ThinWalledSection.from_layered_cut(cut, layers, laminate_for)` and `thin_walled.from_geometry.segment_laminates`: one laminate per wall segment from the segment's own layer keys and thicknesses, innermost first, as the geometry kernel's `cut_layer_assignment(cut, geo, extents)` gives them for layer extents. `laminate_for(keys, thicknesses, z)` returns the segment's whole stack (a laminate-constitutive-model `Laminate` or a `WallLaminate`), called once per distinct set of arguments; a ply book binds there and this package imports none. Skins and caps keep their outer face on the outer mould line, webs stay centred; a segment no extent reaches keeps its wall labels and thicknesses, which gives the same section as `from_geometry` (to 1e-9). Pins move to laminate-constitutive-model v0.8.0 (floor too), the geometry kernel v0.9.9 and shell-fem main e10a76f (#180).
 - Documentation: worked example 46, PreComp against the thin-walled and solid sections (`external.precomp`). Isotropic tubes from t/D = 1/200 to 1/10: PreComp's EA, EI and GJ are the closed forms times its outer-perimeter factor R_outer / R_mid (11 % at t/D = 1/10), and its GJ leaves out the walls' own Saint-Venant torsion. A two-web blade section: EA, EI and the tension centre within 1 % of the solid section, but PreComp's GJ is 51 % of it, because its torsion leaves out the webs and condenses the hoop stress ply by ply (Bredt's formula predicts the ratio within 0.6 % at every skin angle from 0° to 60°); its reported shear centre is its tension centre, 7 cm aft of the solid section's. V8 links to it (#167).
+
+### Documentation
+
+- The bug log records four defects found by the IEA 15 MW section benchmark: `SectionMesh.from_thin_walled` folds elements at a thick blunt trailing edge (SM-004, #187), `section_mesh_from_cut` returns an inverted curved Q8 on the tip section (SM-005, #188), `write_becas` writes a tied mesh without its ties (SM-006, #189), and `SolidSectionAnalysis` with `initial_curvature` runs out of memory factoring its coupled system (SM-007, #192) (#190).
 
 ### Fixed
 
