@@ -21,7 +21,7 @@ requests.
 | [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Open | – | – |
 | [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Open | – | – |
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Open | – | – |
-| [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Open | – | – |
+| [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #PRNUM | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -207,7 +207,7 @@ conforming mesh before writing.
 
 ### SM-007
 
-**Status:** Open, found 2026-12-10 ([#192](https://github.com/samhughes-fea/anisotropic-section-model/issues/192)).
+**Status:** Fixed (#PRNUM), found 2026-12-10 ([#192](https://github.com/samhughes-fea/anisotropic-section-model/issues/192)).
 
 **Symptom.** `SolidSectionAnalysis` with `initial_curvature` stops in `_curved_solution` with a
 SuperLU "invalid arguments" error or a `MemoryError` on blade sections that the straight solve
@@ -219,8 +219,27 @@ stations at r/L = 0, 0.08 and 0.95, pretwist plus prebend fails at all three at 
 (about 2,000 Q8); pretwist alone solves at 0.08 and 0.95 and fails at the root; nothing solves
 at level 2. So the solved pretwist value on a blade section cannot be mesh-converged.
 
-**Intended fix.** Factor the saddle matrix once and solve the coupled system iteratively (GMRES
-preconditioned by `I x S^-1`), or by blocks; otherwise refuse with a message that names the size.
+**Root cause.** The six load cases couple through the rate map `T` of the initial rates,
+`S X - N1 X T - N2 X T^2 = J`. `_curved_solution` wrote this as one sparse system
+`I x S - T^T x N1 - (T^2)^T x N2` and factored it whole. The coupling blocks join the six
+copies of the saddle matrix, so the factor's fill-in is far more than six times that of
+`S`. The tapered solve (`_tapered_solution`) built the same Kronecker system with the
+straight rate map and had the same growth.
+
+**Fix.** `_solve_rate_system` puts `T` in complex Schur form, `T = Q U Q^H` (Bartels and
+Stewart). With `Y = X Q` the system is triangular in the columns, so column `j` solves
+`(S - u_jj N1 - (U^2)_jj N2) y_j` with the earlier columns on the right-hand side. Only
+matrices the size of `S` are factored, one at a time: once for the straight rate map of a
+tapered section, up to six times (complex where the shift is) for curved rates. This is a
+direct solve, not an iteration. The curved and tapered solves both use it.
+
+**Verification.** On a 3,200-element Q8 strip with all three rates, peak memory falls from
+3.0 GB to 0.8 GB and the time from 44 s to 28 s. The stiffness agrees with the Kronecker solve
+to 1e-13 (curved) and 1e-15 (tapered). `tests/test_solid_initial_curvature.py` checks that
+neither solve factors a matrix larger than the saddle matrix, and that the result matches
+the Kronecker solve on a small mesh (it failed before the fix); the curvature and taper
+tests pass unchanged. The blade stations of the benchmark are still to be re-run with the
+fix.
 
 ## GBT and restrained torsion (GB)
 
