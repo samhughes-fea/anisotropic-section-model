@@ -916,14 +916,20 @@ class SolidSectionAnalysis:
         X = np.zeros((len(GEOMETRIC_TERMS), 2))
         inertia = 0.0
         mesh = self.mesh
+        cross = np.zeros(6)
         for p in self._points:
             G = self._benscoter_operator(p)
-            K8 += p.weight * G.T @ p.C @ G
-            X += self._geometric_rows(p, p.C @ G[:, 6:])
+            CG = p.C @ G
+            K8 += p.weight * G.T @ CG
+            # d against the six beam strains with all of B omega (GB-006): the Saint-Venant
+            # fields are energy-orthogonal to it, so a symmetric section has no twist-d term
+            cross += p.weight * CG[:, :6].T @ (p.B @ self._omega_tilde[p.dofs])
+            X += self._geometric_rows(p, CG[:, 6:])
             om = p.N @ self._omega_tilde[p.dofs[0::3]]
             inertia += p.weight * mesh.materials[mesh.material_ids[p.element]].rho * om * om
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = self._stiffness
+        K8[:6, 6] = K8[6, :6] = cross
         return K8, float(inertia), X
 
     @property
@@ -938,7 +944,11 @@ class SolidSectionAnalysis:
         through the wall thickness (secondary warping). In an element of a wall
         (``SectionMesh.stations``) ``d`` does not strain the wall in through-thickness shear
         (``_primary_shear``), so ``K[6, 6]`` is the primary warping's ``S``, as in thin-wall
-        theory. The leading 6 x 6 block is ``stiffness``; ``K[7, 7]`` is ``warping_constant``.
+        theory. Its couplings with the six beam strains, ``K[:6, 6]``, take all of ``B omega``,
+        to which the Saint-Venant fields are energy-orthogonal: without the through-thickness
+        part they would pick up the Saint-Venant shear that turns round at wall ends and
+        junctions, about 0.4 GJ on an I-beam (GB-006). The leading 6 x 6 block is
+        ``stiffness``; ``K[7, 7]`` is ``warping_constant``.
         """
         return self._benscoter[0].copy()
 

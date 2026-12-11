@@ -69,3 +69,17 @@ def test_a_mesh_without_walls_keeps_the_secondary_warping_shear():
     assert bare.benscoter_stiffness[6, 6] == pytest.approx(thin[6, 6] + extra, rel=3e-2)
     np.testing.assert_allclose(bare.stiffness, walls.stiffness, rtol=1e-12, atol=1e-12 * np.abs(walls.stiffness).max())
     assert bare.warping_constant == pytest.approx(walls.warping_constant, rel=1e-12)
+
+
+@pytest.mark.parametrize("geom", [_i_section(), _box()], ids=["i_section", "box"])
+def test_no_twist_warping_shear_coupling_on_a_symmetric_section(geom):
+    """GB-006: with only the primary warping in ``d``, the cross terms took up the Saint-Venant
+    shear that turns round at wall ends and junctions (0.4 GJ on an I-beam). They use all of
+    ``B omega``, to which the Saint-Venant fields are energy-orthogonal, so a doubly symmetric
+    isotropic section couples ``d`` with none of the six beam strains, as in thin-wall theory."""
+    thin, mesh = _both(geom)
+    solid = SolidSectionAnalysis(mesh).benscoter_stiffness
+    scale = np.sqrt(np.abs(np.diag(solid)[:6]) * solid[6, 6])
+    np.testing.assert_allclose(solid[:6, 6] / scale, 0.0, atol=1e-9)
+    np.testing.assert_allclose(solid[6, :6], solid[:6, 6])
+    assert solid[6, 6] == pytest.approx(thin[6, 6], rel=6e-2)
