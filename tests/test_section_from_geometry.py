@@ -111,7 +111,7 @@ def test_laminate_lookup_takes_exact_labels_and_deprecates_the_fallback(cut, lam
     assert laminate_lookup(web, {"shear_web_0": lam, "web": other}) is lam  # exact label, no warning
     assert laminate_lookup(web, lambda wall: lam if wall.kind == "web" else other) is lam
     assert laminate_lookup(web, {"shear_web_0": 7}, {7: lam}) is lam
-    with pytest.warns(DeprecationWarning, match="0.20.0"):
+    with pytest.warns(DeprecationWarning, match="0.21.0"):
         assert laminate_lookup(web, {"web": lam}) is lam
     with pytest.raises(KeyError, match="shear_web_0"):
         laminate_lookup(web, {"skin": other})

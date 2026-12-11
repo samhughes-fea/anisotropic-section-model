@@ -331,7 +331,7 @@ class ThinWalledSection:
         their laminate from ``laminates``, by full label (``"skin_suction_surface:bay_0"``)
         or from a callable ``laminates(wall)``; the fallback to the region
         (``"skin_suction_surface"``) and then the kind (``"skin"``, ``"web"``, ``"cap"``) is
-        deprecated, removal in 0.20.0 (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the
+        deprecated, removal in 0.21.0 (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the
         skin it is bonded to: along the bond the wall is the skin and cap stacked (cap
         plies inside, skin plies outside), named after the cap, as a cap laid on a skin
         is in a shell model. The wall stays on the skin mid-surface and the stacked
