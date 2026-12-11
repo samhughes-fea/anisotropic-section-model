@@ -541,7 +541,7 @@ class ThinWalledSectionAnalysis:
 
         Parameters
         ----------
-        load : HygrothermalState, mapping int -> HygrothermalState, or callable
+        load : laminate_constitutive_model.HygrothermalState, mapping int -> HygrothermalState, or callable
             laminate-constitutive-model's ``HygrothermalState`` for every wall, one per
             wall id, or ``load(wall_id, (y, z))``; each state is uniform or linear through
             the wall (``thin_walled.hygrothermal.state_function``). The plies' expansion
@@ -549,7 +549,7 @@ class ThinWalledSectionAnalysis:
 
         Returns
         -------
-        HygrothermalSectionResponse
+        anisotropic_section_model.thin_walled.hygrothermal.HygrothermalSectionResponse
             Free beam strains ``psi_T``, thermal section forces ``F_T = stiffness @ psi_T``
             (so ``F = stiffness @ (psi - psi_T)``) and the warping of the free beam; its
             residual wall forces are self-equilibrated (``thin_walled.hygrothermal``; R14).

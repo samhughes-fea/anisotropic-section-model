@@ -28,6 +28,7 @@ requests.
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
+| [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | next |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
 | [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | next |
 | [EX-001](#ex-001) | examples, tests | `run_all.py` and the import-boundary test read sources in the locale encoding and failed on Windows | Fixed | #142 | next |
@@ -456,3 +457,26 @@ so a 1 % bound has too little margin.
 
 **Fix.** The bound is 2 % (#167). It still catches a regression of the butt-joint error well
 past what SM-003 records.
+
+### DS-001
+
+**Status:** Fixed (#222), found 2026-12-11 ([#221](https://github.com/samhughes-fea/anisotropic-section-model/issues/221)).
+
+**Symptom.** The docs `build` job fails on main from #216 (fe908fa): `sphinx-build -W` stops on
+7 references it cannot resolve. Every pull request opened after it inherits the red job.
+
+**Evidence.** The job log of run 48893558573 lists `HygrothermalSectionResponse`,
+`HygrothermalState` and `LinearSectionField` in `ThinWalledSection.hygrothermal`,
+`ThinWalledSectionAnalysis.hygrothermal` and `HygrothermalBeamLoad`. The same build fails
+locally on fe908fa.
+
+**Root cause.** The site is nitpicky. Those docstrings named their types by short names that
+Sphinx cannot find from the page that documents them, and `HygrothermalSectionResponse` had no
+API entry. The cloud session that wrote #216 did not run the docs build before it merged.
+
+**Fix.** The docstrings name the types by their full paths, the API page documents
+`HygrothermalSectionResponse`, and `docs/conf.py` ignores the module's type aliases in field
+annotations.
+
+**Verification.** `sphinx-build -W --keep-going -b html docs` builds clean.
+

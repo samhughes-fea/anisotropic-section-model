@@ -308,7 +308,7 @@ class HygrothermalBeamLoad:
         section forces. A beam held straight carries ``-forces``.
     reference : tuple of float
         ``(X, Y)`` of the reference point.
-    response : HygrothermalSectionResponse
+    response : anisotropic_section_model.thin_walled.hygrothermal.HygrothermalSectionResponse
         The engine-frame solution (for ``SaintVenantRecovery.at(..., hygrothermal=)``).
     """
 
