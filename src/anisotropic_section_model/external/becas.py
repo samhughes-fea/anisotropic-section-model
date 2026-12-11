@@ -112,7 +112,19 @@ def read_becas(folder, theta_sign: Optional[float] = None, alpha_sign: Optional[
 
 def write_becas(mesh: SectionMesh, folder, theta_sign: Optional[float] = None, alpha_sign: Optional[float] = None) -> Path:
     """Write ``mesh`` as BECAS input in ``folder`` (created). Materials are numbered in the
-    order of their ASM ids; nodes and elements from 1."""
+    order of their ASM ids; nodes and elements from 1.
+
+    BECAS's 2D input has no ties, so a mesh with ties (``mesh.ties``, as
+    ``SectionMesh.from_thin_walled`` makes at butt joints and web feet) is refused: written
+    without them, its tied walls would come apart in BECAS. Write a conforming mesh, such as
+    one from ``solid.from_geometry.section_mesh_from_cut``, instead."""
+    if mesh.ties:
+        tied = sorted(int(n) for n in mesh.ties)
+        shown = ", ".join(str(n) for n in tied[:10]) + (", ..." if len(tied) > 10 else "")
+        raise ValueError(
+            f"write_becas: the mesh ties {len(tied)} node(s) to others (0-based nodes {shown}), "
+            "and BECAS's 2D input has no ties, so BECAS would solve the tied walls apart; "
+            "write a conforming mesh (no SectionMesh.ties) instead")
     ts = THETA_SIGN if theta_sign is None else theta_sign
     as_ = ALPHA_SIGN if alpha_sign is None else alpha_sign
     folder = Path(folder)
