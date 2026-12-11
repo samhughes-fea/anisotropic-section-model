@@ -377,8 +377,6 @@ shorter than a set fraction of the section, naming it. Workaround: cut kernel se
 remain where the cap-skin bond spills past the aft web foot; that is kernel SG-043
 (issue #242 there).
 
-## Closed forms (CF)
-
 ### GB-006
 
 **Status:** Fixed (#208), found 2026-12-11 ([#207](https://github.com/samhughes-fea/anisotropic-section-model/issues/207)) by 1d-fem's `test_benscoter_stiffness_of_an_isotropic_i_beam` when it moved to 0.20.0.
@@ -403,6 +401,8 @@ stresses and every committed example number.
 **Verification.** `tests/test_solid_benscoter.py::test_no_twist_warping_shear_coupling_on_a_symmetric_section`
 on the I-section and the box: $K[:6, 6]$ below 1e-9 of $\sqrt{K_{ii} S}$ and $S$ as before.
 Both cases fail on 0.20.0. 1d-fem's I-beam test passes again.
+
+## Closed forms (CF)
 
 ### CF-001
 
