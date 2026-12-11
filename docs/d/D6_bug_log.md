@@ -19,7 +19,7 @@ requests.
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
 | [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Open | – | – |
-| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Open | – | – |
+| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Fixed | #PRNUM | next |
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
@@ -177,18 +177,37 @@ thicker than that radius.
 
 ### SM-005
 
-**Status:** Open, found 2026-12-10 ([#188](https://github.com/samhughes-fea/anisotropic-section-model/issues/188)).
+**Status:** Fixed (#PRNUM), found 2026-12-10 ([#188](https://github.com/samhughes-fea/anisotropic-section-model/issues/188)).
 
 **Symptom.** `solid.from_geometry.section_mesh_from_cut` returns a Q8 element (element 3) with a
 non-positive Jacobian at its quadrature points on the IEA 15 MW tip section (r/L = 0.95,
 z = 111.15 m). The section can't be solved on that mesh.
 
 **Evidence.** Found by the thesis Chapter 6 section benchmark's same-mesh check, which ran at
-the other four stations. The element's corner areas are all positive, so the cause is where
-its curved mid-side nodes are placed.
+the other four stations. The element's corner areas are all positive. Reproduced on main at
+element sizes of 0.25, 0.5 and 1 % of chord: the inverted element is always a skin element
+beside the trailing-edge station, here the first suction-side one, in the innermost ply.
 
-**Intended fix.** Pull the mid-side nodes back, or make the edge straight, where a curved edge
-would invert the element; otherwise refuse and name the element.
+**Root cause.** Not the mid-side placement as first thought, but the trailing-edge column's
+direction. Every skin column runs along the loop's outward normal, taken from a tangent
+stencil a quarter of an element wide either side. The trailing-edge station lies on the
+loop's corner, so its stencil straddles the corner. At the tip the trailing edge is a blunt
+face 0.65 mm long, shorter than the 2.5 mm stencil, and the stencil's normal tilts about 45°
+towards the pressure side, past the chord of the suction-side element: that element's
+column at the trailing edge runs back along the element instead of across it, so its
+through-thickness direction reverses along it and the Jacobian changes sign. Elsewhere the
+stencil sits on a smooth part of the loop.
+
+**Fix.** The trailing-edge column takes the bisector of the two skin elements that meet
+there, the mitre of their chords' outward normals (`_bisector`), which lies inside the wedge
+they enclose. Its trailing-edge depth scale and its thickness velocities use the same
+direction. Every other column is unchanged.
+
+**Verification.** `tests/test_solid_cut_trailing_edge.py` meshes a skin wedge with a 1 mm
+blunt trailing edge at 0.5 and 1 % of chord; on main the 1 % mesh has an inverted element
+next to the trailing edge, now every Jacobian is positive, and the bisector lies outside both
+chords. All five IEA 15 MW stations of the benchmark now mesh at 0.25, 0.5 and 1 % of chord
+(the tip failed at all three).
 
 ### SM-006
 
