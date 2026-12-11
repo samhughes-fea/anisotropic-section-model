@@ -1,0 +1,497 @@
+# anisotropic_section_model/solid/spectrum.py
+"""The exact decaying spectrum of a section meshed in 2D: ``SectionSpectrum``.
+
+The Saint-Venant (central) solutions of ``SolidSectionAnalysis`` are one part of the linear
+response of a prismatic section. The rest is the decaying (end-effect) solutions: every
+restrained mode of a beam theory (restrained torsional warping, shear lag, distortion,
+restrained in-plane warping, wall-level end effects) is a kinematic approximation of part
+of this spectrum, so the spectrum is the reference those approximations are measured
+against.
+
+Formulation
+-----------
+With the section's whole displacement as the field ``g(y, z, x)`` (rigid motions
+included) the 3D strains are ``eps = B g + N_x g'`` (``section_analysis``), and stationary
+energy gives the equilibrium equations along the beam::
+
+    E g + G g' - M g'' = 0,     E = int B^T C B,  G = Cx - Cx^T,  M = int N_x^T C N_x
+
+with ``Cx = int B^T C N_x``. Solutions ``g = phi e^{lambda x}`` solve the quadratic
+eigenproblem ``Q(lambda) phi = (E + lambda G - lambda^2 M) phi = 0``. ``G`` is skew and
+``E``, ``M`` symmetric, so ``Q(lambda)^T = Q(-lambda)``: the eigenvalues come in pairs
+``+-lambda`` (one decays from each end), and in conjugate pairs, since the matrices are
+real. The left eigenvector at ``lambda`` is the right one at ``-lambda``.
+
+- ``lambda = 0`` carries the six rigid motions and their Jordan chains (algebraic
+  multiplicity 12: extension and torsion chains of length 2, the two bending chains of
+  length 4). These are Giavotto's two solution sets: the central space, whose section
+  forces are any constant (or, for the shears, linearly varying) force state, and whose
+  energy per unit length is ``F^T S F / 2`` with ``S`` the 6 x 6 flexibility.
+- ``lambda != 0``: the decaying solutions. In an anisotropic section ``lambda`` is
+  generally complex, so the decay oscillates. ``1 / |Re lambda|`` is how far the end effect
+  reaches, ``2 pi / |Im lambda|`` its wavelength.
+
+Method
+------
+The quadratic problem is linearised to the first-order pencil ``A z = lambda B_ z`` with
+``z = (phi, lambda phi)``, ``A = [[0, I], [E, G]]`` and ``B_ = [[I, 0], [0, M]]``,
+nondimensionalised by a section length ``L`` (``mu = lambda L``). The central space at
+``lambda = 0`` is built exactly, level by level, as the generalised null space of the
+pencil (one factorisation of ``E`` with its four rigid null vectors fixed). Its left
+space follows from the pairing above: ``S_ = [[G, -M], [I, 0]]`` maps the right central
+space to the left one. The decaying spectrum is then found by shift-and-invert Arnoldi
+(ARPACK) on ``(A - sigma B_)^{-1} B_`` with the central space projected out
+(``P = I - V (Y^T B_ V)^{-1} Y^T B_``), so the defective ``lambda = 0`` never enters the
+iteration. Each solve with ``A - sigma B_`` costs one sparse solve with ``Q(sigma)``, of the
+size of the section's own problem.
+
+Scope
+-----
+Prismatic sections: a ``SolidSectionAnalysis`` solved with ``initial_curvature`` or
+``taper_rates`` is refused. A uniformly curved or twisted section is still invariant along
+its axis, so its spectrum is exact too, but its central eigenvalues sit at the frame's
+rotation rates as well as at 0; that deflation comes in a follow-up (#197). A tapered
+section changes along its axis and has no ``e^{lambda x}`` solutions: its restrained modes
+come from the local section's spectrum with the first-order taper correction (P6).
+
+Classification
+--------------
+Each mode carries two fractions:
+
+- ``in_plane_fraction``: the share of the mode's strain energy (averaged over the
+  oscillation) in the hoop strain ``eps_ss`` of each element's wall axes (``s`` at the
+  element's wall angle ``alpha``): the in-plane bending and stretching of the walls round
+  the section. Restrained torsional warping and shear lag (axial stress and membrane
+  shear ``eps_xx``, ``gamma_xs``) score near 0; distortion, whose transverse wall bending
+  balances its longitudinal bending, near one half;
+- ``wall_fraction``: the share in the through-thickness components ``eps_nn``,
+  ``gamma_sn`` and ``gamma_xn``.
+
+and a label from them (``wall_fraction > 0.5`` first, then ``in_plane_fraction > IN_PLANE_SHARE = 0.25``),
+after the Ch6 taxonomy: ``"out-of-plane warping"`` (restrained
+torsional, extension and bending warping, shear lag), ``"in-plane deformation"``
+(distortion, transverse wall extension, restrained in-plane warping) or
+``"through-thickness"`` (wall-level end effects).
+
+Public API
+----------
+SectionSpectrum, SpectralMode.
+
+References
+----------
+Giavotto et al. (1983); Dong, Kosmatka and Lin (2001), Saint-Venant's problem for
+anisotropic cylinders. Theory and checks: docs/r/R13_section_spectrum.md.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import cached_property
+from typing import List, Optional, Tuple
+
+import numpy as np
+import numpy.typing as npt
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
+
+from anisotropic_section_model.stage_log import stage
+
+__all__ = ["SectionSpectrum", "SpectralMode"]
+
+#: labels of the three classes of decaying mode
+OUT_OF_PLANE = "out-of-plane warping"
+IN_PLANE = "in-plane deformation"
+THROUGH_THICKNESS = "through-thickness"
+
+#: share of the energy in hoop strain (``eps_ss``) above which a mode is in-plane deformation
+IN_PLANE_SHARE = 0.25
+
+_XX, _YY, _ZZ, _YZ, _XZ, _XY = range(6)
+
+
+@dataclass(frozen=True)
+class SpectralMode:
+    """One decaying solution ``g = phi e^{lambda x}`` of a prismatic section.
+
+    Attributes
+    ----------
+    lam : complex
+        ``lambda`` [1/m], with ``Re lambda < 0``: the solution decays into ``x > 0`` from an
+        end at ``x = 0``. Its partner ``-lambda`` decays from the other end.
+    phi : array (n_nodes, 3), complex
+        Nodal displacement ``(g_x, g_y, g_z)`` (``x`` the beam axis, engine frame), unit
+        ``int |g|^2 dA``.
+    decay_length : float
+        ``1 / |Re lambda|`` [m]: the distance in which the mode falls by ``e``.
+    wavelength : float
+        ``2 pi / |Im lambda|`` [m], ``inf`` for a real ``lambda``.
+    in_plane_fraction, wall_fraction : float
+        See the module notes.
+    label : str
+        ``"out-of-plane warping"``, ``"in-plane deformation"`` or ``"through-thickness"``.
+    residual : float
+        ``|Q(lambda) phi| / (|E| |phi|)``, the relative residual of the eigenpair.
+    """
+
+    lam: complex
+    phi: npt.NDArray[np.complex128]
+    decay_length: float
+    wavelength: float
+    in_plane_fraction: float
+    wall_fraction: float
+    label: str
+    residual: float
+
+
+class SectionSpectrum:
+    """Central space and slowest decaying solutions of a prismatic ``SolidSectionAnalysis``.
+
+    Parameters
+    ----------
+    analysis : SolidSectionAnalysis
+        A prismatic section (no ``initial_curvature``, no ``taper_rates``).
+    n_modes : int
+        How many decaying eigenvalues with ``Re lambda < 0`` to find, slowest first (each
+        complex conjugate counts once). Their ``-lambda`` partners are found with them.
+    shift : complex, optional
+        Look for the eigenvalues nearest ``shift`` [1/m] instead of the slowest ones (a
+        complex shift solves in complex arithmetic). The default sits just off zero.
+
+    Notes
+    -----
+    ``modes`` lists the decaying modes sorted by ``|Re lambda|`` (then ``Im lambda``);
+    ``central_basis`` the 12-dimensional central space; ``central_flexibility`` the 6 x 6
+    flexibility read off the central space alone, which reproduces
+    ``analysis.flexibility()`` to round-off.
+    """
+
+    def __init__(self, analysis, n_modes: int = 12, shift: Optional[complex] = None) -> None:
+        if getattr(analysis, "taper_rates", None) is not None:
+            raise NotImplementedError("a tapered section has no e^(lambda x) solutions; its restrained modes "
+                                      "come from the local section's spectrum with the taper correction (P6)")
+        if getattr(analysis, "_rates", None) is not None:
+            raise NotImplementedError("the spectrum of a section solved with initial_curvature is not available "
+                                      "yet (#197): solve the straight section")
+        if n_modes < 1:
+            raise ValueError("n_modes must be at least 1")
+        self.analysis = analysis
+        self.n_modes = int(n_modes)
+        nodes = analysis.mesh.nodes
+        span = nodes.max(axis=0) - nodes.min(axis=0)
+        #: the length [m] that nondimensionalises lambda (the larger extent of the section)
+        self.length = float(max(span.max(), 1e-300))
+        self.shift = None if shift is None else complex(shift)
+
+    # ------------------------------------------------------------------ #
+    # Operators (free warping coordinates, nondimensional: mu = lambda L)
+    # ------------------------------------------------------------------ #
+    @cached_property
+    def _ops(self) -> Tuple[sp.csr_matrix, sp.csr_matrix, sp.csr_matrix]:
+        an = self.analysis
+        m = an._matrices
+        E, Cx = m["E"], m["Cx"]
+        if "Mx" in m:
+            Mx = m["Mx"]
+        else:
+            nf = an.n_full
+            rows, cols, vals = [], [], []
+            for p in an._points:
+                k = p.weight * p.Nx.T @ p.C @ p.Nx
+                rr, cc = np.meshgrid(p.dofs, p.dofs, indexing="ij")
+                rows.append(rr.ravel())
+                cols.append(cc.ravel())
+                vals.append(k.ravel())
+            Mf = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(nf, nf))
+            Mx = (an.T.T @ Mf @ an.T).tocsr()
+        L = self.length
+        G = ((Cx - Cx.T) / L).tocsr()
+        M = (0.5 * (Mx + Mx.T) / L ** 2).tocsr()
+        E = (0.5 * (E + E.T)).tocsr()
+        return E, G, M
+
+    @property
+    def n(self) -> int:
+        """Warping unknowns (three per free node)."""
+        return self.analysis.n_dof
+
+    @cached_property
+    def _kernel(self) -> npt.NDArray[np.float64]:
+        """The four rigid null vectors of ``E`` (three translations and the in-plane rotation)."""
+        an = self.analysis
+        if _n_parts(an.mesh) > 1:
+            raise ValueError("the mesh is in more than one part (walls that share no nodes and no ties); "
+                             "each part moves rigidly on its own, which a section's spectrum cannot hold")
+        free = an._free_nodes
+        full = an._full_modes[:, :4]
+        rows = (3 * free[:, None] + np.arange(3)[None, :]).ravel()
+        K = full[rows]
+        Q, _ = np.linalg.qr(K)
+        E = self._ops[0]
+        scale = abs(E).sum(axis=1).max()
+        if np.abs(E @ Q).max() > 1e-8 * scale:
+            raise ValueError("the section's in-plane stiffness has a null space other than the rigid motions "
+                             "(a mesh of disconnected parts?)")
+        return Q
+
+    @cached_property
+    def _e_solver(self):
+        """Solves ``E a = r`` for ``r`` orthogonal to the rigid motions, with ``a`` too."""
+        E = self._ops[0]
+        K = self._kernel
+        S = sp.bmat([[E, sp.csr_matrix(K)], [sp.csr_matrix(K.T), None]], format="csc")
+        lu = spla.splu(S)
+        n, k = self.n, K.shape[1]
+
+        def solve(r: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+            r = np.atleast_2d(r.T).T
+            rhs = np.zeros((n + k, r.shape[1]))
+            rhs[:n] = r
+            return lu.solve(rhs)[:n]
+
+        return solve
+
+    # ------------------------------------------------------------------ #
+    # Central space (lambda = 0)
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def _orth(V: npt.NDArray[np.float64], tol: float = 1e-9) -> npt.NDArray[np.float64]:
+        U, s, _ = np.linalg.svd(V, full_matrices=False)
+        return U[:, s > tol * s[0]] if s.size and s[0] > 0 else U[:, :0]
+
+    @cached_property
+    def central_basis(self) -> npt.NDArray[np.float64]:
+        """Orthonormal basis (2n, 12) of the generalised null space of the pencil: states
+        ``(g, L g')`` of the polynomial (Saint-Venant) solutions."""
+        with stage("anisotropic_section_model", "section_spectrum") as rec:
+            E, G, M = self._ops
+            n = self.n
+            K = self._kernel
+            V = np.vstack([K, np.zeros_like(K)])
+            for _ in range(8):
+                W1, W2 = V[:n], V[n:]
+                rhs = M @ W2 - G @ W1
+                # combinations whose right-hand side is orthogonal to the rigid motions
+                _, s, vt = np.linalg.svd(K.T @ rhs)
+                tol = 1e-9 * max(np.abs(rhs).max(), 1e-300)
+                rank = int(np.sum(s > tol * np.sqrt(n)))
+                C = vt[rank:].T
+                if C.shape[1] == 0:
+                    break
+                phi = self._e_solver(rhs @ C)
+                new = np.vstack([phi, W1 @ C])
+                V2 = self._orth(np.hstack([V, new]))
+                if V2.shape[1] == V.shape[1]:
+                    break
+                V = V2
+            rec.set("central_dimension", int(V.shape[1]))
+            return V
+
+    @cached_property
+    def _left_central(self) -> npt.NDArray[np.float64]:
+        E, G, M = self._ops
+        n = self.n
+        V = self.central_basis
+        return np.vstack([G @ V[:n] - M @ V[n:], V[:n]])
+
+    def _B(self, z: npt.NDArray) -> npt.NDArray:
+        n = self.n
+        M = self._ops[2]
+        return np.concatenate([z[:n], M @ z[n:]]) if z.ndim == 1 else np.vstack([z[:n], M @ z[n:]])
+
+    @cached_property
+    def _projector(self):
+        V, Y = self.central_basis, self._left_central
+        YB = np.ascontiguousarray(self._B(Y).T)          # Y^T B_ (B_ is symmetric)
+        W = np.ascontiguousarray(V @ np.linalg.inv(YB @ V))
+
+        def project(z):
+            return z - W @ (YB @ z)
+
+        return project
+
+    @cached_property
+    def central_flexibility(self) -> npt.NDArray[np.float64]:
+        """The 6 x 6 flexibility from the central space alone: on every central state the
+        energy per unit length ``e^T C e / 2`` (``e = B g + N_x g'``) equals ``F^T S F / 2``
+        with ``F`` its section forces. Matches ``analysis.flexibility()`` to round-off."""
+        an = self.analysis
+        n = self.n
+        V = self.central_basis
+        Vf = an.T @ V[:n]
+        Vd = an.T @ V[n:] / self.length
+        F = np.zeros((6, V.shape[1]))
+        U = np.zeros((V.shape[1], V.shape[1]))
+        for p in an._points:
+            eps = p.B @ Vf[p.dofs] + p.Nx @ Vd[p.dofs]
+            sig = p.C @ eps
+            F += p.weight * p.Z.T @ sig
+            U += p.weight * eps.T @ sig
+        Fp = np.linalg.pinv(F, rcond=1e-10)
+        S = Fp.T @ U @ Fp
+        return 0.5 * (S + S.T)
+
+    # ------------------------------------------------------------------ #
+    # Decaying spectrum
+    # ------------------------------------------------------------------ #
+    def _solve_pencil(self, sigma: complex):
+        E, G, M = self._ops
+        n = self.n
+        Q = (E + sigma * G - sigma ** 2 * M).tocsc()
+        if isinstance(sigma, complex) and sigma.imag != 0.0:
+            Q = Q.astype(np.complex128)
+        else:
+            sigma = float(np.real(sigma))
+        lu = spla.splu(Q)
+        GmM = (G - sigma * M).tocsr()
+
+        def apply(z):
+            b = self._B(z)
+            b1, b2 = b[:n], b[n:]
+            x1 = lu.solve(np.asarray(b2 - GmM @ b1))
+            return np.concatenate([x1, b1 + sigma * x1])
+
+        return apply
+
+    @cached_property
+    def _eigen(self) -> Tuple[npt.NDArray[np.complex128], npt.NDArray[np.complex128]]:
+        n = self.n
+        L = self.length
+        sigma: complex = 1e-3 if self.shift is None else self.shift * L
+        complex_shift = isinstance(sigma, complex) and sigma.imag != 0.0
+        apply = self._solve_pencil(sigma)
+        project = self._projector
+        dtype = np.complex128 if complex_shift else np.float64
+
+        def matvec(v):
+            v = np.asarray(v).ravel()
+            return project(apply(project(v)))
+
+        op = spla.LinearOperator((2 * n, 2 * n), matvec=matvec, dtype=dtype)
+        n_central = self.central_basis.shape[1]
+        k = min(2 * n - n_central - 2, 4 * self.n_modes + 8)
+        v0 = project(np.random.default_rng(0).standard_normal(2 * n)).astype(dtype)
+        with stage("anisotropic_section_model", "section_spectrum") as rec:
+            nu, Z = spla.eigs(op, k=k, which="LM", v0=v0, ncv=min(2 * n - n_central - 1, max(2 * k + 1, 20)))
+            rec.set("eigenvalues", int(k))
+        mu = sigma + 1.0 / nu
+        return mu / L, Z
+
+    @cached_property
+    def modes(self) -> List[SpectralMode]:
+        """The decaying modes with ``Re lambda < 0``, slowest first (see ``SpectralMode``)."""
+        lam, Z = self._eigen
+        n = self.n
+        an = self.analysis
+        E, G, M = self._ops
+        Escale = float(abs(E).sum(axis=1).max())
+        tol = 1e-6 * np.abs(lam).max()
+        keep = [i for i in range(lam.size) if lam[i].real < -tol]
+        keep.sort(key=lambda i: (round(abs(lam[i].real) / tol), lam[i].imag))
+        out: List[SpectralMode] = []
+        for i in keep[:self.n_modes]:
+            phi = Z[:n, i]
+            mu = lam[i] * self.length
+            res = np.linalg.norm((E @ phi) + mu * (G @ phi) - mu ** 2 * (M @ phi)) / (Escale * np.linalg.norm(phi))
+            full = an.T @ phi
+            inp, wall, norm = self._fractions(full, lam[i])
+            full = full / np.sqrt(norm)
+            re = abs(lam[i].real)
+            im = abs(lam[i].imag)
+            if wall > 0.5:
+                label = THROUGH_THICKNESS
+            elif inp > IN_PLANE_SHARE:
+                label = IN_PLANE
+            else:
+                label = OUT_OF_PLANE
+            out.append(SpectralMode(complex(lam[i]), full.reshape(-1, 3), 1.0 / re,
+                                    2.0 * np.pi / im if im > 1e-9 * re else np.inf, inp, wall, label, float(res)))
+        return out
+
+    @property
+    def eigenvalues(self) -> npt.NDArray[np.complex128]:
+        """``lambda`` [1/m] of ``modes``."""
+        return np.array([m.lam for m in self.modes])
+
+    @cached_property
+    def all_eigenvalues(self) -> npt.NDArray[np.complex128]:
+        """Every eigenvalue the Arnoldi run found [1/m], both signs, unsorted."""
+        return self._eigen[0]
+
+    def _fractions(self, full: npt.NDArray[np.complex128], lam: complex) -> Tuple[float, float, float]:
+        """``(in_plane_fraction, wall_fraction, int |g|^2 dA)`` of a mode (module notes)."""
+        an = self.analysis
+        mesh = an.mesh
+        norm = e_ss = e_wall = e_tot = 0.0
+        for p in an._points:
+            d = p.dofs
+            u = p.N @ full[d].reshape(-1, 3)
+            norm += p.weight * float(np.sum(np.abs(u) ** 2))
+            eps = p.B @ full[d] + lam * (p.Nx @ full[d])
+            sig = p.C @ eps
+            al = np.deg2rad(mesh.alpha[p.element])
+            cs, sn = np.cos(al), np.sin(al)
+            R = np.array([[1.0, 0.0, 0.0], [0.0, cs, sn], [0.0, -sn, cs]])
+            e = R @ _tensor(eps, engineering=True) @ R.T
+            t = R @ _tensor(sig, engineering=False) @ R.T
+            w = np.real(t * np.conj(e))
+            e_tot += p.weight * float(np.sum(w))
+            e_ss += p.weight * float(w[1, 1])
+            e_wall += p.weight * float(w[2, 2] + 2.0 * w[1, 2] + 2.0 * w[0, 2])
+        if e_tot <= 0.0:
+            return 0.0, 0.0, norm
+        return e_ss / e_tot, e_wall / e_tot, norm
+
+    def biorthogonality(self) -> npt.NDArray[np.complex128]:
+        """``Y^T B Z`` between the left and right vectors of every eigenvalue found, each
+        left vector taken from the ``-lambda`` partner (``S_`` above); off-diagonal terms
+        vanish for distinct eigenvalues. Unpaired eigenvalues are left out."""
+        lam, Z = self._eigen
+        n = self.n
+        E, G, M = self._ops
+        idx, partner = [], []
+        for i in range(lam.size):
+            j = int(np.argmin(np.abs(lam + lam[i])))
+            if abs(lam[j] + lam[i]) < 1e-6 * abs(lam[i]):
+                idx.append(i)
+                partner.append(j)
+        R = Z[:, idx]
+        Zp = Z[:, partner]
+        Y = np.vstack([G @ Zp[:n] - M @ Zp[n:], Zp[:n]])
+        H = Y.T @ self._B(R)
+        d = np.sqrt(np.abs(np.diag(H)))
+        return H / np.outer(d, d)
+
+
+def _tensor(v: npt.ArrayLike, engineering: bool) -> npt.NDArray[np.complex128]:
+    """3 x 3 tensor of a Voigt vector ``[xx, yy, zz, yz, xz, xy]`` (halving engineering shears)."""
+    v = np.asarray(v)
+    f = 0.5 if engineering else 1.0
+    return np.array([[v[_XX], f * v[_XY], f * v[_XZ]],
+                     [f * v[_XY], v[_YY], f * v[_YZ]],
+                     [f * v[_XZ], f * v[_YZ], v[_ZZ]]])
+
+
+def _n_parts(mesh) -> int:
+    """Connected parts of a mesh, elements joined by shared nodes and by ties."""
+    parent = list(range(mesh.nodes.shape[0]))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def join(a: int, b: int) -> None:
+        ra, rb = root(int(a)), root(int(b))
+        if ra != rb:
+            parent[ra] = rb
+
+    used = set()
+    for conn in mesh.elements:
+        used.update(int(v) for v in conn)
+        for v in conn[1:]:
+            join(conn[0], v)
+    for node, row in mesh.ties.items():
+        for m, _ in row:
+            join(node, m)
+    return len({root(i) for i in used})
