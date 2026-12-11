@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The removal of `PlyMaterial`, `Ply`, `PlyStrength`, `solid.bond_matrix`, the region and kind laminate fallback and `SolidSection(taper_rates=)` moves from 0.21.0 to 0.22.0: 0.21.0 ships the Benscoter fix and new features, and 1d-fem still uses some of these names (#213) (#214).
+
 ### Added
 
 - `solid.SectionSpectrum`: the exact decaying spectrum of a prismatic section on its 2D mesh, the reference every restrained mode of a beam theory approximates (P1 of the generalised section model). It solves `(E + λG − λ²M) φ = 0` for the slowest decaying modes `g = φ e^{λx}` by shift-and-invert Arnoldi on the linearised pencil, after building the 12-dimensional central space at λ = 0 (the rigid motions and their Jordan chains) exactly and projecting it out. Each `SpectralMode` has λ, its nodal field, decay length, wavelength, residual and a label from where its energy sits (out-of-plane warping, in-plane deformation, through-thickness). `central_flexibility` gives the 6 × 6 from the central space alone (to 3e-11 of `SolidSectionAnalysis`). Checked against the Papkovich–Fadle roots of a strip (5e-6), the axisymmetric boundary layer of a tube (0.14 %), Vlasov's restrained torsion of an I-section (1e-4) and the thin-walled GBT's distortion of a box. Prismatic sections only: `initial_curvature` and `taper_rates` are refused for now. New R13 and worked example 48; D9 gets the generalised section model's diagram (#197) (#204).

@@ -136,11 +136,11 @@ def material_axes(theta_deg: float, alpha_deg: float) -> npt.NDArray[np.float64]
 
 
 def bond_matrix(R: npt.ArrayLike) -> npt.NDArray[np.float64]:
-    """Deprecated: use laminate-constitutive-model's ``bond_matrix_3d``; removal in 0.21.0.
+    """Deprecated: use laminate-constitutive-model's ``bond_matrix_3d``; removal in 0.22.0.
 
     Stress transformation ``sigma_section = T sigma_material`` for the rotation ``R``
     (columns: material axes in section axes), Voigt order ``VOIGT``.
     """
-    warnings.warn("solid.bond_matrix is deprecated and will be removed in 0.21.0: use "
+    warnings.warn("solid.bond_matrix is deprecated and will be removed in 0.22.0: use "
                   "laminate-constitutive-model's bond_matrix_3d", DeprecationWarning, stacklevel=2)
     return bond_matrix_3d(R)
