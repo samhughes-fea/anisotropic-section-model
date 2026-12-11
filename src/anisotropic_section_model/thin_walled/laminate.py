@@ -72,17 +72,19 @@ def _deprecated(name: str, use: str) -> None:
 
 
 def card_from_constants(E1: float, E2: float, G12: float, nu12: float, G13: float, G23: float,
-                        rho: float = 0.0, name: str = "ply") -> MaterialCard:
+                        rho: float = 0.0, name: str = "ply", hygrothermal: Any = None) -> MaterialCard:
     """An LCM ``MaterialCard`` from the in-plane and transverse shear constants of a ply.
 
     The 3D constants are laminate-constitutive-model's ``ElasticProperties3D.from_ply_constants``:
     the out-of-plane constants a wall laminate does not use are those of a transversely
     isotropic ply (``E3 = E2``, ``nu13 = nu12``, ``nu23 = E2 / (2 G23) - 1``, with LCM's
     fallbacks where those are not admissible); the wall's ``A``, ``B``, ``D`` and ``H`` do not
-    depend on them. The card has no strengths.
+    depend on them. The card has no strengths. ``hygrothermal`` (LCM's
+    ``HygrothermalProperties``) gives its thermal and moisture expansion, for
+    ``ThinWalledSection.hygrothermal``; without it the ply does not expand.
     """
     elastic = ElasticProperties3D.from_ply_constants(E1, E2, nu12, G12, G13, G23)
-    return MaterialCard(name, elastic, None, density=float(rho))
+    return MaterialCard(name, elastic, None, hygrothermal=hygrothermal, density=float(rho))
 
 
 def make_ply(material: Any, thickness: float, angle: float = 0.0) -> LcmPly:
@@ -348,10 +350,15 @@ class WallLaminate:
 
     @classmethod
     def isotropic(cls, E: float, nu: float, thickness: float, rho: float = 0.0,
-                  shear_correction: float = DEFAULT_SHEAR_CORRECTION) -> "WallLaminate":
-        """Single isotropic ply of the given thickness."""
+                  shear_correction: float = DEFAULT_SHEAR_CORRECTION, alpha: float = 0.0,
+                  beta: float = 0.0) -> "WallLaminate":
+        """Single isotropic ply of the given thickness; ``alpha`` [1/K] and ``beta`` [-] are its
+        thermal and moisture expansion coefficients (default none)."""
+        from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties
+
         G = E / (2.0 * (1.0 + nu))
-        card = card_from_constants(E, E, G, nu, G, G, rho, name="isotropic")
+        ht = HygrothermalProperties(alpha, alpha, beta1=beta, beta2=beta) if (alpha or beta) else None
+        card = card_from_constants(E, E, G, nu, G, G, rho, name="isotropic", hygrothermal=ht)
         return cls([LcmPly(card, thickness, 0.0)], shear_correction)
 
     @classmethod

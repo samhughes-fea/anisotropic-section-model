@@ -17,3 +17,12 @@ the public frame B [U4].
 .. autoclass:: SolidSection
    :members:
 ```
+
+Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
+
+```{eval-rst}
+.. autoclass:: anisotropic_section_model.thin_walled.hygrothermal.LinearSectionField
+   :members:
+
+.. autoclass:: anisotropic_section_model.thin_walled.hygrothermal.HygrothermalBeamLoad
+```
