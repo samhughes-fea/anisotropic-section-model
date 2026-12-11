@@ -27,7 +27,7 @@ requests.
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
-| [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #PR | next |
+| [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
 | [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | next |
@@ -381,7 +381,7 @@ remain where the cap-skin bond spills past the aft web foot; that is kernel SG-0
 
 ### GB-006
 
-**Status:** Fixed (#PR), found 2026-12-11 ([#207](https://github.com/samhughes-fea/anisotropic-section-model/issues/207)) by 1d-fem's `test_benscoter_stiffness_of_an_isotropic_i_beam` when it moved to 0.20.0.
+**Status:** Fixed (#208), found 2026-12-11 ([#207](https://github.com/samhughes-fea/anisotropic-section-model/issues/207)) by 1d-fem's `test_benscoter_stiffness_of_an_isotropic_i_beam` when it moved to 0.20.0.
 
 **Symptom.** On an isotropic, doubly symmetric I-beam meshed by
 `SectionMesh.from_thin_walled`, `benscoter_stiffness[5, 6]` was 97.6 N m² against a

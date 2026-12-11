@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- The solid section's Benscoter stiffness no longer couples the twist rate with the warping deviation on wall meshes: since GB-003 an isotropic I-beam had `benscoter_stiffness[5, 6]` at 0.4 GJ where thin-wall theory has none. `K[6, 6]` keeps the primary warping's shear and the couplings `K[:6, 6]` take the whole warping strain, to which the Saint-Venant fields are energy-orthogonal; the layup derivatives follow. The 6 × 6, S, EΓ, the stresses and every example number are unchanged (GB-006, #207) (#PR).
+- The solid section's Benscoter stiffness no longer couples the twist rate with the warping deviation on wall meshes: since GB-003 an isotropic I-beam had `benscoter_stiffness[5, 6]` at 0.4 GJ where thin-wall theory has none. `K[6, 6]` keeps the primary warping's shear and the couplings `K[:6, 6]` take the whole warping strain, to which the Saint-Venant fields are energy-orthogonal; the layup derivatives follow. The 6 × 6, S, EΓ, the stresses and every example number are unchanged (GB-006, #207) (#208).
 
 ## [0.20.0] - 2026-12-11
 
