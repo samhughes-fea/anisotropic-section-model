@@ -14,7 +14,7 @@
 
 ### Documentation
 
-- D10 specifies the planned `mode_basis` contract fields (generalised stiffness on `[q', q]`, mass, field labels with decay lengths, support rows, geometric and Brazier terms, recovery, `align_mode_basis`) for 1d-fem's planned general mode-basis element, and D9 lists the generalised section model's steps. Docs only (#195).
+- D10 specifies the planned `mode_basis` contract fields (generalised stiffness on `[q', q]`, mass, field labels with decay lengths, support rows, geometric and Brazier terms, recovery, `align_mode_basis`) for 1d-fem's planned general mode-basis element, and D9 lists the generalised section model's steps. Docs only (#195) (#196).
 - The bug log records four defects found by the IEA 15 MW section benchmark: `SectionMesh.from_thin_walled` folds elements at a thick blunt trailing edge (SM-004, #187), `section_mesh_from_cut` returns an inverted curved Q8 on the tip section (SM-005, #188), `write_becas` writes a tied mesh without its ties (SM-006, #189), and `SolidSectionAnalysis` with `initial_curvature` runs out of memory factoring its coupled system (SM-007, #192) (#190).
 
 ### Fixed
