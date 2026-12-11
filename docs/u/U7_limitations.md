@@ -53,12 +53,16 @@
   stations are 1d-fem's. Its layup derivatives are taken at fixed section forces, and
   are exact for every criterion away from a tie, including a switch of mode;
   `near_tie` flags where the maximum is about to move.
-- **Pretwist and curvature.** A solid section can be solved on the curved and twisted
-  beam (`initial_curvature`, [R12](../r/R12_initial_curvature.md)), warping included. The
-  station modifier `with_pretwist`, which thin-walled sections use, leaves out the helical
-  stretch of the warping and distortional fields, second order in k r for slender
-  blades. GBT matrices and layup derivatives of a curved solid section are not available
-  yet.
+- **Pretwist and curvature.** Solid and thin-walled sections can be solved on the curved
+  and twisted beam (`initial_curvature`, [R12](../r/R12_initial_curvature.md)), warping and
+  in-plane distortion included. The station modifier `with_pretwist` is first order and
+  rigid in the section plane: on a closed cell it overstates the extension–twist coupling
+  about 2.3 times and misses the torsional softening of a twisted cell, which grows as
+  `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
+  thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
+  `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
+  GBT matrices and layup derivatives of a curved section, and the wall strains of a curved
+  thin-walled section, are not available yet.
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).
