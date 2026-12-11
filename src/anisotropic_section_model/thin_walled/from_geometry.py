@@ -16,7 +16,7 @@ its laminates, using the cut's mid-surface graph (``SectionCut.mid_surface()``):
 - walls take their laminate by their full label, or from a callable ``laminates(wall)``
   (the shape a layup-binding layer such as plybook hands over). The fallback from the
   label to its region (the label without the ``:bay_k`` part) and then its kind
-  (``"skin"``, ``"cap"``, ``"web"``) is deprecated, removal in 0.21.0: binding layers to
+  (``"skin"``, ``"cap"``, ``"web"``) is deprecated, removal in 0.22.0: binding layers to
   laminates is the layup tool's job, not this package's.
 
 Axes. The blade frame of the geometry has z along the span, x along the chord and y
@@ -110,7 +110,7 @@ def laminate_lookup(wall, laminates: LaminateMap, library: Optional[Mapping[int,
     ``laminates`` gives a ``WallLaminate`` or a laminate id in ``library`` (as
     ``region_laminate.txt`` maps keys to ``laminate.txt`` ids). A map without the wall's
     full label still falls back to its region, then its kind, with a
-    ``DeprecationWarning`` (removal in 0.21.0): pass exact labels, or a callable that binds
+    ``DeprecationWarning`` (removal in 0.22.0): pass exact labels, or a callable that binds
     walls to laminates (plybook's).
     """
     key, lam = wall_entry(wall, laminates)
@@ -129,7 +129,7 @@ def wall_entry(wall, laminates) -> Tuple[str, Any]:
         if key in laminates:
             warnings.warn(
                 f"wall '{wall.label}' found its laminate by {key!r}; the fallback from a wall's label to "
-                "its region and kind is deprecated and will be removed in 0.21.0. Key the laminates by "
+                "its region and kind is deprecated and will be removed in 0.22.0. Key the laminates by "
                 "full wall label, or pass a callable laminates(wall) (plybook binds walls to laminates)",
                 DeprecationWarning, stacklevel=3)
             return key, laminates[key]

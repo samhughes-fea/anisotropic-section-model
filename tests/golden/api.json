@@ -189,7 +189,7 @@
    "tension_centre": "",
    "timoshenko_stiffness": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'"
   },
-  "signature": "(mesh, initial_curvature=None, taper_rates=None) -> 'None'"
+  "signature": "(mesh, initial_curvature=None, taper_rates=None, *, node_rates=None) -> 'None'"
  },
  "anisotropic_section_model.ThinWalledSection": {
   "kind": "class",
@@ -210,6 +210,7 @@
    "decay_length": "",
    "from_blade_mesh": "(cls, blade, z: 'Optional[float]' = None, tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
    "from_geometry": "(cls, cut, laminates, thickness_tol: 'float' = 0.01, **options) -> \"'ThinWalledSection'\"",
+   "from_layered_cut": "(cls, cut, layers, laminate_for, thickness_tol: 'Optional[float]' = 0.01, **options) -> \"'ThinWalledSection'\"",
    "from_segments": "(cls, segments: 'Sequence', tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
    "mass_matrix": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'",
    "normal": "",
@@ -315,6 +316,16 @@
   },
   "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, SolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None) -> None"
  },
+ "anisotropic_section_model.solid.SectionSpectrum": {
+  "kind": "class",
+  "members": {
+   "biorthogonality": "(self) -> 'npt.NDArray[np.complex128]'",
+   "compare": "(self, rates: 'npt.ArrayLike') -> 'List[Tuple[complex, Optional[complex], float]]'",
+   "eigenvalues": "",
+   "n": ""
+  },
+  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None) -> 'None'"
+ },
  "anisotropic_section_model.solid.SolidMaterial": {
   "kind": "class",
   "members": {
@@ -359,6 +370,11 @@
   },
   "signature": "(mesh: 'SectionMesh', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> 'None'"
  },
+ "anisotropic_section_model.solid.SpectralMode": {
+  "kind": "class",
+  "members": {},
+  "signature": "(lam: 'complex', phi: 'npt.NDArray[np.complex128]', decay_length: 'float', wavelength: 'float', in_plane_fraction: 'float', wall_fraction: 'float', label: 'str', residual: 'float') -> None"
+ },
  "anisotropic_section_model.solid.StationComparison": {
   "kind": "class",
   "members": {
@@ -372,6 +388,10 @@
    "as_dict": "(self) -> 'Dict[str, Union[str, float]]'"
   },
   "signature": "(name: 'str', solid: 'float', thin_walled: 'float', difference_from_thin_walled: 'float', relative_to_thin_walled: 'Union[float, str]', published: 'Union[float, str]', difference_from_published: 'Union[float, str]', relative_to_published: 'Union[float, str]') -> None"
+ },
+ "anisotropic_section_model.solid.benscoter_decay_rates": {
+  "kind": "function",
+  "signature": "(benscoter_stiffness: 'npt.ArrayLike', scale: 'float' = 1.0) -> 'npt.NDArray[np.complex128]'"
  },
  "anisotropic_section_model.solid.bond_matrix": {
   "kind": "function",
@@ -388,6 +408,10 @@
  "anisotropic_section_model.solid.compare_thick_stations": {
   "kind": "function",
   "signature": "(stations: 'Iterable', laminates: 'Mapping[str, object]', published_by_role: 'Optional[Mapping[str, Mapping[str, Any]]]' = None, **kwargs) -> 'Tuple[StationComparison, ...]'"
+ },
+ "anisotropic_section_model.solid.gbt_decay_rates": {
+  "kind": "function",
+  "signature": "(stiffness: 'npt.ArrayLike', n_modes: 'int', scale: 'float' = 1.0) -> 'npt.NDArray[np.complex128]'"
  },
  "anisotropic_section_model.solid.material_axes": {
   "kind": "function",
@@ -537,7 +561,7 @@
    "warping_constant": "",
    "warping_inertia": ""
   },
-  "signature": "(section: 'MidlineGeometry', laminates: 'Mapping[int, WallLaminate]', hoop: 'str' = 'free', n_sub: 'int' = 1) -> 'None'"
+  "signature": "(section: 'MidlineGeometry', laminates: 'Mapping[int, WallLaminate]', hoop: 'str' = 'free', n_sub: 'int' = 1, initial_curvature: 'Optional[Tuple[float, float, float]]' = None) -> 'None'"
  },
  "anisotropic_section_model.thin_walled.WALL_RESULTANTS": {
   "kind": "tuple",

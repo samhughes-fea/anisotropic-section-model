@@ -25,8 +25,10 @@ release.
 | FD-015 | Contract 3.2: ply rates of a blade cut's thin-walled taper in its 2D mesh's ply numbering | [D10](D10_package_boundary.md) | `test_blade_cut_taper_ply_rates.py` | #95 | 0.14.0 |
 | FD-016 | Contract 3.3: solid sections solved on a curved and twisted beam | [R12](../r/R12_initial_curvature.md) | `test_solid_initial_curvature.py` | #99 | 0.15.0 |
 | FD-017 | Contract 3.4: solid sections solved on a tapered beam | [R9](../r/R9_pretwist_taper.md) | `test_solid_taper_solved.py` | #105 | 0.16.0 |
-| FD-019 | Thermal and moisture loads on thin-walled sections: free beam strains, thermal section forces, residual wall and ply stresses | [R14](../r/R14_hygrothermal_sections.md) | `test_thin_walled_hygrothermal.py`, example 47 | #216 | next |
 | FD-018 | Laminate theory, ply stiffness and ply strengths from laminate-constitutive-model; `PlyMaterial`, `Ply`, `PlyStrength` deprecated | [D10](D10_package_boundary.md) | `test_lcm_adapters.py` | #129, #131 | 0.17.0 |
+| FD-019 | The exact decaying spectrum of a prismatic section: `solid.SectionSpectrum` | [R13](../r/R13_section_spectrum.md) | `test_section_spectrum.py`, example 48 | – | next |
+| FD-020 | Beam bases against the exact spectrum: `gbt_decay_rates`, `benscoter_decay_rates`, `SectionSpectrum.compare` | [R13](../r/R13_section_spectrum.md) §6a | `test_beam_decay_rates.py`, example 49 | – | next |
+| FD-021 | Thermal and moisture loads on thin-walled sections: free beam strains, thermal section forces, residual wall and ply stresses | [R14](../r/R14_hygrothermal_sections.md) | `test_thin_walled_hygrothermal.py`, example 47 | #216 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
