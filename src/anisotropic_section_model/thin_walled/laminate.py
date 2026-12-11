@@ -39,7 +39,7 @@ the reverse of this module's, so ``H`` is swapped.
 ``PlyMaterial`` and ``Ply`` still work, with a ``DeprecationWarning``: a ``WallLaminate``
 turns them into LCM plies (``PlyMaterial.to_material_card``: ``E3 = E2``, ``nu13 = nu12``
 and ``nu23 = E2 / (2 G23) - 1``, as ``SolidMaterial.from_ply`` assumes, and no strengths).
-They will be removed in 0.20.0; use LCM's ``MaterialCard`` and ``Ply``.
+They will be removed in 0.21.0; use LCM's ``MaterialCard`` and ``Ply``.
 
 See Also
 --------
@@ -63,7 +63,7 @@ from laminate_constitutive_model.laminate_mechanics import Ply as LcmPly
 
 DEFAULT_SHEAR_CORRECTION = 5.0 / 6.0
 _SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
-_REMOVAL = "0.20.0"
+_REMOVAL = "0.21.0"
 
 
 def _deprecated(name: str, use: str) -> None:

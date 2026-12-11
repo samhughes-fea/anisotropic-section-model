@@ -4,7 +4,8 @@
 
 ### Changed
 
-- Example 15 builds its plies with LCM's card and ply (`card_from_constants`, `make_ply`) instead of the deprecated `PlyMaterial` and `Ply`, so it runs past their removal in 0.20.0; its numbers agree to round-off (#179).
+- The removal of `PlyMaterial`, `Ply`, `PlyStrength`, `solid.bond_matrix`, the region and kind laminate fallback and `SolidSection(taper_rates=)` moves from 0.20.0 to 0.21.0: 1d-fem still uses some of them, and 0.20.0 ships the layered-cut builders it needs first. No public name is removed (#199).
+- Example 15 builds its plies with LCM's card and ply (`card_from_constants`, `make_ply`) instead of the deprecated `PlyMaterial` and `Ply`, so it runs past their removal in 0.21.0; its numbers agree to round-off (#179).
 - Puck's default `S23 = R_TT` in `material_strength` and `PlyStrength.R_TT` come from laminate-constitutive-model's `PuckParameters.R_TT` instead of ASM's own copy of the formula; numbers unchanged (#177).
 
 ### Added
