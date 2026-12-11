@@ -95,7 +95,10 @@ carbon rectangle with fibres along the beam and by 48 % with them at 30°. With 
 1. Build `V` and `Y` (R13 §4, steps 1–3) and factorise the bordered matrix
    `[[A, B_ V], [Y^T B_, 0]]` once. It is nonsingular because the central space is the
    whole generalised null space of the pencil. Its solution with a right-hand side `r`
-   that has `Y^T r = 0` is the complement solution of `A p = r`.
+   that has `Y^T r = 0` is the complement solution of `A p = r`. The stiffness rows of `A`
+   are larger than its identity rows by `|E|`, so they (and the border rows) are scaled to
+   order one before the LU, followed by two steps of iterative refinement on the
+   unscaled matrix. Without the scaling the solution loses about six digits.
 2. Assemble `f_0` and `f_1` (the free coordinates of R3: `T^T f`), and solve (R15.4).
 3. Form `h` and `N`, and pick `a_0` by least squares so that the section forces of
    `V a_0 + p_0` are zero. Run the power series of (R15.2) until it ends.
@@ -134,7 +137,7 @@ The centrifugal load of a rotation `omega` about an axis `a` through the point
 - On every central state `psi = S F` to 1e-10, shears included, on an off-axis composite
   bar.
 - **Lamé's tube** under internal pressure, open ends {cite:p}`timoshenko1970`: the axial
-  strain `-2 nu A / E` to 1e-7, and the stresses within 0.42 % of `p` on 64 x 4 Q8 (falling
+  strain `-2 nu A / E` to 1e-14, and the stresses within 0.42 % of `p` on 64 x 4 Q8 (falling
   with the mesh).
 - **Timoshenko and Goodier's beam** under a uniform load on one edge (§22, plane stress, a
   200 x 2 mm strip) {cite:p}`timoshenko1970`: at the section with no moment or shear,

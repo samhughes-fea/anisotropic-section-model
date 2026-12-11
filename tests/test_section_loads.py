@@ -43,7 +43,7 @@ def test_lame_tube_under_internal_pressure():
     r = SectionLoads(SolidSectionAnalysis(mesh)).response(
         SectionLoad.pressure(mesh, p, where=lambda y, z: np.hypot(y, z) < 0.5 * (a + b)))
     A, B = p * a * a / (b * b - a * a), p * a * a * b * b / (b * b - a * a)
-    assert r.strain_offset[0] == pytest.approx(-2 * nu * A / E, rel=1e-6)          # open ends
+    assert r.strain_offset[0] == pytest.approx(-2 * nu * A / E, rel=1e-9)          # open ends
     assert np.abs(r.strain_offset[1:]).max() < 1e-5 * abs(r.strain_offset[0])      # bending [1/m], shear, twist
     err = max(np.abs(s - _polar(0.0, A - B / (y * y + z * z), A + B / (y * y + z * z), y, z)).max()
               for _, y, z, s in r.stresses)

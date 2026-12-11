@@ -26,10 +26,10 @@ At the section where the section forces are zero, `SectionLoads.response(load)` 
 
 | Part | Section | Reference | Result |
 |---|---|---|---|
-| 1 | aluminium tube a = 80, b = 100 mm, internal pressure | Lamé, open ends | axial strain −2νA/E to 1e-7; stresses within 0.42 % of p on 64 × 4 Q8, falling with the mesh |
+| 1 | aluminium tube a = 80, b = 100 mm, internal pressure | Lamé, open ends | axial strain −2νA/E to 1e-14; stresses within 0.42 % of p on 64 × 4 Q8, falling with the mesh |
 | 2 | steel strip 200 × 2 mm, load q on one edge | Timoshenko & Goodier §22 (plane stress) | σ_x correction to 1e-4 q and σ_y to 3e-4 q; axial strain νq/2E and the curvature offset to 1e-7 |
 | 3 | aluminium cylinder a = 50, b = 100 mm, spinning at 300 rad/s about its own axis | plane strain with free ends | axial strain −νρΩ²(a² + b²)/2E to 3e-7; stresses within 0.27 % of the peak |
-| 4 | carbon [45/−45]s box 0.4 × 0.2 m: 2 kPa suction on the upper skin; edgewise self-weight; centrifugal at 50 m, 0.8 rad/s | beam equilibrium; mesh convergence | F′ = −r to 1e-7; strain offsets converge within 3 % from 16 to 32 elements per wall |
+| 4 | carbon [45/−45]s box 0.4 × 0.2 m: 2 kPa suction on the upper skin; edgewise self-weight; centrifugal at 50 m, 0.8 rad/s | beam equilibrium; mesh convergence | F′ = −r to 1e-7; strain offsets converge within 2 % from 16 to 32 elements per wall |
 
 ## How to read the results
 

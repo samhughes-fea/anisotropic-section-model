@@ -280,17 +280,26 @@ class SectionLoads:
         BV, BY = s._B(V), s._B(Y)
         YBV = BY.T @ V
         K = sp.bmat([[A, sp.csr_matrix(BV)], [sp.csr_matrix(BY.T), None]], format="csc")
-        lu = spla.splu(K)
+        # A's two block rows differ in scale by |E| (an identity over a stiffness): scale the
+        # stiffness rows (and the border rows, of the same size) to order one before LU
+        scale = 1.0 / max(abs(E).sum(axis=1).max(), 1e-300)
+        d = np.concatenate([np.ones(n), np.full(n + V.shape[1], scale)])
+        lu = spla.splu((sp.diags(d) @ K).tocsc())
         Ginv = np.linalg.inv(YBV)
         Nc = Ginv @ (Y.T @ (A @ V))
-        return A, V, BV, BY, Ginv, Nc, lu
+        return A, V, BV, BY, Ginv, Nc, (K.tocsr(), d, lu)
 
     def _bordered(self, r: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-        lu = self._pencil[-1]
+        """The complement solution of ``A p = r`` (``Y^T r = 0``): the bordered solve, with
+        two steps of iterative refinement on the unscaled matrix."""
+        K, d, lu = self._pencil[-1]
         n2 = 2 * self._spectrum.n
-        rhs = np.zeros(n2 + self._pencil[1].shape[1])
+        rhs = np.zeros(K.shape[0])
         rhs[:n2] = r
-        return lu.solve(rhs)[:n2]
+        x = lu.solve(d * rhs)
+        for _ in range(2):
+            x += lu.solve(d * (rhs - K @ x))
+        return x[:n2]
 
     def _left_project(self, c: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """``c`` less its central part (along ``B_ V``): the right-hand side the complement sees."""
