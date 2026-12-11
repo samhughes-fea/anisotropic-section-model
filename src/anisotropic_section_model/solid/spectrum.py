@@ -50,7 +50,7 @@ Scope
 Prismatic sections: a ``SolidSectionAnalysis`` solved with ``initial_curvature`` or
 ``taper_rates`` is refused. A uniformly curved or twisted section is still invariant along
 its axis, so its spectrum is exact too, but its central eigenvalues sit at the frame's
-rotation rates as well as at 0; that deflation comes in a follow-up (#197). A tapered
+rotation rates as well as at 0; that deflation comes with curved, twisted and tapered sections (P6). A tapered
 section changes along its axis and has no ``e^{lambda x}`` solutions: its restrained modes
 come from the local section's spectrum with the first-order taper correction (P6).
 
@@ -171,7 +171,7 @@ class SectionSpectrum:
                                       "come from the local section's spectrum with the taper correction (P6)")
         if getattr(analysis, "_rates", None) is not None:
             raise NotImplementedError("the spectrum of a section solved with initial_curvature is not available "
-                                      "yet (#197): solve the straight section")
+                                      "yet (P6 of the generalised section model): solve the straight section")
         if n_modes < 1:
             raise ValueError("n_modes must be at least 1")
         self.analysis = analysis

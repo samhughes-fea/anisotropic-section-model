@@ -118,7 +118,7 @@ eigenvalue and its `-lambda` partner).
 - Prismatic sections only. A section solved with `initial_curvature` is refused for now:
   a uniformly curved or twisted beam is still invariant along its axis, so its spectrum is
   exact too, but its central eigenvalues sit at the frame's rotation rates as well as at
-  0, and that deflation is a follow-up (#197). A tapered section (`taper_rates`) changes
+  0, and that deflation comes with P6. A tapered section (`taper_rates`) changes
   along its axis and has no `e^{lambda x}` solutions; its restrained modes come from the
   local section's spectrum with the first-order taper correction (P6 of the generalised
   section plan, [D9](../d/D9_roadmap.md)).
