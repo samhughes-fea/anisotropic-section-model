@@ -29,7 +29,8 @@ release.
 | FD-019 | The exact decaying spectrum of a prismatic section: `solid.SectionSpectrum` | [R13](../r/R13_section_spectrum.md) | `test_section_spectrum.py`, example 48 | – | next |
 | FD-020 | Beam bases against the exact spectrum: `gbt_decay_rates`, `benscoter_decay_rates`, `SectionSpectrum.compare` | [R13](../r/R13_section_spectrum.md) §6a | `test_beam_decay_rates.py`, example 49 | – | next |
 | FD-021 | Thermal and moisture loads on thin-walled sections: free beam strains, thermal section forces, residual wall and ply stresses | [R14](../r/R14_hygrothermal_sections.md) | `test_thin_walled_hygrothermal.py`, example 47 | #216 | next |
-| FD-022 | Contract 3.5: mode bases of 2D sections (`SectionAnalysis.mode_basis`, beam and solid GBT bases) for a general mode-basis beam | [R5](../r/R5_gbt.md), [D10](D10_package_boundary.md) | `test_solid_mode_basis.py` | #202 | next |
+| FD-022 | Lateral loads and body forces on the 2D section: `solid.SectionLoads`, `solid.SectionLoad` | [R15](../r/R15_section_loads.md) | `test_section_loads.py`, example 50 | – | next |
+| FD-023 | Contract 3.5: mode bases of 2D sections (`SectionAnalysis.mode_basis`, beam and solid GBT bases) for a general mode-basis beam | [R5](../r/R5_gbt.md), [D10](D10_package_boundary.md) | `test_solid_mode_basis.py` | #202 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
