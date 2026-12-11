@@ -136,6 +136,23 @@ def _ray_gap(origin, direction, outer: np.ndarray, skip: float, ccw: bool) -> fl
     return best
 
 
+def _bisector(before: np.ndarray, corner: np.ndarray, after: np.ndarray, ccw: bool) -> np.ndarray:
+    """Outward bisector at ``corner`` of the chords ``before -> corner`` and ``corner -> after``
+    of a loop (counter-clockwise if ``ccw``): the mitre of the chords' outward normals, or,
+    where the chords fold back onto each other (a cusp), the direction out of the cusp."""
+    u0 = (corner - before) / np.linalg.norm(corner - before)
+    u1 = (after - corner) / np.linalg.norm(after - corner)
+
+    def outward(u):
+        left = np.array([-u[1], u[0]])
+        return -left if ccw else left
+
+    b = outward(u0) + outward(u1)
+    if np.linalg.norm(b) <= 1e-12:
+        b = u0 - u1
+    return b / np.linalg.norm(b)
+
+
 def _medial_depth(origin, direction, outer: np.ndarray, gap: float, ccw: bool) -> float:
     """Distance along ``direction`` from ``origin`` to the medial axis of ``outer``.
 
@@ -415,11 +432,27 @@ def section_mesh_from_cut(
             b_ += loop.length
         return 0.5 * (a_ + b_)
 
+    # the column direction at each half-station: the loop's outward normal, except at the
+    # trailing-edge station. That station sits on the loop's corner, where the tangent
+    # stencil straddles the corner and, at a blunt trailing edge shorter than the stencil,
+    # tilts its normal towards one surface by up to about 45 degrees, past the chord of the
+    # skin element on that side: the column there then runs back along the element and the
+    # element inverts (#188). The trailing-edge column takes the bisector of the two skin
+    # elements that meet there (the mitre of their chords' outward normals), which lies
+    # inside the wedge they enclose.
+    te_ray = _bisector(loop.at(stations[-1]), loop.at(stations[0]), loop.at(stations[1 % M]), loop.ccw)
+
+    def ray(I):
+        if I % (2 * M) == 0:
+            return te_ray
+        return loop.outward(half_station(I), hn)
+
     # trailing-edge shortening: available depth from the OML towards the other side
     outer_poly = np.array([loop.at(s) + 0.5 * ts * loop.outward(s, hn) for s in np.linspace(0, loop.length, 4 * M, endpoint=False)])
 
-    def depth_scale(s):
-        n_out = loop.outward(s, hn)
+    def depth_scale(I):
+        s = half_station(I)
+        n_out = ray(I)
         O = loop.at(s) + 0.5 * ts * n_out
         gap = _ray_gap(O, -n_out, outer_poly, skip=1e-3 * ts, ccw=loop.ccw)
         if gap >= 2.0 * ts:
@@ -497,9 +530,9 @@ def section_mesh_from_cut(
         if I not in scale_cache:
             # no deeper than the neighbouring half-stations: at a sharp trailing edge the
             # tip's own ray runs along the chord and sees no closure
-            scale_cache[I] = min(depth_scale(half_station(I + k)) for k in (-1, 0, 1))
+            scale_cache[I] = min(depth_scale(I + k) for k in (-1, 0, 1))
         d = depth_skin[J // 2] if J % 2 == 0 else 0.5 * (depth_skin[J // 2] + depth_skin[J // 2 + 1])
-        n_out = loop.outward(s, hn)
+        n_out = ray(I)
         k = node(key, loop.at(s) + (0.5 * ts - scale_cache[I] * d) * n_out)
         meta[k] = ("skin", I, s, scale_cache[I], d)
         return k
@@ -539,7 +572,7 @@ def section_mesh_from_cut(
                     return skin_node(I, 2 * nr)
                 s = half_station(I)
                 d = depth_cap[J // 2] if J % 2 == 0 else 0.5 * (depth_cap[J // 2] + depth_cap[J // 2 + 1])
-                n_out = loop.outward(s, hn)
+                n_out = ray(I)
                 k = node(("cap", I % (2 * M), J), loop.at(s) + (0.5 * ts - d) * n_out)
                 meta[k] = ("cap", I % (2 * M), s, cr, clam.thickness - (d - ts))
                 return k
@@ -631,7 +664,7 @@ def section_mesh_from_cut(
 
     node_velocities = None if not velocities else _thickness_velocities(
         len(pos), meta, lam_by_id, lam_ids, skin_lam, skin_elem_label, web_info, stations, loop, hn, ts, h,
-        face_node, edge_links)
+        face_node, edge_links, ray)
     mesh = SectionMesh(np.array(pos), elements, kinds, mids, thetas, alphas, mats, section_id,
                        plies=plies, velocities=node_velocities, tie_points=[], stations=station_of)
     # extra attributes of cut meshes only, not SectionMesh fields
@@ -657,7 +690,7 @@ def _ply_rate(lam, p: float) -> np.ndarray:
 
 
 def _thickness_velocities(n_nodes, meta, lam_by_id, lam_ids, skin_lam, skin_elem_label, web_info, stations,
-                          loop, hn, ts, h, face_node, edge_links) -> Dict[Tuple[int, int], np.ndarray]:
+                          loop, hn, ts, h, face_node, edge_links, ray) -> Dict[Tuple[int, int], np.ndarray]:
     """``d nodes / d t`` of every ply of every laminate of a cut mesh (``SectionMesh.velocities``).
 
     The geometry's mid-lines stay put, as in the thin-walled model of the same cut: the skin
@@ -709,7 +742,7 @@ def _thickness_velocities(n_nodes, meta, lam_by_id, lam_ids, skin_lam, skin_elem
             offset[k] = 0.5 * ts - (ts + clam.thickness - pc)
         else:
             continue
-        V[k] += rate[:, None] * loop.outward(s, hn)[None, :]
+        V[k] += rate[:, None] * ray(I)[None, :]
 
     eps = 1e-4 * h
 
