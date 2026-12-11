@@ -1,4 +1,4 @@
-# R12 · Initial twist and curvature: the solid section on a curved beam
+# R12 · Initial twist and curvature: the section on a curved beam
 
 ## 1. Problem
 
@@ -138,7 +138,87 @@ solved section matches it within 0.2 % up to $k b = 0.5$ and 1.1 % at $k b = 1$,
 strip's EA has fallen by 14 % and `with_pretwist`, first order by construction, stays at
 Rosen's values.
 
-## 8. References
+## 8. The thin-walled section
+
+`ThinWalledSectionAnalysis(section, laminates, initial_curvature=)` solves a thin-walled
+section on the same curved and twisted beam (`thin_walled.initial_curvature`). It takes the
+strains of (R12.3) through a Kirchhoff wall, so it is a theory, not a mesh of the solid:
+
+1. **Wall strains.** A wall point at `rho` with tangent `t`, normal `n = e_x x t`,
+   `r_t = rho . t` and `r_n = rho . n` sits on a helix. Along the wall surface its strains
+   gain, to first order in the rates times the section size,
+
+   $$
+   \begin{aligned}
+   \delta\varepsilon_{xx} &= k_1\,(r_t^2\varphi + r_t\,\mathbf n\cdot\boldsymbol\gamma + r_n w_{,s}) + k_2 u_z - k_3 u_y,\\
+   \delta\gamma_{xs} &= k_1\,(r_n\varepsilon_{ss} + r_t\beta - u_n) + (k_3 t_y - k_2 t_z)\,w,
+   \end{aligned}
+   \tag{R12.6}
+   $$
+
+   and the wall curvatures the matching through-thickness terms (an order `(t/b)^2`
+   smaller). `u` is the in-plane displacement of the wall mid-lines, `beta = du_n/ds`, and
+   `sqrt(g)` divides the strains that carry `d/dx` and weights the area, as in R12.3.
+2. **Ring.** On a straight beam the walls' hoop strains are free (R5's wall law). Here the
+   mid-lines move in the section plane as a ring of frame elements, with each wall's full
+   `ABD`, `eps_ss = du_s/ds` and `kappa_ss = -d2u_n/ds2`. The ring carries the walls'
+   Poisson contraction into (R12.6), and it lets the section distort under the pressure of
+   its own turning stresses: von Kármán's ovalisation of a curved tube and the torsional
+   softening of a twisted closed cell, where the shear flow on each twisted wall presses it
+   by about `2 k1 q`. Its mean translation and rotation are held at zero.
+3. **Solution.** The warping, the ring and the beam strains solve (R12.5) with the
+   operators of points 1 and 2 (Bartels–Stewart in the Schur basis of `T_k`).
+4. **Zero rates.** The ring changes the straight section slightly (hoop strains that do
+   not fit together, and the Poisson field of the strain rates). So that zero rates give
+   the straight section bit for bit, the stiffness is the straight section's plus this
+   model's change from zero rates to `k`.
+
+Measured against the solid section on the same walls (`tests/test_thin_walled_initial_curvature.py`
+and the scripts of the pull request). First-order terms are `(K(k) - K(-k)) / 2k`, scaled by
+`sqrt(K_ii K_jj)` of the straight section; the error is the largest error over the largest term:
+
+| Section (walls) | Pretwist | Flap curvature | Edge curvature |
+|---|---|---|---|
+| Box 0.4 × 0.2 m, isotropic 4 mm, `nu = 0.3` | 1.5 % | 3.8 % | 0.3 % |
+| I-section, isotropic | 0.1 % | 0.6 % | 3.3 % |
+| Channel, UD glass | 2.0 % | 0.9 % | 0.9 % |
+| Box, foam sandwich | 6 % | 5.5 % | 6 % |
+| Box, quasi-isotropic glass `[0/45/-45]s` | 9 % | 3 % | 10 % |
+| Box, `[45/-45]s` glass | 27 % | 2 % | 11 % |
+| Channel, quasi-isotropic glass | 35 % (`V_y` term) | 2 % | 4 % |
+
+Homogeneous walls (isotropic, orthotropic, UD) are within 4 %. A wall of `±45°` plies keeps
+ply-level terms that its `ABD` does not see: diagonal first-order terms that change sign with
+the stacking order and halve when the plies are interleaved twice as finely, up to 0.06 per
+metre of the scaled terms on the boxes above. An orthotropic wall with the `[45/-45]s`
+laminate's effective constants is within 3 %.
+
+At finite rates the ring gives the solid section's distortion:
+
+| Check | Solid section | Thin-walled |
+|---|---|---|
+| Twisted isotropic box, `GJ` change at `k_Z` = 0.02 / 0.05 rad/m | −1.6 % / −9.3 % | −1.9 % / −10.9 % |
+| Twisted quasi-isotropic glass box, at 0.02 / 0.05 / 0.2 rad/m | −3.7 % / −19 % / −79 % | −4.1 % / −21 % / −80 % |
+| Twisted foam sandwich box, at 0.05 / 0.2 rad/m | −0.5 % / −7.7 % | −0.2 % / −3.4 % |
+| Curved tube, von Kármán factor at `l` = 1 / 2 | 1.634 / 1.167 (exact) | 1.633 / 1.167 |
+
+The torsional softening of a twisted closed cell grows as `(k b^2 / t)^2`: a box 0.4 m wide
+with 2 mm walls loses 6 % of its `GJ` at 0.02 rad/m, with 8 mm walls 0.4 %. `with_pretwist`
+(R9.2) has none of it, and on a closed cell its extension–twist coupling is 2.3 times the
+solved one (0.43 of it is solved, 0.44 in the solid); on an open I-section the two agree within
+1 %.
+
+Limits of the thin-walled section, besides those of section 6:
+
+- The ring walls are Kirchhoff: a sandwich ring distorts more than it lets it (the foam box
+  above has half the solid section's softening), as with the GBT modes before
+  `wall_theory="mindlin"` (R5 §3.5).
+- Ply-level terms of laminated walls are not modelled (above).
+- Only `hoop="free"`. Wall strains, stresses, the Benscoter and third-order data, the GBT
+  matrices and the layup derivatives of a curved thin-walled section are refused for now;
+  the second-order terms and axial points stay the straight section's.
+
+## 9. References
 
 {cite:t}`yu2002` for the curved and twisted beam; {cite:t}`giavotto1983` for the section
 equations; {cite:t}`hodges2006`, §3.4, for the pretwisted strip.

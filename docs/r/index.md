@@ -21,7 +21,8 @@ other manuals cite these documents by key, [R2], and their equations by number,
 | [R9](R9_pretwist_taper.md) | Station modifiers: pretwist and taper | `SectionAnalysis.with_pretwist`, `with_taper`, `thin_walled.taper`, `SolidSectionAnalysis(taper_rates=)` | Written |
 | [R10](R10_beamdyn_windio.md) | BeamDyn and windIO section tables | `BeamDynBlade`, `axes` | Written |
 | [R11](R11_second_order_terms.md) | Second-order, buckling and Brazier terms for beam codes | `SectionAnalysis.geometric_terms`, `axial_points`, `gbt_geometric_terms`, `gbt_brazier_terms` | Written |
-| [R12](R12_initial_curvature.md) | Initial twist and curvature: the solid section on a curved beam | `solid.SolidSectionAnalysis(initial_curvature=)` | Written |
+| [R12](R12_initial_curvature.md) | Initial twist and curvature: the section on a curved beam | `solid.SolidSectionAnalysis(initial_curvature=)`, `ThinWalledSectionAnalysis(initial_curvature=)` | Written |
+| [R13](R13_section_spectrum.md) | The decaying spectrum of a prismatic section | `solid.SectionSpectrum` | Written |
 
 ## Document template
 
@@ -47,4 +48,5 @@ R9_pretwist_taper
 R10_beamdyn_windio
 R11_second_order_terms
 R12_initial_curvature
+R13_section_spectrum
 ```

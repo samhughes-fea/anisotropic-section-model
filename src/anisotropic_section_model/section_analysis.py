@@ -647,6 +647,10 @@ class SectionAnalysis:
         shear (``CrossSectionModes``, for sandwich walls), with the transverse shear stiffness of
         ``gbt_shear_model`` (an LCM section model); the beam matrices do not change.
         """
+        if (gbt or gbt_modes or gbt_shear_modes) and any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0))):
+            raise NotImplementedError(
+                "GBT matrices of a section solved with initial_curvature are not checked yet; "
+                "build the GBT section without it")
         if (gbt or gbt_modes or gbt_shear_modes) and analysis.hoop != "restrained":
             from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
@@ -709,6 +713,7 @@ class SectionAnalysis:
             G_gbt,
             gbt_brazier=brazier,
             frame=ENGINE_FRAME,
+            initial_curvature=rates if curved else None,
         )
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()

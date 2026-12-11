@@ -154,6 +154,9 @@ class CrossSectionModes:
         if wall_theory not in WALL_THEORIES:
             raise ValueError(f"wall_theory must be one of {WALL_THEORIES}, got {wall_theory!r}")
         self.wall_theory = wall_theory
+        if any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0))):
+            raise NotImplementedError("cross-section modes of a section solved with initial_curvature are "
+                                      "not available yet; build them on the straight section")
         if analysis.hoop != "restrained":
             analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
                                                  n_sub=analysis.n_sub)

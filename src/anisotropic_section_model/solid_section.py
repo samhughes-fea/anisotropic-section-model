@@ -38,14 +38,14 @@ class SolidSection:
         ``node_rates`` ``(n_nodes, 2)``: ``(dX/dZ, dY/dZ)`` of each mesh node, frame B, to
         solve the section on a tapered beam (rates enter in B, as the curvatures do). See
         ``solid.SolidSectionAnalysis``. ``taper_rates``, the same rates in the mesh's own
-        axes ``(y, z)`` = B's ``(Y, X)``, is deprecated (removal 0.20.0)."""
+        axes ``(y, z)`` = B's ``(Y, X)``, is deprecated (removal 0.22.0)."""
         from .solid.section_analysis import SolidSectionAnalysis
 
         if taper_rates is not None:
             if node_rates is not None:
                 raise ValueError("give node_rates (frame B) or the deprecated taper_rates, not both")
             warnings.warn("SolidSection(taper_rates=) in the mesh's axes is deprecated and will be removed in "
-                          "0.20.0: give node_rates=(dX/dZ, dY/dZ) per node, in B", DeprecationWarning, stacklevel=2)
+                          "0.22.0: give node_rates=(dX/dZ, dY/dZ) per node, in B", DeprecationWarning, stacklevel=2)
         elif node_rates is not None:
             taper_rates = point_to_swapped(np.asarray(node_rates, dtype=float))
         self.mesh = mesh

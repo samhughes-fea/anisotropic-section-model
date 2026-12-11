@@ -28,7 +28,9 @@ of the code the site documents. Run it locally with `python scripts/validation.p
 (rewrite the tables) or `--check` (compare only); it needs the test environment.
 
 The pretwist coupling (R9.2) and the curved and twisted section (R12) are checked in
-`test_solid_initial_curvature.py` against the pretwisted strip and the exact curved bar; the
+`test_solid_initial_curvature.py` against the pretwisted strip and the exact curved bar, and
+the thin-walled section on a curved beam in `test_thin_walled_initial_curvature.py` against the
+solid section and von Kármán's factor (R12 section 8); the
 taper solved in the section (R9 section 3.5) and the tapered-box closed form (R9.5) in
 `test_solid_taper_solved.py`, against a plane-stress model of a tapered strip. The
 second-order, GBT buckling and Brazier terms of R11 are checked in 1d-fem, where the beams
