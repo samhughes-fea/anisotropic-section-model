@@ -34,9 +34,12 @@ measurement of where the thin-walled engine is good enough
    sandwich shear stiffness from laminate-constitutive-model): a sandwich ring within 4 %.
    Left: the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
    up to 80 % stiff) and the layup derivatives of Mindlin modes.
-4. Thin-walled: the helical stretch of the warping and distortional fields under pretwist
-   and curvature, and the first-order shear–bending and extension–bending rate couplings
-   that example 40 finds missing.
+4. Thin-walled: pretwist and curvature solved in the section. Done:
+   `ThinWalledSectionAnalysis(initial_curvature=)` (R12 section 8), with a ring that lets the
+   walls move in the section plane, within 4 % of the solid section on homogeneous walls and
+   with its torsional softening of twisted closed cells and von Kármán's factor. Left: a
+   Mindlin ring for sandwich walls, ply-level terms of `±45°` stacks, and the wall strains,
+   GBT matrices and layup derivatives of a curved thin-walled section.
 5. Thermal and hygral section loads and residual ply stresses, last.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
@@ -47,6 +50,33 @@ decaying spectrum of the solid section and the spectral basis cut from it; secon
 Brazier terms and the alignment between stations; then lateral, body and thermal loads on the
 basis. Each step ships as a contract minor with its 1d-fem pair. The checks along the span run
 in 1d-fem; the reference beams stay frozen ([0002](../decisions/0002-reference-beams-frozen.md)).
+The exact spectrum (P1) is in: `solid.SectionSpectrum` ([R13](../r/R13_section_spectrum.md),
+example 48, #197), for prismatic sections; curved and twisted sections come with P6.
+
+```{mermaid}
+flowchart TB
+    IN["Section mesh and ply laws, one station"]
+    SP["Spectrum (P1)<br/>λ = 0: Saint-Venant 6 × 6<br/>λ ≠ 0: decaying modes"]
+    GB["Generalised basis (P2)<br/>central + slow decaying modes<br/>GBT matrices, mass, second order"]
+    PS["Particular solutions (P4, P5)<br/>lateral loads, body forces<br/>thermal, hygral, residual"]
+    GBT["Thin and solid GBT (P3)<br/>fixed bases, checked"]
+    SC["Section contract<br/>optional fields, minor version"]
+    FEM["1d-fem (span side)<br/>mode-basis and GBT elements; static, eigen, buckling"]
+    IN --> SP
+    IN --> GB
+    IN --> PS
+    SP --> GB
+    PS --> GB
+    SP -. checks .-> GBT
+    GB --> SC
+    SC --> FEM
+```
+
+*Figure D9.1. The generalised section model: three section-level layers, one contract. One 2D
+section problem feeds every mode ASM delivers. The spectrum is the reference for everything
+below it: the generalised basis is cut from it, and today's two GBTs are checked against it.
+P6 (curved, twisted and tapered sections) and P7 (wall-level end effects, a check only)
+extend the same layers.*
 
 Curved thin walls are not planned while sections are drawn with at least 5 straight walls
 per radian of turn: example 40 has the polygon within 1 % there.

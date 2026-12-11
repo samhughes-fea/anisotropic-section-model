@@ -1,0 +1,160 @@
+# R13 · The decaying spectrum of a prismatic section
+
+## 1. Problem
+
+The Saint-Venant solutions of [R3](R3_solid_section.md) are the part of a prismatic
+section's linear response that loads at the ends reach everywhere along the beam. The
+rest is the decaying solutions: self-equilibrated end effects that die out away from a
+clamp, a load or a change of section. Every restrained mode of a beam theory (restrained
+torsional warping [R4](R4_restrained_torsion.md), shear lag and distortion
+[R5](R5_gbt.md), restrained Poisson contraction, wall-level end effects) is a kinematic
+approximation of part of them. This document computes them exactly on the 2D mesh of R3,
+so that the approximations can be measured against them. It is the eigenvalue form of
+Giavotto's method {cite:p}`giavotto1983`, as in {cite:p}`dong2001`, at one station
+([D10](../d/D10_package_boundary.md)).
+
+## 2. Definitions and assumptions
+
+1. **Frame and fields.** The engine frame of R3: `x` along the beam, `(y, z)` in the
+   section. `g(y, z, x)` is the section's whole displacement, rigid motions included, with
+   nodal values `g` on the mesh.
+2. **Operators.** As in R3, the 3D strains are `eps = B g + N_x g'`. With `C` the material
+   stiffness,
+
+   \begin{equation*}
+   \mathbf E = \int \mathbf B^{\mathsf T} \mathbf C \mathbf B \, dA, \quad
+   \mathbf C_x = \int \mathbf B^{\mathsf T} \mathbf C \mathbf N_x \, dA, \quad
+   \mathbf M = \int \mathbf N_x^{\mathsf T} \mathbf C \mathbf N_x \, dA, \quad
+   \mathbf G = \mathbf C_x - \mathbf C_x^{\mathsf T} .
+   \tag{R13.1}
+   \end{equation*}
+
+3. **Assumption A1.** The section is prismatic: the mesh, materials and axes do not change
+   along `x`, and the beam is straight.
+4. **Assumption A2.** Linear elasticity; `C` positive definite, so `E` is positive
+   semi-definite with the four rigid null vectors (translations in `x`, `y`, `z` and the
+   rotation about `x`) and `M` is positive definite.
+
+## 3. Derivation
+
+Stationary energy `(1/2) int int eps^T C eps dA dx` with `eps = B g + N_x g'` gives, after
+integrating the `g'` terms by parts along `x`,
+
+\begin{equation*}
+\mathbf E \mathbf g + \mathbf G \mathbf g' - \mathbf M \mathbf g'' = \mathbf 0 ,
+\tag{R13.2}
+\end{equation*}
+
+the warping equation of R3 with the beam strains folded into `g`. Solutions
+`g = phi e^{lambda x}` solve the quadratic eigenproblem
+
+\begin{equation*}
+\mathbf Q(\lambda)\,\boldsymbol\varphi = \left(\mathbf E + \lambda \mathbf G - \lambda^2 \mathbf M\right)\boldsymbol\varphi = \mathbf 0 .
+\tag{R13.3}
+\end{equation*}
+
+Since `G` is skew and `E`, `M` symmetric, `Q(lambda)^T = Q(-lambda)`: `det Q(lambda) =
+det Q(-lambda)`, so the eigenvalues come in pairs `+-lambda`, one decaying from each end,
+and the left eigenvector at `lambda` is the right one at `-lambda`. The matrices are real,
+so the eigenvalues also come in conjugate pairs.
+
+**The central space.** Polynomial solutions `g = sum_k a_k x^k / k!` satisfy
+`E a_k + G a_{k+1} - M a_{k+2} = 0` for every `k`. Their top coefficient is a rigid motion
+(a null vector of `E`); each lower one exists when the right-hand side is orthogonal to
+the rigid motions. They are the Jordan chains of `lambda = 0`: extension and torsion of
+length 2, the two bendings of length 4, so the algebraic multiplicity is 12. Every one of
+them carries section forces `F = int Z^T C eps dA` that are constant, or linear for the
+shears, and the energy per unit length of each, at a section where the bending moments of
+the shear states vanish, is
+
+\begin{equation*}
+\tfrac12 \int \boldsymbol\varepsilon^{\mathsf T}\mathbf C\boldsymbol\varepsilon \, dA
+= \tfrac12 \mathbf F^{\mathsf T} \mathbf S \mathbf F ,
+\tag{R13.4}
+\end{equation*}
+
+with `S` the flexibility of R3. So the central space alone fixes the 6 x 6.
+
+**The decaying solutions.** `lambda != 0`. With `Re lambda < 0` the solution decays into
+`x > 0` from an end at `x = 0` and falls by `e` over `1 / |Re lambda|`. A complex `lambda`
+oscillates with wavelength `2 pi / |Im lambda|` as it decays.
+
+## 4. Algorithm
+
+1. Scale by a section length `L` (the larger extent of the mesh): `mu = lambda L`,
+   `G -> G / L`, `M -> M / L^2`.
+2. Linearise (R13.3) to the pencil `A z = mu B_ z`, `z = (phi, mu phi)`, with
+   `A = [[0, I], [E, G]]` and `B_ = [[I, 0], [0, M]]`.
+3. Build the central space `V` (12 columns) as the generalised null space of the pencil,
+   level by level: start from the rigid motions `(phi, 0)`; at each level, keep the
+   combinations `w` of the current basis for which `M w_2 - G w_1` is orthogonal to the
+   rigid motions, and solve `E phi = M w_2 - G w_1` (one factorisation of `E` with its null
+   vectors fixed) to add `(phi, w_1)`. Stop when the basis stops growing.
+4. The left central space is `Y = S_ V`, with `S_ = [[G, -M], [I, 0]]`, which maps a
+   right eigenvector at `-mu` to a left one at `mu` (section 3).
+5. Shift and invert: the eigenvalues `nu` of `P (A - sigma B_)^{-1} B_ P`, with the
+   projector `P = I - V (Y^T B_ V)^{-1} Y^T B_` removing the central space, give
+   `mu = sigma + 1 / nu`, nearest `sigma` first (ARPACK). One solve with `A - sigma B_`
+   is one sparse solve with `Q(sigma)`, of the size of the section problem. `sigma` is
+   just off zero for the slowest modes, or a chosen target (complex if needed).
+6. Keep `Re lambda < 0`, sort by `|Re lambda|`, report each mode's residual
+   `|Q(lambda) phi| / (|E| |phi|)`.
+7. Label each mode by where its strain energy (averaged over the oscillation) sits in
+   each element's wall axes `(x, s, n)`: the through-thickness share
+   (`eps_nn`, `gamma_sn`, `gamma_xn`) above one half is `through-thickness`; else a hoop
+   share (`eps_ss`) above 0.25 is `in-plane deformation`; else `out-of-plane warping`.
+
+## 5. Implementation
+
+`solid.SectionSpectrum(analysis, n_modes=12, shift=None)` (`solid/spectrum.py`):
+`central_basis` (step 3), `central_flexibility` ((R13.4), by least squares over the
+central states), `modes` (`SpectralMode`: `lam`, `phi`, `decay_length`, `wavelength`,
+`in_plane_fraction`, `wall_fraction`, `label`, `residual`), `eigenvalues`,
+`all_eigenvalues` (both signs) and `biorthogonality()` (`Y^T B_ Z` between every found
+eigenvalue and its `-lambda` partner).
+
+## 6. Limits
+
+- Prismatic sections only. A section solved with `initial_curvature` is refused for now:
+  a uniformly curved or twisted beam is still invariant along its axis, so its spectrum is
+  exact too, but its central eigenvalues sit at the frame's rotation rates as well as at
+  0, and that deflation comes with P6. A tapered section (`taper_rates`) changes
+  along its axis and has no `e^{lambda x}` solutions; its restrained modes come from the
+  local section's spectrum with the first-order taper correction (P6 of the generalised
+  section plan, [D9](../d/D9_roadmap.md)).
+- A mesh of disconnected parts (more rigid motions than four) is refused.
+- The classification is a label on the energy, not a decomposition: a mode that mixes
+  distortion and warping gets the label of its larger share.
+- Wall-level end effects decay within a wall thickness; resolving them needs several
+  elements through each ply.
+
+## 7. Verification
+
+`tests/test_section_spectrum.py` and worked example 48:
+
+- The central space is 12-dimensional and gives the 6 x 6 of R3 to 1e-10 on a strip, a
+  tube, an I-section, a box at four meshes and an off-axis composite bar with coupled
+  terms.
+- A thin strip (40 x 1 Q8, `t / b = 0.01`) has the first symmetric and antisymmetric
+  Papkovich–Fadle roots of plane stress {cite:p}`fadle1941` to 5e-6.
+- A thin tube (`R / t = 100`) has the axisymmetric bending boundary layer of shell theory,
+  `lambda = beta (-1 +- i)`, `beta = (3 (1 - nu^2))^{1/4} / sqrt(R t)`
+  {cite:p}`timoshenko1959`, to 0.14 %, an `O(t / R)` difference.
+- An open I-section's slowest mode is real, out-of-plane warping, and decays at Vlasov's
+  `k = sqrt(GJ / E Gamma)` {cite:p}`vlasov1961` to 1e-4.
+- A 0.4 x 0.2 m aluminium box's slowest mode is a complex distortion pair that converges,
+  at order 1.2 on refining along the walls, to the thin-walled GBT's distortional root
+  ([R5](R5_gbt.md), example 19): 6e-4 after Richardson extrapolation, GCI 0.6 % on the
+  finest mesh.
+- Benscoter's limit: with the box's walls made 10^4 times stiffer in their own plane, the
+  mode whose axial field is the torsional warping function is `-7.54 +- 2.65 i` against
+  Benscoter's real `k = 7.05` 1/m {cite:p}`benscoter1954` ([R4](R4_restrained_torsion.md)): the
+  one-term warping field misses the warping's shear lag. With isotropic walls the same
+  warping rides on the distortion mode, 13 times slower.
+- Every eigenpair's residual is below 1e-11, the `+-lambda` pairs are found together and
+  their vectors are biorthogonal to 1e-6.
+
+## 8. References
+
+{cite:p}`giavotto1983`, {cite:p}`dong2001`, {cite:p}`fadle1941`, {cite:p}`timoshenko1959`,
+{cite:p}`vlasov1961`, {cite:p}`benscoter1954`.

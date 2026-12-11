@@ -189,7 +189,7 @@
    "tension_centre": "",
    "timoshenko_stiffness": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'"
   },
-  "signature": "(mesh, initial_curvature=None, taper_rates=None) -> 'None'"
+  "signature": "(mesh, initial_curvature=None, taper_rates=None, *, node_rates=None) -> 'None'"
  },
  "anisotropic_section_model.ThinWalledSection": {
   "kind": "class",
@@ -210,6 +210,7 @@
    "decay_length": "",
    "from_blade_mesh": "(cls, blade, z: 'Optional[float]' = None, tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
    "from_geometry": "(cls, cut, laminates, thickness_tol: 'float' = 0.01, **options) -> \"'ThinWalledSection'\"",
+   "from_layered_cut": "(cls, cut, layers, laminate_for, thickness_tol: 'Optional[float]' = 0.01, **options) -> \"'ThinWalledSection'\"",
    "from_segments": "(cls, segments: 'Sequence', tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
    "mass_matrix": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'",
    "normal": "",
@@ -315,6 +316,15 @@
   },
   "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, SolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None) -> None"
  },
+ "anisotropic_section_model.solid.SectionSpectrum": {
+  "kind": "class",
+  "members": {
+   "biorthogonality": "(self) -> 'npt.NDArray[np.complex128]'",
+   "eigenvalues": "",
+   "n": ""
+  },
+  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None) -> 'None'"
+ },
  "anisotropic_section_model.solid.SolidMaterial": {
   "kind": "class",
   "members": {
@@ -358,6 +368,11 @@
    "warping_inertia": ""
   },
   "signature": "(mesh: 'SectionMesh', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> 'None'"
+ },
+ "anisotropic_section_model.solid.SpectralMode": {
+  "kind": "class",
+  "members": {},
+  "signature": "(lam: 'complex', phi: 'npt.NDArray[np.complex128]', decay_length: 'float', wavelength: 'float', in_plane_fraction: 'float', wall_fraction: 'float', label: 'str', residual: 'float') -> None"
  },
  "anisotropic_section_model.solid.StationComparison": {
   "kind": "class",
