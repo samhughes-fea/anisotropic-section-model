@@ -18,6 +18,10 @@ requests.
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
+| [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Open | – | – |
+| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Open | – | – |
+| [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Open | – | – |
+| [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -149,6 +153,74 @@ change (a node tied onto a coincident node moves with it).
 `test_ply_thickness_derivatives_through_tied_junctions`, now against rebuilt sections.
 Worked example 44 checks every thickness derivative to 1e-5 (1e-4 for the second-order
 terms) and the mass rate to ρ times the meshed flange length, 69 of 69 checks.
+
+### SM-004
+
+**Status:** Open, found 2026-12-10 ([#187](https://github.com/samhughes-fea/anisotropic-section-model/issues/187)).
+
+**Symptom.** `SectionMesh.from_thin_walled` folds elements at a blunt trailing edge. On the
+IEA 15 MW blade cut by the geometry kernel (windIO 2.0), the skin mid-line turns about 60°
+within a few millimetres there, under a 35 mm stack (trailing-edge reinforcement and
+skin). The straight mitred strips fold their inner faces over each other: at r/L = 0.22,
+segments 81-82 and 237-238; at r/L = 0.70, segment 241. The 2D solid section can't be built.
+
+**Evidence.** Found by the thesis Chapter 6 section benchmark. Refining the mesh does not
+help. `solid.from_geometry.section_mesh_from_cut` fills the trailing-edge wedge, but it binds
+one laminate per wall, so it can't carry a windIO layup.
+
+**Root cause.** Each segment is meshed as a straight strip of the stack's thickness, and the
+mitre at a turn assumes that the stack is thin next to the turn's radius. Here the stack is
+thicker than that radius.
+
+**Intended fix.** Fill a turn whose stack is thicker than its radius, as
+`section_mesh_from_cut` fills the wedge, or refuse and name the segments.
+
+### SM-005
+
+**Status:** Open, found 2026-12-10 ([#188](https://github.com/samhughes-fea/anisotropic-section-model/issues/188)).
+
+**Symptom.** `solid.from_geometry.section_mesh_from_cut` returns a Q8 element (element 3) with a
+non-positive Jacobian at its quadrature points on the IEA 15 MW tip section (r/L = 0.95,
+z = 111.15 m). The section can't be solved on that mesh.
+
+**Evidence.** Found by the thesis Chapter 6 section benchmark's same-mesh check, which ran at
+the other four stations. The element's corner areas are all positive, so the cause is where
+its curved mid-side nodes are placed.
+
+**Intended fix.** Pull the mid-side nodes back, or make the edge straight, where a curved edge
+would invert the element; otherwise refuse and name the element.
+
+### SM-006
+
+**Status:** Open, found 2026-12-10 ([#189](https://github.com/samhughes-fea/anisotropic-section-model/issues/189)).
+
+**Symptom.** `external.becas.write_becas` writes a `SectionMesh` with ties (`mesh.ties`) as if it
+had none. BECAS's input has no ties, so BECAS solves a mesh whose tied walls have come apart,
+and no warning says so.
+
+**Evidence.** Found by the thesis Chapter 6 section benchmark. `SectionMesh.from_thin_walled`
+ties nodes at every butt joint and web foot: 66 to 484 tied nodes on each IEA 15 MW station.
+On the untied meshes from `section_mesh_from_cut`, BECAS and ASM agree to 1e-10.
+
+**Intended fix.** Refuse a mesh with ties and name them, or merge the tied nodes into a
+conforming mesh before writing.
+
+### SM-007
+
+**Status:** Open, found 2026-12-10 ([#192](https://github.com/samhughes-fea/anisotropic-section-model/issues/192)).
+
+**Symptom.** `SolidSectionAnalysis` with `initial_curvature` stops in `_curved_solution` with a
+SuperLU "invalid arguments" error or a `MemoryError` on blade sections that the straight solve
+handles in seconds. The curved solve builds the six load cases as one Kronecker system, six
+times the size of the saddle matrix, and factors it with `splu`; its fill-in runs out of memory.
+
+**Evidence.** Found by the thesis Chapter 6 section benchmark on a 31 GB machine. On IEA 15 MW
+stations at r/L = 0, 0.08 and 0.95, pretwist plus prebend fails at all three at mesh level 1
+(about 2,000 Q8); pretwist alone solves at 0.08 and 0.95 and fails at the root; nothing solves
+at level 2. So the solved pretwist value on a blade section cannot be mesh-converged.
+
+**Intended fix.** Factor the saddle matrix once and solve the coupled system iteratively (GMRES
+preconditioned by `I x S^-1`), or by blocks; otherwise refuse with a message that names the size.
 
 ## GBT and restrained torsion (GB)
 
