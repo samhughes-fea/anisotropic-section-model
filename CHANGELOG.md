@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `SectionMesh.from_thin_walled` fills a mitred turn whose stack is thicker than the turn's radius, as at a blunt trailing edge, instead of folding the strips over each other (inverted elements). The stack's rows follow their offsets with the backward edges collapsed, and the turn's section points are spread along each row by arc length; walls elsewhere keep their nodes. A fold that would reach the butt-jointed end of an open run of walls is refused with the walls named (SM-004, #187) (#PRNUM).
+
 ## [0.20.0] - 2026-12-11
 
 ### Changed
