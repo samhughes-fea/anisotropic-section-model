@@ -851,6 +851,38 @@ class ThinWalledSection:
             "decay_length": self.decay_length, "cells": self.n_cells,
         }
 
+    def hygrothermal(self, load, reference=(0.0, 0.0)):
+        """Free beam strains and thermal section forces under a temperature and moisture change.
+
+        Parameters
+        ----------
+        load : HygrothermalState, mapping, LinearSectionField or callable
+            The change from the stress-free state (so a cure residual is
+            ``T_service - T_stress_free``): laminate-constitutive-model's
+            ``HygrothermalState`` for every wall; a mapping from wall index or wall
+            ``name`` to a state (walls not named have none); a
+            ``thin_walled.hygrothermal.LinearSectionField`` with gradients ``(d/dX, d/dY)``
+            in B; or ``load(wall_index, (X, Y))``. Each state is uniform or linear through
+            the wall, about its laminate mid-plane, along the wall normal ``s x Z``. The
+            plies' expansion coefficients are their cards' ``hygrothermal``.
+        reference : (X, Y), optional
+            Reference point of the strains and forces. Default the origin.
+
+        Returns
+        -------
+        thin_walled.hygrothermal.HygrothermalBeamLoad
+            ``free_strains`` (B, ``axes.STRAINS``) and ``forces = timoshenko_stiffness(reference)
+            @ free_strains``, so ``F = K (psi - free_strains)``; its ``response`` gives the
+            residual wall and ply stresses (``thin_walled.stress_recovery.SaintVenantRecovery``).
+        """
+        from anisotropic_section_model.thin_walled.hygrothermal import beam_load, load_to_engine
+
+        names: Dict[str, List[int]] = {}
+        for k, w in enumerate(self.walls):
+            if w.name:
+                names.setdefault(w.name, []).append(k)
+        return beam_load(self.analysis.hygrothermal(load_to_engine(load, names)), reference)
+
     def __repr__(self) -> str:
         return (f"ThinWalledSection({len(self._points)} points, {len(self.walls)} walls, {self.n_cells} cells, "
                 f"GJ={self.GJ:.4g}, EGamma={self.EGamma:.4g})")

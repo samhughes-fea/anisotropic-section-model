@@ -40,7 +40,11 @@ measurement of where the thin-walled engine is good enough
    with its torsional softening of twisted closed cells and von Kármán's factor. Left: a
    Mindlin ring for sandwich walls, ply-level terms of `±45°` stacks, and the wall strains,
    GBT matrices and layup derivatives of a curved thin-walled section.
-5. Thermal and hygral section loads and residual ply stresses, last.
+5. Thermal and hygral section loads and residual ply stresses, last. Done for thin-walled
+   sections: `ThinWalledSection.hygrothermal` (R14), free beam strains, thermal section forces
+   and residual wall and ply stresses, within 0.03 % of a shell box. Next: the solid section
+   (cure stresses a beam never sees, through the 2D mesh), then the contract fields and
+   1d-fem's loads along the span, then layup derivatives of the thermal results.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
 strains `[q', q]`, so no mode is slaved or split to fit the beam. The contract fields are
