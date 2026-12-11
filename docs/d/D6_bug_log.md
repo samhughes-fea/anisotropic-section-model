@@ -21,7 +21,7 @@ requests.
 | [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Open | – | – |
 | [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Open | – | – |
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Open | – | – |
-| [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #PRNUM | next |
+| [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -207,7 +207,7 @@ conforming mesh before writing.
 
 ### SM-007
 
-**Status:** Fixed (#PRNUM), found 2026-12-10 ([#192](https://github.com/samhughes-fea/anisotropic-section-model/issues/192)).
+**Status:** Fixed (#194), found 2026-12-10 ([#192](https://github.com/samhughes-fea/anisotropic-section-model/issues/192)).
 
 **Symptom.** `SolidSectionAnalysis` with `initial_curvature` stops in `_curved_solution` with a
 SuperLU "invalid arguments" error or a `MemoryError` on blade sections that the straight solve
