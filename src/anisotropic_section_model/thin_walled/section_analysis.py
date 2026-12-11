@@ -219,6 +219,16 @@ class ThinWalledSectionAnalysis:
         Hoop behaviour of the walls; see ``wall_law``. Default ``"free"``.
     n_sub : int, optional
         Cubic elements per wall (default 1, exact for straight walls).
+    initial_curvature : (k_X, k_Y, k_Z), optional
+        Frame B rates [1/m] at which the section frame turns along the beam: curvatures
+        about ``X`` and ``Y`` (prebend, sweep) and the pretwist rate ``k_Z`` about ``+Z``,
+        as ``solid.SolidSectionAnalysis(initial_curvature=)``. The stiffness, flexibility,
+        centres and mass are then those of the curved and twisted beam: the wall strains to
+        first order in the rates times the section size, with the walls free to move in the
+        section plane against their hoop stiffness (``thin_walled.initial_curvature``; R12
+        section 8).
+        Needs ``hoop="free"``. Wall strains, the Benscoter and third-order data and the
+        layup derivatives are not available for such a section yet.
 
     Attributes
     ----------
@@ -239,6 +249,7 @@ class ThinWalledSectionAnalysis:
         laminates: Mapping[int, WallLaminate],
         hoop: str = "free",
         n_sub: int = 1,
+        initial_curvature: Optional[Tuple[float, float, float]] = None,
     ) -> None:
         if n_sub < 1:
             raise ValueError(f"n_sub must be at least 1, got {n_sub}")
@@ -249,6 +260,17 @@ class ThinWalledSectionAnalysis:
         self.laminates = dict(laminates)
         self.hoop = hoop
         self.n_sub = int(n_sub)
+        self.initial_curvature: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self._rates: Optional[Tuple[float, float, float]] = None
+        if initial_curvature is not None:
+            kX, kY, kZ = (float(v) for v in initial_curvature)
+            self.initial_curvature = (kX, kY, kZ)
+            if kX or kY or kZ:
+                if hoop != "free":
+                    raise NotImplementedError('initial_curvature needs hoop="free" (the Poisson field of '
+                                              "the hoop-free walls)")
+                # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
+                self._rates = (-kZ, -kY, -kX)
         self._wall_laws = {
             lid: wall_law(self.laminates[lid], hoop) for lid in {w.laminate_id for w in section.walls}
         }
@@ -422,13 +444,25 @@ class ThinWalledSectionAnalysis:
     # ------------------------------------------------------------------ #
     # Stiffness
     # ------------------------------------------------------------------ #
+    @cached_property
+    def _flexibility(self) -> npt.NDArray[np.float64]:
+        """Flexibility of the section: the straight one, or that of the curved and twisted beam."""
+        if self._rates is None:
+            return self._solution["flexibility"]
+        F = np.linalg.inv(self._stiffness)
+        return 0.5 * (F + F.T)
+
+    def _require_straight(self, what: str) -> None:
+        if self._rates is not None:
+            raise NotImplementedError(f"{what} of a section solved with initial_curvature is not available yet")
+
     @property
     def flexibility(self) -> npt.NDArray[np.float64]:
         """Section compliance (6, 6) about the origin, ``psi = flexibility @ F``."""
-        return self._solution["flexibility"].copy()
+        return self._flexibility.copy()
 
     @cached_property
-    def _stiffness(self) -> npt.NDArray[np.float64]:
+    def _straight_stiffness(self) -> npt.NDArray[np.float64]:
         F = self._solution["flexibility"]
         ev = np.linalg.eigvalsh(F)
         if ev[0] <= 1e-13 * ev[-1]:
@@ -440,6 +474,16 @@ class ThinWalledSectionAnalysis:
             )
         K = np.linalg.inv(F)
         return 0.5 * (K + K.T)
+
+    @cached_property
+    def _stiffness(self) -> npt.NDArray[np.float64]:
+        if self._rates is None:
+            return self._straight_stiffness
+        from anisotropic_section_model.thin_walled.initial_curvature import curved_stiffness
+
+        with stage("anisotropic_section_model", "section_analysis") as rec:
+            rec.set("stations", 1)
+            return curved_stiffness(self, self._rates, self._straight_stiffness)
 
     @property
     def stiffness(self) -> npt.NDArray[np.float64]:
@@ -453,13 +497,13 @@ class ThinWalledSectionAnalysis:
         Euler-Bernoulli bending with Saint-Venant torsion: the inverse of the
         flexibility block of ``[N, M_y, M_z, T]``.
         """
-        F4 = self._solution["flexibility"][np.ix_(CLASSICAL, CLASSICAL)]
+        F4 = self._flexibility[np.ix_(CLASSICAL, CLASSICAL)]
         K = np.linalg.inv(F4)
         return 0.5 * (K + K.T)
 
     def strain_response(self, forces: npt.ArrayLike) -> npt.NDArray[np.float64]:
         """Generalised strains (6,) for section forces (6,) in order ``FORCES``."""
-        return self._solution["flexibility"] @ np.asarray(forces, dtype=np.float64)
+        return self._flexibility @ np.asarray(forces, dtype=np.float64)
 
     def wall_strains(self, forces: npt.ArrayLike) -> List[Tuple[int, npt.NDArray[np.float64], npt.NDArray[np.float64]]]:
         """Wall strains at the Gauss points for section forces ``forces`` (constant shear).
@@ -467,6 +511,7 @@ class ThinWalledSectionAnalysis:
         Returns a list of ``(wall_id, position (2,), strains (4,))`` in order
         ``WALL_STRAINS``.
         """
+        self._require_straight("wall_strains")
         sol = self._solution
         f = np.asarray(forces, dtype=np.float64)
         p0, p1 = sol["P0"] @ f, sol["P1"] @ f
@@ -482,6 +527,7 @@ class ThinWalledSectionAnalysis:
         The section forces vary along the beam as with no distributed load
         (``F' = T F``), as in ``wall_strains``.
         """
+        self._require_straight("wall_strains_at")
         sol = self._solution
         f = np.asarray(forces, dtype=np.float64)
         g = self.point_at(wall_id, s)
@@ -496,7 +542,7 @@ class ThinWalledSectionAnalysis:
 
         A force ``(V_y, V_z)`` at ``(y, z)`` carries torque ``T = y V_z - z V_y``.
         """
-        F = self._solution["flexibility"]
+        F = self._flexibility
         y_s = -F[5, 4] / F[5, 5]
         z_s = F[5, 3] / F[5, 5]
         return float(y_s), float(z_s)
@@ -507,7 +553,7 @@ class ThinWalledSectionAnalysis:
 
         An axial force ``N`` at ``(y, z)`` gives ``M_y = z N`` and ``M_z = -y N``.
         """
-        F = self._solution["flexibility"]
+        F = self._flexibility
         # kappa_y, kappa_z rows (1, 2): F[i,0] + F[i,1] z - F[i,2] y = 0
         M = np.array([[-F[1, 2], F[1, 1]], [-F[2, 2], F[2, 1]]])
         rhs = -np.array([F[1, 0], F[2, 0]])
@@ -612,6 +658,8 @@ class ThinWalledSectionAnalysis:
 
     def _benscoter_wall_strains(self, g: _GaussPoint) -> npt.NDArray[np.float64]:
         """Wall strains (4, 8) at a Gauss point per unit Benscoter strain ``[psi6, d, psi']``."""
+        if self._rates is not None:
+            raise ValueError("no Benscoter terms for a section solved with initial_curvature yet")
         sol = self._solution
         Phi = g.Z @ sol["P0"] + g.Y @ sol["P1"] + g.B_local @ sol["W0"][g.dofs] + g.Nx_local @ sol["W1"][g.dofs]
         om, om_s = self._omega_at(g)
@@ -661,6 +709,8 @@ class ThinWalledSectionAnalysis:
         stiffness, so the axial stress of the slaved warping has no resultant ``N``,
         ``M_y`` or ``M_z`` (the plane-section rotation stays the Timoshenko one).
         """
+        if self._rates is not None:
+            raise ValueError("no third-order shear terms for a section solved with initial_curvature yet")
         Psi = self._solution["W0"] @ self._stiffness[:, 3:5]
         Rm = self._rigid_modes
         M = np.zeros((self.n_dof, self.n_dof))
@@ -857,7 +907,11 @@ class ThinWalledSectionAnalysis:
         Through-thickness distribution is included exactly for straight walls.
         Keys: ``m``, ``y_m``, ``z_m``, ``I_yy`` (int rho z^2), ``I_zz`` (int rho y^2),
         ``I_yz`` (int rho y z), all about the origin, and ``I_p = I_yy + I_zz``.
+        With ``initial_curvature`` they are per unit length of the reference axis: the
+        area carries the metric ``1 - y k3 + z k2`` (engine rates), as the solid section.
         """
+        if self._rates is not None:
+            return self._curved_mass_properties()
         sec = self.section
         tot = dict(m=0.0, my=0.0, mz=0.0, yy=0.0, zz=0.0, yz=0.0)
         for w in sec.walls:
@@ -891,6 +945,37 @@ class ThinWalledSectionAnalysis:
             "I_yz": tot["yz"],
             "I_p": tot["yy"] + tot["zz"],
         }
+
+    def _curved_mass_properties(self) -> Dict[str, float]:
+        """``mass_properties`` with the metric: Gauss rules exact for the cubic integrands."""
+        assert self._rates is not None
+        _, k2, k3 = self._rates
+        sec = self.section
+        xg, wg = np.polynomial.legendre.leggauss(2)
+        tot = dict(m=0.0, my=0.0, mz=0.0, yy=0.0, zz=0.0, yz=0.0)
+        for w in sec.walls:
+            lam = self.laminates[w.laminate_id]
+            n_if = lam.interfaces
+            rho = [ply_density(p) for p in lam.lcm_plies]
+            a, b = sec.endpoints(w)
+            L = sec.length(w)
+            nrm = np.asarray(sec.normal(w), dtype=np.float64)
+            for xs, ws in zip(xg, wg):
+                mid = a + 0.5 * (1.0 + xs) * (b - a)
+                for k, r in enumerate(rho):
+                    z0, z1 = n_if[k], n_if[k + 1]
+                    for xt, wt in zip(xg, wg):
+                        y, z = mid + (0.5 * (z0 + z1) + 0.5 * (z1 - z0) * xt) * nrm
+                        dm = r * 0.5 * L * ws * 0.5 * (z1 - z0) * wt * (1.0 - y * k3 + z * k2)
+                        tot["m"] += dm
+                        tot["my"] += dm * y
+                        tot["mz"] += dm * z
+                        tot["zz"] += dm * y * y
+                        tot["yy"] += dm * z * z
+                        tot["yz"] += dm * y * z
+        m = tot["m"]
+        return {"m": m, "y_m": tot["my"] / m if m > 0 else 0.0, "z_m": tot["mz"] / m if m > 0 else 0.0,
+                "I_yy": tot["yy"], "I_zz": tot["zz"], "I_yz": tot["yz"], "I_p": tot["yy"] + tot["zz"]}
 
     @property
     def principal_axes(self) -> Tuple[float, Tuple[float, float]]:
