@@ -4,7 +4,7 @@
 
 ### Changed
 
-- The removal of `PlyMaterial`, `Ply`, `PlyStrength`, `solid.bond_matrix`, the region and kind laminate fallback and `SolidSection(taper_rates=)` moves from 0.21.0 to 0.22.0: 0.21.0 ships the Benscoter fix and new features, and 1d-fem still uses some of these names (#213) (#PRNUM).
+- The removal of `PlyMaterial`, `Ply`, `PlyStrength`, `solid.bond_matrix`, the region and kind laminate fallback and `SolidSection(taper_rates=)` moves from 0.21.0 to 0.22.0: 0.21.0 ships the Benscoter fix and new features, and 1d-fem still uses some of these names (#213) (#214).
 
 ### Added
 
