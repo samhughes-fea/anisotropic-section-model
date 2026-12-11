@@ -11,13 +11,14 @@
 import numpy as np
 import pytest
 import scipy.sparse as sp
+import scipy.sparse.linalg as spla
 
 from anisotropic_section_model import SolidSection, axes
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid.layup_sensitivity import LayupParameter, solid_section_derivative
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
-from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis, _rate_map, _solve_rate_system
 
 E = 70e9
 
@@ -145,8 +146,6 @@ def test_coupled_solve_factors_nothing_larger_than_the_saddle(kind, monkeypatch)
     column at a time (``_solve_rate_system``), never as the Kronecker system six times the
     saddle's size, whose fill-in ran out of memory on blade sections. Same answer as that
     system, to round-off."""
-    import anisotropic_section_model.solid.section_analysis as sa_mod
-
     mat = SolidMaterial(140e9, 10e9, 10e9, 5e9, 5e9, 3.5e9, 0.3, 0.3, 0.4, 1500.0)
     mesh = SectionMesh.rectangle(0.3, 0.05, 12, 3, mat)
     mesh.theta = [30.0] * len(mesh.elements)
@@ -160,13 +159,13 @@ def test_coupled_solve_factors_nothing_larger_than_the_saddle(kind, monkeypatch)
         def build():
             return SolidSectionAnalysis.between(mesh, other, 0.5)
     sizes = []
-    real_splu = sa_mod.spla.splu
+    real_splu = spla.splu
 
     def recording_splu(A, *args, **kwargs):
         sizes.append(A.shape[0])
         return real_splu(A, *args, **kwargs)
 
-    monkeypatch.setattr(sa_mod.spla, "splu", recording_splu)
+    monkeypatch.setattr(spla, "splu", recording_splu)
     an = build()
     K = an.stiffness
     saddle = an.n_dof + 6 + an._independent(an._matrices["D_modes"]).shape[1]
@@ -176,12 +175,12 @@ def test_coupled_solve_factors_nothing_larger_than_the_saddle(kind, monkeypatch)
     m, D = an._matrices, an._independent(an._matrices["D_modes"])
     S, N1 = an._saddle_matrix(D), _first_order(m, D.shape[1])
     N2 = _second_order(m["Mx"], D.shape[1])
-    Tk = sa_mod._rate_map((0.4, -0.7, 1.1) if kind == "curved" else None)
+    Tk = _rate_map((0.4, -0.7, 1.1) if kind == "curved" else None)
     J = np.zeros((saddle, 6))
     J[an.n_dof:an.n_dof + 6] = np.eye(6)
     big = (sp.kron(sp.identity(6), S) - sp.kron(sp.csr_matrix(Tk.T), N1) - sp.kron(sp.csr_matrix((Tk @ Tk).T), N2))
     X_kron = real_splu(big.tocsc()).solve(J.T.ravel()).reshape(6, saddle).T
-    X = sa_mod._solve_rate_system(S, N1, N2, Tk, J)
+    X = _solve_rate_system(S, N1, N2, Tk, J)
     np.testing.assert_allclose(X, X_kron, rtol=0, atol=1e-9 * np.abs(X_kron).max())
     assert np.all(np.isfinite(K))
 
