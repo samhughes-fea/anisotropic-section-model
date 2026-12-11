@@ -126,6 +126,35 @@ Choosing the modes recovers each theory:
 | `distortional_modes=n` | + $n$ distortional modes |
 | `extensible=True` | + hoop strain: the Poisson restraint at a clamp and the sideways diffusion of a point load |
 
+### 3.5 Mindlin walls (opt-in)
+
+The cross-section modes that 1d-fem's GBT elements read (`CrossSectionModes`, the
+`gbt_*` fields of `SectionAnalysis.from_thin_walled`) take
+`wall_theory="mindlin"` (`gbt_wall_theory="mindlin"`): the ring bending of each wall
+shears through its thickness. The rotation $r$ of a section point becomes the rotation
+$\theta$ of the wall normal, and $\gamma_{sn} = \partial_s u_n - \theta$. With the
+wall's ring-bending stiffness $D$ ($\kappa_{ss}$ of the $5 \times 5$ law) and its
+transverse shear stiffness $S$, a load-free wall has moment $D\,\partial_s\theta$, shear
+$S\gamma_{sn}$ and $\partial_s(D\,\partial_s\theta) + S\gamma_{sn} = 0$, so $u_n$ is a
+cubic and $\gamma_{sn} = -\phi a_3$ is constant, $\phi = 6D/S$:
+
+\begin{equation*}
+u_n = \sum_{k=0}^{3} a_k s^k,\qquad \theta = \partial_s u_n + \phi a_3,\qquad
+\kappa_{ss} = -\partial_s\theta,\qquad \kappa_{zs} = -(\partial_s u_n + \theta)\,\partial_z ,
+\tag{R5.9}
+\end{equation*}
+
+with the four $a_k$ fixed by the end values of $u_n$ and $\theta$ (the exact Timoshenko
+frame element), and the ring energy gains $\tfrac12 S\gamma_{sn}^2$. Kirchhoff walls are
+the limit $S \to \infty$ ($\theta = \partial_s u_n$, (R5.1)). The plate shear
+$\gamma_{zn}$ along the beam stays zero, and the beam's own $6 \times 6$ does not change.
+
+$S$ is laminate-constitutive-model's energy-consistent shear of cylindrical bending
+(`FSDTModel("equilibrium")`, its R4.13; `ring_shear_stiffness`): $\tfrac56 Gh$ for a
+homogeneous wall and close to $G_c d^2/t_c$ for a sandwich with faces at distance $d$ on
+a core of thickness $t_c$. A fixed factor of 5/6 adds the plies in parallel and lets the
+faces hide the core: it barely moves the modes.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -150,6 +179,8 @@ forces at section points, and loads along walls.
 `add_distributed_wall_load`, `graded_nodes`) and `GBTSolution` (`mean_twist`,
 `bimoment`, `distortion`, `wall_resultants`). 1d-fem's GBT elements read the section
 modes through the section contract (`gbt_*` fields, `gbt_alignment`).
+`CrossSectionModes(wall_theory="mindlin", shear_model=...)` and
+`ring_shear_stiffness` (§3.5).
 
 ## 6. Limits
 
@@ -160,6 +191,11 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   between twist and distortion is approximate, while the energy is exact.
 - Loads and supports must sit at element ends (or warping mid-points); put them in
   `z_nodes`.
+- Mindlin walls (§3.5) shear in ring bending only. A corner where two sandwich walls
+  meet stays a rigid joint at the mid-lines, so the core's own flexibility there is left
+  out: on example 40's sandwich box the lowest distortion mode stays 7 to 81 % stiff,
+  against 4 % on a sandwich ring with no corners. Layup derivatives of Mindlin modes
+  (`gbt_section_derivative`) are not built yet and raise.
 
 ## 7. Verification
 
@@ -171,7 +207,11 @@ warping. Examples [01](../../examples/01_box_spar_torsion/),
 [02](../../examples/02_blade_torsion_hierarchy/),
 [04](../../examples/04_box_spar_bending_axial/) and
 [05](../../examples/05_blade_bending_axial_hierarchy/) check each layer of §3.4 against
-shell models.
+shell models. `tests/test_mindlin_walls.py` checks §3.5: one frame element against the
+closed-form Timoshenko beam stiffness, the Kirchhoff limit, a rigid rotation that does
+not shear, and a foam-cored ring against the solid section (within 5 % where Kirchhoff
+walls are 40 % to 3.4 times stiff); [example 40](../../examples/40_thin_walled_range_of_use/)
+measures cored boxes and rings.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 

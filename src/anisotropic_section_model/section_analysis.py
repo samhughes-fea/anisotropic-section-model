@@ -622,6 +622,8 @@ class SectionAnalysis:
         gbt_modes: int = 0,
         gbt_shear_modes: int = 0,
         gbt: bool = False,
+        gbt_wall_theory: str = "kirchhoff",
+        gbt_shear_model=None,
     ) -> "SectionAnalysis":
         """From a ``ThinWalledSectionAnalysis`` (its engine-frame matrices, converted to B).
 
@@ -629,7 +631,9 @@ class SectionAnalysis:
         GBT matrices with that many distortional and extra shear-lag modes
         (``CrossSectionModes``). The modes carry the hoop bending, so a GBT section is
         analysed with ``hoop="restrained"``: an analysis with another hoop option is
-        rebuilt that way first.
+        rebuilt that way first. ``gbt_wall_theory="mindlin"`` lets the walls' ring bending
+        shear (``CrossSectionModes``, for sandwich walls), with the transverse shear stiffness of
+        ``gbt_shear_model`` (an LCM section model); the beam matrices do not change.
         """
         if (gbt or gbt_modes or gbt_shear_modes) and analysis.hoop != "restrained":
             from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
@@ -661,7 +665,7 @@ class SectionAnalysis:
         if gbt or gbt_modes or gbt_shear_modes:
             from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 
-            modes = CrossSectionModes(analysis)
+            modes = CrossSectionModes(analysis, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
             n_sv = modes.n_sv_warping
             K_gbt = modes.stiffness(gbt_modes, gbt_shear_modes)
             M_gbt = modes.mass(gbt_modes, gbt_shear_modes)

@@ -19,7 +19,8 @@
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
   wall's own transverse shear is left out, which matters most for sandwich walls with
-  foam or balsa cores. Curved walls
+  foam or balsa cores. The cross-section modes can take Mindlin walls instead
+  (`gbt_wall_theory="mindlin"`), which shear in ring bending. Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in
@@ -36,7 +37,7 @@
   | Wall thickness over section depth (GA, GJ) | ≤ 1/30 |
   | Curved walls | ≥ 5 straight walls per radian of turn |
   | Wall laminates | symmetric (an unsymmetric 4 mm wall was 4 % soft in GA and GJ) |
-  | Sandwich walls with foam or balsa cores | 6 × 6 only: Kirchhoff walls overstate the distortion modes, and so local and distortional buckling, by 12 % (5 mm balsa) to over four times (40 mm foam) |
+  | Sandwich walls with foam or balsa cores | 6 × 6 with any walls. Distortion modes: Kirchhoff walls overstate them, and so local and distortional buckling, by 12 % (5 mm balsa) to over four times (40 mm foam); Mindlin walls (`gbt_wall_theory="mindlin"`, [R5](../r/R5_gbt.md) §3.5) bring a sandwich ring within 4 %, but a box whose corners join two sandwich walls stays up to 80 % stiff in its lowest mode (the core in the corner is not modelled) |
   | Pretwist and curvature rates | k ≤ 0.03 1/m and k b² / t ≤ 0.2 for the widest flat wall |
 
   The thin-walled section is on the soft side for thick walls. Outside these limits use the

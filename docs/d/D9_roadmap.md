@@ -30,6 +30,10 @@ measurement of where the thin-walled engine is good enough
    gives exact span rates of a cut (its gap G33).
 3. Thin-walled: shear-deformable (Reissner–Mindlin) walls, opt-in first. Example 40 shows
    why: Kirchhoff walls overstate a cored box's distortion modes by 12 % to over four times.
+   Done for the cross-section modes (`gbt_wall_theory="mindlin"`, R5 §3.5, with the
+   sandwich shear stiffness from laminate-constitutive-model): a sandwich ring within 4 %.
+   Left: the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
+   up to 80 % stiff) and the layup derivatives of Mindlin modes.
 4. Thin-walled: the helical stretch of the warping and distortional fields under pretwist
    and curvature, and the first-order shear–bending and extension–bending rate couplings
    that example 40 finds missing.
