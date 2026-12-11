@@ -81,7 +81,7 @@ oscillates with wavelength `2 pi / |Im lambda|` as it decays.
 
 ## 4. Algorithm
 
-1. Scale by a section length `L` (the larger extent of the mesh): `mu = lambda L`,
+1. Scale by a section length `L` (the larger extent of the mesh): `mu = lambda L` (L the section size),
    `G -> G / L`, `M -> M / L^2`.
 2. Linearise (R13.3) to the pencil `A z = mu B_ z`, `z = (phi, mu phi)`, with
    `A = [[0, I], [E, G]]` and `B_ = [[I, 0], [0, M]]`.
@@ -128,6 +128,35 @@ eigenvalue and its `-lambda` partner).
 - Wall-level end effects decay within a wall thickness; resolving them needs several
   elements through each ply.
 
+## 6a. Beam bases against the spectrum
+
+A beam theory with section stiffness `K` on strains `e = L0 X + L1 X' + L2 X''` of its
+unknowns `X(x)` has exponential solutions `X e^{lambda x}` where
+
+$$\sum_{i,j=0}^{2} (-1)^i\, \mathbf L_i^{\mathsf T} \mathbf K \mathbf L_j\, \lambda^{i+j}\, \mathbf X = \mathbf 0 \tag{R13.6}$$
+
+(the Euler-Lagrange equations of `int e^T K e dx / 2`), a polynomial eigenproblem of degree
+four solved by companion linearisation in `mu = lambda L` (L the section size). Its roots at 0 are the rigid
+motions and their chains; the others are the theory's restrained modes.
+
+- GBT ([R5](R5_gbt.md)): unknowns the six beam motions, the `p` warping amplitudes `b` and
+  the `m` deformation amplitudes `a`, strains `[psi6, b', b, a'', a', a]`
+  (`gbt_decay_rates(stiffness, n_modes)`, for `CrossSectionModes` and
+  `SolidCrossSectionModes`).
+- Benscoter ([R4](R4_restrained_torsion.md)): unknowns the six motions and the warping
+  amplitude `psi`, strains `[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, theta_x', psi - theta_x', psi']`
+  (`benscoter_decay_rates`).
+
+`SectionSpectrum.compare(rates)` pairs each exact mode with the nearest model rate. A mode
+the model does not have shows as a large error; a model rate with no exact mode near it is
+a mode the section does not have (Benscoter's torsion in a box without diaphragms).
+Worked example 49 applies it to an I-section and two boxes.
+
+A Galerkin projection of `E`, `G` and `M` on the GBT fields is not the same check: GBT
+drops terms of the wall strain energy (the shear of the deformation modes, the transverse
+normal stress) that a projection keeps, and the projection then locks. The rates come from
+GBT's own matrices, so they test the theory as 1d-fem uses it.
+
 ## 7. Verification
 
 `tests/test_section_spectrum.py` and worked example 48:
@@ -153,6 +182,11 @@ eigenvalue and its `-lambda` partner).
   warping rides on the distortion mode, 13 times slower.
 - Every eigenpair's residual is below 1e-11, the `+-lambda` pairs are found together and
   their vectors are biorthogonal to 1e-6.
+
+Beam bases (`tests/test_beam_decay_rates.py`, example 49): `benscoter_decay_rates` gives
+`lambda^2 = GJ S / (EI_w (GJ + S))` on a decoupled 8 x 8 and `gbt_decay_rates` the roots
+of `C lambda^4 - D lambda^2 + B = 0` on one decoupled mode, both to 1e-10; on an
+I-section Benscoter from the 2D section has the slowest exact mode to 1e-3.
 
 ## 8. References
 

@@ -73,9 +73,19 @@ torsional, extension and bending warping, shear lag), ``"in-plane deformation"``
 (distortion, transverse wall extension, restrained in-plane warping) or
 ``"through-thickness"`` (wall-level end effects).
 
+Beam bases against the spectrum (P3)
+-----------------------------------
+A beam theory's restrained modes have decay rates of their own: the exponential solutions
+``X e^{lambda x}`` of its section matrices, a polynomial eigenproblem in ``lambda`` of the
+section stiffness alone (no span, no mesh along it). ``gbt_decay_rates`` solves it for a
+GBT stiffness (thin-walled or 2D, strains ``[psi6, b', b, a'', a', a]``) and
+``benscoter_decay_rates`` for Benscoter's 8 x 8; ``SectionSpectrum.compare`` matches them
+with the exact spectrum, so the error of each restrained mode, and how many GBT modes a
+section needs, are measured instead of chosen by hand.
+
 Public API
 ----------
-SectionSpectrum, SpectralMode.
+SectionSpectrum, SpectralMode, gbt_decay_rates, benscoter_decay_rates.
 
 References
 ----------
@@ -91,12 +101,13 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
+import scipy.linalg as sla
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.stage_log import stage
 
-__all__ = ["SectionSpectrum", "SpectralMode"]
+__all__ = ["SectionSpectrum", "SpectralMode", "benscoter_decay_rates", "gbt_decay_rates"]
 
 #: labels of the three classes of decaying mode
 OUT_OF_PLANE = "out-of-plane warping"
@@ -460,6 +471,111 @@ class SectionSpectrum:
         H = Y.T @ self._B(R)
         d = np.sqrt(np.abs(np.diag(H)))
         return H / np.outer(d, d)
+
+    def compare(self, rates: npt.ArrayLike) -> List[Tuple[complex, Optional[complex], float]]:
+        """Match a beam model's decay rates ``rates`` [1/m] (``gbt_decay_rates``,
+        ``benscoter_decay_rates``) with the exact modes: for each exact mode, slowest first,
+        ``(lambda_exact, lambda_model, |lambda_model - lambda_exact| / |lambda_exact|)`` with the
+        nearest model rate, or ``(lambda_exact, None, inf)`` if the model has none."""
+        r = np.asarray(rates, dtype=np.complex128).ravel()
+        out: List[Tuple[complex, Optional[complex], float]] = []
+        for lam in self.eigenvalues:
+            if r.size == 0:
+                out.append((complex(lam), None, float("inf")))
+                continue
+            k = int(np.argmin(np.abs(r - lam)))
+            out.append((complex(lam), complex(r[k]), float(abs(r[k] - lam) / abs(lam))))
+        return out
+
+
+def _decay_rates(K: npt.NDArray[np.float64], L0: npt.NDArray[np.float64], L1: npt.NDArray[np.float64],
+                 L2: npt.NDArray[np.float64], scale: float) -> npt.NDArray[np.complex128]:
+    """Decaying exponential solutions ``X e^{lambda x}`` of the 1D model with energy
+    ``int e^T K e dx / 2``, ``e = L0 X + L1 X' + L2 X''``: the roots of
+    ``sum_ij (-1)^i L_i^T K L_j lambda^(i+j) X = 0`` (Euler-Lagrange), by companion
+    linearisation in ``mu = lambda scale``. Returns ``Re lambda < 0``, slowest first; the
+    roots at ``lambda = 0`` (the rigid motions and their chains) are left out."""
+    nd = L0.shape[1]
+    Ls = [L0, L1 / scale, L2 / scale ** 2]
+    P = [np.zeros((nd, nd)) for _ in range(5)]
+    for i in range(3):
+        for j in range(3):
+            P[i + j] += (-1) ** i * (Ls[i].T @ K @ Ls[j])
+    deg = 4
+    while deg > 0 and not np.any(P[deg]):
+        deg -= 1
+    N = nd * deg
+    A = np.zeros((N, N))
+    B = np.eye(N)
+    for k in range(deg - 1):
+        A[k * nd:(k + 1) * nd, (k + 1) * nd:(k + 2) * nd] = np.eye(nd)
+    for k in range(deg):
+        A[(deg - 1) * nd:, k * nd:(k + 1) * nd] = -P[k]
+    B[(deg - 1) * nd:, (deg - 1) * nd:] = P[deg]
+    mu = sla.eig(A, B, right=False)
+    mu = mu[np.isfinite(mu)]
+    mu = mu[(mu.real < 0) & (np.abs(mu) > 1e-3)]
+    mu = mu[np.lexsort((mu.imag, -mu.real))]
+    return mu / scale
+
+
+def _beam_rows(ne: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``L0, L1`` rows of the six beam strains ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz,
+    phi]`` from ``(u, v, w, theta_x, theta_y, theta_z)`` (engine frame), padded to ``ne``."""
+    L0 = np.zeros((ne, 6))
+    L1 = np.zeros((ne, 6))
+    L1[0, 0] = L1[1, 4] = L1[2, 5] = L1[3, 1] = L1[4, 2] = L1[5, 3] = 1.0
+    L0[3, 5] = -1.0
+    L0[4, 4] = 1.0
+    return L0, L1, np.zeros((ne, 6))
+
+
+def gbt_decay_rates(stiffness: npt.ArrayLike, n_modes: int, scale: float = 1.0) -> npt.NDArray[np.complex128]:
+    """Decay rates ``lambda`` [1/m] (``Re lambda < 0``, slowest first) of a GBT beam with
+    section stiffness ``stiffness`` on the strains ``[psi6, b'(p), b(p), a''(m), a'(m), a(m)]``
+    (``CrossSectionModes.stiffness`` or ``SolidCrossSectionModes.stiffness``, ``m = n_modes``).
+    ``scale`` [m] only conditions the eigenproblem (use the section's size, e.g.
+    ``SectionSpectrum.length``)."""
+    K = np.asarray(stiffness, dtype=np.float64)
+    m = int(n_modes)
+    ne = K.shape[0]
+    p = (ne - 6 - 3 * m) // 2
+    if 6 + 2 * p + 3 * m != ne or p < 0:
+        raise ValueError(f"a GBT stiffness of size {ne} does not have {m} cross-section modes")
+    nd = 6 + p + m
+    b0, b1, _ = _beam_rows(ne)
+    L0 = np.zeros((ne, nd))
+    L1 = np.zeros((ne, nd))
+    L2 = np.zeros((ne, nd))
+    L0[:, :6], L1[:, :6] = b0, b1
+    for j in range(p):
+        L1[6 + j, 6 + j] = 1.0                       # b'
+        L0[6 + p + j, 6 + j] = 1.0                   # b
+    r = 6 + 2 * p
+    for k in range(m):
+        L2[r + k, 6 + p + k] = 1.0                   # a''
+        L1[r + m + k, 6 + p + k] = 1.0               # a'
+        L0[r + 2 * m + k, 6 + p + k] = 1.0           # a
+    return _decay_rates(K, L0, L1, L2, scale)
+
+
+def benscoter_decay_rates(benscoter_stiffness: npt.ArrayLike, scale: float = 1.0) -> npt.NDArray[np.complex128]:
+    """Decay rates ``lambda`` [1/m] (``Re lambda < 0``, slowest first) of Benscoter's beam with
+    the 8 x 8 section stiffness on ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi, d, psi']``
+    (``benscoter_stiffness`` of either engine): the twist rate ``phi = theta_x'``, the warping
+    amplitude ``psi`` and its deviation ``d = psi - theta_x'``. ``scale`` [m] as in
+    ``gbt_decay_rates``."""
+    K = np.asarray(benscoter_stiffness, dtype=np.float64)
+    if K.shape != (8, 8):
+        raise ValueError("benscoter_stiffness must be 8 x 8")
+    b0, b1, _ = _beam_rows(8)
+    L0 = np.zeros((8, 7))
+    L1 = np.zeros((8, 7))
+    L0[:, :6], L1[:, :6] = b0, b1
+    L0[6, 6] = 1.0
+    L1[6, 3] = -1.0
+    L1[7, 6] = 1.0
+    return _decay_rates(K, L0, L1, np.zeros((8, 7)), scale)
 
 
 def _tensor(v: npt.ArrayLike, engineering: bool) -> npt.NDArray[np.complex128]:

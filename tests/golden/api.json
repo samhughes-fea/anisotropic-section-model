@@ -320,6 +320,7 @@
   "kind": "class",
   "members": {
    "biorthogonality": "(self) -> 'npt.NDArray[np.complex128]'",
+   "compare": "(self, rates: 'npt.ArrayLike') -> 'List[Tuple[complex, Optional[complex], float]]'",
    "eigenvalues": "",
    "n": ""
   },
@@ -388,6 +389,10 @@
   },
   "signature": "(name: 'str', solid: 'float', thin_walled: 'float', difference_from_thin_walled: 'float', relative_to_thin_walled: 'Union[float, str]', published: 'Union[float, str]', difference_from_published: 'Union[float, str]', relative_to_published: 'Union[float, str]') -> None"
  },
+ "anisotropic_section_model.solid.benscoter_decay_rates": {
+  "kind": "function",
+  "signature": "(benscoter_stiffness: 'npt.ArrayLike', scale: 'float' = 1.0) -> 'npt.NDArray[np.complex128]'"
+ },
  "anisotropic_section_model.solid.bond_matrix": {
   "kind": "function",
   "signature": "(R: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'"
@@ -403,6 +408,10 @@
  "anisotropic_section_model.solid.compare_thick_stations": {
   "kind": "function",
   "signature": "(stations: 'Iterable', laminates: 'Mapping[str, object]', published_by_role: 'Optional[Mapping[str, Mapping[str, Any]]]' = None, **kwargs) -> 'Tuple[StationComparison, ...]'"
+ },
+ "anisotropic_section_model.solid.gbt_decay_rates": {
+  "kind": "function",
+  "signature": "(stiffness: 'npt.ArrayLike', n_modes: 'int', scale: 'float' = 1.0) -> 'npt.NDArray[np.complex128]'"
  },
  "anisotropic_section_model.solid.material_axes": {
   "kind": "function",
@@ -552,7 +561,7 @@
    "warping_constant": "",
    "warping_inertia": ""
   },
-  "signature": "(section: 'MidlineGeometry', laminates: 'Mapping[int, WallLaminate]', hoop: 'str' = 'free', n_sub: 'int' = 1) -> 'None'"
+  "signature": "(section: 'MidlineGeometry', laminates: 'Mapping[int, WallLaminate]', hoop: 'str' = 'free', n_sub: 'int' = 1, initial_curvature: 'Optional[Tuple[float, float, float]]' = None) -> 'None'"
  },
  "anisotropic_section_model.thin_walled.WALL_RESULTANTS": {
   "kind": "tuple",
