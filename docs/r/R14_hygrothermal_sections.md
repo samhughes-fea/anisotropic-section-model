@@ -177,6 +177,50 @@ whatever its shear part: `u = eps x` with `x` along the beam gives
 `psi_T = [eps_xx, 0, 0, gamma_xy, gamma_xz, 0]` and the in-plane parts go into the
 warping, with no stress.
 
+## 3c. The decaying part: end zones and mode-basis loads
+
+Sections 3 and 3a solve the free beam far from its ends (A1). Near an end the beam is not
+free: a free end must be traction free, while the free beam leaves a self-equilibrated
+traction `sigma_T` on every cut (zero section forces, not zero point by point), and a clamp
+holds the section's own warping and in-plane expansion `g_T`. The difference is carried
+by the section's decaying solutions `phi_j e^{lambda_j x}` ([R13](R13_section_spectrum.md)).
+On the 2D mesh, with the end at `x = 0` and the beam on `x > 0` (`Re lambda_j < 0`):
+
+```
+g(x) = g_T(x) + P c + sum_j a_j phi_j e^{lambda_j x}                       (R14.9)
+free:     p_T + sum_j a_j t_j = 0,     p_T = int N_x^T sigma_T dA,
+                                       t_j = int N_x^T C (B + lambda_j N_x) phi_j dA
+clamped:  g_T(0) + P c + sum_j a_j phi_j = 0
+```
+
+where `P c` is a rigid motion (no stress). The discrete section has exactly `n - 6`
+decaying pairs for `n` free unknowns, so with the whole spectrum (R14.9) is the exact
+solution of the discretised end. With the `m` slowest modes a free end is met in the
+Galerkin sense (`phi_k^H p(0) = 0`, the natural end condition of a beam on those modes)
+and a clamp in the least-squares sense of the area metric; what is left decays within the
+faster modes' reach. At the far end of a beam (`x < 0`) the partners `-lambda_j` do the
+same. The stresses at a distance `x` are `sigma_T + sum_j a_j e^{lambda_j x} C (B + lambda_j N_x) phi_j`.
+
+Which modes an end excites tells where the end effect lives:
+
+- **Wall-level.** The free-end transfer of axial force between the layers of a bimetal
+  strip, or between plies, decays within a few thicknesses: it needs the fast modes of the
+  wall (P7), and the slowest section modes do not carry it.
+- **Section-level.** Walls whose free resultants differ in a way the section cannot follow
+  rigidly (section 6, the CAS box) excite the slowest distortion mode. Its decay length is
+  the reach of the end zone: 1.5 m, with a 10 m wavelength, on example 47's CAS box.
+
+**Mode-basis loads.** A beam on a mode basis `U = Phi q` ([R5](R5_gbt.md) section 3.6) has
+the load's energy `-int (eps(U))^T tau_T dA = -[q'; q]^T f` per unit length, with
+
+```
+f = [Phi^T r_x; Phi^T r_s],   r_x = int N_x^T tau_T dA,   r_s = int B^T tau_T dA     (R14.10)
+```
+
+so its equations gain `f` and its natural end condition becomes
+`A q' + B q - f_x = 0`. The rows of the plane-section fields on `q'` are the eigenstress
+resultants `[int tau_xx, int tau_xy, int tau_xz, ...]` (a hot layer's `E alpha dT A /(1 - 2 nu)`).
+
 ## 4. Algorithm
 
 1. At each Gauss point, find the state at the point. Compute `h` (LCM) and `h_c`
@@ -223,6 +267,12 @@ point on demand.
   the full expansion vectors; a point's state is a `HygrothermalState` or a `PlyProfile`
   (`solid.hygrothermal.PointState`); a `ThroughThicknessProfile` per laminate id (or one
   for all) is read through `solid.hygrothermal.PlyCoordinates`.
+- Section 3c: `solid.hygrothermal.HygrothermalEndZone(analysis, load, n_modes, end, side,
+  modes)` (`"free"` or `"clamped"`, at the `"start"` or the `"end"` of the beam) with
+  `amplitudes`, `rigid`, `traction_residual`, `displacement_residual`, `decay_length`,
+  `point_stresses(x)`, `decaying_displacement(x)` and `section_force_of(elements, x)`;
+  `solid.hygrothermal.eigenstress_load` (R14.10's `r_x`, `r_s`);
+  `solid_mode_basis(analysis, kind, n_modes, loads={name: load})` and `ModeBasis.loads`.
 - The per-point eigenstress (`eigenstress_points`, in the order of the analysis' points) is
   what the generalised section model's thermal package (P5) projects to add end effects
   and loads that vary along the beam.
@@ -242,6 +292,15 @@ point on demand.
   dissimilar plies grow as the mesh is refined (example 47: the peak `sigma_nn` of a
   [0/90]s strip goes from 18 to 25 MPa when the mesh doubles). Their integrals converge:
   read them as resultants over a ply thickness or so, not as point values.
+- **End zones from a truncated spectrum.** The slowest modes carry a section-level end
+  zone; the stresses within a few wall thicknesses of the end need the fast modes too
+  (the residuals say how much is left). Straight sections only; the load vectors are not
+  in the section contract yet (step 6.3).
+- **The net thermal twist of a CAS box is a small difference.** Its caps' thermal torques
+  are each about 150 times the net, of opposite sign, so the 2D mesh's corners (0.3 % of
+  each cap's torque) move the free twist by a third (2.6e-5 against the walls' 3.7e-5 and
+  the shell's 3.65e-5 rad/m), converged in the mesh. The caps-minus-webs distortion of the
+  end zone, a difference of large terms of the same sign, is not sensitive to it.
 - **Profiles on a 2D mesh need ply tags.** A `ThroughThicknessProfile`, or a `PlyProfile`
   that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on
   other meshes give the state at each point. At a mitred corner the two walls' plies
@@ -276,6 +335,9 @@ point on demand.
 | Free strip, exotherm cure profile and shrinkage eigenstrain, 8 plies | CLT, ply by ply | 5e-16 |
 | 2D mesh of the same box, two rows per ply | thin-walled section | 2e-5 (stretch) |
 | 2D mesh: homogeneous anisotropic section, shear expansion and eigenstrain | compatible, no stress | round-off |
+| Bimetal strip, whole spectrum (153 modes): free and clamped ends, either side | exact end condition | 1e-10 |
+| CAS box, 3 to 20 m, clamped root and free tip (24 modes each): caps minus webs rotation rate at mid-span | shell-fem | 3 %, 5 %, 0.8 %, 4 % |
+| Mode-basis load vector, plane-section rows | eigenstress resultants | round-off |
 
 ## 8. References
 

@@ -329,3 +329,182 @@ def solve(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> Soli
     forces = analysis.stiffness @ psi
     return SolidHygrothermalResponse(analysis, load, psi, np.asarray(forces, dtype=np.float64),
                                      np.asarray(analysis.T @ X[:nd], dtype=np.float64), eps, tau)
+
+
+# ---------------------------------------------------------------------------------------- #
+# The decaying part: the end zone of a free end (P5b)
+# ---------------------------------------------------------------------------------------- #
+def eigenstress_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> Tuple[Array, Array]:
+    """``(r_x, r_s)``, each (n_full,): the work of the eigenstress on the full nodal field,
+    ``r_x = int N_x^T tau_T dA`` (on ``g'``) and ``r_s = int B^T tau_T dA`` (on ``g``), so the
+    load's energy per unit length is ``-(g'^T r_x + g^T r_s)`` (R14 section 3c)."""
+    _, tau = eigenstresses(analysis, load)
+    rx = np.zeros(analysis.n_full)
+    rs = np.zeros(analysis.n_full)
+    for p, t in zip(analysis._points, tau):
+        if t.any():
+            np.add.at(rx, p.dofs, p.weight * (p.Nx.T @ t))
+            np.add.at(rs, p.dofs, p.weight * (p.B.T @ t))
+    return rx, rs
+
+
+class HygrothermalEndZone:
+    """The end zone of a beam under a load that is the same at every station.
+
+    Far from its ends the beam is the free beam of ``solve``: its own warping ``g_T`` and a
+    self-equilibrated residual stress ``sigma_T``, zero section forces but not zero point
+    by point. At an end the decaying solutions ``phi_j e^{lambda_j x}`` of the section
+    (``SectionSpectrum``) restore the end condition::
+
+        g(x) = g_T(x) + P c + sum_j a_j phi_j e^{lambda_j x}
+
+    - a **free** end is traction free: ``p(0) = p_T + sum_j a_j t_j = 0`` with
+      ``p_T = int N_x^T sigma_T dA`` and ``t_j = int N_x^T C (B + lambda_j N_x) phi_j dA``;
+    - a **clamped** end holds every node: ``g_T(0) + P c + sum_j a_j phi_j = 0``, with ``P c``
+      the rigid motion of the beam (no stress).
+
+    With the whole spectrum this is the exact solution of the discretised section. With the
+    ``n`` slowest modes a free end is met in the Galerkin sense, tested by the kept modes'
+    own fields (``phi_k^H p(0) = 0``, a beam on those modes meets its natural end condition
+    so), and a clamped end in the least-squares sense of the section's area metric. What the
+    kept modes cannot carry stays at the end, within the faster modes' reach
+    (``traction_residual``, ``displacement_residual``; R14 section 3c). Conjugate partners of
+    the kept modes are added, so the response is real.
+
+    Parameters
+    ----------
+    analysis : SolidSectionAnalysis
+        A straight prismatic section.
+    load : SolidHygrothermalLoad
+        As ``SolidSectionAnalysis.hygrothermal``.
+    n_modes : int, optional
+        Decaying modes to find (``SectionSpectrum(n_modes=)``). Default 12.
+    end : {"free", "clamped"}, optional
+        The end condition. Default ``"free"``.
+    side : {"start", "end"}, optional
+        ``"start"``: the beam lies on ``x > 0`` and its end is at ``x = 0`` (modes with
+        ``Re lambda < 0``); ``"end"``: the beam lies on ``x < 0`` (the partners,
+        ``Re lambda > 0``). Default ``"start"``.
+    modes : sequence of (complex, array), optional
+        ``(lambda, phi)`` pairs (``phi`` full nodal, ``(n_nodes, 3)`` or ``(3 n_nodes,)``)
+        decaying into the beam, to use instead of a ``SectionSpectrum`` (for example the
+        whole spectrum of a small mesh, from a dense solve).
+
+    Attributes
+    ----------
+    response : SolidHygrothermalResponse
+        The free beam (far from the end).
+    lams : ndarray (m,), complex
+        The modes used, conjugates included.
+    amplitudes : ndarray (m,), complex
+        ``a_j``.
+    rigid : ndarray (6,)
+        ``c``, the rigid motion ``[u, v, w, theta_x, theta_y, theta_z]`` (clamped end).
+    traction_residual : float
+        ``|p(0)| / |p_T|`` on the free coordinates (a free end).
+    displacement_residual : float
+        ``|g(0)| / |g_T(0)|`` in the area metric (a clamped end).
+    """
+
+    def __init__(self, analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad, n_modes: int = 12,
+                 end: str = "free", side: str = "start", modes=None) -> None:
+        if getattr(analysis, "taper_rates", None) is not None or getattr(analysis, "_rates", None) is not None:
+            raise NotImplementedError("the end zone of a curved, twisted or tapered section is not available yet")
+        if end not in ("free", "clamped"):
+            raise ValueError(f"end must be 'free' or 'clamped', got {end!r}")
+        if side not in ("start", "end"):
+            raise ValueError(f"side must be 'start' or 'end', got {side!r}")
+        self.analysis = analysis
+        self.end = end
+        self.side = side
+        sign = -1.0 if side == "start" else 1.0
+        self.response = solve(analysis, load)
+        if modes is None:
+            from anisotropic_section_model.solid.mode_basis import _eigenvector
+            from anisotropic_section_model.solid.spectrum import SectionSpectrum
+
+            spec = SectionSpectrum(analysis, n_modes=n_modes)
+            if side == "start":
+                modes = [(m.lam, m.phi) for m in spec.modes]
+            else:
+                modes = [(-m.lam, analysis.T @ _eigenvector(spec, -m.lam)) for m in spec.modes]
+        lams: list = []
+        phis: list = []
+        for lam, phi in modes:
+            lam = complex(lam)
+            if sign * lam.real <= 0.0:
+                raise ValueError("the modes must decay into the beam: Re lambda < 0 at its start, > 0 at its end")
+            phi = np.asarray(phi, dtype=np.complex128).reshape(-1)
+            for lj, pj in ((lam, phi), (lam.conjugate(), phi.conj())):
+                if any(abs(lj - l) <= 1e-9 * abs(l) for l in lams):
+                    continue
+                lams.append(lj)
+                phis.append(pj)
+        self.lams = np.array(lams, dtype=np.complex128)
+        self._phi = np.column_stack(phis)                     # (n_full, m)
+        pts = analysis._points
+        sig_T = np.array([s.stress for s in analysis.point_stresses(hygrothermal=self.response)])
+        self._sigma_T = sig_T
+        nf = analysis.n_full
+        p_T = np.zeros(nf)
+        for p, st in zip(pts, sig_T):
+            np.add.at(p_T, p.dofs, p.weight * (p.Nx.T @ st))
+        m = self.lams.size
+        self._sigma_modes = np.zeros((len(pts), 6, m), dtype=np.complex128)
+        tr = np.zeros((nf, m), dtype=np.complex128)
+        for k, p in enumerate(pts):
+            ph = self._phi[p.dofs]
+            sm = p.C @ (p.B @ ph + (p.Nx @ ph) * self.lams[None, :])
+            self._sigma_modes[k] = sm
+            tr[p.dofs] += p.weight * (p.Nx.T @ sm)
+        Tt = analysis.T.T
+        self.rigid = np.zeros(6)
+        self.traction_residual = float("nan")
+        self.displacement_residual = float("nan")
+        if end == "free":
+            W = np.asarray(Tt @ self._phi)
+            self.amplitudes = np.linalg.solve(W.conj().T @ np.asarray(Tt @ tr), -(W.conj().T @ np.asarray(Tt @ p_T)))
+            ref = np.asarray(Tt @ p_T)
+            res = np.asarray(Tt @ (p_T + tr @ self.amplitudes))
+            nrm = float(np.linalg.norm(ref))
+            self.traction_residual = float(np.linalg.norm(res)) / nrm if nrm > 0.0 else 0.0
+        else:
+            from anisotropic_section_model.solid.mode_basis import _Operators
+
+            ops = _Operators(analysis)
+            Gm = ops.full["A"]
+            X = np.hstack([ops.plane, self._phi])
+            g0 = self.response.warping
+            sol = np.linalg.solve(X.conj().T @ (Gm @ X), -(X.conj().T @ (Gm @ g0)))
+            self.rigid = np.real(sol[:6])
+            self.amplitudes = sol[6:]
+            r = g0 + X @ sol
+            nrm = float(np.sqrt(abs(g0 @ (Gm @ g0))))
+            self.displacement_residual = float(np.sqrt(abs(np.vdot(r, Gm @ r)))) / nrm if nrm > 0.0 else 0.0
+
+    @property
+    def decay_length(self) -> float:
+        """``1 / min |Re lambda|`` [m]: the reach of the slowest mode used."""
+        return float(1.0 / np.abs(self.lams.real).min())
+
+    def point_stresses(self, x: float) -> Array:
+        """3D stresses (n_points, 6), section axes, at the analysis' points at ``x`` (the end
+        at ``x = 0``; ``x > 0`` at a start, ``x < 0`` at an end): the free beam's residual
+        state plus the decaying modes."""
+        e = self.amplitudes * np.exp(self.lams * float(x))
+        return np.asarray(self._sigma_T + np.real(self._sigma_modes @ e), dtype=np.float64)
+
+    def decaying_displacement(self, x: float, derivative: bool = False) -> Array:
+        """The decaying part of the nodal displacement (n_full,) at ``x``, or its ``x``
+        derivative: what the end adds to the free beam (with the rigid motion ``c`` at a
+        clamp, which is not included here)."""
+        e = self.amplitudes * np.exp(self.lams * float(x))
+        if derivative:
+            e = e * self.lams
+        return np.asarray(np.real(self._phi @ e), dtype=np.float64)
+
+    def section_force_of(self, elements, x: float) -> float:
+        """``int sigma_xx dA`` over ``elements`` (a layer, a ply) at ``x``."""
+        sel = set(int(e) for e in elements)
+        st = self.point_stresses(x)
+        return float(sum(p.weight * st[k, 0] for k, p in enumerate(self.analysis._points) if p.element in sel))
