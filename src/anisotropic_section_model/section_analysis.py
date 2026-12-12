@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 5)
+SECTION_API_VERSION: Tuple[int, int] = (3, 6)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -328,7 +328,9 @@ class SectionAnalysis:
         mass on ``q``, a label per field and support rows. The first six fields are the
         plane-section motions on ``axes.DISPLACEMENTS``; the other amplitudes are scalars.
         2D sections only, built on request (``from_solid(mode_basis=)``); ``None``
-        otherwise (contract v3.5).
+        otherwise (contract v3.5). On a curved or twisted section the amplitudes are in the
+        turning frame, the frame's turning is in the stiffness and ``mode_basis.rates`` are
+        the rates in B, the ``initial_curvature`` (contract v3.6).
     section_constants : dict or None
         Geometric constants of an isotropic section about its centroid (the origin), keys
         and units in ``SECTION_CONSTANTS``: ``A``, ``I_XX = int Y^2 dA``,

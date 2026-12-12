@@ -13,7 +13,7 @@ contract version. The fields, frames and versions are in
    :members:
 ```
 
-## Mode bases (contract 3.5)
+## Mode bases (contract 3.5; curved and twisted sections 3.6)
 
 ```{eval-rst}
 .. autoclass:: anisotropic_section_model.solid.mode_basis.ModeBasis
