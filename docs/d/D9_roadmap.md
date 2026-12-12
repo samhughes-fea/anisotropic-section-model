@@ -67,8 +67,10 @@ basis cut from the exact spectrum, whose kept modes the beam reproduces exactly
 general rate-dependent operator (P6). P6 starts in the solid engine on the rates ASM takes
 today (the kernel's station hand-off follows): P6a solves curvature, twist and taper
 together (R12 section 6a); P6b gives the exact spectrum of curved and twisted sections
-(R13 section 6b); P6c the loads on them (R15 section 6a); mode bases on the same operator,
-and the tapered spectrum and loads, come next.
+(R13 section 6b); P6c the loads on them (R15 section 6a); P6d the mode bases of curved and
+twisted sections (R5 section 3.7, contract 3.6); P6e the spectrum of tapered sections, the
+frozen station with each eigenvalue's rate along the beam (R13 section 6c); loads on
+tapered sections and the thin-walled engine on the same operator come next.
 
 ```{mermaid}
 flowchart TB
