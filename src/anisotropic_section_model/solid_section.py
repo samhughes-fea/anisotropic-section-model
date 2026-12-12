@@ -113,15 +113,18 @@ class SolidSection:
 
         Parameters
         ----------
-        load : laminate_constitutive_model.HygrothermalState, mapping, anisotropic_section_model.thin_walled.hygrothermal.LinearSectionField or callable
+        load : laminate_constitutive_model.HygrothermalState, laminate_constitutive_model.PlyProfile, laminate_constitutive_model.ThroughThicknessProfile, mapping, anisotropic_section_model.thin_walled.hygrothermal.LinearSectionField or callable
             The change from the stress-free state (so a cure residual is
             ``T_service - T_stress_free``): laminate-constitutive-model's
-            ``HygrothermalState`` everywhere; a mapping from the mesh's material id to a
-            state (materials not named have none); a
+            ``HygrothermalState`` everywhere, or its ``PlyProfile`` (which adds an
+            eigenstrain in the material's axes); a mapping from the mesh's material id to
+            either; a ``ThroughThicknessProfile`` per laminate id (or one for all), read ply
+            by ply on a mesh with ply tags; a
             ``thin_walled.hygrothermal.LinearSectionField`` with gradients ``(d/dX, d/dY)``
             in B; or ``load(element, (X, Y))``. A state gives the change at a point, so its
             through-thickness gradients must be zero. The expansion coefficients are the
-            materials' ``SolidMaterial.hygrothermal`` (from the ply cards).
+            materials' ``SolidMaterial.hygrothermal`` (from the ply cards), shear terms
+            included (``solid.hygrothermal``).
         reference : (X, Y), optional
             Reference point of the strains and forces. Default the origin.
 
