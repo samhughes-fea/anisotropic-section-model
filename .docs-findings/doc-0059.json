@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0059",
+  "module": "src/anisotropic_section_model/gbt.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R5_gbt.md)",
+      "result": {
+        "doc": "docs/r/R5_gbt.md",
+        "broken": [
+          {
+            "ref": "solid.mode_basis.solid_mode_basis",
+            "line": 185
+          },
+          {
+            "ref": "ModeBasis.rates",
+            "line": 222
+          },
+          {
+            "ref": "ModeBasis.rates",
+            "line": 234
+          },
+          {
+            "ref": "solid.mode_basis",
+            "line": 262
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R5_gbt.md#L185"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/gbt.py, max_tokens=8000)",
+    "bundle_hash": "sha256:96c51e651ee02af89de8fc1ead6938e4f197e9bfcbdd86bc614bd5ee2a8424fb",
+    "tokens": 4652,
+    "summary_source": "docstring"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

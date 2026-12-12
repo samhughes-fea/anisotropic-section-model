@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0156",
+  "module": "src/anisotropic_section_model/thin_walled/laminate.py",
+  "domain": "documentation",
+  "subclass": "context_fragmentation",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "graphify(scope=src/anisotropic_section_model/thin_walled/laminate.py) files",
+      "result": {
+        "files": [
+          "src/anisotropic_section_model/section_strength.py",
+          "src/anisotropic_section_model/solid/from_geometry.py",
+          "src/anisotropic_section_model/solid/mesh.py",
+          "src/anisotropic_section_model/thin_walled/__init__.py",
+          "src/anisotropic_section_model/thin_walled/from_geometry.py",
+          "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+          "src/anisotropic_section_model/thin_walled/laminate.py",
+          "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+          "src/anisotropic_section_model/thin_walled/section_analysis.py",
+          "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+          "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+          "src/anisotropic_section_model/thin_walled/taper.py",
+          "src/anisotropic_section_model/thin_walled/wall_stiffness.py"
+        ],
+        "limit": 12,
+        "fan_in": 12,
+        "fan_out": 0
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    },
+    "measurement": {
+      "metric": "files",
+      "value": 13,
+      "unit": "files",
+      "threshold": 12
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/laminate.py, max_tokens=8000)",
+    "bundle_hash": "sha256:42224a0cb3723ef2e8f61c664945756627fda5e7296d2b2c46103b1c3bf3ad8b",
+    "tokens": 7745,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0082",
+  "module": "src/anisotropic_section_model/solid/spectrum.py",
+  "domain": "documentation",
+  "subclass": "opaque_name",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "summary_source(nodes)",
+      "result": {
+        "nodes": [
+          {
+            "id": "anisotropic_section_model.solid.spectrum.SectionSpectrum.n",
+            "summary_source": "docstring"
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/spectrum.py, max_tokens=8000)",
+    "bundle_hash": "sha256:23b6ac98e7650b460c7eb16e14ef5339c73a34f86d327cd85b2712c2bd9d5ef1",
+    "tokens": 3876,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0022",
+  "module": "src/anisotropic_section_model/solid/section_loads.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.section_loads",
+          "anisotropic_section_model.solid.section_loads.SectionLoad.body_force",
+          "anisotropic_section_model.solid.section_loads.SectionLoad.centrifugal",
+          "anisotropic_section_model.solid.section_loads.SectionLoad.gravity",
+          "anisotropic_section_model.solid.section_loads.SectionLoad.pressure",
+          "anisotropic_section_model.solid.section_loads.SectionLoad.resultant",
+          "anisotropic_section_model.solid.section_loads.SectionLoads.response"
+        ],
+        "coverage": 0.298,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/section_loads.py, max_tokens=8000)",
+    "bundle_hash": "sha256:ddf273c546c0a86c2fa379e2dd3ad68fc262260f16d7fda345f853de835b9dfa",
+    "tokens": 3735,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

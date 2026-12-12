@@ -1,0 +1,484 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0153",
+  "module": "src/anisotropic_section_model/solid",
+  "domain": "documentation",
+  "subclass": "directory_cohesion",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "cohesion(src/anisotropic_section_model/solid)",
+      "result": {
+        "cohesion": 0.025,
+        "threshold": 0.2,
+        "pairs": [
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/elements.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/from_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/mode_basis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/compare.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/elements.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/from_geometry.py",
+            "jaccard": 0.25
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0.25
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/mode_basis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0.5
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/from_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/mode_basis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/elements.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0.3333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/mode_basis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/from_geometry.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0.2
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/mode_basis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/hygrothermal.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/material.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0.125
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/mode_basis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0.16666666666666666
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/mesh.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/mode_basis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/material.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/mode_basis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mesh.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0.2
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mode_basis.py",
+            "b": "src/anisotropic_section_model/solid/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mode_basis.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mode_basis.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mode_basis.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/mode_basis.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_analysis.py",
+            "b": "src/anisotropic_section_model/solid/section_loads.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_analysis.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0.2222222222222222
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_analysis.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_analysis.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_loads.py",
+            "b": "src/anisotropic_section_model/solid/spectrum.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_loads.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/section_loads.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/spectrum.py",
+            "b": "src/anisotropic_section_model/solid/structured.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/spectrum.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/solid/structured.py",
+            "b": "src/anisotropic_section_model/solid/taper.py",
+            "jaccard": 0
+          }
+        ]
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid, max_tokens=8000)",
+    "bundle_hash": "sha256:4abd2ad46d72b26f7646ab464b089f102a6a6fe475becd8c5419ad50a9a8f2c8",
+    "tokens": 6747
+  },
+  "proposed_resolution": "design_note",
+  "status": "open",
+  "severity": "low"
+}

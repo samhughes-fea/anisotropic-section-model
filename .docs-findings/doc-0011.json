@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0011",
+  "module": "src/anisotropic_section_model/section_strength.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.section_strength",
+          "anisotropic_section_model.section_strength.CriticalDerivative.d_margin",
+          "anisotropic_section_model.section_strength.CriticalPoint",
+          "anisotropic_section_model.section_strength.CriticalPoint.as_dict",
+          "anisotropic_section_model.section_strength.CriticalPoint.margin",
+          "anisotropic_section_model.section_strength.CriticalPoint.reserve_factor",
+          "anisotropic_section_model.section_strength.SectionStrength.derivatives",
+          "anisotropic_section_model.section_strength.SectionStrength.from_solid",
+          "anisotropic_section_model.section_strength.SectionStrength.influence",
+          "anisotropic_section_model.section_strength.SectionStrength.n_points",
+          "anisotropic_section_model.section_strength.SectionStrength.ply_strengths",
+          "anisotropic_section_model.section_strength.SectionStrength.stress_derivative",
+          "anisotropic_section_model.section_strength.SectionStrength.stresses",
+          "anisotropic_section_model.section_strength.SectionStrengthResult.by_name",
+          "anisotropic_section_model.section_strength.SectionStrengthResult.by_wall",
+          "anisotropic_section_model.section_strength.SectionStrengthResult.exposure",
+          "anisotropic_section_model.section_strength.to_analysis_forces"
+        ],
+        "coverage": 0.298,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/section_strength.py, max_tokens=8000)",
+    "bundle_hash": "sha256:adbbe69cc236dd6599d0fed9181ccf95942dd8a5b5e86d447c88ebf4d251ea27",
+    "tokens": 5374,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0027",
+  "module": "src/anisotropic_section_model/thin_wall.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.thin_wall.ThinWalledSection.EI_XX",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.EI_XY",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.EI_YY",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.EI_xy",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.EI_yy",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.GJ_free",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.benscoter_mu",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.centroid",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.classical_summary",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.classical_timoshenko_stiffness",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.contour",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.decay_length",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.from_layered_cut",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.from_section_jet",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.normal",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.omega",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.points",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.r_n",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.shear_centre",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.shear_flow",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.shear_flow_basis",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.shear_torsion_compliance",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.summary",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.tangent",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.timoshenko_stiffness",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.wall_warping_resultant",
+          "anisotropic_section_model.thin_wall.ThinWalledSection.warping_stress_resultant",
+          "anisotropic_section_model.thin_wall.__getattr__"
+        ],
+        "coverage": 0.298,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_wall.py, max_tokens=8000)",
+    "bundle_hash": "sha256:aea835dafdbbf47fb93011f9bcd3d5993b3133ec0c33a165d9ee493d9d581899",
+    "tokens": 6558,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0054",
+  "module": "src/anisotropic_section_model/solid/cross_section_modes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R13_section_spectrum.md)",
+      "result": {
+        "doc": "docs/r/R13_section_spectrum.md",
+        "broken": [
+          {
+            "ref": "spectrum.analysis",
+            "line": 205
+          },
+          {
+            "ref": "spectrum.tapered",
+            "line": 205
+          },
+          {
+            "ref": "SpectralMode.lam_rate",
+            "line": 206
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R13_section_spectrum.md#L205"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/cross_section_modes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:d7decc19260fe80df4d3ae6e4e3ac4467ad9e1d508cf10fffdc70d0fb916da84",
+    "tokens": 2540,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

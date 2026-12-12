@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0063",
+  "module": "src/anisotropic_section_model/section_analysis.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R9_pretwist_taper.md)",
+      "result": {
+        "doc": "docs/r/R9_pretwist_taper.md",
+        "broken": [
+          {
+            "ref": "thin_walled.taper.SectionTaper",
+            "line": 175
+          },
+          {
+            "ref": "solid.taper",
+            "line": 177
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R9_pretwist_taper.md#L175"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/section_analysis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:dd2fad045aff30d24a6e8592bf1931651afc930f1a1ca405b09e4e473b03419a",
+    "tokens": 5134,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0056",
+  "module": "src/anisotropic_section_model/thin_wall.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R2_coupled_thin_walled.md)",
+      "result": {
+        "doc": "docs/r/R2_coupled_thin_walled.md",
+        "broken": [
+          {
+            "ref": "thin_walled.WallLaminate",
+            "line": 35
+          },
+          {
+            "ref": "thin_walled.ThinWalledSectionAnalysis",
+            "line": 312
+          },
+          {
+            "ref": "thin_walled.wall_stiffness",
+            "line": 314
+          },
+          {
+            "ref": "thin_walled.section_analysis.wall_law",
+            "line": 316
+          },
+          {
+            "ref": "axes.mass_matrix",
+            "line": 316
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R2_coupled_thin_walled.md#L35"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_wall.py, max_tokens=8000)",
+    "bundle_hash": "sha256:aea835dafdbbf47fb93011f9bcd3d5993b3133ec0c33a165d9ee493d9d581899",
+    "tokens": 6558,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

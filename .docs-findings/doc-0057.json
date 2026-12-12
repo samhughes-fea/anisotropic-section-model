@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0057",
+  "module": "src/anisotropic_section_model/solid_section.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R3_solid_section.md)",
+      "result": {
+        "doc": "docs/r/R3_solid_section.md",
+        "broken": [
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 156
+          },
+          {
+            "ref": "solid.SolidMaterial",
+            "line": 158
+          },
+          {
+            "ref": "solid.material_axes",
+            "line": 158
+          },
+          {
+            "ref": "solid.bond_matrix",
+            "line": 159
+          },
+          {
+            "ref": "solid.SectionMesh",
+            "line": 159
+          },
+          {
+            "ref": "solid.structured",
+            "line": 160
+          },
+          {
+            "ref": "solid.from_geometry",
+            "line": 160
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R3_solid_section.md#L156"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid_section.py, max_tokens=8000)",
+    "bundle_hash": "sha256:e82e409c925277a74d41eab13c23580a399f01ee12bb8e92b12232afd6649fc7",
+    "tokens": 2170,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

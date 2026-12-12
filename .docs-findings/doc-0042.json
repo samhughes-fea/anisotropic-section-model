@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0042",
+  "module": "src/anisotropic_section_model/torsion.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.torsion",
+          "anisotropic_section_model.torsion.RestrainedTorsionBeam.k",
+          "anisotropic_section_model.torsion.RestrainedTorsionBeam.rho",
+          "anisotropic_section_model.torsion.RestrainedTorsionBeam.saint_venant",
+          "anisotropic_section_model.torsion.TorsionResponse.torque"
+        ],
+        "coverage": 0.298,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/torsion.py, max_tokens=8000)",
+    "bundle_hash": "sha256:2a4cf83c0a4726eeea6419ca7f3f3a9966be204618651953527801cc3c04d8e2",
+    "tokens": 1721,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

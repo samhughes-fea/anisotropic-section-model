@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0031",
+  "module": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.thin_walled.from_geometry.GeometrySection",
+          "anisotropic_section_model.thin_walled.from_geometry.GeometrySection.analysis",
+          "anisotropic_section_model.thin_walled.from_geometry.laminate_lookup",
+          "anisotropic_section_model.thin_walled.from_geometry.segment_laminates",
+          "anisotropic_section_model.thin_walled.from_geometry.thin_walled_from_cut",
+          "anisotropic_section_model.thin_walled.from_geometry.wall_entry"
+        ],
+        "coverage": 0.298,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/from_geometry.py, max_tokens=8000)",
+    "bundle_hash": "sha256:86ce4832086ebacb38b8205a6de79b51ef861460a2623c0beed3e952305da698",
+    "tokens": 2257,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

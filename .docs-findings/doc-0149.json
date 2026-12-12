@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0149",
+  "module": "src/anisotropic_section_model/external",
+  "domain": "documentation",
+  "subclass": "orphan_directory",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "orphans().modules covering the directory",
+      "result": {
+        "modules": [
+          "anisotropic_section_model.external.becas",
+          "anisotropic_section_model.external.precomp"
+        ]
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external, max_tokens=8000)",
+    "bundle_hash": "sha256:315314bb2b9058f3dd990ccaaea590bd729b9eec3d2b6fbefa9784d6443cd3b6",
+    "tokens": 3177
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

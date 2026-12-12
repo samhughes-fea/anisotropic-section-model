@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0044",
+  "module": "src/anisotropic_section_model/closed_form.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/d/D6_bug_log.md)",
+      "result": {
+        "doc": "docs/d/D6_bug_log.md",
+        "broken": [
+          {
+            "ref": "external.becas.write_becas",
+            "line": 23
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 171
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 212
+          },
+          {
+            "ref": "external.becas.write_becas",
+            "line": 246
+          },
+          {
+            "ref": "mesh.ties",
+            "line": 246
+          },
+          {
+            "ref": "mesh.ties",
+            "line": 255
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 262
+          },
+          {
+            "ref": "SectionMesh.stations",
+            "line": 385
+          },
+          {
+            "ref": "external.precomp.PrecompResult",
+            "line": 515
+          },
+          {
+            "ref": "precomp.properties",
+            "line": 518
+          },
+          {
+            "ref": "Path.read_text()",
+            "line": 534
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/d/D6_bug_log.md#L23"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/closed_form.py, max_tokens=8000)",
+    "bundle_hash": "sha256:02905b407c1a8df86c80c5579ac43981d519a63a8462601c95eefa03e1abd0da",
+    "tokens": 1495,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

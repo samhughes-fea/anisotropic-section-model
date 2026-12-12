@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0048",
+  "module": "src/anisotropic_section_model/axes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/index.md)",
+      "result": {
+        "doc": "docs/r/index.md",
+        "broken": [
+          {
+            "ref": "thin_walled.ThinWalledSectionAnalysis",
+            "line": 14
+          },
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 15
+          },
+          {
+            "ref": "thin_walled.stress_recovery",
+            "line": 19
+          },
+          {
+            "ref": "thin_walled.layup_sensitivity",
+            "line": 20
+          },
+          {
+            "ref": "thin_walled.stress_derivative",
+            "line": 20
+          },
+          {
+            "ref": "solid.layup_sensitivity",
+            "line": 20
+          },
+          {
+            "ref": "thin_walled.taper",
+            "line": 21
+          },
+          {
+            "ref": "SectionAnalysis.geometric_terms",
+            "line": 23
+          },
+          {
+            "ref": "solid.SectionSpectrum",
+            "line": 25
+          },
+          {
+            "ref": "thin_walled.hygrothermal",
+            "line": 26
+          },
+          {
+            "ref": "solid.SectionLoads",
+            "line": 27
+          },
+          {
+            "ref": "solid.SectionLoad",
+            "line": 27
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/index.md#L14"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/axes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fb542e8f867569d113b1440b02989cfccd94ebce20950c5fcf44c6bb4db9e394",
+    "tokens": 5082,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

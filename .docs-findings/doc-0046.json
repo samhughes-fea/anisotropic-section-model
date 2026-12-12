@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0046",
+  "module": "src/anisotropic_section_model/ply_failure.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/d/D9_roadmap.md)",
+      "result": {
+        "doc": "docs/d/D9_roadmap.md",
+        "broken": [
+          {
+            "ref": "solid.bond_matrix",
+            "line": 23
+          },
+          {
+            "ref": "solid.SectionSpectrum",
+            "line": 62
+          },
+          {
+            "ref": "solid.SectionLoads",
+            "line": 66
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/d/D9_roadmap.md#L23"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/ply_failure.py, max_tokens=8000)",
+    "bundle_hash": "sha256:4fc98fbe70f3520aa841c7af906411ab871426825f72f3dd9bde7afc80ac314a",
+    "tokens": 3415,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

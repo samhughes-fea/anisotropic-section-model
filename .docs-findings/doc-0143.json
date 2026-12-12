@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0143",
+  "module": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+  "domain": "documentation",
+  "subclass": "boundary_leak",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "hierarchy_conformance() where leak",
+      "result": [
+        {
+          "from": "anisotropic_section_model.thin_walled.initial_curvature",
+          "to": "anisotropic_section_model.solid.section_analysis",
+          "distance": 2,
+          "up": 1,
+          "down": 1,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.section_analysis._rate_map"
+        },
+        {
+          "from": "anisotropic_section_model.thin_walled.initial_curvature",
+          "to": "anisotropic_section_model.solid.section_analysis",
+          "distance": 2,
+          "up": 1,
+          "down": 1,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.section_analysis._solve_rate_system"
+        }
+      ],
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/initial_curvature.py, max_tokens=8000)",
+    "bundle_hash": "sha256:9e5581b442955060157703365ed3323d2972f936cea3e162f4fca0720e85caa1",
+    "tokens": 1209,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

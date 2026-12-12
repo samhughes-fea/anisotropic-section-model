@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0049",
+  "module": "src/anisotropic_section_model/axes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R0_notation.md)",
+      "result": {
+        "doc": "docs/r/R0_notation.md",
+        "broken": [
+          {
+            "ref": "section_analysis.SectionAnalysis",
+            "line": 34
+          },
+          {
+            "ref": "axes.ENGINE_STRAINS",
+            "line": 75
+          },
+          {
+            "ref": "axes.ENGINE_FORCES",
+            "line": 75
+          },
+          {
+            "ref": "thin_walled.section_analysis.T_RATE",
+            "line": 85
+          },
+          {
+            "ref": "axes.FROM_ENGINE",
+            "line": 101
+          },
+          {
+            "ref": "axes.SWAPPED_TO_B",
+            "line": 127
+          },
+          {
+            "ref": "axes.point_from_swapped",
+            "line": 129
+          },
+          {
+            "ref": "axes.from_engine",
+            "line": 149
+          },
+          {
+            "ref": "axes.to_engine",
+            "line": 149
+          },
+          {
+            "ref": "thin_walled.section_analysis.translation_matrix",
+            "line": 176
+          },
+          {
+            "ref": "axes.stiffness_about",
+            "line": 177
+          },
+          {
+            "ref": "axes.rotation6",
+            "line": 194
+          },
+          {
+            "ref": "axes.twist_from_kernel",
+            "line": 196
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R0_notation.md#L34"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/axes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fb542e8f867569d113b1440b02989cfccd94ebce20950c5fcf44c6bb4db9e394",
+    "tokens": 5082,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0064",
+  "module": "src/anisotropic_section_model/beam.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/u/U0_introduction.md)",
+      "result": {
+        "doc": "docs/u/U0_introduction.md",
+        "broken": [
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 17
+          },
+          {
+            "ref": "solid.SectionMesh",
+            "line": 17
+          },
+          {
+            "ref": "thin_walled.layup_sensitivity",
+            "line": 22
+          },
+          {
+            "ref": "section_analysis.SectionAnalysis",
+            "line": 26
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/u/U0_introduction.md#L17"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/beam.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fc710c0fb756441df6b9a7d1c56067e29cadaa65f38c38353f278b828869c4af",
+    "tokens": 2598,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

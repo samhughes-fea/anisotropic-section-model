@@ -1,0 +1,206 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0043",
+  "module": "src/anisotropic_section_model/axes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/d/D10_package_boundary.md)",
+      "result": {
+        "doc": "docs/d/D10_package_boundary.md",
+        "broken": [
+          {
+            "ref": "section_analysis.SectionAnalysis",
+            "line": 25
+          },
+          {
+            "ref": "ModeBasis.rates",
+            "line": 43
+          },
+          {
+            "ref": "SectionAnalysis.mode_basis",
+            "line": 67
+          },
+          {
+            "ref": "solid.mode_basis.ModeBasis",
+            "line": 67
+          },
+          {
+            "ref": "axes.DISPLACEMENTS",
+            "line": 80
+          },
+          {
+            "ref": "SectionAnalysis.taper_solved",
+            "line": 117
+          },
+          {
+            "ref": "SectionAnalysis.initial_curvature",
+            "line": 132
+          },
+          {
+            "ref": "SectionTaper.ply_rates",
+            "line": 141
+          },
+          {
+            "ref": "SectionDerivative.wall_axial",
+            "line": 160
+          },
+          {
+            "ref": "SectionTaper.parts",
+            "line": 162
+          },
+          {
+            "ref": "thin_walled.taper.section_taper_from_geometry",
+            "line": 163
+          },
+          {
+            "ref": "SectionAnalysis.frame",
+            "line": 179
+          },
+          {
+            "ref": "axes.from_engine",
+            "line": 199
+          },
+          {
+            "ref": "axes.STRAINS",
+            "line": 215
+          },
+          {
+            "ref": "axes.mass_matrix",
+            "line": 220
+          },
+          {
+            "ref": "axes.DISPLACEMENTS",
+            "line": 220
+          },
+          {
+            "ref": "axes.DISPLACEMENTS",
+            "line": 231
+          },
+          {
+            "ref": "SectionTaper.parts",
+            "line": 236
+          },
+          {
+            "ref": "taper.matrix()",
+            "line": 251
+          },
+          {
+            "ref": "gbt_alignment.align_gbt_pair",
+            "line": 252
+          },
+          {
+            "ref": "thin_walled.layup_sensitivity.section_analysis_derivative",
+            "line": 309
+          },
+          {
+            "ref": "gbt_alignment.align_gbt_pair",
+            "line": 312
+          },
+          {
+            "ref": "thin_walled.layup_sensitivity.section_derivative",
+            "line": 313
+          },
+          {
+            "ref": "solid.layup_sensitivity.solid_section_derivative",
+            "line": 314
+          },
+          {
+            "ref": "thin_walled.taper.section_taper",
+            "line": 315
+          },
+          {
+            "ref": "solid.taper.solid_section_taper",
+            "line": 315
+          },
+          {
+            "ref": "SectionMesh.velocities",
+            "line": 335
+          },
+          {
+            "ref": "SectionMesh.tie_points",
+            "line": 337
+          },
+          {
+            "ref": "solid.taper.solid_section_taper",
+            "line": 344
+          },
+          {
+            "ref": "thin_walled.MidlineGeometry",
+            "line": 353
+          },
+          {
+            "ref": "thin_walled.MidlineWall",
+            "line": 354
+          },
+          {
+            "ref": "thin_walled.ThinWalledSection",
+            "line": 355
+          },
+          {
+            "ref": "thin_walled.Wall",
+            "line": 355
+          },
+          {
+            "ref": "thin_walled.thin_walled_geometry",
+            "line": 357
+          },
+          {
+            "ref": "ply_failure.GRADIENT_CRITERIA",
+            "line": 372
+          },
+          {
+            "ref": "SectionDerivative.beam_strains",
+            "line": 377
+          },
+          {
+            "ref": "ply_failure.GRADIENT_CRITERIA",
+            "line": 383
+          },
+          {
+            "ref": "ply_failure.DEFAULT_GRADIENT_CRITERIA",
+            "line": 385
+          },
+          {
+            "ref": "CriticalDerivative.gap_mode",
+            "line": 389
+          },
+          {
+            "ref": "SectionMesh.stations",
+            "line": 398
+          },
+          {
+            "ref": "solid.cross_section_modes",
+            "line": 401
+          },
+          {
+            "ref": "beam.TimoshenkoBeam",
+            "line": 407
+          },
+          {
+            "ref": "torsion.RestrainedTorsionBeam",
+            "line": 407
+          },
+          {
+            "ref": "gbt.GeneralizedBeam",
+            "line": 407
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/d/D10_package_boundary.md#L25"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/axes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fb542e8f867569d113b1440b02989cfccd94ebce20950c5fcf44c6bb4db9e394",
+    "tokens": 5082,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

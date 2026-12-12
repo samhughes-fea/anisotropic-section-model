@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0065",
+  "module": "src/anisotropic_section_model/axes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/u/U2_tutorial.md)",
+      "result": {
+        "doc": "docs/u/U2_tutorial.md",
+        "broken": [
+          {
+            "ref": "axes.STRAINS",
+            "line": 60
+          },
+          {
+            "ref": "axes.FORCES",
+            "line": 60
+          },
+          {
+            "ref": "section.summary()",
+            "line": 76
+          },
+          {
+            "ref": "result.by_wall()",
+            "line": 97
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/u/U2_tutorial.md#L60"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/axes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:fb542e8f867569d113b1440b02989cfccd94ebce20950c5fcf44c6bb4db9e394",
+    "tokens": 5082,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

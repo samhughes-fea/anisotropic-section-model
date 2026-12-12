@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0016",
+  "module": "src/anisotropic_section_model/solid/hygrothermal.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.hygrothermal.HygrothermalEndZone.decay_length",
+          "anisotropic_section_model.solid.hygrothermal.HygrothermalEndZone.decaying_displacement",
+          "anisotropic_section_model.solid.hygrothermal.HygrothermalEndZone.point_stresses",
+          "anisotropic_section_model.solid.hygrothermal.HygrothermalEndZone.section_force_of",
+          "anisotropic_section_model.solid.hygrothermal.PlyCoordinates.zeta",
+          "anisotropic_section_model.solid.hygrothermal.SolidHygrothermalResponse.free_strain_at",
+          "anisotropic_section_model.solid.hygrothermal.eigenstress_load",
+          "anisotropic_section_model.solid.hygrothermal.free_strain_at"
+        ],
+        "coverage": 0.298,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/hygrothermal.py, max_tokens=8000)",
+    "bundle_hash": "sha256:8786158ccc08ea5fbc5748d8c811d559cb9ea6f8024b5d5bafa3f256795f5722",
+    "tokens": 2462,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}
