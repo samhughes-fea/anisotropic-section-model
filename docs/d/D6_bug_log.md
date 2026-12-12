@@ -35,7 +35,7 @@ requests.
 | [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | next |
 | [EX-001](#ex-001) | examples, tests | `run_all.py` and the import-boundary test read sources in the locale encoding and failed on Windows | Fixed | #142 | next |
 | [EX-002](#ex-002) | examples | Example 44's 1 % bound on the known #155 butt-joint error failed on CI from platform round-off | Fixed | #167 | next |
-| [EX-003](#ex-003) | examples, tests | Example 50 fails on Windows: its check report and the example test use the cp1252 locale encoding | Open | – | – |
+| [EX-003](#ex-003) | examples, tests | Example 50 fails on Windows: its check report and the example test use the cp1252 locale encoding | Fixed | #PR | next |
 
 Areas: `SA` section analysis and the contract, `TW` thin-walled engine, `SM` solid engine
 and meshes, `GB` GBT and restrained torsion, `CF` closed forms, `ST` strength and
@@ -556,7 +556,7 @@ past what SM-003 records.
 
 ### EX-003
 
-**Status:** Open, found 2026-12-12 in the full suite on Windows
+**Status:** Fixed (#PR), found 2026-12-12 in the full suite on Windows
 ([#254](https://github.com/samhughes-fea/anisotropic-section-model/issues/254)).
 
 **Symptom.** `tests/test_examples.py::test_example_rechecks_its_results[50_section_loads]` fails
@@ -570,6 +570,13 @@ the test fails with `TypeError: argument of type 'NoneType' is not iterable`.
 `subprocess.run(text=True)` has no encoding either, so it decodes the child's UTF-8 output as
 cp1252; the reader fails and `stdout` comes back as None. The same run fails on main. Linux CI
 uses UTF-8 throughout and never sees it. `PYTHONIOENCODING=cp1252` reproduces it on Linux.
+
+**Fix.** `examples/_shared/checks.py`, which every example imports, switches stdout to UTF-8 when
+it is in another encoding. `tests/test_examples.py` and `scripts/validation.py` read the child's
+output with `encoding="utf-8"`.
+
+**Verification.** With `PYTHONIOENCODING=cp1252`, example 50 `--reuse` raised the error before
+the fix and passes its 15 checks after it, and the example test passes.
 
 ### DS-001
 

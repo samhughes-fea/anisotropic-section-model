@@ -26,7 +26,7 @@ pytest.importorskip("matplotlib")
 def test_example_rechecks_its_results(name, tmp_path):
     script = next((EXAMPLES / name).glob("[a-z]*.py"))
     env = dict(os.environ, MPLBACKEND="Agg", ASM_EXAMPLES_FIGURES=str(tmp_path))
-    out = subprocess.run([sys.executable, str(script), "--reuse"], capture_output=True, text=True, env=env,
-                         timeout=600)
+    out = subprocess.run([sys.executable, str(script), "--reuse"], capture_output=True, text=True,
+                         encoding="utf-8", env=env, timeout=600)
     assert out.returncode == 0, out.stdout[-3000:] + out.stderr[-3000:]
     assert "checks passed" in out.stdout
