@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Mode bases of a curved or twisted section (P6d of the generalised section model): `solid_mode_basis(analysis, kind, n)` takes a `SolidSectionAnalysis` solved with `initial_curvature`. The energy on `[q', q]` keeps its form with the curved operators, so the amplitudes live in the turning frame and the frame's turning is in the matrices. The plane-section fields strain as the curved beam does (`ModeBasis.beam_strain_map` adds `k x u` and `k x theta`; new `ModeBasis.rates`, engine frame), the `"beam"` basis holds the central solutions exactly (their energy is the section's flexibility to 1e-14) and the `"spectral"` basis keeps the curved section's decaying roots exactly. Section contract 3.6 (agreed with 1d-fem): `SectionAnalysis.from_solid(mode_basis=)` carries the basis of a curved or twisted section, with `ModeBasis.rates` in B (turned by `mapped` with the rotation amplitudes); a beam on it runs on a straight parametric axis and must not turn its fields again. `SECTION_API_VERSION` is (3, 6). Tapered sections are still refused. R5 section 3.7 (#244) (#245).
+- Lateral loads and body forces on a curved or twisted section (P6c of the generalised section model): `SectionLoads` takes a `SolidSectionAnalysis` solved with `initial_curvature`, and `SectionLoad.pressure`, `body_force`, `gravity` and `centrifugal` take `initial_curvature=` so the loads are per unit length of the reference axis (the metric on volume and surface, and the twist's inclination of the lateral surface, which gives a pressure an axial part). A thick ring under internal pressure matches Lamé to 3e-4 at R/h = 2; a pressurised tube with a pretwist has its untwisted strain offsets to 2e-11. Tapered sections are still refused. R15 section 6a (#233) (#234).
+
 ### Fixed
 
 - `SectionMesh.from_thin_walled` fills a mitred turn whose stack is thicker than the turn's radius, as at a blunt trailing edge, instead of folding the strips over each other (inverted elements). The stack's rows follow their offsets with the backward edges collapsed, and the turn's section points are spread along each row by arc length; walls elsewhere keep their nodes. A fold that would reach the butt-jointed end of an open run of walls is refused with the walls named (SM-004, #187) (#223).

@@ -29,6 +29,25 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.6 (next): mode bases of curved and twisted sections
+
+Agreed with 1d-fem on 2026-12-12 for its general element on curved and twisted blades (P6d,
+#244; theory in [R5](../r/R5_gbt.md) section 3.7). `SectionAnalysis.from_solid(analysis,
+mode_basis=...)` no longer refuses a section solved with `initial_curvature`:
+
+- The amplitudes `q` are components in the section's turning frame and `q'` their
+  derivative along the reference axis in that frame. The frame's turning is inside the
+  basis' `stiffness` (its `B` and `C` blocks), so a beam on these matrices runs on a straight
+  parametric axis (arc length) and must not turn its fields again, nor add a precurvature or
+  element frames of its own on the same element.
+- New optional field `ModeBasis.rates`: the rates in the basis' frame, in B the
+  `initial_curvature` `(k_X, k_Y, k_Z)`, zero when straight. `mapped` turns them with the
+  rotation amplitudes (`L[3:, 3:]`), so B and engine stay consistent; `beam_strain_map`
+  (engine frame) adds `k x u` and `k x theta`.
+- Loads, supports and results on such a beam are in turning-frame components; turning them
+  to a global frame integrates the frame from `rates` (1d-fem's post-processing).
+- `SECTION_API_VERSION = (3, 6)`.
+
 ### v3.5 (0.21.0): the mode basis
 
 Serves 1d-fem's planned general mode-basis element ([R23 there](https://github.com/samhughes-fea/1d-fem/blob/main/docs/r/R23_generalised_mode_beam.md)),
@@ -63,7 +82,8 @@ Shipped in 3.5:
   scalars and unchanged.
 - `with_pretwist` and `with_taper` add their couplings to `stiffness` through the
   plane-section motions, as they do to the 6 x 6.
-- A section solved with `initial_curvature` or `taper_rates` refuses a mode basis for now.
+- A section solved with `taper_rates` refuses a mode basis for now; a curved or twisted
+  one has it from 3.6 (below).
 - `SECTION_API_VERSION = (3, 5)`.
 
 The basis has three properties that are part of the contract:
