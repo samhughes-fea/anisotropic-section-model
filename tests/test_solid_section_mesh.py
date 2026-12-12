@@ -285,3 +285,97 @@ def test_laminate_offset_moves_the_strip():
         assert np.abs(flanges[:, 1]).max() == pytest.approx(outer, abs=1e-12)
         assert np.abs(flanges[:, 1]).min() == pytest.approx(inner, abs=1e-12)
     assert m.properties()["A"] == pytest.approx(m0.properties()["A"], rel=1e-10)
+
+
+# ------------------------------------------------------------------ a stack thicker than its turn (SM-004, #187)
+def _rounded_box(plies=12, t=1e-3, rho=3e-3, n_arc=4):
+    """A 200 x 100 mm box, one laminate, its (+y, +z) corner rounded to ``rho`` in ``n_arc``
+    walls: a closed run of mitred walls whose stack (12 mm) is deeper than the corner's
+    radius, as a thick trailing-edge stack is at a blunt trailing edge."""
+    c = np.array([0.1 - rho, 0.05 - rho])
+    arc = [c + rho * np.array([np.cos(a), np.sin(a)]) for a in np.linspace(0.0, np.pi / 2, n_arc + 1)]
+    P = [np.array([-0.1, -0.05]), np.array([0.1, -0.05])] + arc + [np.array([-0.1, 0.05])]
+    n = len(P)
+    walls = [MidlineWall(i + 1, i + 1, i + 2 if i + 1 < n else 1, 1) for i in range(n)]
+    lam = WallLaminate([Ply(CFRP, a, t) for a in ([0, 45, -45, 90] * 3)[:plies]])
+    return MidlineGeometry({i + 1: tuple(p) for i, p in enumerate(P)}, walls), {1: lam}, np.array(P)
+
+
+def _shoelace(Q):
+    return 0.5 * float(np.sum(Q[:, 0] * np.roll(Q[:, 1], -1) - np.roll(Q[:, 0], -1) * Q[:, 1]))
+
+
+def _band_area(P, d):
+    """Exact area of the band of half-depth ``d`` about the convex counter-clockwise polygon
+    ``P``: its mitred outer offset less its inner parallel polygon (the half-planes of the
+    edges moved in by ``d``)."""
+    T = np.roll(P, -1, axis=0) - P
+    T /= np.linalg.norm(T, axis=1)[:, None]
+    N = np.column_stack([-T[:, 1], T[:, 0]])                 # inward
+    outer = np.array([P[i] - d * (N[i - 1] + N[i]) / (1.0 + N[i - 1] @ N[i]) for i in range(len(P))])
+    inner = [np.array(v, float) for v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for p, nv in zip(P, N):
+        clipped = []
+        for a, b in zip(inner, inner[1:] + inner[:1]):
+            fa, fb = (a - p) @ nv - d, (b - p) @ nv - d
+            if fa >= 0.0:
+                clipped.append(a)
+            if fa * fb < 0.0:
+                clipped.append(a + fa / (fa - fb) * (b - a))
+        inner = clipped
+    return _shoelace(outer) - _shoelace(np.array(inner))
+
+
+def test_a_stack_thicker_than_its_turn_fills_the_turn():
+    """The rounded corner's mitre lines cross 3 mm inside a 12 mm stack. The strips used to
+    fold over each other there (inverted elements, SM-004); now each row follows its offset
+    with the loop cut off, so the band is covered once: the area converges to the exact
+    band's from below (straight element edges cut the inner face's corner) and never
+    exceeds it, as a folded or doubly counted mesh would."""
+    sec, lams, P = _rounded_box()
+    err = []
+    for along in (2, 4, 8):
+        m = SectionMesh.from_thin_walled(sec, lams, elements_along=along)   # Jacobians checked
+        err.append(m.properties()["A"] / _band_area(P, 6e-3) - 1.0)
+    assert all(e < 0.0 for e in err)
+    assert -err[2] < 1e-3 and err[0] < err[1] < err[2]
+
+
+def test_a_filled_turn_leaves_the_other_walls_alone():
+    """Only the walls of the turn are re-placed: a box with the corner cut square meshes its
+    other walls on the same nodes."""
+    sec, lams, P = _rounded_box()
+    m = SectionMesh.from_thin_walled(sec, lams, elements_along=4)
+    straight = SectionMesh.from_thin_walled(MidlineGeometry(
+        {1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)},
+        [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]),
+        lams, elements_along=4)
+    left = lambda mesh: mesh.nodes[mesh.nodes[:, 0] < -0.09]                      # noqa: E731
+    np.testing.assert_allclose(np.unique(left(m).round(12), axis=0), np.unique(left(straight).round(12), axis=0),
+                               atol=1e-12)
+
+
+def test_a_filled_turn_moves_with_its_ply_thicknesses():
+    """The nodes' velocities in the filled turn are those of the mesh rebuilt with the ply
+    changed, as everywhere else (ply-thickness sensitivities need them)."""
+    sec, lams, _ = _rounded_box()
+    m = SectionMesh.from_thin_walled(sec, lams, elements_along=4)
+    for ply in (0, 7):
+        h = 1e-7
+
+        def rebuilt(dt):
+            changed = WallLaminate([Ply(CFRP, a, 1e-3 + (dt if k == ply else 0.0))
+                                    for k, a in enumerate([0, 45, -45, 90] * 3)])
+            return SectionMesh.from_thin_walled(sec, {1: changed}, elements_along=4).nodes
+
+        np.testing.assert_allclose((rebuilt(h) - rebuilt(-h)) / (2 * h), m.velocities[(1, ply)], atol=1e-5)
+
+
+def test_a_fold_at_the_end_of_an_open_run_is_refused():
+    """Where the stack folds on the last wall of an open run, the strips there cannot be
+    re-placed between uncrossed mitre lines: the mesher refuses and names the walls."""
+    pts = {1: (0.0, 0.0), 2: (0.1, 0.0), 3: (0.1, 0.002)}
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1)]
+    lam = WallLaminate([Ply(CFRP, 0.0, 1e-3) for _ in range(12)])
+    with pytest.raises(ValueError, match=r"walls \[1, 2\].*thicker than the turn"):
+        SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), {1: lam}, elements_along=2)

@@ -18,7 +18,7 @@ requests.
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
-| [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Open | – | – |
+| [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Fixed | #223 | next |
 | [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Fixed | #224 | next |
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
@@ -158,7 +158,7 @@ terms) and the mass rate to ρ times the meshed flange length, 69 of 69 checks.
 
 ### SM-004
 
-**Status:** Open, found 2026-12-10 ([#187](https://github.com/samhughes-fea/anisotropic-section-model/issues/187)).
+**Status:** Fixed (#223), found 2026-12-10 ([#187](https://github.com/samhughes-fea/anisotropic-section-model/issues/187)).
 
 **Symptom.** `SectionMesh.from_thin_walled` folds elements at a blunt trailing edge. On the
 IEA 15 MW blade cut by the geometry kernel (windIO 2.0), the skin mid-line turns about 60°
@@ -168,14 +168,41 @@ segments 81-82 and 237-238; at r/L = 0.70, segment 241. The 2D solid section can
 
 **Evidence.** Found by the thesis Chapter 6 section benchmark. Refining the mesh does not
 help. `solid.from_geometry.section_mesh_from_cut` fills the trailing-edge wedge, but it binds
-one laminate per wall, so it can't carry a windIO layup.
+one laminate per wall, so it can't carry a windIO layup. Reproduced on main: at r/L = 0.22
+ten elements invert, on walls 82-83 (2.3 and 4.4 mm long, the corner turning 48° and 14°)
+and 236, 238 and 239 (2.2, 2.7 and 1.7 mm, beside turns of 12°, 17° and 59°); at r/L = 0.70 four, on walls
+85 and 242 (1.2 and 0.5 mm) beside the blunt face's 80° and 97° corners, under 5 mm.
 
-**Root cause.** Each segment is meshed as a straight strip of the stack's thickness, and the
-mitre at a turn assumes that the stack is thin next to the turn's radius. Here the stack is
-thicker than that radius.
+**Root cause.** On a run of mitred walls the stack's faces and ply interfaces are offset
+curves of the mid-line, and each strip ends on the bisector of its corner. Where the stack
+reaches deeper than the mid-line's radius of turn, neighbouring bisectors cross inside the
+stack: the offset curve on the inner side runs backwards over a short wall and loops back on
+itself, so that wall's strip inverts and its neighbours overlap. The mitre assumes the stack
+is thin next to the turn.
 
-**Intended fix.** Fill a turn whose stack is thicker than its radius, as
-`section_mesh_from_cut` fills the wedge, or refuse and name the segments.
+**Fix.** `from_thin_walled` finds, for each run of mitred walls, the offset edges that run
+backwards at the stack's deepest rows and collapses them as an offset does (the two
+neighbouring edges meet where their lines cross; repeated until no edge runs backwards,
+`_trim_local_loops`). The section points between the last bisectors that do not cross keep
+their walls, but on every row of the stack their nodes are spread along that row's trimmed
+offset in proportion to their arc length on the mid-line (`_TurnFill`). The walls on either
+side are meshed as before and share their mitred end nodes with the turn, so the turn is
+covered once, with no ties. Node velocities in the turn are central differences of the same
+placement. Two parts of a run that close on each other with no backward edge between them
+are left as they were, and a fold that would reach the butt-jointed end of an open run is
+refused with the walls named.
+
+**Verification.** `tests/test_solid_section_mesh.py`: a box with one corner rounded to 3 mm
+under a 12 mm stack meshes (it inverted before), and its area converges from below to the
+exact band's (−0.6 %, −0.2 %, −0.06 % at 2, 4 and 8 elements a wall: straight element edges
+cut the inner face's corner), never above it as an overlap would; the walls away from the
+turn keep their nodes; the turn's node velocities match the mesh rebuilt with a ply changed;
+an open run folding at its end is refused. On the IEA 15 MW benchmark the sections at
+r/L = 0.22 and 0.70 now mesh at levels 1 and 2 (A changes by 2e-6 and 1e-6 between them).
+Solid against thin-walled at level 2: within 2.5 % on every diagonal term at r/L = 0.22;
+at r/L = 0.70 within 1.6 % except the flapwise shear GA_X, 15 % above the thin-walled. That
+difference is not the filled turn: it stays at 15 % with the trailing-edge layers given a
+foam's stiffness (level 1).
 
 ### SM-005
 
