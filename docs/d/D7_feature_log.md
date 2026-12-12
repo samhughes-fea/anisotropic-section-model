@@ -33,6 +33,7 @@ release.
 | FD-023 | Thermal and moisture loads on 2D-meshed sections: free beam strains, thermal section forces, residual 3D and free-edge interlaminar stresses | [R14](../r/R14_hygrothermal_sections.md) §3a | `test_solid_hygrothermal.py`, example 47 part 4 | #219 | next |
 | FD-024 | Contract 3.5: mode bases of 2D sections (`SectionAnalysis.mode_basis`, beam and solid GBT bases) for a general mode-basis beam | [R5](../r/R5_gbt.md), [D10](D10_package_boundary.md) | `test_solid_mode_basis.py` | #202 | next |
 | FD-025 | Spectral mode basis: `solid_mode_basis(..., "spectral", n)`, fields cut from the exact decaying spectrum (P2b) | [R5](../r/R5_gbt.md) §3.6 | `test_spectral_mode_basis.py`, `test_solid_mode_basis.py`, example 51 | #225 | next |
+| FD-026 | Curved or twisted and tapered at once in the solid engine (P6a): `initial_curvature` with `taper_rates` | [R12](../r/R12_initial_curvature.md) §6a | `test_solid_curved_tapered.py` | #229 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
