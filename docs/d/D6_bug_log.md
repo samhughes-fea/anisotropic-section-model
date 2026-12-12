@@ -27,6 +27,7 @@ requests.
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
+| [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | next |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
@@ -376,6 +377,31 @@ shorter than a set fraction of the section, naming it. Workaround: cut kernel se
 41 aerofoil points, or use a kernel with SG-042 fixed. Shorter walls (0.343 mm and 0.180 mm, at 81 and 161 points)
 remain where the cap-skin bond spills past the aft web foot; that is kernel SG-043
 (issue #242 there).
+
+### GB-006
+
+**Status:** Fixed (#208), found 2026-12-11 ([#207](https://github.com/samhughes-fea/anisotropic-section-model/issues/207)) by 1d-fem's `test_benscoter_stiffness_of_an_isotropic_i_beam` when it moved to 0.20.0.
+
+**Symptom.** On an isotropic, doubly symmetric I-beam meshed by
+`SectionMesh.from_thin_walled`, `benscoter_stiffness[5, 6]` was 97.6 N m² against a
+torsional stiffness of 242.8 N m², whatever the mesh. The thin-walled engine gives zero,
+and so did the solid section in 0.19.0. A closed box showed the same kind of term.
+
+**Root cause.** GB-003 (#183) took the through-thickness shear $\gamma_{xn}$ out of the
+strain of $d$ in wall elements, and the cross terms $K[:6, 6]$ came from that reduced strain
+too. The Saint-Venant fields are energy-orthogonal to the whole warping strain
+$B\,\omega$, by their own equilibrium, but not to it without $\gamma_{xn}$. The cross term
+became $-\int \tau_{xn}\,\partial\omega/\partial n\,dA$: the Saint-Venant shear that turns
+round at the wall ends and junctions, which on a thin strip carries half its torque.
+
+**Fix.** $K[6, 6]$ keeps the primary warping's shear (GB-003), and the couplings of $d$ with
+the six beam strains, $K[:6, 6]$, take all of $B\,\omega$. The layup derivatives do the
+same. A mesh without wall stations is unchanged, and so are the 6 × 6, $S$, $E\Gamma$, the
+stresses and every committed example number.
+
+**Verification.** `tests/test_solid_benscoter.py::test_no_twist_warping_shear_coupling_on_a_symmetric_section`
+on the I-section and the box: $K[:6, 6]$ below 1e-9 of $\sqrt{K_{ii} S}$ and $S$ as before.
+Both cases fail on 0.20.0. 1d-fem's I-beam test passes again.
 
 ## Closed forms (CF)
 
