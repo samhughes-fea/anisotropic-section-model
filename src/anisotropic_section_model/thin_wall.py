@@ -150,6 +150,9 @@ class ThinWalledSection:
     is ``mass_matrix()[5, 5]`` [kg m].
     """
 
+    #: Where the section came from, set by :meth:`from_section_jet` (the jet's provenance), else ``None``.
+    provenance: Any = None
+
     # set by the from_* constructors only
     mesh_nodes: List[int]  # mesh node id of each section point
     z: float  # span position of the cut
