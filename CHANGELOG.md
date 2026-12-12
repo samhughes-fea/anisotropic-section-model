@@ -18,6 +18,7 @@
 
 ### Changed
 
+- The tests, examples and docs read blades from the geometry kernel's v0.9.12 release (was v0.9.9), which has the blade field, its section probe and the section jet, so the `from_section_jet` tests run instead of skipping.
 - The removal of `PlyMaterial`, `Ply`, `PlyStrength`, `solid.bond_matrix`, the region and kind laminate fallback and `SolidSection(taper_rates=)` moves from 0.21.0 to 0.22.0: 0.21.0 ships the Benscoter fix and new features, and 1d-fem still uses some of these names (#213) (#214).
 
 ### Added
