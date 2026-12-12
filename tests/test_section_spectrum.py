@@ -107,9 +107,7 @@ def test_eigenvalues_pair_and_their_vectors_are_biorthogonal():
     assert np.all(np.diff([abs(m.lam.real) for m in s.modes]) >= -1e-9 * abs(s.modes[-1].lam.real))
 
 
-def test_curved_and_tapered_sections_are_refused():
+def test_tapered_sections_are_refused():
     mesh = SectionMesh.rectangle(0.1, 0.04, 4, 2, STEEL)
-    with pytest.raises(NotImplementedError, match="initial_curvature"):
-        SectionSpectrum(SolidSectionAnalysis(mesh, initial_curvature=(0.0, 0.0, 0.5)))
     with pytest.raises(NotImplementedError, match="taper"):
         SectionSpectrum(SolidSectionAnalysis(mesh, taper_rates=np.full(mesh.nodes.shape, 0.01)))

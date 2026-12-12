@@ -115,13 +115,10 @@ eigenvalue and its `-lambda` partner).
 
 ## 6. Limits
 
-- Prismatic sections only. A section solved with `initial_curvature` is refused for now:
-  a uniformly curved or twisted beam is still invariant along its axis, so its spectrum is
-  exact too, but its central eigenvalues sit at the frame's rotation rates as well as at
-  0, and that deflation comes with P6. A tapered section (`taper_rates`) changes
+- Straight, curved and twisted sections (§6b). A tapered section (`taper_rates`) changes
   along its axis and has no `e^{lambda x}` solutions; its restrained modes come from the
   local section's spectrum with the first-order taper correction (P6 of the generalised
-  section plan, [D9](../d/D9_roadmap.md)).
+  section plan, [D9](../d/D9_roadmap.md)), and it is refused for now.
 - A mesh of disconnected parts (more rigid motions than four) is refused.
 - The classification is a label on the energy, not a decomposition: a mode that mixes
   distortion and warping gets the label of its larger share.
@@ -156,6 +153,41 @@ A Galerkin projection of `E`, `G` and `M` on the GBT fields is not the same chec
 drops terms of the wall strain energy (the shear of the deformation modes, the transverse
 normal stress) that a projection keeps, and the projection then locks. The rates come from
 GBT's own matrices, so they test the theory as 1d-fem uses it.
+
+## 6b. Curved and twisted sections
+
+A section solved with `initial_curvature` (R12) is invariant along its axis in its turning
+frame, so its equations keep constant coefficients and `g = phi e^{lambda x}` is exact; the
+pencil is built from the curved operators. What changes is the central space. The forces
+turn with the frame, $\mathbf F' = \mathbf T_k \mathbf F$, and so do the rigid motions,
+so the central solutions are no longer polynomials in $x$:
+a central solution is a rigid motion plus the Saint-Venant warping of its forces,
+$\mathbf g = [\mathbf R, \mathbf W]\,\mathbf y$ with $\mathbf y = (\mathbf u, \boldsymbol\theta, \mathbf F)$,
+and $\mathbf y' = \mathbf A \mathbf y$ with
+
+\begin{equation*}
+\mathbf A = \begin{bmatrix} -\mathbf k\times & -\mathbf e_1\times & \mathbf P_\gamma \\
+0 & -\mathbf k\times & \mathbf P_\kappa \\ 0 & 0 & \mathbf T_k \end{bmatrix},
+\tag{R13.6}
+\end{equation*}
+
+the beam's kinematics in the turning frame ($\mathbf u' + \mathbf k\times\mathbf u +
+\mathbf e_1\times\boldsymbol\theta = \boldsymbol\gamma$, $\boldsymbol\theta' +
+\mathbf k\times\boldsymbol\theta = \boldsymbol\kappa$) with the strains
+$\boldsymbol\psi = \mathbf P \mathbf F$ of the solved section (`central_generator`). Its
+eigenvalues are 0 and the frame's rates $\pm i|\mathbf k|$: the central eigenvalues of a
+curved or twisted section. The central space is spanned by the states
+$([\mathbf R, \mathbf W], L[\mathbf R, \mathbf W]\mathbf A)$, exact, with no Jordan
+chain to resolve numerically; the left space and the deflation are as for the straight
+section, since $\mathbf Q(\lambda)^{\mathsf T} = \mathbf Q(-\lambda)$ still holds.
+
+Checks (`tests/test_section_spectrum_curved.py`): the central space gives the section's
+6 × 6 to $10^{-14}$ twisted, curved and both; a pretwisted tube is the same body as an
+untwisted one, and each of its decaying modes is an untwisted one with its wavenumber
+shifted by a whole multiple of the twist, $\lambda = \lambda_0 + i m k$ (to $6\times10^{-4}$
+on 32 elements round, $4\times10^{-5}$ on 64); rates tending to zero give the straight
+spectrum. The real parts, how far each end effect reaches, do not change with the twist of
+a tube; on a flat or open section they do.
 
 ## 7. Verification
 
