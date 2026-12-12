@@ -1,4 +1,4 @@
-# R13 · The decaying spectrum of a prismatic section
+# R13 · The decaying spectrum of a section
 
 ## 1. Problem
 
@@ -115,10 +115,10 @@ eigenvalue and its `-lambda` partner).
 
 ## 6. Limits
 
-- Straight, curved and twisted sections (§6b). A tapered section (`taper_rates`) changes
-  along its axis and has no `e^{lambda x}` solutions; its restrained modes come from the
-  local section's spectrum with the first-order taper correction (P6 of the generalised
-  section plan, [D9](../d/D9_roadmap.md)), and it is refused for now.
+- Straight, curved and twisted sections are exact (§6b). A tapered section has its frozen
+  station's spectrum and each eigenvalue's rate along the beam, the leading order of a WKB
+  expansion (§6c); the fibre tilt's shift of $\lambda$ and the amplitude's transport, of
+  first order in the taper, are left out.
 - A mesh of disconnected parts (more rigid motions than four) is refused.
 - The classification is a label on the energy, not a decomposition: a mode that mixes
   distortion and warping gets the label of its larger share.
@@ -188,6 +188,45 @@ shifted by a whole multiple of the twist, $\lambda = \lambda_0 + i m k$ (to $6\t
 on 32 elements round, $4\times10^{-5}$ on 64); rates tending to zero give the straight
 spectrum. The real parts, how far each end effect reaches, do not change with the twist of
 a tube; on a flat or open section they do.
+
+## 6c. Tapered sections
+
+A tapered section (`taper_rates`, R9 section 3.5) changes along its axis, so no solution is
+$\mathbf g = \boldsymbol\phi e^{\lambda x}$. When the section changes slowly against a
+mode's decay length, the restrained mode is, to leading order (WKB),
+
+\begin{equation*}
+\mathbf g(x) \simeq a(x)\,\boldsymbol\phi(x)\,\exp\!\int_0^x \lambda(s)\,ds ,
+\end{equation*}
+
+with $\lambda(x)$, $\boldsymbol\phi(x)$ the eigenpair of the frozen station at $x$: the
+prismatic section of the mesh moved to $x$ (with the same `initial_curvature`).
+`SectionSpectrum` of a tapered analysis therefore solves the station's own pencil
+(`spectrum.analysis` is the station, `spectrum.tapered` the tapered analysis) and gives
+each mode the rate $\lambda' = d\lambda/dx$ (`SpectralMode.lam_rate`). The station's pencil
+$\mathbf Q(\lambda; x) = \mathbf E + \lambda\mathbf G - \lambda^2\mathbf M$ changes along the
+beam at fixed material point by $\mathbf E_x$, $\mathbf G_x$, $\mathbf M_x$ (the operators'
+rates of R9 section 3.5 and R12 section 6a, with the station's own material stiffness), and
+first-order perturbation with the left eigenvector $\boldsymbol\psi$ gives
+
+\begin{equation*}
+\lambda' = -\frac{\boldsymbol\psi^{\mathsf T}(\mathbf E_x + \lambda\mathbf G_x - \lambda^2\mathbf M_x)\boldsymbol\phi}
+{\boldsymbol\psi^{\mathsf T}(\mathbf G - 2\lambda\mathbf M)\boldsymbol\phi} ,
+\end{equation*}
+
+where $\mathbf Q(\lambda)^{\mathsf T} = \mathbf Q(-\lambda)$ makes $\boldsymbol\psi$ the
+eigenvector at $-\lambda$. So the reach of an end effect along a tapered beam is
+$\exp\int\lambda\,dx \approx \exp(\lambda x + \lambda' x^2/2)$ near the station.
+
+Left out, both of first order in the taper: the fibre tilt (a ply that follows a sloping
+wall is turned by its slope, which shifts $\lambda$ in proportion), and the transport of the
+amplitude $a(x)$, which carries the coefficients' gradients ($\mathbf G_x$, $\mathbf M_x$
+terms of the integration by parts) and the change of $\boldsymbol\phi$.
+
+Checks (`tests/test_section_spectrum_tapered.py`): the rate matches a central difference
+of the moved stations' spectra to $10^{-7}$ (the difference's own truncation), straight and
+curved and twisted at once; similar sections scaled by $s(x)$ about the origin have
+$\lambda \propto 1/s$, so $\lambda' = -\lambda s'$ exactly, matched to $10^{-8}$.
 
 ## 7. Verification
 

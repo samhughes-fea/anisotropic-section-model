@@ -51,9 +51,21 @@ Straight, curved and twisted sections. A uniformly curved or twisted section
 (``initial_curvature``) is invariant along its axis in its turning frame, so its spectrum
 is exact too; its central eigenvalues are 0 and the frame's rates ``+-i |k|``, and its
 central space is built exactly from the beam's kinematics in the turning frame
-(``central_generator``, R13 section 6b). ``taper_rates`` is refused: a tapered
-section changes along its axis and has no ``e^{lambda x}`` solutions: its restrained modes
-come from the local section's spectrum with the first-order taper correction (P6).
+(``central_generator``, R13 section 6b).
+
+A tapered section (``taper_rates``, P6e) changes along its axis and has no
+``e^{lambda x}`` solutions. To leading order in the taper (WKB) a restrained mode is
+``g ~ a(x) phi(x) exp(int lambda(x) dx)``, with ``lambda(x)``, ``phi(x)`` those of the
+frozen station at ``x``: the prismatic section of the same mesh and rates. The spectrum of
+a tapered analysis is that station's (``analysis`` is the station, ``tapered`` the tapered
+analysis), and each mode carries ``lam_rate = d lambda / dx`` along the beam, from the
+operators' rates at fixed material point (``E_x``, ``G_x``, ``M_x``)::
+
+    lam_rate = -psi^T (E_x + lambda G_x - lambda^2 M_x) phi / psi^T (G - 2 lambda M) phi
+
+with ``psi`` the eigenvector at ``-lambda`` (the left eigenvector of the pencil). Left out,
+being of first order in the taper: the fibre tilt's shift of ``lambda`` and the amplitude's
+transport ``a(x)`` (R13 section 6c).
 
 Classification
 --------------
@@ -145,6 +157,9 @@ class SpectralMode:
         ``"out-of-plane warping"``, ``"in-plane deformation"`` or ``"through-thickness"``.
     residual : float
         ``|Q(lambda) phi| / (|E| |phi|)``, the relative residual of the eigenpair.
+    lam_rate : complex
+        ``d lambda / dx`` [1/m^2] along a tapered beam (zero for a prismatic section): the
+        rate at which the frozen station's ``lambda`` changes (module notes).
     """
 
     lam: complex
@@ -155,6 +170,7 @@ class SpectralMode:
     wall_fraction: float
     label: str
     residual: float
+    lam_rate: complex = 0j
 
 
 class SectionSpectrum:
@@ -163,7 +179,10 @@ class SectionSpectrum:
     Parameters
     ----------
     analysis : SolidSectionAnalysis
-        A prismatic section (no ``initial_curvature``, no ``taper_rates``).
+        The section, straight, curved or twisted. A tapered one (``taper_rates``) gives the
+        spectrum of its frozen station with each eigenvalue's rate along the beam
+        (``SpectralMode.lam_rate``); ``analysis`` is then the station and ``tapered`` the
+        tapered analysis.
     n_modes : int
         How many decaying eigenvalues with ``Re lambda < 0`` to find, slowest first (each
         complex conjugate counts once). Their ``-lambda`` partners are found with them.
@@ -180,11 +199,16 @@ class SectionSpectrum:
     """
 
     def __init__(self, analysis, n_modes: int = 12, shift: Optional[complex] = None) -> None:
-        if getattr(analysis, "taper_rates", None) is not None:
-            raise NotImplementedError("a tapered section has no e^(lambda x) solutions; its restrained modes "
-                                      "come from the local section's spectrum with the taper correction (P6)")
         if n_modes < 1:
             raise ValueError("n_modes must be at least 1")
+        #: the tapered analysis, or ``None`` for a prismatic section
+        self.tapered = None
+        if getattr(analysis, "taper_rates", None) is not None:
+            from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+
+            self.tapered = analysis
+            curvature = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
+            analysis = SolidSectionAnalysis(analysis.mesh, initial_curvature=curvature if any(curvature) else None)
         self.analysis = analysis
         self.n_modes = int(n_modes)
         nodes = analysis.mesh.nodes
@@ -459,9 +483,35 @@ class SectionSpectrum:
                 label = IN_PLANE
             else:
                 label = OUT_OF_PLANE
+            rate = self._lam_rate(complex(lam[i]), phi) if self.tapered is not None else 0j
             out.append(SpectralMode(complex(lam[i]), full.reshape(-1, 3), 1.0 / re,
-                                    2.0 * np.pi / im if im > 1e-9 * re else np.inf, inp, wall, label, float(res)))
+                                    2.0 * np.pi / im if im > 1e-9 * re else np.inf, inp, wall, label, float(res),
+                                    rate))
         return out
+
+    @cached_property
+    def _taper_ops(self) -> Tuple[sp.csr_matrix, sp.csr_matrix, sp.csr_matrix]:
+        """``(E_x, G_x, M_x)``: the rates along the tapered beam of the station's pencil
+        ``E + lambda G - lambda^2 M`` (dimensional), at fixed material point and with the
+        station's own (untilted) material stiffness."""
+        assert self.tapered is not None
+        t = self.tapered._taper_matrices(untilted=True)
+        Cx_x = t["Cx_x"]
+        return t["E_x"], (Cx_x - Cx_x.T).tocsr(), t["Mx_x"]
+
+    def _lam_rate(self, lam: complex, phi: npt.NDArray[np.complex128]) -> complex:
+        """``d lambda / dx`` of the eigenpair ``(lam, phi)`` (free coordinates, module notes):
+        first-order perturbation of the pencil with the eigenvector at ``-lam`` as the left
+        eigenvector (``Q(lambda)^T = Q(-lambda)``: ``E``, ``M`` symmetric, ``G`` skew)."""
+        from anisotropic_section_model.solid.mode_basis import _eigenvector
+
+        E, G, M = self._ops
+        L = self.length
+        E_x, G_x, M_x = self._taper_ops
+        psi = _eigenvector(self, -lam)
+        num = psi @ (E_x @ phi + lam * (G_x @ phi) - lam ** 2 * (M_x @ phi))
+        den = L * (psi @ (G @ phi) - 2.0 * lam * L * (psi @ (M @ phi)))
+        return complex(-num / den)
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.complex128]:
