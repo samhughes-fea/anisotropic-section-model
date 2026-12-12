@@ -15,7 +15,7 @@ import pytest
 import scipy.linalg as sl
 from laminate_constitutive_model import HygrothermalProperties, HygrothermalState
 
-from anisotropic_section_model.solid.hygrothermal import HygrothermalEndZone, eigenstress_load
+from anisotropic_section_model.solid.hygrothermal import HygrothermalEndZone
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.mode_basis import solid_mode_basis
@@ -94,7 +94,6 @@ def test_load_vectors_on_a_mode_basis(strip):
     n = basis.n
     f = basis.loads["hot"]
     assert f.shape == (2 * n,)
-    rx, rs = eigenstress_load(strip, HOT)
     # the plane-section rows on q': int tau_xx (N), int z tau_xx (M_y), -int y tau_xx (M_z)
     N = sum(p.weight * (p.C @ e)[0] for p, e in zip(strip._points, strip.hygrothermal(HOT).free_strain_points))
     assert f[0] == pytest.approx(N, rel=1e-12)
