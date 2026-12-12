@@ -622,7 +622,7 @@ class SolidSectionAnalysis:
                 Phi = self._phi(p, P0, W0f, W1f)
                 flex += p.weight * Phi.T @ p.C @ Phi
             flex = 0.5 * (flex + flex.T)
-            return {"W0": W0f, "W1": W1f, "P0": P0, "P1": P1, "flexibility": flex}
+            return {"W0": W0f, "W1": W1f, "P0": P0, "P1": P1, "flexibility": flex, "W0_free": W0}
 
     def _curved_solution(self, D: npt.NDArray[np.float64]):
         """Warping ``W0 = G`` and strains ``P0 = P`` per unit section force of a curved and

@@ -47,10 +47,11 @@ size of the section's own problem.
 
 Scope
 -----
-Prismatic sections: a ``SolidSectionAnalysis`` solved with ``initial_curvature`` or
-``taper_rates`` is refused. A uniformly curved or twisted section is still invariant along
-its axis, so its spectrum is exact too, but its central eigenvalues sit at the frame's
-rotation rates as well as at 0; that deflation comes with curved, twisted and tapered sections (P6). A tapered
+Straight, curved and twisted sections. A uniformly curved or twisted section
+(``initial_curvature``) is invariant along its axis in its turning frame, so its spectrum
+is exact too; its central eigenvalues are 0 and the frame's rates ``+-i |k|``, and its
+central space is built exactly from the beam's kinematics in the turning frame
+(``central_generator``, R13 section 6b). ``taper_rates`` is refused: a tapered
 section changes along its axis and has no ``e^{lambda x}`` solutions: its restrained modes
 come from the local section's spectrum with the first-order taper correction (P6).
 
@@ -106,6 +107,8 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.stage_log import stage
+
+from anisotropic_section_model.solid.section_analysis import _rate_map  # noqa: E402
 
 __all__ = ["SectionSpectrum", "SpectralMode", "benscoter_decay_rates", "gbt_decay_rates"]
 
@@ -180,9 +183,6 @@ class SectionSpectrum:
         if getattr(analysis, "taper_rates", None) is not None:
             raise NotImplementedError("a tapered section has no e^(lambda x) solutions; its restrained modes "
                                       "come from the local section's spectrum with the taper correction (P6)")
-        if getattr(analysis, "_rates", None) is not None:
-            raise NotImplementedError("the spectrum of a section solved with initial_curvature is not available "
-                                      "yet (P6 of the generalised section model): solve the straight section")
         if n_modes < 1:
             raise ValueError("n_modes must be at least 1")
         self.analysis = analysis
@@ -224,6 +224,12 @@ class SectionSpectrum:
     def n(self) -> int:
         """Warping unknowns (three per free node)."""
         return self.analysis.n_dof
+
+    @cached_property
+    def _kernel_parts(self) -> None:
+        if _n_parts(self.analysis.mesh) > 1:
+            raise ValueError("the mesh is in more than one part (walls that share no nodes and no ties); "
+                             "each part moves rigidly on its own, which a section's spectrum cannot hold")
 
     @cached_property
     def _kernel(self) -> npt.NDArray[np.float64]:
@@ -270,9 +276,48 @@ class SectionSpectrum:
         return U[:, s > tol * s[0]] if s.size and s[0] > 0 else U[:, :0]
 
     @cached_property
+    def central_generator(self) -> Optional[npt.NDArray[np.float64]]:
+        """The 12 x 12 ``A`` of the central solutions of a curved or twisted section,
+        ``y' = A y`` for ``y = [u, theta, F]`` (engine frame), or ``None`` when straight.
+
+        A central solution is a rigid motion of the section plus the Saint-Venant warping of
+        its forces, ``g = [R, W] y`` with ``R`` the six rigid motions and ``W`` the warping
+        per unit force. The forces turn with the frame, ``F' = T_k F``, and the rigid part
+        follows the beam's kinematics in the turning frame,
+        ``u' = -k x u - e_1 x theta + gamma``, ``theta' = -k x theta + kappa``, with the beam
+        strains ``(gamma, kappa)`` of ``psi = P F``. Its eigenvalues are 0 and the frame's
+        rates ``+-i |k|``: the central eigenvalues of a curved or twisted section."""
+        an = self.analysis
+        rates = getattr(an, "_rates", None)
+        if rates is None:
+            return None
+        k1, k2, k3 = rates
+        K = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
+        e1x = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
+        P = np.asarray(an._solution["P0"])
+        gamma, kappa = P[[0, 3, 4]], P[[5, 1, 2]]          # psi = [eps, k_y, k_z, g_xy, g_xz, phi]
+        A = np.zeros((12, 12))
+        A[0:3, 0:3], A[0:3, 3:6], A[0:3, 6:] = -K, -e1x, gamma
+        A[3:6, 3:6], A[3:6, 6:] = -K, kappa
+        A[6:, 6:] = _rate_map(rates)
+        return A
+
+    @cached_property
     def central_basis(self) -> npt.NDArray[np.float64]:
-        """Orthonormal basis (2n, 12) of the generalised null space of the pencil: states
-        ``(g, L g')`` of the polynomial (Saint-Venant) solutions."""
+        """Orthonormal basis (2n, 12) of the central invariant space of the pencil: states
+        ``(g, L g')`` of the Saint-Venant solutions. Straight: the generalised null space
+        (eigenvalue 0, Jordan chains). Curved or twisted: the states ``[R, W] y`` and
+        ``[R, W] A y`` of ``central_generator`` (eigenvalues 0 and ``+-i |k|``)."""
+        A = self.central_generator
+        if A is not None:
+            an = self.analysis
+            _ = self._kernel_parts
+            free = an._free_nodes
+            rows = (3 * free[:, None] + np.arange(3)[None, :]).ravel()
+            Phi = np.hstack([an._full_modes[rows], an._solution["W0_free"]])
+            V = np.vstack([Phi, self.length * Phi @ A])
+            # the warping per unit force is many decades below the rigid motions
+            return self._orth(V / np.linalg.norm(V, axis=0))
         with stage("anisotropic_section_model", "section_spectrum") as rec:
             E, G, M = self._ops
             n = self.n
