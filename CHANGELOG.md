@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `SectionMesh.from_thin_walled` fills a mitred turn whose stack is thicker than the turn's radius, as at a blunt trailing edge, instead of folding the strips over each other (inverted elements). The stack's rows follow their offsets with the backward edges collapsed, and the turn's section points are spread along each row by arc length; walls elsewhere keep their nodes. A fold that would reach the butt-jointed end of an open run of walls is refused with the walls named (SM-004, #187) (#223).
+
 ## [0.21.0] - 2026-12-12
 
 ### Changed
@@ -23,7 +27,6 @@
 
 ### Fixed
 
-- `SectionMesh.from_thin_walled` fills a mitred turn whose stack is thicker than the turn's radius, as at a blunt trailing edge, instead of folding the strips over each other (inverted elements). The stack's rows follow their offsets with the backward edges collapsed, and the turn's section points are spread along each row by arc length; walls elsewhere keep their nodes. A fold that would reach the butt-jointed end of an open run of walls is refused with the walls named (SM-004, #187) (#223).
 - `section_mesh_from_cut` no longer inverts the skin element beside a short blunt trailing edge (as on the IEA 15 MW tip section): the trailing-edge column runs along the bisector of the two skin elements that meet there, instead of a tangent-stencil normal that a blunt face shorter than the stencil tilts past one of them. Other columns are unchanged (SM-005, #188) (#224).
 - The docs build passes again: the thermal and moisture docstrings name `HygrothermalState`, `LinearSectionField` and `HygrothermalSectionResponse` by their full paths, and the API page documents `HygrothermalSectionResponse` (#221).
 - The solid section's Benscoter stiffness no longer couples the twist rate with the warping deviation on wall meshes: since GB-003 an isotropic I-beam had `benscoter_stiffness[5, 6]` at 0.4 GJ where thin-wall theory has none. `K[6, 6]` keeps the primary warping's shear and the couplings `K[:6, 6]` take the whole warping strain, to which the Saint-Venant fields are energy-orthogonal; the layup derivatives follow. The 6 × 6, S, EΓ, the stresses and every example number are unchanged (GB-006, #207) (#208).
