@@ -116,9 +116,9 @@ eigenvalue and its `-lambda` partner).
 ## 6. Limits
 
 - Straight, curved and twisted sections are exact (§6b). A tapered section has its frozen
-  station's spectrum and each eigenvalue's rate along the beam, the leading order of a WKB
-  expansion (§6c); the fibre tilt's shift of $\lambda$ and the amplitude's transport, of
-  first order in the taper, are left out.
+  station's spectrum and each eigenvalue's rate along the beam (§6c), and the first order
+  in the taper (§6d); what is left is of second order. Turning points, where two
+  eigenvalues meet along the beam, and changes of layup between stations are not treated.
 - A mesh of disconnected parts (more rigid motions than four) is refused.
 - The classification is a label on the energy, not a decomposition: a mode that mixes
   distortion and warping gets the label of its larger share.
@@ -218,15 +218,62 @@ where $\mathbf Q(\lambda)^{\mathsf T} = \mathbf Q(-\lambda)$ makes $\boldsymbol\
 eigenvector at $-\lambda$. So the reach of an end effect along a tapered beam is
 $\exp\int\lambda\,dx \approx \exp(\lambda x + \lambda' x^2/2)$ near the station.
 
-Left out, both of first order in the taper: the fibre tilt (a ply that follows a sloping
-wall is turned by its slope, which shifts $\lambda$ in proportion), and the transport of the
-amplitude $a(x)$, which carries the coefficients' gradients ($\mathbf G_x$, $\mathbf M_x$
-terms of the integration by parts) and the change of $\boldsymbol\phi$.
+The fibre tilt and the amplitude's transport are of first order in the taper (§6d).
 
 Checks (`tests/test_section_spectrum_tapered.py`): the rate matches a central difference
 of the moved stations' spectra to $10^{-7}$ (the difference's own truncation), straight and
 curved and twisted at once; similar sections scaled by $s(x)$ about the origin have
 $\lambda \propto 1/s$, so $\lambda' = -\lambda s'$ exactly, matched to $10^{-8}$.
+
+## 6d. Tapered sections at first order
+
+In material coordinates (a point moves as $\mathbf r = \boldsymbol\xi + x\,\mathbf r'$) the
+tapered body's energy $\tfrac12\int\!\int (\tilde{\mathbf B}\mathbf g + \mathbf N_x\mathbf g')^{\mathsf T}
+\tilde{\mathbf C}(\tilde{\mathbf B}\mathbf g + \mathbf N_x\mathbf g')\,dA\,dx$ has the
+Euler-Lagrange equation
+
+\begin{equation*}
+\tilde{\mathbf E}\mathbf g + \tilde{\mathbf G}\mathbf g' - \tilde{\mathbf M}\mathbf g''
+- \mathbf C_{x,x}^{\mathsf T}\mathbf g - \mathbf M_{x,x}\mathbf g' = 0 ,
+\end{equation*}
+
+where the tilde operators are the station's with the warping's drift
+($\tilde{\mathbf B} = \mathbf B - \mathbf R_t$) and the fibre tilt, both of first order in the
+taper ($\Delta\mathbf Q = \tilde{\mathbf Q} - \mathbf Q$), and the last two terms are the
+coefficients' gradients left by the integration by parts. With
+$\mathbf g = a(x)\,\hat{\boldsymbol\phi}(x)\exp\int\lambda\,dx$ the leading order is
+§6c; the first order is solvable only if it is orthogonal to $\boldsymbol\psi$, which gives
+
+\begin{equation*}
+\frac{a'}{a} = \underbrace{-\frac{\boldsymbol\psi^{\mathsf T}\Delta\mathbf Q(\lambda)\hat{\boldsymbol\phi}}{D}}_{\texttt{lam\_shift}}
+\;\underbrace{-\frac{\boldsymbol\psi^{\mathsf T}\mathbf Q_\lambda\hat{\boldsymbol\phi}'
+- \lambda'\boldsymbol\psi^{\mathsf T}\mathbf M\hat{\boldsymbol\phi}
+- \boldsymbol\psi^{\mathsf T}(\mathbf C_{x,x}^{\mathsf T} + \lambda\mathbf M_{x,x})\hat{\boldsymbol\phi}}{D}}_{\texttt{transport}} ,
+\qquad D = \boldsymbol\psi^{\mathsf T}\mathbf Q_\lambda\hat{\boldsymbol\phi},\quad
+\mathbf Q_\lambda = \mathbf G - 2\lambda\mathbf M .
+\end{equation*}
+
+$\hat{\boldsymbol\phi}$ is normalised by $\int \mathbf g\cdot\mathbf g\,dA = 1$ (bilinear, so
+it is analytic along the beam), and $\hat{\boldsymbol\phi}'$ solves the station's pencil
+differentiated along $x$, bordered by that normalisation. So
+$\mathbf g \simeq \hat{\boldsymbol\phi}(x)\exp\int(\lambda + \texttt{lam\_shift} + \texttt{transport})\,dx$
+(`SpectralMode.local_rate`), with an error of second order in the taper.
+
+Check (`test_first_order_matches_the_tapered_body`, slow): a carbon block
+($0.3 \times 0.1$ m, plies at 30°) tapering at $r' = s\,(0.15\,y, -0.3\,z)$, solved along
+the span as a 3D body (Kantorovich: the station meshes moved to each of 240 nodes over
+0.8 m, linear in $x$, $\mathbf g(0)$ the slowest mode, $\mathbf g(0.8) = 0$), with no WKB in
+it. Its local decay rate $d\ln a/dx$ at $x = 0.08$ m, read by the station's
+biorthogonality:
+
+| $s$ | leading-order error $\lvert\lambda - \text{body}\rvert$ | first-order error | `lam_shift` | `transport` |
+|---|---|---|---|---|
+| 0.5 | 0.305 | 0.0030 | −0.004 | 0.306 |
+| 0.25 | 0.150 | 0.00035 | −0.001 | 0.151 |
+
+For this block the transport, the amplitude growing as the section narrows, is almost all
+of the first order; the tilt and drift shift little. A complex (oscillating) mode gains
+0.035 + 0.003i at $s = 0.5$ against the body's 0.038 + 0.002i.
 
 ## 7. Verification
 
