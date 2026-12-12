@@ -48,8 +48,8 @@ mode-basis beam on these matrices must not turn its fields again. The plane-sect
 then strain as the curved beam does, ``gamma = u' + k x u + e_1 x theta``,
 ``kappa = theta' + k x theta`` (``beam_strain_map``), the central roots of the projected
 equation are 0 and the frame's rates ``+-i |k|``, and the ``"spectral"`` basis keeps the
-curved section's decaying roots exactly. A section solved with ``taper_rates`` is refused
-for now.
+curved section's decaying roots exactly. The section contract carries it from 3.6. A
+section solved with ``taper_rates`` is refused for now.
 
 Public API
 ----------
@@ -109,6 +109,11 @@ class ModeBasis:
     field, ``supports`` the rows ``R`` (k, n) with ``R q = 0`` per support kind. ``frame``
     is ``"engine"`` (first six fields ``[u, v, w, theta_x, theta_y, theta_z]``) or ``"B"``
     (first six on ``axes.DISPLACEMENTS``); the other amplitudes are scalars in either.
+    ``rates`` are the rates of a section solved on a curved or twisted beam, in the basis'
+    frame: engine ``(k1, k2, k3)`` (twist, curvatures) or B ``(k_X, k_Y, k_Z)`` (the
+    analysis' ``initial_curvature``); zero when straight. ``mapped`` turns them as it turns
+    the rotation amplitudes. With rates the amplitudes are in the turning frame and the
+    frame's turning is in ``stiffness`` already (module docstring).
     """
 
     kind: str
@@ -174,7 +179,8 @@ class ModeBasis:
 
     def mapped(self, L: npt.NDArray[np.float64], frame: str) -> "ModeBasis":
         """The same basis in ``frame``, its first six amplitudes mapped by the orthogonal
-        ``L`` (6, 6): ``q_new = blockdiag(L, I) q``."""
+        ``L`` (6, 6): ``q_new = blockdiag(L, I) q``; ``rates`` turn with the rotations,
+        ``L[3:, 3:] rates``."""
         n = self.n
         Lq = np.eye(n)
         Lq[:6, :6] = L
@@ -186,6 +192,7 @@ class ModeBasis:
             mass=Lq @ self.mass @ Lq.T,
             supports={k: R @ Lq.T for k, R in self.supports.items()},
             frame=frame,
+            rates=tuple(float(r) for r in np.asarray(L)[3:, 3:] @ np.asarray(self.rates, dtype=np.float64)),
         )
 
 

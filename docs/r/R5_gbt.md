@@ -230,9 +230,9 @@ twisted, a curved and a curved and twisted anisotropic block (`test_mode_basis_c
   partners as exact roots of the projected equation ($10^{-17}$).
 
 The `"solid_gbt"` basis is built from the GBT fields of the curved section as before; its
-projected matrices are exact for its span. The section contract does not carry a curved
-basis yet (`from_solid(mode_basis=)` refuses it): 1d-fem has to agree that the amplitudes
-live in the turning frame first (contract 3.6). Tapered sections are still refused.
+projected matrices are exact for its span. The section contract carries a curved basis
+from 3.6 (D10), with `ModeBasis.rates` in B; a beam on it runs on a straight parametric
+axis and must not turn its fields again. Tapered sections are still refused.
 
 ## 4. Algorithm
 

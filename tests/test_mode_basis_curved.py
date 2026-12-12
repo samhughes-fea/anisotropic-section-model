@@ -9,6 +9,7 @@ metric in the weight, so ``q`` are amplitudes in the turning frame.
 - The ``"beam"`` basis holds the central (Saint-Venant) solutions exactly: they lie in its
   span, solve its projected equation and carry the section's flexibility as energy.
 - The ``"spectral"`` basis keeps the curved section's decaying roots exactly.
+- The section contract carries it in B with its rates (3.6).
 """
 
 import numpy as np
@@ -109,13 +110,22 @@ def test_small_rates_give_the_straight_basis(block):
     assert np.abs(nearly.mass - straight.mass).max() <= 1e-6 * np.abs(straight.mass).max()
 
 
-def test_contract_refuses_the_curved_basis_until_agreed(block):
-    """The amplitudes of a curved basis live in the turning frame: the section contract
-    carries it once 1d-fem has agreed the field (AGENTS.md rule 15)."""
-    an = SolidSectionAnalysis(block, initial_curvature=(0.3, -0.4, 0.5))
-    with pytest.raises(NotImplementedError):
-        SectionAnalysis.from_solid(an, mode_basis="beam")
-    assert SectionAnalysis.from_solid(an).mode_basis is None
+def test_contract_carries_the_curved_basis_in_b(block):
+    """Contract 3.6: the basis of a curved section, its rates in B (the ``initial_curvature``)
+    turned with the rotation amplitudes; back in the engine frame it is the engine's basis."""
+    curvature = (0.3, -0.4, 0.5)
+    an = SolidSectionAnalysis(block, initial_curvature=curvature)
+    sa = SectionAnalysis.from_solid(an, mode_basis="beam")
+    assert sa.mode_basis.frame == "B"
+    assert sa.mode_basis.rates == pytest.approx(curvature)
+    engine = solid_mode_basis(an, "beam")
+    from anisotropic_section_model.section_analysis import _convert
+
+    back = _convert(sa, False).mode_basis
+    assert back.frame == "engine"
+    assert back.rates == pytest.approx(engine.rates)
+    assert np.abs(back.stiffness - engine.stiffness).max() <= 1e-12 * np.abs(engine.stiffness).max()
+    assert np.allclose(back.beam_strain_map(), engine.beam_strain_map())
 
 
 def test_tapered_sections_are_refused(block):
