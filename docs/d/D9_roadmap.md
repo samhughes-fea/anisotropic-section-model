@@ -66,7 +66,9 @@ basis cut from the exact spectrum, whose kept modes the beam reproduces exactly
 (R5 section 3.6, example 51, #225). Second-order and Brazier terms (P2c) come after the
 general rate-dependent operator (P6). P6 starts in the solid engine on the rates ASM takes
 today (the kernel's station hand-off follows): P6a solves curvature, twist and taper
-together (R12 section 6a); spectrum, mode bases and loads on the same operator come next.
+together (R12 section 6a); P6b gives the exact spectrum of curved and twisted sections
+(R13 section 6b); loads and mode bases on the same operator, and the tapered spectrum,
+come next.
 
 ```{mermaid}
 flowchart TB
