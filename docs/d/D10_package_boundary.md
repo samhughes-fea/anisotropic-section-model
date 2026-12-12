@@ -29,7 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.5 (next release): the mode basis
+### v3.5 (0.21.0): the mode basis
 
 Serves 1d-fem's planned general mode-basis element ([R23 there](https://github.com/samhughes-fea/1d-fem/blob/main/docs/r/R23_generalised_mode_beam.md)),
 whose nodes carry the amplitudes `q` of any basis of section fields with strains `[q', q]`,
