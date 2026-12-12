@@ -179,6 +179,19 @@ def test_station_modifiers_carry_the_basis(box):
     assert np.abs(K4 - ref).max() <= 1e-9 * np.abs(ref).max()
 
 
+def test_with_curvature_carries_the_basis(box):
+    """``with_curvature`` adds its Winkler block to the basis through the plane-section motions:
+    the condensed classical stiffness moves exactly as the section's own does."""
+    sa = SectionAnalysis.from_solid(box, mode_basis="beam")
+    cv = sa.with_curvature(0.8, -0.5)
+    mb = cv.mode_basis.mapped(_D6.T, "engine")
+    from anisotropic_section_model.section_analysis import _convert
+
+    ref = np.asarray(_convert(cv, False).classical_stiffness)
+    K4 = _condensed_classical(mb)
+    assert np.abs(K4 - ref).max() <= 1e-9 * np.abs(ref).max()
+
+
 def test_refuses_unknown_kinds_and_curved_sections(box):
     with pytest.raises(ValueError):
         solid_mode_basis(box, "warping")

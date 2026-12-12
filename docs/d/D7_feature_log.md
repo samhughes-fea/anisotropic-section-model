@@ -35,6 +35,7 @@ release.
 | FD-025 | Spectral mode basis: `solid_mode_basis(..., "spectral", n)`, fields cut from the exact decaying spectrum (P2b) | [R5](../r/R5_gbt.md) §3.6 | `test_spectral_mode_basis.py`, `test_solid_mode_basis.py`, example 51 | #225 | 0.21.0 |
 | FD-026 | Curved or twisted and tapered at once in the solid engine (P6a): `initial_curvature` with `taper_rates` | [R12](../r/R12_initial_curvature.md) §6a | `test_solid_curved_tapered.py` | #229 | 0.21.0 |
 | FD-027 | Exact spectrum of curved and twisted solid sections (P6b): `SectionSpectrum` with `initial_curvature`, `central_generator` | [R13](../r/R13_section_spectrum.md) §6b | `test_section_spectrum_curved.py` | #231 | 0.21.0 |
+| FD-028 | Contract 3.6: `SectionAnalysis.with_curvature`, the Winkler correction as a station modifier | [R9](../r/R9_pretwist_taper.md) §3.6, [D10](D10_package_boundary.md) | `test_section_with_curvature.py` | #PR | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

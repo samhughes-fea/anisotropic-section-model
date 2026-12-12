@@ -22,7 +22,7 @@ axis ``x``, section ``(y, z)`` = B's ``(Y, X)``, a reflection of B). The builder
 convert their results once (``docs/d/D10_package_boundary.md`` lists the map of every field); the
 maps are signed permutations, so the conversion is exact. A beam code whose elements use
 another frame (1d-fem) converts each section once itself, after the station modifiers
-(``with_pretwist``, ``with_taper``); those refuse a section whose ``frame`` is not ``"B"``,
+(``with_pretwist``, ``with_curvature``, ``with_taper``); those refuse a section whose ``frame`` is not ``"B"``,
 so a section is never converted twice.
 
 Section-provider contract
@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 5)
+SECTION_API_VERSION: Tuple[int, int] = (3, 6)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -221,6 +221,20 @@ def _rectangle_points(E: float, A: float, I_y: float, I_z: float) -> Optional[np
                      for yi, wy in zip(x, w) for zi, wz in zip(x, w)])
 
 
+def _rectangle_5x5(points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """5 x 5 Gauss points ``[y, z, E dA]`` of the rectangle a 3 x 3 set of ``_rectangle_points``
+    describes (that rule is exact for its area and inertias, so the extents are the rectangle's)."""
+    y, z, w = points.T
+    wsum = float(w.sum())
+    b = float(np.sqrt(max(12.0 * float(w @ (y * y)) / wsum, 0.0))) if wsum else 0.0
+    h = float(np.sqrt(max(12.0 * float(w @ (z * z)) / wsum, 0.0))) if wsum else 0.0
+    if b == 0.0 or h == 0.0:
+        return points
+    x, gw = np.polynomial.legendre.leggauss(5)
+    return np.array([[0.5 * b * yi, 0.5 * h * zi, wsum * 0.25 * wy * wz]
+                     for yi, wy in zip(x, gw) for zi, wz in zip(x, gw)])
+
+
 @dataclass(frozen=True)
 class SectionAnalysis:
     """Section stiffness and properties at one station, in frame B (module docstring).
@@ -318,7 +332,8 @@ class SectionAnalysis:
         rate about ``+Z``) when the section was solved for them
         (``solid.SolidSectionAnalysis(initial_curvature=)``). Its stiffness, mass and
         stresses are then those of the curved and twisted beam, and ``with_pretwist``
-        refuses it. ``None`` for a straight section (contract v3.3).
+        (with ``k_Z`` set) and ``with_curvature`` (with ``k_X`` or ``k_Y`` set) refuse it.
+        ``None`` for a straight section (contract v3.3).
     taper_solved : bool
         The section was solved on a tapered beam (``solid.SolidSectionAnalysis(taper_rates=)``):
         its 6 x 6 already carries the taper, so ``with_taper`` refuses it (contract v3.4).
@@ -907,6 +922,71 @@ class SectionAnalysis:
             gbt_stiffness=add(self.gbt_stiffness, (0, 1, 2), 5),
             mode_basis=None if self.mode_basis is None else self.mode_basis.with_beam_stiffness_added(
                 add(np.zeros((6, 6)), (0, 1, 2), 5)),
+        )
+
+    def with_curvature(self, k_X: float, k_Y: float) -> "SectionAnalysis":
+        """This section on a beam curved at ``(k_X, k_Y)`` (1/m, about ``X`` and ``Y``, frame B):
+        the Winkler-Bach correction of its axial and bending stiffness added.
+
+        On a curved axis a fibre at ``(X, Y)`` has the length ``g = 1 + Y k_X - X k_Y`` per
+        length of the axis (the fibre strain is ``eps + Y kappa_X - X kappa_Y``), so the axial
+        and bending block of the stiffness becomes ``int E a a^T / g dA``::
+
+            D[i, j] += int E a_i a_j (1/g - 1) dA,   a = (1, Y, -X) for rows (eps, kappa_X, kappa_Y)
+
+        added to every stiffness carrying those strains (the 6 x 6, classical, Benscoter,
+        third-order and GBT ones, and the mode basis through its plane-section motions). To
+        first order it couples extension and bending by ``-k EI``; the rest is of order
+        ``(k h)^2``. The integrals use ``axial_points``; the 3 x 3 points of a
+        ``from_isotropic`` rectangle are rebuilt on 5 x 5, which ``1/g`` needs. Shear,
+        torsion, warping and mass are left as they are: ``solid.SolidSectionAnalysis
+        (initial_curvature=)`` solves the section on the curved beam and corrects them too
+        (R9 section 3.6, R12). A centre of curvature inside the section is refused, and so is
+        a section already solved with a curvature. Zero curvature returns this section.
+        """
+        if not k_X and not k_Y:
+            return self
+        self._require_b("with_curvature")
+        if self.initial_curvature is not None and (self.initial_curvature[0] or self.initial_curvature[1]):
+            raise ValueError(
+                "this section was solved with its curvature (initial_curvature k_X, k_Y = "
+                f"{self.initial_curvature[0]:g}, {self.initial_curvature[1]:g} 1/m); "
+                "with_curvature would count it twice")
+        if self.axial_points is None:
+            raise ValueError("curvature needs the section's axial_points (a section with area and inertias)")
+        # engine (y, z) = (Y, X) and its curvatures about y, z are (-k_Y, -k_X)
+        return _convert(_convert(self, False)._curvature_engine(-float(k_Y), -float(k_X)), True)
+
+    def _curvature_engine(self, k_y: float, k_z: float) -> "SectionAnalysis":
+        P = np.asarray(self.axial_points, dtype=np.float64)
+        if self.source == "isotropic" and P.shape == (9, 3):
+            P = _rectangle_5x5(P)
+        y, z, wE = P.T
+        g = 1.0 + z * k_y - y * k_z
+        if np.any(g <= 0.0):
+            raise ValueError(
+                "the curvature puts the centre of curvature inside the section "
+                "(fibre length 1 + Y k_X - X k_Y <= 0 at a section point)")
+        a = np.stack([np.ones_like(y), z, -y])                 # rows eps_x, kappa_y, kappa_z
+        dD = (a * (wE * (1.0 / g - 1.0))) @ a.T
+        dD = 0.5 * (dD + dD.T)
+
+        def add(K):
+            if K is None:
+                return None
+            K = np.array(K, dtype=np.float64, copy=True)
+            K[:3, :3] += dD
+            return K
+
+        return dataclasses.replace(
+            self,
+            stiffness=add(self.stiffness),
+            classical_stiffness=add(self.classical_stiffness),
+            benscoter_stiffness=add(self.benscoter_stiffness),
+            third_order_stiffness=add(self.third_order_stiffness),
+            gbt_stiffness=add(self.gbt_stiffness),
+            mode_basis=None if self.mode_basis is None else self.mode_basis.with_beam_stiffness_added(
+                add(np.zeros((6, 6)))),
         )
 
     def with_taper(self, taper) -> "SectionAnalysis":

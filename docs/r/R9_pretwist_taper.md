@@ -1,4 +1,4 @@
-# R9 · Station modifiers: pretwist and taper
+# R9 · Station modifiers: pretwist, curvature and taper
 
 ## 1. Problem
 
@@ -156,6 +156,29 @@ tapered solve (R9.7) was never reached: a tapered section was solved as a prisma
 with only the drift and the fibre tilt, which missed 4 to 6 % of a layered strip's taper
 effect and left the solved coupling 0 to 11 % below Resal's on boxes.
 
+### 3.6 Curvature: the Winkler fibre
+
+On a beam whose axis is curved at $(k_X, k_Y)$ (prebend and sweep, frame B) the fibre
+through $(X, Y)$ has the length $g = 1 + Y k_X - X k_Y$ per unit length of the axis: the
+fibres on the outside of the bend are longer. The fibre strain of a change of the beam
+strains is $\mathbf{a}^\top\boldsymbol\psi_{1:3}/g$ with $\mathbf{a} = (1, Y, -X)$ on
+$(\varepsilon, \kappa_X, \kappa_Y)$, and its energy per unit length of the axis,
+$\tfrac12\int E\,\varepsilon_f^2\,g\,dA$, adds
+
+\begin{equation*}
+\Delta K_{ij} = \int E\,a_i\,a_j\left(\frac1g - 1\right)dA \quad (i, j = 1, 2, 3)
+\tag{R9.6}
+\end{equation*}
+
+to the axial and bending block (Winkler–Bach; Timoshenko and Goodier §29). To first order in
+$k$ it is the extension–bending coupling $-k\,EI$ about the centroid; the rest is of order
+$(k h)^2$. Like (R9.2) it enters every stiffness carrying those strains, the mode basis
+through its plane-section motions. Shear, torsion, warping and mass are not corrected, nor
+is the section's in-plane deformation (the radial stress); `SolidSectionAnalysis
+(initial_curvature=)` solves the section on the curved beam for all of them
+([R12](R12_initial_curvature.md)). Its first-order coupling is (R9.6)'s to $10^{-4}$ on a
+rectangle; at $k h = 0.2$ its axial stiffness differs by about 15 % of the correction.
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
@@ -165,12 +188,16 @@ effect and left the solved coupling 0 to 11 % below Resal's on boxes.
    at its two ends, interpolate both linearly along the wall, and integrate (R9.4) by
    Gauss–Legendre with three points (the integrand is cubic). Keep each laminate's share
    per unit $A$ for the layup derivatives of [R8](R8_layup_derivatives.md).
-3. Add the taper's $6\times6$ to the $6\times6$ and the leading blocks of the Benscoter,
+3. **Curvature.** Sum (R9.6) over the axial quadrature points; a `from_isotropic` rectangle's
+   $3\times3$ points are rebuilt on $5\times5$, which $1/g$ needs. Refuse a centre of
+   curvature inside the section ($g \le 0$ at a point).
+4. Add the taper's $6\times6$ to the $6\times6$ and the leading blocks of the Benscoter,
    third-order and GBT stiffnesses; the classical stiffness is unchanged.
 
 ## 5. Implementation
 
-`SectionAnalysis.with_pretwist` (R9.2) and `SectionAnalysis.with_taper`;
+`SectionAnalysis.with_pretwist` (R9.2), `SectionAnalysis.with_curvature` (R9.6) and
+`SectionAnalysis.with_taper`;
 `solid.SolidSectionAnalysis(taper_rates=)` and `SolidSectionAnalysis.between` (section 3.5);
 `thin_walled.taper.SectionTaper`, `section_taper` (R9.4), `section_taper_from_geometry`
 (cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
@@ -201,6 +228,9 @@ rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 finite differences. `tests/test_gbt_alignment.py`: taper and pretwist reach the GBT
 stiffness. `tests/test_section_contract_v2.py`: the modifiers refuse a re-signed section.
 `tests/test_beamdyn_export.py`: a sweep along a tapered blade.
+`tests/test_section_with_curvature.py` checks (R9.6) on the axial points, the closed-form
+axial stiffness of a curved rectangle, and the first-order coupling and its sign against the
+section solved on the curved beam in either plane.
 `tests/test_solid_initial_curvature.py` checks the pretwisted-strip coupling (R9.2) against
 a section solved on the twisted beam ([R12](R12_initial_curvature.md)) and the strip's
 closed form. `tests/test_solid_taper_solved.py` checks the solved taper (section 3.5)
