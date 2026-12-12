@@ -1,0 +1,387 @@
+# anisotropic_section_model/solid/mode_basis.py
+"""A basis of section fields for a beam whose nodes carry any field amplitudes.
+
+On the 2D mesh of a ``SolidSectionAnalysis`` the section displacement is
+``U(x) = Phi q(x)``: ``Phi`` (n_full, n) holds ``n`` nodal fields and ``q`` their
+amplitudes along the beam. The 3D strain at a point is ``B U + N_x U'``, so the energy per
+unit length is a quadratic form in the generalised strains ``[q', q]``::
+
+    1/2 [q'; q]^T [[A, B], [B^T, C]] [q'; q]
+    A = Phi^T K_xx Phi,  B = Phi^T K_xs Phi,  C = Phi^T K_ss Phi
+    K_xx = int N_x^T C N_x dA,  K_xs = int N_x^T C B dA,  K_ss = int B^T C B dA
+
+and the mass per unit length is ``Phi^T M Phi`` on ``q``. Only first derivatives of ``q``
+appear: no field is slaved to another, and a field that mixes axial and in-plane motion
+(as a decaying eigenvector of the section does) is one field. With ``q = c e^{lambda x}``
+the beam's equation ``A q'' + (B - B^T) q' - C q = 0`` gives
+``(lambda^2 A + lambda (B - B^T) - C) c = 0``, whose roots are exactly the ``lambda`` of the
+section eigenvectors that ``Phi`` spans.
+
+The first six fields are the plane-section motions ``[u, v, w, theta_x, theta_y, theta_z]``
+(engine frame, ``u_x = u + z theta_y - y theta_z``, ``(u_y, u_z) = (v - z theta_x,
+w + y theta_x)``); every other field is mass-orthogonal to them and the others are
+mass-orthonormal among themselves (the area metric when the section has no mass).
+
+Bases (``kind``):
+
+- ``"beam"``: the plane-section motions and the Saint-Venant warping of the six beam
+  strains and of their rates (Giavotto's ``W0`` and ``W1``, axial and in-plane parts
+  together), less what they share with the plane-section motions.
+- ``"solid_gbt"``: the fields of ``SolidCrossSectionModes`` with nothing slaved: the axial
+  warping ``Omega_j``, the in-plane (Poisson) Saint-Venant warping per unit beam strain, the
+  distortional fields ``d_k`` and their axial warping ``u_k``, each with its own amplitude;
+  plus, for each axial field, its Poisson companion (the in-plane field that a unit axial
+  gradient of it drives, ``K_ss s = -K_sx omega``), which lets walls thin and stretch round
+  where the slaved GBT imposes ``sigma_nn = 0`` and ``N_ss = 0``.
+
+A section solved with ``initial_curvature`` or ``taper_rates`` is refused for now.
+
+Public API
+----------
+ModeBasis, ModeLabel, solid_mode_basis, BASIS_KINDS, SUPPORT_KINDS.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Dict, Optional, Tuple
+
+import numpy as np
+import numpy.typing as npt
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
+
+__all__ = ["ModeBasis", "ModeLabel", "solid_mode_basis", "BASIS_KINDS", "SUPPORT_KINDS"]
+
+#: the bases ``solid_mode_basis`` builds
+BASIS_KINDS: Tuple[str, ...] = ("beam", "solid_gbt")
+#: the support kinds ``ModeBasis.support_rows`` answers
+SUPPORT_KINDS: Tuple[str, ...] = ("clamp", "warping_free", "diaphragm", "fork")
+#: relative size below which a field is taken as dependent on the ones before it
+_RANK_TOL = 1e-9
+
+
+@dataclass(frozen=True)
+class ModeLabel:
+    """What one field of a ``ModeBasis`` is.
+
+    ``kind``: ``"plane_section"``, ``"central"`` (Saint-Venant), ``"gbt_warping"``,
+    ``"gbt_poisson"``, ``"gbt_distortion"``, ``"gbt_distortional_warping"`` or
+    ``"poisson_companion"``. ``lam`` (complex), ``decay_length`` (``1/|Re lambda|``) and
+    ``wavelength`` (``2 pi/|Im lambda|``) are set only for an eigenvector of the section
+    (``None`` here). ``axial_fraction`` is the share of the field's mass norm in the axial
+    displacement; ``taxonomy`` a short name; ``partner`` the index of its real or imaginary
+    partner (``None``); ``source`` the basis it came from.
+    """
+
+    kind: str
+    taxonomy: str
+    axial_fraction: float
+    source: str
+    lam: Optional[complex] = None
+    decay_length: Optional[float] = None
+    wavelength: Optional[float] = None
+    partner: Optional[int] = None
+
+
+@dataclass(frozen=True, eq=False)
+class ModeBasis:
+    """Generalised section matrices of a basis of ``n`` fields (see the module docstring).
+
+    ``stiffness`` (2n, 2n) on ``[q', q]``, ``mass`` (n, n) on ``q``, ``labels`` one per
+    field, ``supports`` the rows ``R`` (k, n) with ``R q = 0`` per support kind. ``frame``
+    is ``"engine"`` (first six fields ``[u, v, w, theta_x, theta_y, theta_z]``) or ``"B"``
+    (first six on ``axes.DISPLACEMENTS``); the other amplitudes are scalars in either.
+    """
+
+    kind: str
+    stiffness: npt.NDArray[np.float64]
+    mass: npt.NDArray[np.float64]
+    labels: Tuple[ModeLabel, ...]
+    supports: Dict[str, npt.NDArray[np.float64]]
+    frame: str = "engine"
+
+    @property
+    def n(self) -> int:
+        return int(self.mass.shape[0])
+
+    def support_rows(self, kind: str) -> npt.NDArray[np.float64]:
+        """Rows ``R`` (k, n) with ``R q = 0`` at a support of this ``kind``.
+
+        ``"clamp"`` holds every field. ``"warping_free"`` holds the six plane-section motions
+        and leaves every other field free. ``"diaphragm"`` holds the section's in-plane
+        shape (its in-plane motion is a rigid one), as a rib does. ``"fork"`` holds all
+        in-plane motion and leaves the axial motion free.
+        """
+        if kind not in self.supports:
+            raise ValueError(f"unknown support kind {kind!r}; expected one of {SUPPORT_KINDS}")
+        return self.supports[kind].copy()
+
+    @property
+    def projected_coefficients(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """``(A, B, C)``: the blocks of ``stiffness`` on ``q'q'``, ``q'q`` and ``qq``."""
+        n = self.n
+        K = self.stiffness
+        return K[:n, :n].copy(), K[:n, n:].copy(), K[n:, n:].copy()
+
+    def beam_strain_map(self) -> npt.NDArray[np.float64]:
+        """``S`` (6, 2n), engine frame: the beam strains ``[eps, kappa_y, kappa_z, gamma_xy,
+        gamma_xz, phi]`` of the plane-section motions, ``e = S [q'; q]``."""
+        if self.frame != "engine":
+            raise ValueError("beam_strain_map is defined in the engine frame")
+        n = self.n
+        S = np.zeros((6, 2 * n))
+        S[0, 0] = 1.0                       # eps = u'
+        S[1, 4] = 1.0                       # kappa_y = theta_y'
+        S[2, 5] = 1.0                       # kappa_z = theta_z'
+        S[3, 1], S[3, n + 5] = 1.0, -1.0    # gamma_xy = v' - theta_z
+        S[4, 2], S[4, n + 4] = 1.0, 1.0     # gamma_xz = w' + theta_y
+        S[5, 3] = 1.0                       # phi = theta_x'
+        return S
+
+    def with_beam_stiffness_added(self, dK: npt.NDArray[np.float64]) -> "ModeBasis":
+        """This basis with ``dK`` (6, 6, engine beam strains) added through the plane-section
+        motions: ``stiffness + S^T dK S`` (a station modifier's coupling)."""
+        S = self.beam_strain_map()
+        return dataclasses.replace(self, stiffness=self.stiffness + S.T @ np.asarray(dK, dtype=np.float64) @ S)
+
+    def mapped(self, L: npt.NDArray[np.float64], frame: str) -> "ModeBasis":
+        """The same basis in ``frame``, its first six amplitudes mapped by the orthogonal
+        ``L`` (6, 6): ``q_new = blockdiag(L, I) q``."""
+        n = self.n
+        Lq = np.eye(n)
+        Lq[:6, :6] = L
+        L2 = np.zeros((2 * n, 2 * n))
+        L2[:n, :n], L2[n:, n:] = Lq, Lq
+        return dataclasses.replace(
+            self,
+            stiffness=L2 @ self.stiffness @ L2.T,
+            mass=Lq @ self.mass @ Lq.T,
+            supports={k: R @ Lq.T for k, R in self.supports.items()},
+            frame=frame,
+        )
+
+
+# ---------------------------------------------------------------------- #
+# Section operators on the full nodal vector (3 per node: g_x, g_y, g_z)
+# ---------------------------------------------------------------------- #
+class _Operators:
+    def __init__(self, analysis) -> None:
+        if any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)) or ()):
+            raise NotImplementedError("a mode basis of a section solved with initial_curvature is not available yet")
+        if getattr(analysis, "taper_rates", None) is not None:
+            raise NotImplementedError("a mode basis of a section solved with taper_rates is not available yet")
+        self.analysis = analysis
+
+    @cached_property
+    def full(self) -> Dict[str, sp.csr_matrix]:
+        an = self.analysis
+        nf = an.n_full
+        mesh = an.mesh
+        keys = ("xx", "xs", "ss", "M", "A")
+        rows, cols = [], []
+        vals: Dict[str, list] = {k: [] for k in keys}
+        by_el: Dict[int, list] = {}
+        for p in an._points:
+            by_el.setdefault(p.element, []).append(p)
+        for pts in by_el.values():
+            d = pts[0].dofs
+            nd = d.size
+            blk = {k: np.zeros((nd, nd)) for k in keys}
+            rho = float(mesh.materials[mesh.material_ids[pts[0].element]].rho)
+            for p in pts:
+                w, C, B, Nx = p.weight, p.C, p.B, p.Nx
+                blk["xx"] += w * Nx.T @ C @ Nx
+                blk["xs"] += w * Nx.T @ C @ B
+                blk["ss"] += w * B.T @ C @ B
+                NN = np.kron(np.outer(p.N, p.N), np.eye(3))
+                blk["M"] += w * rho * NN
+                blk["A"] += w * NN
+            r, c = np.meshgrid(d, d, indexing="ij")
+            rows.append(r.ravel())
+            cols.append(c.ravel())
+            for k in keys:
+                vals[k].append(blk[k].ravel())
+        r, c = np.concatenate(rows), np.concatenate(cols)
+        return {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
+
+    @cached_property
+    def metric(self) -> sp.csr_matrix:
+        """The mass operator, or the area one for a section without mass."""
+        M = self.full["M"]
+        return M if M.sum() > 0.0 else self.full["A"]
+
+    @cached_property
+    def plane(self) -> npt.NDArray[np.float64]:
+        y, z = self.analysis.mesh.nodes[:, 0], self.analysis.mesh.nodes[:, 1]
+        P = np.zeros((self.analysis.n_full, 6))
+        P[0::3, 0] = 1.0
+        P[1::3, 1] = 1.0
+        P[2::3, 2] = 1.0
+        P[1::3, 3], P[2::3, 3] = -z, y
+        P[0::3, 4] = z
+        P[0::3, 5] = -y
+        return P
+
+
+def _project_out(F: np.ndarray, Q: np.ndarray, G: sp.csr_matrix) -> np.ndarray:
+    """``F`` less its ``G``-orthogonal projection on the columns of ``Q``."""
+    if Q.shape[1] == 0:
+        return F
+    c = np.linalg.solve(Q.T @ (G @ Q), Q.T @ (G @ F))
+    return F - Q @ c
+
+
+def _orthonormal_columns(F: np.ndarray, G: sp.csr_matrix, scale: float) -> np.ndarray:
+    """A ``G``-orthonormal basis of the span of ``F``'s columns, in their order; a column
+    whose new part is below ``_RANK_TOL`` of ``scale`` is dropped."""
+    out: list = []
+    for j in range(F.shape[1]):
+        f = F[:, j].copy()
+        for _ in range(2):                              # twice: Gram-Schmidt with re-orthogonalisation
+            for q in out:
+                f -= q * float(q @ (G @ f))
+        nrm = float(np.sqrt(max(f @ (G @ f), 0.0)))
+        if nrm > _RANK_TOL * scale:
+            out.append(f / nrm)
+    return np.column_stack(out) if out else np.zeros((F.shape[0], 0))
+
+
+def _norm_scale(F: np.ndarray, G: sp.csr_matrix) -> float:
+    if F.shape[1] == 0:
+        return 1.0
+    return float(np.sqrt(max(np.max(np.einsum("ij,ij->j", F, G @ F)), 1e-300)))
+
+
+def _companions(ops: _Operators, Fx: np.ndarray) -> np.ndarray:
+    """In-plane fields driven by a unit axial gradient of each axial field (full nodal)."""
+    an = ops.analysis
+    T = an.T
+    Kss = (T.T @ ops.full["ss"] @ T).tocsc()
+    Kxs = T.T @ ops.full["xs"] @ T
+    j = np.arange(an.n_dof)
+    yz = j[j % 3 != 0]
+    G = (T.T @ ops.metric @ T).tocsr()
+    # in-plane rigid motions on the free DOFs: the free nodes' own rows
+    nodes = an._free_nodes
+    Pf = ops.plane[(3 * nodes[:, None] + np.arange(3)[None, :]).ravel()][:, [1, 2, 3]]
+    Rr = Pf[yz]
+    K = Kss[yz][:, yz]
+    Gy = G[yz][:, yz]
+    C = sp.csr_matrix(Gy @ Rr)
+    S = sp.bmat([[K, C], [C.T, None]], format="csc")
+    # the axial fields as free-DOF vectors: their free nodes' own rows
+    Ff = Fx[(3 * nodes[:, None] + np.arange(3)[None, :]).ravel()]
+    rhs = -(Kxs.T @ Ff)[yz]
+    sol = spla.splu(S).solve(np.vstack([rhs, np.zeros((3, rhs.shape[1]))]))
+    out = np.zeros((an.n_dof, Fx.shape[1]))
+    out[yz] = sol[:yz.size]
+    return np.asarray(T @ out)
+
+
+def _labels(Phi: np.ndarray, G: sp.csr_matrix, kinds, taxa, source: str) -> Tuple[ModeLabel, ...]:
+    out: list = []
+    for j in range(Phi.shape[1]):
+        f = Phi[:, j]
+        fx = np.zeros_like(f)
+        fx[0::3] = f[0::3]
+        tot = float(f @ (G @ f))
+        out.append(ModeLabel(kind=kinds[j], taxonomy=taxa[j],
+                             axial_fraction=float(fx @ (G @ fx)) / tot if tot > 0 else 0.0, source=source))
+    return tuple(out)
+
+
+def _supports(Phi: np.ndarray, G: sp.csr_matrix, plane: np.ndarray) -> Dict[str, np.ndarray]:
+    n = Phi.shape[1]
+    inplane = Phi.copy()
+    inplane[0::3] = 0.0
+    Gin = inplane.T @ (G @ inplane)
+    # in-plane rigid motions (v, w, theta_x) and the in-plane part of each field less them
+    Rr = plane[:, [1, 2, 3]].copy()
+    Rr[0::3] = 0.0
+    dev = _project_out(inplane, Rr, G)
+    Gdev = dev.T @ (G @ dev)
+
+    def rows(Gm: np.ndarray) -> np.ndarray:
+        Gm = 0.5 * (Gm + Gm.T)
+        lam, V = np.linalg.eigh(Gm)
+        keep = lam > _RANK_TOL * max(float(lam.max()), 1e-300)
+        return V[:, keep].T.copy()
+
+    warp = np.zeros((6, n))
+    warp[:, :6] = np.eye(6)
+    return {"clamp": np.eye(n), "warping_free": warp, "diaphragm": rows(Gdev), "fork": rows(Gin)}
+
+
+def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0) -> ModeBasis:
+    """The ``ModeBasis`` of a ``SolidSectionAnalysis`` (engine frame); see the module docstring.
+
+    ``n_modes`` is the number of distortional modes of the ``"solid_gbt"`` basis (0 to
+    ``SolidCrossSectionModes``' maximum); the ``"beam"`` basis takes none.
+    """
+    if kind not in BASIS_KINDS:
+        raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
+    ops = _Operators(analysis)
+    G = ops.metric
+    P = ops.plane
+    T = analysis.T
+    kinds = ["plane_section"] * 6
+    taxa = ["plane section"] * 6
+    if kind == "beam":
+        if n_modes:
+            raise ValueError("the beam basis has no distortional modes (n_modes must be 0)")
+        sol = analysis._solution
+        W = np.hstack([sol["W0"], sol["W1"]])
+        W = _project_out(W, P, G)
+        E = _orthonormal_columns(W, G, _norm_scale(W, G))
+        kinds += ["central"] * E.shape[1]
+        taxa += ["saint-venant warping"] * E.shape[1]
+    else:
+        from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
+
+        modes = SolidCrossSectionModes(analysis, max_modes=max(int(n_modes), 1))
+        if not 0 <= n_modes <= modes.n_modes:
+            raise ValueError(f"asked for {n_modes} distortional modes; the section has {modes.n_modes}")
+        Om = np.asarray(T @ modes._warping)
+        S = np.asarray(modes._poisson)
+        D = np.asarray(T @ modes._modes[1][:, :n_modes])
+        U = np.asarray(T @ modes._modes[2][:, :n_modes])
+        axial = np.hstack([Om, U])
+        comp = _companions(ops, axial) if axial.shape[1] else np.zeros((P.shape[0], 0))
+        groups = [(Om, "gbt_warping", "axial warping"), (S, "gbt_poisson", "poisson warping"),
+                  (D, "gbt_distortion", "distortion"), (U, "gbt_distortional_warping", "distortional warping"),
+                  (comp, "poisson_companion", "poisson companion")]
+        cols, gk, gt = [], [], []
+        for F, k, t in groups:
+            cols.append(F)
+            gk += [k] * F.shape[1]
+            gt += [t] * F.shape[1]
+        F = _project_out(np.hstack(cols), P, G)
+        scale = _norm_scale(F, G)
+        k_out, t_out = [], []
+        basis = np.zeros((F.shape[0], 0))
+        for j in range(F.shape[1]):
+            f = F[:, [j]].copy()
+            for _ in range(2):                          # Gram-Schmidt with re-orthogonalisation
+                f -= basis @ (basis.T @ (G @ f))
+            nrm = float(np.sqrt(max(float(f[:, 0] @ (G @ f[:, 0])), 0.0)))
+            if nrm > _RANK_TOL * scale:
+                basis = np.hstack([basis, f / nrm])
+                k_out.append(gk[j])
+                t_out.append(gt[j])
+        E = basis
+        kinds += k_out
+        taxa += t_out
+    Phi = np.hstack([P, E])
+    full = ops.full
+    A = Phi.T @ (full["xx"] @ Phi)
+    Bm = Phi.T @ (full["xs"] @ Phi)
+    C = Phi.T @ (full["ss"] @ Phi)
+    K = np.block([[A, Bm], [Bm.T, C]])
+    K = 0.5 * (K + K.T)
+    M = Phi.T @ (full["M"] @ Phi)
+    M = 0.5 * (M + M.T)
+    return ModeBasis(kind=kind, stiffness=K, mass=M, labels=_labels(Phi, G, kinds, taxa, kind),
+                     supports=_supports(Phi, G, P))
