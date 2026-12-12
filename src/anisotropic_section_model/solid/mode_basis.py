@@ -60,8 +60,9 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass
+from dataclasses import field as dc_field
 from functools import cached_property
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -114,6 +115,11 @@ class ModeBasis:
     analysis' ``initial_curvature``); zero when straight. ``mapped`` turns them as it turns
     the rotation amplitudes. With rates the amplitudes are in the turning frame and the
     frame's turning is in ``stiffness`` already (module docstring).
+
+    ``loads`` holds load vectors (2n,) on ``[q'; q]`` by name: a load that is the same at
+    every station adds ``-[q'; q]^T f`` to the energy per unit length, so the beam's
+    equations gain ``f`` (``solid_mode_basis(loads=)``; thermal, hygral and residual
+    strains, R14 section 3c).
     """
 
     kind: str
@@ -123,6 +129,7 @@ class ModeBasis:
     supports: Dict[str, npt.NDArray[np.float64]]
     frame: str = "engine"
     rates: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+    loads: Dict[str, npt.NDArray[np.float64]] = dc_field(default_factory=dict)
 
     @property
     def n(self) -> int:
@@ -191,6 +198,7 @@ class ModeBasis:
             stiffness=L2 @ self.stiffness @ L2.T,
             mass=Lq @ self.mass @ Lq.T,
             supports={k: R @ Lq.T for k, R in self.supports.items()},
+            loads={k: L2 @ f for k, f in self.loads.items()},
             frame=frame,
             rates=_triple(np.asarray(L)[3:, 3:] @ np.asarray(self.rates, dtype=np.float64)),
         )
@@ -350,12 +358,19 @@ def _supports(Phi: np.ndarray, G: sp.csr_matrix, plane: np.ndarray) -> Dict[str,
     return {"clamp": np.eye(n), "warping_free": warp, "diaphragm": rows(Gdev), "fork": rows(Gin)}
 
 
-def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0) -> ModeBasis:
+def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
+                     loads: Optional[Mapping[str, Any]] = None) -> ModeBasis:
     """The ``ModeBasis`` of a ``SolidSectionAnalysis`` (engine frame); see the module docstring.
 
     ``n_modes`` is the number of distortional modes of the ``"solid_gbt"`` basis (0 to
     ``SolidCrossSectionModes``' maximum) or of decaying modes of the ``"spectral"`` basis
     (at least 1, as ``SectionSpectrum(n_modes=)``); the ``"beam"`` basis takes none.
+
+    ``loads`` maps names to thermal, hygral or residual loads, each anything
+    ``SolidSectionAnalysis.hygrothermal`` takes; ``ModeBasis.loads`` then holds each one's
+    vector ``f = [Phi^T r_x; Phi^T r_s]`` on ``[q'; q]``, with ``r_x = int N_x^T tau_T dA``
+    and ``r_s = int B^T tau_T dA`` the work of its eigenstress ``tau_T = C eps_T``
+    (``solid.hygrothermal.eigenstress_load``). Straight sections only for now.
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
@@ -429,7 +444,17 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0) -> ModeBasi
                        for j, lab in enumerate(labels))
     kr = getattr(analysis, "_rates", None)
     rates = (0.0, 0.0, 0.0) if kr is None else _triple(kr)
-    return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates)
+    vectors: Dict[str, npt.NDArray[np.float64]] = {}
+    if loads:
+        if kr is not None:
+            raise NotImplementedError("load vectors of a curved or twisted section are not available yet")
+        from anisotropic_section_model.solid.hygrothermal import eigenstress_load
+
+        for name, load in loads.items():
+            rx, rs = eigenstress_load(analysis, load)
+            vectors[str(name)] = np.concatenate([Phi.T @ rx, Phi.T @ rs])
+    return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,
+                     loads=vectors)
 
 
 def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:
