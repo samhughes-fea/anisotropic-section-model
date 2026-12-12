@@ -9,7 +9,7 @@ section, with no span coordinate, element connectivity or mesh of the beam.
 | 6 × 6 Timoshenko stiffness, 4 × 4 classical, rigid-section mass | elements, shape functions, kinematics |
 | shear, tension and mass centres; second-order terms (polar, Wagner) | Ke, Kg, Fe integration at its Gauss points |
 | warping (Benscoter), third-order and GBT section matrices | assembly, supports, loads |
-| station modifiers: pretwist rate, taper (Resal) coupling | static, nonlinear, eigen, buckling, harmonic, transient solves |
+| station modifiers: pretwist rate, curvature (Winkler), taper (Resal) coupling | static, nonlinear, eigen, buckling, harmonic, transient solves |
 | stress recovery, ply stresses, failure exposures (`SectionStrength`) | ply checks along the beam and load-case envelopes (`ply_strength.txt`) |
 | layup derivatives of the section (`dD`, `dM`) and of its ply stresses and exposures at fixed section forces (`SectionStrength.derivative`) | adjoint sensitivities of beam responses; how section forces change with the layup; aggregating exposure derivatives over points, stations and load cases |
 | builders: walls + laminates, 2D meshes, geometry-kernel cuts, isotropic constants, 6 × 6 tables (`from_matrices`) | job input: `section.txt`, `element_section.txt`, `section_matrix.txt`, `section_taper.txt` ... |
@@ -28,6 +28,21 @@ re-signing or reshaping one is a major bump. 1d-fem refuses a provider whose maj
 differs. Worked example 45 builds one section by each builder and checks what the contract
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
+
+### v3.7 (next): curvature as a station modifier
+
+`SectionAnalysis.with_curvature(k_X, k_Y)` (frame B, 1/m about `X` and `Y`) adds the
+Winkler–Bach correction of the axial and bending block ([R9](../r/R9_pretwist_taper.md)
+section 3.6) to every stiffness carrying those strains, the mode basis included, as
+`with_pretwist` adds the helical-fibre coupling. It moves this section integral from 1d-fem
+(`section_curvature.with_curvature`, its `precurvature.txt` `[winkler] 1`) into ASM, bit for
+bit, so 1d-fem passes the element's rates and integrates nothing over the section (#235,
+step 1). It refuses a section solved with `initial_curvature` `k_X` or `k_Y`, a section in
+another frame, and a centre of curvature inside the section. Sections that ASM can solve on
+the curved beam (`initial_curvature`) stay the better route; the entry point that picks the
+method per section kind is the rest of #235.
+
+- `SECTION_API_VERSION = (3, 7)`.
 
 ### v3.6 (next): mode bases of curved and twisted sections
 
@@ -248,6 +263,8 @@ A matrix on strains maps as `T K T^T`; a vector as `T v`.
   stays; `"engine"` input warns and goes in 1.0.
 - `with_pretwist(rate)`: `rate` in rad/m about `+Z`, right-handed in B. An engine-frame
   rate about `x` is `-rate` in B.
+- `with_curvature(k_X, k_Y)` (3.6): curvatures in 1/m about `X` and `Y`, frame B. 1d-fem's
+  element curvatures `(k_y, k_z)` are `(k_X, k_Y) = (-k_z, k_y)`.
 - `with_taper(taper)`: adds `taper.matrix()`, in B (below).
 - `gbt_alignment.align_gbt_pair`, `mass_transform`: take two B sections. The turn acts on
   the GBT amplitudes only, which v3 does not re-sign.
@@ -305,7 +322,7 @@ after the station modifiers and GBT alignment.
 | `tapered`, `taper_parts` | flag; per-laminate taper | optional |
 
 Functions in the contract: `SectionAnalysis.from_isotropic`, `from_matrices`,
-`from_thin_walled`, `from_solid`, `with_pretwist`, `with_taper`;
+`from_thin_walled`, `from_solid`, `with_pretwist`, `with_curvature`, `with_taper`;
 `thin_walled.layup_sensitivity.section_analysis_derivative` (the station's derivative as a
 `SectionAnalysisDerivative` of plain engine-frame arrays: `stiffness` with its taper,
 `classical_stiffness`, `mass_matrix`, Benscoter, second-order, axial points, GBT);
