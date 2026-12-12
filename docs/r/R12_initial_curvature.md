@@ -115,6 +115,37 @@ reference axis.
 - The station modifier `with_pretwist` refuses a section solved with its pretwist, so the
   rate is never counted twice.
 
+## 6a. Curved or twisted and tapered at once
+
+A blade station is pretwisted, prebent and tapered at once. `initial_curvature` and
+`taper_rates` together solve it as one section (P6a of the generalised section model).
+The tapered solve of [R9 §3.5](R9_pretwist_taper.md) carries over with the curved
+operators in place of the straight ones:
+
+- the operators' rates along the beam at fixed material point (`_taper_rates`) carry the
+  metric, which moves with the point, $\sqrt g\,' = z' k_2 - y' k_3$, so
+  $(\mathbf Z/\sqrt g)' = \mathbf Z'/\sqrt g - \mathbf Z \sqrt g\,'/g$, the same for
+  $\mathbf N_x/\sqrt g$, and the weight grows as $\sqrt g\,\mathrm{tr}\,\mathbf G + \sqrt g\,'$;
+- the twist's gradient term $k_1 (z\,\partial_y - y\,\partial_z)$ of $\mathbf R_k$ moves with
+  the point and with the turning gradient $-\mathbf G^{\mathsf T}\nabla$;
+- the drift $\mathbf r'\cdot\nabla$ of the warping sits in the rows of $d/dx$, so it is
+  divided by $\sqrt g$ as they are, and the fibre turns from $\mathbf b_1$ to the material
+  line's slope $(\sqrt g, y', z')$;
+- the forces turn with the frame, $\mathbf F' = \mathbf T_k \mathbf F$, in the taper's three
+  solves.
+
+Still first order in the taper and exact in the rates. Checks
+(`tests/test_solid_curved_tapered.py`):
+
+- a curved strip of depth tapering by a quarter over 6 m, $R = 3$ m, against a
+  plane-stress model of the whole arch: the slab energy to $3\times10^{-6}$, where adding
+  the curvature's and the taper's changes to the straight section separately misses
+  $7.5\times10^{-5}$ and the curved prismatic stations $8.5\times10^{-4}$;
+- a cone (a tapered tube) with a pretwist of 0.3 rad/m is the same body as without it: the
+  stiffnesses agree to $3\times10^{-7}$ isotropic and $2\times10^{-8}$ with fibres along the axis
+  (their tilt follows the cone), where the taper changes them by 6 to 19 %;
+- rates tending to zero give the tapered and the curved sections.
+
 ## 7. Verification
 
 `tests/test_solid_initial_curvature.py`:

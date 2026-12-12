@@ -61,6 +61,10 @@ drift ``r' . grad`` in the rows of ``d/dx``) and the fibres tilt to ``(1, y', z'
 (``_taper_point``), and the operators' rates along the beam (``_taper_rates``) enter the
 warping equation and the derivative of the warping (``_tapered_solution``). First order in
 the taper; a tapered strip has its plane-stress energy to 3e-6 (R9 section 3.5).
+With ``initial_curvature`` as well the same solve runs on the curved operators: the
+rates carry the metric ``sqrt(g)``, which moves with the point, and the twist's gradient
+term, the drift and the fibre tilt divide by ``sqrt(g)``, and the forces turn with the
+frame (R12 section 6a); a tapered arch has its plane-stress energy to 3e-6.
 
 Stresses and restrained warping
 -------------------------------
@@ -137,7 +141,8 @@ class _Point:
     ``dN`` keeps the plain in-plane shape-function gradients.
     """
 
-    __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G")
+    __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G",
+                 "k", "Rk", "q_weight")
 
     def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
@@ -147,12 +152,17 @@ class _Point:
         self.Z, self.B, self.Nx = _operators(q.y, q.z, q.N, q.dN)
         self.C = C
         self.sqrt_g = 1.0
-        self.B0 = self.B
+        self.q_weight = q.weight
+        self.k = rates
+        self.Rk: Optional[npt.NDArray[np.float64]] = None
         self.rate: Optional[npt.NDArray[np.float64]] = None
         self.G: Optional[npt.NDArray[np.float64]] = None
         if rates is not None:
-            self.Z, self.B, self.Nx, self.sqrt_g = _curved(q.y, q.z, q.N, q.dN, self.Z, self.B, self.Nx, rates)
+            self.Z, self.B, self.Nx, self.sqrt_g, self.Rk = _curved(q.y, q.z, q.N, q.dN, self.Z, self.B, self.Nx,
+                                                                    rates)
             self.weight = q.weight * self.sqrt_g
+        #: the station's ``B`` before a taper's drift (with the frame's turning if curved)
+        self.B0 = self.B
 
 
 def _curved(y: float, z: float, N, dN, Z, B, Nx, rates: Tuple[float, float, float]):
@@ -174,8 +184,18 @@ def _curved(y: float, z: float, N, dN, Z, B, Nx, rates: Tuple[float, float, floa
         raise ValueError(
             f"the section point ({y:.4g}, {z:.4g}) is past the centre of curvature "
             f"(1 - y k3 + z k2 = {sg:.3g}): the initial curvature is too large for the section")
+    R = _frame_turning(y, z, N, dN, rates)
+    return Z / sg, B + R / sg, Nx / sg, sg, R
+
+
+def _frame_turning(y: float, z: float, N, dN, rates: Tuple[float, float, float],
+                   twist_only: bool = False) -> npt.NDArray[np.float64]:
+    """``R_k`` (6, 3n): the frame's turning ``k x u + k1 (z u_,y - y u_,z)`` on the warping,
+    in the rows that carry ``d/dx``; ``twist_only`` keeps the ``k1`` gradient part alone
+    (with ``dN`` replaced by a rate of it, that part is all of ``R_k``'s rate)."""
+    k1, k2, k3 = rates
     n = N.size
-    K = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])   # k x
+    K = np.zeros((3, 3)) if twist_only else np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
     tw = k1 * (z * dN[0] - y * dN[1])                                  # k1 (z d/dy - y d/dz) N
     R3 = np.zeros((3, 3 * n))
     for c in range(3):
@@ -183,7 +203,7 @@ def _curved(y: float, z: float, N, dN, Z, B, Nx, rates: Tuple[float, float, floa
         R3[c, c::3] += tw
     R = np.zeros((6, 3 * n))
     R[_XX], R[_XY], R[_XZ] = R3[0], R3[1], R3[2]
-    return Z / sg, B + R / sg, Nx / sg, sg
+    return R
 
 
 def _tilt(C: npt.NDArray[np.float64], rate: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
@@ -205,32 +225,63 @@ def _tilt(C: npt.NDArray[np.float64], rate: npt.NDArray[np.float64]) -> npt.NDAr
 
 def _taper_point(p: "_Point", rates_el: npt.NDArray[np.float64]) -> None:
     """Make ``p`` a point of a tapered section whose element nodes move at ``rates_el``
-    (n, 2) = ``dr/dx``: the fibre tilt in ``C`` and ``B~ = B - R_t``, with ``R_t`` the
-    in-plane drift ``r' . grad`` of the warping in the rows that carry ``d/dx``."""
+    (n, 2) = ``dr/dx``: the fibre tilt in ``C`` and ``B~ = B - R_t / sqrt(g)``, with ``R_t``
+    the in-plane drift ``r' . grad`` of the warping in the rows that carry ``d/dx`` (divided
+    by the metric of a curved beam, as every ``d/dx`` is). The fibre turns from ``b_1`` to
+    the material line's slope ``(sqrt(g), y', z')`` per unit length of the reference line."""
     rate = p.N @ rates_el
     p.rate = rate
     p.G = np.array([[p.dN[j] @ rates_el[:, i] for j in range(2)] for i in range(2)])   # d r'_i / d xi_j
-    p.C = _tilt(p.C, rate)
+    p.C = _tilt(p.C, rate / p.sqrt_g)
     drift = rate[0] * p.dN[0] + rate[1] * p.dN[1]
     Rt = np.zeros_like(p.B)
     Rt[_XX, 0::3] = drift
     Rt[_XY, 1::3] = drift
     Rt[_XZ, 2::3] = drift
-    p.B = p.B0 - Rt
+    p.B = p.B0 - Rt / p.sqrt_g
 
 
-def _taper_rates(p: "_Point") -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], float]:
-    """``d/dx`` along the tapered beam of ``Z``, ``B`` and the weight at a point, at fixed
-    material point: ``Z`` follows the point (``Z`` at ``r'`` less its constant part), the
-    in-plane gradient turns as ``-G^T grad`` and the area grows as ``tr G``."""
+def _taper_rates(p: "_Point"):
+    """``d/dx`` along the tapered beam of ``Z``, ``B`` (before the drift), ``N_x`` and the
+    weight at a point, at fixed material point: ``Z`` follows the point (``Z`` at ``r'``
+    less its constant part), the in-plane gradient turns as ``-G^T grad`` and the area grows
+    as ``tr G``. On a curved or twisted beam the metric ``sqrt(g) = 1 - y k3 + z k2`` moves
+    with the point too, ``sqrt(g)' = z' k2 - y' k3``, and so does the twist's gradient term
+    of ``R_k``; the operators are ``Z / sqrt(g)``, ``B + R_k / sqrt(g)`` and
+    ``N_x / sqrt(g)``. Returns ``(Z_x, B_x, Nx_x, w_x)``; ``Nx_x`` is zero when straight."""
     assert p.rate is not None and p.G is not None
     yp, zp = float(p.rate[0]), float(p.rate[1])
-    Z_x = np.zeros((6, 6))
-    Z_x[_XX, 1:3] = (zp, -yp)
-    Z_x[_XZ, 5] = yp
-    Z_x[_XY, 5] = -zp
-    B_x = _operators(p.y, p.z, p.N, -(p.G.T @ p.dN))[1]
-    return Z_x, B_x, p.weight * float(np.trace(p.G))
+    Zp_x = np.zeros((6, 6))
+    Zp_x[_XX, 1:3] = (zp, -yp)
+    Zp_x[_XZ, 5] = yp
+    Zp_x[_XY, 5] = -zp
+    dN_x = -(p.G.T @ p.dN)
+    Bp_x = _operators(p.y, p.z, p.N, dN_x)[1]
+    area_x = float(np.trace(p.G))
+    if p.k is None:
+        return Zp_x, Bp_x, np.zeros_like(p.Nx), p.weight * area_x
+    k1, k2, k3 = p.k
+    sg = p.sqrt_g
+    sg_x = zp * k2 - yp * k3
+    Zp, _, Nxp = _operators(p.y, p.z, p.N, p.dN)
+    assert p.Rk is not None
+    # the rate of R_k: its twist part moves with the point and with the turning gradient
+    R_x = _frame_turning(p.y, p.z, p.N, dN_x, p.k, twist_only=True)
+    R_x += k1 * _gradient_rows(p.N.size, zp * p.dN[0] - yp * p.dN[1])
+    Z_x = Zp_x / sg - Zp * sg_x / sg ** 2
+    B_x = Bp_x + R_x / sg - p.Rk * sg_x / sg ** 2
+    Nx_x = -Nxp * sg_x / sg ** 2
+    w_x = p.q_weight * (area_x * sg + sg_x)
+    return Z_x, B_x, Nx_x, w_x
+
+
+def _gradient_rows(n: int, row: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """(6, 3n) with ``row`` on each component in the rows that carry ``d/dx``."""
+    R = np.zeros((6, 3 * n))
+    R[_XX, 0::3] = row
+    R[_XY, 1::3] = row
+    R[_XZ, 2::3] = row
+    return R
 
 
 def _rate_map(rates: Optional[Tuple[float, float, float]]) -> npt.NDArray[np.float64]:
@@ -388,9 +439,6 @@ class SolidSectionAnalysis:
             if kX or kY or kZ:
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
-        if self._rates is not None and self.taper_rates is not None:
-            raise NotImplementedError("a section solved with both initial_curvature and taper_rates is not "
-                                      "available yet")
         self.section_id = mesh.section_id
         n = mesh.nodes.shape[0]
         used = np.zeros(n, dtype=bool)
@@ -451,8 +499,9 @@ class SolidSectionAnalysis:
     @cached_property
     def _straight(self) -> "SolidSectionAnalysis":
         """The same mesh solved prismatic: its restrained warping and Benscoter data stand in
-        for a tapered section's, as for ``SectionAnalysis.with_taper``."""
-        return SolidSectionAnalysis(self.mesh)
+        for a tapered section's, as for ``SectionAnalysis.with_taper`` (curved and twisted as
+        the section is)."""
+        return SolidSectionAnalysis(self.mesh, initial_curvature=self.initial_curvature)
 
     @cached_property
     def _full_modes(self) -> npt.NDArray[np.float64]:
@@ -573,7 +622,7 @@ class SolidSectionAnalysis:
                 Phi = self._phi(p, P0, W0f, W1f)
                 flex += p.weight * Phi.T @ p.C @ Phi
             flex = 0.5 * (flex + flex.T)
-            return {"W0": W0f, "W1": W1f, "P0": P0, "P1": P1, "flexibility": flex}
+            return {"W0": W0f, "W1": W1f, "P0": P0, "P1": P1, "flexibility": flex, "W0_free": W0}
 
     def _curved_solution(self, D: npt.NDArray[np.float64]):
         """Warping ``W0 = G`` and strains ``P0 = P`` per unit section force of a curved and
@@ -620,7 +669,7 @@ class SolidSectionAnalysis:
             d = pts[0].dofs
             blk = {k: np.zeros((d.size, d.size)) for k in keys}
             for p in pts:
-                Z_x, B_x, w_x = _taper_rates(p)
+                Z_x, B_x, Nx_x, w_x = _taper_rates(p)
                 w, C, Z, B, Nx = p.weight, p.C, p.Z, p.B0, p.Nx
                 CB, CZ, CN = C @ B, C @ Z, C @ Nx
                 blk["E0"] += w * B.T @ CB
@@ -632,6 +681,10 @@ class SolidSectionAnalysis:
                 R0[d] += w * B.T @ CZ
                 R_x[d] += w_x * B.T @ CZ + w * (B_x.T @ CZ + CB.T @ Z_x)
                 L_x[d] += w_x * Nx.T @ CZ + w * CN.T @ Z_x
+                if p.k is not None:                      # N_x / sqrt(g) moves with the point
+                    blk["Cx_x"] += w * CB.T @ Nx_x
+                    blk["Mx_x"] += w * (Nx_x.T @ CN + CN.T @ Nx_x)
+                    L_x[d] += w * Nx_x.T @ CZ
                 A_x += w_x * Z.T @ CZ + w * (Z_x.T @ CZ + CZ.T @ Z_x)
             rr, cc = np.meshgrid(d, d, indexing="ij")
             rows.append(rr.ravel())
@@ -698,7 +751,7 @@ class SolidSectionAnalysis:
         def second(Mx):
             return sp.bmat([[Mx, None], [None, csr((6 + nD, 6 + nD))]], format="csr")
 
-        Tk = T_RATE
+        Tk = _rate_map(self._rates)
         J = np.zeros((n_tot, 6))
         J[nd:nd + 6] = np.eye(6)
         # the prismatic section at the station and its change along the beam

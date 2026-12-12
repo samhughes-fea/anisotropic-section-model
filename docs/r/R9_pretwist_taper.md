@@ -182,6 +182,8 @@ rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 
 - A1: first order in $k r$ and $|\mathbf{r}'|$ (the solved taper of section 3.5 too). The helical stretch of the warping and
   distortional fields is left out (second order in $k r$ for slender blades).
+- The solved taper (section 3.5) runs on a curved or twisted section too
+  ([R12 §6a](R12_initial_curvature.md)).
 - The solved taper (section 3.5) leaves out second-order terms, which grow where the
   stiffness contrast is large: 0.6 % of the taper's effect on a strip whose core is a
   hundredth as stiff as its faces, at a taper of 1/8.
