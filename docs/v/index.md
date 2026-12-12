@@ -33,6 +33,10 @@ the thin-walled section on a curved beam in `test_thin_walled_initial_curvature.
 solid section and von Kármán's factor (R12 section 8); the
 taper solved in the section (R9 section 3.5) and the tapered-box closed form (R9.5) in
 `test_solid_taper_solved.py`, against a plane-stress model of a tapered strip. The
+thermal and moisture loads of R14 in `test_thin_walled_hygrothermal.py` against closed forms
+(Timoshenko's bimetal strip, a helical box, CLT) and in example 47 against a shell model;
+on 2D meshes in `test_solid_hygrothermal.py` against the same closed forms, the thin-walled
+section and the equilibrium of a cross-ply strip's free-edge stresses. The
 second-order, GBT buckling and Brazier terms of R11 are checked in 1d-fem, where the beams
 use them, and against closed forms in example 43 (V1).
 

@@ -63,6 +63,15 @@
   `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
   GBT matrices and layup derivatives of a curved section, and the wall strains of a curved
   thin-walled section, are not available yet.
+- **Thermal and moisture loads.** Thin-walled and 2D-meshed sections
+  (`ThinWalledSection.hygrothermal`, `SolidSection.hygrothermal`,
+  [R14](../r/R14_hygrothermal_sections.md)), on straight sections (not with
+  `initial_curvature` or taper), with temperature-independent ply properties. Free-edge
+  interlaminar stresses on a 2D mesh are singular: their peaks grow with the mesh. The
+  section is rigid in its plane, so walls whose free expansion the section cannot follow
+  rigidly (antisymmetric angle-ply webs, with thermal twisting moments) distort it near a
+  clamp or rib, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
+  The contract does not carry the thermal forces yet, and they have no layup derivatives.
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).

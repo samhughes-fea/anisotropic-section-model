@@ -13,6 +13,17 @@ contract version. The fields, frames and versions are in
    :members:
 ```
 
+## Mode bases (contract 3.5)
+
+```{eval-rst}
+.. autoclass:: anisotropic_section_model.solid.mode_basis.ModeBasis
+   :members:
+
+.. autoclass:: anisotropic_section_model.solid.mode_basis.ModeLabel
+
+.. autofunction:: anisotropic_section_model.solid.mode_basis.solid_mode_basis
+```
+
 ## Thin-walled engine and layup parameters
 
 ```{eval-rst}

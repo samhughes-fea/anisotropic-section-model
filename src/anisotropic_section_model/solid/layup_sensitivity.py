@@ -658,6 +658,7 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
 
     K = an._stiffness
     dK8 = np.zeros((8, 8))
+    dcross = np.zeros(6)
     dI = 0.0
     for p, q in zip(an._points, rates):
         Gp = an._benscoter_operator(p)
@@ -668,6 +669,10 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
         if q.moves:
             dGp[:, 6] += q.dB @ om_t[p.dofs]
             dGp[:, 7] += q.dB @ g[p.dofs]
+        # K[:6, 6] takes all of B omega (GB-006); K[6:, 6:] the primary part
+        Gf, dGf = Gp.copy(), dGp.copy()
+        Gf[:, 6] = p.B @ om_t[p.dofs]
+        dcross += _energy_rate(p, q, Gf, dGf)[:6, 6]
         dGp[:, 6] = an._primary_shear(p.element, dGp[:, 6])     # linear, and the wall stays put
         dK8 += _energy_rate(p, q, Gp, dGp)
         om = p.N @ om_t[p.dofs[0::3]]
@@ -676,5 +681,6 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
         dI += rho * (q.dw * om * om + p.weight * 2.0 * om * dom)
     dK8 = 0.5 * (dK8 + dK8.T)
     dK8[:6, :6] = dK
+    dK8[:6, 6] = dK8[6, :6] = dcross
     return dK8, float(dI)
 

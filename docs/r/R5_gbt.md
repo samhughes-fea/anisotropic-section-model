@@ -155,6 +155,57 @@ homogeneous wall and close to $G_c d^2/t_c$ for a sandwich with faces at distanc
 a core of thickness $t_c$. A fixed factor of 5/6 adds the plies in parallel and lets the
 faces hide the core: it barely moves the modes.
 
+### 3.6 Mode bases for a general beam (contract 3.5)
+
+The GBT of §3.1 to §3.3 slaves fields to each other: the warping $u_k$ of a distortional
+mode follows $a_k'$, and the in-plane Poisson warping follows the beam strains, so its
+beam needs $C^1$ amplitudes. A basis of section fields can instead give every field its own
+amplitude. On a 2D section mesh (R3) the displacement is $\mathbf U(z) = \boldsymbol\Phi\,
+\mathbf q(z)$, the 3D strain is $\mathbf B\mathbf U + \mathbf N_x \mathbf U'$, and the
+energy per unit length is
+
+\begin{equation*}
+\tfrac12 \begin{bmatrix}\mathbf q' \\ \mathbf q\end{bmatrix}^{\mathsf T}
+\begin{bmatrix}\mathbf A & \mathbf B \\ \mathbf B^{\mathsf T} & \mathbf C\end{bmatrix}
+\begin{bmatrix}\mathbf q' \\ \mathbf q\end{bmatrix},\qquad
+\mathbf A = \boldsymbol\Phi^{\mathsf T}\!\!\int \mathbf N_x^{\mathsf T}\mathbf D\,\mathbf N_x\,\boldsymbol\Phi,\quad
+\mathbf B = \boldsymbol\Phi^{\mathsf T}\!\!\int \mathbf N_x^{\mathsf T}\mathbf D\,\mathbf B\,\boldsymbol\Phi,\quad
+\mathbf C = \boldsymbol\Phi^{\mathsf T}\!\!\int \mathbf B^{\mathsf T}\mathbf D\,\mathbf B\,\boldsymbol\Phi ,
+\tag{R5.10}
+\end{equation*}
+
+with mass $\boldsymbol\Phi^{\mathsf T}\mathbf M\boldsymbol\Phi$ on $\mathbf q$. Only $\mathbf q'$
+appears, so a beam with $C^0$ amplitudes is conforming (1d-fem's planned general element).
+With $\mathbf q = \mathbf c\,e^{\lambda z}$ the beam equation
+$\mathbf A\mathbf q'' + (\mathbf B - \mathbf B^{\mathsf T})\mathbf q' - \mathbf C\mathbf q = 0$
+gives $(\lambda^2\mathbf A + \lambda(\mathbf B - \mathbf B^{\mathsf T}) - \mathbf C)\mathbf c = 0$,
+whose roots are exactly those of the section eigenvectors that $\boldsymbol\Phi$ spans.
+
+The first six fields are the plane-section motions; the others are mass-orthogonal to them
+and mass-orthonormal among themselves. `solid.mode_basis.solid_mode_basis` builds three bases:
+
+- `"beam"`: the Saint-Venant warping of the six beam strains and of their rates ($W_0$,
+  $W_1$ of R3), axial and in-plane parts together. Its projected equation has the twelve
+  roots at zero of the Saint-Venant solutions.
+- `"solid_gbt"`: the axial warping $\Omega_j$, the Poisson warping, the distortional fields
+  $d_k$ and their warping $u_k$, each free, and for each axial field $\omega$ its Poisson
+  companion $s$ ($\mathbf K_{ss}\mathbf s = -\mathbf K_{sx}\boldsymbol\omega$, rigid
+  in-plane motion removed). The companions let a wall thin and stretch round, which the
+  slaved GBT imposes instead ($\sigma_{nn} = 0$, $N_{ss} = 0$).
+- `"spectral"` (P2b): the `"beam"` fields plus the real and imaginary parts of the
+  $n$ slowest decaying eigenvectors $\boldsymbol\phi_k$ of the section (R13) and of their
+  partners at $-\lambda_k$, the same mode decaying from the other end of the beam; a
+  conjugate pair gives its two real fields once. The span is then closed under
+  $\lambda \to -\lambda$ and under conjugation, so each kept $\lambda_k$, $-\lambda_k$
+  and their conjugates is an exact root of (R5.10)'s projected equation: the beam
+  reproduces those end effects exactly, where a GBT basis only approximates them (R13 §6a).
+  A field whose partner Arnoldi did not return is found by inverse iteration at $-\lambda_k$.
+  The labels carry $\lambda$, the decay length $1/|\mathrm{Re}\,\lambda|$, the wavelength
+  $2\pi/|\mathrm{Im}\,\lambda|$ and the index of the field's real or imaginary partner.
+
+All three hold the Saint-Venant warping of uniform extension, bending and twist, so condensing
+every other generalised strain gives the section's classical stiffness to round-off.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -180,7 +231,8 @@ forces at section points, and loads along walls.
 `bimoment`, `distortion`, `wall_resultants`). 1d-fem's GBT elements read the section
 modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `CrossSectionModes(wall_theory="mindlin", shear_model=...)` and
-`ring_shear_stiffness` (§3.5).
+`ring_shear_stiffness` (§3.5). `solid.mode_basis` (`ModeBasis`, `solid_mode_basis`,
+`SectionAnalysis.from_solid(mode_basis=)`) (§3.6).
 
 ## 6. Limits
 
@@ -212,6 +264,14 @@ closed-form Timoshenko beam stiffness, the Kirchhoff limit, a rigid rotation tha
 not shear, and a foam-cored ring against the solid section (within 5 % where Kirchhoff
 walls are 40 % to 3.4 times stiff); [example 40](../../examples/40_thin_walled_range_of_use/)
 measures cored boxes and rings.
+`tests/test_solid_mode_basis.py` checks §3.6: the classical stiffness from uniform states
+to round-off (isotropic and bend-twist coupled boxes), the beam's rigid motions free of
+energy, the twelve central roots of the beam basis, mass orthonormality, support rows, the
+map to B and the pretwist coupling, for all three bases. `tests/test_spectral_mode_basis.py`
+checks that every kept $\lambda$, $-\lambda$ and their conjugates are roots of the projected
+equation, that they are the section's spectrum, and the labels and partners;
+[example 51](../../examples/51_spectral_mode_basis/) matches the beam's roots with the exact
+spectrum on an I-section and two boxes (1e-5 with six modes kept).
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 
