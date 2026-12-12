@@ -45,8 +45,12 @@ coordinates, as ``SolidSectionAnalysis.nodal_warping``.
 
 Scope
 -----
-Straight prismatic sections: a section solved with ``initial_curvature`` or ``taper_rates``
-is refused (P6). Loads uniform or linear along the beam.
+Straight, curved and twisted sections. With ``initial_curvature`` the solve runs on the
+curved operators and the curved spectrum's central space (its central part is not
+nilpotent, but the response at ``x = 0`` needs only ``a_0`` and ``a_1``); give
+``SectionLoad`` the same ``initial_curvature`` so the loads are per unit length of the
+reference axis (R15 section 6a). ``taper_rates`` is refused (P6). Loads uniform or linear
+along the beam, in the section frame.
 
 Public API
 ----------
@@ -106,6 +110,15 @@ def boundary_edges(mesh: SectionMesh) -> List[Tuple[int, Tuple[int, ...]]]:
     return [(e, nodes) for e, nodes, key in edges if count[key] == 1 and not set(nodes) <= tied]
 
 
+def _engine_rates(initial_curvature: Optional[Sequence[float]]) -> Tuple[float, float, float]:
+    """The engine-frame rates ``(k1, k2, k3)`` of ``initial_curvature`` ``(k_X, k_Y, k_Z)``
+    (frame B), as ``SolidSectionAnalysis`` takes them; zero when ``None``."""
+    if initial_curvature is None:
+        return 0.0, 0.0, 0.0
+    kX, kY, kZ = (float(v) for v in initial_curvature)
+    return -kZ, -kY, -kX
+
+
 def _value(v: Field, y: float, z: float) -> npt.NDArray[np.float64]:
     return np.asarray(v(y, z) if callable(v) else v, dtype=np.float64)
 
@@ -141,10 +154,18 @@ class SectionLoad:
 
     @classmethod
     def pressure(cls, mesh: SectionMesh, p: Union[float, Callable[[float, float], float]],
-                 where: Optional[Callable[[float, float], bool]] = None) -> "SectionLoad":
+                 where: Optional[Callable[[float, float], bool]] = None,
+                 initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
         """Pressure ``p`` [Pa] on the section's outline, pushing into the material (along
         the inward normal). ``where(y, z)`` picks the edges by their mid-point (default: the
-        whole outline; for a hollow section, select the inner or outer surface)."""
+        whole outline; for a hollow section, select the inner or outer surface).
+
+        On a beam with ``initial_curvature`` (frame B, as ``SolidSectionAnalysis``) the
+        lateral surface per unit length of the reference axis is ``t x X_x ds`` with
+        ``X_x = (sqrt(g), -k1 z, k1 y)``: its in-plane part grows by the metric
+        ``sqrt(g) = 1 - y k3 + z k2`` and a twist inclines it, which gives the pressure the
+        axial part ``k1 (y t_y + z t_z)``."""
+        k1, k2, k3 = _engine_rates(initial_curvature)
         f = np.zeros((mesh.nodes.shape[0], 3))
         for _, nodes in boundary_edges(mesh):
             X = mesh.nodes[list(nodes)]
@@ -160,14 +181,18 @@ class SectionLoad:
                     dN = np.array([-0.5, 0.5])
                 y, z = N @ X
                 ty, tz = dN @ X
-                # outward normal times the arc-length Jacobian: the tangent turned clockwise
-                traction = -float(_value(p, y, z)) * np.array([tz, -ty])
-                f[list(nodes), 1:] += w * np.outer(N, traction)
+                # outward normal times the surface's Jacobian: t x X_x, the tangent turned
+                # clockwise in the plane, scaled by the metric, plus the twist's axial part
+                sg = 1.0 - y * k3 + z * k2
+                traction = -float(_value(p, y, z)) * np.array([k1 * (y * ty + z * tz), sg * tz, -sg * ty])
+                f[list(nodes)] += w * np.outer(N, traction)
         return cls(f)
 
     @classmethod
     def _volume(cls, mesh: SectionMesh, density: Callable[[int, float, float], npt.NDArray[np.float64]],
-                rate: Optional[Callable[[int, float, float], npt.NDArray[np.float64]]] = None) -> "SectionLoad":
+                rate: Optional[Callable[[int, float, float], npt.NDArray[np.float64]]] = None,
+                initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
+        _, k2, k3 = _engine_rates(initial_curvature)
         f = np.zeros((mesh.nodes.shape[0], 3))
         r = np.zeros_like(f)
         for e, (conn, kind) in enumerate(zip(mesh.elements, mesh.kinds)):
@@ -176,30 +201,36 @@ class SectionLoad:
             for pt, w in zip(pts, wts):
                 N, dN = shape(kind, *pt)
                 y, z = N @ X
-                wj = w * np.linalg.det(dN @ X)
+                wj = w * np.linalg.det(dN @ X) * (1.0 - y * k3 + z * k2)      # dA sqrt(g)
                 f[conn] += wj * np.outer(N, density(e, y, z))
                 if rate is not None:
                     r[conn] += wj * np.outer(N, rate(e, y, z))
         return cls(f, r)
 
     @classmethod
-    def body_force(cls, mesh: SectionMesh, b: Field, rate: Optional[Field] = None) -> "SectionLoad":
+    def body_force(cls, mesh: SectionMesh, b: Field, rate: Optional[Field] = None,
+                   initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
         """A body force ``b`` [N/m^3] (a 3-vector, or a function of ``(y, z)``), with its
-        change per unit length ``rate`` [N/m^4] along the beam."""
+        change per unit length ``rate`` [N/m^4] along the beam. On a curved or twisted beam
+        (``initial_curvature``, frame B) the components are in the turning section frame
+        and the volume per unit length of the reference axis carries the metric ``sqrt(g)``;
+        a load fixed in space turns in that frame, so give its local rate."""
         return cls._volume(mesh, lambda e, y, z: _value(b, y, z),
-                           None if rate is None else (lambda e, y, z: _value(rate, y, z)))
+                           None if rate is None else (lambda e, y, z: _value(rate, y, z)),
+                           initial_curvature)
 
     @classmethod
-    def gravity(cls, mesh: SectionMesh, g: Sequence[float]) -> "SectionLoad":
+    def gravity(cls, mesh: SectionMesh, g: Sequence[float],
+                initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
         """Self-weight: the acceleration ``g`` [m/s^2] (a 3-vector in the mesh's axes) times
-        each element's density ``rho``."""
+        each element's density ``rho`` (with the metric on a curved beam, ``body_force``)."""
         gv = np.asarray(g, dtype=np.float64)
         rho = [mesh.materials[m].rho for m in mesh.material_ids]
-        return cls._volume(mesh, lambda e, y, z: rho[e] * gv)
+        return cls._volume(mesh, lambda e, y, z: rho[e] * gv, initial_curvature=initial_curvature)
 
     @classmethod
     def centrifugal(cls, mesh: SectionMesh, omega: float, axis: Sequence[float],
-                    radius: float = 0.0) -> "SectionLoad":
+                    radius: float = 0.0, initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
         """Centrifugal force of a rotation at ``omega`` [rad/s] about an axis of direction
         ``axis`` through the point ``x = -radius`` of the beam axis (``y = z = 0``): the
         body force ``rho omega^2 (r - (r . a) a)``, ``r = (x + radius, y, z)``. Its axial
@@ -214,7 +245,7 @@ class SectionLoad:
             r = np.array([radius, y, z])
             return rho[e] * w2 * (r - (r @ a) * a)
 
-        return cls._volume(mesh, at, lambda e, y, z: rho[e] * w2 * (ex - a[0] * a))
+        return cls._volume(mesh, at, lambda e, y, z: rho[e] * w2 * (ex - a[0] * a), initial_curvature)
 
     def resultant(self, mesh: SectionMesh) -> npt.NDArray[np.float64]:
         """Load per unit length at ``x = 0`` in the order ``FORCES`` (``N, M_y, M_z, V_y,
@@ -260,8 +291,8 @@ class SectionLoads:
     """
 
     def __init__(self, analysis) -> None:
-        if getattr(analysis, "taper_rates", None) is not None or getattr(analysis, "_rates", None) is not None:
-            raise NotImplementedError("loads on a curved, twisted or tapered section are not available yet "
+        if getattr(analysis, "taper_rates", None) is not None:
+            raise NotImplementedError("loads on a tapered section are not available yet "
                                       "(P6 of the generalised section model): solve the straight section")
         self.analysis = analysis
         self._spectrum = SectionSpectrum(analysis, n_modes=1)
