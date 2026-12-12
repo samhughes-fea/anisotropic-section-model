@@ -182,7 +182,7 @@ gives $(\lambda^2\mathbf A + \lambda(\mathbf B - \mathbf B^{\mathsf T}) - \mathb
 whose roots are exactly those of the section eigenvectors that $\boldsymbol\Phi$ spans.
 
 The first six fields are the plane-section motions; the others are mass-orthogonal to them
-and mass-orthonormal among themselves. `solid.mode_basis.solid_mode_basis` builds two bases:
+and mass-orthonormal among themselves. `solid.mode_basis.solid_mode_basis` builds three bases:
 
 - `"beam"`: the Saint-Venant warping of the six beam strains and of their rates ($W_0$,
   $W_1$ of R3), axial and in-plane parts together. Its projected equation has the twelve
@@ -192,8 +192,18 @@ and mass-orthonormal among themselves. `solid.mode_basis.solid_mode_basis` build
   companion $s$ ($\mathbf K_{ss}\mathbf s = -\mathbf K_{sx}\boldsymbol\omega$, rigid
   in-plane motion removed). The companions let a wall thin and stretch round, which the
   slaved GBT imposes instead ($\sigma_{nn} = 0$, $N_{ss} = 0$).
+- `"spectral"` (P2b): the `"beam"` fields plus the real and imaginary parts of the
+  $n$ slowest decaying eigenvectors $\boldsymbol\phi_k$ of the section (R13) and of their
+  partners at $-\lambda_k$, the same mode decaying from the other end of the beam; a
+  conjugate pair gives its two real fields once. The span is then closed under
+  $\lambda \to -\lambda$ and under conjugation, so each kept $\lambda_k$, $-\lambda_k$
+  and their conjugates is an exact root of (R5.10)'s projected equation: the beam
+  reproduces those end effects exactly, where a GBT basis only approximates them (R13 §6a).
+  A field whose partner Arnoldi did not return is found by inverse iteration at $-\lambda_k$.
+  The labels carry $\lambda$, the decay length $1/|\mathrm{Re}\,\lambda|$, the wavelength
+  $2\pi/|\mathrm{Im}\,\lambda|$ and the index of the field's real or imaginary partner.
 
-Both hold the Saint-Venant warping of uniform extension, bending and twist, so condensing
+All three hold the Saint-Venant warping of uniform extension, bending and twist, so condensing
 every other generalised strain gives the section's classical stiffness to round-off.
 
 ## 4. Algorithm
@@ -257,7 +267,11 @@ measures cored boxes and rings.
 `tests/test_solid_mode_basis.py` checks §3.6: the classical stiffness from uniform states
 to round-off (isotropic and bend-twist coupled boxes), the beam's rigid motions free of
 energy, the twelve central roots of the beam basis, mass orthonormality, support rows, the
-map to B and the pretwist coupling.
+map to B and the pretwist coupling, for all three bases. `tests/test_spectral_mode_basis.py`
+checks that every kept $\lambda$, $-\lambda$ and their conjugates are roots of the projected
+equation, that they are the section's spectrum, and the labels and partners;
+[example 51](../../examples/51_spectral_mode_basis/) matches the beam's roots with the exact
+spectrum on an I-section and two boxes (1e-5 with six modes kept).
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 

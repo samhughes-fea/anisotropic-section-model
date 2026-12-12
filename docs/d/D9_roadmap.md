@@ -61,6 +61,10 @@ P3 is in: `gbt_decay_rates` and `benscoter_decay_rates` match each beam basis's
 restrained modes with the exact spectrum (R13 section 6a, example 49, #212).
 P4 is in: `solid.SectionLoads` gives the load-dependent solutions for skin pressure,
 self-weight and centrifugal loads (R15, example 50, #218).
+P2a (contract 3.5, the beam and solid GBT bases, #202) and P2b are in: the `"spectral"`
+basis cut from the exact spectrum, whose kept modes the beam reproduces exactly
+(R5 section 3.6, example 51, #225). Second-order and Brazier terms (P2c) come after the
+general rate-dependent operator (P6).
 
 ```{mermaid}
 flowchart TB
