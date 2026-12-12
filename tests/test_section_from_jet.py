@@ -3,7 +3,6 @@ decision 0041, plan CR7s). At a station the jet is the kernel's builder cut, so 
 stiffness equals from_geometry's exactly; between stations it moves by at most the
 field's gap bound."""
 
-import numpy as np
 import pytest
 
 from anisotropic_section_model import ThinWalledSection
