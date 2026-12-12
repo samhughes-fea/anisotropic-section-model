@@ -52,13 +52,16 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from dataclasses import dataclass, field
-from typing import Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
+if TYPE_CHECKING:  # pragma: no cover
+    from anisotropic_section_model.solid.mode_basis import ModeBasis
+
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 4)
+SECTION_API_VERSION: Tuple[int, int] = (3, 5)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -183,6 +186,7 @@ _FIELD_MAPS = {
     "gbt_brazier": _gbt_brazier,
     "beam_strains": lambda P, b: None if P is None else tuple(_mat(x, _T6, None, b) for x in P),
     "warping_fields": lambda W, b: None if W is None else tuple(_mat(x, np.eye(np.shape(x)[0]), _T6, b) for x in W),
+    "mode_basis": lambda mb, b: None if mb is None else mb.mapped(_q(_D6, b), B_FRAME if b else ENGINE_FRAME),
 }
 
 
@@ -318,6 +322,13 @@ class SectionAnalysis:
     taper_solved : bool
         The section was solved on a tapered beam (``solid.SolidSectionAnalysis(taper_rates=)``):
         its 6 x 6 already carries the taper, so ``with_taper`` refuses it (contract v3.4).
+    mode_basis : anisotropic_section_model.solid.mode_basis.ModeBasis or None
+        Generalised section matrices of a basis of section fields for a beam whose nodes
+        carry the fields' amplitudes ``q`` (``solid.mode_basis``): stiffness on ``[q', q]``,
+        mass on ``q``, a label per field and support rows. The first six fields are the
+        plane-section motions on ``axes.DISPLACEMENTS``; the other amplitudes are scalars.
+        2D sections only, built on request (``from_solid(mode_basis=)``); ``None``
+        otherwise (contract v3.5).
     section_constants : dict or None
         Geometric constants of an isotropic section about its centroid (the origin), keys
         and units in ``SECTION_CONSTANTS``: ``A``, ``I_XX = int Y^2 dA``,
@@ -356,6 +367,7 @@ class SectionAnalysis:
     section_constants: Optional[Dict[str, float]] = None
     initial_curvature: Optional[Tuple[float, float, float]] = None
     taper_solved: bool = False
+    mode_basis: Optional["ModeBasis"] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -711,7 +723,8 @@ class SectionAnalysis:
 
     @classmethod
     def from_solid(cls, analysis, section_id: Optional[int] = None, gbt_modes: int = 0,
-                   gbt_shear_modes: int = 0, gbt: bool = False) -> "SectionAnalysis":
+                   gbt_shear_modes: int = 0, gbt: bool = False, mode_basis: Optional[str] = None,
+                   mode_basis_modes: int = 0) -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -720,8 +733,18 @@ class SectionAnalysis:
         ``gbt=True`` (implied by ``gbt_modes`` > 0) also builds the GBT matrices of the 2D
         section with that many distortional modes (``solid.cross_section_modes``). 2D
         sections have no extra shear-lag modes, so ``gbt_shear_modes`` must be 0.
+
+        ``mode_basis`` (``"beam"``, ``"solid_gbt"`` or ``"spectral"``) also builds that basis
+        of section fields (``solid.mode_basis.solid_mode_basis``), ``mode_basis_modes``
+        distortional modes in the ``"solid_gbt"`` one or decaying modes in the
+        ``"spectral"`` one.
         """
         K_gbt = M_gbt = G_gbt = mom = brazier = None
+        basis = None
+        if mode_basis is not None:
+            from anisotropic_section_model.solid.mode_basis import solid_mode_basis
+
+            basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes))
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
@@ -764,6 +787,7 @@ class SectionAnalysis:
             frame=ENGINE_FRAME,
             initial_curvature=rates if curved else None,
             taper_solved=taper_solved,
+            mode_basis=basis,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
@@ -881,6 +905,8 @@ class SectionAnalysis:
             benscoter_stiffness=add(self.benscoter_stiffness, (0, 1, 2), 5),
             third_order_stiffness=add(self.third_order_stiffness, (0, 1, 2), 5),
             gbt_stiffness=add(self.gbt_stiffness, (0, 1, 2), 5),
+            mode_basis=None if self.mode_basis is None else self.mode_basis.with_beam_stiffness_added(
+                add(np.zeros((6, 6)), (0, 1, 2), 5)),
         )
 
     def with_taper(self, taper) -> "SectionAnalysis":
@@ -913,6 +939,8 @@ class SectionAnalysis:
             benscoter_stiffness=add(self.benscoter_stiffness),
             third_order_stiffness=add(self.third_order_stiffness),
             gbt_stiffness=add(self.gbt_stiffness),
+            mode_basis=None if self.mode_basis is None else self.mode_basis.mapped(_D6.T, ENGINE_FRAME)
+            .with_beam_stiffness_added(_T6.T @ dK @ _T6).mapped(_D6, B_FRAME),
             tapered=True,
             taper_parts=getattr(taper, "parts", None),
         )

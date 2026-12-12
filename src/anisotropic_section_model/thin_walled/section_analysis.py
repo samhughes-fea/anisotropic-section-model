@@ -86,7 +86,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -106,6 +106,9 @@ CLASSICAL = (0, 1, 2, 5)  # [eps, kappa_y, kappa_z, phi]
 WALL_STRAINS: Tuple[str, ...] = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_xs")
 #: second-order section terms (``ThinWalledSectionAnalysis.geometric_terms``)
 GEOMETRIC_TERMS: Tuple[str, ...] = ("N", "S_y", "S_z", "W", "V_y", "V_z", "Q_r")
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from anisotropic_section_model.thin_walled.hygrothermal import HygrothermalSectionResponse
 
 HOOP_OPTIONS = ("restrained", "free")
 
@@ -532,6 +535,34 @@ class ThinWalledSectionAnalysis:
         f = np.asarray(forces, dtype=np.float64)
         g = self.point_at(wall_id, s)
         return g.Z @ (sol["P0"] @ f) + g.Y @ (sol["P1"] @ f) + g.B_local @ (sol["W0"] @ f)[g.dofs] + g.Nx_local @ (sol["W1"] @ f)[g.dofs]
+
+    def hygrothermal(self, load) -> "HygrothermalSectionResponse":
+        """The free beam under a temperature and moisture change from the stress-free state.
+
+        Parameters
+        ----------
+        load : laminate_constitutive_model.HygrothermalState, mapping int -> HygrothermalState, or callable
+            laminate-constitutive-model's ``HygrothermalState`` for every wall, one per
+            wall id, or ``load(wall_id, (y, z))``; each state is uniform or linear through
+            the wall (``thin_walled.hygrothermal.state_function``). The plies' expansion
+            coefficients are their material cards' ``hygrothermal``.
+
+        Returns
+        -------
+        anisotropic_section_model.thin_walled.hygrothermal.HygrothermalSectionResponse
+            Free beam strains ``psi_T``, thermal section forces ``F_T = stiffness @ psi_T``
+            (so ``F = stiffness @ (psi - psi_T)``) and the warping of the free beam; its
+            residual wall forces are self-equilibrated (``thin_walled.hygrothermal``; R14).
+
+        Raises
+        ------
+        NotImplementedError
+            For a section solved with ``initial_curvature``.
+        """
+        self._require_straight("hygrothermal")
+        from anisotropic_section_model.thin_walled.hygrothermal import solve
+
+        return solve(self, load)
 
     # ------------------------------------------------------------------ #
     # Centres

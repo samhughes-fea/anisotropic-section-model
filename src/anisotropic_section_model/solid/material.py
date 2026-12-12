@@ -37,6 +37,7 @@ from typing import Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
+from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties
 from laminate_constitutive_model.laminate_materials_3d import (ElasticProperties3D, bond_matrix_3d, ply_axes_3d,
                                                               rotate_stiffness_to_axes)
 
@@ -46,7 +47,12 @@ _PAIRS = ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))
 
 @dataclass(frozen=True)
 class SolidMaterial:
-    """Orthotropic material in its own axes ``1, 2, 3`` (engineering constants)."""
+    """Orthotropic material in its own axes ``1, 2, 3`` (engineering constants).
+
+    ``hygrothermal`` holds the expansion coefficients in the same axes
+    (laminate-constitutive-model's ``HygrothermalProperties``) for thermal and moisture
+    loads (``SolidSectionAnalysis.hygrothermal``); ``None`` means no expansion.
+    """
 
     E1: float
     E2: float
@@ -58,6 +64,7 @@ class SolidMaterial:
     nu13: float
     nu23: float
     rho: float = 0.0
+    hygrothermal: Optional[HygrothermalProperties] = None
 
     def __post_init__(self) -> None:
         for name in ("E1", "E2", "E3", "G12", "G13", "G23"):
@@ -76,9 +83,12 @@ class SolidMaterial:
         return self._elastic  # type: ignore[attr-defined]
 
     @classmethod
-    def isotropic(cls, E: float, nu: float, rho: float = 0.0) -> "SolidMaterial":
+    def isotropic(cls, E: float, nu: float, rho: float = 0.0, alpha: float = 0.0,
+                  beta: float = 0.0) -> "SolidMaterial":
+        """Isotropic, with thermal and moisture expansion ``alpha`` [1/K] and ``beta`` [-] if given."""
         G = E / (2.0 * (1.0 + nu))
-        return cls(E, E, E, G, G, G, nu, nu, nu, rho)
+        ht = HygrothermalProperties(alpha, alpha, alpha, beta, beta, beta) if (alpha or beta) else None
+        return cls(E, E, E, G, G, G, nu, nu, nu, rho, ht)
 
     @classmethod
     def transversely_isotropic(cls, E1: float, E2: float, G12: float, nu12: float, G23: float,
@@ -102,16 +112,18 @@ class SolidMaterial:
         return cls(m.E1, m.E2, m.E2, m.G12, m.G13, m.G23, m.nu12, m.nu12, nu23, getattr(m, "rho", 0.0))
 
     @classmethod
-    def from_elastic(cls, elastic, rho: float = 0.0) -> "SolidMaterial":
+    def from_elastic(cls, elastic, rho: float = 0.0,
+                     hygrothermal: Optional[HygrothermalProperties] = None) -> "SolidMaterial":
         """From laminate-constitutive-model's ``ElasticProperties3D`` (same constants, with
         ``v12, v13, v23`` as ``nu12, nu13, nu23``)."""
         e = elastic
-        return cls(e.E1, e.E2, e.E3, e.G12, e.G13, e.G23, e.v12, e.v13, e.v23, rho)
+        return cls(e.E1, e.E2, e.E3, e.G12, e.G13, e.G23, e.v12, e.v13, e.v23, rho, hygrothermal)
 
     @classmethod
     def from_material_card(cls, card) -> "SolidMaterial":
-        """From laminate-constitutive-model's ``MaterialCard``, with its density."""
-        return cls.from_elastic(card.elastic, card.density)
+        """From laminate-constitutive-model's ``MaterialCard``, with its density and expansion
+        coefficients (``card.hygrothermal``)."""
+        return cls.from_elastic(card.elastic, card.density, getattr(card, "hygrothermal", None))
 
     def compliance(self) -> npt.NDArray[np.float64]:
         """``S`` (6, 6) in material axes, Voigt order ``[11, 22, 33, 23, 13, 12]`` (LCM's)."""
@@ -121,6 +133,24 @@ class SolidMaterial:
         """``C`` (6, 6) in material axes (LCM's ``stiffness_matrix``)."""
         C = np.array(self.elastic.stiffness_matrix(), dtype=np.float64)
         return 0.5 * (C + C.T)
+
+    def free_strain_in_section(self, delta_temperature: float, delta_moisture: float = 0.0,
+                               theta_deg: float = 0.0, alpha_deg: float = 0.0) -> npt.NDArray[np.float64]:
+        """Free expansion strain (6,) in section axes, order ``VOIGT`` (engineering shear),
+        for a temperature and moisture change, ply angle ``theta`` and wall angle ``alpha``.
+
+        In material axes it is ``alpha_i dT + beta_i dC`` on the normal strains only
+        (laminate-constitutive-model's ``material_free_strain``); turned to section axes it
+        is the tensor ``sum_i eps_i e_i e_i^T`` (``e_i`` the columns of ``material_axes``).
+        """
+        if self.hygrothermal is None or (delta_temperature == 0.0 and delta_moisture == 0.0):
+            return np.zeros(6)
+        h = self.hygrothermal
+        m = (np.array([h.alpha1, h.alpha2, h.alpha3]) * delta_temperature
+             + np.array([h.beta1, h.beta2, h.beta3]) * delta_moisture)
+        R = material_axes(theta_deg, alpha_deg)
+        t = (R * m) @ R.T
+        return np.array([t[0, 0], t[1, 1], t[2, 2], 2.0 * t[1, 2], 2.0 * t[0, 2], 2.0 * t[0, 1]])
 
     def stiffness_in_section(self, theta_deg: float = 0.0, alpha_deg: float = 0.0) -> npt.NDArray[np.float64]:
         """``C`` (6, 6) in section axes for ply angle ``theta`` in a wall at angle ``alpha``
@@ -136,11 +166,11 @@ def material_axes(theta_deg: float, alpha_deg: float) -> npt.NDArray[np.float64]
 
 
 def bond_matrix(R: npt.ArrayLike) -> npt.NDArray[np.float64]:
-    """Deprecated: use laminate-constitutive-model's ``bond_matrix_3d``; removal in 0.21.0.
+    """Deprecated: use laminate-constitutive-model's ``bond_matrix_3d``; removal in 0.22.0.
 
     Stress transformation ``sigma_section = T sigma_material`` for the rotation ``R``
     (columns: material axes in section axes), Voigt order ``VOIGT``.
     """
-    warnings.warn("solid.bond_matrix is deprecated and will be removed in 0.21.0: use "
+    warnings.warn("solid.bond_matrix is deprecated and will be removed in 0.22.0: use "
                   "laminate-constitutive-model's bond_matrix_3d", DeprecationWarning, stacklevel=2)
     return bond_matrix_3d(R)

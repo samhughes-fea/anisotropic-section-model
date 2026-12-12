@@ -40,12 +40,14 @@ docs/element_library/thin_walled_stress_recovery.md
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
 from numpy.polynomial import polynomial as P
+
+from laminate_constitutive_model.laminate_hygrothermal import HygrothermalState
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_angle_rad, strain_rotation
 
@@ -58,7 +60,8 @@ Array = npt.NDArray[np.float64]
 
 
 def mid_surface_strains(
-    laminate: WallLaminate, kept: npt.ArrayLike, hoop: str = "free"
+    laminate: WallLaminate, kept: npt.ArrayLike, hoop: str = "free",
+    free_resultants: Optional[npt.ArrayLike] = None,
 ) -> Array:
     """All six mid-surface strains from the strains a beam theory carries.
 
@@ -71,6 +74,10 @@ def mid_surface_strains(
         the hoop curvature itself).
     hoop : {"restrained", "free"}
         With four kept strains: ``kappa_ss = 0`` or ``M_ss = 0``. Ignored with five.
+    free_resultants : array (6,), optional
+        The wall's free (hygrothermal) resultants ``h``: the wall law is then
+        ``[N; M] = ABD e - h`` and the released resultants are still zero
+        (``thin_walled.hygrothermal``).
 
     Returns
     -------
@@ -93,7 +100,10 @@ def mid_surface_strains(
         raise ValueError(f"kept strains must have 4 or 5 entries, got shape {k.shape}")
     K = laminate.ABD()
     known = [i for i in range(6) if i not in unknown]
-    e[unknown] = -np.linalg.solve(K[np.ix_(unknown, unknown)], K[np.ix_(unknown, known)] @ e[known])
+    rhs = -K[np.ix_(unknown, known)] @ e[known]
+    if free_resultants is not None:
+        rhs = rhs + np.asarray(free_resultants, dtype=np.float64)[unknown]
+    e[unknown] = np.linalg.solve(K[np.ix_(unknown, unknown)], rhs)
     return e
 
 
@@ -119,6 +129,9 @@ class PlyPoint:
         Interlaminar stresses in wall axes (zero when no rates were given).
     tau_13, tau_23 : float
         Transverse shear stresses in ply axes.
+    free_strain_wall : ndarray (3,)
+        Free (hygrothermal) strain ``[eps_xx, eps_ss, gamma_xs]`` of the ply at ``n``;
+        zero without a load. The stresses are ``Q_bar (strain_wall - free_strain_wall)``.
     """
 
     ply: int
@@ -132,14 +145,21 @@ class PlyPoint:
     sigma_nn: float = 0.0
     tau_13: float = 0.0
     tau_23: float = 0.0
+    free_strain_wall: Array = field(default_factory=lambda: np.zeros(3))
 
 
-def _stress_polys(laminate: WallLaminate, e6: Array) -> List[Array]:
-    """Per ply: coefficients (3, 2) of ``sigma_wall(n) = c0 + c1 n``."""
+def _stress_polys(laminate: WallLaminate, e6: Array, free: Optional[List[Array]] = None) -> List[Array]:
+    """Per ply: coefficients (3, 2) of ``sigma_wall(n) = c0 + c1 n``.
+
+    ``free`` holds per ply the coefficients (3, 2) of the free strain, subtracted.
+    """
     out = []
-    for ply in laminate.lcm_plies:
+    for k, ply in enumerate(laminate.lcm_plies):
         Qb = np.array(ply.Q_bar, dtype=np.float64)
-        out.append(np.column_stack([Qb @ e6[:3], Qb @ e6[3:]]))
+        c = np.column_stack([e6[:3], e6[3:]])
+        if free is not None:
+            c = c - free[k]
+        out.append(Qb @ c)
     return out
 
 
@@ -163,12 +183,18 @@ def through_thickness(
     rate_xs: Optional[npt.ArrayLike] = None,
     rate_ss: Optional[npt.ArrayLike] = None,
     points_per_ply: int = 3,
+    free: Optional[List[Array]] = None,
+    free_rate_s: Optional[List[Array]] = None,
+    free_rate_ss: Optional[List[Array]] = None,
 ) -> List[PlyPoint]:
     """Ply stresses at ``points_per_ply`` heights per ply (bottom, ..., top of each ply).
 
     ``rate_x``, ``rate_s`` are ``d/dx`` and ``d/ds`` of the six mid-surface strains;
     ``rate_xs`` and ``rate_ss`` the mixed and second ``s`` rates (for ``sigma_nn``;
     ``d2/dx2`` is taken as zero). Without rates the interlaminar stresses are zero.
+    ``free`` (per ply, coefficients (3, 2) of the free strain in ``n``,
+    ``thin_walled.hygrothermal.ply_free_strain_polys``) and its ``s`` rates
+    ``free_rate_s``, ``free_rate_ss`` add a hygrothermal load, constant along the beam.
     """
     e = np.asarray(strains6, dtype=np.float64)
     z = laminate.interfaces
@@ -178,8 +204,10 @@ def through_thickness(
     exs = zero if rate_xs is None else np.asarray(rate_xs, dtype=np.float64)
     ess = zero if rate_ss is None else np.asarray(rate_ss, dtype=np.float64)
 
-    sig = _stress_polys(laminate, e)
-    sx, ss_, sxs, sss = (_stress_polys(laminate, r) for r in (ex, es, exs, ess))
+    sig = _stress_polys(laminate, e, free)
+    sx, sxs = (_stress_polys(laminate, r) for r in (ex, exs))
+    ss_ = _stress_polys(laminate, es, free_rate_s)
+    sss = _stress_polys(laminate, ess, free_rate_ss)
     # f_x = d sigma_xx/dx + d tau_xs/ds ; f_s = d tau_xs/dx + d sigma_ss/ds
     fx = [sx[k][0] + ss_[k][2] for k in range(len(z) - 1)]
     fs = [sx[k][2] + ss_[k][1] for k in range(len(z) - 1)]
@@ -198,13 +226,15 @@ def through_thickness(
         for n in np.linspace(z[k], z[k + 1], max(points_per_ply, 2)):
             eps = e[:3] + n * e[3:]
             eps_p = T @ eps
+            f = np.zeros(3) if free is None else free[k][:, 0] + n * free[k][:, 1]
             t_xn = float(P.polyval(n, txn[k]))
             t_sn = float(P.polyval(n, tsn[k]))
             out.append(PlyPoint(
                 ply=k, n=float(n), strain_wall=eps, stress_wall=P.polyval(n, sig[k].T),
-                strain_ply=eps_p, stress_ply=Q @ eps_p,
+                strain_ply=eps_p, stress_ply=Q @ (eps_p - T @ f),
                 tau_xn=t_xn, tau_sn=t_sn, sigma_nn=float(P.polyval(n, snn[k])),
                 tau_13=c * t_xn + s * t_sn, tau_23=-s * t_xn + c * t_sn,
+                free_strain_wall=f,
             ))
     return out
 
@@ -261,16 +291,24 @@ def wall_point_stress(
     element_span: Tuple[float, float],
     hoop: str = "free",
     points_per_ply: int = 3,
+    state_field: Optional[Callable[[float], HygrothermalState]] = None,
 ) -> WallPointStress:
     """Recover the state at ``s`` from a kept-strain field along the wall.
 
     ``element_span`` is the interval of the wall element holding ``s`` (the field
     is smooth inside it); the ``s`` rates are taken on a three-point stencil there.
+    ``state_field(s)`` is the hygrothermal state along the wall, if any: the
+    resultants and ply stresses are then net of the free strains, and the kept
+    strains from ``field`` must include those of the free beam.
     """
+    from anisotropic_section_model.thin_walled.hygrothermal import ply_free_strain_polys, wall_free_resultants
+
     pts = _s_stencil(s, *element_span)
     vals = [field(si) for si in pts]
-    e = [mid_surface_strains(laminate, v[0], hoop) for v in vals]
-    ex = [mid_surface_strains(laminate, v[1], hoop) for v in vals]
+    states = [None] * len(pts) if state_field is None else [state_field(si) for si in pts]
+    hs = [np.zeros(6) if st is None else wall_free_resultants(laminate, st) for st in states]
+    e = [mid_surface_strains(laminate, v[0], hoop, h) for v, h in zip(vals, hs)]
+    ex = [mid_surface_strains(laminate, v[1], hoop, np.zeros(6)) for v in vals]
     # quadratic through the stencil: value, d/ds, d2/ds2 at s
     V = np.vander(pts - s, 3, increasing=True)
     Ci = np.linalg.inv(V)
@@ -278,10 +316,16 @@ def wall_point_stress(
     c_e, c_x = Ci @ E, Ci @ EX
     e0, es, ess = c_e[0], c_e[1], 2.0 * c_e[2]
     ex0, exs = c_x[0], c_x[1]
+    c_h = Ci @ np.array(hs)
     K = laminate.ABD()
-    R, Rx, Rs = K @ e0, K @ ex0, K @ es
+    R, Rx, Rs = K @ e0 - c_h[0], K @ ex0, K @ es - c_h[1]
     Q = np.array([Rx[3] + Rs[5], Rx[5] + Rs[4]])
-    plies = through_thickness(laminate, e0, ex0, es, exs, ess, points_per_ply)
+    free = free_s = free_ss = None
+    if state_field is not None:
+        polys = [np.array(ply_free_strain_polys(laminate, st)) for st in states]  # (3 points, plies, 3, 2)
+        c_f = np.tensordot(Ci, np.array(polys), axes=(1, 0))
+        free, free_s, free_ss = list(c_f[0]), list(c_f[1]), list(2.0 * c_f[2])
+    plies = through_thickness(laminate, e0, ex0, es, exs, ess, points_per_ply, free, free_s, free_ss)
     return WallPointStress(int(wall_id), float(s), np.asarray(position, dtype=np.float64), e0, R, Q, plies)
 
 
@@ -295,13 +339,19 @@ class SaintVenantRecovery:
     def __init__(self, analysis) -> None:
         self.analysis = analysis
 
-    def kept_field(self, wall_id: int, forces: npt.ArrayLike) -> KeptField:
+    def kept_field(self, wall_id: int, forces: npt.ArrayLike, hygrothermal=None) -> KeptField:
+        """Kept wall strains and their ``x`` rates along a wall, plus those of the free beam
+        of ``hygrothermal`` (a ``HygrothermalSectionResponse``) if given."""
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 
         f = np.asarray(forces, dtype=np.float64)
         fx = T_RATE @ f
         an = self.analysis
-        return lambda s: (an.wall_strains_at(wall_id, s, f), an.wall_strains_at(wall_id, s, fx))
+        if hygrothermal is None:
+            return lambda s: (an.wall_strains_at(wall_id, s, f), an.wall_strains_at(wall_id, s, fx))
+        ht = hygrothermal
+        return lambda s: (an.wall_strains_at(wall_id, s, f) + ht.wall_strains_at(wall_id, s),
+                          an.wall_strains_at(wall_id, s, fx))
 
     def element_span(self, wall_id: int, s: float) -> Tuple[float, float]:
         sec = self.analysis.section
@@ -310,18 +360,34 @@ class SaintVenantRecovery:
         k = min(max(int(s / le), 0), self.analysis.n_sub - 1)
         return k * le, (k + 1) * le
 
-    def at(self, wall_id: int, s: float, forces: npt.ArrayLike, points_per_ply: int = 3) -> WallPointStress:
-        """Recovered state at distance ``s`` along wall ``wall_id`` for section forces (6,)."""
+    def at(self, wall_id: int, s: float, forces: npt.ArrayLike, points_per_ply: int = 3,
+           hygrothermal=None) -> WallPointStress:
+        """Recovered state at distance ``s`` along wall ``wall_id`` for section forces (6,).
+
+        ``hygrothermal``, a ``HygrothermalSectionResponse`` of this analysis
+        (``ThinWalledSectionAnalysis.hygrothermal``), adds a temperature and moisture
+        load: the section forces are then the beam's, ``stiffness @ (psi - psi_T)``,
+        and the stresses include the residual stresses of the free beam.
+        """
         an = self.analysis
         w = an.section.wall(wall_id)
         lam = an.laminates[w.laminate_id]
         pos = an.point_at(wall_id, s).position
-        return wall_point_stress(lam, self.kept_field(wall_id, forces), wall_id, s, pos,
-                                 self.element_span(wall_id, s), an.hoop, points_per_ply)
+        state_field = None
+        if hygrothermal is not None:
+            if hygrothermal.analysis is not an:
+                raise ValueError("hygrothermal is the response of another section analysis")
+            sec = an.section
+            a, _ = sec.endpoints(w)
+            t = sec.tangent(w)
+            ht = hygrothermal
+            state_field = lambda si: ht.state_at(wall_id, a + si * t)  # noqa: E731
+        return wall_point_stress(lam, self.kept_field(wall_id, forces, hygrothermal), wall_id, s, pos,
+                                 self.element_span(wall_id, s), an.hoop, points_per_ply, state_field)
 
     def along(self, wall_id: int, forces: npt.ArrayLike, n_points: int = 11,
-              points_per_ply: int = 3) -> List[WallPointStress]:
+              points_per_ply: int = 3, hygrothermal=None) -> List[WallPointStress]:
         """``at`` at ``n_points`` evenly spaced points along a wall (both ends included)."""
         sec = self.analysis.section
         L = sec.length(sec.wall(wall_id))
-        return [self.at(wall_id, s, forces, points_per_ply) for s in np.linspace(0.0, L, n_points)]
+        return [self.at(wall_id, s, forces, points_per_ply, hygrothermal) for s in np.linspace(0.0, L, n_points)]

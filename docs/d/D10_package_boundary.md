@@ -29,14 +29,13 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### Planned: the mode basis (next minor after 3.4)
+### v3.5 (next release): the mode basis
 
-Not shipped yet: this is the spec agreed with 1d-fem before any code (#195). It serves a
-new 1d-fem element whose nodes carry the amplitudes `q` of any section basis, with strains
-`[q', q]` (1d-fem's planned R23), so that the generalised section model (exact decaying
-spectrum and a basis cut from it) reaches the beam without a slaving or a split that
-would drop part of a mode. Today's `gbt_*` fields stay as they are, for today's GBT
-element.
+Serves 1d-fem's planned general mode-basis element ([R23 there](https://github.com/samhughes-fea/1d-fem/blob/main/docs/r/R23_generalised_mode_beam.md)),
+whose nodes carry the amplitudes `q` of any basis of section fields with strains `[q', q]`,
+so the generalised section model reaches the beam without slaving or splitting a mode
+(#195). Today's `gbt_*` fields stay as they are, for today's GBT element. Theory in
+[R5](../r/R5_gbt.md) section 3.6.
 
 On ASM's 2D mesh the section displacement is `U(z) = Phi q(z)`. The strain is
 `B_s U + B_z U'`, so the energy per unit length is a quadratic form in `[q', q]` with
@@ -44,42 +43,48 @@ On ASM's 2D mesh the section displacement is `U(z) = Phi q(z)`. The strain is
 `(lambda^2 A + lambda (B - B^T) - C) c = 0` has exactly the `lambda` of the section
 eigenvectors the basis spans.
 
-`SectionAnalysis.mode_basis` (optional, `None` by default) holds:
+Shipped in 3.5:
+
+- `SectionAnalysis.mode_basis` (optional, `None` by default), a `solid.mode_basis.ModeBasis`,
+  built on request by `SectionAnalysis.from_solid(analysis, mode_basis="beam" | "solid_gbt",
+  mode_basis_modes=m)`:
 
 | Field | Shape | Meaning |
 |---|---|---|
-| `kind` | str | `"beam"` (plane-section and Saint-Venant fields), `"thin_gbt"`, `"solid_gbt"` (today's GBT fields with nothing slaved), `"spectral"` |
+| `kind` | str | `"beam"` (plane-section motions and the Saint-Venant warping `W0`, `W1`), `"solid_gbt"` (`SolidCrossSectionModes`' fields with nothing slaved, plus a Poisson companion per axial field) |
 | `n` | int | number of fields; the first six are the plane-section motions |
 | `stiffness` | `(2n, 2n)` | `[[A, B], [B^T, C]]` on `[q', q]`, symmetric |
 | `mass` | `(n, n)` | `Phi^T M Phi` on `q` |
-| `labels` | `n` records | per field: kind (plane-section, central, decaying, GBT), `lambda` (complex, `None` if not an eigenvector), decay length `1/|Re lambda|`, wavelength `2 pi/|Im lambda|`, energy fractions by direction and level, taxonomy label, the index of its real or imaginary partner, the source basis |
-| `support_rows(kind)` | `(k, n)` | rows `R` with `R q = 0` for `"clamp"` (all of `q`), `"warping_free"`, `"diaphragm"` (in-plane rigid) and `"fork"` |
-| `geometric` | `(2n, 2n, 2n)` | `S(E) = geometric @ E`: the section matrix on `[q', q]` of the stresses of generalised strains `E = [q', q]` |
-| `brazier` | `(T, Q)`, `T (n - 6, 2, 2n)`, `Q (n - 6, n - 6, 2, 2)` | as `gbt_brazier`, on every field after the first six |
-| `recovery(q_prime, q)` | method | stresses, ply stresses and exposures at the recovery points |
+| `labels` | `n` `ModeLabel`s | per field: kind, taxonomy, axial fraction of its mass norm, source basis; `lambda`, decay length, wavelength and partner (`None` until the spectral basis) |
+| `support_rows(kind)` | `(k, n)` | rows `R` with `R q = 0` for `"clamp"` (all of `q`), `"warping_free"` (the six plane-section motions), `"diaphragm"` (the in-plane shape held, rigid in-plane motion free) and `"fork"` (all in-plane motion held) |
 
-and `gbt_alignment.align_mode_basis(a, b)` returns `T_ab`, shape `(n_b, n_a)`, the
-mass-weighted projection of section `a`'s fields on section `b`'s, so that 1d-fem can set
-`q_b = T_ab q_a` at a node shared by elements on two stations (as `align_gbt_pair` today).
-Load vectors for lateral loads and body forces (P4) and thermal resultants (P5) on the same
-basis follow in later minors.
+- Frame B: the first six amplitudes are on `axes.DISPLACEMENTS` (`D6` of the engine's
+  `[u, v, w, theta_x, theta_y, theta_z]`, on both `q'` and `q`); the other amplitudes are
+  scalars and unchanged.
+- `with_pretwist` and `with_taper` add their couplings to `stiffness` through the
+  plane-section motions, as they do to the 6 x 6.
+- A section solved with `initial_curvature` or `taper_rates` refuses a mode basis for now.
+- `SECTION_API_VERSION = (3, 5)`.
 
 The basis has three properties that are part of the contract:
 
-1. **The first six fields are the plane-section motions** `[u_X, u_Y, u_Z, theta_X, theta_Y,
-   theta_Z]` about the reference axis (`axes.DISPLACEMENTS` order, frame B), and every other
-   field is mass-orthogonal to them. 1d-fem maps the first six entries of `q'` and of `q`
-   with `D6`, as `gbt_mass`; the other amplitudes are scalars and unchanged.
+1. **The first six fields are the plane-section motions** about the reference axis, and every
+   other field is mass-orthogonal to them (area-orthogonal on a section without mass); the
+   others are mass-orthonormal among themselves.
 2. **It is closed under reversing `z`**: it holds both partners of each `+/- lambda` pair, or
-   their span, so an end effect from either end is represented.
+   their span, so an end effect from either end is represented. (The 3.5 bases hold no
+   decaying eigenvectors; the property binds the spectral basis.)
 3. **Complex pairs enter as real and imaginary parts**, mass-orthonormal among the fields
    after the first six.
 
-The fields land in the order of the plan, each as an optional field: `stiffness`, `mass`,
-`labels` and `support_rows` on today's bases first, then the spectral basis, then
-`geometric`, `brazier` and `align_mode_basis`. A section solved with initial curvature or
-taper refuses `mode_basis` until the restrained modes of such sections are lifted (P6).
-`SECTION_API_VERSION` takes the next minor when the first fields ship.
+Still planned, each as an optional field in a later minor: the spectral basis (`kind`
+`"spectral"`, with `lambda` and decay lengths in the labels), `geometric` (`(2n, 2n, 2n)`,
+`S(E) = geometric @ E` on `[q', q]`), `brazier` (`(T, Q)` on every field after the first
+six), `recovery(q_prime, q)` (stresses, ply stresses and exposures),
+`gbt_alignment.align_mode_basis(a, b)` returning `T_ab` (`(n_b, n_a)`, the mass-weighted
+projection of `a`'s fields on `b`'s, for nodes shared by elements on two stations), then
+load vectors for lateral loads and body forces (P4) and thermal resultants (P5), and a
+thin-walled basis.
 
 ### v3.4 (ASM 0.16.0)
 
