@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Curvature as a station modifier (contract 3.6): `SectionAnalysis.with_curvature(k_X, k_Y)` (frame B, 1/m) adds the Winkler–Bach correction `∫E a aᵀ(1/g − 1) dA` (`a = (1, Y, −X)`, `g = 1 + Y k_X − X k_Y`) to the axial and bending block of the 6 × 6, classical, Benscoter, third-order and GBT stiffnesses and to the mode basis, as `with_pretwist` adds the helical-fibre coupling. It is 1d-fem's own correction moved here, bit for bit, so a beam code passes the element's rates and integrates nothing over the section; its first-order extension–bending coupling is that of the section solved on the curved beam to 1e-4. Shear, torsion and mass are not corrected (`SolidSectionAnalysis(initial_curvature=)` solves them). A section already solved with its curvature, another frame and a centre of curvature inside the section are refused. `SECTION_API_VERSION` is (3, 6). R9 section 3.6 (#240) (#241).
+
 ### Fixed
 
 - `SectionMesh.from_thin_walled` fills a mitred turn whose stack is thicker than the turn's radius, as at a blunt trailing edge, instead of folding the strips over each other (inverted elements). The stack's rows follow their offsets with the backward edges collapsed, and the turn's section points are spread along each row by arc length; walls elsewhere keep their nodes. A fold that would reach the butt-jointed end of an open run of walls is refused with the walls named (SM-004, #187) (#223).
