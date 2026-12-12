@@ -856,7 +856,7 @@ class ThinWalledSection:
 
         Parameters
         ----------
-        load : HygrothermalState, mapping, LinearSectionField or callable
+        load : laminate_constitutive_model.HygrothermalState, mapping, anisotropic_section_model.thin_walled.hygrothermal.LinearSectionField or callable
             The change from the stress-free state (so a cure residual is
             ``T_service - T_stress_free``): laminate-constitutive-model's
             ``HygrothermalState`` for every wall; a mapping from wall index or wall

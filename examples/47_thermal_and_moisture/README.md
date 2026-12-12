@@ -12,7 +12,9 @@ expand by its free strain: α ΔT + β ΔC in its own axes. laminate-constitutiv
   up to zero section forces. Examples are cure stresses between plies, or a hot wall held
   back by cool ones. A beam never sees them, but the ply check must.
 
-`ThinWalledSection.hygrothermal(load)` gives both. The load can be:
+`ThinWalledSection.hygrothermal(load)` gives both, and so does
+`SolidSection.hygrothermal(load)` on a 2D mesh, with the plies resolved through the
+thickness (part 4). The load can be:
 - one LCM `HygrothermalState` for every wall;
 - a state per wall, by index or name;
 - a `LinearSectionField` over the section;
@@ -34,6 +36,8 @@ wall and ply stresses.
 | 1 | Box with [0/90]s T300/5208 walls | cure, −150 K | the free CLT plate |
 | 2 | 0.4 × 0.2 m T300/5208 box (example 10's spar box), 6 m long, clamped at the root | CUS walls cooled 100 K; [0/90]s walls with the top cap 60 K hot; CUS walls with the top cap 60 K hot and 0.5 % wet | shell-fem, Quad8 FSDT, 48 × 24 elements |
 | 3 | The same box with CAS walls (caps [θ]₄, webs [±θ]₂) | cooled 100 K, box 3 to 20 m long | shell-fem |
+| 4 | Part 1's bimetal strip, cross-ply and 30° helical boxes, meshed in 2D (`SectionMesh.from_thin_walled`, a row of elements per ply) | as part 1 | Timoshenko, the thin-walled section |
+| 4 | [0/90]s T300/5208 strip, 20 mm wide, 1 mm thick, meshed 40 × 2 and 80 × 4 per ply | cure, −150 K | CLT; equilibrium of the free-edge stresses |
 
 The shell's free strains are measured between 45 % and 70 % of the span. The stretch and
 curvatures come from a plane fitted to the axial displacements of each section. The twist
@@ -72,6 +76,20 @@ not. Near the clamp, which holds the section square, the section distorts:
 The distortion dies away slowly: to 8 times the twist at 6 m, and to less than half of it
 at 20 m. At 20 m the stretch, curvature and twist are within 0.6 %, 3.5 % and 2.4 % of
 the thin-walled section's.
+
+**4. The section meshed in 2D.** The bimetal strip's curvature is Timoshenko's to 4e-13,
+with the plate stresses at its centre. The cross-ply box meshed ply by ply has the
+thin-walled stretch to 1e-5. The helical box is within 1.3 % on the stretch and 0.9 % on
+the twist (16 elements a wall; the corners overlap, and 32 × 2 elements bring it to 0.8 %).
+
+The [0/90]s strip cooled from cure shows what the walls cannot. Away from the edges the
+0° ply's transverse stress σ_yy is CLT's (31.90 MPa) to 1e-4. Its axial stress is 0.9 %
+low, because a strip only ten times as wide as it is thick stretches a little less than an
+infinite plate. At the free edges the plies' transverse forces must go to zero, so the
+0/90 interface carries shear and peeling stress within about five ply thicknesses of the
+edge. The shear from the centre to the edge adds up to the ply's transverse force to
+1.8 %. The peeling stress has no resultant across the width (1e-3), and its peak is
+singular: 18 MPa on the coarse mesh, 25 MPa on the fine one.
 
 A beam with a rigid section has no distortion, so for walls with thermal twisting moments
 the beam strains hold only well away from a clamp or a rib. The distortion is a GBT mode;

@@ -44,7 +44,7 @@ docs/r/R14_hygrothermal_sections.md
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Mapping, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -295,7 +295,7 @@ def solve(analysis: "ThinWalledSectionAnalysis", load: HygrothermalLoad) -> Hygr
 class HygrothermalBeamLoad:
     """The beam's view of a temperature and moisture load, in the public frame B (``axes``).
 
-    ``ThinWalledSection.hygrothermal`` returns it. The beam law under the load is
+    ``ThinWalledSection.hygrothermal`` and ``SolidSection.hygrothermal`` return it. The beam law under the load is
     ``F = K (psi - free_strains)`` with ``K`` the section's ``timoshenko_stiffness`` about
     the same reference.
 
@@ -308,17 +308,18 @@ class HygrothermalBeamLoad:
         section forces. A beam held straight carries ``-forces``.
     reference : tuple of float
         ``(X, Y)`` of the reference point.
-    response : HygrothermalSectionResponse
-        The engine-frame solution (for ``SaintVenantRecovery.at(..., hygrothermal=)``).
+    response : anisotropic_section_model.thin_walled.hygrothermal.HygrothermalSectionResponse or anisotropic_section_model.solid.hygrothermal.SolidHygrothermalResponse
+        The engine-frame solution (for ``SaintVenantRecovery.at(..., hygrothermal=)``, or a
+        solid section's ``point_stresses(hygrothermal=)``).
     """
 
     free_strains: Array
     forces: Array
     reference: Tuple[float, float]
-    response: HygrothermalSectionResponse = field(repr=False)
+    response: Any = field(repr=False)
 
 
-def beam_load(response: HygrothermalSectionResponse, reference=(0.0, 0.0)) -> HygrothermalBeamLoad:
+def beam_load(response: Any, reference=(0.0, 0.0)) -> HygrothermalBeamLoad:
     """``response`` (engine frame, about the origin) in B about ``reference`` (X, Y)."""
     from anisotropic_section_model import axes
     from anisotropic_section_model.thin_walled.section_analysis import translation_matrix
@@ -332,10 +333,12 @@ def beam_load(response: HygrothermalSectionResponse, reference=(0.0, 0.0)) -> Hy
 
 
 def load_to_engine(load, names=None):
-    """A load given in B (``ThinWalledSection.hygrothermal``) as the engine's load.
+    """A load given in B (``ThinWalledSection.hygrothermal``, ``SolidSection.hygrothermal``)
+    as the engine's load.
 
     Positions and gradients swap (engine ``(y, z)`` = B's ``(Y, X)``); a mapping may name
-    walls by index or by ``Wall.name`` (``names``: wall index by name).
+    walls by index or by ``Wall.name`` (``names``: wall index by name), or a solid mesh's
+    material ids.
     """
     if isinstance(load, HygrothermalState):
         return load

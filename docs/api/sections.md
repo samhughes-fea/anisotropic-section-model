@@ -25,4 +25,10 @@ Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
    :members:
 
 .. autoclass:: anisotropic_section_model.thin_walled.hygrothermal.HygrothermalBeamLoad
+
+.. autoclass:: anisotropic_section_model.thin_walled.hygrothermal.HygrothermalSectionResponse
+   :members:
+
+.. autoclass:: anisotropic_section_model.solid.hygrothermal.SolidHygrothermalResponse
+   :members:
 ```
