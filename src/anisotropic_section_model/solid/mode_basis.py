@@ -33,6 +33,12 @@ Bases (``kind``):
   plus, for each axial field, its Poisson companion (the in-plane field that a unit axial
   gradient of it drives, ``K_ss s = -K_sx omega``), which lets walls thin and stretch round
   where the slaved GBT imposes ``sigma_nn = 0`` and ``N_ss = 0``.
+- ``"spectral"``: the ``"beam"`` fields plus the real and imaginary parts of the
+  ``n_modes`` slowest decaying eigenvectors of ``SectionSpectrum`` and of their ``-lambda``
+  partners (the same mode decaying from the other end), each conjugate pair once. Every
+  kept ``lambda`` (with ``-lambda`` and the conjugates) is then an exact root of the
+  projected equation; the labels carry ``lam``, ``decay_length``, ``wavelength`` and the
+  index of each field's real or imaginary ``partner``.
 
 A section solved with ``initial_curvature`` or ``taper_rates`` is refused for now.
 
@@ -56,7 +62,7 @@ import scipy.sparse.linalg as spla
 __all__ = ["ModeBasis", "ModeLabel", "solid_mode_basis", "BASIS_KINDS", "SUPPORT_KINDS"]
 
 #: the bases ``solid_mode_basis`` builds
-BASIS_KINDS: Tuple[str, ...] = ("beam", "solid_gbt")
+BASIS_KINDS: Tuple[str, ...] = ("beam", "solid_gbt", "spectral")
 #: the support kinds ``ModeBasis.support_rows`` answers
 SUPPORT_KINDS: Tuple[str, ...] = ("clamp", "warping_free", "diaphragm", "fork")
 #: relative size below which a field is taken as dependent on the ones before it
@@ -319,7 +325,8 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0) -> ModeBasi
     """The ``ModeBasis`` of a ``SolidSectionAnalysis`` (engine frame); see the module docstring.
 
     ``n_modes`` is the number of distortional modes of the ``"solid_gbt"`` basis (0 to
-    ``SolidCrossSectionModes``' maximum); the ``"beam"`` basis takes none.
+    ``SolidCrossSectionModes``' maximum) or of decaying modes of the ``"spectral"`` basis
+    (at least 1, as ``SectionSpectrum(n_modes=)``); the ``"beam"`` basis takes none.
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
@@ -338,6 +345,10 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0) -> ModeBasi
         E = _orthonormal_columns(W, G, _norm_scale(W, G))
         kinds += ["central"] * E.shape[1]
         taxa += ["saint-venant warping"] * E.shape[1]
+    elif kind == "spectral":
+        E, k_out, t_out, extra = _spectral_fields(analysis, ops, int(n_modes))
+        kinds += k_out
+        taxa += t_out
     else:
         from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 
@@ -383,5 +394,89 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0) -> ModeBasi
     K = 0.5 * (K + K.T)
     M = Phi.T @ (full["M"] @ Phi)
     M = 0.5 * (M + M.T)
-    return ModeBasis(kind=kind, stiffness=K, mass=M, labels=_labels(Phi, G, kinds, taxa, kind),
-                     supports=_supports(Phi, G, P))
+    labels = _labels(Phi, G, kinds, taxa, kind)
+    if kind == "spectral":
+        labels = tuple(dataclasses.replace(lab, **extra[j - 6]) if j - 6 in extra else lab
+                       for j, lab in enumerate(labels))
+    return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P))
+
+
+def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:
+    """The eigenvector (free coordinates) of the section at a known eigenvalue ``lam``, by
+    inverse iteration with ``Q`` shifted just off it (the Arnoldi run need not return both
+    members of a ``+-lambda`` pair)."""
+    E, G, M = spec._ops
+    mu = complex(lam) * spec.length
+    sigma = mu * (1.0 + 1e-9) + 1e-9j * abs(mu)
+    lu = spla.splu((E + sigma * G - sigma ** 2 * M).astype(np.complex128).tocsc())
+    x = np.random.default_rng(1).standard_normal(E.shape[0]).astype(np.complex128)
+    for _ in range(3):
+        x = lu.solve(x)
+        x /= np.linalg.norm(x)
+    return x
+
+
+def _spectral_fields(analysis, ops: _Operators, n_modes: int):
+    """The fields of the ``"spectral"`` basis beyond the plane-section motions: the
+    Saint-Venant warping (as in ``"beam"``), then the real and imaginary parts of the
+    ``n_modes`` slowest decaying modes of ``SectionSpectrum`` and of their ``-lambda``
+    partners (the same modes decaying from the other end), each conjugate pair once.
+    Returns the orthonormalised fields, their kinds and taxonomy names, and the eigenvalue
+    data of each decaying field by its index among them."""
+    from anisotropic_section_model.solid.spectrum import SectionSpectrum
+
+    if n_modes < 1:
+        raise ValueError("the spectral basis needs n_modes >= 1 decaying modes")
+    G, P, T = ops.metric, ops.plane, analysis.T
+    spec = SectionSpectrum(analysis, n_modes=n_modes)
+    sol = analysis._solution
+    cols = [np.hstack([sol["W0"], sol["W1"]])]
+    meta: list = [("central", "saint-venant warping", None)] * cols[0].shape[1]
+    lam_all, Z = spec._eigen
+    n = spec.n
+    seen: list = []
+    for m in spec.modes:
+        if any(abs(m.lam - np.conj(l)) <= 1e-8 * abs(l) for l in seen):
+            continue                                    # its conjugate gives the same two fields
+        seen.append(m.lam)
+        j = int(np.argmin(np.abs(lam_all + m.lam)))
+        if abs(lam_all[j] + m.lam) <= 1e-8 * abs(m.lam):
+            partner = np.asarray(T @ Z[:n, j])
+        else:
+            partner = np.asarray(T @ _eigenvector(spec, -m.lam))
+        for lam, field in ((m.lam, m.phi.reshape(-1)), (complex(-m.lam), partner)):
+            parts = [field.real] + ([field.imag] if abs(lam.imag) > 1e-9 * abs(lam) else [])
+            for part in parts:
+                cols.append(part[:, None])
+                meta.append(("decaying", m.label, lam))
+    F = _project_out(np.hstack(cols), P, G)
+    # each column to unit norm first: the eigenvectors' scale is arbitrary, and a large one
+    # must not push the Saint-Venant warping (per unit strain) below the rank tolerance
+    norms = np.sqrt(np.maximum(np.einsum("ij,ij->j", F, G @ F), 1e-300))
+    F = F / norms
+    scale = 1.0
+    basis = np.zeros((F.shape[0], 0))
+    kinds: list = []
+    taxa: list = []
+    extra: Dict[int, dict] = {}
+    for j in range(F.shape[1]):
+        f = F[:, [j]].copy()
+        for _ in range(2):                              # Gram-Schmidt with re-orthogonalisation
+            f -= basis @ (basis.T @ (G @ f))
+        nrm = float(np.sqrt(max(float(f[:, 0] @ (G @ f[:, 0])), 0.0)))
+        if nrm <= _RANK_TOL * scale:
+            continue
+        k, t, lam = meta[j]
+        if lam is not None:
+            re, im = abs(lam.real), abs(lam.imag)
+            extra[basis.shape[1]] = {"lam": complex(lam), "decay_length": 1.0 / re,
+                                     "wavelength": 2.0 * np.pi / im if im > 1e-9 * re else float("inf")}
+        basis = np.hstack([basis, f / nrm])
+        kinds.append(k)
+        taxa.append(t)
+    # real and imaginary parts of one eigenvector are each other's partner
+    idx = sorted(extra)
+    for a, b in zip(idx, idx[1:]):
+        if extra[a]["lam"] == extra[b]["lam"] and "partner" not in extra[a]:
+            extra[a]["partner"], extra[b]["partner"] = 6 + b, 6 + a
+    return basis, kinds, taxa, extra

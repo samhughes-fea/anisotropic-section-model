@@ -734,9 +734,10 @@ class SectionAnalysis:
         section with that many distortional modes (``solid.cross_section_modes``). 2D
         sections have no extra shear-lag modes, so ``gbt_shear_modes`` must be 0.
 
-        ``mode_basis`` (``"beam"`` or ``"solid_gbt"``) also builds that basis of section
-        fields (``solid.mode_basis.solid_mode_basis``), ``mode_basis_modes`` distortional
-        modes in the ``"solid_gbt"`` one.
+        ``mode_basis`` (``"beam"``, ``"solid_gbt"`` or ``"spectral"``) also builds that basis
+        of section fields (``solid.mode_basis.solid_mode_basis``), ``mode_basis_modes``
+        distortional modes in the ``"solid_gbt"`` one or decaying modes in the
+        ``"spectral"`` one.
         """
         K_gbt = M_gbt = G_gbt = mom = brazier = None
         basis = None

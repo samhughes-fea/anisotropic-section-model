@@ -44,7 +44,8 @@ def coupled_box():
 
 
 def _bases(an):
-    return [solid_mode_basis(an, "beam"), solid_mode_basis(an, "solid_gbt", N_MODES)]
+    return [solid_mode_basis(an, "beam"), solid_mode_basis(an, "solid_gbt", N_MODES),
+            solid_mode_basis(an, "spectral", N_MODES)]
 
 
 def _condensed_classical(mb) -> np.ndarray:
@@ -180,6 +181,6 @@ def test_station_modifiers_carry_the_basis(box):
 
 def test_refuses_unknown_kinds_and_curved_sections(box):
     with pytest.raises(ValueError):
-        solid_mode_basis(box, "spectral")
+        solid_mode_basis(box, "warping")
     with pytest.raises(ValueError):
         solid_mode_basis(box, "beam", 2)
