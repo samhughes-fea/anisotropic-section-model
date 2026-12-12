@@ -192,7 +192,7 @@ class ModeBasis:
             mass=Lq @ self.mass @ Lq.T,
             supports={k: R @ Lq.T for k, R in self.supports.items()},
             frame=frame,
-            rates=tuple(float(r) for r in np.asarray(L)[3:, 3:] @ np.asarray(self.rates, dtype=np.float64)),
+            rates=_triple(np.asarray(L)[3:, 3:] @ np.asarray(self.rates, dtype=np.float64)),
         )
 
 
@@ -254,6 +254,11 @@ class _Operators:
         P[0::3, 4] = z
         P[0::3, 5] = -y
         return P
+
+
+def _triple(v) -> Tuple[float, float, float]:
+    a, b, c = (float(x) for x in v)
+    return a, b, c
 
 
 def _project_out(F: np.ndarray, Q: np.ndarray, G: sp.csr_matrix) -> np.ndarray:
@@ -422,8 +427,8 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0) -> ModeBasi
     if kind == "spectral":
         labels = tuple(dataclasses.replace(lab, **extra[j - 6]) if j - 6 in extra else lab
                        for j, lab in enumerate(labels))
-    rates = getattr(analysis, "_rates", None)
-    rates = (0.0, 0.0, 0.0) if rates is None else tuple(float(r) for r in rates)
+    kr = getattr(analysis, "_rates", None)
+    rates = (0.0, 0.0, 0.0) if kr is None else _triple(kr)
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates)
 
 
