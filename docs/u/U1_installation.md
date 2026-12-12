@@ -16,7 +16,7 @@ release tag of each from GitHub and pin it:
 
 ```bash
 pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.7.0"
-pip install "anisotropic-section-model @ git+https://github.com/samhughes-fea/anisotropic-section-model@v0.20.0"
+pip install "anisotropic-section-model @ git+https://github.com/samhughes-fea/anisotropic-section-model@v0.21.0"
 ```
 
 A package that depends on this one pins it the same way; 1d-fem does.
