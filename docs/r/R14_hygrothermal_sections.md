@@ -9,7 +9,8 @@ by its free strain. A beam built from the section must know two things:
 - the stresses left in the section, so its ply checks include them.
 
 This document derives both for the thin-walled section (`ThinWalledSectionAnalysis`,
-[R2](R2_coupled_thin_walled.md)). The solid section follows in the same form.
+[R2](R2_coupled_thin_walled.md)) and for the section meshed in 2D
+(`SolidSectionAnalysis`, R1's Giavotto method), in the same form (section 3a).
 
 The split follows the suite boundary ([D10](../d/D10_package_boundary.md)):
 - laminate-constitutive-model gives each ply's free strain and each wall's free
@@ -105,6 +106,34 @@ linear over the section, has `h_c` linear in `(y, z)` on every wall. Then
 `psi_T = [alpha dT_0, alpha g_z, -alpha g_y, 0, 0, 0]` (for `alpha` alone) and `w_T = 0`
 satisfy (R14.3) with `f_T = 0`. The field is compatible, so the section has no stress.
 
+## 3a. The section meshed in 2D
+
+On a 2D mesh every point has its own free strain, so there are no wall resultants to
+release. At a point of element `e`, with the state's change `(dT, dC)` there, the free
+strain in the material's axes is `alpha_i dT + beta_i dC` on the three normal strains
+(LCM's `material_free_strain`). Turned to section axes with the element's material axes
+`e_i` (`material_axes(theta, alpha)`), it is the tensor `eps_T = sum_i m_i e_i e_i^T`,
+written in Voigt order with engineering shears. The stress is `C (eps - eps_T)`, so the
+load is the eigenstress `tau_T = C eps_T`. With `eps = Z psi + B g` (no `x` rate, A1),
+the free beam solves R1's zeroth-order system with it on the right:
+
+```
+[E   R  D] [g_T  ]   [int B^T tau_T dA]
+[R^T A  0] [psi_T] = [int Z^T tau_T dA]                         (R14.7)
+[D^T 0  0] [lam  ]   [0               ]
+```
+
+As for the walls, `F_T = K psi_T` and `F = K (psi - psi_T)`. The residual state
+`sigma_T = C (Z psi_T + B g_T - eps_T)` carries no section force. It holds the plies'
+cure stresses through the thickness, and the interlaminar stresses `sigma_nn`, `tau_sn`
+where the plies' free strains cannot be met: at free edges, ply drops and corners. Under
+section forces `F` the state is that of `F` (R1) plus `sigma_T`.
+
+Here the state is the value at the point: a field through the thickness is given as a
+function of the point (or a `LinearSectionField`), not as a gradient about a mid-plane.
+On a homogeneous section a field linear over the section is compatible, so it gives the
+elementary free strains and no stress, as in section 3.
+
 ## 4. Algorithm
 
 1. At each Gauss point, find the state at the point. Compute `h` (LCM) and `h_c`
@@ -115,6 +144,10 @@ satisfy (R14.3) with `f_T = 0`. The field is compatible, so the section has no s
    only the classical `[N, M_y, M_z, T]`.
 4. Recover stresses on demand with `SaintVenantRecovery.at(..., hygrothermal=)`: (R14.5),
    (R14.6) and R7's integrals.
+
+On the 2D mesh: compute `eps_T` and `tau_T` at every quadrature point, assemble the right
+of (R14.7), solve it with R1's factored matrix, and recover `C (eps - eps_T)` at any
+point on demand.
 
 ## 5. Implementation
 
@@ -131,6 +164,18 @@ satisfy (R14.3) with `f_T = 0`. The field is compatible, so the section has no s
   `PlyPoint.free_strain_wall`.
 - The ply's expansion coefficients are its LCM card's `hygrothermal`
   (`card_from_constants(hygrothermal=)`, `WallLaminate.isotropic(alpha=, beta=)`).
+- 2D mesh: `solid.hygrothermal` (`point_state_function`, `eigenstresses`,
+  `SolidHygrothermalResponse` with `free_strains`, `forces`, `warping`,
+  `free_strain_points`, `eigenstress_points`, and `solve`);
+  `SolidSectionAnalysis.hygrothermal(load)`; `hygrothermal=` on `point_stresses`,
+  `stress_at`, `interface_stress` and `interface_stresses`; `SolidSection.hygrothermal(load,
+  reference)` in B. The load is one state, a state per material id, a `LinearSectionField`
+  or `load(element, (y, z))`. The materials' coefficients are `SolidMaterial.hygrothermal`,
+  taken from the ply cards by `SolidMaterial.from_material_card` (so by
+  `SectionMesh.from_thin_walled` and `from_cut`); `SolidMaterial.isotropic(alpha=, beta=)`.
+- The per-point eigenstress (`eigenstress_points`, in the order of the analysis' points) is
+  what the generalised section model's thermal package (P5) projects to add end effects
+  and loads that vary along the beam.
 
 ## 6. Limits
 
@@ -143,14 +188,18 @@ satisfy (R14.3) with `f_T = 0`. The field is compatible, so the section has no s
   ([D9](../d/D9_roadmap.md)).
 - **Kirchhoff walls and corners.** The shell model has corner forces of 0.8 % of the free
   resultant that the walls do not.
-- **Not yet:** the solid section; the section contract and 1d-fem; layup derivatives of
-  the thermal forces and residual stresses (plan extension E3); temperature-dependent
-  stiffness (A2); a section with `initial_curvature` (D5).
+- **Free edges are singular.** On the 2D mesh the interlaminar stresses at a free edge of
+  dissimilar plies grow as the mesh is refined (example 47: the peak `sigma_nn` of a
+  [0/90]s strip goes from 18 to 25 MPa when the mesh doubles). Their integrals converge:
+  read them as resultants over a ply thickness or so, not as point values.
+- **Not yet:** the section contract and 1d-fem; layup derivatives of the thermal forces and
+  residual stresses (plan extension E3); temperature-dependent stiffness (A2); a section
+  with `initial_curvature` or `taper_rates` (D5).
 
 ## 7. Verification
 
-[Example 47](../../examples/47_thermal_and_moisture/) and
-`tests/test_thin_walled_hygrothermal.py`:
+[Example 47](../../examples/47_thermal_and_moisture/),
+`tests/test_thin_walled_hygrothermal.py` and `tests/test_solid_hygrothermal.py`:
 
 | Check | Reference | Agreement |
 |---|---|---|
@@ -162,6 +211,13 @@ satisfy (R14.3) with `f_T = 0`. The field is compatible, so the section has no s
 | 6 m CUS and cross-ply boxes, free strains | shell-fem | 0.03 % |
 | Hot cross-ply cap, residual `N_xx` round the section | shell-fem | 0.02 % of the peak |
 | CAS box, 20 m | shell-fem | 0.6 % stretch, 3.5 % curvature, 2.4 % twist |
+| 2D mesh: homogeneous rectangle, uniform and linear fields | closed form, no stress | round-off |
+| 2D mesh: bimetal strip curvature, plate stresses at the centre | {cite:t}`timoshenko1925` | 4e-13 (curvature), 1e-6 (stresses) |
+| 2D mesh: cross-ply box meshed ply by ply, cure | thin-walled section | 1e-5 |
+| 2D mesh: helical box, cured and wet | thin-walled section | 1.3 % stretch, 0.9 % twist (16 elements a wall; 0.8 % with 32 × 2) |
+| 2D mesh: [0/90]s strip, cure, `sigma_yy` at the centre | CLT | 1e-4 |
+| 2D mesh: interface shear from the centre to the free edge | the ply's transverse force (equilibrium) | 1.8 % |
+| 2D mesh: residual state's section forces | zero | 1e-12 of `F_T` |
 
 ## 8. References
 
