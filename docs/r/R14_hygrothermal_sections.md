@@ -134,6 +134,49 @@ function of the point (or a `LinearSectionField`), not as a gradient about a mid
 On a homogeneous section a field linear over the section is compatible, so it gives the
 elementary free strains and no stress, as in section 3.
 
+## 3b. General free strains
+
+The derivation above needs only the free strain of each ply, not where it comes from.
+laminate-constitutive-model gives it in three forms (decision of the suite boundary: LCM owns
+a ply's free strain, this package integrates it over the section):
+
+1. **The expansion tensor.** `HygrothermalProperties` holds `alpha` and `beta` as full
+   6-vectors in the material's axes, Voigt order `[11, 22, 33, 23, 13, 12]` with engineering
+   shear, so an off-axis or general material expands in shear too. A ply in a wall has the
+   transverse shear terms zero (LCM's monoclinic rule); a point of a 2D mesh may have all six.
+2. **Profiles through the thickness.** `ThroughThicknessProfile` gives each ply `k` its
+   temperature and moisture changes and an eigenstrain as polynomials in the ply coordinate
+   `zeta in [-1, 1]` (`n = n_k + (t_k / 2) zeta`):
+
+       eps_free(zeta) = alpha dT_k(zeta) + beta dC_k(zeta) + eps*_k(zeta)        (R14.8)
+
+   A cure from the gel state with an exotherm (the middle of a thick wall gelled hotter) is
+   a quadratic in each ply; a chemical shrinkage is an eigenstrain. A `HygrothermalState`
+   is the special case linear in `n` (`ThroughThicknessProfile.from_state`).
+3. **Eigenstrains.** `eps*` is any free strain in the material's axes that is not
+   hygrothermal: chemical shrinkage, a residual strain from a process model, a measured
+   field.
+
+**Walls.** The free resultants `h` are LCM's exact integrals of (R14.8) (`resultant_vector`),
+so (R14.2) to (R14.5) are unchanged. The ply stresses (R14.6) and the interlaminar
+integrals of R7 take the free strain as a polynomial of degree `p` in `n`: LCM's
+coefficients in `zeta`, rewritten with `zeta = (2 n - n_b - n_t) / (n_t - n_b)`. The
+integrals through the thickness stay exact.
+
+**The 2D mesh.** At a point, `eps_T` is (R14.8)'s free strain turned to section axes as a
+tensor, `R t R^T` with `t` the strain tensor of the 6-vector (half the engineering shears
+off the diagonal) and `R` the columns of `material_axes`. A point's state is a
+`HygrothermalState` or a `PlyProfile`. A wall's profile is read at the point's own ply
+coordinate: `SectionMesh.from_thin_walled` stacks ply 0 to the top along the wall normal
+`(-sin alpha, cos alpha)` and tags each element with its ply and wall station, so the
+nodes of a ply's elements at a station give the ply's bottom `n_b` and top `n_t` there
+(`PlyCoordinates`).
+
+**Free fields, again.** A uniform free strain on a homogeneous section is compatible
+whatever its shear part: `u = eps x` with `x` along the beam gives
+`psi_T = [eps_xx, 0, 0, gamma_xy, gamma_xz, 0]` and the in-plane parts go into the
+warping, with no stress.
+
 ## 4. Algorithm
 
 1. At each Gauss point, find the state at the point. Compute `h` (LCM) and `h_c`
@@ -173,6 +216,13 @@ point on demand.
   or `load(element, (y, z))`. The materials' coefficients are `SolidMaterial.hygrothermal`,
   taken from the ply cards by `SolidMaterial.from_material_card` (so by
   `SectionMesh.from_thin_walled` and `from_cut`); `SolidMaterial.isotropic(alpha=, beta=)`.
+- General free strains (section 3b): a wall's state may be LCM's `ThroughThicknessProfile`
+  (`thin_walled.hygrothermal.WallState`), with `ply_free_strain_polys(laminate, state, degree)`
+  giving each ply's free strain as a polynomial in `n` and `through_thickness` taking it to
+  any degree. On the 2D mesh `SolidMaterial.free_strain_in_section(..., eigenstrain=)` uses
+  the full expansion vectors; a point's state is a `HygrothermalState` or a `PlyProfile`
+  (`solid.hygrothermal.PointState`); a `ThroughThicknessProfile` per laminate id (or one
+  for all) is read through `solid.hygrothermal.PlyCoordinates`.
 - The per-point eigenstress (`eigenstress_points`, in the order of the analysis' points) is
   what the generalised section model's thermal package (P5) projects to add end effects
   and loads that vary along the beam.
@@ -192,6 +242,10 @@ point on demand.
   dissimilar plies grow as the mesh is refined (example 47: the peak `sigma_nn` of a
   [0/90]s strip goes from 18 to 25 MPa when the mesh doubles). Their integrals converge:
   read them as resultants over a ply thickness or so, not as point values.
+- **Profiles on a 2D mesh need ply tags.** A `ThroughThicknessProfile`, or a `PlyProfile`
+  that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on
+  other meshes give the state at each point. At a mitred corner the two walls' plies
+  overlap and each element reads its own wall's coordinate.
 - **Not yet:** the section contract and 1d-fem; layup derivatives of the thermal forces and
   residual stresses (plan extension E3); temperature-dependent stiffness (A2); a section
   with `initial_curvature` or `taper_rates` (D5).
@@ -218,6 +272,10 @@ point on demand.
 | 2D mesh: [0/90]s strip, cure, `sigma_yy` at the centre | CLT | 1e-4 |
 | 2D mesh: interface shear from the centre to the free edge | the ply's transverse force (equilibrium) | 1.8 % |
 | 2D mesh: residual state's section forces | zero | 1e-12 of `F_T` |
+| Profile written from a linear state | the state | round-off |
+| Free strip, exotherm cure profile and shrinkage eigenstrain, 8 plies | CLT, ply by ply | 5e-16 |
+| 2D mesh of the same box, two rows per ply | thin-walled section | 2e-5 (stretch) |
+| 2D mesh: homogeneous anisotropic section, shear expansion and eigenstrain | compatible, no stress | round-off |
 
 ## 8. References
 

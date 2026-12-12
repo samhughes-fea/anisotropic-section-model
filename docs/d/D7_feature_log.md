@@ -39,6 +39,7 @@ release.
 | FD-029 | Contract 3.6: mode bases of curved and twisted solid sections (P6d): `solid_mode_basis` with `initial_curvature`, `ModeBasis.rates` | [R5](../r/R5_gbt.md) §3.7, [D10](D10_package_boundary.md) | `test_mode_basis_curved.py` | #244 | next |
 | FD-030 | Spectrum of tapered sections (P6e): the frozen station and `SpectralMode.lam_rate` | [R13](../r/R13_section_spectrum.md) §6c | `test_section_spectrum_tapered.py` | #246 | next |
 | FD-032 | Tapered spectrum at first order: `SpectralMode.lam_shift`, `transport`, `local_rate` | [R13](../r/R13_section_spectrum.md) §6d | `test_section_spectrum_tapered.py`, example 52 | #251 | next |
+| FD-031 | General free strains (P5a): LCM expansion tensor, `ThroughThicknessProfile` and `PlyProfile` eigenstrains in both engines | [R14](../r/R14_hygrothermal_sections.md) §3b | `test_general_free_strains.py`, example 47 | #248 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

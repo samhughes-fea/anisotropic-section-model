@@ -44,8 +44,11 @@ measurement of where the thin-walled engine is good enough
    sections: `ThinWalledSection.hygrothermal` (R14), free beam strains, thermal section forces
    and residual wall and ply stresses, within 0.03 % of a shell box. Done for 2D-meshed
    sections too: `SolidSection.hygrothermal`, with the 3D cure and free-edge stresses a
-   beam never sees. Next: the contract fields and 1d-fem's loads along the span, then
-   layup derivatives of the thermal results.
+   beam never sees. Both take any free strain laminate-constitutive-model gives: the
+   expansion tensor with shear terms, per-ply profiles through the thickness and
+   eigenstrains (R14 section 3b). Next: the decaying part and loads varying along the
+   beam (P5b), curved, twisted and tapered sections, the contract fields and 1d-fem's
+   loads along the span, then layup derivatives of the thermal results.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
 strains `[q', q]`, so no mode is slaved or split to fit the beam. The contract fields are

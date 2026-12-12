@@ -38,6 +38,8 @@ wall and ply stresses.
 | 3 | The same box with CAS walls (caps [θ]₄, webs [±θ]₂) | cooled 100 K, box 3 to 20 m long | shell-fem |
 | 4 | Part 1's bimetal strip, cross-ply and 30° helical boxes, meshed in 2D (`SectionMesh.from_thin_walled`, a row of elements per ply) | as part 1 | Timoshenko, the thin-walled section |
 | 4 | [0/90]s T300/5208 strip, 20 mm wide, 1 mm thick, meshed 40 × 2 and 80 × 4 per ply | cure, −150 K | CLT; equilibrium of the free-edge stresses |
+| 5 | Thick [0/90/0/90]s T300/5208 wall, 8 plies of 0.5 mm, as a 0.1 m strip and as part 1's box (meshed in 2D with two rows per ply) | cure from the gel state: −150 K with a parabolic exotherm of 40 K at the middle of the wall, and a transverse chemical shrinkage ε*₂₂ = ε*₃₃ = −2e-3 per ply (LCM `ThroughThicknessProfile`) | CLT ply by ply; the thin-walled section |
+| 5 | Homogeneous T300/5208 rectangle with fibres at 30°, expansion with a shear term α₁₂ = 4e-6 /K | −150 K and the same shrinkage (LCM `PlyProfile`) | compatible: no stress |
 
 The shell's free strains are measured between 45 % and 70 % of the span. The stretch and
 curvatures come from a plane fitted to the axial displacements of each section. The twist
@@ -90,6 +92,17 @@ infinite plate. At the free edges the plies' transverse forces must go to zero, 
 edge. The shear from the centre to the edge adds up to the ply's transverse force to
 1.8 %. The peeling stress has no resultant across the width (1e-3), and its peak is
 singular: 18 MPa on the coarse mesh, 25 MPa on the fine one.
+
+**5. General free strains.** A wall's state need not be uniform or linear through the
+thickness, and need not be a temperature at all. Here a thick wall gels hotter in its
+middle (an exotherm), so it cools further there, and its plies shrink across the fibres as
+the resin cures. Each ply's free strain is then a quadratic in its thickness coordinate
+plus an eigenstrain. A strip of the wall, free to stretch and curl, has CLT's mid-surface
+strains and ply stresses to round-off (5e-16), ply by ply through the thickness. The box
+meshed through the plies has the thin walls' stretch to 2e-5. A profile written from a
+linear state gives the state's results exactly. A homogeneous section whose expansion has
+a shear term (fibres at 30°, α₁₂ ≠ 0) is compatible: it stretches and shears as a free
+beam (ψ_T is the uniform strain's ε_xx, γ_xy, γ_xz) with no stress.
 
 A beam with a rigid section has no distortion, so for walls with thermal twisting moments
 the beam strains hold only well away from a clamp or a rib. The distortion is a GBT mode;
