@@ -122,13 +122,45 @@ The centrifugal load of a rotation `omega` about an axis `a` through the point
 
 ## 6. Limits
 
-- Straight prismatic sections only. A section solved with `initial_curvature` or
-  `taper_rates` is refused (P6).
+- Straight, curved and twisted sections (§6a). A section solved with `taper_rates` is
+  refused (P6).
 - Loads uniform or linear along the beam. Higher polynomials need only more terms of the
   series and of (R15.4), but nothing asks for them yet.
 - Thermal, hygral and residual strains are P5 (with the solid-section part of R14).
 - The strain offsets are small for slender beams (example 50). The load-dependent
   stresses are the part a ply check near a load needs.
+
+## 6a. Curved and twisted sections
+
+On a section solved with `initial_curvature` (R12) the same solve runs on the curved
+operators, with the central space of the curved spectrum (R13 §6b). Its central part is no
+longer nilpotent (eigenvalues 0 and $\pm i|\mathbf k|$), but the response at $x = 0$ needs
+only the first two terms of its series, $\mathbf a_0$ (fixed by $\mathbf F(0) = 0$) and
+$\mathbf a_1 = \mathbf N \mathbf a_0 + \mathbf h_0$, so nothing else changes.
+
+The load is per unit length of the reference axis, with components in the turning section
+frame. `SectionLoad` takes the beam's `initial_curvature` for that:
+
+- the volume per unit length is $\sqrt g\,dA$, so body forces, gravity and centrifugal
+  loads carry the metric $\sqrt g = 1 - y k_3 + z k_2$;
+- the lateral surface per unit length is $\mathbf t \times \mathbf X_{,x}\,ds$ with
+  $\mathbf X_{,x} = (\sqrt g, -k_1 z, k_1 y)$: a pressure's in-plane part grows by
+  $\sqrt g$ and a twist inclines the surface, which gives it the axial part
+  $k_1 (y t_y + z t_z)$.
+
+A load fixed in space (gravity on a curved or twisted beam) turns in the section frame,
+so it is not uniform there: give its local value and rate.
+
+Checks (`tests/test_section_loads_curved.py`):
+
+- a thick ring under internal pressure, $\nu = 0$: the response plus the central state of
+  the ring's hoop force and moment is Lamé's state, to $3\times10^{-4}$ of the peak hoop
+  stress at $R/h = 2$ ($6\times10^{-6}$ at $R/h = 10$, $2.8\times10^{-3}$ and
+  $7.8\times10^{-4}$ at $R/h = 1$ on 16 and 32 element rows);
+- a pressurised tube with a pretwist is the same body: the same strain offsets
+  ($2\times10^{-11}$) and stresses (to the mesh's axisymmetry);
+- $\mathbf F' = -\mathbf r$ for pressure, gravity and centrifugal loads on a section
+  curved and twisted at once.
 
 ## 7. Verification
 

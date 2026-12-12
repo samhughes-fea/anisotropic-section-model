@@ -206,6 +206,34 @@ and mass-orthonormal among themselves. `solid.mode_basis.solid_mode_basis` build
 All three hold the Saint-Venant warping of uniform extension, bending and twist, so condensing
 every other generalised strain gives the section's classical stiffness to round-off.
 
+### 3.7 Mode bases of curved and twisted sections (P6d)
+
+On a section solved with `initial_curvature` (R12) the curved operators carry the frame's
+turning in $\mathbf B$ ($\tilde{\mathbf B} = \mathbf B + \mathbf R_k/\sqrt g$) and the
+metric in the weight ($\sqrt g\,dA$), so (R5.10) holds unchanged with them: $\mathbf q$ are
+amplitudes in the turning frame and $\mathbf q'$ their derivative along the reference axis in
+that frame. The frame's turning is then already in $\mathbf B$ and $\mathbf C$, and a beam on
+these matrices must not turn its fields again. Three properties follow, checked on a
+twisted, a curved and a curved and twisted anisotropic block (`test_mode_basis_curved.py`):
+
+- The plane-section fields strain as the curved beam does,
+  $\boldsymbol\gamma = \mathbf u' + \mathbf k\times\mathbf u + \mathbf e_1\times\boldsymbol\theta$,
+  $\boldsymbol\kappa = \boldsymbol\theta' + \mathbf k\times\boldsymbol\theta$
+  (`ModeBasis.beam_strain_map` with `ModeBasis.rates`), to $10^{-13}$ at every point.
+- The `"beam"` basis holds the central solutions of R13 §6b exactly: the states
+  $[\mathbf R, \mathbf W]\,\mathbf y$ with $\mathbf y' = \mathbf A\mathbf y$ lie in its span
+  ($10^{-15}$), their amplitudes $\mathbf c\,\mathbf y$ solve the projected equation, and their
+  energy is $\mathbf F^{\mathsf T}\mathbf S\mathbf F/2$ ($10^{-14}$). The projected central
+  roots are therefore 0 and $\pm i|\mathbf k|$; they are defective (Jordan chains), so a
+  numerical eigensolver returns them only to the square or cube root of round-off.
+- The `"spectral"` basis keeps each curved section's decaying roots and their $-\lambda$
+  partners as exact roots of the projected equation ($10^{-17}$).
+
+The `"solid_gbt"` basis is built from the GBT fields of the curved section as before; its
+projected matrices are exact for its span. The section contract carries a curved basis
+from 3.6 (D10), with `ModeBasis.rates` in B; a beam on it runs on a straight parametric
+axis and must not turn its fields again. Tapered sections are still refused.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows

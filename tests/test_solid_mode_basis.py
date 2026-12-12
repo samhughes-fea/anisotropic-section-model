@@ -179,7 +179,7 @@ def test_station_modifiers_carry_the_basis(box):
     assert np.abs(K4 - ref).max() <= 1e-9 * np.abs(ref).max()
 
 
-def test_refuses_unknown_kinds_and_curved_sections(box):
+def test_refuses_unknown_kinds(box):
     with pytest.raises(ValueError):
         solid_mode_basis(box, "warping")
     with pytest.raises(ValueError):
