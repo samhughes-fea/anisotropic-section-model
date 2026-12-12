@@ -273,7 +273,9 @@ biorthogonality:
 
 For this block the transport, the amplitude growing as the section narrows, is almost all
 of the first order; the tilt and drift shift little. A complex (oscillating) mode gains
-0.035 + 0.003i at $s = 0.5$ against the body's 0.038 + 0.002i.
+0.035 + 0.003i at $s = 0.5$ against the body's 0.038 + 0.002i. Worked example 52 follows
+the mode along the span at three taper scales: over 0.22 m the first order keeps the
+amplitude within 0.3 % where the station's $\lambda$ alone is 3 to 13 % off.
 
 ## 7. Verification
 
