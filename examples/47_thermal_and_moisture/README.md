@@ -40,6 +40,8 @@ wall and ply stresses.
 | 4 | [0/90]s T300/5208 strip, 20 mm wide, 1 mm thick, meshed 40 × 2 and 80 × 4 per ply | cure, −150 K | CLT; equilibrium of the free-edge stresses |
 | 5 | Thick [0/90/0/90]s T300/5208 wall, 8 plies of 0.5 mm, as a 0.1 m strip and as part 1's box (meshed in 2D with two rows per ply) | cure from the gel state: −150 K with a parabolic exotherm of 40 K at the middle of the wall, and a transverse chemical shrinkage ε*₂₂ = ε*₃₃ = −2e-3 per ply (LCM `ThroughThicknessProfile`) | CLT ply by ply; the thin-walled section |
 | 5 | Homogeneous T300/5208 rectangle with fibres at 30°, expansion with a shear term α₁₂ = 4e-6 /K | −150 K and the same shrinkage (LCM `PlyProfile`) | compatible: no stress |
+| 6 | Part 4's bimetal strip, 6 × 1 elements, its whole spectrum | 100 K | the exact end condition |
+| 6 | Part 3's CAS box meshed in 2D (8 elements a wall, a row per ply), clamped root and free tip from its 24 slowest decaying modes each | cooled 100 K, box 3 to 20 m long | shell-fem (part 3) |
 
 The shell's free strains are measured between 45 % and 70 % of the span. The stretch and
 curvatures come from a plane fitted to the axial displacements of each section. The twist
@@ -104,14 +106,32 @@ linear state gives the state's results exactly. A homogeneous section whose expa
 a shear term (fibres at 30°, α₁₂ ≠ 0) is compatible: it stretches and shears as a free
 beam (ψ_T is the uniform strain's ε_xx, γ_xy, γ_xz) with no stress.
 
+**6. End zones from the spectrum.** Far from its ends a beam under a uniform change is the
+free beam of parts 1 to 5. At an end the section's decaying solutions restore the end
+condition. The bimetal strip has exactly n − 6 of them (153 for 159 unknowns), and with all
+of them a free end is traction free to 1e-10 and a clamped end holds every node to 1e-14.
+
+On the CAS box the clamp and the free tip excite the section's slowest decaying mode, a
+distortion with λ = −0.668 ± 0.647i /m: it falls by e in 1.5 m and turns over a 9.7 m
+wavelength. That is part 3's long end zone. Built from the 24 slowest modes at each end,
+the caps' and webs' rotation rates at mid-span follow the shell from 3 m to 20 m: their
+difference is within 3 %, 5 %, 0.8 % and 4 %, sign change at 12 m included. The webs and
+caps there turn the opposite way to a 3 m box's, because the distortion oscillates.
+
+The rates themselves are offset by the free twist, which the 2D mesh puts at 2.5e-5 rad/m
+against the thin walls' 3.7e-5 and the shell's 3.65e-5. The twist is the small difference
+of the two caps' thermal torques (each about 150 times larger), and the solid corners move
+each by 0.3 %. The mesh is converged (8 to 32 elements a wall): it is the corner model,
+not the end zone.
+
 A beam with a rigid section has no distortion, so for walls with thermal twisting moments
-the beam strains hold only well away from a clamp or a rib. The distortion is a GBT mode;
-thermal loads on such modes are part of the generalised section model
-([D9](../../docs/d/D9_roadmap.md)).
+the beam strains hold only well away from a clamp or a rib. The distortion is the section's slowest
+decaying mode (part 6), and a beam on a mode basis takes the load through
+`solid_mode_basis(loads=)` ([D9](../../docs/d/D9_roadmap.md)).
 
 ## Running
 
 ```bash
-python examples/47_thermal_and_moisture/thermal_and_moisture.py           # about 90 s (shell models)
+python examples/47_thermal_and_moisture/thermal_and_moisture.py           # about 3 minutes (shell models, end zones)
 python examples/47_thermal_and_moisture/thermal_and_moisture.py --reuse   # from data/results.json
 ```

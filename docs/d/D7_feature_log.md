@@ -40,6 +40,7 @@ release.
 | FD-030 | Spectrum of tapered sections (P6e): the frozen station and `SpectralMode.lam_rate` | [R13](../r/R13_section_spectrum.md) §6c | `test_section_spectrum_tapered.py` | #246 | next |
 | FD-031 | General free strains (P5a): LCM expansion tensor, `ThroughThicknessProfile` and `PlyProfile` eigenstrains in both engines | [R14](../r/R14_hygrothermal_sections.md) §3b | `test_general_free_strains.py`, example 47 | #248 | next |
 | FD-032 | Tapered spectrum at first order: `SpectralMode.lam_shift`, `transport`, `local_rate` | [R13](../r/R13_section_spectrum.md) §6d | `test_section_spectrum_tapered.py`, example 52 | #251 | next |
+| FD-033 | Thermal end zones from the spectrum and mode-basis load vectors (P5b): `HygrothermalEndZone`, `ModeBasis.loads` | [R14](../r/R14_hygrothermal_sections.md) §3c | `test_hygrothermal_end_zone.py`, example 47 | #250 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
