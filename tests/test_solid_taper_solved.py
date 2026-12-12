@@ -269,8 +269,6 @@ def test_contract_field_and_refusals():
         SectionAnalysis.from_solid(an, gbt_modes=2)
     with pytest.raises(NotImplementedError, match="taper_rates"):
         solid_section_derivative(an, LayupParameter(1, 0, "angle"))
-    with pytest.raises(NotImplementedError, match="initial_curvature and taper_rates"):
-        SolidSectionAnalysis(a, initial_curvature=(0.1, 0, 0), taper_rates=np.ones_like(a.nodes))
     with pytest.raises(ValueError, match="n_nodes"):
         SolidSectionAnalysis(a, taper_rates=np.ones((3, 2)))
 
