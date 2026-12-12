@@ -33,6 +33,13 @@ things (R14):
    from cure, whose free edges carry interlaminar stresses the walls cannot: classical
    laminate theory away from the edges, and the interface shear from the centre to the edge
    equal to the top ply's transverse force.
+5. **General free strains** (laminate-constitutive-model's ``ThroughThicknessProfile`` and
+   ``PlyProfile``): a thick cross-ply wall cured with the parabolic through-thickness
+   temperature of an exotherm and a transverse chemical shrinkage (an eigenstrain that is
+   not hygrothermal). A flat strip of it against classical laminate theory, ply by ply; a
+   box of it, meshed through the plies, against its thin walls; and a homogeneous
+   anisotropic section whose expansion has a shear term, which is compatible and so free
+   of stress.
 """
 
 from __future__ import annotations
@@ -57,8 +64,10 @@ from anisotropic_section_model.thin_walled import (  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply  # noqa: E402
 from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery  # noqa: E402
+from anisotropic_section_model.solid.material import SolidMaterial  # noqa: E402
 from laminate_constitutive_model import (  # noqa: E402
-    HygrothermalEngine, HygrothermalProperties, HygrothermalState, create_default_library)
+    HygrothermalEngine, HygrothermalProperties, HygrothermalState, PlyProfile, ThroughThicknessProfile,
+    create_default_library)
 
 DATA = HERE / "data" / "results.json"
 
@@ -317,8 +326,76 @@ def solid_results():
     return out
 
 
+EXOTHERM = 40.0       # peak temperature rise at the middle of the wall at gelation [K]
+SHRINK = -2.0e-3      # transverse chemical shrinkage of a ply, eps*_22 = eps*_33 [-]
+
+
+def _exotherm_profile(lam):
+    """Cure from the gel state: ``dT(n) = CURE - EXOTHERM (1 - (2 n / h)^2)`` across the wall
+    (the middle gelled hotter, so it cools further), written ply by ply in LCM's ``zeta``,
+    with the chemical shrinkage as each ply's eigenstrain."""
+    z = lam.interfaces
+    h, mid = float(z[-1] - z[0]), 0.5 * float(z[-1] + z[0])
+    temps = []
+    for zb, zt in zip(z[:-1], z[1:]):
+        m, a = 0.5 * (zb + zt) - mid, 0.5 * (zt - zb)       # n - mid = m + a zeta
+        k = 4.0 / h**2
+        temps.append([CURE - EXOTHERM * (1.0 - k * m * m), EXOTHERM * k * 2.0 * m * a, EXOTHERM * k * a * a])
+    eig = [[0.0, SHRINK, SHRINK, 0.0, 0.0, 0.0]] * len(temps)
+    return ThroughThicknessProfile.per_ply(temperature=temps, eigenstrain=eig)
+
+
+def general_results():
+    out = {}
+    card = create_default_library().get("T300/5208")
+    lam = WallLaminate([make_ply(card, 0.5e-3, a) for a in (0, 90, 0, 90, 90, 0, 90, 0)])
+    prof = _exotherm_profile(lam)
+    # a linear state and the same state written ply by ply
+    state = HygrothermalState(delta_temperature=CURE, temperature_gradient=1e4)
+    thin = ThinWalledSectionAnalysis(_box(per_side=1), {1: lam})
+    a, b = thin.hygrothermal(state), thin.hygrothermal(ThroughThicknessProfile.from_state(state, lam.laminate))
+    out["profile = state"] = {"state": a.free_strains.tolist(), "profile": b.free_strains.tolist()}
+    # a free strip: classical laminate theory ply by ply
+    geo = MidlineGeometry({1: (-0.05, 0.0), 2: (0.05, 0.0)}, [MidlineWall(1, 1, 2, 1)])
+    strip = ThinWalledSectionAnalysis(geo, {1: lam})
+    r = strip.hygrothermal(prof)
+    p = SaintVenantRecovery(strip).at(1, 0.05, np.zeros(6), points_per_ply=5, hygrothermal=r)
+    eng = HygrothermalEngine()
+    e = np.linalg.solve(lam.ABD(), eng.resultant_vector(lam.laminate, prof))
+    rows = []
+    for q in p.plies:
+        f = eng.free_strain_in_ply(lam.laminate, q.ply, prof, q.n)
+        clt = np.asarray(lam.laminate.plies[q.ply].Q_bar) @ (e[:3] + q.n * e[3:] - f)
+        rows.append([q.ply, q.n, *q.stress_wall, *clt])
+    out["strip"] = {"rows": rows, "strains": p.strains.tolist(), "CLT strains": e.tolist()}
+    # a box of the wall, meshed through the plies
+    geo = _box(per_side=1)
+    thin = ThinWalledSectionAnalysis(geo, {1: lam}).hygrothermal(prof)
+    an = SolidSectionAnalysis(SectionMesh.from_thin_walled(geo, {1: lam}, elements_along=16, rows_per_ply=2))
+    sol = an.hygrothermal(prof)
+    F = sum(pt.weight * pt.Z.T @ q.stress for pt, q in zip(an._points, an.point_stresses(hygrothermal=sol)))
+    out["box"] = {"thin": thin.free_strains.tolist(), "solid": sol.free_strains.tolist(),
+                  "residual forces": F.tolist(), "force scale": abs(sol.forces[0])}
+    # homogeneous anisotropic section, expansion with a shear term, plus a uniform eigenstrain
+    ht = HygrothermalProperties.from_vectors([1e-6, 3e-5, 3e-5, 0.0, 0.0, 4e-6])
+    mat = SolidMaterial.from_elastic(card.elastic, card.density, ht)
+    mesh = SectionMesh.rectangle(0.08, 0.04, 8, 4, mat)
+    mesh.theta = [30.0] * len(mesh.elements)
+    an = SolidSectionAnalysis(mesh)
+    point = PlyProfile(temperature=CURE, eigenstrain=[0.0, SHRINK, SHRINK, 0.0, 0.0, 0.0])
+    sol = an.hygrothermal(point)
+    eps = mat.free_strain_in_section(CURE, 0.0, 30.0, 0.0, [0.0, SHRINK, SHRINK, 0.0, 0.0, 0.0])
+    stress = max(np.abs(q.stress).max() for q in an.point_stresses(hygrothermal=sol))
+    out["anisotropic"] = {"free strains": sol.free_strains.tolist(),
+                          "expected": [eps[0], 0.0, 0.0, eps[5], eps[4], 0.0],
+                          "max stress": stress, "stress scale": float(np.abs(an.stiffness).max() * np.abs(eps).max()
+                                                                      / (0.08 * 0.04))}
+    return out
+
+
 def solve():
-    return {"closed forms": closed_forms(), "shell": shell_results(), "solid": solid_results()}
+    return {"closed forms": closed_forms(), "shell": shell_results(), "solid": solid_results(),
+            "general": general_results()}
 
 
 # ----------------------------------------------------------------------------- checks
@@ -394,6 +471,29 @@ def check(r) -> Checks:
     c.close("solid [0/90]s strip: interface sigma_zz has no resultant across the width",
             fine["int sigma_zz across"], 0.0, 5e-3, "equilibrium",
             scale=float(np.abs(fine["sigma_zz"]).max()) * ed["half width"])
+    ge = r["general"]
+    ps = ge["profile = state"]
+    c.close("profile written from a linear state: the state's free strains", ps["profile"][0], ps["state"][0],
+            1e-12, "same load")
+    st = ge["strip"]
+    c.close("exotherm cure + shrinkage, free strip: mid-surface strains = CLT",
+            float(np.abs(np.subtract(st["strains"], st["CLT strains"])).max()), 0.0, 1e-9, "CLT",
+            scale=float(np.abs(st["CLT strains"]).max()))
+    rows = np.array(st["rows"])
+    peak = float(np.abs(rows[:, 5:]).max())
+    c.close("exotherm cure + shrinkage, free strip: every ply stress = CLT (largest difference)",
+            float(np.abs(rows[:, 2:5] - rows[:, 5:]).max()), 0.0, 1e-9, "CLT", scale=peak)
+    bx = ge["box"]
+    c.close("exotherm cure + shrinkage, box meshed through the plies: eps = thin-walled", bx["solid"][0],
+            bx["thin"][0], 2e-4, "thin-walled section")
+    c.close("exotherm cure + shrinkage, box: residual state carries no axial force or moment",
+            float(np.abs(bx["residual forces"][:3]).max()), 0.0, 1e-8, "equilibrium", scale=bx["force scale"])
+    an = ge["anisotropic"]
+    c.close("anisotropic section, shear expansion + eigenstrain: psi_T = the uniform strain's beam part",
+            float(np.abs(np.subtract(an["free strains"], an["expected"])).max()), 0.0, 1e-10, "closed form",
+            scale=float(np.abs(an["expected"]).max()))
+    c.close("anisotropic section, shear expansion + eigenstrain: no stress", an["max stress"], 0.0, 1e-8,
+            "closed form", scale=an["stress scale"])
     return c
 
 
@@ -521,6 +621,16 @@ def report(r):
         print(f"   [0/90]s strip {m['elements along']} x {m['rows per ply']}: centre sigma_xx {m['centre sigma_xx'] / 1e6:.2f} "
               f"(CLT {ed['CLT sigma_xx'] / 1e6:.2f}) MPa, sigma_yy {m['centre sigma_yy'] / 1e6:.2f} "
               f"(CLT {ed['CLT sigma_yy'] / 1e6:.2f}) MPa; peak interface sigma_zz {np.abs(m['sigma_zz']).max() / 1e6:.1f} MPa")
+    ge = r["general"]
+    print("5. General free strains (exotherm cure + chemical shrinkage, 8 plies of 0.5 mm)")
+    rows = np.array(ge["strip"]["rows"])
+    for k in (0, 2):
+        sel = rows[rows[:, 0] == k]
+        print(f"   free strip, ply {k}: sigma_ss {sel[0, 3] / 1e6:.2f} to {sel[-1, 3] / 1e6:.2f} MPa "
+              f"(CLT {sel[0, 6] / 1e6:.2f} to {sel[-1, 6] / 1e6:.2f})")
+    bx = ge["box"]
+    print(f"   box: eps {bx['solid'][0]:.6e} (thin {bx['thin'][0]:.6e})")
+    print(f"   anisotropic section: psi_T {np.round(ge['anisotropic']['free strains'], 9).tolist()}")
 
 
 def main(argv=None) -> int:

@@ -135,21 +135,32 @@ class SolidMaterial:
         return 0.5 * (C + C.T)
 
     def free_strain_in_section(self, delta_temperature: float, delta_moisture: float = 0.0,
-                               theta_deg: float = 0.0, alpha_deg: float = 0.0) -> npt.NDArray[np.float64]:
-        """Free expansion strain (6,) in section axes, order ``VOIGT`` (engineering shear),
-        for a temperature and moisture change, ply angle ``theta`` and wall angle ``alpha``.
+                               theta_deg: float = 0.0, alpha_deg: float = 0.0,
+                               eigenstrain: Optional[npt.ArrayLike] = None) -> npt.NDArray[np.float64]:
+        """Free strain (6,) in section axes, order ``VOIGT`` (engineering shear), for a
+        temperature and moisture change and an eigenstrain, ply angle ``theta`` and wall
+        angle ``alpha``.
 
-        In material axes it is ``alpha_i dT + beta_i dC`` on the normal strains only
-        (laminate-constitutive-model's ``material_free_strain``); turned to section axes it
-        is the tensor ``sum_i eps_i e_i e_i^T`` (``e_i`` the columns of ``material_axes``).
+        In material axes it is ``alpha dT + beta dC + eps*`` (laminate-constitutive-model's
+        ``material_free_strain`` with the full expansion vectors, shear terms included, plus
+        the eigenstrain ``eps*``, Voigt order ``[11, 22, 33, 23, 13, 12]``, engineering
+        shear). Turned to section axes as a strain tensor: ``R t R^T`` with ``R`` the
+        columns of ``material_axes``.
         """
-        if self.hygrothermal is None or (delta_temperature == 0.0 and delta_moisture == 0.0):
-            return np.zeros(6)
+        m = np.zeros(6)
         h = self.hygrothermal
-        m = (np.array([h.alpha1, h.alpha2, h.alpha3]) * delta_temperature
-             + np.array([h.beta1, h.beta2, h.beta3]) * delta_moisture)
+        if h is not None and (delta_temperature != 0.0 or delta_moisture != 0.0):
+            m += (np.asarray(h.alpha_vector(), dtype=np.float64) * delta_temperature
+                  + np.asarray(h.beta_vector(), dtype=np.float64) * delta_moisture)
+        if eigenstrain is not None:
+            m += np.asarray(eigenstrain, dtype=np.float64).reshape(6)
+        if not m.any():
+            return np.zeros(6)
         R = material_axes(theta_deg, alpha_deg)
-        t = (R * m) @ R.T
+        tm = np.array([[m[0], 0.5 * m[5], 0.5 * m[4]],
+                       [0.5 * m[5], m[1], 0.5 * m[3]],
+                       [0.5 * m[4], 0.5 * m[3], m[2]]])
+        t = R @ tm @ R.T
         return np.array([t[0, 0], t[1, 1], t[2, 2], 2.0 * t[1, 2], 2.0 * t[0, 2], 2.0 * t[0, 1]])
 
     def stiffness_in_section(self, theta_deg: float = 0.0, alpha_deg: float = 0.0) -> npt.NDArray[np.float64]:
