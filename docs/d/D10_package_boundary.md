@@ -63,7 +63,10 @@ Shipped in 3.5:
   scalars and unchanged.
 - `with_pretwist` and `with_taper` add their couplings to `stiffness` through the
   plane-section motions, as they do to the 6 x 6.
-- A section solved with `initial_curvature` or `taper_rates` refuses a mode basis for now.
+- A section solved with `initial_curvature` or `taper_rates` refuses a mode basis in the
+  contract for now. `solid.mode_basis.solid_mode_basis` builds the basis of a curved or
+  twisted section (R5 section 3.7), with amplitudes in the turning frame; carrying it here
+  needs 1d-fem's agreement (contract 3.6).
 - `SECTION_API_VERSION = (3, 5)`.
 
 The basis has three properties that are part of the contract:

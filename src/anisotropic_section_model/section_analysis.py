@@ -744,6 +744,12 @@ class SectionAnalysis:
         if mode_basis is not None:
             from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 
+            if any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)) or ()):
+                # solid_mode_basis builds it (P6d), but its amplitudes live in the turning
+                # frame: the contract carries it once agreed with 1d-fem (AGENTS.md rule 15)
+                raise NotImplementedError(
+                    "the contract's mode basis of a section solved with initial_curvature is not agreed with "
+                    "1d-fem yet; use solid.mode_basis.solid_mode_basis(analysis, kind, n) directly")
             basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes))
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))

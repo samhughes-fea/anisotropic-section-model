@@ -40,7 +40,16 @@ Bases (``kind``):
   projected equation; the labels carry ``lam``, ``decay_length``, ``wavelength`` and the
   index of each field's real or imaginary ``partner``.
 
-A section solved with ``initial_curvature`` or ``taper_rates`` is refused for now.
+On a section solved with ``initial_curvature`` (a curved or twisted beam, P6d) the same
+energy holds with the curved operators (``B`` carries the frame's turning, the metric is in
+the weight): ``q`` are amplitudes in the turning frame and ``q'`` their derivative along the
+reference axis in that frame, so the frame's turning is already in ``B`` and ``C`` and a
+mode-basis beam on these matrices must not turn its fields again. The plane-section fields
+then strain as the curved beam does, ``gamma = u' + k x u + e_1 x theta``,
+``kappa = theta' + k x theta`` (``beam_strain_map``), the central roots of the projected
+equation are 0 and the frame's rates ``+-i |k|``, and the ``"spectral"`` basis keeps the
+curved section's decaying roots exactly. A section solved with ``taper_rates`` is refused
+for now.
 
 Public API
 ----------
@@ -108,6 +117,7 @@ class ModeBasis:
     labels: Tuple[ModeLabel, ...]
     supports: Dict[str, npt.NDArray[np.float64]]
     frame: str = "engine"
+    rates: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     @property
     def n(self) -> int:
@@ -134,7 +144,9 @@ class ModeBasis:
 
     def beam_strain_map(self) -> npt.NDArray[np.float64]:
         """``S`` (6, 2n), engine frame: the beam strains ``[eps, kappa_y, kappa_z, gamma_xy,
-        gamma_xz, phi]`` of the plane-section motions, ``e = S [q'; q]``."""
+        gamma_xz, phi]`` of the plane-section motions, ``e = S [q'; q]``. On a curved or
+        twisted section (``rates``) the frame's turning adds ``k x u`` and ``k x theta``:
+        ``gamma = u' + k x u + e_1 x theta``, ``kappa = theta' + k x theta``."""
         if self.frame != "engine":
             raise ValueError("beam_strain_map is defined in the engine frame")
         n = self.n
@@ -145,6 +157,13 @@ class ModeBasis:
         S[3, 1], S[3, n + 5] = 1.0, -1.0    # gamma_xy = v' - theta_z
         S[4, 2], S[4, n + 4] = 1.0, 1.0     # gamma_xz = w' + theta_y
         S[5, 3] = 1.0                       # phi = theta_x'
+        k1, k2, k3 = (float(r) for r in self.rates)
+        if k1 or k2 or k3:
+            K = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
+            gam, kap = [0, 3, 4], [5, 1, 2]           # rows of (gamma_x, _y, _z), (kappa_x, _y, _z)
+            for i in range(3):
+                S[gam[i], n + 0:n + 3] += K[i]       # k x u
+                S[kap[i], n + 3:n + 6] += K[i]       # k x theta
         return S
 
     def with_beam_stiffness_added(self, dK: npt.NDArray[np.float64]) -> "ModeBasis":
@@ -175,8 +194,6 @@ class ModeBasis:
 # ---------------------------------------------------------------------- #
 class _Operators:
     def __init__(self, analysis) -> None:
-        if any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)) or ()):
-            raise NotImplementedError("a mode basis of a section solved with initial_curvature is not available yet")
         if getattr(analysis, "taper_rates", None) is not None:
             raise NotImplementedError("a mode basis of a section solved with taper_rates is not available yet")
         self.analysis = analysis
@@ -398,7 +415,9 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0) -> ModeBasi
     if kind == "spectral":
         labels = tuple(dataclasses.replace(lab, **extra[j - 6]) if j - 6 in extra else lab
                        for j, lab in enumerate(labels))
-    return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P))
+    rates = getattr(analysis, "_rates", None)
+    rates = (0.0, 0.0, 0.0) if rates is None else tuple(float(r) for r in rates)
+    return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates)
 
 
 def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:
