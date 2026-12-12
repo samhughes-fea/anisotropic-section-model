@@ -142,7 +142,7 @@ class _Point:
     """
 
     __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G",
-                 "k", "Rk", "q_weight")
+                 "k", "Rk", "q_weight", "C0")
 
     def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
@@ -151,6 +151,8 @@ class _Point:
         self.dN = q.dN
         self.Z, self.B, self.Nx = _operators(q.y, q.z, q.N, q.dN)
         self.C = C
+        #: the material stiffness before a taper's fibre tilt
+        self.C0 = C
         self.sqrt_g = 1.0
         self.q_weight = q.weight
         self.k = rates
@@ -653,9 +655,11 @@ class SolidSectionAnalysis:
         G, P = X[:nd], X[nd:nd + 6]
         return G, P, G @ Tk, P @ Tk
 
-    def _taper_matrices(self) -> Dict[str, Any]:
+    def _taper_matrices(self, untilted: bool = False) -> Dict[str, Any]:
         """The prismatic operators of the station (``B``, not ``B~``) and their rates along a
-        tapered beam at fixed material point (``_taper_rates``), assembled as ``_matrices``."""
+        tapered beam at fixed material point (``_taper_rates``), assembled as ``_matrices``.
+        ``untilted`` uses each point's material stiffness before the fibre tilt (``C0``): the
+        rates of the station's own prismatic section (``SectionSpectrum`` of a taper)."""
         nf, T = self.n_full, self.T
         keys = ("E0", "Cx0", "E_x", "Cx_x", "Mx_x", "M_x")
         vals: Dict[str, list] = {k: [] for k in keys}
@@ -670,7 +674,7 @@ class SolidSectionAnalysis:
             blk = {k: np.zeros((d.size, d.size)) for k in keys}
             for p in pts:
                 Z_x, B_x, Nx_x, w_x = _taper_rates(p)
-                w, C, Z, B, Nx = p.weight, p.C, p.Z, p.B0, p.Nx
+                w, C, Z, B, Nx = p.weight, p.C0 if untilted else p.C, p.Z, p.B0, p.Nx
                 CB, CZ, CN = C @ B, C @ Z, C @ Nx
                 blk["E0"] += w * B.T @ CB
                 blk["Cx0"] += w * B.T @ CN

@@ -37,6 +37,7 @@ release.
 | FD-027 | Exact spectrum of curved and twisted solid sections (P6b): `SectionSpectrum` with `initial_curvature`, `central_generator` | [R13](../r/R13_section_spectrum.md) §6b | `test_section_spectrum_curved.py` | #231 | 0.21.0 |
 | FD-028 | Lateral loads and body forces on curved and twisted solid sections (P6c): `SectionLoads` and `SectionLoad(initial_curvature=)` | [R15](../r/R15_section_loads.md) §6a | `test_section_loads_curved.py` | #233 | next |
 | FD-029 | Contract 3.6: mode bases of curved and twisted solid sections (P6d): `solid_mode_basis` with `initial_curvature`, `ModeBasis.rates` | [R5](../r/R5_gbt.md) §3.7, [D10](D10_package_boundary.md) | `test_mode_basis_curved.py` | #244 | next |
+| FD-030 | Spectrum of tapered sections (P6e): the frozen station and `SpectralMode.lam_rate` | [R13](../r/R13_section_spectrum.md) §6c | `test_section_spectrum_tapered.py` | #246 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
