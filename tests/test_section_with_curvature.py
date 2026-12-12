@@ -1,5 +1,5 @@
 """``SectionAnalysis.with_curvature``: the Winkler-Bach correction of a station's axial and
-bending stiffness on a curved beam (contract 3.6).
+bending stiffness on a curved beam (contract 3.7).
 
 - The added block is ``int E a a^T (1/g - 1)`` with ``a = (1, Y, -X)``, ``g = 1 + Y k_X - X k_Y``
   on the section's axial points, in B.
@@ -37,8 +37,8 @@ def straight(mesh):
     return SectionAnalysis.from_solid(SolidSectionAnalysis(mesh))
 
 
-def test_contract_minor_is_3_6():
-    assert SECTION_API_VERSION >= (3, 6)
+def test_contract_minor_is_3_7():
+    assert SECTION_API_VERSION >= (3, 7)
 
 
 @pytest.mark.parametrize("k", [(1.5, 0.0), (0.0, -4.0), (0.8, 2.5)])
