@@ -709,7 +709,8 @@ class SolidSectionAnalysis:
         modes_x[0::3, 5] = -V[:, 0]
         M = sp.csr_matrix(self._mass_matrix)
         out["D_modes_x"] = T.T @ (full("M_x") @ self._full_modes + M @ modes_x)
-        out.update(R0=T.T @ R0, R_x=T.T @ R_x, L_x=T.T @ L_x, A_x=A_x)
+        out.update(R0=T.T @ R0, R_x=T.T @ R_x, L_x=T.T @ L_x, A_x=A_x,
+                   area_x=(T.T @ full("M_x") @ T).tocsr())
         return out
 
     @cached_property
