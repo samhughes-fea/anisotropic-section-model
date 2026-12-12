@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `ThinWalledSection.from_section_jet(jet, laminates)`: the section of a geometry-kernel section jet, the kernel's blade field probed at an arc length (kernel decision 0041, plan CR7s). The jet reads as a cut does (`mid_surface()`, `wall(label)`), so walls bind to laminates as in `from_geometry`; `section.provenance` keeps the jet's source and its gap bound to the kernel's builder, and a jet of an unknown protocol version is refused. Read by duck typing; the kernel is still not imported. At a station the stiffness equals `from_geometry`'s exactly (#243).
+
 ### Fixed
 
 - `SectionMesh.from_thin_walled` fills a mitred turn whose stack is thicker than the turn's radius, as at a blunt trailing edge, instead of folding the strips over each other (inverted elements). The stack's rows follow their offsets with the backward edges collapsed, and the turn's section points are spread along each row by arc length; walls elsewhere keep their nodes. A fold that would reach the butt-jointed end of an open run of walls is refused with the walls named (SM-004, #187) (#223).

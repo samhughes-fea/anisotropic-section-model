@@ -376,6 +376,25 @@ class ThinWalledSection:
         return section
 
     @classmethod
+    def from_section_jet(cls, jet, laminates, thickness_tol: float = 0.01, **options) -> "ThinWalledSection":
+        """The section of a geometry-kernel section jet (``implicit_geometry_kernel.blade.probe``).
+
+        A jet is the section of the kernel's blade field at an arc length ``s``
+        (kernel decision 0041): its ``mid_surface()`` and ``wall(label)`` read as a cut's
+        do, with every vertex on the field, so walls and laminates bind as in
+        :meth:`from_geometry`. The jet is read by duck typing; this package does not
+        import the kernel. ``section.z`` is the jet's span position and
+        ``section.provenance`` its provenance (source, gap bound to the kernel's
+        builder, stations).
+        """
+        version = tuple(getattr(jet, "version", (0, 0)))
+        if version[:1] != (0,) or version < (0, 1):
+            raise ValueError(f"section jet version {version} is not supported (need 0.x, x >= 1)")
+        section = cls.from_geometry(jet, laminates, thickness_tol=thickness_tol, **options)
+        section.provenance = getattr(jet, "provenance", None)
+        return section
+
+    @classmethod
     def from_layered_cut(cls, cut, layers, laminate_for, thickness_tol: Optional[float] = 0.01,
                          **options) -> "ThinWalledSection":
         """The section of a ``SectionCut`` with one laminate per wall segment from its own layers.
