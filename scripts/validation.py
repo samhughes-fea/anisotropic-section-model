@@ -426,7 +426,7 @@ def run_examples() -> Dict[str, dict]:
             folder = data.parent.parent
             script = next(folder.glob("[a-z]*.py"))
             res = subprocess.run([sys.executable, str(script), "--reuse"], env=env, capture_output=True, text=True,
-                                 timeout=900)
+                                 encoding="utf-8", timeout=900)
             if res.returncode != 0:
                 print(res.stdout[-2000:], res.stderr[-2000:], file=sys.stderr)
             found = sorted(checks.glob(folder.name[:2] + "_*.json"))

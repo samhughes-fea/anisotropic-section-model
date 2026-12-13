@@ -16,9 +16,21 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import List, Optional
+
+
+def _utf8_stdout() -> None:
+    """Write the examples' output as UTF-8 (labels hold symbols such as U+2212). On Windows a
+    piped stdout is in the locale's code page (cp1252), which cannot encode them (D6 EX-003)."""
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None and (sys.stdout.encoding or "").lower().replace("-", "") != "utf8":
+        reconfigure(encoding="utf-8")
+
+
+_utf8_stdout()
 
 
 @dataclass
