@@ -29,6 +29,34 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.7 (next): thermal, moisture and residual loads
+
+Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed strength)
+(step 6.3, #258; theory in [R14](../r/R14_hygrothermal_sections.md)):
+
+- New optional field `SectionAnalysis.hygrothermal`, a dict from a load's name to a
+  `section_analysis.SectionHygrothermal` with `free_strains` (`psi_T`, on `axes.STRAINS`) and
+  `forces` (`F_T = stiffness @ psi_T`, on `axes.FORCES`), both 6-vectors in B about the
+  origin. The beam law under the load is `F = stiffness @ (psi - psi_T)`, so an element's
+  load is the initial-strain vector of `F_T`. Built on request by
+  `from_thin_walled(analysis, hygrothermal={name: load})` and `from_solid(..., hygrothermal=...)`,
+  where a load is anything the engine's `hygrothermal` takes (a `HygrothermalState`, per-wall
+  or per-material states, an LCM `ThroughThicknessProfile`, a `LinearSectionField` or a
+  callable). `None` when no load is asked for.
+- With `from_solid(mode_basis=..., hygrothermal=...)`, `mode_basis.loads[name]` is the same
+  load's vector on `[q', q]` (R14.10), mapped with the basis like its stiffness. It is the
+  eigenstress on the basis' fields, so on the plane-section rows it is larger than `forces`
+  where the basis lacks the section's in-plane (Poisson) relaxation.
+- All of these are linear in the load state (constant expansion coefficients), so a beam
+  code may scale a named load by a spanwise amplitude exactly. Load variation along the
+  span is the beam code's.
+- Stress recovery under a load stays a per-station call into ASM
+  (`SaintVenantRecovery.at(hygrothermal=)`, the solid `point_stresses(hygrothermal=)`).
+- Sections solved with `initial_curvature` or `taper_rates` refuse loads for now, and
+  `with_pretwist` and `with_taper` refuse a section that carries them (the coupling would
+  change `psi_T`).
+- `SECTION_API_VERSION = (3, 7)`.
+
 ### v3.6 (next): mode bases of curved and twisted sections
 
 Agreed with 1d-fem on 2026-12-12 for its general element on curved and twisted blades (P6d,

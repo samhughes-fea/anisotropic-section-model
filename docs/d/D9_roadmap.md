@@ -47,9 +47,10 @@ measurement of where the thin-walled engine is good enough
    beam never sees. Both take any free strain laminate-constitutive-model gives: the
    expansion tensor with shear terms, per-ply profiles through the thickness and
    eigenstrains (R14 section 3b). The decaying part is in too: end zones from the spectrum
-   and load vectors on a mode basis (R14 section 3c). Next: loads varying along the beam,
-   curved, twisted and tapered sections, the contract fields and 1d-fem's
-   loads along the span, then layup derivatives of the thermal results.
+   and load vectors on a mode basis (R14 section 3c). The section contract carries them from
+   3.7 (`SectionAnalysis.hygrothermal`, D10). Next: 1d-fem's loads along the span, loads
+   varying along the beam, curved, twisted and tapered sections, then layup derivatives of
+   the thermal results.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
 strains `[q', q]`, so no mode is slaved or split to fit the beam. The contract fields are

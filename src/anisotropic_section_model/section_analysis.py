@@ -44,7 +44,7 @@ values (isotropic sections only); every mass moment is about the section origin.
 
 Public API
 ----------
-SECTION_API_VERSION, SectionAnalysis, B_FRAME, CLASSICAL_INDEX, SECTION_CONSTANTS, MASS_KEYS.
+SECTION_API_VERSION, SectionAnalysis, SectionHygrothermal, B_FRAME, CLASSICAL_INDEX, SECTION_CONSTANTS, MASS_KEYS.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 6)
+SECTION_API_VERSION: Tuple[int, int] = (3, 7)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -187,6 +187,7 @@ _FIELD_MAPS = {
     "beam_strains": lambda P, b: None if P is None else tuple(_mat(x, _T6, None, b) for x in P),
     "warping_fields": lambda W, b: None if W is None else tuple(_mat(x, np.eye(np.shape(x)[0]), _T6, b) for x in W),
     "mode_basis": lambda mb, b: None if mb is None else mb.mapped(_q(_D6, b), B_FRAME if b else ENGINE_FRAME),
+    "hygrothermal": lambda h, b: None if h is None else {k: v._mapped(_q(_T6, b)) for k, v in h.items()},
 }
 
 
@@ -219,6 +220,46 @@ def _rectangle_points(E: float, A: float, I_y: float, I_z: float) -> Optional[np
     x, w = np.polynomial.legendre.leggauss(3)
     return np.array([[0.5 * b * yi, 0.5 * h * zi, E * 0.25 * b * h * wy * wz]
                      for yi, wy in zip(x, w) for zi, wz in zip(x, w)])
+
+
+@dataclass(frozen=True)
+class SectionHygrothermal:
+    """One named thermal, moisture or residual load on a section (``SectionAnalysis.hygrothermal``).
+
+    Attributes
+    ----------
+    free_strains : ndarray (6,)
+        ``psi_T``, the beam strains of the free (unrestrained) beam under the load, on
+        ``axes.STRAINS`` in the section's frame, about the section origin.
+    forces : ndarray (6,)
+        ``F_T = stiffness @ psi_T`` on ``axes.FORCES``. The beam law under the load is
+        ``F = stiffness @ (psi - psi_T)``, so a beam element's load is the initial-strain
+        vector of ``F_T``. Where the 6 x 6 is unbounded (thin walls all collinear) only the
+        classical entries are given and the shear forces are NaN.
+
+    Both are linear in the load state (temperature change, moisture change and eigenstrain,
+    with constant expansion coefficients), as is ``mode_basis.loads`` of the same name, so a
+    beam code may scale a named load by a spanwise amplitude exactly.
+    """
+
+    free_strains: npt.NDArray[np.float64]
+    forces: npt.NDArray[np.float64]
+
+    def _mapped(self, Q: np.ndarray) -> "SectionHygrothermal":
+        return SectionHygrothermal(Q @ np.asarray(self.free_strains, dtype=np.float64),
+                                   Q @ np.asarray(self.forces, dtype=np.float64))
+
+
+def _hygrothermal_fields(analysis, loads: Optional[Mapping[str, Any]]) -> Optional[Dict[str, SectionHygrothermal]]:
+    """Each named load's free beam on an engine analysis (engine frame), or ``None``."""
+    if not loads:
+        return None
+    out = {}
+    for name, load in loads.items():
+        r = analysis.hygrothermal(load)
+        out[str(name)] = SectionHygrothermal(np.array(r.free_strains, dtype=np.float64),
+                                             np.array(r.forces, dtype=np.float64))
+    return out
 
 
 @dataclass(frozen=True)
@@ -331,6 +372,17 @@ class SectionAnalysis:
         otherwise (contract v3.5). On a curved or twisted section the amplitudes are in the
         turning frame, the frame's turning is in the stiffness and ``mode_basis.rates`` are
         the rates in B, the ``initial_curvature`` (contract v3.6).
+    hygrothermal : dict of str to anisotropic_section_model.section_analysis.SectionHygrothermal, or None
+        Named thermal, moisture or residual loads of the section: each one's free beam
+        strains ``psi_T`` and forces ``F_T = stiffness @ psi_T`` (``SectionHygrothermal``;
+        R14), built on request (``from_thin_walled(hygrothermal=)``,
+        ``from_solid(hygrothermal=)``). With a ``mode_basis``, ``mode_basis.loads`` holds
+        the same names' load vectors on ``[q', q]``: the eigenstress on the basis' fields
+        (R14.10), which on the plane-section rows exceeds ``forces`` where the basis has no
+        fields for the section's in-plane relaxation. Linear in the load, so a beam code may
+        scale a name by a spanwise amplitude. Not on curved, twisted or tapered sections yet,
+        and ``with_pretwist`` and ``with_taper`` refuse a section that carries it
+        (contract v3.7).
     section_constants : dict or None
         Geometric constants of an isotropic section about its centroid (the origin), keys
         and units in ``SECTION_CONSTANTS``: ``A``, ``I_XX = int Y^2 dA``,
@@ -370,6 +422,7 @@ class SectionAnalysis:
     initial_curvature: Optional[Tuple[float, float, float]] = None
     taper_solved: bool = False
     mode_basis: Optional["ModeBasis"] = None
+    hygrothermal: Optional[Dict[str, SectionHygrothermal]] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -638,6 +691,7 @@ class SectionAnalysis:
         gbt: bool = False,
         gbt_wall_theory: str = "kirchhoff",
         gbt_shear_model=None,
+        hygrothermal: Optional[Mapping[str, Any]] = None,
     ) -> "SectionAnalysis":
         """From a ``ThinWalledSectionAnalysis`` (its engine-frame matrices, converted to B).
 
@@ -648,6 +702,10 @@ class SectionAnalysis:
         rebuilt that way first. ``gbt_wall_theory="mindlin"`` lets the walls' ring bending
         shear (``CrossSectionModes``, for sandwich walls), with the transverse shear stiffness of
         ``gbt_shear_model`` (an LCM section model); the beam matrices do not change.
+
+        ``hygrothermal`` (name -> load, any load ``ThinWalledSectionAnalysis.hygrothermal``
+        takes) fills ``SectionAnalysis.hygrothermal`` with each load's free beam (contract
+        v3.7), on the analysis the section is built from (rebuilt with ``hoop="restrained"`` for GBT).
         """
         if (gbt or gbt_modes or gbt_shear_modes) and any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0))):
             raise NotImplementedError(
@@ -658,6 +716,7 @@ class SectionAnalysis:
 
             analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
                                                  n_sub=analysis.n_sub)
+        hygro = _hygrothermal_fields(analysis, hygrothermal)
         K = np.array(analysis.stiffness, dtype=np.float64)
         C = np.array(analysis.classical_stiffness, dtype=np.float64)
         try:
@@ -716,6 +775,7 @@ class SectionAnalysis:
             gbt_brazier=brazier,
             frame=ENGINE_FRAME,
             initial_curvature=rates if curved else None,
+            hygrothermal=hygro,
         )
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()
@@ -726,7 +786,8 @@ class SectionAnalysis:
     @classmethod
     def from_solid(cls, analysis, section_id: Optional[int] = None, gbt_modes: int = 0,
                    gbt_shear_modes: int = 0, gbt: bool = False, mode_basis: Optional[str] = None,
-                   mode_basis_modes: int = 0) -> "SectionAnalysis":
+                   mode_basis_modes: int = 0,
+                   hygrothermal: Optional[Mapping[str, Any]] = None) -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -740,13 +801,19 @@ class SectionAnalysis:
         of section fields (``solid.mode_basis.solid_mode_basis``), ``mode_basis_modes``
         distortional modes in the ``"solid_gbt"`` one or decaying modes in the
         ``"spectral"`` one.
+
+        ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
+        fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a
+        ``mode_basis``, ``mode_basis.loads`` with its load vectors (contract v3.7).
         """
         K_gbt = M_gbt = G_gbt = mom = brazier = None
         basis = None
+        hygro = _hygrothermal_fields(analysis, hygrothermal)
         if mode_basis is not None:
             from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 
-            basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes))
+            basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes),
+                                     loads=dict(hygrothermal) if hygrothermal else None)
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
@@ -790,6 +857,7 @@ class SectionAnalysis:
             initial_curvature=rates if curved else None,
             taper_solved=taper_solved,
             mode_basis=basis,
+            hygrothermal=hygro,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
@@ -875,6 +943,7 @@ class SectionAnalysis:
         if not rate:
             return self
         self._require_b("with_pretwist")
+        self._refuse_hygrothermal("with_pretwist")
         if self.initial_curvature is not None and self.initial_curvature[2]:
             raise ValueError(
                 "this section was solved with its pretwist (initial_curvature k_Z = "
@@ -924,6 +993,7 @@ class SectionAnalysis:
         if not np.any(dK):
             return self
         self._require_b("with_taper")
+        self._refuse_hygrothermal("with_taper")
         if self.taper_solved:
             raise ValueError("this section was solved on its tapered beam (taper_solved); with_taper would "
                              "count the taper twice")
@@ -946,6 +1016,12 @@ class SectionAnalysis:
             tapered=True,
             taper_parts=getattr(taper, "parts", None),
         )
+
+    def _refuse_hygrothermal(self, what: str) -> None:
+        if self.hygrothermal:
+            raise NotImplementedError(
+                f"{what} on a section that carries hygrothermal loads: the free beam strains would change "
+                "with the coupling and are not derived yet; add the loads to a section without it")
 
     def _require_b(self, what: str) -> None:
         if self.frame != B_FRAME:
