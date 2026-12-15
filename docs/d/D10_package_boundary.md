@@ -29,6 +29,24 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.9 (next): the section damping matrix
+
+Parity package A4 (issue #278; theory in [R16](../r/R16_section_damping.md)). 3.8 is
+taken by the open with_curvature PR (#241); whichever merges second renumbers.
+
+- New optional field `SectionAnalysis.damping`: the section loss stiffness (6 × 6) on
+  `axes.STRAINS` / `axes.FORCES` in B, about the origin like `stiffness`. Under a harmonic
+  beam strain the section forces are `(stiffness + i damping) @ psi`; for viscous
+  stiffness-proportional damping at circular frequency `omega` a beam code uses
+  `damping / omega`. With a mode basis, `mode_basis.damping` is the loss stiffness on
+  `[q', q]`, mapped with the basis like its stiffness.
+- Filled by `from_solid` when a material of the mesh carries loss factors (LCM's
+  `MaterialCard.damping`, through `SolidMaterial.damping`); `None` otherwise and from every
+  other builder (the thin-walled engine has none yet).
+- Exact on straight, curved and twisted, and tapered sections (the section is solved with
+  complex moduli). `with_pretwist` and `with_taper` refuse a section that carries it.
+- `SECTION_API_VERSION = (3, 9)`.
+
 ### v3.7 (next): thermal, moisture and residual loads
 
 Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed strength)

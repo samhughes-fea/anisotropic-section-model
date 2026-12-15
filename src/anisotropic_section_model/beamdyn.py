@@ -70,6 +70,61 @@ def section_matrices(section: ThinWalledSection, reference=(0.0, 0.0), twist: fl
             to_beamdyn_frame(section.mass_matrix(reference), twist))
 
 
+def stiffness_proportional_damping(stiffness, loss_stiffness, frequency: float, eta=None) -> np.ndarray:
+    """BeamDyn's stiffness-proportional coefficients ``mu1..mu6`` [s] from section loss stiffnesses.
+
+    BeamDyn damps a blade with one ``mu`` per strain component for the whole blade
+    (``damp_type`` 1): the damping forces are ``mu_i`` times row ``i`` of the stiffness forces'
+    rate, so a mode of circular frequency ``omega`` loses the energy of a loss factor
+    ``mu_i omega`` in that component (``mu = zeta / (pi f)`` for a damping ratio ``zeta``).
+    A section's loss stiffness (``SectionAnalysis.damping``, R16) gives a loss factor
+    ``D''_ii / K_ii`` per component; this averages them along the span, weighted by the
+    stiffness (the trapezoid rule on ``eta``), and turns them into ``mu`` at ``frequency``::
+
+        mu_i = int D''_ii d(eta) / int K_ii d(eta) / (2 pi frequency)
+
+    Hysteretic damping is frequency-independent and BeamDyn's is viscous, so the two
+    agree at ``frequency`` only: give the frequency of the mode that matters (the first
+    flapwise one, for a blade).
+
+    Parameters
+    ----------
+    stiffness, loss_stiffness:
+        (n, 6, 6) section stiffness and loss stiffness at the stations, in the same order
+        and frame (BeamDyn's, ``to_beamdyn_frame``).
+    frequency:
+        Frequency [Hz] at which the viscous damping matches the hysteretic one.
+    eta:
+        (n,) station positions for the span weights; default equal spacing.
+
+    Returns
+    -------
+    numpy.ndarray
+        (6,) ``mu1..mu6`` [s] for ``BeamDynBlade.write_blade(damping=...)``.
+    """
+    K = np.asarray(stiffness, dtype=float).reshape(-1, 6, 6)
+    D = np.asarray(loss_stiffness, dtype=float).reshape(-1, 6, 6)
+    if K.shape != D.shape:
+        raise ValueError("stiffness and loss_stiffness need the same stations")
+    if not frequency > 0.0:
+        raise ValueError("frequency must be positive")
+    n = K.shape[0]
+    x = np.linspace(0.0, 1.0, n) if eta is None else np.asarray(eta, dtype=float).ravel()
+    if x.size != n:
+        raise ValueError("eta needs one value per station")
+    w = np.ones(n)
+    if n > 1:
+        dx = np.diff(x)
+        w = np.zeros(n)
+        w[:-1] += 0.5 * dx
+        w[1:] += 0.5 * dx
+    kd = np.einsum("s,sii->i", w, K)
+    dd = np.einsum("s,sii->i", w, D)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = np.where(kd > 0.0, dd / kd, 0.0)
+    return ratio / (2.0 * np.pi * float(frequency))
+
+
 def _arc_eta(points: np.ndarray) -> np.ndarray:
     s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))])
     return s / s[-1]
@@ -110,7 +165,7 @@ class BeamDynBlade:
     modal_damping: Optional[List[float]]
 
     def __init__(self, eta, stiffness, mass, key_points, twist=None, name: str = "",
-                 sections: Optional[Sequence[ThinWalledSection]] = None):
+                 sections: Optional[Sequence[ThinWalledSection]] = None, loss_stiffness=None):
         self.eta = np.asarray(eta, dtype=float).ravel()
         n = len(self.eta)
         self.stiffness = _symmetric(np.asarray(stiffness, dtype=float).reshape(n, 6, 6), "stiffness")
@@ -127,6 +182,8 @@ class BeamDynBlade:
             raise ValueError("BeamDyn needs at least three key points")
         self.name = name
         self.sections = None if sections is None else list(sections)
+        self.loss_stiffness = None if loss_stiffness is None else _symmetric(
+            np.asarray(loss_stiffness, dtype=float).reshape(n, 6, 6), "loss_stiffness")
 
     # ------------------------------------------------------------ construction
     @classmethod
@@ -195,6 +252,20 @@ class BeamDynBlade:
         return {"mass": m, "cm_x": cm_x, "cm_y": cm_y, "i_edge": M[:, 3, 3], "i_flap": M[:, 4, 4],
                 "i_plr": M[:, 5, 5], "i_cp": -M[:, 3, 4], "K11": K[:, 0, 0], "K22": K[:, 1, 1], "EA": K[:, 2, 2],
                 "EI_edge": K[:, 3, 3], "EI_flap": K[:, 4, 4], "GJ": K[:, 5, 5]}
+
+    def stiffness_proportional_damping(self, frequency: float) -> np.ndarray:
+        """BeamDyn's ``mu1..mu6`` [s] at ``frequency`` [Hz] from ``loss_stiffness``
+        (module function ``stiffness_proportional_damping``), for ``write_blade(damping=...)``.
+
+        Raises
+        ------
+        ValueError
+            If the blade has no ``loss_stiffness``.
+        """
+        if self.loss_stiffness is None:
+            raise ValueError("this blade has no loss_stiffness: build it from sections with loss factors "
+                             "(SectionAnalysis.damping) or give mu1..mu6 directly")
+        return stiffness_proportional_damping(self.stiffness, self.loss_stiffness, frequency, self.eta)
 
     # ------------------------------------------------------------ BeamDyn files
     def write_blade(self, path: PathLike, damping: Optional[Sequence[float]] = None,
@@ -495,4 +566,4 @@ def _fmt(v: float) -> str:
     return f"{float(v): .16e}"
 
 
-__all__ = ["BeamDynBlade", "rotation6", "section_matrices", "to_beamdyn_frame"]
+__all__ = ["BeamDynBlade", "rotation6", "section_matrices", "stiffness_proportional_damping", "to_beamdyn_frame"]
