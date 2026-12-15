@@ -38,8 +38,9 @@ The split follows the suite boundary ([D10](../d/D10_package_boundary.md)):
    the temperature; shell-fem's `apply_operating_temperature` picks temperature-dependent
    cards when they are needed. Temperature-dependent stiffness is out of scope
    ([0009](../decisions/0009-modelling-scope.md)).
-5. **Straight, curved and twisted sections** (section 3d). A section solved with
-   `taper_rates` refuses the load for now.
+5. **Straight, curved, twisted and tapered sections** (sections 3d and 3f). On a
+   tapered section the free beam is first order in the taper, and its end zone is
+   refused for now.
 
 ## 3. Derivation
 
@@ -254,6 +255,48 @@ Checks (`tests/test_hygrothermal_curved.py`):
 - the curved mode basis' load vectors, and `SectionAnalysis.from_solid(hygrothermal=)` on
   a curved section.
 
+## 3f. Tapered sections
+
+On a section solved with `taper_rates` ([R9](R9_pretwist_taper.md) section 3.5) the temperature and
+moisture follow the material along the beam: each material point keeps its free strain in
+its material axes, which tilt with the fibres (`eps_T = Tb^-T eps_T0`,
+`tau_T = Tb C0 eps_T0`, `Tb` the tilt's stress rotation, the same that turns `C`). The
+section, its points and its fibres move along the beam, so the eigenstress's work vectors
+change with `x` even under a uniform temperature, and the free beam is no longer constant:
+it solves the beam equation with the eigenstress as a distributed load (R14.11's form)
+
+```text
+E g + G g' - M g'' = r_s(0) - r_x'(0) + x r_s'(0) + O(x^2, taper^2)       (R14.12)
+F(0) = int Z^T (C eps - tau_T) dA = 0
+```
+
+to first order in the taper, as `SectionLoads` solves a load on a tapered beam
+([R15](R15_section_loads.md) section 6b): the station's prismatic solution plus the
+first-order terms acting on it, with the section force held at zero on the station and
+on the tapered section (`int Z^T tau_T` is the eigenstress's share of the force map). The
+rates `r_s'`, `r_x'` are central differences over the station's mesh moved at its node
+rates. The response carries the whole displacement `g` and its rate `g'`
+(`warping_rate`), so the free beam's strain is `B g + N_x g'`. `psi_T` is the strain of
+the state's rigid fit (the gauge of section 3a), so it tends to the prismatic `psi_T`,
+straight or curved, as the taper goes to zero.
+
+Checks (`tests/test_hygrothermal_tapered.py`):
+
+- a homogeneous section heated uniformly is stress free to second order in the taper
+  (3e-5 of `E alpha dT` at a 10 % growth rate, falling by four when it halves), straight
+  and curved;
+- a nearly prismatic taper gives the prismatic section's response (straight and curved,
+  1e-5), and `stress_at` agrees with `point_stresses`;
+- mid-span of a 2 m tapered 30 degree carbon block, half heated, solved along its span:
+  the first-order free beam's stresses are within 2.4e-2 (taper scale 0.5) and 7.4e-3
+  (scale 0.25) of the body's, where the station taken as prismatic misses by 7.5e-2 and
+  3.8e-2.
+
+The end zone of a tapered section is refused for now: checked against the same body near
+a free end, the end zone with the twelve slowest modes misses the decaying part by tens
+of per cent even on a prismatic beam, so it cannot yet show the taper's first-order
+change (the modes' `local_rate`, [R13](R13_section_spectrum.md) section 6c).
+
 ## 4. Algorithm
 
 1. At each Gauss point, find the state at the point. Compute `h` (LCM) and `h_c`
@@ -293,6 +336,11 @@ point on demand.
   or `load(element, (y, z))`. The materials' coefficients are `SolidMaterial.hygrothermal`,
   taken from the ply cards by `SolidMaterial.from_material_card` (so by
   `SectionMesh.from_thin_walled` and `from_cut`); `SolidMaterial.isotropic(alpha=, beta=)`.
+- Tapered sections (section 3f): `solid.hygrothermal` solves the free beam of a section with
+  `taper_rates` through `SectionLoads._tapered_solve(load, targets=)`, the section force's
+  eigenstress share as its targets; `SolidHygrothermalResponse.warping_rate` is `g'`, and
+  a point's tilt rotation `Tb` turns its free strain. On a section with `taper_order=2`
+  the free beam is still first order in the taper.
 - General free strains (section 3b): a wall's state may be LCM's `ThroughThicknessProfile`
   (`thin_walled.hygrothermal.WallState`), with `ply_free_strain_polys(laminate, state, degree)`
   giving each ply's free strain as a polynomial in `n` and `through_thickness` taking it to
@@ -340,8 +388,8 @@ point on demand.
   other meshes give the state at each point. At a mitred corner the two walls' plies
   overlap and each element reads its own wall's coordinate.
 - **Not yet:** the section contract and 1d-fem; layup derivatives of the thermal forces and
-  residual stresses (plan extension E3); a section
-  with `taper_rates` (D5; curved and twisted sections are section 3d).
+  residual stresses (plan extension E3); the end zone and the mode-basis load vectors of a
+  section with `taper_rates` (its free beam is section 3f, first order in the taper).
 
 ## 7. Verification
 
