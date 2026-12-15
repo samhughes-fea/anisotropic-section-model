@@ -15,7 +15,7 @@
 
 ### Changed
 
-- The layered-cut tests and the `from_layered_cut` and `segment_laminates` docs take a cut's layers from the geometry kernel's section jet (`blade.probe(field, s).layer_assignment(extents)` on `jet.cut`) instead of `cut_layer_assignment`, which the kernel deprecated in 0.9.13 and removes in 0.9.14. The tests no longer skip when that function is missing. No change to the API or to any number (#ASMPR).
+- The layered-cut tests and the `from_layered_cut` and `segment_laminates` docs take a cut's layers from the geometry kernel's section jet (`blade.probe(field, s).layer_assignment(extents)` on `jet.cut`) instead of `cut_layer_assignment`, which the kernel deprecated in 0.9.13 and removes in 0.9.14. The tests no longer skip when that function is missing. No change to the API or to any number (#265).
 
 ### Fixed
 
