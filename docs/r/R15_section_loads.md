@@ -122,8 +122,8 @@ The centrifugal load of a rotation `omega` about an axis `a` through the point
 
 ## 6. Limits
 
-- Straight, curved and twisted sections (§6a). A section solved with `taper_rates` is
-  refused (P6).
+- Straight, curved, twisted and tapered sections (§6a, §6b); a tapered one to first order
+  in the taper.
 - Loads uniform or linear along the beam. Higher polynomials need only more terms of the
   series and of (R15.4), but nothing asks for them yet.
 - Thermal, hygral and residual strains are P5 (with the solid-section part of R14).
@@ -161,6 +161,69 @@ Checks (`tests/test_section_loads_curved.py`):
   ($2\times10^{-11}$) and stresses (to the mesh's axisymmetry);
 - $\mathbf F' = -\mathbf r$ for pressure, gravity and centrifugal loads on a section
   curved and twisted at once.
+
+## 6b. Tapered sections
+
+A tapered beam has no load solution polynomial in $x$: its operators change along it. To
+first order in the taper the station's equation is the one of the tapered spectrum
+(R13 §6d), with the load on the right,
+
+$$
+\tilde{\mathbf E}\mathbf g + \tilde{\mathbf G}\mathbf g' - \tilde{\mathbf M}\mathbf g''
+- \mathbf C_{x,x}^T\mathbf g - \mathbf M_{x,x}\mathbf g'
++ x\,(\mathbf E_{,x}\mathbf g + \mathbf G_{,x}\mathbf g' - \mathbf M_{,x}\mathbf g'')
+= \mathbf f(x),
+\tag{R15.7}
+$$
+
+with $\tilde{\cdot}$ the station's operators with the fibre tilt and the warping's drift,
+$\cdot_{,x}$ their rates at fixed material point (the station's own material stiffness),
+and $\mathbf C_{x,x}^T$, $\mathbf M_{x,x}$ the terms the integration by parts along the
+beam leaves. Write $\mathbf g = \mathbf g_0 + \mathbf g_1$ with $\mathbf g_0$ the
+station's prismatic solution (§3, forces zero at $x = 0$ on the prismatic force map). The
+correction solves the prismatic equation with the first-order terms of (R15.7) on
+$\mathbf g_0$ as its load. That load is a polynomial in $x$ (for a straight beam; on a
+curved one the series of §6a is carried to 16 terms, an error of order
+$(|\mathbf k|/|\lambda|)^{16}$), so the same series and bordered solves give
+$\mathbf g_1$. Its central constant is fixed by setting the tapered station's forces to
+zero, $\mathbf F_t(\mathbf g_0 + \mathbf g_1)(0) = 0$ to first order.
+
+At the station the response then gives:
+
+- the stresses $\tilde{\mathbf C}(\tilde{\mathbf B}\mathbf g + \mathbf N_x\mathbf g')$,
+  tilted fibres and drift included;
+- the strain offsets by work against the tapered section's own unit-force states
+  (`SolidSectionAnalysis.point_strains` of the tapered section), so $\boldsymbol\psi =
+  \mathbf S\mathbf F + \boldsymbol\psi_f$ holds with its tapered $\mathbf S$;
+- `force_rate` as $\mathbf F_t \mathbf z' + \mathbf F_{t,x}\mathbf z$, the force map's
+  own rate included. $\mathbf F'(0) = -\mathbf r$ now holds to second order in the taper.
+
+The load on a tapered beam changes as the outline moves. `SectionLoad.pressure`,
+`body_force`, `gravity` and `centrifugal` take `taper_rates`:
+
+- a pressure acts on the surface swept by the edges, $\mathbf t \times \mathbf X_{,x}$ with
+  $\mathbf X_{,x}$ gaining $(0, y', z')$, so a pressure gains the axial part
+  $t_y z' - t_z y'$ per unit length of the edge (a widening section is pushed toward its
+  wide end; over a closed outline it is $p\,dA/dx$);
+- the load's `rate` gains the change of the nodal forces as the nodes move, the same edges
+  and elements on moved meshes, with a pressure or body-force field read where they are.
+
+Checks (`tests/test_section_loads_tapered.py`): the tapered body itself, solved along the
+span on station meshes moved to each of 200 nodes of a 2 m prism (an off-axis block
+0.3 × 0.1 m, $\theta = 30°$, its height shrinking and width growing), clamped at one end,
+carrying its weight on a pressure along its bottom face. Mid-span, eight decay lengths from
+each end, its stresses less the tapered section's central stresses for its forces, and
+its beam strains less $\mathbf S\mathbf F$:
+
+| taper scale | stresses, leading | stresses, first order | offsets, leading | offsets, first order |
+|---|---|---|---|---|
+| 0.5 | 8.9e-3 | 1.4e-3 | 1.5e-2 | 8.1e-4 |
+| 0.25 | 3.5e-3 | 2.7e-4 | 4.1e-3 | 1.0e-4 |
+
+(relative to the load's stresses and offsets; the body's own error is about 1.4e-4). The
+leading-order error halves with the taper, the first order's falls about as its square.
+Also: $\mathbf F'(0) = -\mathbf r$ to second order, straight and curved, twisted and
+tapered at once, and a nearly prismatic taper gives the prismatic response.
 
 ## 7. Verification
 
