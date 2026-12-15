@@ -116,6 +116,6 @@ def test_refusals(strip):
         HygrothermalEndZone(strip, HOT, end="pinned")
     with pytest.raises(ValueError, match="decay into the beam"):
         HygrothermalEndZone(strip, HOT, modes=[(1.0, np.zeros(strip.n_full))])
-    curved = SolidSectionAnalysis(strip.mesh, initial_curvature=(0.0, 0.0, 0.1))
+    tapered = SolidSectionAnalysis(strip.mesh, taper_rates=np.full(strip.mesh.nodes.shape, 0.01))
     with pytest.raises(NotImplementedError):
-        HygrothermalEndZone(curved, HOT)
+        HygrothermalEndZone(tapered, HOT)

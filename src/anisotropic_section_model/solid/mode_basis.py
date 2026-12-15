@@ -473,8 +473,6 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     rates = (0.0, 0.0, 0.0) if kr is None else _triple(kr)
     vectors: Dict[str, npt.NDArray[np.float64]] = {}
     if loads:
-        if kr is not None:
-            raise NotImplementedError("load vectors of a curved or twisted section are not available yet")
         from anisotropic_section_model.solid.hygrothermal import eigenstress_load
 
         for name, load in loads.items():
