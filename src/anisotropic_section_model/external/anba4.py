@@ -8,8 +8,8 @@ its version returned with every result, and a run that times out killed with eve
 started. ANBA4 and DOLFIN are never imported here: ``run_anba4`` runs our driver
 ``run_anba4.py`` with an interpreter that has them (env ``ANBA4_PYTHON``).
 
-Same mesh
----------
+ANBA4 on the same mesh
+----------------------
 ANBA4 meshes are straight-sided triangles; with ``degree = 2`` its displacement is the
 quadratic Lagrange field on each, which is ASM's ``T6`` element with its mid-side nodes at the
 edge midpoints. ``straight_t6`` gives that mesh from any ASM mesh (a ``Q4`` or ``Q8`` cell is
@@ -17,8 +17,8 @@ cut into two triangles along its first diagonal; curved edges are straightened),
 then solve it. ASM's 7-point ``T6`` rule and ANBA4's quadrature (degree 4 here) both integrate
 every term exactly on straight triangles, so the two agree to round-off.
 
-Axes and angles
----------------
+ANBA4 axes and angles
+---------------------
 ANBA4's beam axis is ``z`` and its section axes ``(x, y)``: ASM ``(y, z)`` unchanged, and its
 6 x 6 is in BECAS's order ``[Fx, Fy, Fz, Mx, My, Mz]`` (``BECAS_FROM_ASM``). With both angles
 zero ANBA4's material axes are ``x``, ``y`` (in the section) and ``z`` (the beam), and its
@@ -28,8 +28,8 @@ turns the material about the beam axis (ASM's ``alpha``) and its fibre orientati
 fibre out of the beam axis in that plane (ASM's ``theta``); ``THETA_SIGN`` and ``ALPHA_SIGN``
 hold the signs, checked by ``tests/test_anba4_adapter.py``.
 
-Stresses
---------
+ANBA4 stresses
+--------------
 ANBA4 returns each stress component as its mean over a cell (an L2 projection onto piecewise
 constants). ``cell_mean_stresses`` gives ASM's on the same cells, by the 3-point edge-midpoint
 rule, which is exact for the quadratic stress of a ``T6`` cell. Components are in ANBA4's
