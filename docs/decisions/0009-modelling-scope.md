@@ -1,11 +1,15 @@
 # 0009. What ASM does not model
 
-*Decided by the maintainer on 2026-12-05.*
+*Decided by the maintainer on 2026-12-05; temperature-dependent stiffness added on 2026-12-15.*
 
 **Decision.**
 
 - Nonlinear material, damage and fatigue are out of scope. ASM evaluates the strength of
   a linear section; it does not follow damage.
+- Temperature-dependent stiffness is out of scope (added 2026-12-15). Ply properties are
+  those of one temperature: a thermal or hygral load changes the free strains, never the
+  stiffness. Picking cards for an operating temperature is the caller's (shell-fem's
+  `apply_operating_temperature`, or the material cards handed in).
 - Oblique sections (a cut that is not normal to the beam axis) are not planned: blade
   cuts are normal to the blade axis.
 - The GBT signature curve (the critical stress of each mode against the half-wavelength)

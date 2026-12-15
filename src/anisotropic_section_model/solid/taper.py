@@ -63,7 +63,8 @@ def solid_section_taper(start: SectionMesh, end: SectionMesh, distance: float) -
 
 
 def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:
-    """``d`` of a ``solid_section_taper`` coupling for a ply ``param`` (``LayupParameter``)."""
+    """``d`` of a ``solid_section_taper`` coupling for a ply ``param`` (``LayupParameter`` or
+    ``TiltParameter``)."""
     from anisotropic_section_model.solid.layup_sensitivity import (_axial_modulus_derivative, _point_rates,
                                                                    material_derivative)
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
@@ -79,9 +80,10 @@ def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:
     elems = {e for e, t in enumerate(mid.plies) if t is not None and tuple(t) == tag}
     rate = (end.nodes - start.nodes) / distance
     Ex = an._axial_modulus
-    if param.kind == "angle":
+    if param.kind in ("angle", "tilt"):
         dEx = {e: _axial_modulus_derivative(mid.element_stiffness(e), material_derivative(
-            mid.materials[mid.material_ids[e]], mid.theta[e], mid.alpha[e])) for e in elems}
+            mid.materials[mid.material_ids[e]], mid.theta[e], mid.alpha[e], mid.tilt_of(e), param.kind))
+            for e in elems}
         rates = None
         drate = np.zeros_like(rate)
     else:

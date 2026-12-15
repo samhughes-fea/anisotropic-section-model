@@ -37,7 +37,7 @@ anisotropic.
 | Layups: building, choosing or editing a laminate, drop and stagger rules, and binding a wall or layer to its laminate | [plybook](https://github.com/samhughes-fea/plybook) (handed over as a laminates map or callable; ASM does not import it) |
 | Where a ply lies on the blade in metres, and exact rates along the span | [implicit-geometry-kernel](https://github.com/samhughes-fea/implicit-geometry-kernel) |
 | Studies of reference or private blades against other section codes (global V&V), orchestration | tidalshell |
-| Nonlinear material, damage and fatigue | Not modelled ([0009](docs/decisions/0009-modelling-scope.md)) |
+| Nonlinear material, damage, fatigue and temperature-dependent stiffness | Not modelled ([0009](docs/decisions/0009-modelling-scope.md)) |
 | Oblique sections | Not planned ([0009](docs/decisions/0009-modelling-scope.md)) |
 
 The line with every neighbour is listed in tidalshell's `docs/boundaries.md` ("Section:

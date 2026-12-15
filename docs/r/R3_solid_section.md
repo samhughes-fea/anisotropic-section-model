@@ -16,8 +16,10 @@ contract.
    $\mathbf{T}_r$ of (R0.1) and (R0.2).
 2. **Voigt order.** 3D stresses and engineering strains in section axes are ordered
    $[xx, yy, zz, yz, xz, xy]$.
-3. **Material axes.** Each element has a 3D orthotropic material with nine engineering
-   constants in its own axes 1, 2, 3, its stiffness $\mathbf{C}_{123}$. In a laminated wall
+3. **Material axes.** Each element has a 3D material in its own axes 1, 2, 3, its
+   stiffness $\mathbf{C}_{123}$: orthotropic with nine engineering constants
+   (`SolidMaterial`), or any symmetric positive-definite $6\times6$ with 21 constants
+   (`GeneralSolidMaterial`, laminate-constitutive-model's `AnisotropicProperties3D`). In a laminated wall
    the wall direction $\mathbf{s}$ lies in the section plane at angle $\alpha$ from $y$
    towards $z$, the normal is $\mathbf{n} = \mathbf{x} \times \mathbf{s}$, and a ply at angle
    $\theta$ from $x$ towards $s$ has
@@ -30,6 +32,13 @@ contract.
    \mathbf{e}_3 = \mathbf{n} .
    \tag{R3.1}
    \end{equation*}
+
+   A third angle, the tilt $\varphi$ (`SectionMesh.tilt`), turns the ply's plane out of the
+   wall plane about $\mathbf{s}$, as for a fibre laid on a helical skin or a ramp: in (R3.1)
+   $\mathbf{x}$ becomes $\mathbf{d}_1 = \cos\varphi\,\mathbf{x} + \sin\varphi\,\mathbf{n}$ and
+   $\mathbf{e}_3 = \mathbf{d}_1 \times \mathbf{s}$. $\varphi = 0$ is (R3.1) bit for bit. With
+   $\theta$, $\alpha$ and $\varphi$ every orientation of the material axes can be reached, as
+   with VABS's three Euler angles.
 
 4. **Section stiffness of a material point.** With $\mathbf{T}$ the stress transformation
    (Bond) matrix of the rotation from material to section axes,
@@ -139,7 +148,9 @@ rates of a bending gradient, the transverse shear and interlaminar stresses of t
 section's shear forces are part of the state. They are reported in section axes, in
 material axes ($[11, 22, 33, 23, 13, 12]$, by the inverse of (R3.2)) and in wall axes
 $[xx, ss, nn, sn, xn, xs]$, whose $\sigma_{nn}$, $\tau_{sn}$ and $\tau_{xn}$ are the
-interlaminar stresses ([R7]).
+interlaminar stresses ([R7]). In a tilted element the wall axes turn with the ply's plane
+($\mathbf{d}_1$, $\mathbf{s}$, $\mathbf{d}_1 \times \mathbf{s}$), so they stay its in-plane
+and normal directions.
 
 ## 4. Algorithm
 
@@ -155,8 +166,9 @@ interlaminar stresses ([R7]).
 
 `solid.SolidSectionAnalysis` (`stiffness`, `flexibility`, `classical_stiffness`,
 `shear_centre`, `tension_centre`, `warping_constant`, `mass_properties`,
-`point_stresses`, `stress_at`); `solid.SolidMaterial` and `solid.material_axes`,
-`solid.bond_matrix` (R3.1, R3.2); `solid.SectionMesh` with its builders
+`point_stresses`, `stress_at`); `solid.SolidMaterial`, `solid.GeneralSolidMaterial`,
+`solid.material_from_card` and `solid.material_axes`, `solid.bond_matrix` (R3.1, R3.2);
+`solid.SectionMesh` (its `tilt`, `with_tilt` and `with_helical_fibres`) with its builders
 (`from_thin_walled`, `from_gmsh`, `solid.structured`, `solid.from_geometry`).
 `SolidSection` reports the results in B by (R0.6).
 
@@ -175,6 +187,10 @@ interlaminar stresses ([R7]).
   5; the material rotation conventions (R3.1); and the 3D material condensed to plane
   stress in wall axes recovering the thin-walled ply's $\bar{\mathbf Q}$ for any $\theta$ and
   $\alpha$, so the two engines put the fibres in the same place.
+- `tests/test_solid_general_material.py`: an orthotropic material given as a $6\times6$,
+  and zero tilt everywhere, give the section bit for bit; a homogeneous bar of a general
+  material at any three angles stretches by $S'_{xx}/A$ (its compliance turned by
+  (R3.2)) to 1e-10; the tilted axes, free strains and writers' refusals.
 - `tests/test_isotropic_sections.py`: a solid rectangle against the isotropic closed
   forms, and its shear coefficient against 5/6.
 - `tests/test_benchmark_becas_same_mesh.py`: BECAS on the same meshes, term by term.
