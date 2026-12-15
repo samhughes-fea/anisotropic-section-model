@@ -61,6 +61,12 @@ drift ``r' . grad`` in the rows of ``d/dx``) and the fibres tilt to ``(1, y', z'
 (``_taper_point``), and the operators' rates along the beam (``_taper_rates``) enter the
 warping equation and the derivative of the warping (``_tapered_solution``). First order in
 the taper; a tapered strip has its plane-stress energy to 3e-6 (R9 section 3.5).
+With ``taper_order=2`` (and, optionally, the nodes' ``taper_accelerations`` ``d2r/dx2``) the
+expansion goes one order further (``_tapered_solution_2``, R9 section 3.6): the operators'
+first and second rates come from the section assembled on its moved meshes
+(``_taper_jets``), and the warping is solved to second order in the rates. On a sandwich
+strip whose core is a thousandth as stiff as its faces it misses 3e-4 of the taper's effect
+where the first order misses 8 %.
 With ``initial_curvature`` as well the same solve runs on the curved operators: the
 rates carry the metric ``sqrt(g)``, which moves with the point, and the twist's gradient
 term, the drift and the fibre tilt divide by ``sqrt(g)``, and the forces turn with the
@@ -85,7 +91,7 @@ docs/element_library/solid_section_analysis.md
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -350,6 +356,45 @@ def _solve_rate_system(S, N1, N2, Tk: npt.NDArray[np.float64], rhs: npt.NDArray[
     return np.ascontiguousarray(X.real)
 
 
+class _RateSolver:
+    """``_solve_rate_system`` for many right-hand sides on the same ``S``, ``N1``, ``N2`` and
+    ``Tk``: the Schur form and one factorization per diagonal shift are kept and reused (the
+    second-order taper solves seven systems on one operator). The arithmetic is that of
+    ``_solve_rate_system``; the memory is one factorization of ``S`` per distinct shift (one
+    for a straight beam, up to six for curved rates)."""
+
+    def __init__(self, S, N1, N2, Tk: npt.NDArray[np.float64]) -> None:
+        self.S, self.N1, self.N2 = sp.csc_matrix(S), N1, N2
+        self.U, self.Q = sla.schur(np.asarray(Tk, dtype=complex), output="complex")
+        self.U2 = self.U @ self.U
+        self._lu: Dict[Tuple[complex, complex], Tuple[Any, bool]] = {}
+
+    def _factor(self, shift: Tuple[complex, complex]):
+        if shift not in self._lu:
+            real = shift[0].imag == 0.0 and shift[1].imag == 0.0
+            A = self.S - shift[0] * self.N1 - shift[1] * self.N2
+            A = sp.csc_matrix(A.real.astype(np.float64) if real else A.astype(np.complex128))
+            A.sort_indices()
+            self._lu[shift] = (spla.splu(A), real)
+        return self._lu[shift]
+
+    def solve(self, rhs: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``X`` (n, 6) with ``S X - N1 X Tk - N2 X Tk^2 = rhs``."""
+        U, U2 = self.U, self.U2
+        B = np.asarray(rhs, dtype=complex) @ self.Q
+        Y = np.zeros((B.shape[0], 6), dtype=complex)
+        for j in range(6):
+            b = B[:, j].copy()
+            for i in range(j):
+                if U[i, j] != 0.0:
+                    b += U[i, j] * (self.N1 @ Y[:, i])
+                if U2[i, j] != 0.0:
+                    b += U2[i, j] * (self.N2 @ Y[:, i])
+            lu, real = self._factor((U[j, j], U2[j, j]))
+            Y[:, j] = lu.solve(b.real) + 1j * lu.solve(b.imag) if real else lu.solve(b)
+        return np.ascontiguousarray((Y @ self.Q.conj().T).real)
+
+
 @dataclass(frozen=True)
 class PointStress:
     """3D state at a point of the section.
@@ -420,6 +465,16 @@ class SolidSectionAnalysis:
         equations, so the Resal effect and the free inclined surfaces are in. The 6 x 6,
         centres and stresses carry the taper; the restrained-warping (Benscoter) data are the
         prismatic section's, with the tapered 6 x 6. Not with ``initial_curvature`` yet.
+    taper_accelerations : array (n_nodes, 2), optional
+        ``d2r/dx2`` of every mesh node, in the mesh's own axes: how the taper itself changes
+        along the beam at the station (a depth that varies quadratically, a chord that
+        flares). Only with ``taper_order=2``; zero if left out.
+    taper_order : {1, 2}
+        Order in the taper of the solved section (default 1, as before). ``2`` keeps the
+        terms of second order in the rates and the first order of the accelerations
+        (``_tapered_solution_2``, R9 section 3.6). The 6 x 6, centres, stresses and the
+        unit-force states carry it; the Benscoter data, the spectrum's rates and the load
+        corrections of a tapered section stay first order.
 
     Attributes
     ----------
@@ -433,15 +488,30 @@ class SolidSectionAnalysis:
     """
 
     def __init__(self, mesh: SectionMesh, initial_curvature: Optional[Sequence[float]] = None,
-                 taper_rates: Optional[npt.ArrayLike] = None) -> None:
+                 taper_rates: Optional[npt.ArrayLike] = None, *,
+                 taper_accelerations: Optional[npt.ArrayLike] = None, taper_order: int = 1) -> None:
         self.mesh = mesh
         self.taper_rates: Optional[npt.NDArray[np.float64]] = None
+        if taper_order not in (1, 2):
+            raise ValueError(f"taper_order must be 1 or 2, got {taper_order!r}")
+        self.taper_order = int(taper_order)
+        self.taper_accelerations: Optional[npt.NDArray[np.float64]] = None
         if taper_rates is not None:
             V = np.array(taper_rates, dtype=np.float64)
             if V.shape != mesh.nodes.shape:
                 raise ValueError(f"taper_rates must be (n_nodes, 2) = {mesh.nodes.shape}, got {V.shape}")
             if np.any(V):
                 self.taper_rates = V
+        if taper_accelerations is not None:
+            Acc = np.array(taper_accelerations, dtype=np.float64)
+            if Acc.shape != mesh.nodes.shape:
+                raise ValueError(f"taper_accelerations must be (n_nodes, 2) = {mesh.nodes.shape}, got {Acc.shape}")
+            if np.any(Acc):
+                if self.taper_order != 2:
+                    raise ValueError("taper_accelerations enter at second order in the taper: give taper_order=2")
+                self.taper_accelerations = Acc
+                if self.taper_rates is None:
+                    self.taper_rates = np.zeros_like(Acc)
         self.initial_curvature: Tuple[float, float, float] = (0.0, 0.0, 0.0)
         self._rates: Optional[Tuple[float, float, float]] = None
         if initial_curvature is not None:
@@ -505,14 +575,16 @@ class SolidSectionAnalysis:
         return out
 
     @classmethod
-    def between(cls, start: SectionMesh, end: SectionMesh, distance: float) -> "SolidSectionAnalysis":
+    def between(cls, start: SectionMesh, end: SectionMesh, distance: float,
+                taper_order: int = 1) -> "SolidSectionAnalysis":
         """The tapered section midway between two meshes of the same topology ``distance``
         apart (``end`` further along ``x``): the mean mesh, with node rates
         ``(end - start) / distance``. The two meshes are inputs at one station, as for
-        ``solid.taper.solid_section_taper``."""
+        ``solid.taper.solid_section_taper``. Two meshes give no acceleration, so
+        ``taper_order=2`` takes the nodes as moving linearly between them."""
         if distance <= 0.0:
             raise ValueError("distance must be positive")
-        return cls(_middle(start, end), taper_rates=(end.nodes - start.nodes) / distance)
+        return cls(_middle(start, end), taper_rates=(end.nodes - start.nodes) / distance, taper_order=taper_order)
 
     @cached_property
     def _straight(self) -> "SolidSectionAnalysis":
@@ -629,6 +701,8 @@ class SolidSectionAnalysis:
                 rhs0[nd:nd + 6] = np.eye(6) - L.T @ W1
                 X0 = lu.solve(rhs0)
                 W0, P0 = X0[:nd], X0[nd:nd + 6]
+            elif self.taper_rates is not None and self.taper_order == 2:
+                W0, P0, W1, P1 = self._tapered_solution_2(D)
             elif self.taper_rates is not None:
                 W0, P0, W1, P1 = self._tapered_solution(D)
             else:
@@ -790,6 +864,121 @@ class SolidSectionAnalysis:
         X = _solve_rate_system(S + K0, N1 + K1, N2, Tk, rhs)
         G, P = X[:nd], X[nd:nd + 6]
         return G, P, G @ Tk + Xx[:nd], P @ Tk + Xx[nd:nd + 6]
+
+    #: the operators ``_taper_jets`` differentiates along the beam
+    _JET_KEYS = ("E", "Cx", "Mx", "R", "L", "A", "D_modes")
+    #: step of ``_taper_jets``: the fraction of the section's size a node moves in one step
+    _JET_STEP = 1e-2
+
+    def _taper_jets(self) -> Dict[str, Tuple[Any, Any, Any]]:
+        """The station's operators and their first and second rates along the tapered beam,
+        at fixed material point: ``{key: (value, d/dx, d2/dx2)}`` for ``_JET_KEYS``.
+
+        At ``x`` a node is at ``r + x r' + x^2 r''/2`` and moves at ``r' + x r''``, so the
+        section there is this mesh moved to those positions and solved with those rates
+        (``_taper_point``: the fibre tilt and the drift, the metric of a curved beam). Its
+        operators are assembled exactly, on the same unknowns, and the rates are the
+        five-point central differences of them at ``x = 0, +-h, +-2h``, with ``h`` moving the
+        fastest node ``_JET_STEP`` of the section's size: the truncation is ``(h r'/a)^4``
+        (1e-8 of a rate), the rounding ``eps / (h r'/a)^2`` (1e-12). Unlike
+        ``_taper_rates`` the drift's and the tilt's own rates are in.
+        """
+        V = self.taper_rates
+        assert V is not None
+        Acc = self.taper_accelerations if self.taper_accelerations is not None else np.zeros_like(V)
+        size = float(np.ptp(self.mesh.nodes, axis=0).max())
+        speed = max(float(np.abs(V).max()), float(np.sqrt(np.abs(Acc).max() * size)))
+        h = self._JET_STEP * size / speed
+        vals: Dict[int, Dict[str, Any]] = {}
+        for k in (-2, -1, 0, 1, 2):
+            x = k * h
+            if k == 0:
+                mm = self._matrices
+            else:
+                moved = replace(self.mesh, nodes=self.mesh.nodes + x * V + 0.5 * x * x * Acc)
+                mm = SolidSectionAnalysis(moved, initial_curvature=self.initial_curvature,
+                                          taper_rates=V + x * Acc)._matrices
+            vals[k] = {key: (sp.csr_matrix(mm[key]) if sp.issparse(mm[key]) else np.asarray(mm[key]))
+                       for key in self._JET_KEYS}
+        out = {}
+        for key in self._JET_KEYS:
+            f = {k: vals[k][key] for k in vals}
+            d1 = (f[-2] - 8.0 * f[-1] + 8.0 * f[1] - f[2]) / (12.0 * h)
+            d2 = (-f[-2] + 16.0 * f[-1] - 30.0 * f[0] + 16.0 * f[1] - f[2]) / (12.0 * h * h)
+            out[key] = (f[0], d1, d2)
+        return out
+
+    def _tapered_solution_2(self, D: npt.NDArray[np.float64]):
+        """Warping and strains per unit section force of a tapered section, to second order
+        in the taper (``taper_order=2``, R9 section 3.6).
+
+        With ``y = (g, psi, lam) = X(x) F(x)`` and ``F' = Tk F`` the warping equation of the
+        tapered beam is ``S X - N1 (X' + X Tk) - N2 (X'' + 2 X' Tk + X Tk^2) = J`` at every
+        ``x``, where ``S`` holds the integration-by-parts rates ``-Cx^T'``, ``-L'`` and ``N1``
+        the rate ``Mx'`` (R9.7). With ``Sk[Y] = S Y - N1 Y Tk - N2 Y Tk^2``, the station's own
+        operator, the slow solution is expanded in the number of ``x`` derivatives::
+
+            X0 = Sk^-1 J,   X1 = Sk^-1 (N1 X0' + 2 N2 X0' Tk),
+            X2 = Sk^-1 (N1 X1' + 2 N2 X1' Tk + N2 X0''),
+
+        with ``X0'``, ``X0''`` and ``X1'`` from differentiating those equations along ``x``
+        (the rates of ``_taper_jets``). ``X = X0 + X1 + X2`` and ``X' = X0' + X1'`` leave out
+        third order. The first-order solve (``_tapered_solution``) is ``X0 + X1`` with the
+        prismatic section's ``X0'``.
+        """
+        jets = self._taper_jets()
+        nd = self.n_dof
+        nD = D.shape[1]
+        n_tot = nd + 6 + nD
+        csr = sp.csr_matrix
+        Rm = np.linalg.lstsq(jets["D_modes"][0], D, rcond=None)[0]       # D = D_modes Rm, held along x
+
+        def saddle(E, R, A, Dm):
+            Dd = Dm @ Rm
+            return sp.bmat([[csr(E), csr(R), csr(Dd)], [csr(R.T), csr(A), None], [csr(Dd.T), None, None]],
+                           format="csr")
+
+        def first(Cx, L):
+            return sp.bmat([[csr(-(Cx - Cx.T)), csr(L), None], [csr(-L.T), None, None],
+                            [None, None, csr((nD, nD))]], format="csr")
+
+        def second(Mx):
+            return sp.bmat([[csr(Mx), None], [None, csr((6 + nD, 6 + nD))]], format="csr")
+
+        def by_parts(Cx_x, L_x):
+            return sp.bmat([[csr(-Cx_x.T), csr(-L_x), None], [None, csr((6, 6)), None],
+                            [None, None, csr((nD, nD))]], format="csr")
+
+        E, Cx, Mx, R, L, A, Dm = (jets[k] for k in self._JET_KEYS)
+        S = saddle(E[0], R[0], A[0], Dm[0]) + by_parts(Cx[1], L[1])
+        S_x = saddle(E[1], R[1], A[1], Dm[1]) + by_parts(Cx[2], L[2])
+        S_xx = saddle(E[2], R[2], A[2], Dm[2])                         # + third rates: third order
+        N1 = first(Cx[0], L[0]) + second(Mx[1])
+        N1_x = first(Cx[1], L[1]) + second(Mx[2])
+        N1_xx = first(Cx[2], L[2])
+        N2, N2_x, N2_xx = second(Mx[0]), second(Mx[1]), second(Mx[2])
+        Tk = _rate_map(self._rates)
+        Tk2 = Tk @ Tk
+
+        def sk_x(Y):
+            return S_x @ Y - N1_x @ Y @ Tk - N2_x @ Y @ Tk2
+
+        def sk_xx(Y):
+            return S_xx @ Y - N1_xx @ Y @ Tk - N2_xx @ Y @ Tk2
+
+        J = np.zeros((n_tot, 6))
+        J[nd:nd + 6] = np.eye(6)
+        inv = _RateSolver(S, N1, N2, Tk).solve
+        X0 = inv(J)
+        X0_x = -inv(sk_x(X0))
+        X0_xx = -inv(sk_xx(X0) + 2.0 * sk_x(X0_x))
+        X1 = inv(N1 @ X0_x + 2.0 * N2 @ X0_x @ Tk)
+        X1_x = inv(N1_x @ X0_x + N1 @ X0_xx + 2.0 * (N2_x @ X0_x + N2 @ X0_xx) @ Tk - sk_x(X1))
+        X2 = inv(N1 @ X1_x + 2.0 * N2 @ X1_x @ Tk + N2 @ X0_xx)
+        X = X0 + X1 + X2
+        X_x = X0_x + X1_x
+        G, P = X[:nd], X[nd:nd + 6]
+        return G, P, G @ Tk + X_x[:nd], P @ Tk + X_x[nd:nd + 6]
 
     @staticmethod
     def _phi(p: _Point, P0, W0f, W1f) -> npt.NDArray[np.float64]:
