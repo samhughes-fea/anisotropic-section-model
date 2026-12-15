@@ -14,7 +14,7 @@ import pytest
 pytest.importorskip("laminate_constitutive_model")
 
 BENCH = Path(__file__).resolve().parents[1] / "benchmarks" / "becas_same_mesh"
-sys.path.insert(0, str(BENCH))
+sys.path.append(str(BENCH))
 
 import stresses as S  # noqa: E402
 

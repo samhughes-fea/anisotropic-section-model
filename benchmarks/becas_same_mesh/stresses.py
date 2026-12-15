@@ -40,7 +40,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.append(str(HERE))
 sys.path.append(str(HERE.parent / "vabs_becas"))
 
 from laminate_constitutive_model import StrengthProperties3D  # noqa: E402
@@ -58,7 +58,15 @@ from anisotropic_section_model.ply_failure import tsai_wu  # noqa: E402
 from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
 from becas_cases import BUILT  # noqa: E402
 from reference import BECAS_FROM_ASM  # noqa: E402
-from run import fingerprints_match, input_fingerprint  # noqa: E402
+import importlib.util  # noqa: E402
+
+# becas_same_mesh/run.py under its own name: a bare "import run" would take whichever run.py
+# is first on sys.path (scripts/validation.py has several)
+_spec = importlib.util.spec_from_file_location("becas_same_mesh_run", HERE / "run.py")
+_same_mesh = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = _same_mesh
+_spec.loader.exec_module(_same_mesh)
+fingerprints_match, input_fingerprint = _same_mesh.fingerprints_match, _same_mesh.input_fingerprint
 
 REFERENCE = HERE / "becas_stress_reference.json"
 WORK = HERE / "_work" / "stresses"        # generated BECAS input and output (git-ignored)
