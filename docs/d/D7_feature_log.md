@@ -45,6 +45,7 @@ release.
 | FD-036 | Section damping matrix from ply loss factors (parity A4, contract 3.9): `SolidSectionAnalysis.damping_matrix` (complex-moduli solve), `ModeBasis.damping`, `SectionAnalysis.damping`, `SolidMaterial.damping`, BeamDyn's `mu` | [R16](../r/R16_section_damping.md), [D10](D10_package_boundary.md) v3.9 | `test_section_damping.py` | #279 | next |
 | FD-035 | Thermal and moisture loads in the section contract (step 6.3, contract 3.7): `SectionAnalysis.hygrothermal`, `SectionHygrothermal` | [D10](D10_package_boundary.md) v3.7, [R14](../r/R14_hygrothermal_sections.md) | `test_contract_hygrothermal.py` | #258 | next |
 | FD-037 | General anisotropic materials and a third orientation angle (A1, gap G10): `GeneralSolidMaterial`, `material_from_card`, `SectionMesh.tilt`, `with_helical_fibres`, `TiltParameter` | [R3](../r/R3_solid_section.md) §2, [R8](../r/R8_layup_derivatives.md) §3.5, [R12](../r/R12_initial_curvature.md) §6 | `test_solid_general_material.py` | #272 | next |
+| FD-038 | Ply failure over superposed stresses (A3, gap G13, contract 3.10): `SectionStrength(loads=, mode_basis=)`, `load_influence`, `mode_influence`, `eigenstress`, `ModeBasis.fields` | [R7](../r/R7_stress_recovery_failure.md) §3.10, [D10](D10_package_boundary.md) v3.10 | `test_strength_superposed.py` | #273 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

@@ -124,6 +124,11 @@ class ModeBasis:
     ``damping`` is the loss stiffness (2n, 2n) on ``[q', q]``: ``stiffness`` with each
     point's ``C''`` in place of ``C`` (R16 section 3.4), or ``None`` when no material of the
     section is damped.
+
+    ``fields`` (n_full, n), when set, are the nodal fields ``Phi`` on the analysis' full
+    nodal vector (engine axes, 3 per node), so that ``U = fields @ q`` in this basis' frame
+    (``mapped`` keeps that true). ``section_strength.SectionStrength.from_solid(mode_basis=)``
+    recovers stresses from ``[q'; q]`` with them. Not part of the section contract.
     """
 
     kind: str
@@ -135,6 +140,7 @@ class ModeBasis:
     rates: Tuple[float, float, float] = (0.0, 0.0, 0.0)
     loads: Dict[str, npt.NDArray[np.float64]] = dc_field(default_factory=dict)
     damping: Optional[npt.NDArray[np.float64]] = None
+    fields: Optional[npt.NDArray[np.float64]] = dc_field(default=None, repr=False, compare=False)
 
     @property
     def n(self) -> int:
@@ -206,6 +212,7 @@ class ModeBasis:
             damping=None if self.damping is None else L2 @ self.damping @ L2.T,
             supports={k: R @ Lq.T for k, R in self.supports.items()},
             loads={k: L2 @ f for k, f in self.loads.items()},
+            fields=None if self.fields is None else self.fields @ Lq.T,
             frame=frame,
             rates=_triple(np.asarray(L)[3:, 3:] @ np.asarray(self.rates, dtype=np.float64)),
         )
@@ -474,7 +481,7 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
             rx, rs = eigenstress_load(analysis, load)
             vectors[str(name)] = np.concatenate([Phi.T @ rx, Phi.T @ rs])
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,
-                     loads=vectors, damping=Kd)
+                     loads=vectors, damping=Kd, fields=np.asarray(Phi, dtype=np.float64))
 
 
 def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:

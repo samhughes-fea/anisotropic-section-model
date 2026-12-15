@@ -32,12 +32,46 @@ Recovery
 
 Both are Saint-Venant states: the forces vary along the beam as with no distributed load
 (``M_x' = -F_y``, ``M_y' = F_x``), which sets the transverse shear and the interlaminar
-stresses. A distributed load adds only the small ``V'`` part of the interlaminar stresses.
+stresses.
 
 Stresses are linear in the forces, so each section is solved once for six unit forces and
 any number of load cases cost a matrix product; only the failure criteria are evaluated
 per case. Ply stresses are in ply axes, ``ply_failure`` order
 ``[sigma_11, sigma_22, sigma_33, tau_23, tau_13, tau_12]``.
+
+Superposed loads
+----------------
+One stress state per point goes through the criteria (R7 section 8, gap G13). ``loads``
+(name -> load) at build time adds one column block per load to the influence matrices,
+``load_influence[name]`` (m, 6): the load's ply stresses at zero section force. A load case
+is then ``stress = influence @ F + sum_k a_k load_influence[k]``, still a matrix product,
+with ``F`` the section forces the beam carries and ``a_k`` each load's amplitude
+(``evaluate(F, loads={name: a})``).
+
+- A **thermal, moisture or residual load** (R14; both engines): anything the engine's
+  ``hygrothermal`` takes, or its response (``ThinWalledSection.hygrothermal``,
+  ``SolidSection.hygrothermal``, the analyses' ``hygrothermal``). Its block is the free
+  beam's residual stress, net of each ply's free strain. The beam law under the load is
+  ``F = K (psi - a psi_T)`` (contract 3.7), and ``F`` here is that beam force. The stresses
+  are linear in the load state, so ``a`` scales the temperature, moisture and eigenstrain
+  together.
+- A **distributed load** (R15; 2D sections): a ``solid.SectionLoad`` (pressure, body force,
+  gravity, centrifugal). Its block is ``SectionLoads.response(load).stresses``, the
+  load-dependent solution at zero section force, which holds what the Saint-Venant state
+  does not: the stress a pressure puts through a wall and the ``V'`` part of the
+  interlaminar stresses.
+
+A **mode-basis beam** (``from_solid(mode_basis=)``, a ``solid.ModeBasis`` with its
+``fields``) gives its state as amplitudes ``z = [q'; q]`` (2n) rather than as forces:
+``mode_influence`` (m, 6, 2n) maps them to the ply stresses, ``C (N_x Phi q' + B Phi q)``
+with the section's own (curved, if so) operators, and ``evaluate(None, modes=z, loads={name: a})``
+adds each thermal load's eigenstress ``-C eps_T`` (``eigenstress[name]``): the beam's
+amplitudes already hold the free beam's deformation and, to the basis' extent, a
+distributed load's. A mode-basis state takes no section forces and no distributed load.
+
+The criteria stay laminate-constitutive-model's; envelopes over load cases and stations
+are the beam solver's (1d-fem). Layup derivatives (``influence_derivative``,
+``derivative``) are of the Saint-Venant block only.
 
 Layup derivatives
 -----------------
@@ -65,7 +99,7 @@ CriticalDerivative.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -158,6 +192,10 @@ class SectionStrengthResult:
     forces: Array
     stress: Array
     exposures: Dict[str, np.ndarray]
+    #: amplitudes of the superposed loads of this case, by name
+    loads: Dict[str, float] = field(default_factory=dict)
+    #: the mode-basis state ``[q'; q]`` of this case, if given in place of forces
+    modes: Optional[Array] = None
 
     def exposure(self, criterion: str = "exposure") -> Array:
         """Exposure per point for ``criterion`` (one of ``ply_failure.CRITERIA``, or the envelope)."""
@@ -294,6 +332,108 @@ def _strength_of_card(material) -> Optional[Strength]:
     return getattr(material, "strength", None)
 
 
+def _is_section_load(load) -> bool:
+    from anisotropic_section_model.solid.section_loads import SectionLoad
+
+    return isinstance(load, SectionLoad)
+
+
+def _hygro_response(analysis, load, convert: Optional[Callable[[Any], Any]] = None):
+    """The engine response of a thermal load: given (``HygrothermalBeamLoad`` or the
+    analysis' own response) or solved here."""
+    resp = getattr(load, "response", None)
+    if resp is not None and hasattr(load, "free_strains"):
+        load = resp
+    if hasattr(load, "free_strains") and hasattr(load, "analysis"):
+        if load.analysis is not analysis:
+            raise ValueError("a superposed thermal load is the response of another section analysis")
+        return load
+    return analysis.hygrothermal(convert(load) if convert is not None else load)
+
+
+def _check_load_names(loads: Mapping[str, Any]) -> None:
+    if len({str(k) for k in loads}) != len(loads):
+        raise ValueError("superposed load names must be distinct as strings")
+
+
+def _thin_responses(section, analysis, loads: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Each named thermal load's engine response on a thin-walled analysis."""
+    if not loads:
+        return {}
+    _check_load_names(loads)
+    convert = None
+    if hasattr(section, "analysis"):
+        from anisotropic_section_model.thin_walled.hygrothermal import load_to_engine
+
+        names: Dict[str, List[int]] = {}
+        for k, w in enumerate(section.walls):
+            if w.name:
+                names.setdefault(w.name, []).append(k)
+        convert = lambda load: load_to_engine(load, names)  # noqa: E731
+    out = {}
+    for key, load in loads.items():
+        if _is_section_load(load):
+            raise NotImplementedError(f"load {key!r}: distributed loads need a section meshed in 2D "
+                                      "(SectionStrength.from_solid); the thin-walled engine has no "
+                                      "load-dependent solutions yet")
+        out[str(key)] = _hygro_response(analysis, load, convert)
+    return out
+
+
+def _to_material(analysis, element: int, sig: Array) -> Array:
+    """Section-axes Voigt stresses (..., 6) of ``element`` in its material axes."""
+    from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+
+    from anisotropic_section_model.solid.material import material_axes
+
+    th, al = analysis.mesh.theta[element], analysis.mesh.alpha[element]
+    return np.linalg.solve(bond_matrix_3d(material_axes(th, al)), sig)
+
+
+def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loads: Optional[Mapping[str, Any]],
+                      mode_basis: Any) -> None:
+    """Fill the superposed-load and mode-basis blocks of a solid check (``from_solid``)."""
+    pts = analysis._points
+    if loads:
+        _check_load_names(loads)
+        section_loads = None
+        for key, load in loads.items():
+            key = str(key)
+            if _is_section_load(load):
+                if section_loads is None:
+                    from anisotropic_section_model.solid.section_loads import SectionLoads
+
+                    section_loads = SectionLoads(analysis)
+                stresses = section_loads.response(load).stresses
+                out._load_influence[key] = np.array([_to_material(analysis, stresses[r][0], stresses[r][3])
+                                                     for r in keep])
+                out._load_kind[key] = "distributed"
+                continue
+            resp = _hygro_response(analysis, load)
+            states = analysis.point_stresses(hygrothermal=resp)
+            out._load_influence[key] = np.array([states[r].stress_material for r in keep])
+            out._load_kind[key] = "hygrothermal"
+            eps_T = resp.free_strain_points
+            out._eigenstress[key] = np.array([_to_material(analysis, pts[r].element, -pts[r].C @ eps_T[r])
+                                              for r in keep])
+    if mode_basis is not None:
+        Phi = getattr(mode_basis, "fields", None)
+        if Phi is None:
+            raise ValueError("mode_basis carries no nodal fields: build it with solid_mode_basis or "
+                             "SectionAnalysis.from_solid(mode_basis=)")
+        Phi = np.asarray(Phi, dtype=np.float64)
+        if Phi.shape[0] != analysis.n_full:
+            raise ValueError(f"mode_basis fields have {Phi.shape[0]} rows; the analysis has {analysis.n_full} "
+                             "nodal values: it is the basis of another section")
+        blocks = []
+        for r in keep:
+            p = pts[r]
+            Pp = Phi[p.dofs]
+            sig = p.C @ np.hstack([p.Nx @ Pp, p.B @ Pp])        # (6, 2n) section axes
+            blocks.append(_to_material(analysis, p.element, sig))
+        out._mode_influence = np.array(blocks)
+
+
 class SectionStrength:
     """Ply stresses and failure exposures of one section (build with ``from_thin_walled``
     or ``from_solid``; then ``evaluate`` a load case). The attributes hold one entry per
@@ -329,6 +469,13 @@ class SectionStrength:
         self._recovery: Optional[Tuple[Any, list, int]] = None
         #: (analysis, kept quadrature points) of a solid check, for layup derivatives
         self._solid: Optional[Tuple[Any, np.ndarray]] = None
+        #: superposed loads: name -> (m, 6) stresses at zero section force, and their kind
+        self._load_influence: Dict[str, Array] = {}
+        self._load_kind: Dict[str, str] = {}
+        #: name -> (m, 6) eigenstress -C eps_T of a thermal load, for mode-basis states
+        self._eigenstress: Dict[str, Array] = {}
+        #: (m, 6, 2n) ply stresses per mode-basis amplitude [q'; q], or None
+        self._mode_influence: Optional[Array] = None
         self._strengths = list(strengths)
         #: the criteria parameters for laminate-constitutive-model strengths
         self._criterion_parameters: Dict[str, Any] = {"tsai_wu_interaction": tsai_wu_interaction, "puck": puck}
@@ -359,13 +506,39 @@ class SectionStrength:
     def n_points(self) -> int:
         return self._influence.shape[0]
 
+    @property
+    def load_names(self) -> Tuple[str, ...]:
+        """Names of the superposed loads (``loads`` at build time)."""
+        return tuple(self._load_influence)
+
+    @property
+    def load_influence(self) -> Dict[str, Array]:
+        """Ply stresses (m, 6) of each superposed load at unit amplitude and zero section force."""
+        return {k: v.copy() for k, v in self._load_influence.items()}
+
+    @property
+    def load_kinds(self) -> Dict[str, str]:
+        """``"hygrothermal"`` or ``"distributed"`` per superposed load."""
+        return dict(self._load_kind)
+
+    @property
+    def eigenstress(self) -> Dict[str, Array]:
+        """``-C eps_T`` (m, 6, ply axes) of each thermal load, for mode-basis states (2D sections)."""
+        return {k: v.copy() for k, v in self._eigenstress.items()}
+
+    @property
+    def mode_influence(self) -> Optional[Array]:
+        """Ply stresses per mode-basis amplitude, (m, 6, 2n) on ``[q'; q]``, or ``None``."""
+        return None if self._mode_influence is None else self._mode_influence.copy()
+
     # ------------------------------------------------------------------ builders
     @classmethod
     def from_thin_walled(cls, section, strengths: StrengthSpec = None, points_per_wall: int = 5,
                          points_per_ply: int = 3, walls: Optional[Sequence[int]] = None,
                          laminates: Optional[Mapping[int, object]] = None, *,
                          tsai_wu_interaction: Union[str, float, None] = None,
-                         puck: Optional[PuckParameters] = None) -> "SectionStrength":
+                         puck: Optional[PuckParameters] = None,
+                         loads: Optional[Mapping[str, Any]] = None) -> "SectionStrength":
         """Sampling points over the walls of a thin-walled section.
 
         Parameters
@@ -390,6 +563,12 @@ class SectionStrength:
             The Tsai-Wu interaction and Puck's ``PuckParameters`` for the
             laminate-constitutive-model strengths (LCM's defaults if not given); a
             ``MaterialStrength`` keeps its own.
+        loads : dict, optional
+            Thermal, moisture or residual loads to superpose, by name (module docstring):
+            a ``HygrothermalBeamLoad`` (``ThinWalledSection.hygrothermal``), a
+            ``HygrothermalSectionResponse`` of the analysis, or any load the section's
+            ``hygrothermal`` takes (in B for a ``ThinWalledSection``, in the engine's axes
+            for an analysis). Distributed loads need a 2D section (``from_solid``).
         """
         from anisotropic_section_model.thin_walled.stress_recovery import wall_point_stress
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
@@ -401,6 +580,8 @@ class SectionStrength:
             for k, w in enumerate(section.walls):
                 cards[k] = [p.material for p in w.laminate.plies]
                 names[k] = w.name
+        responses = _thin_responses(section, analysis, loads)
+        load_rows: Dict[str, List[Array]] = {k: [] for k in responses}
         lookup = _strength_lookup(strengths, _strength_of_card)
         geometry = analysis.section
         wall_ids = [w.wall_id for w in geometry.walls] if walls is None else list(walls)
@@ -437,12 +618,28 @@ class SectionStrength:
                                            p.stress_ply[2]] for p in st.plies]))
                     plies = st.plies
                 block = np.stack(cols, axis=-1)  # (points through the wall, 6, 6)
+                load_blocks = {}
+                for key, resp in responses.items():
+                    a, _ = geometry.endpoints(w)
+                    t = geometry.tangent(w)
+                    def load_field(ss, resp=resp):
+                        return resp.wall_strains_at(wid, ss), np.zeros(4)
+
+                    def state(si, resp=resp, a=a, t=t):
+                        return resp.state_at(wid, a + si * t)
+
+                    st = wall_point_stress(lam, load_field, wid, float(s), pos, span, analysis.hoop, points_per_ply,
+                                           state)
+                    load_blocks[key] = np.array([[p.stress_ply[0], p.stress_ply[1], p.sigma_nn, p.tau_23, p.tau_13,
+                                                  p.stress_ply[2]] for p in st.plies])
                 kept_rows: List[int] = []
                 for r, p in enumerate(plies):
                     if ply_strength[p.ply] is None:
                         continue
                     kept_rows.append(r)
                     rows.append(block[r])
+                    for key, lb in load_blocks.items():
+                        load_rows[key].append(lb[r])
                     meta["wall"].append(wid)
                     meta["ply"].append(p.ply)
                     meta["position"].append(pos)
@@ -456,11 +653,15 @@ class SectionStrength:
         out = cls(np.array(rows), meta["strength"], meta["wall"], -np.ones(m, dtype=np.int64), meta["ply"],
                   np.array(meta["position"]), meta["n"], meta["names"], "thin_walled", tsai_wu_interaction, puck)
         out._recovery = (analysis, plan, int(points_per_ply))
+        for key, lr in load_rows.items():
+            out._load_influence[key] = np.array(lr, dtype=np.float64)
+            out._load_kind[key] = "hygrothermal"
         return out
 
     @classmethod
     def from_solid(cls, analysis, strengths: StrengthSpec, *, tsai_wu_interaction: Union[str, float, None] = None,
-                   puck: Optional[PuckParameters] = None) -> "SectionStrength":
+                   puck: Optional[PuckParameters] = None, loads: Optional[Mapping[str, Any]] = None,
+                   mode_basis: Any = None) -> "SectionStrength":
         """Sampling points at the quadrature points of a ``solid.SolidSectionAnalysis``.
 
         ``strengths`` is one of:
@@ -475,6 +676,13 @@ class SectionStrength:
 
         ``tsai_wu_interaction`` and ``puck`` are as in ``from_thin_walled``. The analysis'
         section ``(y, z)`` are ``(x, y)`` here.
+
+        ``loads`` (name -> load) superposes loads (module docstring): a thermal, moisture or
+        residual load (a ``HygrothermalBeamLoad`` from ``SolidSection.hygrothermal``, a
+        ``SolidHygrothermalResponse`` of this analysis, or anything
+        ``SolidSectionAnalysis.hygrothermal`` takes, in its axes), or a distributed load
+        (``solid.SectionLoad``, in the mesh's axes). ``mode_basis`` (a ``solid.ModeBasis``
+        of this analysis, with its ``fields``) adds ``mode_influence`` for mode-basis states.
         """
         mesh = analysis.mesh
         tags = mesh.plies
@@ -519,6 +727,7 @@ class SectionStrength:
         out = cls(block[keep], st_list, -np.ones(m, dtype=np.int64), elem, ply, pos, np.zeros(m), names, "solid", tsai_wu_interaction,
                   puck)
         out._solid = (analysis, np.asarray(keep, dtype=np.int64))
+        _solid_superposed(out, analysis, keep, loads, mode_basis)
         return out
 
     @staticmethod
@@ -607,8 +816,9 @@ class SectionStrength:
         f = self._analysis_forces(forces, reference, order)
         return self._engine_influence_derivative(param) @ f
 
-    def gradients(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0), order: str = "beam",
-                  criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA
+    def gradients(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
+                  order: str = "beam", criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA, *,
+                  loads: Optional[Mapping[str, float]] = None, modes: Optional[npt.ArrayLike] = None
                   ) -> Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]:
         """Stresses (m, 6), and per criterion (from ``GRADIENT_CRITERIA``) the exposures (m,), their
         stress gradients ``d f / d stress`` (m, 6, 1/Pa) and, where the criterion has modes, the
@@ -616,15 +826,21 @@ class SectionStrength:
 
         With ``influence`` they give the exposures' gradient with respect to the section
         forces, ``d f_i / d F = influence[i].T @ gradient[i]``: what a beam solver needs for
-        the force part of a layup derivative (``d F / d p``, its adjoint).
+        the force part of a layup derivative (``d F / d p``, its adjoint). With superposed
+        ``loads`` and ``modes`` (as ``evaluate``) the stresses are the superposed ones, and
+        ``d f_i / d a_k = load_influence[k][i] @ gradient[i]``,
+        ``d f_i / d z = mode_influence[i].T @ gradient[i]``.
         """
-        return self._gradients_engine(self._analysis_forces(forces, reference, order), criteria)
+        s = self._superposed(forces, reference, order, loads, modes)[1]
+        return self._gradients_of(s, criteria)
 
     def _gradients_engine(self, f: Array, criteria: Sequence[str]):
+        return self._gradients_of(self._influence @ f, criteria)
+
+    def _gradients_of(self, s: Array, criteria: Sequence[str]):
         unknown = [c for c in criteria if c not in GRADIENT_CRITERIA]
         if unknown:
             raise ValueError(f"no exposure gradient for {unknown}; available: {list(GRADIENT_CRITERIA)}")
-        s = self._influence @ f
         m = self.n_points
         ex = {c: np.empty(m) for c in criteria}
         grad = {c: np.empty((m, 6)) for c in criteria}
@@ -670,18 +886,53 @@ class SectionStrength:
 
     # ------------------------------------------------------------------ evaluation
     def stresses(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
-                 order: str = "beam") -> Array:
-        """Ply-axis stresses (m, 6) at every sampling point for one set of section forces."""
-        f = self._analysis_forces(forces, reference, order)
-        return self._influence @ f
+                 order: str = "beam", *, loads: Optional[Mapping[str, float]] = None,
+                 modes: Optional[npt.ArrayLike] = None) -> Array:
+        """Ply-axis stresses (m, 6) at every sampling point for one load case (as ``evaluate``)."""
+        return self._superposed(forces, reference, order, loads, modes)[1]
+
+    def _superposed(self, forces, reference, order, loads, modes) -> Tuple[Optional[Array], Array]:
+        """``(engine forces or None, stresses (m, 6))`` of one load case: the Saint-Venant
+        block (or the mode-basis block) plus each named load's block times its amplitude."""
+        loads = {} if loads is None else {str(k): float(v) for k, v in dict(loads).items()}
+        unknown = [k for k in loads if k not in self._load_influence]
+        if unknown:
+            raise KeyError(f"no superposed load named {unknown}; built with {list(self._load_influence)}")
+        if modes is not None:
+            if forces is not None:
+                raise ValueError("a mode-basis state carries the whole section state: give forces or modes, not both")
+            if self._mode_influence is None:
+                raise ValueError("no mode basis: build the check with from_solid(mode_basis=)")
+            z = np.asarray(modes, dtype=np.float64).ravel()
+            if z.size != self._mode_influence.shape[-1]:
+                raise ValueError(f"modes must have {self._mode_influence.shape[-1]} amplitudes [q'; q], got {z.size}")
+            s = self._mode_influence @ z
+            for k, a in loads.items():
+                if k not in self._eigenstress:
+                    raise ValueError(f"load {k!r} is a distributed load: a mode-basis state holds it to the "
+                                     "basis' extent already, so it is not superposed")
+                s = s + a * self._eigenstress[k]
+            return None, s
+        f = self._analysis_forces(np.zeros(6) if forces is None else forces, reference, order)
+        s = self._influence @ f
+        for k, a in loads.items():
+            s = s + a * self._load_influence[k]
+        return f, s
 
     def evaluate(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
-                 order: str = "beam") -> SectionStrengthResult:
-        """Stresses and every criterion's exposure for section forces (6,)."""
+                 order: str = "beam", *, loads: Optional[Mapping[str, float]] = None,
+                 modes: Optional[npt.ArrayLike] = None) -> SectionStrengthResult:
+        """Stresses and every criterion's exposure for one load case.
+
+        ``forces`` (6,) are the section forces the beam carries (``None`` for zero, and
+        for a mode-basis state);
+        ``loads`` maps superposed load names to amplitudes (1 for the load as built);
+        ``modes`` is a mode-basis state ``[q'; q]`` (2n,), in place of ``forces``. See
+        the module docstring. The result's ``forces`` are NaN for a mode-basis state.
+        """
         from anisotropic_section_model import axes
 
-        f = self._analysis_forces(forces, reference, order)
-        s = self._influence @ f
+        f, s = self._superposed(forces, reference, order, loads, modes)
         out: Dict[str, np.ndarray] = {}
         for st, idx in self._groups:
             ex = exposures(s[idx], st, **self._criterion_parameters)
@@ -690,7 +941,10 @@ class SectionStrength:
                 if key not in out:
                     out[key] = np.empty(self.n_points, dtype=val.dtype if val.dtype.kind != "U" else object)
                 out[key][idx] = val
-        return SectionStrengthResult(self, axes.from_engine(f), s, out)
+        F = np.full(6, np.nan) if f is None else axes.from_engine(f)
+        used = {} if loads is None else {str(k): float(v) for k, v in dict(loads).items()}
+        z = None if modes is None else np.asarray(modes, dtype=np.float64).ravel().copy()
+        return SectionStrengthResult(self, F, s, out, used, z)
 
     @staticmethod
     def _analysis_forces(forces, reference, order) -> Array:
