@@ -1107,10 +1107,12 @@ class SolidSectionAnalysis:
         Raises
         ------
         NotImplementedError
-            For a section solved with ``initial_curvature`` or ``taper_rates``.
+            For a section solved with ``taper_rates``. A curved or twisted section's free
+            beam is constant in the turning frame and solves the same system on the curved
+            operators (R14 section 3d).
         """
-        if self._rates is not None or self.taper_rates is not None:
-            raise NotImplementedError("thermal and moisture loads on a section solved with initial_curvature or "
+        if self.taper_rates is not None:
+            raise NotImplementedError("thermal and moisture loads on a section solved with "
                                       "taper_rates are not available yet")
         from anisotropic_section_model.solid.hygrothermal import solve
 

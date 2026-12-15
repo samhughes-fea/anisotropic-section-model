@@ -76,8 +76,10 @@ together (R12 section 6a); P6b gives the exact spectrum of curved and twisted se
 twisted sections (R5 section 3.7, contract 3.6); P6e the spectrum of tapered sections, the
 frozen station with each eigenvalue's rate along the beam (R13 section 6c), then its first
 order in the taper (fibre tilt, drift and the amplitude's transport, R13 section 6d); P6f
-the loads on tapered sections, to first order (R15 section 6b); the thin-walled engine on
-the same operator comes next.
+the loads on tapered sections, to first order (R15 section 6b). The parity plan's A2
+finishes P6 without refusals: thermal loads on curved and twisted sections (R14 section
+3d) first, then on tapered sections, mode bases and GBT modes of tapered sections, and a
+coverage test over the grid; the thin-walled engine on the same operator is phase 3.
 
 ```{mermaid}
 flowchart TB

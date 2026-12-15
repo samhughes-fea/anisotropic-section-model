@@ -374,7 +374,8 @@ class HygrothermalEndZone:
     Parameters
     ----------
     analysis : SolidSectionAnalysis
-        A straight prismatic section.
+        A prismatic section, straight, curved or twisted (the curved spectrum's modes,
+        R14 section 3d); not tapered.
     load : SolidHygrothermalLoad
         As ``SolidSectionAnalysis.hygrothermal``.
     n_modes : int, optional
@@ -408,8 +409,8 @@ class HygrothermalEndZone:
 
     def __init__(self, analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad, n_modes: int = 12,
                  end: str = "free", side: str = "start", modes=None) -> None:
-        if getattr(analysis, "taper_rates", None) is not None or getattr(analysis, "_rates", None) is not None:
-            raise NotImplementedError("the end zone of a curved, twisted or tapered section is not available yet")
+        if getattr(analysis, "taper_rates", None) is not None:
+            raise NotImplementedError("the end zone of a tapered section is not available yet")
         if end not in ("free", "clamped"):
             raise ValueError(f"end must be 'free' or 'clamped', got {end!r}")
         if side not in ("start", "end"):

@@ -111,7 +111,7 @@ def test_station_modifiers_refuse_a_section_with_loads(thin):
     assert SectionAnalysis.from_thin_walled(thin).with_pretwist(0.05).hygrothermal is None
 
 
-def test_curved_sections_refuse_loads(strip):
-    curved = SolidSectionAnalysis(strip.mesh, initial_curvature=(0.0, 0.1, 0.0))
+def test_tapered_sections_refuse_loads(strip):
+    tapered = SolidSectionAnalysis(strip.mesh, taper_rates=np.full(strip.mesh.nodes.shape, 0.01))
     with pytest.raises(NotImplementedError):
-        SectionAnalysis.from_solid(curved, hygrothermal={"hot": HOT})
+        SectionAnalysis.from_solid(tapered, hygrothermal={"hot": HOT})
