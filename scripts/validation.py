@@ -289,7 +289,48 @@ if (ROOT / "benchmarks" / "precomp_same_section" / "precomp_reference.json").exi
               "test_asm_against_recorded_precomp")(lambda n=_name: _precomp_against_stored(n))
 
 
-# --- V9 OpenSG on the same mesh and on tapered and pretwisted segments ---------------------
+# --- V9 ANBA4 on the same mesh ----------------------------------------------------------------
+
+_ANBA4: Dict[str, object] = {}
+
+
+def _anba4_case(case):
+    if not _ANBA4:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "anba4_same_mesh_run", ROOT / "benchmarks" / "anba4_same_mesh" / "run.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _ANBA4["bench"] = mod
+        _ANBA4["stored"] = json.loads((ROOT / "benchmarks" / "anba4_same_mesh" / "anba4_reference.json").read_text())
+    bench, ref = _ANBA4["bench"], _ANBA4["stored"][case]
+    if case not in _ANBA4:
+        _ANBA4[case] = bench.asm(bench.mesh_for(case), ref["load"], ref["stress_cells"])
+    return bench, ref, _ANBA4[case]
+
+
+def _anba4_K(case):
+    bench, ref, A = _anba4_case(case)
+    return max(bench.scaled(A["K"], ref["K"]), bench.scaled(A["M"], ref["M"]))
+
+
+def _anba4_stress(case):
+    bench, ref, A = _anba4_case(case)
+    return max(bench.stress_error(A["global"], ref["global"]), bench.stress_error(A["local"], ref["local"]))
+
+
+if (ROOT / "benchmarks" / "anba4_same_mesh" / "anba4_reference.json").exists():
+    for _name in ("S1", "S2", "S3_22.5", "C2", "tube", "pipe", "layered_cylinder", "box_cus", "box_cas", "mh104"):
+        check("V9", f"{_name}: 6 × 6 and mass matrix against ANBA4 on the same mesh",
+              "ANBA4 (stored by run.py --anba4)", 1e-8, "test_asm_matches_anba4_on_the_same_mesh",
+              unit="scaled")(lambda n=_name: _anba4_K(n))
+        check("V9", f"{_name}: cell-mean stresses, section and material axes, against ANBA4",
+              "ANBA4 (stored by run.py --anba4)", 1e-8, "test_asm_matches_anba4_on_the_same_mesh",
+              unit="of max")(lambda n=_name: _anba4_stress(n))
+
+
+# --- V10 OpenSG on the same mesh and on tapered and pretwisted segments ---------------------
 
 _OPENSG_BENCH: list = []
 
@@ -335,17 +376,17 @@ def _opensg_segment(name, what):
 
 if (ROOT / "benchmarks" / "opensg_same_mesh" / "opensg_reference.json").exists():
     for _name in ("iso_rectangle", "carbon_rectangle_30", "layered_rectangle", "composite_box"):
-        check("V9", f"{_name}: 6 x 6 on the same Q4 mesh", "OpenSG (stored by run.py --opensg)", 1e-12,
+        check("V10", f"{_name}: 6 x 6 on the same Q4 mesh", "OpenSG (stored by run.py --opensg)", 1e-12,
               "test_same_mesh_matches_opensg_to_round_off", unit="scaled")(lambda n=_name: _opensg_section(n))
     for _name, _text in (("strip_taper_05", "depth slope 0.05"), ("strip_taper_10", "depth slope 0.1")):
-        check("V9", f"Tapered strip, {_text}: classical segment law, every diagonal term",
+        check("V10", f"Tapered strip, {_text}: classical segment law, every diagonal term",
               "OpenSG 3D segment (stored)", 5e-3, "test_tapered_strip_matches_opensg")(
             lambda n=_name: _opensg_segment(n, "diag"))
     for _name, _text in (("strip_twist_02", "0.2"), ("strip_twist_04", "0.4")):
-        check("V9", f"Pretwisted strip, {_text} rad per width: extension-twist coupling",
+        check("V10", f"Pretwisted strip, {_text} rad per width: extension-twist coupling",
               "OpenSG 3D segment (stored)", 1e-3, "test_pretwisted_strip_matches_opensg")(
             lambda n=_name: _opensg_segment(n, "coupling"))
-        check("V9", f"Pretwisted strip, {_text} rad per width: EA and GJ",
+        check("V10", f"Pretwisted strip, {_text} rad per width: EA and GJ",
               "OpenSG 3D segment (stored)", 5e-3, "test_pretwisted_strip_matches_opensg")(
             lambda n=_name: _opensg_segment(n, "ea_gj"))
 
@@ -625,7 +666,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"

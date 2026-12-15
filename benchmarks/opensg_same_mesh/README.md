@@ -33,7 +33,7 @@ anything else, so a changed input is rerun (`--opensg`, `golden-change`) and nev
 
 ## Results
 
-See [RESULTS.md](RESULTS.md), which `run.py` writes, and [V9](../../docs/v/V9_opensg.md).
+See [RESULTS.md](RESULTS.md), which `run.py` writes, and [V10](../../docs/v/V10_opensg.md).
 On the same mesh every term agrees to 1e-14 (8e-14 on the box), and so does a prismatic segment
 on OpenSG's aperiodic route. The extension-twist coupling of a pretwisted strip agrees to 3e-4,
 and the tapered homogeneous strips' classical terms to 0.3 %. On the thin boxes, ASM's solved taper puts GJ

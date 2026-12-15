@@ -1,4 +1,4 @@
-# V9 · OpenSG on the same mesh and on 3D segments
+# V10 · OpenSG on the same mesh and on 3D segments
 
 Checks [R3](../r/R3_solid_section.md) and [R9](../r/R9_pretwist_taper.md): OpenSG, the
 mechanics-of-structure-genome code of Yu's group (Purdue, Apache-2.0), solves the same
@@ -49,7 +49,7 @@ enters.
 
 ## Results
 
-```{include} measured/V9.md
+```{include} measured/V10.md
 ```
 
 The full table, with each segment's terms against the prismatic stations as well, is in the

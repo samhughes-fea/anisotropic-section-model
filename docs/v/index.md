@@ -19,7 +19,8 @@ back.
 | [V6](V6_strength_derivatives.md) | Strength and layup derivatives | Exposures at the strengths, linearity, derivatives against finite differences, ply stresses against a shell model | R7, R8 | `test_ply_failure.py`, `test_strength_checks.py`, `test_strength_layup_derivative.py`, `test_solid_layup_sensitivity.py`, examples 14, 15 and 44 |
 | [V7](V7_examples.md) | The worked examples | Each example's checks, count and margin | all | `test_examples.py`, CI's `examples` job |
 | [V8](V8_precomp_same_section.md) | PreComp on the same section | The thin-walled section against PreComp (through WISDEM) on four tubes, after PreComp's outer perimeter and per-ply hoop condensation | R2 | `test_benchmark_precomp_same_section.py`, `benchmarks/precomp_same_section` |
-| [V9](V9_opensg.md) | OpenSG on the same mesh and on 3D segments | The solid section against OpenSG on the same Q4 meshes (6 x 6, mass); tapered and pretwisted segments against OpenSG's 3D segments | R3, R9 | `test_benchmark_opensg.py`, `benchmarks/opensg_same_mesh` |
+| [V9](V9_anba4_same_mesh.md) | ANBA4 on the same mesh | The solid section against ANBA4 run on identical triangle meshes, 10 cases: 6 × 6, mass matrix, centres and cell-mean stresses; converged meshes | R3, R7 | `test_benchmark_anba4_same_mesh.py`, `benchmarks/anba4_same_mesh` |
+| [V10](V10_opensg.md) | OpenSG on the same mesh and on 3D segments | The solid section against OpenSG on the same Q4 meshes (6 x 6, mass); tapered and pretwisted segments against OpenSG's 3D segments | R3, R9 | `test_benchmark_opensg.py`, `benchmarks/opensg_same_mesh` |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -53,5 +54,6 @@ V5_beams_beamdyn
 V6_strength_derivatives
 V7_examples
 V8_precomp_same_section
-V9_opensg
+V9_anba4_same_mesh
+V10_opensg
 ```
