@@ -9,4 +9,6 @@ version with the numbers (the shared standard's external-codes rule).
   ``BECAS_HOME``, run in MATLAB or Octave by our driver ``run_becas.m``).
 - :mod:`~anisotropic_section_model.external.precomp`: PreComp, through WISDEM (an optional
   ``pip install wisdem``; Apache-2.0).
+- :mod:`~anisotropic_section_model.external.anba4`: ANBA4 (GPL-3.0; DOLFIN 2019, Linux or
+  macOS), run by our driver ``run_anba4.py`` in the interpreter named by ``ANBA4_PYTHON``.
 """

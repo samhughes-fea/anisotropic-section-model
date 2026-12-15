@@ -42,6 +42,7 @@ release.
 | FD-032 | Tapered spectrum at first order: `SpectralMode.lam_shift`, `transport`, `local_rate` | [R13](../r/R13_section_spectrum.md) §6d | `test_section_spectrum_tapered.py`, example 52 | #251 | next |
 | FD-033 | Thermal end zones from the spectrum and mode-basis load vectors (P5b): `HygrothermalEndZone`, `ModeBasis.loads` | [R14](../r/R14_hygrothermal_sections.md) §3c | `test_hygrothermal_end_zone.py`, example 47 | #250 | next |
 | FD-035 | Thermal and moisture loads in the section contract (step 6.3, contract 3.7): `SectionAnalysis.hygrothermal`, `SectionHygrothermal` | [D10](D10_package_boundary.md) v3.7, [R14](../r/R14_hygrothermal_sections.md) | `test_contract_hygrothermal.py` | #258 | next |
+| FD-040 | ANBA4 adapter and same-mesh benchmark (parity check C4): `external.anba4` | [R3](../r/R3_solid_section.md) | [V9](../v/V9_anba4_same_mesh.md) | – | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
