@@ -10,12 +10,13 @@
    "read": "(cls, path: 'PathLike') -> \"'BeamDynBlade'\"",
    "read_blade": "(cls, path: 'PathLike', key_points=None, twist=None) -> \"'BeamDynBlade'\"",
    "station_values": "(self) -> 'Dict[str, np.ndarray]'",
+   "stiffness_proportional_damping": "(self, frequency: 'float') -> 'np.ndarray'",
    "to_windio": "(self, structural_damping: 'Optional[Mapping[str, Sequence]]' = None) -> 'dict'",
    "write": "(self, path: 'PathLike', blade_file: 'Optional[PathLike]' = None, order_elem: 'Optional[int]' = None, quadrature: 'int' = 2, refine: 'int' = 1, damping: 'Optional[Sequence[float]]' = None, modal_damping: 'Optional[Sequence[float]]' = None, version: 'int' = 5, outputs: 'Sequence[str]' = ('RootFxr, RootFyr, RootFzr', 'RootMxr, RootMyr, RootMzr', 'TipTDxr, TipTDyr, TipTDzr', 'TipRDxr, TipRDyr, TipRDzr'), quasi_static_init: 'bool' = False) -> 'Path'",
    "write_blade": "(self, path: 'PathLike', damping: 'Optional[Sequence[float]]' = None, modal_damping: 'Optional[Sequence[float]]' = None, version: 'int' = 5) -> 'Path'",
    "write_windio": "(self, path: 'PathLike', **options) -> 'Path'"
   },
-  "signature": "(eta, stiffness, mass, key_points, twist=None, name: 'str' = '', sections: 'Optional[Sequence[ThinWalledSection]]' = None)"
+  "signature": "(eta, stiffness, mass, key_points, twist=None, name: 'str' = '', sections: 'Optional[Sequence[ThinWalledSection]]' = None, loss_stiffness=None)"
  },
  "anisotropic_section_model.BeamSolution": {
   "kind": "class",
@@ -313,14 +314,16 @@
    "compliance": "(self) -> 'npt.NDArray[np.float64]'",
    "elastic": "",
    "free_strain_in_section": "(self, delta_temperature: 'float', delta_moisture: 'float' = 0.0, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, eigenstrain: 'Optional[npt.ArrayLike]' = None, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
-   "from_compliance": "(cls, S: 'npt.ArrayLike', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None) -> \"'GeneralSolidMaterial'\"",
-   "from_elastic": "(cls, elastic, rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None) -> \"'GeneralSolidMaterial'\"",
+   "from_compliance": "(cls, S: 'npt.ArrayLike', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> \"'GeneralSolidMaterial'\"",
+   "from_elastic": "(cls, elastic, rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> \"'GeneralSolidMaterial'\"",
    "from_material_card": "(cls, card) -> \"'GeneralSolidMaterial'\"",
    "from_orthotropic": "(cls, material: 'SolidMaterial') -> \"'GeneralSolidMaterial'\"",
+   "loss_stiffness": "(self) -> 'npt.NDArray[np.float64]'",
+   "loss_stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
    "stiffness": "(self) -> 'npt.NDArray[np.float64]'",
    "stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'"
   },
-  "signature": "(C: 'npt.NDArray[np.float64]', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None) -> None"
+  "signature": "(C: 'npt.NDArray[np.float64]', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> None"
  },
  "anisotropic_section_model.solid.LoadResponse": {
   "kind": "class",
@@ -349,9 +352,11 @@
   "kind": "class",
   "members": {
    "element_axes": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
+   "element_loss_stiffness": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
    "element_stiffness": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
    "from_gmsh": "(cls, path: 'str', groups: 'Mapping[object, Tuple[int, float, float]]', materials: 'Mapping[int, SolidMaterial]') -> \"'SectionMesh'\"",
    "from_thin_walled": "(cls, section, laminates: 'Mapping[int, Any]', elements_along: 'int' = 8, rows_per_ply: 'int' = 1, materials: 'Optional[Mapping[object, SolidMaterial]]' = None, junctions: 'str' = 'auto') -> \"'SectionMesh'\"",
+   "has_damping": "",
    "helical_tilt": "(self, initial_curvature: 'Sequence[float]') -> 'List[float]'",
    "properties": "(self) -> 'Dict[str, float]'",
    "quadrature_points": "(self) -> 'Iterator[QuadraturePoint]'",
@@ -378,15 +383,17 @@
    "compliance": "(self) -> 'npt.NDArray[np.float64]'",
    "elastic": "",
    "free_strain_in_section": "(self, delta_temperature: 'float', delta_moisture: 'float' = 0.0, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, eigenstrain: 'Optional[npt.ArrayLike]' = None, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
-   "from_elastic": "(cls, elastic, rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None) -> \"'SolidMaterial'\"",
+   "from_elastic": "(cls, elastic, rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> \"'SolidMaterial'\"",
    "from_material_card": "(cls, card) -> \"'SolidMaterial'\"",
    "from_ply": "(cls, ply_material, nu23: 'Optional[float]' = None) -> \"'SolidMaterial'\"",
    "isotropic": "(cls, E: 'float', nu: 'float', rho: 'float' = 0.0, alpha: 'float' = 0.0, beta: 'float' = 0.0) -> \"'SolidMaterial'\"",
+   "loss_stiffness": "(self) -> 'npt.NDArray[np.float64]'",
+   "loss_stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
    "stiffness": "(self) -> 'npt.NDArray[np.float64]'",
    "stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
    "transversely_isotropic": "(cls, E1: 'float', E2: 'float', G12: 'float', nu12: 'float', G23: 'float', rho: 'float' = 0.0, nu23: 'Optional[float]' = None) -> \"'SolidMaterial'\""
   },
-  "signature": "(E1: 'float', E2: 'float', E3: 'float', G12: 'float', G13: 'float', G23: 'float', nu12: 'float', nu13: 'float', nu23: 'float', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None) -> None"
+  "signature": "(E1: 'float', E2: 'float', E3: 'float', G12: 'float', G13: 'float', G23: 'float', nu12: 'float', nu13: 'float', nu23: 'float', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> None"
  },
  "anisotropic_section_model.solid.SolidSectionAnalysis": {
   "kind": "class",
@@ -396,7 +403,9 @@
    "benscoter_stiffness": "",
    "between": "(cls, start: 'SectionMesh', end: 'SectionMesh', distance: 'float') -> \"'SolidSectionAnalysis'\"",
    "classical_stiffness": "",
+   "damping_matrix": "",
    "flexibility": "",
+   "has_damping": "",
    "hygrothermal": "(self, load)",
    "interface_stress": "(self, below: 'int', above: 'int', xi: 'float' = 0.0, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, hygrothermal=None) -> 'Tuple[float, float, np.ndarray]'",
    "interface_stresses": "(self, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, xi: 'Sequence[float]' = (0.0,), hygrothermal=None) -> 'List[Tuple[int, int, float, float, np.ndarray]]'",

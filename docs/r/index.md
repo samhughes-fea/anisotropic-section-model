@@ -25,6 +25,7 @@ other manuals cite these documents by key, [R2], and their equations by number,
 | [R13](R13_section_spectrum.md) | The decaying spectrum of a section (straight, curved, twisted; tapered to leading order) | `solid.SectionSpectrum` | Written |
 | [R14](R14_hygrothermal_sections.md) | Thermal and moisture loads: free beam strains, thermal section forces, residual wall and ply stresses | `ThinWalledSectionAnalysis.hygrothermal`, `ThinWalledSection.hygrothermal`, `thin_walled.hygrothermal` | Written (thin-walled) |
 | [R15](R15_section_loads.md) | Lateral loads and body forces: Giavotto's load-dependent solutions | `solid.SectionLoads`, `solid.SectionLoad` | Written |
+| [R16](R16_section_damping.md) | Section damping from ply loss factors: the complex section, the mode basis, BeamDyn's coefficients | `solid.SolidSectionAnalysis.damping_matrix`, `ModeBasis.damping`, `beamdyn.stiffness_proportional_damping` | Written (solid engine) |
 
 ## Document template
 
@@ -53,4 +54,5 @@ R12_initial_curvature
 R13_section_spectrum
 R14_hygrothermal_sections
 R15_section_loads
+R16_section_damping
 ```
