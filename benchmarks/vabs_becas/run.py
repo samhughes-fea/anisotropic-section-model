@@ -24,8 +24,8 @@ sys.path.insert(0, str(HERE))
 
 from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
 
-from cases import CASES  # noqa: E402
-from reference import BECAS_FROM_ASM, MATERIALS, PUBLISHED, VABS_FROM_ASM  # noqa: E402
+from cases import CASES, STRIP_TWIST, strip  # noqa: E402
+from reference import BECAS_FROM_ASM, MATERIALS, PRETWIST, PUBLISHED, VABS_FROM_ASM  # noqa: E402
 
 #: cases whose source mesh is known (BECAS user guide 10 x 10 Q4; GXBeam's C1 / C2 meshes)
 SOURCE_MESH = {"S1", "S2", "S3_0", "S3_22.5", "S3_90"}
@@ -121,6 +121,46 @@ def run():
     return out
 
 
+#: ASM's classical ``[eps, kappa_y, kappa_z, phi]`` -> VABS's classical ``[F1, M1, M2, M3]``
+VABS_CLASSICAL_FROM_ASM = [0, 3, 1, 2]
+PRETWIST_BUILDERS = {"strip": strip}
+
+
+def classical(mesh, k1: float):
+    """VABS-ordered classical stiffness of ``mesh`` twisted at ``k1`` about the beam axis.
+
+    VABS's ``x1`` is the engine's beam axis ``x``; ``initial_curvature`` takes frame B, whose
+    ``Z`` is the engine's ``x`` reflected, so VABS's ``k1`` is ``k_Z = -k1``."""
+    q = VABS_CLASSICAL_FROM_ASM
+    a = SolidSectionAnalysis(mesh, initial_curvature=(0.0, 0.0, -k1)) if k1 else SolidSectionAnalysis(mesh)
+    return a.classical_stiffness[np.ix_(q, q)]
+
+
+def pretwist(case: str, levels=LEVELS):
+    """ASM against VABS's first-order classical model of a pretwisted section.
+
+    VABS (Yu et al. 2005) keeps the twist to first order: ``S = S0 + k1 dS/dk1``. ASM solves the
+    twisted section exactly, so its first-order part is taken by a central difference in the
+    twist (``h = k1 / 100``; the terms are odd or even in ``k1``, so the error is ``O(h^2)``)."""
+    pub = PRETWIST[case]
+    k = pub["twist"]
+    runs = []
+    for n in levels:
+        mesh = PRETWIST_BUILDERS[case](n)
+        S0 = classical(mesh, 0.0)
+        h = k / 100.0
+        dS = (classical(mesh, h) - classical(mesh, -h)) / (2.0 * h)
+        runs.append(dict(n=n, elements=len(mesh.elements), S0=S0.tolist(), first_order=(S0 + k * dS).tolist(),
+                         exact=classical(mesh, k).tolist()))
+    rows = []
+    for name, ref in pub["terms"].items():
+        i, j = int(name[1]) - 1, int(name[2]) - 1
+        vals = [r["first_order"][i][j] for r in runs]
+        rows.append(dict(term=name, published=ref, first_order=vals[-1], exact_twist=runs[-1]["exact"][i][j],
+                         order=observed_order(vals, None) if len(vals) >= 3 else None))
+    return dict(tool=pub["tool"], source=pub["source"], via=pub["via"], twist=k, rows=rows, runs=runs)
+
+
 def pct(a, b):
     return 100.0 * (a / b - 1.0)
 
@@ -132,6 +172,8 @@ def report(res) -> str:
              f"quadratic mesh (level {LEVELS[-1]}). `exact` is the closed form where one exists; "
              "`rnd` is half a unit in the published value's last digit.", ""]
     for case, r in res.items():
+        if case == "pretwist":
+            continue
         lines += [f"## {case} ({r['tool']}, {r['order']} order)", "", f"Source: {r['source']} (via {r['via']}).", ""]
         has_q4 = any("q4_source" in row for row in r["rows"])
         has_ex = any("exact" in row for row in r["rows"])
@@ -188,11 +230,24 @@ def report(res) -> str:
             meshes += [f"{kind} level {x['n']}: {x['elements']} elements, {x['dof']} dof, {x['seconds']:.1f} s"
                        for x in r["runs"][kind]]
         lines += ["", "Meshes: " + "; ".join(meshes) + ".", ""]
+    for case, r in res.get("pretwist", {}).items():
+        lines += [f"## {case}, pretwisted ({r['tool']}, classical, k1 = {r['twist']} / in)", "",
+                  f"Source: {r['source']} (via {r['via']}). VABS's model is first order in the twist; "
+                  "`first order` is ASM's `S0 + k1 dS/dk1` on the finest Q8 mesh, `exact twist` ASM solved on "
+                  "the twisted section, both against the published value.", "",
+                  "| term | published | first order | % | exact twist | % | order |", "|---|---|---|---|---|---|---|"]
+        for row in r["rows"]:
+            lines.append(f"| {row['term']} | {row['published']:.8g} | {row['first_order']:.8g} | "
+                         f"{pct(row['first_order'], row['published']):+.3f} | {row['exact_twist']:.6g} | "
+                         f"{pct(row['exact_twist'], row['published']):+.2f} | "
+                         + ("-" if row["order"] is None else f"{row['order']:.1f}") + " |")
+        lines.append("")
     return "\n".join(lines)
 
 
 def main():
     res = run()
+    res["pretwist"] = {case: pretwist(case) for case in PRETWIST}
     (HERE / "results.json").write_text(json.dumps(res, indent=1, default=float))
     (HERE / "RESULTS.md").write_text(report(res))
 
