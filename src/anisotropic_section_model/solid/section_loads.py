@@ -49,8 +49,13 @@ Straight, curved and twisted sections. With ``initial_curvature`` the solve runs
 curved operators and the curved spectrum's central space (its central part is not
 nilpotent, but the response at ``x = 0`` needs only ``a_0`` and ``a_1``); give
 ``SectionLoad`` the same ``initial_curvature`` so the loads are per unit length of the
-reference axis (R15 section 6a). ``taper_rates`` is refused (P6). Loads uniform or linear
-along the beam, in the section frame.
+reference axis (R15 section 6a). With ``taper_rates`` (curved or not) the station's
+solution is corrected to first order in the taper: the prismatic station's solution, then
+the correction the operators' rates, the fibre tilt and the drift put on it, on the same
+first-order equation as the tapered spectrum (``SectionSpectrum``, R13 section 6d), with
+the tapered station's forces zero at ``x = 0``; give ``SectionLoad`` the same
+``taper_rates`` so a pressure follows the leaning surface and the load's rate the moving
+outline (R15 section 6b). Loads uniform or linear along the beam, in the section frame.
 
 Public API
 ----------
@@ -123,6 +128,25 @@ def _value(v: Field, y: float, z: float) -> npt.NDArray[np.float64]:
     return np.asarray(v(y, z) if callable(v) else v, dtype=np.float64)
 
 
+def _tapered(mesh: SectionMesh, taper_rates: npt.ArrayLike,
+             build: Callable[[SectionMesh, npt.NDArray[np.float64]], "SectionLoad"]) -> "SectionLoad":
+    """The load at a tapered beam's station: ``build`` on the station's mesh (given the
+    rates, for the terms the lean of the surface adds), with ``rate`` plus the change of the
+    nodal forces as the nodes move at ``taper_rates`` (a central difference on moved meshes,
+    exact for loads quadratic in the moved coordinates)."""
+    import dataclasses
+
+    V = np.asarray(taper_rates, dtype=np.float64)
+    if V.shape != mesh.nodes.shape:
+        raise ValueError(f"taper_rates must be {mesh.nodes.shape}, got {V.shape}")
+    span = float(np.ptp(mesh.nodes, axis=0).max())
+    h = 1e-3 * span / max(float(np.abs(V).max()), 1e-300)
+    here = build(mesh, V)
+    up = build(dataclasses.replace(mesh, nodes=mesh.nodes + h * V), V)
+    down = build(dataclasses.replace(mesh, nodes=mesh.nodes - h * V), V)
+    return SectionLoad(here.force, here.rate + (up.force - down.force) / (2.0 * h))
+
+
 @dataclass
 class SectionLoad:
     """A load per unit length of the beam, as consistent nodal forces on the section mesh.
@@ -155,7 +179,8 @@ class SectionLoad:
     @classmethod
     def pressure(cls, mesh: SectionMesh, p: Union[float, Callable[[float, float], float]],
                  where: Optional[Callable[[float, float], bool]] = None,
-                 initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
+                 initial_curvature: Optional[Sequence[float]] = None,
+                 taper_rates: Optional[npt.ArrayLike] = None) -> "SectionLoad":
         """Pressure ``p`` [Pa] on the section's outline, pushing into the material (along
         the inward normal). ``where(y, z)`` picks the edges by their mid-point (default: the
         whole outline; for a hollow section, select the inner or outer surface).
@@ -164,14 +189,34 @@ class SectionLoad:
         lateral surface per unit length of the reference axis is ``t x X_x ds`` with
         ``X_x = (sqrt(g), -k1 z, k1 y)``: its in-plane part grows by the metric
         ``sqrt(g) = 1 - y k3 + z k2`` and a twist inclines it, which gives the pressure the
-        axial part ``k1 (y t_y + z t_z)``."""
-        k1, k2, k3 = _engine_rates(initial_curvature)
-        f = np.zeros((mesh.nodes.shape[0], 3))
-        for _, nodes in boundary_edges(mesh):
+        axial part ``k1 (y t_y + z t_z)``.
+
+        On a tapered beam (``taper_rates``, the nodes' ``dr/dx`` as ``SolidSectionAnalysis``)
+        the surface leans by its nodes' rates, ``X_x`` gains ``(0, y', z')``, which gives the
+        pressure the axial part ``t_y z' - t_z y'`` (a widening section is pushed toward its
+        wide end), and the load's ``rate`` is its change as the outline moves (R15 section
+        6b)."""
+        picked = []
+        for i, (_, nodes) in enumerate(boundary_edges(mesh)):
             X = mesh.nodes[list(nodes)]
             mid = X[2] if len(nodes) == 3 else 0.5 * (X[0] + X[1])
-            if where is not None and not where(float(mid[0]), float(mid[1])):
+            if where is None or where(float(mid[0]), float(mid[1])):
+                picked.append(i)
+        if taper_rates is not None:
+            # the same edges (material surface) on the moved meshes; p is read where they are
+            return _tapered(mesh, taper_rates, lambda m, V: cls._pressure(m, p, picked, initial_curvature, V))
+        return cls._pressure(mesh, p, picked, initial_curvature, None)
+
+    @classmethod
+    def _pressure(cls, mesh: SectionMesh, p, picked, initial_curvature, rates) -> "SectionLoad":
+        k1, k2, k3 = _engine_rates(initial_curvature)
+        f = np.zeros((mesh.nodes.shape[0], 3))
+        chosen = set(picked)
+        for i, (_, nodes) in enumerate(boundary_edges(mesh)):
+            if i not in chosen:
                 continue
+            X = mesh.nodes[list(nodes)]
+            Vn = None if rates is None else rates[list(nodes)]
             for s, w in zip(_GAUSS_S, _GAUSS_W):
                 if len(nodes) == 3:
                     N = np.array([0.5 * s * (s - 1.0), 0.5 * s * (s + 1.0), 1.0 - s * s])
@@ -184,7 +229,11 @@ class SectionLoad:
                 # outward normal times the surface's Jacobian: t x X_x, the tangent turned
                 # clockwise in the plane, scaled by the metric, plus the twist's axial part
                 sg = 1.0 - y * k3 + z * k2
-                traction = -float(_value(p, y, z)) * np.array([k1 * (y * ty + z * tz), sg * tz, -sg * ty])
+                axial = k1 * (y * ty + z * tz)
+                if Vn is not None:
+                    vy, vz = N @ Vn
+                    axial += ty * vz - tz * vy
+                traction = -float(_value(p, y, z)) * np.array([axial, sg * tz, -sg * ty])
                 f[list(nodes)] += w * np.outer(N, traction)
         return cls(f)
 
@@ -209,32 +258,45 @@ class SectionLoad:
 
     @classmethod
     def body_force(cls, mesh: SectionMesh, b: Field, rate: Optional[Field] = None,
-                   initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
+                   initial_curvature: Optional[Sequence[float]] = None,
+                   taper_rates: Optional[npt.ArrayLike] = None) -> "SectionLoad":
         """A body force ``b`` [N/m^3] (a 3-vector, or a function of ``(y, z)``), with its
         change per unit length ``rate`` [N/m^4] along the beam. On a curved or twisted beam
         (``initial_curvature``, frame B) the components are in the turning section frame
         and the volume per unit length of the reference axis carries the metric ``sqrt(g)``;
-        a load fixed in space turns in that frame, so give its local rate."""
+        a load fixed in space turns in that frame, so give its local rate. On a tapered beam
+        (``taper_rates``) the ``rate`` gains the change of the volume as the mesh moves, ``b``
+        read at the moved points (R15 section 6b); the same holds for ``gravity`` and
+        ``centrifugal``."""
+        if taper_rates is not None:
+            return _tapered(mesh, taper_rates, lambda m, V: cls.body_force(m, b, rate, initial_curvature))
         return cls._volume(mesh, lambda e, y, z: _value(b, y, z),
                            None if rate is None else (lambda e, y, z: _value(rate, y, z)),
                            initial_curvature)
 
     @classmethod
     def gravity(cls, mesh: SectionMesh, g: Sequence[float],
-                initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
+                initial_curvature: Optional[Sequence[float]] = None,
+                taper_rates: Optional[npt.ArrayLike] = None) -> "SectionLoad":
         """Self-weight: the acceleration ``g`` [m/s^2] (a 3-vector in the mesh's axes) times
         each element's density ``rho`` (with the metric on a curved beam, ``body_force``)."""
+        if taper_rates is not None:
+            return _tapered(mesh, taper_rates, lambda m, V: cls.gravity(m, g, initial_curvature))
         gv = np.asarray(g, dtype=np.float64)
         rho = [mesh.materials[m].rho for m in mesh.material_ids]
         return cls._volume(mesh, lambda e, y, z: rho[e] * gv, initial_curvature=initial_curvature)
 
     @classmethod
     def centrifugal(cls, mesh: SectionMesh, omega: float, axis: Sequence[float],
-                    radius: float = 0.0, initial_curvature: Optional[Sequence[float]] = None) -> "SectionLoad":
+                    radius: float = 0.0, initial_curvature: Optional[Sequence[float]] = None,
+                    taper_rates: Optional[npt.ArrayLike] = None) -> "SectionLoad":
         """Centrifugal force of a rotation at ``omega`` [rad/s] about an axis of direction
         ``axis`` through the point ``x = -radius`` of the beam axis (``y = z = 0``): the
         body force ``rho omega^2 (r - (r . a) a)``, ``r = (x + radius, y, z)``. Its axial
         part grows along the beam (``rate``); a blade's is ``axis`` normal to ``x``."""
+        if taper_rates is not None:
+            return _tapered(mesh, taper_rates,
+                            lambda m, V: cls.centrifugal(m, omega, axis, radius, initial_curvature))
         a = np.asarray(axis, dtype=np.float64)
         a = a / np.linalg.norm(a)
         rho = [mesh.materials[m].rho for m in mesh.material_ids]
@@ -282,20 +344,21 @@ class LoadResponse:
 
 
 class SectionLoads:
-    """Load-dependent solutions of a straight prismatic section (module docstring).
+    """Load-dependent solutions of a section (module docstring).
 
     Parameters
     ----------
     analysis : SolidSectionAnalysis
-        The section (no ``initial_curvature``, no ``taper_rates``).
+        The section: straight, or solved with ``initial_curvature`` and/or ``taper_rates``
+        (a tapered one to first order in the taper, R15 section 6b).
     """
 
     def __init__(self, analysis) -> None:
-        if getattr(analysis, "taper_rates", None) is not None:
-            raise NotImplementedError("loads on a tapered section are not available yet "
-                                      "(P6 of the generalised section model): solve the straight section")
         self.analysis = analysis
         self._spectrum = SectionSpectrum(analysis, n_modes=1)
+        #: the prismatic station the pencil is built on (``analysis`` unless tapered)
+        self._station = self._spectrum.analysis
+        self.tapered = self._spectrum.tapered is not None
 
     # ------------------------------------------------------------------ #
     # Operators
@@ -338,10 +401,11 @@ class SectionLoads:
         Y = self._spectrum._left_central
         return c - BV @ (Ginv @ (Y.T @ c))
 
-    def _state_map(self, rows) -> npt.NDArray[np.float64]:
+    def _state_map(self, rows, an=None) -> npt.NDArray[np.float64]:
         """``sum_p rows(k, p) @ eps_p`` as a matrix on states ``z = (g, L g')`` (free
-        coordinates), with ``eps = B g + N_x g'`` at quadrature point ``k``."""
-        an = self.analysis
+        coordinates), with ``eps = B g + N_x g'`` at quadrature point ``k`` of ``an``
+        (default the analysis: the tapered station, tilt and drift included)."""
+        an = self.analysis if an is None else an
         L = self._spectrum.length
         Fg = np.zeros((6, an.n_full))
         Fd = np.zeros((6, an.n_full))
@@ -364,11 +428,41 @@ class SectionLoads:
         return self._state_map(lambda k, p: p.weight * p.Z.T @ p.C)
 
     @cached_property
+    def _force_map_station(self) -> npt.NDArray[np.float64]:
+        """The force map of the prismatic station (``_force_map`` unless tapered)."""
+        if not self.tapered:
+            return self._force_map
+        return self._state_map(lambda k, p: p.weight * p.Z.T @ p.C, self._station)
+
+    @cached_property
+    def _force_map_rate(self) -> npt.NDArray[np.float64]:
+        """``d/dx`` of the force map along a tapered beam at fixed material point (per unit
+        ``x``, on states ``z``): the area, ``Z`` and the strain operators follow the points
+        (``_taper_rates``)."""
+        from anisotropic_section_model.solid.section_analysis import _taper_rates
+
+        an = self.analysis
+        L = self._spectrum.length
+        Fg = np.zeros((6, an.n_full))
+        Fd = np.zeros((6, an.n_full))
+        for p in an._points:
+            Z_x, B_x, Nx_x, w_x = _taper_rates(p)
+            R = w_x * p.Z.T @ p.C + p.weight * Z_x.T @ p.C
+            Fg[:, p.dofs] += R @ p.B + p.weight * p.Z.T @ p.C @ B_x
+            Fd[:, p.dofs] += (R @ p.Nx + p.weight * p.Z.T @ p.C @ Nx_x) / L
+        return np.hstack([(an.T.T @ Fg.T).T, (an.T.T @ Fd.T).T])
+
+    @cached_property
     def _strain_map(self) -> npt.NDArray[np.float64]:
         """``psi = strain_map @ z``: the beam strains of a state, work-conjugate to the
         section forces. Row ``i`` is the mutual strain energy with the central state of unit
         force ``F = e_i``, so on central states ``psi = S F`` exactly (the 6 x 6 is the same
-        energy), shear terms included."""
+        energy), shear terms included. On a tapered section the unit-force states are the
+        tapered section's own (``SolidSectionAnalysis.point_strains``, first order)."""
+        if self.tapered:
+            per = [self.analysis.point_strains(np.eye(6)[i]) for i in range(6)]
+            unit = [np.column_stack([per[i][k][3] for i in range(6)]) for k in range(len(per[0]))]
+            return self._state_map(lambda k, p: p.weight * unit[k].T @ p.C)
         V = self._spectrum.central_basis
         X = np.linalg.pinv(self._force_map @ V, rcond=1e-10)          # (12, 6): states of unit force
         per_force = [self._strains(V @ X[:, i]) for i in range(6)]
@@ -412,6 +506,70 @@ class SectionLoads:
             coeffs.append(nxt)
         return V, coeffs, p0, p1
 
+    def _series(self, c: List[npt.NDArray[np.float64]], n_terms: int):
+        """Taylor coefficients ``z_k = d^k z / d xi^k (0)`` of the solution of
+        ``B_ z' = A z + c(xi)`` with ``c_k`` the coefficients of ``c``: the complement by
+        top-down bordered solves, the central part ``a' = N a + h`` by its recursion.
+        Returns ``(P, Phi, Q)``: ``z_k = V (Phi_k a_0 + Q_k) + P_k`` for the free central
+        constant ``a_0``. Exact for a straight section (the series ends); on a curved one the
+        central part is truncated at ``n_terms``, an error of order ``(|k| / |lambda|)^n``."""
+        s = self._spectrum
+        _, V, _, _, Ginv, Nc, _ = self._pencil
+        Y = s._left_central
+        K = len(c)
+        P: List[npt.NDArray[np.float64]] = [np.zeros(2 * s.n) for _ in range(max(K, n_terms) + 1)]
+        for k in range(K - 1, -1, -1):
+            P[k] = self._bordered(s._B(P[k + 1]) - self._left_project(c[k]))
+        h = [Ginv @ (Y.T @ ck) for ck in c]
+        m = V.shape[1]
+        Phi, Q = [np.eye(m)], [np.zeros(m)]
+        for k in range(len(P) - 1):
+            Phi.append(Nc @ Phi[-1])
+            Q.append(Nc @ Q[-1] + (h[k] if k < K else 0.0))
+        return P, Phi, Q
+
+    def _tapered_solve(self, load: SectionLoad):
+        """Taylor coefficients of the state at the station of a tapered beam, to first order
+        in the taper: ``z = z_0 + z_1`` (module notes, R15 section 6b)."""
+        s = self._spectrum
+        n, L = s.n, s.length
+        V = s.central_basis
+        st = self._station
+        E_x, G_x, M_x = s._taper_ops
+        dE, dG, dM, Cx_x, Mx_x, _, _ = s._taper_terms
+        f0 = st.T.T @ load.force.ravel()
+        f1 = st.T.T @ load.rate.ravel() * L
+        c0 = [np.concatenate([np.zeros(n), -f0]), np.concatenate([np.zeros(n), -f1])]
+        nt = 16
+        P, Phi, Q = self._series(c0, nt)
+        F0 = self._force_map_station
+        a0 = -np.linalg.lstsq(F0 @ V, F0 @ P[0], rcond=1e-10)[0]
+        z0 = [V @ (Ph @ a0 + q) + p for p, Ph, q in zip(P, Phi, Q)]
+        # the zeroth-order state in the first-order equation (R13 section 6d):
+        # E g + G g' - M g'' = f - [x (E_x g + G_x g' - M_x g'') + dE g + dG g' - dM g''
+        #                           - Cx_x^T g - Mx_x g']
+        CxT = Cx_x.T.tocsr()
+
+        def part(k):
+            g, gd, gdd = z0[k][:n], z0[k][n:] / L, z0[k + 1][n:] / L ** 2
+            return g, gd, gdd
+
+        c1 = []
+        for k in range(len(z0) - 1):
+            g, gd, gdd = part(k)
+            r = dE @ g + dG @ gd - dM @ gdd - CxT @ g - Mx_x @ gd
+            if k >= 1:
+                g, gd, gdd = part(k - 1)
+                r = r + k * L * (E_x @ g + G_x @ gd - M_x @ gdd)
+            c1.append(np.concatenate([np.zeros(n), r]))
+        while len(c1) > 1 and not np.any(c1[-1]):
+            c1.pop()
+        P1, Phi1, Q1 = self._series(c1, nt)
+        Ft = self._force_map
+        b0 = -np.linalg.lstsq(Ft @ V, Ft @ P1[0] + (Ft - F0) @ z0[0], rcond=1e-10)[0]
+        z1 = [V @ (Ph @ b0 + q) + p for p, Ph, q in zip(P1, Phi1, Q1)]
+        return z0[0] + z1[0], z0[1] + z1[1]
+
     def _state(self, sol, xi: float, derivative: bool = False) -> npt.NDArray[np.float64]:
         """State ``z = (g, L g')`` at ``x = xi L`` (or its ``xi``-derivative)."""
         V, coeffs, p0, p1 = sol
@@ -426,13 +584,20 @@ class SectionLoads:
         with stage("anisotropic_section_model", "section_loads"):
             an, s = self.analysis, self._spectrum
             n, L = s.n, s.length
-            sol = self._solve(load)
-            z0 = self._state(sol, 0.0)
-            dz0 = self._state(sol, 0.0, derivative=True)
+            if self.tapered:
+                if load.force.shape != (an.mesh.nodes.shape[0], 3):
+                    raise ValueError(f"the load has {load.force.shape[0]} nodes, the mesh {an.mesh.nodes.shape[0]}")
+                z0, dz0 = self._tapered_solve(load)
+                force_rate = self._force_map @ dz0 / L + self._force_map_rate @ z0
+            else:
+                sol = self._solve(load)
+                z0 = self._state(sol, 0.0)
+                dz0 = self._state(sol, 0.0, derivative=True)
+                force_rate = self._force_map @ dz0 / L
             g = an.T @ z0[:n]
             stresses = [(p.element, p.y, p.z, p.C @ eps) for p, eps in zip(an._points, self._strains(z0))]
             c = self._rigid_fit @ z0[:n]
             disp = g - an._full_modes @ c
-            return LoadResponse(resultant=load.resultant(an.mesh), force_rate=self._force_map @ dz0 / L,
+            return LoadResponse(resultant=load.resultant(an.mesh), force_rate=force_rate,
                                 strain_offset=self._strain_map @ z0, displacement=disp.reshape(-1, 3),
                                 stresses=stresses)
