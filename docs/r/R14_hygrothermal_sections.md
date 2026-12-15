@@ -254,6 +254,44 @@ Checks (`tests/test_hygrothermal_curved.py`):
 - the curved mode basis' load vectors, and `SectionAnalysis.from_solid(hygrothermal=)` on
   a curved section.
 
+## 3e. Loads that vary along the beam
+
+When the temperature, moisture or eigenstrain changes along the beam, so does the
+eigenstress, `tau_T(x) = tau_0 + x tau_1`. The layers' thermal forces then change along the
+beam, and the shear that carries the change passes between them: between the metals of a
+bimetal, the plies of a laminate, a skin and its cap. A uniform load never gives it.
+
+With the section's whole displacement `g` and strains `eps = B g + N_x g'`, the load's
+energy per unit length is `-(g'^T r_x + g^T r_s)` (R14.10's vectors). Integrating the
+`g'` term by parts along the beam puts it into Giavotto's equilibrium as a nodal force
+([R15](R15_section_loads.md)):
+
+```text
+E g + G g' - M g'' = r_s(x) - r_x'(x)                                    (R14.11)
+```
+
+For a load linear along the beam the right side is `(r_s0 - r_x1) + x r_s1`, which
+`SectionLoads` solves as a polynomial in `x`: the complement by bordered solves and the
+central part by its finite series. The central constant is fixed by the thermal state's
+section forces, `F = int Z^T (C eps - tau_T) dA`, being zero at `x = 0`. The solution's
+`x`-derivative is then the free beam of `tau_1`, and `F'(0) = 0`: the free beam carries no
+force anywhere along it. That is a check of the solve. At `x = 0` the state holds the free
+beam of `tau_0`, plus what the rate adds through `r_x1`: the interlayer shear, and a change
+of the beam strains that the law `F = K (psi - psi_T)` reads as part of `psi_T(0)`. Beam
+strains are taken by work, as for the lateral loads (R15).
+
+Checks (`tests/test_hygrothermal_gradient.py`):
+
+- a load uniform along the beam gives the free beam of section 3a (1e-10);
+- a homogeneous isotropic strip under `dT/dx = g`: the field `alpha g x` is compatible, so
+  there is no stress and no beam strain at `x = 0`, and the axial warping is
+  `-alpha g (y^2 + z^2) / 2` (1e-6);
+- a bimetal strip under `dT/dx`: `F'(0) = 0`, the stresses' rate equals the free beam of
+  the rate (1e-9), and the weak axial equilibrium against a test field ramping through the
+  lower metal holds to round-off. In that equilibrium the shear through the metal is the
+  change of its force: 540 N/m per 100 K/m on a 20 mm, 1 + 1.5 mm steel and aluminium
+  strip. Load and rate superpose.
+
 ## 4. Algorithm
 
 1. At each Gauss point, find the state at the point. Compute `h` (LCM) and `h_c`
@@ -306,6 +344,10 @@ point on demand.
   `point_stresses(x)`, `decaying_displacement(x)` and `section_force_of(elements, x)`;
   `solid.hygrothermal.eigenstress_load` (R14.10's `r_x`, `r_s`);
   `solid_mode_basis(analysis, kind, n_modes, loads={name: load})` and `ModeBasis.loads`.
+- Section 3e: `solid.hygrothermal_rate.hygrothermal_gradient(analysis, load, rate)` returns
+  a `HygrothermalGradientResponse` (`free_strains`, `uniform_free_strains`,
+  `free_strain_rate`, `force_rate`, `displacement`, `stresses`, `stress_rate`). It uses
+  `SectionLoads`' series, with the eigenstress as the load (R14.11).
 - The per-point eigenstress (`eigenstress_points`, in the order of the analysis' points) is
   what the generalised section model's thermal package (P5) projects to add end effects
   and loads that vary along the beam.
@@ -339,7 +381,12 @@ point on demand.
   that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on
   other meshes give the state at each point. At a mitred corner the two walls' plies
   overlap and each element reads its own wall's coordinate.
-- **Not yet:** the section contract and 1d-fem; layup derivatives of the thermal forces and
+- **Loads along the beam:** linear in `x`, on straight 2D sections (section 3e); not on the
+  thin-walled engine, which has no load-dependent solutions, nor on curved, twisted or
+  tapered sections yet. A beam code scales a uniform load along the span
+  (`SectionAnalysis.hygrothermal`); that leaves out section 3e's interlayer shear, which is
+  of order `t dT/dx / dT` against the uniform load's stresses.
+- **Not yet:** layup derivatives of the thermal forces and
   residual stresses (plan extension E3); a section
   with `taper_rates` (D5; curved and twisted sections are section 3d).
 
@@ -372,6 +419,8 @@ point on demand.
 | Bimetal strip, whole spectrum (153 modes): free and clamped ends, either side | exact end condition | 1e-10 |
 | CAS box, 3 to 20 m, clamped root and free tip (24 modes each): caps minus webs rotation rate at mid-span | shell-fem | 3 %, 5 %, 0.8 %, 4 % |
 | Mode-basis load vector, plane-section rows | eigenstress resultants | round-off |
+| Load varying along the beam: homogeneous strip, `dT/dx` | compatible, no stress, warping `-alpha g r^2 / 2` | round-off, 1e-6 |
+| Load varying along the beam: bimetal, `F'(0)` and the stresses' rate | zero; free beam of the rate | 1e-8, 1e-9 |
 
 ## 8. References
 

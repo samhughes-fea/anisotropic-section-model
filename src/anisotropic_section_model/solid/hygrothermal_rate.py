@@ -1,0 +1,177 @@
+# anisotropic_section_model/solid/hygrothermal_rate.py
+"""Thermal, moisture and residual loads that vary along the beam: ``hygrothermal_gradient``.
+
+``solid.hygrothermal`` gives the free beam under a load uniform along the beam. When the
+temperature (or moisture, or eigenstrain) changes along the beam, the eigenstress
+``tau_T(x) = tau_0 + x tau_1`` changes too, and its axial derivative acts on the section as
+a body force: the layers' thermal forces change along the beam, so shear passes between
+them (between the plies of a laminate, a bimetal's two metals, a skin and a spar cap),
+which a uniform load never gives.
+
+Formulation
+-----------
+With the section's whole displacement ``g(y, z, x)`` and strains ``eps = B g + N_x g'``, the
+load's energy per unit length is ``-(g'^T r_x + g^T r_s)``, ``r_x = int N_x^T tau dA``,
+``r_s = int B^T tau dA`` (``solid.hygrothermal.eigenstress_load``). Integrating the ``g'``
+term by parts along the beam puts the load in Giavotto's equilibrium
+(``solid.section_loads``) as the nodal force
+
+    E g + G g' - M g'' = f(x),   f = r_s - r_x'
+
+uniform plus linear in ``x`` for a load linear along the beam. ``SectionLoads`` solves it
+(complement by bordered solves, central part by its finite series); the central constant
+is fixed by the section forces of the thermal state, ``F = int Z^T (C eps - tau) dA``,
+being zero at ``x = 0``. The result at ``x = 0`` holds the free beam of ``tau_0``, the
+correction the rate brings (the shear between layers, a change of the free beam strains),
+and ``F'(0) = 0`` (the free beam carries no force anywhere along it), a check of the solve.
+A load uniform along the beam (``rate`` zero) gives the free beam of
+``solid.hygrothermal`` to round-off.
+
+The beam strains ``free_strains`` are defined by work, as ``SectionLoads.strain_offset``
+(mutual strain energy with the central states of unit force), so the law stays
+``F = stiffness @ (psi - psi_T(x))``.
+
+Scope
+-----
+Straight sections (no ``initial_curvature`` or ``taper_rates``), loads linear along the
+beam. Components are in the mesh's axes (engine frame), as ``solid.hygrothermal``.
+
+Public API
+----------
+hygrothermal_gradient, HygrothermalGradientResponse.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, List, Tuple
+
+import numpy as np
+import numpy.typing as npt
+
+from anisotropic_section_model.solid.hygrothermal import SolidHygrothermalLoad, eigenstresses, solve
+
+if TYPE_CHECKING:  # pragma: no cover
+    from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+
+__all__ = ["hygrothermal_gradient", "HygrothermalGradientResponse"]
+
+Array = npt.NDArray[np.float64]
+
+
+@dataclass(frozen=True)
+class HygrothermalGradientResponse:
+    """The free beam at ``x = 0`` under a load that changes along the beam.
+
+    Attributes
+    ----------
+    free_strains : ndarray (6,)
+        Beam strains ``psi(0)`` with no section force, order ``STRAINS``
+        ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]`` (engine frame), by work.
+    uniform_free_strains : ndarray (6,)
+        ``psi_T`` of the load at ``x = 0`` alone (``solid.hygrothermal``), for comparison:
+        ``free_strains - uniform_free_strains`` is what the rate adds.
+    free_strain_rate : ndarray (6,)
+        ``psi'(x)``: the free beam strains of the rate (``solid.hygrothermal`` of ``rate``).
+    force_rate : ndarray (6,)
+        ``F'(0)`` of the solution, order ``FORCES``: zero to round-off (a check).
+    displacement : ndarray (n_nodes, 3)
+        The section's displacement ``(g_x, g_y, g_z)`` at ``x = 0``, less its mass-weighted
+        rigid fit.
+    stresses : list of tuple
+        ``(element, y, z, stress)`` at the quadrature points: the 3D stress
+        ``C (eps - eps_T)`` (6,), Voigt
+        ``[xx, yy, zz, yz, xz, xy]``.
+    stress_rate : ndarray (n_points, 6)
+        Their change along the beam, ``d sigma / dx``, at the same points: the free beam's
+        stresses under ``rate`` (``solid.hygrothermal``), as the solution's derivative (a
+        check). Its axial part over a layer is the change of the layer's force, which the
+        shear ``sigma_xz`` through the layer's faces carries.
+    """
+
+    free_strains: Array
+    uniform_free_strains: Array
+    free_strain_rate: Array
+    force_rate: Array
+    displacement: Array
+    stresses: List[Tuple[int, float, float, Array]]
+    stress_rate: Array
+
+
+def _work(analysis, tau: Array) -> Tuple[Array, Array, Array]:
+    """``(r_x, r_s, F_tau)``: the eigenstress' work on ``g'`` and ``g`` (n_full each) and its
+    section forces ``int Z^T tau dA``."""
+    rx = np.zeros(analysis.n_full)
+    rs = np.zeros(analysis.n_full)
+    F = np.zeros(6)
+    for p, t in zip(analysis._points, tau):
+        if t.any():
+            np.add.at(rx, p.dofs, p.weight * (p.Nx.T @ t))
+            np.add.at(rs, p.dofs, p.weight * (p.B.T @ t))
+            F += p.weight * (p.Z.T @ t)
+    return rx, rs, F
+
+
+def hygrothermal_gradient(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad,
+                          rate: SolidHygrothermalLoad) -> HygrothermalGradientResponse:
+    """The free beam at ``x = 0`` under ``load + x rate`` (module docstring).
+
+    Parameters
+    ----------
+    analysis : SolidSectionAnalysis
+        A straight section.
+    load : object
+        The change from the stress-free state at ``x = 0`` (any load
+        ``SolidSectionAnalysis.hygrothermal`` takes: a ``HygrothermalState``, a mapping, a
+        profile, a ``LinearSectionField`` or a callable).
+    rate : object
+        Its change per unit length along the beam: a ``HygrothermalState`` with
+        ``delta_temperature = dT/dx`` [K/m], and so on. The free strains are linear in the
+        state, so the rate is a load of the same kind.
+
+    Returns
+    -------
+    HygrothermalGradientResponse
+
+    Raises
+    ------
+    NotImplementedError
+        For a section solved with ``initial_curvature`` or ``taper_rates``.
+    """
+    from anisotropic_section_model.solid.section_loads import SectionLoads
+
+    an = analysis
+    if getattr(an, "_rates", None) is not None or getattr(an, "taper_rates", None) is not None:
+        raise NotImplementedError("thermal loads varying along the beam on a section solved with "
+                                  "initial_curvature or taper_rates are not available yet")
+    _, tau0 = eigenstresses(an, load)
+    _, tau1 = eigenstresses(an, rate)
+    rx0, rs0, F0 = _work(an, tau0)
+    rx1, rs1, F1 = _work(an, tau1)
+    del rx0  # enters only through the end conditions, not the station
+    sl = SectionLoads(an)
+    s = sl._spectrum
+    n, L = s.n, s.length
+    V = s.central_basis
+    f0 = an.T.T @ (rs0 - rx1)
+    f1 = an.T.T @ rs1 * L
+    c = [np.concatenate([np.zeros(n), -f0]), np.concatenate([np.zeros(n), -f1])]
+    P, Phi, Q = sl._series(c, 4)
+    Fz = sl._force_map
+    a0 = np.linalg.lstsq(Fz @ V, F0 - Fz @ P[0], rcond=1e-10)[0]
+    z0 = V @ a0 + P[0]
+    z1 = V @ (Phi[1] @ a0 + Q[1]) + P[1]
+    force_rate = Fz @ z1 / L - F1
+    stresses = [(p.element, p.y, p.z, p.C @ eps - t) for p, eps, t in zip(an._points, sl._strains(z0), tau0)]
+    stress_rate = np.array([p.C @ eps / L - t for p, eps, t in zip(an._points, sl._strains(z1), tau1)])
+    g = an.T @ z0[:n]
+    disp = g - an._full_modes @ (sl._rigid_fit @ z0[:n])
+    return HygrothermalGradientResponse(
+        free_strains=np.asarray(sl._strain_map @ z0, dtype=np.float64),
+        uniform_free_strains=np.asarray(solve(an, load).free_strains, dtype=np.float64),
+        free_strain_rate=np.asarray(solve(an, rate).free_strains, dtype=np.float64),
+        force_rate=np.asarray(force_rate, dtype=np.float64),
+        displacement=disp.reshape(-1, 3),
+        stresses=stresses,
+        stress_rate=stress_rate,
+    )
