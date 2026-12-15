@@ -116,6 +116,14 @@ twisted section (R12 section 6). Exact fibre angles of a blade cut wait on the g
 kernel (its fibre-angle item, KG6), until then `section_mesh_from_cut` leaves the tilt at
 zero; the VABS same-mesh check is C2, and the thin engine's version is phase 3 (T4).
 
+The parity plan's A5 is done in the solid engine: the taper solved to second order
+(`taper_order=2`, R9 section 3.6), with the nodes' accelerations from the geometry kernel's
+second span rates (`RunRates.shape_second`, kernel plan CR10c). It is opt-in: it pays on
+layered and sandwich walls (8.5 % of the taper's effect down to 3e-4 on a soft core), while
+on a thin box in torsion the first order is already within 0.5 % of a 3D body. Reading the
+kernel's rates into a blade cut's mesh nodes waits on a mesher that keeps each node's run
+and arc parameter; until then the caller maps them.
+
 ## Later
 
 - **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box

@@ -32,13 +32,17 @@ class SolidSection:
     ``SectionMesh.from_gmsh``.
     """
 
-    def __init__(self, mesh, initial_curvature=None, taper_rates=None, *, node_rates=None) -> None:
+    def __init__(self, mesh, initial_curvature=None, taper_rates=None, *, node_rates=None,
+                 node_accelerations=None, taper_order: int = 1) -> None:
         """``initial_curvature`` ``(k_X, k_Y, k_Z)`` [1/m], frame B: solve the section on a beam
         whose frame turns at those rates (prebend, sweep, pretwist about ``+Z``).
         ``node_rates`` ``(n_nodes, 2)``: ``(dX/dZ, dY/dZ)`` of each mesh node, frame B, to
         solve the section on a tapered beam (rates enter in B, as the curvatures do). See
         ``solid.SolidSectionAnalysis``. ``taper_rates``, the same rates in the mesh's own
-        axes ``(y, z)`` = B's ``(Y, X)``, is deprecated (removal 0.22.0)."""
+        axes ``(y, z)`` = B's ``(Y, X)``, is deprecated (removal 0.22.0).
+        ``taper_order=2`` solves the tapered section to second order in the taper (R9
+        section 3.6), with ``node_accelerations`` ``(n_nodes, 2)``, ``(d2X/dZ2, d2Y/dZ2)`` of
+        each node in B, if the taper itself changes at the station."""
         from .solid.section_analysis import SolidSectionAnalysis
 
         if taper_rates is not None:
@@ -49,7 +53,9 @@ class SolidSection:
         elif node_rates is not None:
             taper_rates = point_to_swapped(np.asarray(node_rates, dtype=float))
         self.mesh = mesh
-        self.analysis = SolidSectionAnalysis(mesh, initial_curvature=initial_curvature, taper_rates=taper_rates)
+        acc = None if node_accelerations is None else point_to_swapped(np.asarray(node_accelerations, dtype=float))
+        self.analysis = SolidSectionAnalysis(mesh, initial_curvature=initial_curvature, taper_rates=taper_rates,
+                                             taper_accelerations=acc, taper_order=taper_order)
 
     @classmethod
     def from_cut(cls, cut, laminates: Mapping[str, object], initial_curvature=None, **options) -> "SolidSection":
