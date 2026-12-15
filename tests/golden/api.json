@@ -330,10 +330,10 @@
  "anisotropic_section_model.solid.SectionLoad": {
   "kind": "class",
   "members": {
-   "body_force": "(cls, mesh: 'SectionMesh', b: 'Field', rate: 'Optional[Field]' = None, initial_curvature: 'Optional[Sequence[float]]' = None) -> \"'SectionLoad'\"",
-   "centrifugal": "(cls, mesh: 'SectionMesh', omega: 'float', axis: 'Sequence[float]', radius: 'float' = 0.0, initial_curvature: 'Optional[Sequence[float]]' = None) -> \"'SectionLoad'\"",
-   "gravity": "(cls, mesh: 'SectionMesh', g: 'Sequence[float]', initial_curvature: 'Optional[Sequence[float]]' = None) -> \"'SectionLoad'\"",
-   "pressure": "(cls, mesh: 'SectionMesh', p: 'Union[float, Callable[[float, float], float]]', where: 'Optional[Callable[[float, float], bool]]' = None, initial_curvature: 'Optional[Sequence[float]]' = None) -> \"'SectionLoad'\"",
+   "body_force": "(cls, mesh: 'SectionMesh', b: 'Field', rate: 'Optional[Field]' = None, initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> \"'SectionLoad'\"",
+   "centrifugal": "(cls, mesh: 'SectionMesh', omega: 'float', axis: 'Sequence[float]', radius: 'float' = 0.0, initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> \"'SectionLoad'\"",
+   "gravity": "(cls, mesh: 'SectionMesh', g: 'Sequence[float]', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> \"'SectionLoad'\"",
+   "pressure": "(cls, mesh: 'SectionMesh', p: 'Union[float, Callable[[float, float], float]]', where: 'Optional[Callable[[float, float], bool]]' = None, initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> \"'SectionLoad'\"",
    "resultant": "(self, mesh: 'SectionMesh') -> 'npt.NDArray[np.float64]'"
   },
   "signature": "(force: 'npt.NDArray[np.float64]', rate: 'Any' = None) -> None"
