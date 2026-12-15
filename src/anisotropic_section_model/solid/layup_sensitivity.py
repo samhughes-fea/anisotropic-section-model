@@ -3,12 +3,14 @@
 
 A parameter is one ply of one laminate (``thin_walled.layup_sensitivity.LayupParameter``):
 the elements the mesh tags with that ply (``SectionMesh.plies``) turn with its angle, and
-the nodes move with its thickness as ``SectionMesh.velocities`` says (each stack stays
+the nodes move with its thickness as ``SectionMesh.velocities`` says. ``TiltParameter``
+turns the same elements' ply plane out of the wall plane (``SectionMesh.tilt``): a 2D mesh
+has it, a thin wall does not, so it is a parameter of this module only (each stack stays
 centred on its wall's mid-line, as for thin-walled sections, so the two derivatives agree).
 
 Every step is differentiated exactly, with no finite differences:
 
-1. **Material** (angle). ``C = T C_m T^T`` with ``T`` the bond matrix of the material axes
+1. **Material** (angle or tilt). ``C = T C_m T^T`` with ``T`` the bond matrix of the material axes
    ``R``; ``T`` is bilinear in ``R``, so ``dT = T(dR, R) + T(R, dR)`` with ``dR`` the
    derivative of the axes, and ``dC = dT C_m T^T + T C_m dT^T``.
 2. **Geometry** (thickness). With the node velocity ``V`` each quadrature point moves by
@@ -38,11 +40,12 @@ Every step is differentiated exactly, with no finite differences:
 
 Public API
 ----------
-material_derivative, solid_section_derivative.
+TiltParameter, material_derivative, solid_section_derivative, point_stress_derivative.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -57,7 +60,29 @@ from anisotropic_section_model.solid.section_analysis import _operators
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, SectionDerivative,
                                                                      _wall_axial_derivative, derivative_to_b)
 
-__all__ = ["material_derivative", "solid_section_derivative", "point_stress_derivative"]
+__all__ = ["TiltParameter", "material_derivative", "solid_section_derivative", "point_stress_derivative"]
+
+
+@dataclass(frozen=True)
+class TiltParameter:
+    """The tilt (per degree) of ply ``ply`` (0-based, bottom first) of laminate ``laminate_id``:
+    its elements' ply plane turning about the wall direction (``SectionMesh.tilt``). Used as a
+    ``LayupParameter`` by this module's functions and ``SectionStrength`` on a 2D mesh."""
+
+    laminate_id: int
+    ply: int
+    kind: str = "tilt"
+
+    def __post_init__(self) -> None:
+        if self.kind != "tilt":
+            raise ValueError(f"TiltParameter.kind is 'tilt', got {self.kind!r}")
+
+    @property
+    def label(self) -> str:
+        return f"L{self.laminate_id}.p{self.ply + 1}.tilt"
+
+
+_TURNS = ("angle", "tilt")                              # kinds that turn the material axes
 
 _MASS_KEYS = ("m", "my", "mz", "yy", "zz", "yz")
 
@@ -74,20 +99,31 @@ def _bond_pair(R: np.ndarray, dR: np.ndarray) -> np.ndarray:
     return T
 
 
-def _axes_rate(theta_deg: float, alpha_deg: float) -> np.ndarray:
-    """``d material_axes / d theta`` (3, 3, per degree)."""
-    th, al = np.deg2rad(theta_deg), np.deg2rad(alpha_deg)
+def _axes_rate(theta_deg: float, alpha_deg: float, tilt_deg: float = 0.0, kind: str = "angle") -> np.ndarray:
+    """``d material_axes / d theta`` or ``/ d phi`` (``kind`` ``"angle"`` or ``"tilt"``; 3, 3, per degree)."""
+    th, al, ph = np.deg2rad(theta_deg), np.deg2rad(alpha_deg), np.deg2rad(tilt_deg)
     x = np.array([1.0, 0.0, 0.0])
     s = np.array([0.0, np.cos(al), np.sin(al)])
-    de1 = -np.sin(th) * x + np.cos(th) * s
-    de2 = -np.cos(th) * x - np.sin(th) * s
-    return np.deg2rad(1.0) * np.column_stack([de1, de2, np.zeros(3)])
+    n = np.array([0.0, -np.sin(al), np.cos(al)])
+    d1 = np.cos(ph) * x + np.sin(ph) * n
+    if kind == "angle":
+        de1 = -np.sin(th) * d1 + np.cos(th) * s
+        de2 = -np.cos(th) * d1 - np.sin(th) * s
+        de3 = np.zeros(3)
+    elif kind == "tilt":
+        dd1 = -np.sin(ph) * x + np.cos(ph) * n
+        de1, de2, de3 = np.cos(th) * dd1, -np.sin(th) * dd1, np.cross(dd1, s)
+    else:
+        raise ValueError(f"kind must be 'angle' or 'tilt', got {kind!r}")
+    return np.deg2rad(1.0) * np.column_stack([de1, de2, de3])
 
 
-def material_derivative(material, theta_deg: float, alpha_deg: float) -> npt.NDArray[np.float64]:
-    """``d C / d theta`` (6, 6, per degree) of ``SolidMaterial.stiffness_in_section``."""
-    R = material_axes(theta_deg, alpha_deg)
-    T, dT = bond_matrix_3d(R), _bond_pair(R, _axes_rate(theta_deg, alpha_deg))
+def material_derivative(material, theta_deg: float, alpha_deg: float, tilt_deg: float = 0.0,
+                        kind: str = "angle") -> npt.NDArray[np.float64]:
+    """``d C / d theta`` (``kind="angle"``) or ``d C / d phi`` (``kind="tilt"``), (6, 6, per
+    degree), of the material's ``stiffness_in_section(theta, alpha, phi)``."""
+    R = material_axes(theta_deg, alpha_deg, tilt_deg)
+    T, dT = bond_matrix_3d(R), _bond_pair(R, _axes_rate(theta_deg, alpha_deg, tilt_deg, kind))
     Cm = material.stiffness()
     dC = dT @ Cm @ T.T + T @ Cm @ dT.T
     return 0.5 * (dC + dC.T)
@@ -414,7 +450,10 @@ def _parameter_rates(an, param: LayupParameter):
         dC: Dict[int, np.ndarray] = {}
         V = _velocity(mesh, param)
         return dC, V, _point_rates(an, dC, V), _tie_rate(an, V)
-    dC = {e: material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e], mesh.alpha[e]) for e in elems}
+    if param.kind not in _TURNS:
+        raise ValueError(f"a 2D section takes a ply's angle, tilt or thickness, not {param.kind!r}")
+    dC = {e: material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e], mesh.alpha[e],
+                                 mesh.tilt_of(e), param.kind) for e in elems}
     return dC, None, _point_rates(an, dC, None), None
 
 
@@ -477,11 +516,12 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
         dsig = p.C @ deps
         if q.dC is not None:
             dsig = dsig + q.dC @ eps
-        T = bond_matrix_3d(material_axes(mesh.theta[e], mesh.alpha[e]))
+        R = mesh.element_axes(e)
+        T = bond_matrix_3d(R)
         s_mat = np.linalg.solve(T, sig)
-        if e in dC and param.kind == "angle":
-            R = material_axes(mesh.theta[e], mesh.alpha[e])
-            dsig = dsig - _bond_pair(R, _axes_rate(mesh.theta[e], mesh.alpha[e])) @ s_mat
+        if e in dC and param.kind in _TURNS:
+            dR = _axes_rate(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e), param.kind)
+            dsig = dsig - _bond_pair(R, dR) @ s_mat
         out[i] = np.linalg.solve(T, dsig)
     return out
 
@@ -489,7 +529,8 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
 def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
                              geometric: bool = False, taper=None,
                              laminates: Optional[Dict[int, Any]] = None) -> SectionDerivative:
-    """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle or ply-thickness ``param``.
+    """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle, ply-thickness or ply-tilt
+    (``TiltParameter``) ``param``.
 
     The fields are those of ``thin_walled.layup_sensitivity.SectionDerivative`` (frame B,
     about the origin). A thickness also gives ``axial_positions``, the
@@ -525,7 +566,7 @@ def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool 
                                   "yet: use the prismatic mesh with SectionAnalysis.with_taper")
 
     d = _solid_section_derivative(an, param, benscoter, geometric)
-    if laminates is not None and param.laminate_id in laminates:
+    if laminates is not None and param.laminate_id in laminates and param.kind != "tilt":
         d = replace(d, wall_axial=_wall_axial_derivative(laminates[param.laminate_id], param))
     if taper is None:
         return d

@@ -75,8 +75,9 @@ together (R12 section 6a); P6b gives the exact spectrum of curved and twisted se
 (R13 section 6b); P6c the loads on them (R15 section 6a); P6d the mode bases of curved and
 twisted sections (R5 section 3.7, contract 3.6); P6e the spectrum of tapered sections, the
 frozen station with each eigenvalue's rate along the beam (R13 section 6c), then its first
-order in the taper (fibre tilt, drift and the amplitude's transport, R13 section 6d); loads on
-tapered sections and the thin-walled engine on the same operator come next.
+order in the taper (fibre tilt, drift and the amplitude's transport, R13 section 6d); P6f
+the loads on tapered sections, to first order (R15 section 6b); the thin-walled engine on
+the same operator comes next.
 
 ```{mermaid}
 flowchart TB
@@ -107,6 +108,13 @@ Curved thin walls are not planned while sections are drawn with at least 5 strai
 per radian of turn: example 40 has the polygon within 1 % there.
 
 The GBT signature curve and the corotational GBT element's local modes are 1d-fem's.
+
+The parity plan's A1 is done in the solid engine: general anisotropic materials (21
+constants, laminate-constitutive-model's `AnisotropicProperties3D`), a third orientation
+angle (the ply's tilt out of the wall plane, R3.1) and fibres on the helical skin of a
+twisted section (R12 section 6). Exact fibre angles of a blade cut wait on the geometry
+kernel (its fibre-angle item, KG6), until then `section_mesh_from_cut` leaves the tilt at
+zero; the VABS same-mesh check is C2, and the thin engine's version is phase 3 (T4).
 
 ## Later
 
