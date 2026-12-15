@@ -5,7 +5,7 @@
 - Slow: the tapered and pretwisted segments. ASM's stations folded into a segment law
   match OpenSG's 3D segment within the measured bounds of ``RESULTS.md``. On the thin boxes
   only the prismatic stations are gated: their solved taper differs from OpenSG's segment
-  (#283, under investigation).
+  law, which misses a tapered box's torsional compliance (#283).
 - When ``OPENSG_PYTHON`` names a Python with OpenSG: a live run on one section.
 """
 

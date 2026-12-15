@@ -71,16 +71,18 @@ benchmark's
 - **Taper, homogeneous strips.** At depth slopes of 0.05 and 0.1, the classical
   terms of ASM's tapered stations match the 3D segment within 0.3 %. The taper's own effect
   on these terms is of the same size, because it is of second order.
-- **Taper, thin boxes: an open difference.** On a thin closed box whose depth grows at a
-  slope of 0.05, ASM's solved taper puts GJ 12 % (aluminium) and 24 % (carbon) below
+- **Taper, thin boxes: a limit of the segment law.** On a thin closed box whose depth grows
+  at a slope of 0.05, ASM's solved taper puts GJ 12 % (aluminium) and 24 % (carbon) below
   OpenSG's segment. The prismatic stations of the same geometry are within 0.8 %, and the gap
-  stays (12 to 17 %) as the segment lengthens from 4 to 16 depths. An independent 3D model of
-  the aluminium box under a tip torque, with the energy taken in an interior slab, agrees with
-  ASM's solved taper to 0.6 %. So the difference may lie in what OpenSG's segment law
-  represents (a uniform twist imposed, end faces held at their prismatic warping) and not in
-  ASM. It is under investigation in
-  [#283](https://github.com/samhughes-fea/anisotropic-section-model/issues/283). Until it is
-  settled, only the boxes' prismatic stations are gated.
+  stays (12 to 17 %) as the segment lengthens from 4 to 16 depths. An independent hex8 model
+  of the aluminium box (2 elements through each wall, depth growing as exp(0.5 x) so the
+  relative rate is the same everywhere, torque at the tip, energy taken in an interior slab)
+  has 12.1 % more torsional energy than the prismatic stations, and ASM's solved taper is
+  within 0.5 % of it (0.14 % at a quarter of the rate). So the drop in GJ is physical. OpenSG's
+  segment law imposes a uniform twist and holds the end faces at their prismatic warping, which
+  does not represent a tapered box's local torsional compliance
+  ([#283](https://github.com/samhughes-fea/anisotropic-section-model/issues/283)). Only the
+  boxes' prismatic stations are gated against OpenSG.
 
 Curvature is not checked here. OpenSG 2.4.0 takes no initial curvature or twist for a 2D
 section, and its 3D segments are solved in a straight frame. The curved section is checked

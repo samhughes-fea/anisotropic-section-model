@@ -38,8 +38,9 @@ On the same mesh every term agrees to 1e-14 (8e-14 on the box), and so does a pr
 on OpenSG's aperiodic route. The extension-twist coupling of a pretwisted strip agrees to 3e-4,
 and the tapered homogeneous strips' classical terms to 0.3 %. On the thin boxes, ASM's solved taper puts GJ
 12 to 24 % below OpenSG's segment at a depth slope of 0.05, while the prismatic stations are
-within 0.8 %. An independent 3D model under a tip torque agrees with ASM's solved taper, so this
-is under investigation (#283) and is not gated.
+within 0.8 %. An independent hex8 model under a tip torque agrees with ASM's solved taper to 0.5 %, so the
+drop is physical and OpenSG's segment law (uniform twist, prismatic end warping) misses it
+(#283). Only the boxes' prismatic stations are gated.
 
 Curvature is not checked: OpenSG 2.4.0 takes no initial curvature for a 2D section, and its
 segments are solved in a straight frame.
