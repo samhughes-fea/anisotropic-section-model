@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Geometry kernel pin moved to v0.9.14, which removes `section_normal_at` and `cut_layer_assignment` (nothing here calls them) (#PINPR).
 - The geometry kernel is pinned at its v0.9.13 release (`requirements/geometry.txt`; was v0.9.12). 0.9.13 adds the section jet's regions and wall-gauge rates and deprecates `section_normal_at` and `cut_layer_assignment` (removed in 0.9.14), which this package does not call. The floor is unchanged (#267).
 - The layered-cut tests and the `from_layered_cut` and `segment_laminates` docs take a cut's layers from the geometry kernel's section jet (`blade.probe(field, s).layer_assignment(extents)` on `jet.cut`) instead of `cut_layer_assignment`, which the kernel deprecated in 0.9.13 and removes in 0.9.14. The tests no longer skip when that function is missing. No change to the API or to any number (#265).
 
