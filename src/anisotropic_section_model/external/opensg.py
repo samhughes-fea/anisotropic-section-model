@@ -180,13 +180,12 @@ def opensg_python() -> Optional[str]:
     exe = os.environ.get("OPENSG_PYTHON")
     if exe:
         return exe if (Path(exe).exists() or shutil.which(exe)) else None
+    import importlib.util
     try:
-        import importlib.util
-        if importlib.util.find_spec("opensg") is not None:
-            return sys.executable
-    except (ImportError, ValueError):
-        pass
-    return None
+        found = importlib.util.find_spec("opensg") is not None
+    except (ImportError, ValueError):   # a broken or half-installed package counts as absent
+        found = False
+    return sys.executable if found else None
 
 
 def run_opensg(yaml_path, out=None, python: Optional[str] = None, timeout: float = 3600.0) -> Dict[str, object]:
