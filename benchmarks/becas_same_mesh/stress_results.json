@@ -1,0 +1,102 @@
+{
+ "layered_cylinder": {
+  "description": "three-layer orthotropic cylinder (BECAS UG material)",
+  "elements": 768,
+  "stored_cells": 97,
+  "same_input": true,
+  "stress_global": 5.857443053488558e-06,
+  "stress_material": 8.072804668162475e-06,
+  "index": 5.656603402937192e-06,
+  "exposure": 4.264471934658055e-06,
+  "lcm_vs_formula": 2.2204460492504787e-16,
+  "worst": {
+   "element": 79,
+   "becas_exposure": 0.4999978677730882,
+   "asm_exposure": 0.4999999999999627,
+   "asm_worst_element": 79,
+   "asm_max_exposure": 0.4999999999999627
+  },
+  "asm_seconds": 3.049423400021624,
+  "becas_seconds": 27.710435000015423
+ },
+ "box_cus": {
+  "description": "CUS box beam, AS4/3501-6, [15]6",
+  "elements": 528,
+  "stored_cells": 96,
+  "same_input": true,
+  "stress_global": 7.734137613643015e-11,
+  "stress_material": 9.390787181972691e-11,
+  "index": 1.081235828468551e-10,
+  "exposure": 7.067380014513561e-11,
+  "lcm_vs_formula": 2.2204460492507184e-16,
+  "worst": {
+   "element": 455,
+   "becas_exposure": 0.5000000000023727,
+   "asm_exposure": 0.49999999999990874,
+   "asm_worst_element": 455,
+   "asm_max_exposure": 0.49999999999990874
+  },
+  "asm_seconds": 1.5194998999941163,
+  "becas_seconds": 17.215695500024594
+ },
+ "box_cas": {
+  "description": "CAS box beam, AS4/3501-6, [15]6 / [-15]6",
+  "elements": 528,
+  "stored_cells": 96,
+  "same_input": true,
+  "stress_global": 5.997792331385629e-11,
+  "stress_material": 6.63921273300129e-11,
+  "index": 1.505159971825291e-10,
+  "exposure": 1.2475609434280158e-10,
+  "lcm_vs_formula": 2.2204460492505867e-16,
+  "worst": {
+   "element": 233,
+   "becas_exposure": 0.5000000000049483,
+   "asm_exposure": 0.49999999999993844,
+   "asm_worst_element": 233,
+   "asm_max_exposure": 0.49999999999993844
+  },
+  "asm_seconds": 1.732407899980899,
+  "becas_seconds": 17.355638900015038
+ },
+ "mh104": {
+  "description": "MH104-style airfoil: glass skins and webs, foam cores",
+  "elements": 668,
+  "stored_cells": 97,
+  "same_input": true,
+  "stress_global": 0.00031651215839083606,
+  "stress_material": 0.00040197010800318385,
+  "index": 0.001028238525949307,
+  "exposure": 0.0004952830903143913,
+  "lcm_vs_formula": 2.2204460492504275e-16,
+  "worst": {
+   "element": 243,
+   "becas_exposure": 0.4997524810467691,
+   "asm_exposure": 0.49999999999997424,
+   "asm_worst_element": 243,
+   "asm_max_exposure": 0.49999999999997424
+  },
+  "asm_seconds": 2.4420498000108637,
+  "becas_seconds": 23.276230800023768
+ },
+ "blade_cut": {
+  "description": "kernel blade cut: NACA 0024 box spar, glass and carbon, Q8 one row per ply",
+  "elements": 1690,
+  "stored_cells": 97,
+  "same_input": true,
+  "stress_global": 6.279276080045607e-05,
+  "stress_material": 6.279276080045607e-05,
+  "index": 0.0005621847163415644,
+  "exposure": 0.00029978637377874116,
+  "lcm_vs_formula": 2.2204460492505266e-16,
+  "worst": {
+   "element": 804,
+   "becas_exposure": 0.4998501517355304,
+   "asm_exposure": 0.4999999999999519,
+   "asm_worst_element": 804,
+   "asm_max_exposure": 0.4999999999999519
+  },
+  "asm_seconds": 5.808679700014181,
+  "becas_seconds": 62.32368570001563
+ }
+}
