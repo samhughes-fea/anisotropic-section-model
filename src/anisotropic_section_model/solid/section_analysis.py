@@ -1323,7 +1323,10 @@ class SolidSectionAnalysis:
         """
         q = _NaturalPoint(self.mesh, element, xi, eta)
         dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
-        return self._state(_Point(q, dofs, self.mesh.element_stiffness(element)), forces, benscoter, hygrothermal)
+        p = _Point(q, dofs, self.mesh.element_stiffness(element), self._rates)
+        if self.taper_rates is not None:
+            _taper_point(p, self.taper_rates[q.nodes])
+        return self._state(p, forces, benscoter, hygrothermal)
 
     def hygrothermal(self, load):
         """Free beam strains, thermal section forces and residual state under a temperature
@@ -1349,10 +1352,12 @@ class SolidSectionAnalysis:
         Raises
         ------
         NotImplementedError
-            For a section solved with ``initial_curvature`` or ``taper_rates``.
+            For a section solved with ``taper_rates``. A curved or twisted section's free
+            beam is constant in the turning frame and solves the same system on the curved
+            operators (R14 section 3d).
         """
-        if self._rates is not None or self.taper_rates is not None:
-            raise NotImplementedError("thermal and moisture loads on a section solved with initial_curvature or "
+        if self.taper_rates is not None:
+            raise NotImplementedError("thermal and moisture loads on a section solved with "
                                       "taper_rates are not available yet")
         from anisotropic_section_model.solid.hygrothermal import solve
 
