@@ -31,8 +31,8 @@ from typing import Dict, List
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "vabs_becas"))
-sys.path.insert(0, str(HERE.parent / "becas_same_mesh"))
+sys.path.append(str(HERE.parent / "vabs_becas"))
+sys.path.append(str(HERE.parent / "becas_same_mesh"))
 
 from anisotropic_section_model.axes import _mass_matrix_swapped  # noqa: E402
 from anisotropic_section_model.external.anba4 import (  # noqa: E402
