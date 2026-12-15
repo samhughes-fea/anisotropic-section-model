@@ -24,7 +24,7 @@ sys.path.insert(0, str(HERE))
 
 from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
 
-from cases import CASES, STRIP_TWIST, strip  # noqa: E402
+from cases import CASES, strip  # noqa: E402
 from reference import BECAS_FROM_ASM, MATERIALS, PRETWIST, PUBLISHED, VABS_FROM_ASM  # noqa: E402
 
 #: cases whose source mesh is known (BECAS user guide 10 x 10 Q4; GXBeam's C1 / C2 meshes)
