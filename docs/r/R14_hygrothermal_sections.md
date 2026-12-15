@@ -38,8 +38,8 @@ The split follows the suite boundary ([D10](../d/D10_package_boundary.md)):
    the temperature; shell-fem's `apply_operating_temperature` picks temperature-dependent
    cards when they are needed. Temperature-dependent stiffness is out of scope
    ([0009](../decisions/0009-modelling-scope.md)).
-5. **Plain sections only**, first. A section solved with `initial_curvature` refuses the
-   load. The coupling between them is the product of two small terms.
+5. **Straight, curved and twisted sections** (section 3d). A section solved with
+   `taper_rates` refuses the load for now.
 
 ## 3. Derivation
 
@@ -222,6 +222,38 @@ so its equations gain `f` and its natural end condition becomes
 `A q' + B q - f_x = 0`. The rows of the plane-section fields on `q'` are the eigenstress
 resultants `[int tau_xx, int tau_xy, int tau_xz, ...]` (a hot layer's `E alpha dT A /(1 - 2 nu)`).
 
+## 3d. Curved and twisted sections
+
+On a section solved with `initial_curvature` ([R12](R12_initial_curvature.md)) the free
+beam under a load that is the same at every station is constant in the turning frame:
+its warping and beam strains do not change along the beam, and the frame's turning is
+inside the curved operators (`Z / sqrt(g)`, `B + R_k / sqrt(g)`, the weight
+`sqrt(g) dA`). So the free beam solves the zeroth-order system of section 3a on the
+curved matrices, with no new terms; `F = K (psi - psi_T)` holds with the curved section's
+`K`. The end zone (section 3c) takes the curved spectrum's decaying modes
+([R13](R13_section_spectrum.md) section 6b): the free beam's end traction is
+self-equilibrated, so it needs no central state, and a clamp's rigid motion is the
+section's at the end. The mode-basis load vectors (R14.10) carry the curved operators
+too.
+
+The split of the free expansion between `psi_T` and the warping follows the section's
+rigid fit, weighted by `sqrt(g)`: a homogeneous section heated uniformly has no stress
+on any curved beam, and its stretch is `alpha dT` to within `O(k^2 h^2)` (4e-4 at
+`k h = 0.12`), the same convention as its stiffness.
+
+Checks (`tests/test_hygrothermal_curved.py`):
+
+- a uniform change on a homogeneous section is stress free on curved, twisted and
+  curved-and-twisted beams (to round-off), and so is a temperature linear in space (linear
+  along a planar ring's axis, which bends the ring out of its plane);
+- a thin ring under a radial temperature gradient (an annular disk, `nu = 0`, `R/h = 2`),
+  closed by its own moment so its curvature does not change, has Timoshenko and Goodier's
+  plane-stress disk solution {cite:p}`timoshenko1970` to 1e-4 of `alpha E dT/dr h`;
+- the end zone of a curved and twisted bimetal strip meets a free and a clamped end with
+  the whole spectrum, to 1e-8, at either end of the beam;
+- the curved mode basis' load vectors, and `SectionAnalysis.from_solid(hygrothermal=)` on
+  a curved section.
+
 ## 4. Algorithm
 
 1. At each Gauss point, find the state at the point. Compute `h` (LCM) and `h_c`
@@ -295,7 +327,7 @@ point on demand.
   read them as resultants over a ply thickness or so, not as point values.
 - **End zones from a truncated spectrum.** The slowest modes carry a section-level end
   zone; the stresses within a few wall thicknesses of the end need the fast modes too
-  (the residuals say how much is left). Straight sections only. The free beam's `psi_T`
+  (the residuals say how much is left). Straight, curved and twisted sections. The free beam's `psi_T`
   and `F_T` and the mode-basis load vectors reach the section contract from 3.7
   (`SectionAnalysis.hygrothermal`, D10).
 - **The net thermal twist of a CAS box is a small difference.** Its caps' thermal torques
@@ -309,7 +341,7 @@ point on demand.
   overlap and each element reads its own wall's coordinate.
 - **Not yet:** the section contract and 1d-fem; layup derivatives of the thermal forces and
   residual stresses (plan extension E3); a section
-  with `initial_curvature` or `taper_rates` (D5).
+  with `taper_rates` (D5; curved and twisted sections are section 3d).
 
 ## 7. Verification
 
