@@ -179,6 +179,17 @@ blade.write_windio("blade.yaml")                       # needs the windio extra
 BeamDynBlade.read("blade_BeamDyn.dat"), BeamDynBlade.from_windio("blade.yaml")
 ```
 
+With ply loss factors on the material cards (laminate-constitutive-model's
+`DampingProperties` on `MaterialCard.damping`), a section meshed in 2D has a damping
+matrix, and BeamDyn's stiffness-proportional coefficients follow from the stations'
+loss stiffness at the frequency of the mode to match [R16]:
+
+```python
+sa = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh))      # sa.damping: loss stiffness in B
+blade = BeamDynBlade(eta, K, M, key_points, twist, loss_stiffness=D)   # D: (n, 6, 6), BeamDyn frame
+blade.write("blade_BeamDyn.dat", damping=blade.stiffness_proportional_damping(0.7))  # matched at 0.7 Hz
+```
+
 Twist is in degrees, positive towards feather, the same number BeamDyn and windIO
 use. The geometry kernel's twist input has the opposite sign, and `from_geometry`
 converts it [U4].
