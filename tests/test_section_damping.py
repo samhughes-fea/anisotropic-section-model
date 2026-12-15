@@ -200,3 +200,19 @@ def test_beamdyn_mu_from_the_loss_stiffness():
                      [[0, 0, 0], [0, 0, 1], [0, 0, 2]]).stiffness_proportional_damping(f)
     with pytest.raises(ValueError):
         stiffness_proportional_damping(K, eta * K, 0.0)
+
+
+def test_general_material_with_tilt_gives_eta_times_stiffness():
+    """A general 6x6 material on a tilted mesh (A1) turns its loss stiffness with the elastic one."""
+    from anisotropic_section_model.solid.material import GeneralSolidMaterial
+
+    general = GeneralSolidMaterial.from_orthotropic(dataclasses.replace(CARBON, damping=DampingProperties.uniform(0.02)))
+    mesh = _strip(general).with_tilt([12.0] * 24)
+    an = SolidSectionAnalysis(mesh)
+    K = an.stiffness
+    assert an.has_damping
+    assert np.abs(an.damping_matrix - 0.02 * K).max() <= 1e-12 * np.abs(K).max()
+    anis = dataclasses.replace(CARBON, damping=UD_LOSS)
+    tilted = SolidSectionAnalysis(_strip(anis).with_tilt([12.0] * 24))
+    as_general = SolidSectionAnalysis(_strip(GeneralSolidMaterial.from_orthotropic(anis)).with_tilt([12.0] * 24))
+    np.testing.assert_allclose(as_general.damping_matrix, tilted.damping_matrix, rtol=0, atol=1e-10 * np.abs(K).max())
