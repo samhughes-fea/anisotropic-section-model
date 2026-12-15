@@ -148,7 +148,7 @@ class _Point:
     """
 
     __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G",
-                 "k", "Rk", "q_weight", "C0", "Cd")
+                 "k", "Rk", "q_weight", "C0", "Cd", "Tb")
 
     def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
@@ -161,6 +161,8 @@ class _Point:
         self.C0 = C
         #: the loss stiffness ``C''`` in section axes (tilted with ``C``), or None when undamped
         self.Cd: Optional[npt.NDArray[np.float64]] = None
+        #: the stress rotation (bond matrix) of a taper's fibre tilt, or None: ``C = Tb C0 Tb^T``
+        self.Tb: Optional[npt.NDArray[np.float64]] = None
         self.sqrt_g = 1.0
         self.q_weight = q.weight
         self.k = rates
@@ -216,19 +218,28 @@ def _frame_turning(y: float, z: float, N, dN, rates: Tuple[float, float, float],
     return R
 
 
-def _tilt(C: npt.NDArray[np.float64], rate: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """``C`` turned so that its ``x`` axis follows the tapered fibre ``(1, y', z')``: the
-    smallest rotation taking ``e_x`` to the fibre (Rodrigues), so a ply stays in its wall."""
+def _tilt_bond(rate: npt.NDArray[np.float64]) -> Optional[npt.NDArray[np.float64]]:
+    """The stress rotation (bond matrix, 6 x 6) taking ``e_x`` to the tapered fibre
+    ``(1, y', z')`` by the smallest rotation (Rodrigues), or None when the fibre is straight.
+    Stresses turn by ``Tb``, engineering strains by ``Tb^-T``."""
     t = np.array([1.0, rate[0], rate[1]])
     t /= np.linalg.norm(t)
     axis = np.array([0.0, -t[2], t[1]])            # e_x x t
     s = np.linalg.norm(axis)
     if s == 0.0:
-        return C
+        return None
     k = axis / s
     K = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
     R = np.eye(3) + s * K + (1.0 - t[0]) * K @ K
-    Tb = bond_matrix_3d(R)
+    return bond_matrix_3d(R)
+
+
+def _tilt(C: npt.NDArray[np.float64], rate: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """``C`` turned so that its ``x`` axis follows the tapered fibre ``(1, y', z')``: the
+    smallest rotation taking ``e_x`` to the fibre (Rodrigues), so a ply stays in its wall."""
+    Tb = _tilt_bond(rate)
+    if Tb is None:
+        return C
     out = Tb @ C @ Tb.T
     return 0.5 * (out + out.T)
 
@@ -243,6 +254,7 @@ def _taper_point(p: "_Point", rates_el: npt.NDArray[np.float64]) -> None:
     p.rate = rate
     p.G = np.array([[p.dN[j] @ rates_el[:, i] for j in range(2)] for i in range(2)])   # d r'_i / d xi_j
     p.C = _tilt(p.C, rate / p.sqrt_g)
+    p.Tb = _tilt_bond(rate / p.sqrt_g)
     if p.Cd is not None:
         p.Cd = _tilt(p.Cd, rate / p.sqrt_g)
     drift = rate[0] * p.dN[0] + rate[1] * p.dN[1]
@@ -1285,9 +1297,14 @@ class SolidSectionAnalysis:
         e = p.element
         C = p.C
         if hygrothermal is not None:
-            eps = eps + p.Z @ hygrothermal.free_strains + p.B @ hygrothermal.warping[p.dofs]
+            if hygrothermal.warping_rate is None:
+                eps = eps + p.Z @ hygrothermal.free_strains + p.B @ hygrothermal.warping[p.dofs]
+            else:   # tapered: the free beam's whole displacement and its rate
+                eps = eps + p.B @ hygrothermal.warping[p.dofs] + p.Nx @ hygrothermal.warping_rate[p.dofs]
             if free_strain is None:
                 free_strain = hygrothermal.free_strain_at(e, p.y, p.z)
+                if p.Tb is not None:
+                    free_strain = np.linalg.solve(p.Tb.T, free_strain)
             sig = C @ (eps - free_strain)
         else:
             sig = C @ eps
@@ -1349,16 +1366,14 @@ class SolidSectionAnalysis:
             the origin), so ``F = K (psi - psi_T)``; pass it to ``point_stresses``,
             ``stress_at`` or ``interface_stresses`` as ``hygrothermal=`` for the 3D stresses.
 
-        Raises
-        ------
-        NotImplementedError
-            For a section solved with ``taper_rates``. A curved or twisted section's free
-            beam is constant in the turning frame and solves the same system on the curved
-            operators (R14 section 3d).
+        Notes
+        -----
+        A curved or twisted section's free beam is constant in the turning frame and solves
+        the same system on the curved operators (R14 section 3d). On a section solved with
+        ``taper_rates`` the eigenstress changes along the beam as the section and its fibres
+        move, and the free beam is solved to first order in the taper as a distributed load
+        (R14 section 3f); the response then carries ``warping_rate``.
         """
-        if self.taper_rates is not None:
-            raise NotImplementedError("thermal and moisture loads on a section solved with "
-                                      "taper_rates are not available yet")
         from anisotropic_section_model.solid.hygrothermal import solve
 
         return solve(self, load)

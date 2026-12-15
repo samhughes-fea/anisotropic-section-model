@@ -528,9 +528,12 @@ class SectionLoads:
             Q.append(Nc @ Q[-1] + (h[k] if k < K else 0.0))
         return P, Phi, Q
 
-    def _tapered_solve(self, load: SectionLoad):
+    def _tapered_solve(self, load: SectionLoad, targets=None):
         """Taylor coefficients of the state at the station of a tapered beam, to first order
-        in the taper: ``z = z_0 + z_1`` (module notes, R15 section 6b)."""
+        in the taper: ``z = z_0 + z_1`` (module notes, R15 section 6b). ``targets``
+        ``(t_0, t)`` set the force map's value at the station, ``F_0 z_0 = t_0`` on the
+        prismatic station and ``F (z_0 + z_1) = t`` on the tapered section (default zero):
+        an eigenstress ``tau`` adds ``int Z^T tau`` to the stiffness's forces."""
         s = self._spectrum
         n, L = s.n, s.length
         V = s.central_basis
@@ -543,7 +546,8 @@ class SectionLoads:
         nt = 16
         P, Phi, Q = self._series(c0, nt)
         F0 = self._force_map_station
-        a0 = -np.linalg.lstsq(F0 @ V, F0 @ P[0], rcond=1e-10)[0]
+        t0, tt = (np.zeros(6), np.zeros(6)) if targets is None else targets
+        a0 = np.linalg.lstsq(F0 @ V, t0 - F0 @ P[0], rcond=1e-10)[0]
         z0 = [V @ (Ph @ a0 + q) + p for p, Ph, q in zip(P, Phi, Q)]
         # the zeroth-order state in the first-order equation (R13 section 6d):
         # E g + G g' - M g'' = f - [x (E_x g + G_x g' - M_x g'') + dE g + dG g' - dM g''
@@ -566,7 +570,7 @@ class SectionLoads:
             c1.pop()
         P1, Phi1, Q1 = self._series(c1, nt)
         Ft = self._force_map
-        b0 = -np.linalg.lstsq(Ft @ V, Ft @ P1[0] + (Ft - F0) @ z0[0], rcond=1e-10)[0]
+        b0 = np.linalg.lstsq(Ft @ V, (tt - t0) - Ft @ P1[0] - (Ft - F0) @ z0[0], rcond=1e-10)[0]
         z1 = [V @ (Ph @ b0 + q) + p for p, Ph, q in zip(P1, Phi1, Q1)]
         return z0[0] + z1[0], z0[1] + z1[1]
 
