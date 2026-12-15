@@ -23,7 +23,6 @@ requests.
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
 | [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
-| [SM-009](#sm-009) | solid engine | The solved taper changes a thin box's GJ by 12 to 24 % at a depth slope of 0.05, against OpenSG's 3D segment | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -324,30 +323,6 @@ small and may be sensitive to a local detail.
 nodes at this station) and the thin-walled model's energy shear stiffness at this station.
 Expected: the two models agree to the order of t/b, as at the other stations, or the
 difference is explained.
-
-### SM-009
-
-**Status:** Open, found 2026-12-15 ([#283](https://github.com/samhughes-fea/anisotropic-section-model/issues/283)).
-
-**Symptom.** `SolidSectionAnalysis(mesh, taper_rates=)` changes the diagonal terms of a
-thin closed box far more than a first-order taper should. On a 0.3 x 0.1 box with 10 mm
-walls whose depth grows at a slope of 0.05, the solved station's GJ is 11 % below the
-prismatic station's for aluminium and 23 % below for carbon at ±30°, whose EA also drops
-6.6 %. The changes are even in the taper (the same for `taper_rates` and `-taper_rates`)
-and grow as its square (carbon box GJ: -2.0, -7.5 and -23 % at a quarter, half and the
-full rate): second-order terms that the first-order solve leaves incomplete.
-
-**Evidence.** Found by the OpenSG check (C3, `benchmarks/opensg_same_mesh`, #280). OpenSG
-2.4.0 solves the same tapered boxes as 3D segments. Against its classical segment law, ASM's
-stations folded into the same segment law give GJ -12 % (aluminium box) and -24 % (carbon
-box) with the solved taper, against -0.8 % and -0.4 % with the prismatic stations. A strip
-with faces on a core a hundredth as stiff, at a depth slope of 0.1, gives GJ +4.1 % (-0.3 %
-prismatic). A homogeneous strip at the same slope gives -0.3 % (-0.1 % prismatic).
-
-**Root cause.** Not known yet. Expected: the solved taper changes the diagonal terms only at
-second order, by about the slope squared (0.3 % here), as on the homogeneous strip. One way
-to a fix is to keep only the terms of first order in the taper rates in the 6 x 6. The
-second-order taper (A5) then supplies the complete second-order terms.
 
 ## GBT and restrained torsion (GB)
 

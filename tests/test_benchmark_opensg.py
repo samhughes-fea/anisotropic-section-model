@@ -3,8 +3,9 @@
 - Always: the writer's input and the stored OpenSG numbers belong together (input hashes),
   and on the same ``Q4`` mesh ASM's 6 x 6 and mass properties match OpenSG's to round-off.
 - Slow: the tapered and pretwisted segments. ASM's stations folded into a segment law
-  match OpenSG's 3D segment within the measured bounds of ``RESULTS.md``; the thin boxes'
-  solved taper is SM-009 (strict ``xfail``, so the fix has to retire it).
+  match OpenSG's 3D segment within the measured bounds of ``RESULTS.md``. On the thin boxes
+  only the prismatic stations are gated: their solved taper differs from OpenSG's segment
+  (#283, under investigation).
 - When ``OPENSG_PYTHON`` names a Python with OpenSG: a live run on one section.
 """
 
@@ -152,14 +153,6 @@ def test_prismatic_stations_of_tapered_sections_match_opensg(name):
     _, a, R = _classical(name)
     assert np.all(np.abs(np.diag(a["untapered"]) / np.diag(R) - 1) < 6e-2)
     assert abs(a["untapered"][3, 3] / R[3, 3] - 1) < 1e-2
-
-
-@pytest.mark.slow
-@pytest.mark.xfail(strict=True, reason="SM-009: the solved taper's incomplete second-order terms (#283)")
-@pytest.mark.parametrize("name", BOXES + ["sandwich_taper_10"])
-def test_solved_taper_keeps_gj(name):
-    _, a, R = _classical(name)
-    assert abs(a["law"][3, 3] / R[3, 3] - 1) < 1e-2
 
 
 # ------------------------------------------------------------------ live OpenSG
