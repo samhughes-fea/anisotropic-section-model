@@ -46,6 +46,7 @@ sys.path.append(str(HERE.parent / "vabs_becas"))
 from laminate_constitutive_model import StrengthProperties3D  # noqa: E402
 
 from anisotropic_section_model.external.becas import (  # noqa: E402
+    MATERIAL_STRESS_FROM_ASM,
     STRESS_FROM_ASM,
     becas_home,
     becas_runtime,
@@ -67,8 +68,9 @@ LOAD_SHAPE = (0.3, -0.2, 1.0, 0.25, -0.4, 0.15)
 TARGET_EXPOSURE = 0.5
 #: stresses are stored for at most this many elements per case, evenly spread
 MAX_CELLS = 96
-#: BECAS's element-centre values: Q4 and Q8 at the natural centre, T6 at the centroid
-CENTRE = {"Q4": (0.0, 0.0), "Q8": (0.0, 0.0), "T6": (1.0 / 3.0, 1.0 / 3.0)}
+#: BECAS's element-centre values are point values at the natural centre (``BECAS_CalcStrainsElementCenter``);
+#: every case here is Q8 (for BECAS's T6, ``(0, 0)`` is a corner, so T6 is not compared)
+CENTRE = {"Q4": (0.0, 0.0), "Q8": (0.0, 0.0)}
 
 
 # ------------------------------------------------------------------------ strengths (ours)
@@ -190,13 +192,13 @@ def asm_centres(mesh, load) -> Dict[str, np.ndarray]:
     an = SolidSectionAnalysis(mesh)
     f = engine_forces(load)
     st = strengths_for(mesh)
-    perm = list(STRESS_FROM_ASM)
+    perm, mperm = list(STRESS_FROM_ASM), list(MATERIAL_STRESS_FROM_ASM)
     n = len(mesh.elements)
     glob, mat, a, b, lcm = (np.zeros((n, 6)), np.zeros((n, 6)), np.zeros(n), np.zeros(n), np.zeros(n))
     for e in range(n):
         xi, eta = CENTRE[mesh.kinds[e]]
         p = an.stress_at(e, xi, eta, forces=f)
-        glob[e], mat[e] = p.stress[perm], p.stress_material[perm]
+        glob[e], mat[e] = p.stress[perm], p.stress_material[mperm]
         s = st[mesh.material_ids[e]]
         a[e], b[e] = (v[0] for v in tsai_wu_terms(p.stress_material, s))
         lcm[e] = float(np.ravel(tsai_wu(p.stress_material, s))[0])

@@ -25,11 +25,16 @@ Formats
 
 Stresses
 --------
-With loads, the driver writes BECAS's stresses at the element centres in section axes and in
-material axes, in BECAS's order ``[11, 22, 12, 13, 23, 33]`` (``3`` the beam axis, or the fibre
-for material axes), and its failure index there (``read_becas_stresses``).
-``STRESS_FROM_ASM`` takes ASM's Voigt order ``[xx, yy, zz, yz, xz, xy]`` (and its material order
-``[11, 22, 33, 23, 13, 12]``, ``1`` the fibre) to BECAS's.
+With loads, the driver writes BECAS's stresses at the element centres (a point value at the
+natural centre ``(0, 0)``, not a Gauss average) in section axes, order ``[xx, yy, xy, xz, yz, zz]``
+(``z`` the beam), and in material axes, order ``[11, 22, 12, 13, 23, 33]`` with ``1`` the fibre,
+``2`` the wall direction and ``3`` the wall normal, and its failure index there
+(``read_becas_stresses``). For Tsai-Wu (flag 3) the index is the failure function ``A + B``
+(failure at one) with the normalised interaction ``-1/2``, and ``FAILMAT.in``'s strength columns
+pair with material ``1, 2, 3`` (``12, 13, 23`` for the shears) as written. ``STRESS_FROM_ASM``
+takes ASM's Voigt order ``[xx, yy, zz, yz, xz, xy]`` (beam ``x``) to BECAS's section order and
+``MATERIAL_STRESS_FROM_ASM`` ASM's material order ``[11, 22, 33, 23, 13, 12]`` (``1`` the fibre,
+``2`` the wall direction ``s``, ``3`` the normal ``n``) to BECAS's material order.
 
 Axes and angles
 ---------------
@@ -63,11 +68,13 @@ from anisotropic_section_model.solid.elements import quadrature, shape
 THETA_SIGN = 1.0
 ALPHA_SIGN = 1.0
 
-#: ASM Voigt ``[xx, yy, zz, yz, xz, xy]`` (beam ``x``) -> BECAS ``[11, 22, 12, 13, 23, 33]`` (beam ``3``)
+#: ASM Voigt ``[xx, yy, zz, yz, xz, xy]`` (beam ``x``) -> BECAS ``[xx, yy, xy, xz, yz, zz]`` (beam ``z``)
 STRESS_FROM_ASM = (1, 2, 3, 5, 4, 0)
-#: BECAS's ``FAILMAT.in`` strength columns in ASM's material axes (``1`` fibre, ``2`` wall, ``3`` normal):
-#: BECAS's material ``1, 2, 3`` are ASM's ``2, 3, 1``
-FAILMAT_AXES = ("2", "3", "1")
+#: ASM material ``[11, 22, 33, 23, 13, 12]`` -> BECAS material ``[11, 22, 12, 13, 23, 33]`` (``1`` the fibre in both)
+MATERIAL_STRESS_FROM_ASM = (0, 1, 5, 4, 3, 2)
+#: BECAS's ``FAILMAT.in`` strength columns in ASM's material axes: the same ``1, 2, 3`` (read from
+#: BECAS_TsaiWu and BECAS's stress_validation example, whose first tensile strength is the fibre's)
+FAILMAT_AXES = ("1", "2", "3")
 
 
 def _rows(path: Path) -> List[List[float]]:
@@ -206,7 +213,7 @@ def write_loads(path, loads) -> Path:
 def read_becas_stresses(path) -> List[Dict[str, object]]:
     """Per load in a driver output: ``load``, ``global`` and ``material`` (element-centre
     stresses, ``(n_elements, 6)``, BECAS's order) and ``failure`` (the failure index per
-    element, or ``None`` without ``FAILMAT.in``)."""
+    element, or ``None`` without ``FAILMAT.in``), in the orders of the module notes."""
     lines = Path(path).read_text().splitlines()
     out: List[Dict[str, object]] = []
     keys = {"StressGlobalElement": "global", "StressMaterialElement": "material", "FailureElement": "failure"}
@@ -412,7 +419,7 @@ def run_becas(folder, out, timeout: float = 3600.0, loads=None) -> Dict[str, obj
     return res
 
 
-__all__: Sequence[str] = ("THETA_SIGN", "ALPHA_SIGN", "STRESS_FROM_ASM", "FAILMAT_AXES", "read_becas", "write_becas",
+__all__: Sequence[str] = ("THETA_SIGN", "ALPHA_SIGN", "STRESS_FROM_ASM", "MATERIAL_STRESS_FROM_ASM", "FAILMAT_AXES", "read_becas", "write_becas",
                           "write_failmat", "write_loads", "read_becas_stresses", "read_becas_results",
                           "read_vabs_timoshenko", "read_vabs_point", "becas_home", "becas_runtime",
                           "becas_version", "runtime_version", "run_becas", "DRIVER")
