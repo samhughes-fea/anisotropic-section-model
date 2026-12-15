@@ -27,7 +27,8 @@ def main(inp, out):
     from dolfin import Mesh, MeshEditor, MeshFunction, Point, parameters
     from anba4 import anbax, material
 
-    data = json.load(open(inp))
+    with open(inp) as f:
+        data = json.load(f)
     parameters["form_compiler"]["optimize"] = True
     parameters["form_compiler"]["quadrature_degree"] = int(data.get("quadrature_degree", 4))
     nodes = np.asarray(data["nodes"], dtype=float)
@@ -75,7 +76,8 @@ def main(inp, out):
             v = solver.STRESS.vector().get_local()
             entry[ref] = [v[d].tolist() for d in order]
         res["loads"].append(entry)
-    json.dump(res, open(out, "w"))
+    with open(out, "w") as f:
+        json.dump(res, f)
 
 
 if __name__ == "__main__":
