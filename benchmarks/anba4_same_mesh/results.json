@@ -1,0 +1,556 @@
+{
+ "same_mesh": {
+  "S1": {
+   "description": "BECAS user guide isotropic square",
+   "cells": 200,
+   "same_input": true,
+   "K_max_scaled": 5.451195050909552e-14,
+   "K_worst": {
+    "term": "K33",
+    "rel": 5.46229728115577e-14
+   },
+   "M_max_scaled": 1.2836953722228407e-14,
+   "shear_centre": {
+    "asm": [
+     -2.5986627913378332e-17,
+     4.256029630981217e-18
+    ],
+    "anba4": [
+     -7.650455869708482e-17,
+     -1.1405653748342974e-16
+    ],
+    "diff_over_size": 1.2864651129303643e-15
+   },
+   "tension_centre": {
+    "asm": [
+     -5.355814171788646e-17,
+     -2.1869080620480666e-17
+    ],
+    "anba4": [
+     2.4888473659845435e-17,
+     -4.374581248446892e-17
+    ],
+    "diff_over_size": 8.143993406966045e-16
+   },
+   "stress_global": 6.783797149981216e-14,
+   "stress_local": 6.783797149981216e-14,
+   "asm_seconds": 0.5808674650000007,
+   "anba4_seconds": 0.5143534879999834
+  },
+  "S2": {
+   "description": "BECAS user guide two-material square",
+   "cells": 200,
+   "same_input": true,
+   "K_max_scaled": 7.004497991725947e-14,
+   "K_worst": {
+    "term": "K12",
+    "rel": 1.2884338040919374e-08
+   },
+   "M_max_scaled": 1.2836953722228407e-14,
+   "shear_centre": {
+    "asm": [
+     -0.020454545454545225,
+     -1.039447036751045e-17
+    ],
+    "anba4": [
+     -0.02045454545454509,
+     -7.685752086608465e-16
+    ],
+    "diff_over_size": 7.701599856217273e-15
+   },
+   "tension_centre": {
+    "asm": [
+     -0.0204545454545464,
+     -2.1523697176412982e-17
+    ],
+    "anba4": [
+     -0.020454545454545326,
+     -3.531530706129307e-17
+    ],
+    "diff_over_size": 1.0756169770651634e-14
+   },
+   "stress_global": 1.6495265268786512e-13,
+   "stress_local": 1.6495265268786512e-13,
+   "asm_seconds": 0.5766509519999978,
+   "anba4_seconds": 0.4635933849999674
+  },
+  "S3_22.5": {
+   "description": "BECAS user guide orthotropic square, 22.5 deg",
+   "cells": 200,
+   "same_input": true,
+   "K_max_scaled": 4.0096369745586613e-14,
+   "K_worst": {
+    "term": "K12",
+    "rel": 1.3008740751274672e-09
+   },
+   "M_max_scaled": 1.2836953722228407e-14,
+   "shear_centre": {
+    "asm": [
+     -1.6771859211267337e-17,
+     -7.792699565229814e-18
+    ],
+    "anba4": [
+     -1.4256042452962632e-16,
+     -1.0768539832504953e-16
+    ],
+    "diff_over_size": 1.6062787563300197e-15
+   },
+   "tension_centre": {
+    "asm": [
+     -1.4314975175322173e-17,
+     -6.4623571058963695e-18
+    ],
+    "anba4": [
+     -2.0654234711283918e-17,
+     -1.6803733892068265e-17
+    ],
+    "diff_over_size": 1.2129727338149728e-16
+   },
+   "stress_global": 1.4115444155570312e-13,
+   "stress_local": 1.6442509337969875e-13,
+   "asm_seconds": 0.5579929489999991,
+   "anba4_seconds": 0.48225657700004376
+  },
+  "C2": {
+   "description": "BECAS user guide half tube",
+   "cells": 354,
+   "same_input": true,
+   "K_max_scaled": 7.192858025476158e-13,
+   "K_worst": {
+    "term": "K22",
+    "rel": -7.193134976546389e-13
+   },
+   "M_max_scaled": 4.652131781394633e-15,
+   "shear_centre": {
+    "asm": [
+     -0.12059566068976138,
+     4.731036558064042e-09
+    ],
+    "anba4": [
+     -0.12059566068971965,
+     4.73102725267848e-09
+    ],
+    "diff_over_size": 2.1377707391248908e-13
+   },
+   "tension_centre": {
+    "asm": [
+     -0.06052041880573515,
+     -6.939263601719564e-17
+    ],
+    "anba4": [
+     -0.06052041880573578,
+     -3.118792410195021e-16
+    ],
+    "diff_over_size": 3.3819942354412434e-15
+   },
+   "stress_global": 1.8900433532279098e-12,
+   "stress_local": 2.0147904942750943e-12,
+   "asm_seconds": 1.0663757549999957,
+   "anba4_seconds": 0.8990282270000307
+  },
+  "tube": {
+   "description": "Chen et al. thick aluminium tube",
+   "cells": 768,
+   "same_input": true,
+   "K_max_scaled": 4.0242649221935486e-14,
+   "K_worst": {
+    "term": "K11",
+    "rel": -4.0190073491430667e-14
+   },
+   "M_max_scaled": 8.100713301780802e-15,
+   "shear_centre": {
+    "asm": [
+     -1.2055728304403968e-16,
+     2.9221237340951874e-16
+    ],
+    "anba4": [
+     4.5817536598927234e-17,
+     4.317747627127264e-16
+    ],
+    "diff_over_size": 3.619324719062086e-16
+   },
+   "tension_centre": {
+    "asm": [
+     -1.0919519733020403e-16,
+     2.417926419710384e-16
+    ],
+    "anba4": [
+     -2.583180641276185e-16,
+     3.181703015984666e-16
+    ],
+    "diff_over_size": 2.7924091695186543e-16
+   },
+   "stress_global": 8.598464358539146e-14,
+   "stress_local": 8.598464358539146e-14,
+   "asm_seconds": 2.2285773340000006,
+   "anba4_seconds": 0.9451117999999497
+  },
+  "pipe": {
+   "description": "Yu et al. multi-layer composite pipe",
+   "cells": 448,
+   "same_input": true,
+   "K_max_scaled": 6.501122004638567e-13,
+   "K_worst": {
+    "term": "K45",
+    "rel": 7.390206224755502e-09
+   },
+   "M_max_scaled": 1.1128488629134367e-14,
+   "shear_centre": {
+    "asm": [
+     -3.540377225469763e-14,
+     -3.13792601741872e-14
+    ],
+    "anba4": [
+     2.5859246553974974e-14,
+     -5.863201997302577e-14
+    ],
+    "diff_over_size": 2.2350417321992408e-14
+   },
+   "tension_centre": {
+    "asm": [
+     1.6339170902635691e-15,
+     1.509645480628785e-15
+    ],
+    "anba4": [
+     3.771950716591407e-15,
+     3.180113454357837e-16
+    ],
+    "diff_over_size": 8.158962147687479e-16
+   },
+   "stress_global": 3.490887872750742e-13,
+   "stress_local": 3.5613465657342957e-13,
+   "asm_seconds": 1.3049681409999963,
+   "anba4_seconds": 0.6064896699999736
+  },
+  "layered_cylinder": {
+   "description": "layered composite cylinder",
+   "cells": 1536,
+   "same_input": true,
+   "K_max_scaled": 1.889252257047622e-12,
+   "K_worst": {
+    "term": "K11",
+    "rel": -1.889266521004629e-12
+   },
+   "M_max_scaled": 3.3917370277642486e-15,
+   "shear_centre": {
+    "asm": [
+     -1.8327019261256684e-16,
+     3.6116969400188616e-16
+    ],
+    "anba4": [
+     -3.9199342145607326e-16,
+     3.725380546773443e-19
+    ],
+    "diff_over_size": 2.084106367237846e-15
+   },
+   "tension_centre": {
+    "asm": [
+     1.0050638713100957e-16,
+     3.1410137407589167e-16
+    ],
+    "anba4": [
+     -3.011519787683256e-16,
+     1.3536488681799036e-16
+    ],
+    "diff_over_size": 2.1981593139159528e-15
+   },
+   "stress_global": 1.7689186152500479e-12,
+   "stress_local": 1.7726832211878534e-12,
+   "asm_seconds": 4.452950938000001,
+   "anba4_seconds": 1.5181178790001013
+  },
+  "box_cus": {
+   "description": "CUS box beam",
+   "cells": 1056,
+   "same_input": true,
+   "K_max_scaled": 2.2738962899066284e-12,
+   "K_worst": {
+    "term": "K12",
+    "rel": 6.121378315349091e-08
+   },
+   "M_max_scaled": 2.8952494377608655e-14,
+   "shear_centre": {
+    "asm": [
+     5.079470331444172e-15,
+     -3.1834303556740084e-15
+    ],
+    "anba4": [
+     1.4451586700365987e-14,
+     -1.7933248194850412e-14
+    ],
+    "diff_over_size": 1.833737347024892e-14
+   },
+   "tension_centre": {
+    "asm": [
+     1.5719931729421748e-15,
+     -2.77381044467454e-15
+    ],
+    "anba4": [
+     6.231256046376315e-15,
+     5.503659763447523e-16
+    ],
+    "diff_over_size": 6.005810404503032e-15
+   },
+   "stress_global": 3.5799473409048236e-12,
+   "stress_local": 3.937807333645935e-12,
+   "asm_seconds": 2.9479568829999963,
+   "anba4_seconds": 1.140227049000032
+  },
+  "box_cas": {
+   "description": "CAS box beam",
+   "cells": 1056,
+   "same_input": true,
+   "K_max_scaled": 2.3644010916763106e-12,
+   "K_worst": {
+    "term": "K56",
+    "rel": 9.551739865720776e-08
+   },
+   "M_max_scaled": 2.8952494377608655e-14,
+   "shear_centre": {
+    "asm": [
+     1.1259145833709464e-06,
+     -0.0006706721231547058
+    ],
+    "anba4": [
+     1.125914499097631e-06,
+     -0.0006706721232174448
+    ],
+    "diff_over_size": 1.1024418126023787e-13
+   },
+   "tension_centre": {
+    "asm": [
+     -6.278549818701565e-08,
+     4.905466548023642e-05
+    ],
+    "anba4": [
+     -6.278549856274977e-08,
+     4.905466549029901e-05
+    ],
+    "diff_over_size": 1.0566213264358305e-14
+   },
+   "stress_global": 1.0045541600314888e-11,
+   "stress_local": 9.918168525030796e-12,
+   "asm_seconds": 2.995056824999999,
+   "anba4_seconds": 1.138798209000015
+  },
+  "mh104": {
+   "description": "MH-104-style two-web blade section",
+   "cells": 1336,
+   "same_input": true,
+   "K_max_scaled": 1.1716661727611966e-09,
+   "K_worst": {
+    "term": "K13",
+    "rel": 1.1379344673212444e-06
+   },
+   "M_max_scaled": 3.2855254493938625e-15,
+   "shear_centre": {
+    "asm": [
+     0.31306921273224914,
+     0.0208505826632751
+    ],
+    "anba4": [
+     0.3130692127252162,
+     0.020850582663284295
+    ],
+    "diff_over_size": 7.719352315299548e-12
+   },
+   "tension_centre": {
+    "asm": [
+     0.36027388192688264,
+     0.01674720151771638
+    ],
+    "anba4": [
+     0.3602738819268318,
+     0.016747201517762544
+    ],
+    "diff_over_size": 7.538123750213628e-14
+   },
+   "stress_global": 4.99773020528271e-10,
+   "stress_local": 3.9674474588294785e-10,
+   "asm_seconds": 3.873603368000005,
+   "anba4_seconds": 2.6270685120000508
+  }
+ },
+ "converged": {
+  "S3_22.5": {
+   "asm_level": 4,
+   "asm_elements": 1600,
+   "rows": [
+    {
+     "level": 1,
+     "cells": 200,
+     "anba4_vs_asm_converged": 0.00016426255128587313,
+     "worst": {
+      "term": "K66",
+      "rel": 0.0001642625512858764
+     },
+     "anba4_vs_asm_same_mesh": 4.0096369745586613e-14
+    },
+    {
+     "level": 2,
+     "cells": 800,
+     "anba4_vs_asm_converged": 1.2636224743752553e-05,
+     "worst": {
+      "term": "K66",
+      "rel": 1.2636224743678426e-05
+     },
+     "anba4_vs_asm_same_mesh": 1.235004600770404e-13
+    },
+    {
+     "level": 4,
+     "cells": 3200,
+     "anba4_vs_asm_converged": 7.083296845720873e-07,
+     "worst": {
+      "term": "K66",
+      "rel": 7.083296844623277e-07
+     },
+     "anba4_vs_asm_same_mesh": 1.1913324827907937e-12
+    }
+   ]
+  },
+  "C2": {
+   "asm_level": 4,
+   "asm_elements": 2832,
+   "rows": [
+    {
+     "level": 1,
+     "cells": 354,
+     "anba4_vs_asm_converged": 0.0009446908802870083,
+     "worst": {
+      "term": "K55",
+      "rel": -0.0009446908802870357
+     },
+     "anba4_vs_asm_same_mesh": 7.192858025476158e-13
+    },
+    {
+     "level": 2,
+     "cells": 1416,
+     "anba4_vs_asm_converged": 0.00023624798036706612,
+     "worst": {
+      "term": "K55",
+      "rel": -0.00023624798036703254
+     },
+     "anba4_vs_asm_same_mesh": 1.7129205327270972e-12
+    },
+    {
+     "level": 4,
+     "cells": 5664,
+     "anba4_vs_asm_converged": 5.906662482061846e-05,
+     "worst": {
+      "term": "K55",
+      "rel": -5.906662482058067e-05
+     },
+     "anba4_vs_asm_same_mesh": 1.2887979770865417e-11
+    }
+   ]
+  },
+  "pipe": {
+   "asm_level": 4,
+   "asm_elements": 3584,
+   "rows": [
+    {
+     "level": 1,
+     "cells": 448,
+     "anba4_vs_asm_converged": 0.0064256147007581005,
+     "worst": {
+      "term": "K14",
+      "rel": -0.025721838947896813
+     },
+     "anba4_vs_asm_same_mesh": 6.501122004638567e-13
+    },
+    {
+     "level": 2,
+     "cells": 1792,
+     "anba4_vs_asm_converged": 0.0016277277709110932,
+     "worst": {
+      "term": "K14",
+      "rel": -0.005262795646560292
+     },
+     "anba4_vs_asm_same_mesh": 2.0962100283961403e-12
+    },
+    {
+     "level": 4,
+     "cells": 7168,
+     "anba4_vs_asm_converged": 0.0003842534109951835,
+     "worst": {
+      "term": "K14",
+      "rel": -0.0005955860344796227
+     },
+     "anba4_vs_asm_same_mesh": 7.080398649342623e-12
+    }
+   ]
+  },
+  "box_cus": {
+   "asm_level": 4,
+   "asm_elements": 8448,
+   "rows": [
+    {
+     "level": 1,
+     "cells": 1056,
+     "anba4_vs_asm_converged": 0.003487832429255506,
+     "worst": {
+      "term": "K22",
+      "rel": 0.003487832429255544
+     },
+     "anba4_vs_asm_same_mesh": 2.2738962899066284e-12
+    },
+    {
+     "level": 2,
+     "cells": 4224,
+     "anba4_vs_asm_converged": 0.0011326056276126709,
+     "worst": {
+      "term": "K22",
+      "rel": 0.0011326056276126373
+     },
+     "anba4_vs_asm_same_mesh": 1.0488416029296027e-11
+    },
+    {
+     "level": 4,
+     "cells": 16896,
+     "anba4_vs_asm_converged": 0.000196633277606242,
+     "worst": {
+      "term": "K22",
+      "rel": 0.0001966332776062174
+     },
+     "anba4_vs_asm_same_mesh": 2.623078002526955e-11
+    }
+   ]
+  },
+  "box_cas": {
+   "asm_level": 4,
+   "asm_elements": 8448,
+   "rows": [
+    {
+     "level": 1,
+     "cells": 1056,
+     "anba4_vs_asm_converged": 0.003154997314296797,
+     "worst": {
+      "term": "K14",
+      "rel": -0.22134246729803553
+     },
+     "anba4_vs_asm_same_mesh": 2.3644010916763106e-12
+    },
+    {
+     "level": 2,
+     "cells": 4224,
+     "anba4_vs_asm_converged": 0.0010649379828300855,
+     "worst": {
+      "term": "K14",
+      "rel": -0.10467890555147574
+     },
+     "anba4_vs_asm_same_mesh": 6.521247534014822e-12
+    },
+    {
+     "level": 4,
+     "cells": 16896,
+     "anba4_vs_asm_converged": 0.00018028581559585284,
+     "worst": {
+      "term": "K25",
+      "rel": -0.02398504348007091
+     },
+     "anba4_vs_asm_same_mesh": 2.7475916928480197e-11
+    }
+   ]
+  }
+ }
+}
