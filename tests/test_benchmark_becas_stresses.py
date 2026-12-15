@@ -103,3 +103,18 @@ def test_same_mesh_stresses_and_exposures(case):
     assert r["exposure"] < EXPOSURE_TOL
     w = r["worst"]
     assert w["asm_exposure"] == pytest.approx(w["becas_exposure"], rel=EXPOSURE_TOL)
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("GNU Octave (x86_64-w64-mingw32) version 11.3.0", "GNU Octave 11.3.0"),
+    ("GNU Octave, version 9.2.0", "GNU Octave 9.2.0"),
+    ("GNU Octave 11.3.0", "GNU Octave 11.3.0"),
+    ("MATLAB 24.1.0.2537033 (R2024a)", "MATLAB 24.1.0.2537033 (R2024a)"),
+])
+def test_runtime_version_skips_the_platform_triple(monkeypatch, line, expected):
+    import subprocess
+
+    from anisotropic_section_model.external import becas
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, line + "\n", ""))
+    assert becas.runtime_version("octave-cli") == expected

@@ -350,7 +350,11 @@ def runtime_version(exe: str) -> str:
     except (OSError, subprocess.TimeoutExpired):
         return ""
     line = next((ln.strip() for ln in out.splitlines() if ln.strip()), "")
-    m = re.search(r"(GNU Octave|MATLAB)[^0-9]*([0-9][0-9A-Za-z.()\- ]*)", line)
+    # Octave prints "GNU Octave (x86_64-w64-mingw32) version 11.3.0" on some builds: take the
+    # number after "version" where there is one, so the platform triple is never read as it
+    m = re.search(r"(GNU Octave|MATLAB)\b.*?\bversion\s+([0-9][0-9.]*)", line, re.IGNORECASE)
+    if m is None:
+        m = re.search(r"(GNU Octave|MATLAB)[^0-9(]*([0-9][0-9A-Za-z.()\- ]*)", line)
     return f"{m.group(1)} {m.group(2).strip()}" if m else line
 
 
