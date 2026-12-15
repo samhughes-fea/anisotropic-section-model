@@ -64,7 +64,7 @@ with ``F`` the section forces the beam carries and ``a_k`` each load's amplitude
 A **mode-basis beam** (``from_solid(mode_basis=)``, a ``solid.ModeBasis`` with its
 ``fields``) gives its state as amplitudes ``z = [q'; q]`` (2n) rather than as forces:
 ``mode_influence`` (m, 6, 2n) maps them to the ply stresses, ``C (N_x Phi q' + B Phi q)``
-with the section's own (curved, if so) operators, and ``evaluate(modes=z, loads={name: a})``
+with the section's own (curved, if so) operators, and ``evaluate(None, modes=z, loads={name: a})``
 adds each thermal load's eigenstress ``-C eps_T`` (``eigenstress[name]``): the beam's
 amplitudes already hold the free beam's deformation and, to the basis' extent, a
 distributed load's. A mode-basis state takes no section forces and no distributed load.
@@ -812,7 +812,7 @@ class SectionStrength:
         f = self._analysis_forces(forces, reference, order)
         return self._engine_influence_derivative(param) @ f
 
-    def gradients(self, forces: Optional[npt.ArrayLike] = None, reference: Sequence[float] = (0.0, 0.0),
+    def gradients(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
                   order: str = "beam", criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA, *,
                   loads: Optional[Mapping[str, float]] = None, modes: Optional[npt.ArrayLike] = None
                   ) -> Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]:
@@ -881,7 +881,7 @@ class SectionStrength:
         return result
 
     # ------------------------------------------------------------------ evaluation
-    def stresses(self, forces: Optional[npt.ArrayLike] = None, reference: Sequence[float] = (0.0, 0.0),
+    def stresses(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
                  order: str = "beam", *, loads: Optional[Mapping[str, float]] = None,
                  modes: Optional[npt.ArrayLike] = None) -> Array:
         """Ply-axis stresses (m, 6) at every sampling point for one load case (as ``evaluate``)."""
@@ -915,12 +915,13 @@ class SectionStrength:
             s = s + a * self._load_influence[k]
         return f, s
 
-    def evaluate(self, forces: Optional[npt.ArrayLike] = None, reference: Sequence[float] = (0.0, 0.0),
+    def evaluate(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
                  order: str = "beam", *, loads: Optional[Mapping[str, float]] = None,
                  modes: Optional[npt.ArrayLike] = None) -> SectionStrengthResult:
         """Stresses and every criterion's exposure for one load case.
 
-        ``forces`` (6,) are the section forces the beam carries (zero if not given);
+        ``forces`` (6,) are the section forces the beam carries (``None`` for zero, and
+        for a mode-basis state);
         ``loads`` maps superposed load names to amplitudes (1 for the load as built);
         ``modes`` is a mode-basis state ``[q'; q]`` (2n,), in place of ``forces``. See
         the module docstring. The result's ``forces`` are NaN for a mode-basis state.

@@ -50,7 +50,7 @@ no `SectionAnalysis` field changes:
   `loads` and `modes`.
 - Mode-basis beams: `mode_influence` (m, 6, 2n) on `[q'; q]` in the basis' frame (B for
   `SectionAnalysis.mode_basis`), from the new `ModeBasis.fields` (nodal fields, not a
-  contract field). `evaluate(modes=z, loads={name: a})` adds each thermal load's
+  contract field). `evaluate(None, modes=z, loads={name: a})` adds each thermal load's
   `eigenstress[name]` (`-C eps_T`); a distributed load is refused there (the amplitudes
   hold it), and `forces` and `modes` are exclusive (`result.forces` is NaN).
 - Layup derivatives (`influence_derivative`, `derivative`) stay Saint-Venant only.

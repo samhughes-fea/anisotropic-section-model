@@ -191,7 +191,7 @@ def test_mode_basis_state_reproduces_saint_venant_stresses():
         z, *_ = np.linalg.lstsq(rows, eps, rcond=None)
         assert np.linalg.norm(rows @ z - eps) < 1e-8 * np.linalg.norm(eps)
         ref = check._influence @ f
-        np.testing.assert_allclose(check.stresses(modes=z), ref, atol=1e-7 * np.abs(ref).max())
+        np.testing.assert_allclose(check.stresses(None, modes=z), ref, atol=1e-7 * np.abs(ref).max())
 
 
 def test_free_beam_state_with_its_eigenstress_is_stress_free():
@@ -204,7 +204,7 @@ def test_free_beam_state_with_its_eigenstress_is_stress_free():
     rows = np.vstack([np.hstack([p.Nx @ Phi[p.dofs], p.B @ Phi[p.dofs]]) for p in an._points])
     eps = np.concatenate([p.Z @ resp.free_strains + p.B @ resp.warping[p.dofs] for p in an._points])
     z, *_ = np.linalg.lstsq(rows, eps, rcond=None)
-    s = check.stresses(modes=z, loads={"heat": 1.0})
+    s = check.stresses(None, modes=z, loads={"heat": 1.0})
     assert np.abs(s).max() < 1e-6 * E * ALPHA * 50.0
     assert np.abs(check.eigenstress["heat"]).max() > 0.5 * E * ALPHA * 50.0
 
@@ -225,7 +225,7 @@ def test_mode_basis_in_b_recovers_the_same_stresses():
 
     Lq[:6, :6] = _q(_D6, True)
     z_b = np.concatenate([Lq @ z_e[:n], Lq @ z_e[n:]])
-    np.testing.assert_allclose(b.stresses(modes=z_b), e.stresses(modes=z_e), atol=1e-9 * np.abs(e.stresses(modes=z_e)).max())
+    np.testing.assert_allclose(b.stresses(None, modes=z_b), e.stresses(None, modes=z_e), atol=1e-9 * np.abs(e.stresses(None, modes=z_e)).max())
 
 
 # ---------------------------------------------------------------------- gradients, refusals
@@ -256,10 +256,10 @@ def test_refusals(card):
     with pytest.raises(ValueError, match="not both"):
         check.evaluate(F_B, modes=np.zeros(n2))
     with pytest.raises(ValueError, match="distributed"):
-        check.evaluate(modes=np.zeros(n2), loads={"p": 1.0})
+        check.evaluate(None, modes=np.zeros(n2), loads={"p": 1.0})
     with pytest.raises(ValueError, match="amplitudes"):
-        check.evaluate(modes=np.zeros(n2 + 1))
+        check.evaluate(None, modes=np.zeros(n2 + 1))
     with pytest.raises(ValueError, match="another"):
         other = SolidSectionAnalysis(SectionMesh.rectangle(0.1, 0.04, 4, 2, SolidMaterial.isotropic(E, NU, alpha=ALPHA)))
         SectionStrength.from_solid(an, METAL, loads={"heat": other.hygrothermal(CURE)})
-    assert np.isnan(check.evaluate(modes=np.zeros(n2)).forces).all()
+    assert np.isnan(check.evaluate(None, modes=np.zeros(n2)).forces).all()
