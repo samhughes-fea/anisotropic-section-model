@@ -44,7 +44,7 @@ release.
 | FD-034 | Loads on tapered sections (P6f): `SectionLoads` with `taper_rates`, `SectionLoad(..., taper_rates=)` | [R15](../r/R15_section_loads.md) §6b | `test_section_loads_tapered.py` | #260 | next |
 | FD-035 | Thermal and moisture loads in the section contract (step 6.3, contract 3.7): `SectionAnalysis.hygrothermal`, `SectionHygrothermal` | [D10](D10_package_boundary.md) v3.7, [R14](../r/R14_hygrothermal_sections.md) | `test_contract_hygrothermal.py` | #258 | next |
 | FD-037 | General anisotropic materials and a third orientation angle (A1, gap G10): `GeneralSolidMaterial`, `material_from_card`, `SectionMesh.tilt`, `with_helical_fibres`, `TiltParameter` | [R3](../r/R3_solid_section.md) §2, [R8](../r/R8_layup_derivatives.md) §3.5, [R12](../r/R12_initial_curvature.md) §6 | `test_solid_general_material.py` | #272 | next |
-| FD-041 | Taper solved to second order (parity plan A5): `taper_order=2`, `taper_accelerations`, `SolidSection(node_accelerations=)` | [R9](../r/R9_pretwist_taper.md) §3.6 | `test_solid_taper_second_order.py` | – | next |
+| FD-041 | Taper solved to second order (parity plan A5): `taper_order=2`, `taper_accelerations`, `SolidSection(node_accelerations=)` | [R9](../r/R9_pretwist_taper.md) §3.6 | `test_solid_taper_second_order.py`, `test_solid_taper_box_3d.py` | #288 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
