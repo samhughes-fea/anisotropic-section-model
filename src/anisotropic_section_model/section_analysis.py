@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 7)
+SECTION_API_VERSION: Tuple[int, int] = (3, 10)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -188,6 +188,7 @@ _FIELD_MAPS = {
     "warping_fields": lambda W, b: None if W is None else tuple(_mat(x, np.eye(np.shape(x)[0]), _T6, b) for x in W),
     "mode_basis": lambda mb, b: None if mb is None else mb.mapped(_q(_D6, b), B_FRAME if b else ENGINE_FRAME),
     "hygrothermal": lambda h, b: None if h is None else {k: v._mapped(_q(_T6, b)) for k, v in h.items()},
+    "damping": lambda A, b: None if A is None else _mat(A, _T6, None, b),
 }
 
 
@@ -383,6 +384,18 @@ class SectionAnalysis:
         scale a name by a spanwise amplitude. Not on curved, twisted or tapered sections yet,
         and ``with_pretwist`` and ``with_taper`` refuse a section that carries it
         (contract v3.7).
+    damping : ndarray or None
+        Section loss stiffness (6, 6) on ``axes.STRAINS`` / ``axes.FORCES``, about the
+        origin like ``stiffness`` (R16): under a harmonic beam strain ``psi`` the section
+        forces are ``(stiffness + i damping) @ psi``. A beam code builds its element damping
+        matrix from it as it builds the stiffness from ``stiffness``; for viscous
+        stiffness-proportional damping at circular frequency ``omega`` it is
+        ``damping / omega``. Filled by ``from_solid`` when a material of the mesh carries
+        loss factors (``SolidMaterial.damping``, from LCM's ``MaterialCard.damping``), with
+        ``mode_basis.damping`` the same on ``[q', q]``; ``None`` otherwise (undamped, or
+        from another builder). ``with_pretwist`` and ``with_taper`` refuse a section that
+        carries it; a section solved with ``initial_curvature`` or ``taper_rates`` has it
+        exactly (contract v3.9).
     section_constants : dict or None
         Geometric constants of an isotropic section about its centroid (the origin), keys
         and units in ``SECTION_CONSTANTS``: ``A``, ``I_XX = int Y^2 dA``,
@@ -423,6 +436,7 @@ class SectionAnalysis:
     taper_solved: bool = False
     mode_basis: Optional["ModeBasis"] = None
     hygrothermal: Optional[Dict[str, SectionHygrothermal]] = None
+    damping: Optional[npt.NDArray[np.float64]] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -805,6 +819,10 @@ class SectionAnalysis:
         ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
         fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a
         ``mode_basis``, ``mode_basis.loads`` with its load vectors (contract v3.7).
+
+        When a material of the mesh carries loss factors, ``damping`` is the section's loss
+        stiffness (``SolidSectionAnalysis.damping_matrix``) and ``mode_basis.damping`` the
+        basis' one (contract v3.9).
         """
         K_gbt = M_gbt = G_gbt = mom = brazier = None
         basis = None
@@ -858,6 +876,8 @@ class SectionAnalysis:
             taper_solved=taper_solved,
             mode_basis=basis,
             hygrothermal=hygro,
+            damping=np.array(analysis.damping_matrix, dtype=np.float64) if getattr(analysis, "has_damping", False)
+            else None,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
@@ -944,6 +964,7 @@ class SectionAnalysis:
             return self
         self._require_b("with_pretwist")
         self._refuse_hygrothermal("with_pretwist")
+        self._refuse_damping("with_pretwist")
         if self.initial_curvature is not None and self.initial_curvature[2]:
             raise ValueError(
                 "this section was solved with its pretwist (initial_curvature k_Z = "
@@ -994,6 +1015,7 @@ class SectionAnalysis:
             return self
         self._require_b("with_taper")
         self._refuse_hygrothermal("with_taper")
+        self._refuse_damping("with_taper")
         if self.taper_solved:
             raise ValueError("this section was solved on its tapered beam (taper_solved); with_taper would "
                              "count the taper twice")
@@ -1022,6 +1044,12 @@ class SectionAnalysis:
             raise NotImplementedError(
                 f"{what} on a section that carries hygrothermal loads: the free beam strains would change "
                 "with the coupling and are not derived yet; add the loads to a section without it")
+
+    def _refuse_damping(self, what: str) -> None:
+        if self.damping is not None:
+            raise NotImplementedError(
+                f"{what} on a section that carries a damping matrix: the coupling's loss part is not derived; "
+                "solve the section with initial_curvature or taper_rates instead, which carries it exactly")
 
     def _require_b(self, what: str) -> None:
         if self.frame != B_FRAME:

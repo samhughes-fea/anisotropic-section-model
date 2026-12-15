@@ -248,7 +248,7 @@ def free_strain_at(mesh, at: Callable[[int, float, float], PointState], e: int, 
     if dT == 0.0 and dC == 0.0 and eig is None:
         return np.zeros(6)
     mat = mesh.materials[mesh.material_ids[e]]
-    return mat.free_strain_in_section(dT, dC, mesh.theta[e], mesh.alpha[e], eig)
+    return mat.free_strain_in_section(dT, dC, mesh.theta[e], mesh.alpha[e], eig, mesh.tilt_of(e))
 
 
 def _coords(mesh) -> Optional[PlyCoordinates]:

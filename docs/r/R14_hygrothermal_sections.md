@@ -36,7 +36,8 @@ The split follows the suite boundary ([D10](../d/D10_package_boundary.md)):
    the Saint-Venant solution needs. Variation along the span is the beam's (1d-fem).
 4. **Assumption A2.** Strains are small and linear. The ply properties do not depend on
    the temperature; shell-fem's `apply_operating_temperature` picks temperature-dependent
-   cards when they are needed.
+   cards when they are needed. Temperature-dependent stiffness is out of scope
+   ([0009](../decisions/0009-modelling-scope.md)).
 5. **Straight, curved and twisted sections** (section 3d). A section solved with
    `taper_rates` refuses the load for now.
 
@@ -339,7 +340,7 @@ point on demand.
   other meshes give the state at each point. At a mitred corner the two walls' plies
   overlap and each element reads its own wall's coordinate.
 - **Not yet:** the section contract and 1d-fem; layup derivatives of the thermal forces and
-  residual stresses (plan extension E3); temperature-dependent stiffness (A2); a section
+  residual stresses (plan extension E3); a section
   with `taper_rates` (D5; curved and twisted sections are section 3d).
 
 ## 7. Verification

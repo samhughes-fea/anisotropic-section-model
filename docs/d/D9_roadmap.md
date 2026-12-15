@@ -111,6 +111,13 @@ per radian of turn: example 40 has the polygon within 1 % there.
 
 The GBT signature curve and the corotational GBT element's local modes are 1d-fem's.
 
+The parity plan's A1 is done in the solid engine: general anisotropic materials (21
+constants, laminate-constitutive-model's `AnisotropicProperties3D`), a third orientation
+angle (the ply's tilt out of the wall plane, R3.1) and fibres on the helical skin of a
+twisted section (R12 section 6). Exact fibre angles of a blade cut wait on the geometry
+kernel (its fibre-angle item, KG6), until then `section_mesh_from_cut` leaves the tilt at
+zero; the VABS same-mesh check is C2, and the thin engine's version is phase 3 (T4).
+
 ## Later
 
 - **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box
