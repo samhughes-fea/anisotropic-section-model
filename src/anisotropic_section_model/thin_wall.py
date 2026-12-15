@@ -402,7 +402,8 @@ class ThinWalledSection:
                          **options) -> "ThinWalledSection":
         """The section of a ``SectionCut`` with one laminate per wall segment from its own layers.
 
-        ``layers`` is the kernel's ``cut_layer_assignment(cut, geo, extents)``;
+        ``layers`` is the kernel section jet's ``layer_assignment(extents)`` for ``cut = jet.cut``
+        (``jet = implicit_geometry_kernel.blade.probe(field, s)``);
         ``laminate_for(keys, thicknesses, z)`` gives each segment's whole stack, bottom
         ply first (``thin_walled.from_geometry.segment_laminates``, which places it:
         skins and caps keep their outer face on the outer mould line, webs stay
