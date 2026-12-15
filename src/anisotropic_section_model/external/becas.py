@@ -20,6 +20,17 @@ Formats
 - ``MATPROPS.in``: ``E1 E2 E3 G12 G13 G23 nu12 nu13 nu23 rho`` per material, row ``i`` being
   material ``i``.
 
+- ``FAILMAT.in`` (optional): per material ``flag, st1 st2 st3, t12 t13 t23, sc1 sc2 sc3``,
+  strengths in BECAS's material axes (``write_failmat``; flag 3 is Tsai-Wu).
+
+Stresses
+--------
+With loads, the driver writes BECAS's stresses at the element centres in section axes and in
+material axes, in BECAS's order ``[11, 22, 12, 13, 23, 33]`` (``3`` the beam axis, or the fibre
+for material axes), and its failure index there (``read_becas_stresses``).
+``STRESS_FROM_ASM`` takes ASM's Voigt order ``[xx, yy, zz, yz, xz, xy]`` (and its material order
+``[11, 22, 33, 23, 13, 12]``, ``1`` the fibre) to BECAS's.
+
 Axes and angles
 ---------------
 BECAS's beam axis is ``z`` and its section axes are ``(x, y)``; ASM's beam axis is ``x``
@@ -51,6 +62,12 @@ from anisotropic_section_model.solid.elements import quadrature, shape
 
 THETA_SIGN = 1.0
 ALPHA_SIGN = 1.0
+
+#: ASM Voigt ``[xx, yy, zz, yz, xz, xy]`` (beam ``x``) -> BECAS ``[11, 22, 12, 13, 23, 33]`` (beam ``3``)
+STRESS_FROM_ASM = (1, 2, 3, 5, 4, 0)
+#: BECAS's ``FAILMAT.in`` strength columns in ASM's material axes (``1`` fibre, ``2`` wall, ``3`` normal):
+#: BECAS's material ``1, 2, 3`` are ASM's ``2, 3, 1``
+FAILMAT_AXES = ("2", "3", "1")
 
 
 def _rows(path: Path) -> List[List[float]]:
@@ -151,6 +168,64 @@ def write_becas(mesh: SectionMesh, folder, theta_sign: Optional[float] = None, a
             vals = (p.E1, p.E2, p.E3, p.G12, p.G13, p.G23, p.nu12, p.nu13, p.nu23, p.rho if p.rho > 0 else 1.0)
             f.write(" ".join(f"{v:.17g}" for v in vals) + "\n")
     return folder
+
+
+def write_failmat(mesh: SectionMesh, folder, strengths, flag: int = 3) -> Path:
+    """Write ``FAILMAT.in`` in ``folder`` for ``mesh``'s materials (in ``write_becas``'s order).
+
+    ``strengths`` maps each material id to a laminate-constitutive-model ``StrengthProperties3D``
+    (or ``MaterialStrength``); every strength must be set (``Zt``, ``Zc``, ``S13`` and ``S23``
+    included). ``flag`` is BECAS's criterion: 1 maximum strain, 2 maximum stress, 3 Tsai-Wu
+    (whose interaction is BECAS's ``-1/2``, LCM's ``"tsai-wu"``), 4 Hashin.
+    """
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for m in sorted(mesh.materials):
+        st = getattr(strengths[m], "strength", strengths[m])
+        tens = {"1": st.Xt, "2": st.Yt, "3": st.Zt}
+        comp = {"1": st.Xc, "2": st.Yc, "3": st.Zc}
+        shear = {"12": st.S12, "13": st.S13, "23": st.S23, "21": st.S12, "31": st.S13, "32": st.S23}
+        a, b, c = FAILMAT_AXES
+        vals = ([tens[a], tens[b], tens[c]], [shear[a + b], shear[a + c], shear[b + c]], [comp[a], comp[b], comp[c]])
+        if any(v is None for group in vals for v in group):
+            raise ValueError(f"write_failmat: material {m} has an unset strength")
+        rows.append(f"{int(flag):d} " + " ".join(f"{float(v):.17g}" for group in vals for v in group))
+    (folder / "FAILMAT.in").write_text("\n".join(rows) + "\n")
+    return folder
+
+
+def write_loads(path, loads) -> Path:
+    """Write section force vectors (one per row, BECAS's order ``[Vx, Vy, N, Mx, My, Mz]``) for
+    the driver."""
+    path = Path(path)
+    path.write_text("".join(" ".join(f"{float(v):.17g}" for v in load) + "\n" for load in loads))
+    return path
+
+
+def read_becas_stresses(path) -> List[Dict[str, object]]:
+    """Per load in a driver output: ``load``, ``global`` and ``material`` (element-centre
+    stresses, ``(n_elements, 6)``, BECAS's order) and ``failure`` (the failure index per
+    element, or ``None`` without ``FAILMAT.in``)."""
+    lines = Path(path).read_text().splitlines()
+    out: List[Dict[str, object]] = []
+    keys = {"StressGlobalElement": "global", "StressMaterialElement": "material", "FailureElement": "failure"}
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        if line.startswith("LOAD="):
+            out.append({"load": [float(v) for v in lines[i + 1].split()], "failure": None})
+            i += 2
+            continue
+        name = line.split("=", 1)[0]
+        if name in keys and out:
+            n = int(line.split("=", 1)[1].split()[0])
+            block = np.array([[float(v) for v in row.split()] for row in lines[i + 1:i + 1 + n]])
+            out[-1][keys[name]] = block[:, 0] if name == "FailureElement" else block
+            i += 1 + n
+            continue
+        i += 1
+    return out
 
 
 def read_matrix_block(text: str, name: str) -> Optional[np.ndarray]:
@@ -301,11 +376,13 @@ def _run_process_group(args: Sequence[str], cwd: Path, timeout: float) -> subpro
     return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
 
-def run_becas(folder, out, timeout: float = 3600.0) -> Dict[str, object]:
+def run_becas(folder, out, timeout: float = 3600.0, loads=None) -> Dict[str, object]:
     """Run a local BECAS (``BECAS_HOME``) on the 2D input in ``folder`` and read its results.
 
     ``out`` is the text file the driver writes. Returns :func:`read_becas_results`'s dict plus
     ``seconds``, ``runtime`` (the runtime's version line), ``program`` and ``program_version``.
+    With ``loads`` (section force vectors, BECAS's order) it adds ``stresses``,
+    :func:`read_becas_stresses` of the run (failure indices if ``folder`` holds a ``FAILMAT.in``).
     Raises ``RuntimeError`` without BECAS or a runtime, ``CalledProcessError`` if the run fails.
     """
     home, exe = becas_home(), becas_runtime()
@@ -313,7 +390,11 @@ def run_becas(folder, out, timeout: float = 3600.0) -> Dict[str, object]:
         raise RuntimeError("BECAS needs BECAS_HOME and MATLAB or Octave")
     folder, out = Path(folder).resolve(), Path(out).resolve()
     src = (home / "src" / "matlab").as_posix()
-    call = f"run_becas('{src}', '{folder.as_posix()}', '{out.as_posix()}')"
+    if loads is not None:
+        loads_file = write_loads(out.with_name(out.stem + "_loads.txt"), loads)
+        call = f"run_becas('{src}', '{folder.as_posix()}', '{out.as_posix()}', '{loads_file.as_posix()}')"
+    else:
+        call = f"run_becas('{src}', '{folder.as_posix()}', '{out.as_posix()}')"
     driver_dir = DRIVER.parent.as_posix()
     if Path(exe).name.lower().startswith("matlab"):
         cmd = [exe, "-batch", f"addpath('{driver_dir}'); {call}"]
@@ -324,11 +405,14 @@ def run_becas(folder, out, timeout: float = 3600.0) -> Dict[str, object]:
     if completed.returncode != 0:
         raise subprocess.CalledProcessError(completed.returncode, cmd, completed.stdout, completed.stderr)
     res = read_becas_results(out)
+    if loads is not None:
+        res["stresses"] = read_becas_stresses(out)
     res.update(seconds=time.perf_counter() - start, runtime=runtime_version(exe),
                program="BECAS", program_version=becas_version())
     return res
 
 
-__all__: Sequence[str] = ("THETA_SIGN", "ALPHA_SIGN", "read_becas", "write_becas", "read_becas_results",
+__all__: Sequence[str] = ("THETA_SIGN", "ALPHA_SIGN", "STRESS_FROM_ASM", "FAILMAT_AXES", "read_becas", "write_becas",
+                          "write_failmat", "write_loads", "read_becas_stresses", "read_becas_results",
                           "read_vabs_timoshenko", "read_vabs_point", "becas_home", "becas_runtime",
                           "becas_version", "runtime_version", "run_becas", "DRIVER")
