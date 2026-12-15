@@ -129,3 +129,22 @@ def test_the_contract_carries_a_curved_section_s_loads(curved_strip):
     r = curved_strip.hygrothermal(HOT)
     assert np.abs(np.asarray(h.forces)).max() > 0.0
     assert np.linalg.norm(h.forces) == pytest.approx(np.linalg.norm(r.forces), rel=1e-12)
+
+
+@pytest.mark.parametrize("taper", [False, True])
+def test_stress_at_a_quadrature_point_is_point_stresses(curved_strip, taper):
+    """``stress_at`` builds its point as the analysis does, with the curved operators and
+    the taper's tilt and drift (it used to build a straight, untapered point)."""
+    from anisotropic_section_model.solid.elements import quadrature
+
+    an = curved_strip
+    if taper:
+        an = SolidSectionAnalysis(an.mesh, initial_curvature=(0.5, -4.0, 2.0),
+                                  taper_rates=0.1 * an.mesh.nodes[:, ::-1])
+    F = np.array([1e3, 20.0, -5.0, 300.0, 100.0, 7.0])
+    kind = an.mesh.kinds[0]
+    (xi, eta), _ = quadrature(kind)[0][0], None
+    first = an.point_stresses(F)[0]
+    assert first.element == 0
+    at = an.stress_at(0, float(xi), float(eta), forces=F)
+    np.testing.assert_allclose(at.stress, first.stress, rtol=1e-10, atol=1e-10 * np.abs(first.stress).max())

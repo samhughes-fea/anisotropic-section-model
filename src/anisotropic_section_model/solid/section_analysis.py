@@ -1081,7 +1081,10 @@ class SolidSectionAnalysis:
         """
         q = _NaturalPoint(self.mesh, element, xi, eta)
         dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
-        return self._state(_Point(q, dofs, self.mesh.element_stiffness(element)), forces, benscoter, hygrothermal)
+        p = _Point(q, dofs, self.mesh.element_stiffness(element), self._rates)
+        if self.taper_rates is not None:
+            _taper_point(p, self.taper_rates[q.nodes])
+        return self._state(p, forces, benscoter, hygrothermal)
 
     def hygrothermal(self, load):
         """Free beam strains, thermal section forces and residual state under a temperature
