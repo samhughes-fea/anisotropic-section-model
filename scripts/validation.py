@@ -252,6 +252,56 @@ if (ROOT / "benchmarks" / "precomp_same_section" / "precomp_reference.json").exi
               "test_asm_against_recorded_precomp")(lambda n=_name: _precomp_against_stored(n))
 
 
+# --- V9 OpenSG on the same mesh and on tapered and pretwisted segments ---------------------
+
+def _opensg_bench():
+    import importlib.util
+    folder = ROOT / "benchmarks" / "opensg_same_mesh"
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+    spec = importlib.util.spec_from_file_location("opensg_same_mesh_run", folder / "run.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod, json.loads((folder / "opensg_reference.json").read_text())
+
+
+def _opensg_section(name):
+    from anisotropic_section_model.external import opensg as osg
+    bench, ref = _opensg_bench()
+    mesh = bench.SECTIONS[name]()
+    return bench.scaled(bench.section_stiffness(mesh), osg.to_engine(ref[name]["const_law"]))
+
+
+def _opensg_segment(name, what):
+    from anisotropic_section_model.external import opensg as osg
+    bench, ref = _opensg_bench()
+    seg = bench.SEGMENTS[name]()
+    A = bench.asm_segment(seg)["law"]
+    R = osg.to_engine_classical(ref[name]["const_law"])
+    if what == "coupling":
+        return abs(A[0, 3] / R[0, 3] - 1)
+    if what == "ea_gj":
+        return max(abs(A[i, i] / R[i, i] - 1) for i in (0, 3))
+    return float(np.abs(np.diag(A) / np.diag(R) - 1).max())
+
+
+if (ROOT / "benchmarks" / "opensg_same_mesh" / "opensg_reference.json").exists():
+    for _name in ("iso_rectangle", "carbon_rectangle_30", "layered_rectangle", "composite_box"):
+        check("V9", f"{_name}: 6 x 6 on the same Q4 mesh", "OpenSG (stored by run.py --opensg)", 1e-12,
+              "test_same_mesh_matches_opensg_to_round_off", unit="scaled")(lambda n=_name: _opensg_section(n))
+    for _name, _text in (("strip_taper_05", "depth slope 0.05"), ("strip_taper_10", "depth slope 0.1")):
+        check("V9", f"Tapered strip, {_text}: classical segment law, every diagonal term",
+              "OpenSG 3D segment (stored)", 5e-3, "test_tapered_strip_matches_opensg")(
+            lambda n=_name: _opensg_segment(n, "diag"))
+    for _name, _text in (("strip_twist_02", "0.2"), ("strip_twist_04", "0.4")):
+        check("V9", f"Pretwisted strip, {_text} rad per width: extension-twist coupling",
+              "OpenSG 3D segment (stored)", 1e-3, "test_pretwisted_strip_matches_opensg")(
+            lambda n=_name: _opensg_segment(n, "coupling"))
+        check("V9", f"Pretwisted strip, {_text} rad per width: EA and GJ",
+              "OpenSG 3D segment (stored)", 5e-3, "test_pretwisted_strip_matches_opensg")(
+            lambda n=_name: _opensg_segment(n, "ea_gj"))
+
+
 # --- V3 Published BECAS and VABS results -----------------------------------------------------
 
 def _vabs():
@@ -527,7 +577,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"
