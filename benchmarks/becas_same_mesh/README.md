@@ -32,6 +32,23 @@ the input our writer gave BECAS for each built case; a test fails if the writer 
 anything else, so the numbers are rerun (`--becas`, `golden-change`) rather than silently stale.
 Set `BECAS_VERSION` from your copy when recording: BECAS does not report its version.
 
+## Stresses and Tsai-Wu (`stresses.py`)
+
+    python benchmarks/becas_same_mesh/stresses.py            # ASM against the stored BECAS numbers
+    python benchmarks/becas_same_mesh/stresses.py --becas    # rerun BECAS (BECAS_HOME, Octave)
+
+Element-centre stresses (section and material axes) and BECAS's Tsai-Wu index for a general load,
+on the built cases and on a kernel blade cut (`blade_cut`), with the benchmark's own generic
+strengths (`STRENGTHS`). BECAS's index is `a + b`, so each case runs at the load and twice the load
+to recover the exposure. Numbers are in `becas_stress_reference.json`, results in
+`STRESS_RESULTS.md`. BECAS reads element-centre values at the natural centre `(0, 0)`; its
+material order is `[11, 22, 12, 13, 23, 33]` with `1` the fibre, and `FAILMAT.in`'s strengths pair
+with material `1, 2, 3` (read from `BECAS_CalcStrainsElementCenter` and `BECAS_TsaiWu`).
+Straight walls agree to round-off; curved `Q8` elements of orthotropic plies differ by up to
+5e-4, a curved-element discretisation difference that shrinks with the mesh (`STRESS_RESULTS.md`).
+On Windows, `.gitignore`'s `**/BECAS*/` licence rule matches this folder (case folding): add
+regenerated numbers with `git add -f`. They are BECAS results only, never BECAS code.
+
 ## What the comparison shows
 
 ASM agrees with BECAS on the same mesh to round-off on every case (`RESULTS.md`; "max scaled"
