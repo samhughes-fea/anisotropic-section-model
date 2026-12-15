@@ -294,8 +294,9 @@ point on demand.
   read them as resultants over a ply thickness or so, not as point values.
 - **End zones from a truncated spectrum.** The slowest modes carry a section-level end
   zone; the stresses within a few wall thicknesses of the end need the fast modes too
-  (the residuals say how much is left). Straight sections only; the load vectors are not
-  in the section contract yet (step 6.3).
+  (the residuals say how much is left). Straight sections only. The free beam's `psi_T`
+  and `F_T` and the mode-basis load vectors reach the section contract from 3.7
+  (`SectionAnalysis.hygrothermal`, D10).
 - **The net thermal twist of a CAS box is a small difference.** Its caps' thermal torques
   are each about 150 times the net, of opposite sign, so the 2D mesh's corners (0.3 % of
   each cap's torque) move the free twist by a third (2.6e-5 against the walls' 3.7e-5 and
