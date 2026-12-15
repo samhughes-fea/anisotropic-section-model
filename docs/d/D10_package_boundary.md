@@ -29,6 +29,34 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.10 (next): ply failure over superposed stresses
+
+For 1d-fem's F5 (superposed strength) (gap G13, #273; theory in
+[R7](../r/R7_stress_recovery_failure.md) section 3.10). All optional, on `SectionStrength`;
+no `SectionAnalysis` field changes:
+
+- `SectionStrength.from_thin_walled(..., loads={name: load})` and
+  `from_solid(..., loads={name: load}, mode_basis=basis)`. A load is a thermal, moisture or
+  residual load (anything `hygrothermal` takes, or its response; the same names and
+  linearity as `SectionAnalysis.hygrothermal`), or on a 2D section a distributed
+  `solid.SectionLoad` (pressure, body force, gravity, centrifugal). The thin-walled engine
+  refuses distributed loads.
+- `load_influence[name]` (m, 6): ply stresses at unit amplitude and zero section force, so
+  `stress = influence @ F + sum_k a_k load_influence[k]` with `F` the section force the beam
+  carries in B about the origin (`F = stiffness @ (psi - a psi_T)` for a thermal load).
+  `load_names`, `load_kinds` (`"hygrothermal"` or `"distributed"`).
+- `evaluate`, `stresses` and `gradients` take `loads={name: amplitude}`;
+  `d f_i / d a_k = load_influence[k][i] @ gradient[i]`. `SectionStrengthResult` gains
+  `loads` and `modes`.
+- Mode-basis beams: `mode_influence` (m, 6, 2n) on `[q'; q]` in the basis' frame (B for
+  `SectionAnalysis.mode_basis`), from the new `ModeBasis.fields` (nodal fields, not a
+  contract field). `evaluate(modes=z, loads={name: a})` adds each thermal load's
+  `eigenstress[name]` (`-C eps_T`); a distributed load is refused there (the amplitudes
+  hold it), and `forces` and `modes` are exclusive (`result.forces` is NaN).
+- Layup derivatives (`influence_derivative`, `derivative`) stay Saint-Venant only.
+- `SECTION_API_VERSION = (3, 10)` (3.8 and 3.9 are open pull requests; renumbered to the
+  next free minor when merged).
+
 ### v3.7 (next): thermal, moisture and residual loads
 
 Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed strength)

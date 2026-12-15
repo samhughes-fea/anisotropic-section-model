@@ -51,7 +51,7 @@ def strip():
 
 
 def test_contract_minor_is_3_7():
-    assert SECTION_API_VERSION == (3, 7)
+    assert SECTION_API_VERSION == (3, 10)
 
 
 def test_thin_walled_loads_are_the_engine_free_beam_in_b(thin):
