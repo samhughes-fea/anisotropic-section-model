@@ -130,6 +130,15 @@ class SectionMesh:
         """3D stiffness ``C`` (6, 6) of element ``e`` in section axes."""
         return self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], self.alpha[e])
 
+    def element_loss_stiffness(self, e: int) -> npt.NDArray[np.float64]:
+        """Loss stiffness ``C''`` (6, 6) of element ``e`` in section axes (zeros when undamped)."""
+        return self.materials[self.material_ids[e]].loss_stiffness_in_section(self.theta[e], self.alpha[e])
+
+    @property
+    def has_damping(self) -> bool:
+        """True when a material of the mesh carries loss factors."""
+        return any(getattr(m, "damping", None) is not None for m in self.materials.values())
+
     def properties(self) -> Dict[str, float]:
         """Area and second moments about the origin: ``A``, ``S_y = int z``, ``S_z = int y``,
         ``I_yy = int z^2``, ``I_zz = int y^2``, ``I_yz = int y z``."""

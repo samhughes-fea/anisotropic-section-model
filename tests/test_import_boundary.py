@@ -23,6 +23,7 @@ ALLOWED = {
     "laminate_constitutive_model.laminate_mechanics": {"Laminate", "Ply", "shear_transformation",
                                                        "strain_transformation"},
     "laminate_constitutive_model.laminate_kinematics": {"FSDTModel", "integrate_abd"},
+    "laminate_constitutive_model.laminate_damping": {"DampingProperties"},
     "laminate_constitutive_model.laminate_hygrothermal": {"HygrothermalEngine", "HygrothermalProperties",
                                                           "HygrothermalState"},
     "laminate_constitutive_model.laminate_hygrothermal_profile": {"PlyProfile", "ThroughThicknessProfile"},

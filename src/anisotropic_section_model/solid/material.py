@@ -37,6 +37,7 @@ from typing import Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
+from laminate_constitutive_model.laminate_damping import DampingProperties
 from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties
 from laminate_constitutive_model.laminate_materials_3d import (ElasticProperties3D, bond_matrix_3d, ply_axes_3d,
                                                               rotate_stiffness_to_axes)
@@ -52,6 +53,9 @@ class SolidMaterial:
     ``hygrothermal`` holds the expansion coefficients in the same axes
     (laminate-constitutive-model's ``HygrothermalProperties``) for thermal and moisture
     loads (``SolidSectionAnalysis.hygrothermal``); ``None`` means no expansion.
+    ``damping`` holds the loss factors in the same axes (laminate-constitutive-model's
+    ``DampingProperties``) for the section damping matrix
+    (``SolidSectionAnalysis.damping_matrix``, R16); ``None`` means undamped.
     """
 
     E1: float
@@ -65,6 +69,7 @@ class SolidMaterial:
     nu23: float
     rho: float = 0.0
     hygrothermal: Optional[HygrothermalProperties] = None
+    damping: Optional[DampingProperties] = None
 
     def __post_init__(self) -> None:
         for name in ("E1", "E2", "E3", "G12", "G13", "G23"):
@@ -113,17 +118,19 @@ class SolidMaterial:
 
     @classmethod
     def from_elastic(cls, elastic, rho: float = 0.0,
-                     hygrothermal: Optional[HygrothermalProperties] = None) -> "SolidMaterial":
+                     hygrothermal: Optional[HygrothermalProperties] = None,
+                     damping: Optional[DampingProperties] = None) -> "SolidMaterial":
         """From laminate-constitutive-model's ``ElasticProperties3D`` (same constants, with
         ``v12, v13, v23`` as ``nu12, nu13, nu23``)."""
         e = elastic
-        return cls(e.E1, e.E2, e.E3, e.G12, e.G13, e.G23, e.v12, e.v13, e.v23, rho, hygrothermal)
+        return cls(e.E1, e.E2, e.E3, e.G12, e.G13, e.G23, e.v12, e.v13, e.v23, rho, hygrothermal, damping)
 
     @classmethod
     def from_material_card(cls, card) -> "SolidMaterial":
-        """From laminate-constitutive-model's ``MaterialCard``, with its density and expansion
-        coefficients (``card.hygrothermal``)."""
-        return cls.from_elastic(card.elastic, card.density, getattr(card, "hygrothermal", None))
+        """From laminate-constitutive-model's ``MaterialCard``, with its density, expansion
+        coefficients (``card.hygrothermal``) and loss factors (``card.damping``)."""
+        return cls.from_elastic(card.elastic, card.density, getattr(card, "hygrothermal", None),
+                                getattr(card, "damping", None))
 
     def compliance(self) -> npt.NDArray[np.float64]:
         """``S`` (6, 6) in material axes, Voigt order ``[11, 22, 33, 23, 13, 12]`` (LCM's)."""
@@ -133,6 +140,17 @@ class SolidMaterial:
         """``C`` (6, 6) in material axes (LCM's ``stiffness_matrix``)."""
         C = np.array(self.elastic.stiffness_matrix(), dtype=np.float64)
         return 0.5 * (C + C.T)
+
+    def loss_stiffness(self) -> npt.NDArray[np.float64]:
+        """Loss stiffness ``C''`` (6, 6) in material axes (LCM's ``DampingProperties.loss_stiffness``,
+        R1.27); zeros when undamped."""
+        if self.damping is None:
+            return np.zeros((6, 6))
+        return np.array(self.damping.loss_stiffness(self.elastic), dtype=np.float64)
+
+    def loss_stiffness_in_section(self, theta_deg: float = 0.0, alpha_deg: float = 0.0) -> npt.NDArray[np.float64]:
+        """``C''`` (6, 6) in section axes, turned exactly as ``stiffness_in_section`` turns ``C``."""
+        return rotate_stiffness_to_axes(self.loss_stiffness(), material_axes(theta_deg, alpha_deg))
 
     def free_strain_in_section(self, delta_temperature: float, delta_moisture: float = 0.0,
                                theta_deg: float = 0.0, alpha_deg: float = 0.0,
