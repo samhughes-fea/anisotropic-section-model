@@ -23,7 +23,7 @@ import scipy.linalg as sl
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from cases import SECTIONS, SEGMENTS, Segment  # noqa: E402
+from opensg_cases import SECTIONS, SEGMENTS, Segment  # noqa: E402
 
 from anisotropic_section_model.external import opensg as osg  # noqa: E402
 from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402

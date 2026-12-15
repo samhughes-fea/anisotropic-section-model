@@ -20,11 +20,23 @@ import pytest
 BENCH = Path(__file__).resolve().parents[1] / "benchmarks" / "opensg_same_mesh"
 sys.path.insert(0, str(BENCH))
 
-import run as bench  # noqa: E402
-from cases import SECTIONS, SEGMENTS, q4_rectangle, CARBON  # noqa: E402
+from opensg_cases import SECTIONS, SEGMENTS, q4_rectangle, CARBON  # noqa: E402
 
 from anisotropic_section_model.external import opensg as osg  # noqa: E402
 from anisotropic_section_model.solid import SectionMesh  # noqa: E402
+
+
+def _load_run():
+    """The benchmark's run.py under a name of its own (other benchmarks have a run.py too)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("opensg_same_mesh_run", BENCH / "run.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+bench = _load_run()
 
 REF = json.loads((BENCH / "opensg_reference.json").read_text())
 STRIPS = ["strip_taper_05", "strip_taper_10"]

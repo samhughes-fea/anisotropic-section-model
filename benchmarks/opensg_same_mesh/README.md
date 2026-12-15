@@ -5,11 +5,11 @@ structure genome: a 2D cross-section, as ASM's `solid.SolidSectionAnalysis` does
 segment of a beam whose section changes along the span. This benchmark is check C3 of the
 parity plan. It has two parts:
 
-- **Same mesh.** Four `Q4` sections (`cases.SECTIONS`): an aluminium rectangle, a carbon ply
+- **Same mesh.** Four `Q4` sections (`opensg_cases.SECTIONS`): an aluminium rectangle, a carbon ply
   at 30°, an unsymmetric layered rectangle and a closed composite box with extension-twist
   and bending-shear couplings. Both codes integrate `Q4` with 2 x 2 points, so the 6 x 6 and
   the mass must agree to round-off.
-- **Segments** (`cases.SEGMENTS`). The section's `Q4` mesh is extruded through 8-node
+- **Segments** (`opensg_cases.SEGMENTS`). The section's `Q4` mesh is extruded through 8-node
   hexahedra along the beam, with its depth growing linearly or the section turning.
   OpenSG solves the segment with its end faces held at their own 2D solutions and the
   interior free, so its result is the law of the whole segment, not of a station. ASM's
