@@ -203,8 +203,8 @@ def write_results(rows: dict, ref: dict) -> None:
     for name, r in rows["sections"].items():
         out.append(f"| `{name}` | {r['scaled']:.1e} | {r['mass']:.1e} |")
     out += ["", "## Segments, classical law (ASM stations folded into the segment law)", "",
-            "Relative difference of each diagonal term, ASM / OpenSG - 1, with ASM's solved stations "
-            "(tapered or pretwisted) and, in brackets, with the prismatic stations of the same geometry.", "",
+            ("Relative difference of each diagonal term, ASM / OpenSG - 1, with ASM's solved stations "
+             "(tapered or pretwisted) and, in brackets, with the prismatic stations of the same geometry."), "",
             "| segment | " + " | ".join(CLASSICAL_LABELS) + " | extension-twist |",
             "| --- | " + " | ".join("---" for _ in CLASSICAL_LABELS) + " | --- |"]
     for name, r in rows["segments"].items():
