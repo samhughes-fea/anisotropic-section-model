@@ -38,7 +38,7 @@ def _same(a: SectionAnalysis, b: SectionAnalysis):
 def test_api_version_is_exported():
     import anisotropic_section_model as asm
 
-    assert SECTION_API_VERSION == (3, 6)
+    assert SECTION_API_VERSION == (3, 7)
     assert asm.SECTION_API_VERSION == SECTION_API_VERSION
 
 
