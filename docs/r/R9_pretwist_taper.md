@@ -156,6 +156,68 @@ tapered solve (R9.7) was never reached: a tapered section was solved as a prisma
 with only the drift and the fibre tilt, which missed 4 to 6 % of a layered strip's taper
 effect and left the solved coupling 0 to 11 % below Resal's on boxes.
 
+### 3.6 Taper solved to second order
+
+The solve of section 3.5 keeps the station's own operators exactly (the drift and the fibre
+tilt are exact at $x = 0$) but the rates of the operators and the warping's change along the
+beam only to first order. `taper_order=2` carries the expansion one order further. At $x$ a
+material point is at $\mathbf r + x\,\mathbf r' + \tfrac12 x^2\,\mathbf r''$ and moves at
+$\mathbf r' + x\,\mathbf r''$, with $\mathbf r''$ the nodes' accelerations
+(`taper_accelerations`, the first-order change of the taper itself). The section there is the
+mesh moved to those positions and solved with those rates, so its operators $\mathbf E$,
+$\mathbf C_x$, $\mathbf M_x$, $\mathbf R$, $\mathbf L$, $\mathbf A$ and the rigid modes are
+assembled exactly on the same unknowns, and their first and second rates along the beam are
+five-point central differences at $x = 0, \pm h, \pm 2h$ (truncation $(h r'/a)^4 \approx 10^{-8}$
+of a rate, $h$ moving the fastest node a hundredth of the section's size). Unlike the closed
+forms of section 3.5 these carry the drift's and the tilt's own rates.
+
+With $\mathbf y = (\mathbf g, \boldsymbol\psi, \boldsymbol\lambda) = \mathbf X(x)\,\mathbf F(x)$ and
+$\mathbf F' = \mathbf T\mathbf F$, (R9.7) at every $x$ is
+
+\begin{equation*}
+\mathbf S\mathbf X - \mathbf N_1(\mathbf X' + \mathbf X\mathbf T) - \mathbf N_2(\mathbf X'' + 2\mathbf X'\mathbf T + \mathbf X\mathbf T^2) = \mathbf J,
+\tag{R9.8}
+\end{equation*}
+
+with the integration-by-parts rates $-\partial_x\mathbf C_x^\top$, $-\partial_x\mathbf L$ in
+$\mathbf S$ and $\partial_x\mathbf M_x$ in $\mathbf N_1$. With
+$\mathcal S[\mathbf Y] = \mathbf S\mathbf Y - \mathbf N_1\mathbf Y\mathbf T - \mathbf N_2\mathbf Y\mathbf T^2$
+the slow solution is expanded in the number of $x$ derivatives:
+
+\begin{equation*}
+\mathbf X_0 = \mathcal S^{-1}\mathbf J,\quad
+\mathbf X_1 = \mathcal S^{-1}(\mathbf N_1\mathbf X_0' + 2\mathbf N_2\mathbf X_0'\mathbf T),\quad
+\mathbf X_2 = \mathcal S^{-1}(\mathbf N_1\mathbf X_1' + 2\mathbf N_2\mathbf X_1'\mathbf T + \mathbf N_2\mathbf X_0''),
+\tag{R9.9}
+\end{equation*}
+
+where $\mathbf X_0'$, $\mathbf X_0''$ and $\mathbf X_1'$ come from differentiating the same
+equations along $x$ with the operators' rates. The station has $\mathbf X = \mathbf X_0 + \mathbf X_1 + \mathbf X_2$
+and $\mathbf X' = \mathbf X_0' + \mathbf X_1'$, which leaves out third order; the strains and the
+flexibility follow as in section 3.5. The first-order solve is $\mathbf X_0 + \mathbf X_1$
+with the prismatic section's $\mathbf X_0'$. Seven solves share one factorization of
+$\mathcal S$ (one per diagonal shift of a curved beam's $\mathbf T$).
+
+Against the plane-stress model of a sandwich strip whose core is a thousandth as stiff as its
+faces (a tenth of the depth each), on a strip 24 depths long with a depth slope of 0.021, the
+first order misses 8.5 % of the change the taper makes to an interior slab's energy and the
+second order $3\times10^{-4}$; on a core a hundredth as stiff, 0.58 % against $5\times10^{-4}$
+(the reference's own floor). Halving the taper divides the first order's error by 4 and the
+second order's by 8. Where the depth varies quadratically the accelerations take the second
+order's error down a further 3 to 12 times. A curved and tapered arch is within $10^{-3}$ of
+the taper's effect, and a pretwisted cone still equals the untwisted one ($3\times10^{-7}$).
+
+A thin closed box is where the taper's own effect is large. An aluminium box 0.3 by 0.1 with
+10 mm walls whose depth grows at a relative rate of 0.5 per metre (a depth slope of 0.05),
+solved as a 3D hex8 body, has 12 % more torsional energy in an interior slab than its
+prismatic stations: the box's aspect ratio changes along the beam, so its torsional warping
+does, and the axial gradient of that warping carries energy. The first-order solve has it
+within 0.5 %; the second order overshoots by 3 %. A diagonal term is even in the taper, and
+the station's energy is near stationary in the warping, so the first order's error there is
+already of fourth order in the rate; the second order adds part of the fourth-order terms and
+not the rest. It pays where the first order's error is of second order: the couplings and
+energies of layered and sandwich walls.
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
@@ -172,6 +234,9 @@ effect and left the solved coupling 0 to 11 % below Resal's on boxes.
 
 `SectionAnalysis.with_pretwist` (R9.2) and `SectionAnalysis.with_taper`;
 `solid.SolidSectionAnalysis(taper_rates=)` and `SolidSectionAnalysis.between` (section 3.5);
+`SolidSectionAnalysis(taper_order=2, taper_accelerations=)` and
+`SolidSection(node_rates=, node_accelerations=, taper_order=2)` (section 3.6; a geometry-kernel
+section jet gives both as `RunRates.shape` and `RunRates.shape_second`);
 `thin_walled.taper.SectionTaper`, `section_taper` (R9.4), `section_taper_from_geometry`
 (cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
 `solid.taper` for meshed sections. Both modifiers take a section in frame B, as the section
@@ -180,13 +245,21 @@ rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
 
 ## 6. Limits
 
-- A1: first order in $k r$ and $|\mathbf{r}'|$ (the solved taper of section 3.5 too). The helical stretch of the warping and
+- A1: first order in $k r$ and $|\mathbf{r}'|$ (the solved taper of section 3.5 too, unless
+  `taper_order=2`, section 3.6). The helical stretch of the warping and
   distortional fields is left out (second order in $k r$ for slender blades).
 - The solved taper (section 3.5) runs on a curved or twisted section too
   ([R12 §6a](R12_initial_curvature.md)).
 - The solved taper (section 3.5) leaves out second-order terms, which grow where the
   stiffness contrast is large: 0.6 % of the taper's effect on a strip whose core is a
-  hundredth as stiff as its faces, at a taper of 1/8.
+  hundredth as stiff as its faces, at a taper of 1/8, and 8.5 % on a core a thousandth as
+  stiff. `taper_order=2` (section 3.6) keeps them; it leaves out third order. The
+  expansion is in the taper's rate against the decay rates of the section's end zones, so
+  it is asymptotic, not convergent: where the taper is fast against the slowest end zone
+  the second order adds little and can overshoot (3 % on a thin box's GJ at a depth slope of
+  0.05, where the first order is within 0.5 % of a 3D body; section 3.6).
+- With `taper_order=2` the Benscoter data, the spectrum's rates (R13 section 6d) and the
+  load corrections (R15 section 6b) of a tapered section stay first order.
 - A2: only the axial stiffness enters the added terms; the shear and transverse stiffness
   of an inclined wall are not re-projected.
 - The taper rate is a finite difference between two cuts; cuts too far apart blur a
@@ -208,6 +281,13 @@ against a plane-stress finite-element model of a tapered strip (the energy of an
 slab, to $3\times10^{-6}$, where the prismatic stations and (R9.4) miss by about $10^{-3}$),
 a layered strip against the same model (to $10^{-3}$ of the taper's effect), and a thin
 composite box whose solved coupling is first order in the taper and near (R9.5).
+
+`tests/test_solid_taper_second_order.py` checks the second order (section 3.6): the sandwich
+strips against plane stress, the order of its error as the taper halves, a depth varying
+quadratically with and without the accelerations, the curved and tapered arch, the
+pretwisted cone, and the operators' rates against the closed forms of section 3.5.
+`tests/test_solid_taper_box_3d.py` checks both orders on a tapered thin box in torsion against
+an independent 3D hex8 model of the whole body.
 
 Worked example 42 checks `with_taper` on a thin box against (R9.5) and the tapered-beam
 shear formula, the solved taper against plane-stress models of homogeneous and layered
