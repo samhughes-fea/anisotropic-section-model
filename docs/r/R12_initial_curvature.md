@@ -103,8 +103,16 @@ reference axis.
   centre of curvature is refused.
 - The GBT matrices and the layup derivatives of a curved section are refused for now; the
   Benscoter terms use the curved operators but have no check of their own yet.
-- Material axes are those of the section frame (A2). A ply laid along the helical surface
-  of a strongly twisted section turns by `atan(k1 r)` from them.
+- Material axes are those of the section frame (A2) unless the mesh tilts them. A ply laid
+  along the helical surface of a twisted section is tilted by `atan(k1 r_s)` out of its wall
+  plane, `r_s` the point's position along the wall direction: the skin a wall sweeps
+  contains `s` and `x + k1 r_s n`. `SectionMesh.with_helical_fibres(initial_curvature)`
+  sets that tilt per element (R3.1), opt-in, until the geometry kernel supplies exact
+  fibre angles. Fibres stiff along `1`, the strip's width held by `E2` and every other
+  modulus a thousandth then follow the helical-fibre model of section 7 as the isotropic
+  strip does (within 0.1 % up to `k b = 0.5`, 1.1 % at `k b = 1`), where fibres left in the section
+  frame lose 36 % to 89 % of the axial stiffness
+  (`tests/test_solid_general_material.py`).
 - The section is free to distort in its own plane, as in a long beam of constant rates. Thin
   flat walls then bow under the pressure that the turning of their own stresses puts on
   them: the von Kármán effect of a curved tube, and the curved-flange effect of a curved
