@@ -324,6 +324,22 @@ nodes at this station) and the thin-walled model's energy shear stiffness at thi
 Expected: the two models agree to the order of t/b, as at the other stations, or the
 difference is explained.
 
+### SM-009
+
+**Status:** Fixed 2026-12-15 ([#275](https://github.com/samhughes-fea/anisotropic-section-model/pull/275)).
+
+**Symptom.** On a curved, twisted or tapered `SolidSectionAnalysis`, `stress_at(element, xi,
+eta)` at a quadrature point gave a different 3D state from `point_stresses` at the same
+point (by up to 1e8 Pa on a curved strip under unit-order forces).
+
+**Evidence.** `tests/test_hygrothermal_curved.py::test_stress_at_a_quadrature_point_is_point_stresses`,
+on a curved strip with and without taper rates.
+
+**Root cause.** `stress_at` built its point without the curvature rates and without the
+taper's tilt and drift, so it used the straight prismatic strain operators while the
+displacement field came from the curved or tapered solve. It now builds the point as the
+analysis's own points are built.
+
 ## GBT and restrained torsion (GB)
 
 ### GB-001
