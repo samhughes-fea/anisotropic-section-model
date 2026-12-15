@@ -563,7 +563,7 @@ class SectionStrength:
             The Tsai-Wu interaction and Puck's ``PuckParameters`` for the
             laminate-constitutive-model strengths (LCM's defaults if not given); a
             ``MaterialStrength`` keeps its own.
-        loads : mapping of str to load, optional
+        loads : dict, optional
             Thermal, moisture or residual loads to superpose, by name (module docstring):
             a ``HygrothermalBeamLoad`` (``ThinWalledSection.hygrothermal``), a
             ``HygrothermalSectionResponse`` of the analysis, or any load the section's
