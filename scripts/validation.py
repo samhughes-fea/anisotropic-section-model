@@ -228,6 +228,43 @@ if (ROOT / "benchmarks" / "becas_same_mesh" / "becas_reference.json").exists():
               1e-6, "test_built_against_becas", unit="scaled")(lambda n=_name: _becas_built_against_stored(n))
 
 
+_STRESSES: Dict[str, object] = {}
+
+
+def _stress_bench():
+    if not _STRESSES:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "becas_same_mesh_stresses", ROOT / "benchmarks" / "becas_same_mesh" / "stresses.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _STRESSES["bench"] = mod
+        _STRESSES["stored"] = json.loads(mod.REFERENCE.read_text())
+    return _STRESSES["bench"]
+
+
+def _becas_stress_case(name, key):
+    bench = _stress_bench()
+    if name not in _STRESSES:
+        _STRESSES[name] = bench.compare(name, bench.run_one(name, {}, can_run=False), _STRESSES["stored"][name])
+    r = _STRESSES[name]
+    if not r["same_input"]:
+        raise ValueError("the stored BECAS numbers were made on other input")
+    return max(r["stress_global"], r["stress_material"]) if key == "stress" else max(r["index"], r["exposure"])
+
+
+if (ROOT / "benchmarks" / "becas_same_mesh" / "becas_stress_reference.json").exists():
+    for _name, _tol in _stress_bench().TOLERANCE.items():
+        _ts, _te = _tol["stress"], _tol["exposure"]
+        check("V2", f"{_name}: element-centre stresses, section and material axes, against BECAS on the same mesh",
+              "BECAS (stored by stresses.py --becas)", _ts, "test_same_mesh_stresses_and_exposures",
+              unit="of max")(lambda n=_name: _becas_stress_case(n, "stress"))
+        check("V2", f"{_name}: Tsai-Wu index and exposure against BECAS on the same mesh",
+              "BECAS (stored by stresses.py --becas)", _te, "test_same_mesh_stresses_and_exposures",
+              unit="of max")(lambda n=_name: _becas_stress_case(n, "exposure"))
+
+
 # --- V8 PreComp on the same section -----------------------------------------------------------
 
 def _precomp_bench():
