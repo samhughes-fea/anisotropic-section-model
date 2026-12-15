@@ -110,6 +110,10 @@ The GBT signature curve and the corotational GBT element's local modes are 1d-fe
 
 ## Later
 
+- **OpenSG on the same section.** An adapter for OpenSG, the open-source alternative to
+  BECAS and VABS (owner, 2026-12-15), and a V page that compares the solid and thin-walled
+  sections with it on public synthetic sections, as V2 does for BECAS
+  ([external section codes](../v/index.md#external-section-codes)).
 - **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box
   closed form (R9.5) have no check of their own ([V](../v/index.md)).
 - **Typing.** Raise `thin_walled`, then `solid`, then the top-level modules to typing level
