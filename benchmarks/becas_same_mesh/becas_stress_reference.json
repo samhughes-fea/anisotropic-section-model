@@ -47,7 +47,7 @@
     ]
    }
   },
-  "failmat_sha256": "df0abc1aeaba617d6ec84d7b0ca18bcee00a100cc984a75656e9b7ba32cc10dc",
+  "failmat_sha256": "8e657d1631a3f74057e28fc2b941e1996d82459c7b437e0ddf605178a2f42e4a",
   "stress_cells": [
    0,
    8,
@@ -1908,7 +1908,16 @@
   },
   "seconds": 27.710435000015423,
   "program_version": "3.3",
-  "runtime": "GNU Octave 11.3.0"
+  "runtime": "GNU Octave 11.3.0",
+  "mesh_fingerprint": {
+   "ints_sha256": "700fd0c608928d68a274239a05bae09e254424fae7101767dc1e7019b8c3ce5b",
+   "reals": 6528,
+   "sums": [
+    20160.00000000334,
+    101101.85874369717,
+    106004249.10395971
+   ]
+  }
  },
  "box_cus": {
   "load": [
@@ -1958,7 +1967,7 @@
     ]
    }
   },
-  "failmat_sha256": "4b0c68a8727195e24fb7f62079a646a6860310a89b19b98c28dc48cf879ea965",
+  "failmat_sha256": "30d0913bfdef45e699e4baa10afae7ae72af507bd3807c27e50f595aa62e04b2",
   "stress_cells": [
    0,
    6,
@@ -3800,7 +3809,16 @@
   },
   "seconds": 17.215695500024594,
   "program_version": "3.3",
-  "runtime": "GNU Octave 11.3.0"
+  "runtime": "GNU Octave 11.3.0",
+  "mesh_fingerprint": {
+   "ints_sha256": "54092ce259c991849948aa9d33b7a14dbbc34c0e433bd424be271425e8e773a5",
+   "reals": 4576,
+   "sums": [
+    42480.0,
+    56444.14,
+    179544748.096
+   ]
+  }
  },
  "box_cas": {
   "load": [
@@ -3850,7 +3868,7 @@
     ]
    }
   },
-  "failmat_sha256": "4b0c68a8727195e24fb7f62079a646a6860310a89b19b98c28dc48cf879ea965",
+  "failmat_sha256": "30d0913bfdef45e699e4baa10afae7ae72af507bd3807c27e50f595aa62e04b2",
   "stress_cells": [
    0,
    6,
@@ -5692,7 +5710,16 @@
   },
   "seconds": 17.355638900015038,
   "program_version": "3.3",
-  "runtime": "GNU Octave 11.3.0"
+  "runtime": "GNU Octave 11.3.0",
+  "mesh_fingerprint": {
+   "ints_sha256": "54092ce259c991849948aa9d33b7a14dbbc34c0e433bd424be271425e8e773a5",
+   "reals": 4576,
+   "sums": [
+    34560.0,
+    56444.14,
+    150123388.096
+   ]
+  }
  },
  "mh104": {
   "load": [
@@ -5742,7 +5769,7 @@
     ]
    }
   },
-  "failmat_sha256": "48a1378bf5a2f8289a9e19abcdb50a85aead3d60209a3f21d4194ce8e57727a5",
+  "failmat_sha256": "44b5817a8d3a65e95c16760048e3f717fdeb704de1f88b47072689cd5cd0bbf5",
   "stress_cells": [
    0,
    7,
@@ -7603,7 +7630,16 @@
   },
   "seconds": 23.276230800023768,
   "program_version": "3.3",
-  "runtime": "GNU Octave 11.3.0"
+  "runtime": "GNU Octave 11.3.0",
+  "mesh_fingerprint": {
+   "ints_sha256": "f7ec8a01982a3956fa7055356e88a8dfe4518a3bf1cf333931b51df7fe7430a7",
+   "reals": 6092,
+   "sums": [
+    28366.42521900981,
+    79456.30001921092,
+    158792634.3870879
+   ]
+  }
  },
  "blade_cut": {
   "load": [
@@ -7653,7 +7689,7 @@
     ]
    }
   },
-  "failmat_sha256": "9e9a8a3abd164e7e5f5a60a268a9d871a79cb13bf09cd9395092bf0e9c7916a1",
+  "failmat_sha256": "e3f3f694923f4b26a4517ba9fddc1d54d5ad4ff30a2980297755403f7d36ab2b",
   "stress_cells": [
    0,
    18,
@@ -9514,7 +9550,16 @@
   },
   "seconds": 62.32368570001563,
   "program_version": "3.3",
-  "runtime": "GNU Octave 11.3.0"
+  "runtime": "GNU Octave 11.3.0",
+  "mesh_fingerprint": {
+   "ints_sha256": "1df1a4aafb4afe2f3358cc5e13a34ef09bd98b10979012cf9c7db4bef62cbbcd",
+   "reals": 14212,
+   "sums": [
+    -39654.63263420818,
+    180604.53363766248,
+    -576765872.4945322
+   ]
+  }
  },
  "_provenance": {
   "program": "BECAS",

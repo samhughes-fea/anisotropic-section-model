@@ -4,19 +4,20 @@
   "elements": 768,
   "stored_cells": 97,
   "same_input": true,
-  "stress_global": 5.857443053488558e-06,
-  "stress_material": 8.072804668162475e-06,
-  "index": 5.656603402937192e-06,
-  "exposure": 4.264471934658055e-06,
-  "lcm_vs_formula": 2.2204460492504787e-16,
+  "same_text": true,
+  "stress_global": 5.857442996209485e-06,
+  "stress_material": 8.07280456743429e-06,
+  "index": 5.6566034216905205e-06,
+  "exposure": 4.264471973405004e-06,
+  "lcm_vs_formula": 2.220446049250393e-16,
   "worst": {
    "element": 79,
    "becas_exposure": 0.4999978677730882,
-   "asm_exposure": 0.4999999999999627,
+   "asm_exposure": 0.49999999999998207,
    "asm_worst_element": 79,
-   "asm_max_exposure": 0.4999999999999627
+   "asm_max_exposure": 0.49999999999998207
   },
-  "asm_seconds": 3.049423400021624,
+  "asm_seconds": 1.4712998159999984,
   "becas_seconds": 27.710435000015423
  },
  "box_cus": {
@@ -24,19 +25,20 @@
   "elements": 528,
   "stored_cells": 96,
   "same_input": true,
-  "stress_global": 7.734137613643015e-11,
-  "stress_material": 9.390787181972691e-11,
-  "index": 1.081235828468551e-10,
-  "exposure": 7.067380014513561e-11,
-  "lcm_vs_formula": 2.2204460492507184e-16,
+  "same_text": true,
+  "stress_global": 7.745967973165615e-11,
+  "stress_material": 9.404873106788048e-11,
+  "index": 1.075792607884878e-10,
+  "exposure": 7.054568040809447e-11,
+  "lcm_vs_formula": 2.220446049250773e-16,
   "worst": {
    "element": 455,
    "becas_exposure": 0.5000000000023727,
-   "asm_exposure": 0.49999999999990874,
+   "asm_exposure": 0.4999999999998964,
    "asm_worst_element": 455,
-   "asm_max_exposure": 0.49999999999990874
+   "asm_max_exposure": 0.4999999999998964
   },
-  "asm_seconds": 1.5194998999941163,
+  "asm_seconds": 0.930029520000005,
   "becas_seconds": 17.215695500024594
  },
  "box_cas": {
@@ -44,19 +46,20 @@
   "elements": 528,
   "stored_cells": 96,
   "same_input": true,
-  "stress_global": 5.997792331385629e-11,
-  "stress_material": 6.63921273300129e-11,
-  "index": 1.505159971825291e-10,
-  "exposure": 1.2475609434280158e-10,
-  "lcm_vs_formula": 2.2204460492505867e-16,
+  "same_text": true,
+  "stress_global": 5.948241823341695e-11,
+  "stress_material": 6.588687956414995e-11,
+  "index": 1.4975455856747083e-10,
+  "exposure": 1.2454448583431012e-10,
+  "lcm_vs_formula": 2.2204460492506774e-16,
   "worst": {
    "element": 233,
    "becas_exposure": 0.5000000000049483,
-   "asm_exposure": 0.49999999999993844,
+   "asm_exposure": 0.499999999999918,
    "asm_worst_element": 233,
-   "asm_max_exposure": 0.49999999999993844
+   "asm_max_exposure": 0.499999999999918
   },
-  "asm_seconds": 1.732407899980899,
+  "asm_seconds": 0.9513155750000237,
   "becas_seconds": 17.355638900015038
  },
  "mh104": {
@@ -64,19 +67,20 @@
   "elements": 668,
   "stored_cells": 97,
   "same_input": true,
-  "stress_global": 0.00031651215839083606,
-  "stress_material": 0.00040197010800318385,
-  "index": 0.001028238525949307,
-  "exposure": 0.0004952830903143913,
-  "lcm_vs_formula": 2.2204460492504275e-16,
+  "same_text": true,
+  "stress_global": 0.00031651215803417664,
+  "stress_material": 0.0004019701068499109,
+  "index": 0.0010282385299689653,
+  "exposure": 0.0004952830918725836,
+  "lcm_vs_formula": 2.2204460492469693e-16,
   "worst": {
    "element": 243,
    "becas_exposure": 0.4997524810467691,
-   "asm_exposure": 0.49999999999997424,
+   "asm_exposure": 0.500000000000753,
    "asm_worst_element": 243,
-   "asm_max_exposure": 0.49999999999997424
+   "asm_max_exposure": 0.500000000000753
   },
-  "asm_seconds": 2.4420498000108637,
+  "asm_seconds": 1.475984622999988,
   "becas_seconds": 23.276230800023768
  },
  "blade_cut": {
@@ -84,19 +88,20 @@
   "elements": 1690,
   "stored_cells": 97,
   "same_input": true,
-  "stress_global": 6.279276080045607e-05,
-  "stress_material": 6.279276080045607e-05,
-  "index": 0.0005621847163415644,
-  "exposure": 0.00029978637377874116,
-  "lcm_vs_formula": 2.2204460492505266e-16,
+  "same_text": false,
+  "stress_global": 6.279275912143523e-05,
+  "stress_material": 6.279275912143523e-05,
+  "index": 0.0005621848419120126,
+  "exposure": 0.00029978639254424767,
+  "lcm_vs_formula": 2.2204460492088713e-16,
   "worst": {
    "element": 804,
    "becas_exposure": 0.4998501517355304,
-   "asm_exposure": 0.4999999999999519,
+   "asm_exposure": 0.5000000000093319,
    "asm_worst_element": 804,
-   "asm_max_exposure": 0.4999999999999519
+   "asm_max_exposure": 0.5000000000093319
   },
-  "asm_seconds": 5.808679700014181,
+  "asm_seconds": 3.2853358460000095,
   "becas_seconds": 62.32368570001563
  }
 }

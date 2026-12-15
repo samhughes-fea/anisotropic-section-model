@@ -27,9 +27,6 @@ from anisotropic_section_model.external.becas import (  # noqa: E402
 
 STORED = json.loads(S.REFERENCE.read_text()) if S.REFERENCE.exists() else {}
 STORED_CASES = [c for c in S.CASES if c in STORED]
-#: same mesh, same element-centre points: agreement to solver round-off
-STRESS_TOL = 1e-8
-EXPOSURE_TOL = 1e-8
 
 
 def test_tsai_wu_terms_match_lcm():
@@ -97,12 +94,25 @@ def test_same_mesh_stresses_and_exposures(case):
     info = S.run_one(case, {}, can_run=False)
     r = S.compare(case, info, STORED[case])
     assert r["same_input"], "the stored BECAS numbers were made on other input"
-    assert r["stress_global"] < STRESS_TOL
-    assert r["stress_material"] < STRESS_TOL
-    assert r["index"] < EXPOSURE_TOL
-    assert r["exposure"] < EXPOSURE_TOL
+    tol = S.TOLERANCE[case]
+    assert r["stress_global"] < tol["stress"]
+    assert r["stress_material"] < tol["stress"]
+    assert r["index"] < tol["exposure"]
+    assert r["exposure"] < tol["exposure"]
     w = r["worst"]
-    assert w["asm_exposure"] == pytest.approx(w["becas_exposure"], rel=EXPOSURE_TOL)
+    assert w["asm_exposure"] == pytest.approx(w["becas_exposure"], rel=tol["exposure"])
+
+
+def test_straight_walls_agree_to_round_off():
+    """The boxes' walls are straight: the gate there is round-off, so the curved cases' looser
+    bounds cannot hide a defect common to every element."""
+    assert S.TOLERANCE["box_cus"]["stress"] <= 1e-9 and S.TOLERANCE["box_cas"]["exposure"] <= 1e-9
+
+
+def test_curved_gap_shrinks_with_the_mesh():
+    f = S.FINDINGS["mh104_refined"]
+    assert all(b < a for a, b in zip(f["stress"], f["stress"][1:]))
+    assert max(f["K"]) < 1e-10 and max(f["strain_in_plane"]) < 1e-8
 
 
 @pytest.mark.parametrize("line, expected", [

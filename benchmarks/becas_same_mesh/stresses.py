@@ -35,7 +35,7 @@ import tempfile
 import time
 import warnings
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Tuple
 
 import numpy as np
 
@@ -65,7 +65,9 @@ import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("becas_same_mesh_run", HERE / "run.py")
 _same_mesh = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = _same_mesh
+_path = list(sys.path)
 _spec.loader.exec_module(_same_mesh)
+sys.path[:] = _path        # run.py puts its folder first on sys.path; keep the caller's order
 fingerprints_match, input_fingerprint = _same_mesh.fingerprints_match, _same_mesh.input_fingerprint
 
 REFERENCE = HERE / "becas_stress_reference.json"
@@ -79,6 +81,34 @@ MAX_CELLS = 96
 #: BECAS's element-centre values are point values at the natural centre (``BECAS_CalcStrainsElementCenter``);
 #: every case here is Q8 (for BECAS's T6, ``(0, 0)`` is a corner, so T6 is not compared)
 CENTRE = {"Q4": (0.0, 0.0), "Q8": (0.0, 0.0)}
+
+
+#: How close ASM's element-centre values come to BECAS's on each case (fraction of the largest).
+#: On straight elements the two codes solve the same discrete problem and agree to round-off.
+#: On curved ``Q8`` elements of an orthotropic material turned by the fibre-plane angle they
+#: do not: the 6 x 6 still agrees to 1e-11 and the in-plane strains to 1e-9, but the strains
+#: that carry ``d/dx`` along the beam (``gamma_xy``, ``gamma_xz``, ``eps_xx``) differ by up to
+#: 5e-4 on MH104, and the gap shrinks with the mesh (BECAS and ASM on MH104 refined, ``FINDINGS``),
+#: so it is a curved-element discretisation difference between two consistent formulations.
+#: Each bound is about twice the recorded value.
+TOLERANCE: Dict[str, Dict[str, float]] = {
+    "layered_cylinder": dict(stress=2e-5, exposure=2e-5),
+    "box_cus": dict(stress=1e-9, exposure=1e-9),
+    "box_cas": dict(stress=1e-9, exposure=1e-9),
+    "mh104": dict(stress=1e-3, exposure=2.5e-3),
+    "blade_cut": dict(stress=1.5e-4, exposure=1.5e-3),
+}
+#: BECAS 3.3 against ASM on MH104 refined (``n`` = 1, 2, 4; same load shape), over all elements,
+#: recorded on 2026-12-15 by a scratch copy of this script; the largest section-stress gap and
+#: the strain gaps by component, and the same with every ply angle ``theta`` set to zero
+FINDINGS = {
+    "mh104_refined": {"elements": [668, 2672, 10688], "K": [1.9e-11, 8.6e-11, 8.3e-12],
+                      "stress": [5.04e-4, 2.11e-4, 6.95e-5], "strain_xz": [2.36e-5, 1.88e-5, 5.65e-6],
+                      "strain_yz": [7.44e-5, 3.16e-5, 1.14e-5], "strain_zz": [5.42e-4, 2.34e-4, 8.70e-5],
+                      "strain_in_plane": [5.9e-10, 1.2e-9, 2.7e-9]},
+    "mh104_theta_zero": {"K": 7.9e-14, "stress": 5.36e-4, "strain_zz": 5.06e-4, "strain_in_plane": 1.8e-10},
+    "mh104_moduli_scaled_1e-9": {"stress": 5.041e-4, "note": "unchanged: not conditioning"},
+}
 
 
 # ------------------------------------------------------------------------ strengths (ours)
@@ -223,8 +253,30 @@ def _g(x) -> float:
     return float(f"{float(x):.13g}")
 
 
+def mesh_fingerprint(mesh) -> Dict:
+    """What identifies a case's mesh across machines, from the mesh rather than its BECAS text
+    (``input_fingerprint`` reads the text, where a coordinate of order 1e-17 on one platform is
+    an exact ``0`` on another and moves between its integer and real tokens): the SHA-256 of
+    the connectivity and material ids, and sums of the coordinates and angles, compared to a
+    relative 1e-10."""
+    conn = np.asarray(mesh.elements, dtype=np.int64)
+    ints = hashlib.sha256(conn.tobytes() + np.asarray(mesh.material_ids, dtype=np.int64).tobytes()).hexdigest()
+    x = np.concatenate([np.ravel(mesh.nodes), np.asarray(mesh.theta, float), np.asarray(mesh.alpha, float)])
+    w = np.arange(1, len(x) + 1)
+    return {"ints_sha256": ints, "reals": int(len(x)),
+            "sums": [float(x.sum()), float(np.abs(x).sum()), float((w * x).sum())]}
+
+
+def mesh_fingerprints_match(a: Dict, b: Dict, rtol: float = 1e-10) -> bool:
+    if a["ints_sha256"] != b["ints_sha256"] or a["reals"] != b["reals"]:
+        return False
+    scale = max(abs(a["sums"][1]), 1.0)
+    return bool(np.allclose(a["sums"], b["sums"], rtol=rtol, atol=rtol * scale))
+
+
 def failmat_sha256(folder: Path) -> str:
-    return hashlib.sha256((Path(folder) / "FAILMAT.in").read_bytes()).hexdigest()
+    """SHA-256 of ``FAILMAT.in`` with ``\n`` line ends (Python writes ``\r\n`` on Windows)."""
+    return hashlib.sha256((Path(folder) / "FAILMAT.in").read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def write_case(case: str, mesh, folder: Path) -> Path:
@@ -258,14 +310,15 @@ def run_one(case: str, stored: Dict, can_run: bool) -> Dict:
         worst = int(np.argmax(exposure_from_terms(*terms_from_indices(f1, f2))))
         cells = sampled_cells(len(mesh.elements), extra=(worst,))
         stored[case] = dict(
-            load=load, elements=len(mesh.elements), fingerprint=fp, failmat_sha256=fail_sha,
+            load=load, elements=len(mesh.elements), fingerprint=fp, mesh_fingerprint=mesh_fingerprint(mesh),
+            failmat_sha256=fail_sha,
             stress_cells=cells,
             **{"global": [[_g(x) for x in s1["global"][c]] for c in cells],
                "material": [[_g(x) for x in s1["material"][c]] for c in cells],
                "failure_1": [_g(f1[c]) for c in cells], "failure_2": [_g(f2[c]) for c in cells]},
             failure_max=dict(element=worst, failure_1=_g(f1[worst]), failure_2=_g(f2[worst])),
             seconds=r["seconds"], program_version=r["program_version"], runtime=r["runtime"])
-    return dict(mesh=mesh, fingerprint=fp, failmat_sha256=fail_sha)
+    return dict(mesh=mesh, fingerprint=fp, mesh_fingerprint=mesh_fingerprint(mesh), failmat_sha256=fail_sha)
 
 
 def compare(case: str, info: Dict, ref: Dict) -> Dict:
@@ -280,8 +333,9 @@ def compare(case: str, info: Dict, ref: Dict) -> Dict:
     wa, wb = terms_from_indices(ref["failure_max"]["failure_1"], ref["failure_max"]["failure_2"])
     return dict(
         description=CASES[case][1], elements=len(mesh.elements), stored_cells=len(cells),
-        same_input=fingerprints_match(info["fingerprint"], ref["fingerprint"])
+        same_input=mesh_fingerprints_match(info["mesh_fingerprint"], ref["mesh_fingerprint"])
         and info["failmat_sha256"] == ref["failmat_sha256"],
+        same_text=fingerprints_match(info["fingerprint"], ref["fingerprint"]),
         stress_global=float(np.abs(A["global_"][cells] - G).max() / np.abs(G).max()),
         stress_material=float(np.abs(A["material"][cells] - M).max() / np.abs(M).max()),
         index=float(np.abs(idx_asm - np.asarray(ref["failure_1"])).max() / np.abs(ref["failure_1"]).max()),
@@ -337,6 +391,21 @@ def report(out: Dict, prov: Dict) -> str:
         lines.append(f"| {case} | {r['elements']} | {'yes' if r['same_input'] else 'NO'} | {r['stress_global']:.1e} | "
                      f"{r['stress_material']:.1e} | {r['index']:.1e} | {r['exposure']:.1e} | "
                      f"{w['element']}: {w['becas_exposure']:.6f} / {w['asm_exposure']:.6f} |")
+    f = FINDINGS["mh104_refined"]
+    lines += ["", "## Straight and curved elements", "",
+              "The boxes' walls are straight and the two codes agree to round-off. On curved `Q8` elements "
+              "of an orthotropic material turned by its fibre-plane angle they do not, though the 6 x 6 still "
+              "agrees to 1e-11: the in-plane strains agree to 1e-9 and only the strains that carry the "
+              "derivative along the beam differ. The gap is not conditioning (it is unchanged with the moduli "
+              "scaled by 1e-9) and not the ply angle (unchanged with every `theta` zero), and it shrinks with "
+              "the mesh, so it is a difference between two consistent curved-element discretisations. MH104 "
+              "refined, BECAS against ASM over all elements:", "",
+              "| n | elements | K | stress | strain xz | strain yz | strain zz | in-plane strain |",
+              "|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for i, n in enumerate((1, 2, 4)):
+        lines.append(f"| {n} | {f['elements'][i]} | {f['K'][i]:.1e} | {f['stress'][i]:.2e} | {f['strain_xz'][i]:.2e} | "
+                     f"{f['strain_yz'][i]:.2e} | {f['strain_zz'][i]:.2e} | {f['strain_in_plane'][i]:.1e} |")
+    lines += ["", "Gates (`TOLERANCE`): round-off on the boxes, about twice the recorded gap on the curved cases."]
     return "\n".join(lines + [""])
 
 
