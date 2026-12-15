@@ -111,7 +111,13 @@ def test_station_modifiers_refuse_a_section_with_loads(thin):
     assert SectionAnalysis.from_thin_walled(thin).with_pretwist(0.05).hygrothermal is None
 
 
-def test_tapered_sections_refuse_loads(strip):
+def test_the_contract_carries_a_tapered_section_s_loads(strip):
+    """A tapered section's free beam (R14 section 3f) goes into the contract as a station's;
+    its mode basis still refuses the taper."""
     tapered = SolidSectionAnalysis(strip.mesh, taper_rates=np.full(strip.mesh.nodes.shape, 0.01))
+    h = SectionAnalysis.from_solid(tapered, hygrothermal={"hot": HOT}).hygrothermal["hot"]
+    r = tapered.hygrothermal(HOT)
+    assert np.abs(np.asarray(h.forces)).max() > 0.0
+    assert np.linalg.norm(h.forces) == pytest.approx(np.linalg.norm(r.forces), rel=1e-12)
     with pytest.raises(NotImplementedError):
-        SectionAnalysis.from_solid(tapered, hygrothermal={"hot": HOT})
+        SectionAnalysis.from_solid(tapered, hygrothermal={"hot": HOT}, mode_basis="beam")

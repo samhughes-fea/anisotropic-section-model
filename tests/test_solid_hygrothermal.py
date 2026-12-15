@@ -199,6 +199,3 @@ def test_refusals():
     other = _rectangle(alpha=ALPHA).hygrothermal(HygrothermalState(delta_temperature=1.0))
     with pytest.raises(ValueError, match="another analysis"):
         an.point_stresses(hygrothermal=other)
-    tapered = SolidSectionAnalysis(an.mesh, taper_rates=np.full(an.mesh.nodes.shape, 0.01))
-    with pytest.raises(NotImplementedError):
-        tapered.hygrothermal(HygrothermalState(delta_temperature=1.0))
