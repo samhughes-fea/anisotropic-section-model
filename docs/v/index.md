@@ -40,6 +40,28 @@ section and the equilibrium of a cross-ply strip's free-edge stresses. The
 second-order, GBT buckling and Brazier terms of R11 are checked in 1d-fem, where the beams
 use them, and against closed forms in example 43 (V1).
 
+## External section codes
+
+The codes the section model is compared with, where their documentation is, and how to
+cite them. The adapters to them are this package's (`anisotropic_section_model.external`,
+[U5](../api/external.md)), under the suite's rule that a tool owns the adapters its own
+checks use
+([G-0024](https://github.com/samhughes-fea/repository-guidelines/blob/main/decisions/G-0024-local-and-global-verification-and-validation.md)).
+The documents are linked and cited, never committed: a manual whose terms restrict it to
+licence holders, as BECAS's does, is kept only with the local installation.
+
+| Code | What it is | Licence | Documentation | Used in |
+|---|---|---|---|---|
+| OpenSG | Multiscale constitutive modelling by the mechanics of structure genome: beam, plate and 3D solid properties with ply stresses; an open alternative to BECAS and VABS {cite:p}`bagla2025opensg` | Apache-2.0 | [manual](https://wenbinyugroup.github.io/OpenSG/index.html), [source](https://github.com/wenbinyugroup/OpenSG) | planned ([D9](../d/D9_roadmap.md#later)) |
+| VABS | Variational asymptotic beam sectional analysis {cite:p}`yu2002` | proprietary | [vabs-doc](https://github.com/wenbinyugroup/vabs-doc), the most complete VABS documentation (Sphinx sources) | [V3](V3_published_becas_vabs.md) |
+| BECAS | Cross-section analysis of anisotropic, inhomogeneous sections of any geometry {cite:p}`blasques2012manual` | licensed (DTU agreement) | user's manual, cited, readable only with a BECAS licence | [V2](V2_becas_same_mesh.md), [V3](V3_published_becas_vabs.md) |
+| PreComp | Thin-wall blade section properties {cite:p}`bir2006` | free (NREL) | user's guide | [V8](V8_precomp_same_section.md) |
+
+OpenSG's report derives its beam models (shell cross-sections, tapered beams, panel
+buckling), verifies them against VABS, SwiftComp and direct numerical simulation, and
+works its examples on a wind turbine blade. It describes the FEniCSx implementation;
+the current manual describes the 2.x release, installed with `pip install opensg`.
+
 ```{toctree}
 :maxdepth: 1
 :caption: V documents
