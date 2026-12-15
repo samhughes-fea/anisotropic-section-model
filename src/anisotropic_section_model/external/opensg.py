@@ -99,7 +99,10 @@ def _materials(mesh: SectionMesh, key: Dict[Tuple[int, float, float], int]) -> L
     lines = ["materials:"]
     for (m, t, a), g in key.items():
         mat = mesh.materials[m]
-        C = mat.stiffness_in_section(t, a)
+        C = np.array(mat.stiffness_in_section(t, a), dtype=float)
+        # A rotated tensor's zero terms come out as round-off (1e-17 of its largest term), whose
+        # last bits differ between CPUs; write them as zero so the input is the same everywhere.
+        C[np.abs(C) < 1e-12 * np.abs(C).max()] = 0.0
         rows = ", ".join("[" + ", ".join(_num(v) for v in row) + "]" for row in C)
         lines += [f"  {g}:", "    type: 2", f"    C: [{rows}]", f"    density: {_num(max(mat.rho, 0.0))}"]
     return lines

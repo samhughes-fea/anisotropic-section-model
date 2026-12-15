@@ -9,7 +9,7 @@ OpenSG 2.4.0, recorded 2026-12-15 (`python benchmarks/opensg_same_mesh/run.py --
 | `iso_rectangle` | 1.0e-14 | 2.2e-15 |
 | `carbon_rectangle_30` | 1.6e-14 | 2.9e-15 |
 | `layered_rectangle` | 1.3e-14 | 5.2e-15 |
-| `composite_box` | 7.9e-14 | 1.6e-14 |
+| `composite_box` | 1.1e-13 | 1.6e-14 |
 
 ## Segments, classical law (ASM stations folded into the segment law)
 
