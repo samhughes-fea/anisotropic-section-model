@@ -99,6 +99,9 @@ def laminate_derivative(lam: WallLaminate, param: LayupParameter) -> Tuple[np.nd
     """``d ABD`` (6, 6) and ``d [m0, m1, m2]`` (the mass moments ``int rho n^p dn``, p = 0, 1, 2)."""
     from anisotropic_section_model.thin_walled.laminate import ply_angle_rad, ply_density, strain_rotation
 
+    if param.kind not in KINDS:
+        raise ValueError(f"a thin wall takes a ply's angle or thickness, not {param.kind!r} (a ply's tilt "
+                         "is a parameter of a 2D mesh: solid.layup_sensitivity.TiltParameter)")
     k = int(param.ply)
     if not 0 <= k < len(lam.plies):
         raise ValueError(f"laminate {param.laminate_id} has {len(lam.plies)} plies, asked for ply {k + 1}")

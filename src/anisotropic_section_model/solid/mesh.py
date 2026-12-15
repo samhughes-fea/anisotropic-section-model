@@ -4,8 +4,10 @@
 A ``SectionMesh`` holds nodes ``(y, z)``, quadratic elements (``T6`` or ``Q8``, see
 ``elements.py``) and, per element, a material id, a ply angle ``theta`` and a wall angle
 ``alpha`` (``material.py``: the fibre is at ``theta`` from the beam axis toward the wall
-direction, which is at ``alpha`` from ``y`` toward ``z``). The section solver
-integrates over it with ``quadrature_points``.
+direction, which is at ``alpha`` from ``y`` toward ``z``), and optionally a tilt ``tilt``
+that turns the ply's plane out of the wall plane about the wall direction (zero unless
+given; ``SectionMesh.with_helical_fibres`` sets it for the fibres of a twisted beam). The
+section solver integrates over it with ``quadrature_points``.
 
 Builders
 --------
@@ -34,7 +36,7 @@ import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
-from anisotropic_section_model.solid.material import SolidMaterial
+from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.thin_walled.laminate import material_lookup
 
 
@@ -57,7 +59,7 @@ class SectionMesh:
     material_ids: List[int]
     theta: List[float]                                    # ply angle per element, degrees
     alpha: List[float]                                    # wall angle per element, degrees
-    materials: Dict[int, SolidMaterial] = field(default_factory=dict)
+    materials: Dict[int, AnySolidMaterial] = field(default_factory=dict)
     section_id: Optional[int] = None
     #: Tied nodes: ``{node: [(master node, weight), ...]}``, the node's displacement being the
     #: weighted sum of its masters' (a wall end joined to another wall's strip).
@@ -80,6 +82,10 @@ class SectionMesh:
     #: 2D GBT modes (``solid.cross_section_modes``) release the hoop membrane force of their
     #: warping over each station, as the thin-walled modes do (``N_ss = 0``).
     stations: Optional[List[Optional[int]]] = None
+    #: The tilt of each element's ply plane out of the wall plane, degrees: the 0-degree
+    #: direction turns from ``x`` toward the wall normal ``n`` (``solid.material``), as a
+    #: fibre laid on a helical skin or a ramp is. ``None`` is no tilt anywhere.
+    tilt: Optional[List[float]] = None
 
     def __post_init__(self) -> None:
         self.nodes = np.asarray(self.nodes, dtype=np.float64).reshape(-1, 2)
@@ -92,6 +98,12 @@ class SectionMesh:
             if len(self.plies) != n:
                 raise ValueError("SectionMesh.plies needs one entry per element")
             self.plies = [None if t is None else (int(t[0]), int(t[1])) for t in self.plies]
+        if self.tilt is not None:
+            if len(self.tilt) != n:
+                raise ValueError("SectionMesh.tilt needs one entry per element")
+            self.tilt = [float(t) for t in self.tilt]
+            if any(not -90.0 < t < 90.0 for t in self.tilt):
+                raise ValueError("SectionMesh.tilt must lie strictly between -90 and 90 degrees")
         if self.stations is not None:
             if len(self.stations) != n:
                 raise ValueError("SectionMesh.stations needs one entry per element")
@@ -126,9 +138,59 @@ class SectionMesh:
                 yield QuadraturePoint(e, float(y), float(z), float(w * np.linalg.det(J)), N,
                                       np.linalg.solve(J, dNn), conn)
 
+    def tilt_of(self, e: int) -> float:
+        """The tilt of element ``e`` (degrees, 0 when the mesh has none)."""
+        return 0.0 if self.tilt is None else self.tilt[e]
+
+    def element_axes(self, e: int) -> npt.NDArray[np.float64]:
+        """Material axes of element ``e``: columns ``e1, e2, e3`` in section axes."""
+        from anisotropic_section_model.solid.material import material_axes
+
+        return material_axes(self.theta[e], self.alpha[e], self.tilt_of(e))
+
     def element_stiffness(self, e: int) -> npt.NDArray[np.float64]:
         """3D stiffness ``C`` (6, 6) of element ``e`` in section axes."""
-        return self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], self.alpha[e])
+        if self.tilt is None:
+            return self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], self.alpha[e])
+        return self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], self.alpha[e],
+                                                                         self.tilt[e])
+
+    def with_tilt(self, tilt: Optional[Sequence[float]]) -> "SectionMesh":
+        """The same mesh with the element tilts ``tilt`` (degrees, one per element, or ``None``)."""
+        from dataclasses import replace
+
+        return replace(self, tilt=None if tilt is None else list(tilt))
+
+    def helical_tilt(self, initial_curvature: Sequence[float]) -> List[float]:
+        """Tilt (degrees) of fibres laid on the helical skin of a twisted beam, per element.
+
+        ``initial_curvature`` is ``(k_X, k_Y, k_Z)`` in frame B, as
+        ``SolidSectionAnalysis`` takes it; only the pretwist ``k_Z`` tilts a fibre, the
+        section frame turning about the mesh origin at ``k1 = -k_Z`` about the mesh's ``x``
+        (engine frame, ``solid.section_analysis``). A material point at ``r = (y, z)``
+        sweeps the helix ``x + k1 (x cross r)``. In a wall at angle ``alpha`` (direction
+        ``s``, normal ``n = x cross s``) that is ``x + k1 r_s n - k1 r_n s`` with
+        ``r_s = r . s`` and ``r_n = r . n``: the skin the wall sweeps contains ``s`` and
+        ``x + k1 r_s n``, so a ply laid on it is tilted by ``atan(k1 r_s)`` out of the wall
+        plane (R12 §6). Taken at each element's centroid (the mean of its nodes) and added
+        to the element's own tilt. A wall through the twist axis (a flat strip, a blade's
+        chord line) tilts most; a wall on a circle about it (a tube) not at all. Exact fibre
+        angles from the geometry kernel (its fibre-angle item, KG6) will replace this.
+        """
+        k = np.asarray(initial_curvature, dtype=np.float64).reshape(3)
+        k1 = -float(k[2])
+        out = []
+        for e, conn in enumerate(self.elements):
+            y, z = self.nodes[conn].mean(axis=0)
+            al = np.deg2rad(self.alpha[e])
+            r_s = y * np.cos(al) + z * np.sin(al)
+            out.append(self.tilt_of(e) + float(np.degrees(np.arctan(k1 * r_s))))
+        return out
+
+    def with_helical_fibres(self, initial_curvature: Sequence[float]) -> "SectionMesh":
+        """The same mesh with its fibres laid on the helical skin of the twisted beam
+        (``helical_tilt``). Solve it with the same ``initial_curvature``."""
+        return self.with_tilt(self.helical_tilt(initial_curvature))
 
     def properties(self) -> Dict[str, float]:
         """Area and second moments about the origin: ``A``, ``S_y = int z``, ``S_z = int y``,
@@ -210,7 +272,7 @@ class SectionMesh:
         plies: List[Optional[Tuple[int, int]]] = []
         stations: List[Optional[int]] = []
         mat_ids: Dict[int, int] = {}
-        mats: Dict[int, SolidMaterial] = {}
+        mats: Dict[int, AnySolidMaterial] = {}
         offset = 0
         station0 = 0                                         # first station id of the wall
         for w in section.walls:
@@ -271,7 +333,7 @@ class SectionMesh:
                 if mkey not in mat_ids:
                     mid = len(mat_ids) + 1
                     mat_ids[mkey] = mid
-                    mats[mid] = material_lookup(materials, ply.material) or SolidMaterial.from_material_card(ply.material)
+                    mats[mid] = material_lookup(materials, ply.material) or material_from_card(ply.material)
                 elements.append(conn + offset)
                 kinds.append("Q8")
                 mids.append(mat_ids[mkey])
@@ -331,7 +393,7 @@ def _middle(start: "SectionMesh", end: "SectionMesh") -> "SectionMesh":
         raise ValueError("the two meshes must have the same nodes and elements")
     return SectionMesh(0.5 * (start.nodes + end.nodes), start.elements, start.kinds, start.material_ids,
                        start.theta, start.alpha, start.materials, start.section_id, start.ties, start.plies,
-                       stations=start.stations)
+                       stations=start.stations, tilt=start.tilt)
 
 
 def _structured_q8(at, n_u: int, n_v: int) -> Tuple[np.ndarray, List[np.ndarray]]:
