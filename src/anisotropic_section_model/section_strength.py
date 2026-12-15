@@ -622,9 +622,13 @@ class SectionStrength:
                 for key, resp in responses.items():
                     a, _ = geometry.endpoints(w)
                     t = geometry.tangent(w)
-                    field = (lambda ss, resp=resp: (resp.wall_strains_at(wid, ss), np.zeros(4)))
-                    state = (lambda si, resp=resp, a=a, t=t: resp.state_at(wid, a + si * t))
-                    st = wall_point_stress(lam, field, wid, float(s), pos, span, analysis.hoop, points_per_ply,
+                    def load_field(ss, resp=resp):
+                        return resp.wall_strains_at(wid, ss), np.zeros(4)
+
+                    def state(si, resp=resp, a=a, t=t):
+                        return resp.state_at(wid, a + si * t)
+
+                    st = wall_point_stress(lam, load_field, wid, float(s), pos, span, analysis.hoop, points_per_ply,
                                            state)
                     load_blocks[key] = np.array([[p.stress_ply[0], p.stress_ply[1], p.sigma_nn, p.tau_23, p.tau_13,
                                                   p.stress_ply[2]] for p in st.plies])
