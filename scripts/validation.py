@@ -254,15 +254,26 @@ if (ROOT / "benchmarks" / "precomp_same_section" / "precomp_reference.json").exi
 
 # --- V9 OpenSG on the same mesh and on tapered and pretwisted segments ---------------------
 
+_OPENSG_BENCH: list = []
+
+
 def _opensg_bench():
-    import importlib.util
-    folder = ROOT / "benchmarks" / "opensg_same_mesh"
-    if str(folder) not in sys.path:
-        sys.path.insert(0, str(folder))
-    spec = importlib.util.spec_from_file_location("opensg_same_mesh_run", folder / "run.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod, json.loads((folder / "opensg_reference.json").read_text())
+    """The OpenSG benchmark's run.py, loaded once under its own name. Its folder leaves
+    sys.path again, so other benchmarks' ``run`` and ``cases`` modules still resolve."""
+    if not _OPENSG_BENCH:
+        import importlib.util
+        folder = str(ROOT / "benchmarks" / "opensg_same_mesh")
+        before = list(sys.path)
+        spec = importlib.util.spec_from_file_location("opensg_same_mesh_run", Path(folder) / "run.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        try:
+            sys.path.insert(0, folder)
+            spec.loader.exec_module(mod)
+        finally:
+            sys.path[:] = before
+        _OPENSG_BENCH.append((mod, json.loads((Path(folder) / "opensg_reference.json").read_text())))
+    return _OPENSG_BENCH[0]
 
 
 def _opensg_section(name):
