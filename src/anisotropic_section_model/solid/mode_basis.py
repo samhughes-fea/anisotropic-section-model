@@ -120,6 +120,10 @@ class ModeBasis:
     every station adds ``-[q'; q]^T f`` to the energy per unit length, so the beam's
     equations gain ``f`` (``solid_mode_basis(loads=)``; thermal, hygral and residual
     strains, R14 section 3c).
+
+    ``damping`` is the loss stiffness (2n, 2n) on ``[q', q]``: ``stiffness`` with each
+    point's ``C''`` in place of ``C`` (R16 section 3.4), or ``None`` when no material of the
+    section is damped.
     """
 
     kind: str
@@ -130,6 +134,7 @@ class ModeBasis:
     frame: str = "engine"
     rates: Tuple[float, float, float] = (0.0, 0.0, 0.0)
     loads: Dict[str, npt.NDArray[np.float64]] = dc_field(default_factory=dict)
+    damping: Optional[npt.NDArray[np.float64]] = None
 
     @property
     def n(self) -> int:
@@ -180,7 +185,8 @@ class ModeBasis:
 
     def with_beam_stiffness_added(self, dK: npt.NDArray[np.float64]) -> "ModeBasis":
         """This basis with ``dK`` (6, 6, engine beam strains) added through the plane-section
-        motions: ``stiffness + S^T dK S`` (a station modifier's coupling)."""
+        motions: ``stiffness + S^T dK S`` (a station modifier's coupling). ``damping`` is
+        unchanged: the station modifiers refuse a damped section (``SectionAnalysis``)."""
         S = self.beam_strain_map()
         return dataclasses.replace(self, stiffness=self.stiffness + S.T @ np.asarray(dK, dtype=np.float64) @ S)
 
@@ -197,6 +203,7 @@ class ModeBasis:
             self,
             stiffness=L2 @ self.stiffness @ L2.T,
             mass=Lq @ self.mass @ Lq.T,
+            damping=None if self.damping is None else L2 @ self.damping @ L2.T,
             supports={k: R @ Lq.T for k, R in self.supports.items()},
             loads={k: L2 @ f for k, f in self.loads.items()},
             frame=frame,
@@ -218,7 +225,8 @@ class _Operators:
         an = self.analysis
         nf = an.n_full
         mesh = an.mesh
-        keys = ("xx", "xs", "ss", "M", "A")
+        damped = bool(mesh.has_damping)
+        keys = ("xx", "xs", "ss", "M", "A") + (("xx_d", "xs_d", "ss_d") if damped else ())
         rows, cols = [], []
         vals: Dict[str, list] = {k: [] for k in keys}
         by_el: Dict[int, list] = {}
@@ -234,6 +242,11 @@ class _Operators:
                 blk["xx"] += w * Nx.T @ C @ Nx
                 blk["xs"] += w * Nx.T @ C @ B
                 blk["ss"] += w * B.T @ C @ B
+                if damped and p.Cd is not None:
+                    Cd = p.Cd
+                    blk["xx_d"] += w * Nx.T @ Cd @ Nx
+                    blk["xs_d"] += w * Nx.T @ Cd @ B
+                    blk["ss_d"] += w * B.T @ Cd @ B
                 NN = np.kron(np.outer(p.N, p.N), np.eye(3))
                 blk["M"] += w * rho * NN
                 blk["A"] += w * NN
@@ -438,6 +451,13 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     K = 0.5 * (K + K.T)
     M = Phi.T @ (full["M"] @ Phi)
     M = 0.5 * (M + M.T)
+    Kd = None
+    if "ss_d" in full:
+        Ad = Phi.T @ (full["xx_d"] @ Phi)
+        Bd = Phi.T @ (full["xs_d"] @ Phi)
+        Cd = Phi.T @ (full["ss_d"] @ Phi)
+        Kd = np.block([[Ad, Bd], [Bd.T, Cd]])
+        Kd = 0.5 * (Kd + Kd.T)
     labels = _labels(Phi, G, kinds, taxa, kind)
     if kind == "spectral":
         labels = tuple(dataclasses.replace(lab, **extra[j - 6]) if j - 6 in extra else lab
@@ -454,7 +474,7 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
             rx, rs = eigenstress_load(analysis, load)
             vectors[str(name)] = np.concatenate([Phi.T @ rx, Phi.T @ rs])
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,
-                     loads=vectors)
+                     loads=vectors, damping=Kd)
 
 
 def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:

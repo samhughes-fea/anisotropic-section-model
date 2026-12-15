@@ -127,9 +127,12 @@ def test_load_vectors():
     assert both.force == pytest.approx(2.0 * (g.force + cf.force))
 
 
-def test_tapered_sections_and_wrong_loads_are_refused():
+def test_wrong_loads_are_refused():
     mesh = SectionMesh.rectangle(0.1, 0.04, 4, 2, CFRP)
-    with pytest.raises(NotImplementedError, match="P6"):
-        SectionLoads(SolidSectionAnalysis(mesh, taper_rates=np.full(mesh.nodes.shape, 0.01)))
+    with pytest.raises(ValueError, match="nodes"):
+        SectionLoads(SolidSectionAnalysis(mesh, taper_rates=np.full(mesh.nodes.shape, 0.01))).response(
+            SectionLoad(np.zeros((3, 3))))
+    with pytest.raises(ValueError, match="taper_rates"):
+        SectionLoad.gravity(mesh, (0.0, 0.0, -9.81), taper_rates=np.zeros((3, 2)))
     with pytest.raises(ValueError, match="nodes"):
         SectionLoads(SolidSectionAnalysis(mesh)).response(SectionLoad(np.zeros((3, 3))))

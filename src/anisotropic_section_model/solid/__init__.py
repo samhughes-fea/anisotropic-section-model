@@ -10,7 +10,8 @@ from anisotropic_section_model.solid.compare import (
     named_stiffness,
     published_from_record,
 )
-from anisotropic_section_model.solid.material import SolidMaterial, bond_matrix, material_axes
+from anisotropic_section_model.solid.material import (GeneralSolidMaterial, SolidMaterial, bond_matrix, material_axes,
+                                                      material_from_card)
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.solid.section_loads import LoadResponse, SectionLoad, SectionLoads
@@ -22,6 +23,7 @@ from anisotropic_section_model.solid.taper import solid_section_taper, solid_tap
 __all__ = [
     "ABSENT",
     "SolidMaterial",
+    "GeneralSolidMaterial",
     "StationComparison",
     "TermComparison",
     "bond_matrix",
@@ -29,6 +31,7 @@ __all__ = [
     "compare_cut",
     "compare_thick_stations",
     "material_axes",
+    "material_from_card",
     "named_stiffness",
     "parse_section_mesh_2d",
     "published_from_record",

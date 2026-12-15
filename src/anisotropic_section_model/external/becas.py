@@ -63,6 +63,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial
+from anisotropic_section_model.solid.material import AnySolidMaterial
 from anisotropic_section_model.solid.elements import quadrature, shape
 
 THETA_SIGN = 1.0
@@ -109,7 +110,7 @@ def read_becas(folder, theta_sign: Optional[float] = None, alpha_sign: Optional[
     nodes = np.array([[r[1], r[2]] for r in nrows])
     emat = {int(r[0]): (int(r[1]), r[2], r[3]) for r in _rows(folder / "EMAT.in")}
     props = _rows(folder / "MATPROPS.in")
-    materials = {i + 1: SolidMaterial(*p[:10]) for i, p in enumerate(props)}
+    materials: Dict[int, AnySolidMaterial] = {i + 1: SolidMaterial(*p[:10]) for i, p in enumerate(props)}
     elements: List[np.ndarray] = []
     kinds: List[str] = []
     mids: List[int] = []
@@ -149,6 +150,7 @@ def write_becas(mesh: SectionMesh, folder, theta_sign: Optional[float] = None, a
             f"write_becas: the mesh ties {len(tied)} node(s) to others (0-based nodes {shown}), "
             "and BECAS's 2D input has no ties, so BECAS would solve the tied walls apart; "
             "write a conforming mesh (no SectionMesh.ties) instead")
+    _refuse_beyond_becas(mesh)
     ts = THETA_SIGN if theta_sign is None else theta_sign
     as_ = ALPHA_SIGN if alpha_sign is None else alpha_sign
     folder = Path(folder)
@@ -172,9 +174,21 @@ def write_becas(mesh: SectionMesh, folder, theta_sign: Optional[float] = None, a
     with open(folder / "MATPROPS.in", "w") as f:
         for m in ids:
             p = mesh.materials[m]
+            assert isinstance(p, SolidMaterial)           # _refuse_beyond_becas
             vals = (p.E1, p.E2, p.E3, p.G12, p.G13, p.G23, p.nu12, p.nu13, p.nu23, p.rho if p.rho > 0 else 1.0)
             f.write(" ".join(f"{v:.17g}" for v in vals) + "\n")
     return folder
+
+
+def _refuse_beyond_becas(mesh: SectionMesh) -> None:
+    """BECAS's 2D input takes orthotropic constants and two angles per element."""
+    general = sorted(m for m, mat in mesh.materials.items() if not isinstance(mat, SolidMaterial))
+    if general:
+        raise ValueError(f"write_becas: materials {general} are general anisotropic (GeneralSolidMaterial), "
+                         "and BECAS's MATPROPS.in takes orthotropic constants only")
+    if mesh.tilt is not None and any(mesh.tilt):
+        raise ValueError("write_becas: the mesh tilts its plies out of the wall plane (SectionMesh.tilt), "
+                         "and BECAS's EMAT.in takes two angles per element")
 
 
 def write_failmat(mesh: SectionMesh, folder, strengths, flag: int = 3) -> Path:

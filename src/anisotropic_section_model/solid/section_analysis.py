@@ -142,7 +142,7 @@ class _Point:
     """
 
     __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G",
-                 "k", "Rk", "q_weight", "C0")
+                 "k", "Rk", "q_weight", "C0", "Cd")
 
     def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
@@ -153,6 +153,8 @@ class _Point:
         self.C = C
         #: the material stiffness before a taper's fibre tilt
         self.C0 = C
+        #: the loss stiffness ``C''`` in section axes (tilted with ``C``), or None when undamped
+        self.Cd: Optional[npt.NDArray[np.float64]] = None
         self.sqrt_g = 1.0
         self.q_weight = q.weight
         self.k = rates
@@ -235,6 +237,8 @@ def _taper_point(p: "_Point", rates_el: npt.NDArray[np.float64]) -> None:
     p.rate = rate
     p.G = np.array([[p.dN[j] @ rates_el[:, i] for j in range(2)] for i in range(2)])   # d r'_i / d xi_j
     p.C = _tilt(p.C, rate / p.sqrt_g)
+    if p.Cd is not None:
+        p.Cd = _tilt(p.Cd, rate / p.sqrt_g)
     drift = rate[0] * p.dN[0] + rate[1] * p.dN[1]
     Rt = np.zeros_like(p.B)
     Rt[_XX, 0::3] = drift
@@ -330,7 +334,8 @@ def _solve_rate_system(S, N1, N2, Tk: npt.NDArray[np.float64], rhs: npt.NDArray[
                 b += U2[i, j] * (N2 @ Y[:, i])
         if shift is None or (U[j, j], U2[j, j]) != shift:
             shift = (U[j, j], U2[j, j])
-            real = shift[0].imag == 0.0 and shift[1].imag == 0.0
+            real = shift[0].imag == 0.0 and shift[1].imag == 0.0 and not np.iscomplexobj(S) \
+                and not np.iscomplexobj(N1) and not np.iscomplexobj(N2)
             A = sp.csc_matrix(S) - shift[0] * N1 - shift[1] * N2
             # a contiguous copy of the real part: SuperLU refuses a strided view
             A = sp.csc_matrix(A.real.astype(np.float64) if real else A.astype(np.complex128))
@@ -340,6 +345,8 @@ def _solve_rate_system(S, N1, N2, Tk: npt.NDArray[np.float64], rhs: npt.NDArray[
         assert lu is not None
         Y[:, j] = lu.solve(b.real) + 1j * lu.solve(b.imag) if real else lu.solve(b)
     X = Y @ Q.conj().T
+    if np.iscomplexobj(S) or np.iscomplexobj(N1) or np.iscomplexobj(N2) or np.iscomplexobj(rhs):
+        return np.ascontiguousarray(X)                  # complex moduli (``_loss_twin``)
     return np.ascontiguousarray(X.real)
 
 
@@ -353,7 +360,9 @@ class PointStress:
     - ``stress_material``: material axes ``[11, 22, 33, 23, 13, 12]`` (ply or core axes);
     - ``stress_wall``: wall axes ``[xx, ss, nn, sn, xn, xs]`` (``s`` the element's wall
       direction ``alpha``, ``n = x cross s``). ``sigma_nn``, ``tau_sn`` and ``tau_xn`` are
-      the interlaminar (through-thickness) stresses of a laminated wall.
+      the interlaminar (through-thickness) stresses of a laminated wall. In a tilted
+      element (``SectionMesh.tilt``) ``x`` and ``n`` turn with the ply's plane about ``s``,
+      so they stay the ply's in-plane and normal directions.
     """
 
     element: int
@@ -442,6 +451,8 @@ class SolidSectionAnalysis:
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
         self.section_id = mesh.section_id
+        #: complex for the twin solved with complex moduli ``C + i C''`` (``_loss_twin``)
+        self._dtype: Any = np.float64
         n = mesh.nodes.shape[0]
         used = np.zeros(n, dtype=bool)
         for conn in mesh.elements:
@@ -479,10 +490,15 @@ class SolidSectionAnalysis:
     def _points(self) -> List[_Point]:
         mesh = self.mesh
         C_el = [mesh.element_stiffness(e) for e in range(len(mesh.elements))]
+        Cd_el = [mesh.element_loss_stiffness(e) for e in range(len(mesh.elements))] if mesh.has_damping else None
         out = []
         for q in mesh.quadrature_points():
             dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
             pt = _Point(q, dofs, C_el[q.element], self._rates)
+            if Cd_el is not None:
+                pt.Cd = Cd_el[q.element]
+                if self._dtype is not np.float64:
+                    pt.C = pt.C0 = C_el[q.element] + 1j * Cd_el[q.element]
             if self.taper_rates is not None:
                 _taper_point(pt, self.taper_rates[q.nodes])
             out.append(pt)
@@ -525,19 +541,19 @@ class SolidSectionAnalysis:
         c_v = []
         Mv = []
         x_v = []
-        R = np.zeros((nf, 6))
-        L = np.zeros((nf, 6))
-        A = np.zeros((6, 6))
+        R = np.zeros((nf, 6), dtype=self._dtype)
+        L = np.zeros((nf, 6), dtype=self._dtype)
+        A = np.zeros((6, 6), dtype=self._dtype)
         by_element: Dict[int, list] = {}
         for p in self._points:
             by_element.setdefault(p.element, []).append(p)
         for pts in by_element.values():
             d = pts[0].dofs
             nd = d.size
-            Ee = np.zeros((nd, nd))
-            Ce = np.zeros((nd, nd))
+            Ee = np.zeros((nd, nd), dtype=self._dtype)
+            Ce = np.zeros((nd, nd), dtype=self._dtype)
             Me = np.zeros((nd, nd))
-            Xe = np.zeros((nd, nd))
+            Xe = np.zeros((nd, nd), dtype=self._dtype)
             for p in pts:
                 CB = p.C @ p.B
                 CZ = p.C @ p.Z
@@ -608,7 +624,7 @@ class SolidSectionAnalysis:
                 X1 = lu.solve(rhs1)
                 W1, P1 = X1[:nd], X1[nd:nd + 6]
 
-                rhs0 = np.zeros((n_tot, 6))
+                rhs0 = np.zeros((n_tot, 6), dtype=self._dtype)
                 rhs0[:nd] = -(Cx - Cx.T) @ W1 + L @ P1
                 rhs0[nd:nd + 6] = np.eye(6) - L.T @ W1
                 X0 = lu.solve(rhs0)
@@ -619,7 +635,7 @@ class SolidSectionAnalysis:
                 W0, P0, W1, P1 = self._curved_solution(D)
             W0f, W1f = self.T @ W0, self.T @ W1
 
-            flex = np.zeros((6, 6))
+            flex = np.zeros((6, 6), dtype=self._dtype)
             for p in self._points:
                 Phi = self._phi(p, P0, W0f, W1f)
                 flex += p.weight * Phi.T @ p.C @ Phi
@@ -664,14 +680,14 @@ class SolidSectionAnalysis:
         keys = ("E0", "Cx0", "E_x", "Cx_x", "Mx_x", "M_x")
         vals: Dict[str, list] = {k: [] for k in keys}
         rows, cols = [], []
-        R0, R_x, L_x = np.zeros((nf, 6)), np.zeros((nf, 6)), np.zeros((nf, 6))
-        A_x = np.zeros((6, 6))
+        R0, R_x, L_x = (np.zeros((nf, 6), dtype=self._dtype) for _ in range(3))
+        A_x = np.zeros((6, 6), dtype=self._dtype)
         by_element: Dict[int, list] = {}
         for p in self._points:
             by_element.setdefault(p.element, []).append(p)
         for pts in by_element.values():
             d = pts[0].dofs
-            blk = {k: np.zeros((d.size, d.size)) for k in keys}
+            blk = {k: np.zeros((d.size, d.size), dtype=self._dtype) for k in keys}
             for p in pts:
                 Z_x, B_x, Nx_x, w_x = _taper_rates(p)
                 w, C, Z, B, Nx = p.weight, p.C0 if untilted else p.C, p.Z, p.B0, p.Nx
@@ -803,6 +819,43 @@ class SolidSectionAnalysis:
         ``[N, M_y, M_z, T]`` flexibility block)."""
         K = np.linalg.inv(self._solution["flexibility"][np.ix_(CLASSICAL, CLASSICAL)])
         return 0.5 * (K + K.T)
+
+    @property
+    def has_damping(self) -> bool:
+        """True when a material of the mesh carries loss factors (``SolidMaterial.damping``)."""
+        return bool(self.mesh.has_damping)
+
+    @cached_property
+    def _loss_twin(self) -> "SolidSectionAnalysis":
+        """The same section solved with complex moduli ``C + i C''`` (the correspondence
+        principle): every operator and solve is the elastic one in complex arithmetic."""
+        twin = SolidSectionAnalysis(self.mesh, initial_curvature=self.initial_curvature,
+                                    taper_rates=self.taper_rates)
+        twin._dtype = np.complex128
+        return twin
+
+    @cached_property
+    def _damping(self) -> npt.NDArray[np.float64]:
+        D = np.ascontiguousarray(np.asarray(self._loss_twin._stiffness).imag)
+        return 0.5 * (D + D.T)
+
+    @property
+    def damping_matrix(self) -> npt.NDArray[np.float64]:
+        """Section loss stiffness (6, 6) on ``STRAINS``, about the origin (R16): under a harmonic
+        beam strain ``psi`` the section forces are ``(stiffness + i damping_matrix) @ psi``.
+
+        By the correspondence principle of linear viscoelasticity the section with complex
+        moduli ``C* = C + i C''`` (each point's loss stiffness from ``SolidMaterial.damping``)
+        is solved exactly as the elastic one, in complex arithmetic: warping, strains and
+        flexibility, so the warping's own response to the loss is in. This is
+        ``Im K(C + i C'')`` (R16.3); one material with one loss factor ``eta`` gives
+        ``eta * stiffness`` exactly. ``stiffness`` stays the elastic one (``Re K*`` differs
+        from it at second order in the loss factors). Curved, twisted and tapered sections
+        carry their rates as the stiffness does. Zeros when no material is damped.
+        """
+        if not self.has_damping:
+            return np.zeros((6, 6))
+        return self._damping.copy()
 
     def strain_response(self, forces: npt.ArrayLike) -> npt.NDArray[np.float64]:
         """Generalised strains (6,) for section forces (6,) in order ``FORCES``."""
@@ -1049,9 +1102,9 @@ class SolidSectionAnalysis:
             sig = C @ (eps - free_strain)
         else:
             sig = C @ eps
-        th, al = self.mesh.theta[e], self.mesh.alpha[e]
-        s_mat = np.linalg.solve(bond_matrix_3d(material_axes(th, al)), sig)
-        s_wall = np.linalg.solve(bond_matrix_3d(material_axes(0.0, al)), sig)
+        th, al, ph = self.mesh.theta[e], self.mesh.alpha[e], self.mesh.tilt_of(e)
+        s_mat = np.linalg.solve(bond_matrix_3d(material_axes(th, al, ph)), sig)
+        s_wall = np.linalg.solve(bond_matrix_3d(material_axes(0.0, al, ph)), sig)
         return PointStress(e, float(p.y), float(p.z), eps, sig, s_mat, s_wall)
 
     def point_stresses(self, forces: Optional[npt.ArrayLike] = None,
@@ -1140,7 +1193,8 @@ class SolidSectionAnalysis:
 
     def _same_ply(self, e: int, f: int) -> bool:
         m = self.mesh
-        return m.material_ids[e] == m.material_ids[f] and m.theta[e] == m.theta[f] and m.alpha[e] == m.alpha[f]
+        return (m.material_ids[e] == m.material_ids[f] and m.theta[e] == m.theta[f] and m.alpha[e] == m.alpha[f]
+                and m.tilt_of(e) == m.tilt_of(f))
 
     def ply_interfaces(self) -> List[Tuple[int, int]]:
         """``(below, above)`` element pairs of a layered ``Q8`` mesh whose shared edge is a ply
