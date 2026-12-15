@@ -27,7 +27,8 @@ ALLOWED = {
                                                           "HygrothermalState"},
     "laminate_constitutive_model.laminate_hygrothermal_profile": {"PlyProfile", "ThroughThicknessProfile"},
     "laminate_constitutive_model.laminate_materials": {"MaterialCard"},
-    "laminate_constitutive_model.laminate_materials_3d": {"ElasticProperties3D", "StrengthProperties3D",
+    "laminate_constitutive_model.laminate_materials_3d": {"AnisotropicProperties3D", "ElasticProperties3D",
+                                                          "StrengthProperties3D",
                                                           "bond_matrix_3d", "ply_axes_3d",
                                                           "rotate_stiffness_to_axes"},
     "laminate_constitutive_model.laminate_ply_exposure": {

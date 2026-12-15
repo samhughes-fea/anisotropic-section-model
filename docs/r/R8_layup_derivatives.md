@@ -122,6 +122,13 @@ beam with one section does not see a change of basis within a block, its amplitu
 For a ply angle the elements tagged with that ply turn: $\mathbf{C} = \mathbf{T}\mathbf{C}_m\mathbf{T}^\top$
 with the Bond matrix $\mathbf{T}$ bilinear in the material axes $\mathbf{R}$, so
 $\mathbf{C}' = \mathbf{T}'\mathbf{C}_m\mathbf{T}^\top + \mathbf{T}\mathbf{C}_m\mathbf{T}'^\top$.
+A ply's tilt $\varphi$ (R3.1, `solid.layup_sensitivity.TiltParameter`, a parameter of the
+meshed section only, since a thin wall has none) turns its elements the same way, with
+$\mathbf{R}'$ the rate of the tilted axes: $\mathbf{d}_1' = -\sin\varphi\,\mathbf{x} + \cos\varphi\,\mathbf{n}$,
+$\mathbf{e}_1' = \cos\theta\,\mathbf{d}_1'$, $\mathbf{e}_2' = -\sin\theta\,\mathbf{d}_1'$ and
+$\mathbf{e}_3' = \mathbf{d}_1' \times \mathbf{s}$; the angle derivative of a tilted ply uses
+$\mathbf{d}_1$ in place of $\mathbf{x}$. Tilt and angle derivatives match central
+differences to 1e-5 (`tests/test_solid_general_material.py`).
 For a thickness the nodes move with the velocity $\mathbf{V}$ of the mesh
 (`SectionMesh.velocities`, consistent with (R8.1)), and at each quadrature point
 
