@@ -599,8 +599,8 @@ def main() -> int:
                 text += ("\nStored by `benchmarks/becas_same_mesh/run.py` where BECAS's meshes and outputs were "
                          "available (scaled difference $|\\Delta K_{ij}|/\\sqrt{K_{ii}K_{jj}}$ over all 36 terms):\n\n"
                          + becas_stored_table() + "\n")
-            (OUT / f"{key}.md").write_text(text)
-        (OUT / "V7.md").write_text(HEADER + examples_table(examples) + "\n")
+            (OUT / f"{key}.md").write_text(text, encoding="utf-8")
+        (OUT / "V7.md").write_text(HEADER + examples_table(examples) + "\n", encoding="utf-8")
         n = sum(len(v) for v in rows.values()) + sum(len(v) for v in ex_rows.values())
         print(f"wrote {OUT.relative_to(ROOT)}: {n} rows, {len(failed)} failed")
     return 1 if failed else 0

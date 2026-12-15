@@ -666,13 +666,13 @@
    "iso_rectangle": "864ec30cfa41447ef2ca0d38384226a1d714fe185080abaeaae67aac01cded39",
    "carbon_rectangle_30": "1038c62b3ffe05526ba63cedb6b381be315a75810bac49c27b482a6b9198d07a",
    "layered_rectangle": "6815294b387b8827b9659807f897ef31054402dd118fb57608f7402ecdaf66a1",
-   "composite_box": "9912ebea926cbf9ffdfd6ee3d359fcd7f133cade3b66ce27fb314dffb9c8a05e",
+   "composite_box": "9c818976b7a426cffab7b574cf01719cd81f21810e00e20c9e3359e2f38c7967",
    "prismatic_layered": "b68a4e3bbf38aed6e1972d6e058700e29282b5a3e8588e93573beb6b2743ae65",
    "strip_taper_05": "6c366005f040ea14af3edb90d34a19f70134170deb31c6a61c6b89102faa8082",
    "strip_taper_10": "593b9a9c5a0a8968864e88cc1452cdd4ec86afb9113aca468b629ded57610151",
    "sandwich_taper_10": "37aebf83340fcf3c733624c6ccf27c1d9d720e0aa06c944f6be0cabc04e412b9",
-   "composite_box_taper": "c4be08b22f623777b15a0e92abb62ff9a6c85624910c41ead2643fa81d6f28de",
-   "alu_box_taper": "7e72b5f521cb2aaa2fd6340a24d544cfe7f54079008ee1d499ebeded3b4776f5",
+   "composite_box_taper": "937ba535e07a58a7717fd508b12d54f1ff8f990a55f8ce3066a7000ffb2c8fea",
+   "alu_box_taper": "5624311669db16447dbf7df0fba8f28d7f6872187e649f0f6ee768fe68302341",
    "strip_twist_02": "01ed24248f7734731633fc86e44a061fbcaa758c28fae99ab3c05614605d694c",
    "strip_twist_04": "c849b60a125cdb1c40a12d0ad3e6bd0cfdb651701181e070d0a1b58d3b8afbe2"
   }

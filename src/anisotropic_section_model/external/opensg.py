@@ -160,9 +160,11 @@ def write_opensg_segment(sections: Sequence[SectionMesh], x: Sequence[float], pa
     return path
 
 
-def input_sha256(path, digits: int = 9) -> str:
-    """SHA-256 of an SG yaml with every number rounded to ``digits`` significant digits, so
-    CPUs whose trigonometry differs in the last bits hash the same input alike."""
+def input_sha256(path, digits: int = 9, zero_below: float = 1e-12) -> str:
+    """SHA-256 of an SG yaml with every number rounded to ``digits`` significant digits and
+    every number smaller than ``zero_below`` in magnitude taken as zero, so CPUs whose
+    trigonometry differs in the last bits hash the same input alike (a rotated tensor's zero
+    terms come out as round-off of either sign, near 1e-22)."""
     out = []
     for tok in Path(path).read_text().replace("[", " [ ").replace("]", " ] ").replace(",", " , ").split():
         try:
@@ -170,7 +172,7 @@ def input_sha256(path, digits: int = 9) -> str:
         except ValueError:
             out.append(tok)
         else:
-            out.append(f"{v:.{digits}g}" if v != 0.0 else "0")
+            out.append(f"{v:.{digits}g}" if abs(v) >= zero_below else "0")
     return hashlib.sha256(" ".join(out).encode()).hexdigest()
 
 
