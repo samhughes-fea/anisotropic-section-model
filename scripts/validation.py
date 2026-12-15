@@ -447,6 +447,31 @@ def _():
     return max(v for k, v in _published("pipe", 2, "Q8")[2].items() if k in ("K14", "K25", "K36"))
 
 
+@check("V3", "CUS box, every term with the couplings K14, K25, K36, mitred corners (Q8)", "VABS, Yu et al. 2012",
+       5e-3, "test_vabs_cus_box")
+def _():
+    return max(_published("box_cus", 1, "Q8")[2].values())
+
+
+def _pretwist_errors():
+    _, reference, run = _vabs()
+    r = run.pretwist("strip", levels=(1,))
+    pub = reference.PRETWIST["strip"]["terms"]
+    return {row["term"]: abs(row["first_order"] / pub[row["term"]] - 1.0) for row in r["rows"]}
+
+
+@check("V3", "Pretwisted strip, terms that do not depend on the twist (first-order model, Q8)",
+       "VABS, Yu et al. 2005", 1e-4, "test_vabs_pretwisted_strip")
+def _():
+    return max(v for k, v in _pretwist_errors().items() if k not in ("S12", "S13"))
+
+
+@check("V3", "Pretwisted strip, extension-twist coupling S12 from the twist k1 = 0.1 / in",
+       "VABS, Yu et al. 2005", 2e-3, "test_vabs_pretwisted_strip")
+def _():
+    return _pretwist_errors()["S12"]
+
+
 # --- V5 Reference beams ----------------------------------------------------------------------
 
 EA, EI, GA, GJ, L = 1.0e6, 2.0e3, 5.0e4, 1.5e3, 3.0

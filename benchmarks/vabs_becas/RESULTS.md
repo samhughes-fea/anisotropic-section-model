@@ -29,7 +29,7 @@ BECAS's Q4 mesh refined, against ASM Q8 level 4 (%): the published offset is the
 | 40 x 40 | +0.052 | +0.052 | +0.000 | +0.004 | +0.004 | +0.055 |
 | 80 x 80 | +0.013 | +0.013 | +0.000 | +0.001 | +0.001 | +0.014 |
 
-Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 3.2 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.7 s; T6 level 4: 3200 elements, 19683 dof, 3.4 s.
+Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 2.8 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.8 s; T6 level 4: 3200 elements, 19683 dof, 2.9 s.
 
 ## S2 (BECAS, becas order)
 
@@ -55,7 +55,7 @@ BECAS's Q4 mesh refined, against ASM Q8 level 4 (%): the published offset is the
 | 40 x 40 | +0.074 | +0.052 | -0.000 | +0.004 | +0.004 | +0.067 | +0.052 | +0.000 |
 | 80 x 80 | +0.018 | +0.013 | -0.000 | +0.001 | +0.001 | +0.017 | +0.013 | +0.000 |
 
-Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 2.9 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.8 s; T6 level 4: 3200 elements, 19683 dof, 3.4 s.
+Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 2.7 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.7 s; T6 level 4: 3200 elements, 19683 dof, 3.3 s.
 
 ## S3_0 (BECAS, becas order)
 
@@ -79,7 +79,7 @@ BECAS's Q4 mesh refined, against ASM Q8 level 4 (%): the published offset is the
 | 40 x 40 | +0.052 | +0.052 | +0.000 | +0.001 | +0.001 | +0.055 |
 | 80 x 80 | +0.013 | +0.013 | +0.000 | +0.000 | +0.000 | +0.014 |
 
-Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 2.7 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.8 s; T6 level 4: 3200 elements, 19683 dof, 3.1 s.
+Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 2.9 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.7 s; T6 level 4: 3200 elements, 19683 dof, 3.1 s.
 
 ## S3_22.5 (BECAS, becas order)
 
@@ -105,7 +105,7 @@ BECAS's Q4 mesh refined, against ASM Q8 level 4 (%): the published offset is the
 | 40 x 40 | +0.056 | +0.048 | +0.015 | +0.007 | +0.028 | +0.056 | +0.063 | +0.057 |
 | 80 x 80 | +0.014 | +0.012 | +0.004 | +0.002 | +0.007 | +0.014 | +0.016 | +0.014 |
 
-Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.8 s; Q8 level 4: 1600 elements, 14883 dof, 3.1 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.7 s; T6 level 4: 3200 elements, 19683 dof, 3.3 s.
+Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 3.0 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.7 s; T6 level 4: 3200 elements, 19683 dof, 3.2 s.
 
 ## S3_90 (BECAS, becas order)
 
@@ -129,7 +129,7 @@ BECAS's Q4 mesh refined, against ASM Q8 level 4 (%): the published offset is the
 | 40 x 40 | +0.051 | +0.052 | -0.000 | +0.002 | +0.002 | +0.055 |
 | 80 x 80 | +0.013 | +0.013 | -0.000 | +0.001 | +0.000 | +0.014 |
 
-Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 3.0 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.7 s; T6 level 4: 3200 elements, 19683 dof, 3.1 s.
+Meshes: Q8 level 1: 100 elements, 1023 dof, 0.2 s; Q8 level 2: 400 elements, 3843 dof, 0.7 s; Q8 level 4: 1600 elements, 14883 dof, 2.9 s; T6 level 1: 200 elements, 1323 dof, 0.2 s; T6 level 2: 800 elements, 5043 dof, 0.7 s; T6 level 4: 3200 elements, 19683 dof, 3.2 s.
 
 ## C1 (BECAS, becas order)
 
@@ -144,7 +144,7 @@ Source: BECAS user guide (Blasques 2012, Risø-R-1785), section 4.2 (via byuflow
 | K55 | 0.002697 | 0.0185 | +0.148 | +0.148 | 4.0 | 0.002701 | -0.148 | -0.000 |
 | K66 | 0.002248 | 0.0222 | +0.126 | +0.126 | 4.0 | 0.0022508 | -0.126 | -0.000 |
 
-Meshes: Q8 level 1: 357 elements, 3927 dof, 0.6 s; Q8 level 2: 1428 elements, 14280 dof, 2.9 s; Q8 level 4: 5712 elements, 54264 dof, 11.2 s; T6 level 1: 714 elements, 4998 dof, 0.6 s; T6 level 2: 2856 elements, 18564 dof, 3.5 s; T6 level 4: 11424 elements, 71400 dof, 12.8 s.
+Meshes: Q8 level 1: 357 elements, 3927 dof, 0.6 s; Q8 level 2: 1428 elements, 14280 dof, 2.8 s; Q8 level 4: 5712 elements, 54264 dof, 10.1 s; T6 level 1: 714 elements, 4998 dof, 0.6 s; T6 level 2: 2856 elements, 18564 dof, 3.1 s; T6 level 4: 11424 elements, 71400 dof, 13.0 s.
 
 ## C2 (BECAS, becas order)
 
@@ -166,7 +166,7 @@ Source: BECAS user guide (Blasques 2012, Risø-R-1785), section 4.2 (via byuflow
 | shear | (-0.1206, 0) | (-0.1206, -7.029e-16) |
 | tension | (-0.06051, 0) | (-0.06053, 1.019e-16) |
 
-Meshes: Q8 level 1: 177 elements, 1968 dof, 0.3 s; Q8 level 2: 708 elements, 7119 dof, 1.2 s; Q8 level 4: 2832 elements, 26979 dof, 6.4 s; T6 level 1: 354 elements, 2499 dof, 0.3 s; T6 level 2: 1416 elements, 9243 dof, 1.8 s; T6 level 4: 5664 elements, 35475 dof, 14.2 s.
+Meshes: Q8 level 1: 177 elements, 1968 dof, 0.3 s; Q8 level 2: 708 elements, 7119 dof, 1.1 s; Q8 level 4: 2832 elements, 26979 dof, 5.7 s; T6 level 1: 354 elements, 2499 dof, 0.3 s; T6 level 2: 1416 elements, 9243 dof, 1.6 s; T6 level 4: 5664 elements, 35475 dof, 14.2 s.
 
 ## tube (VABS, vabs order)
 
@@ -187,7 +187,7 @@ Source: Chen, Yu and Capellaro, Wind Energy 2010 (via byuflowlab/GXBeam.jl test/
 | I_yy | 17.59 | 17.59 | +0.017 |
 | I_zz | 17.59 | 17.59 | +0.017 |
 
-Meshes: Q8 level 1: 384 elements, 3744 dof, 0.8 s; Q8 level 2: 1536 elements, 14400 dof, 3.0 s; Q8 level 4: 6144 elements, 56448 dof, 12.1 s; T6 level 1: 768 elements, 4896 dof, 0.7 s; T6 level 2: 3072 elements, 19008 dof, 2.6 s; T6 level 4: 12288 elements, 74880 dof, 13.5 s.
+Meshes: Q8 level 1: 384 elements, 3744 dof, 0.7 s; Q8 level 2: 1536 elements, 14400 dof, 2.6 s; Q8 level 4: 6144 elements, 56448 dof, 11.3 s; T6 level 1: 768 elements, 4896 dof, 0.7 s; T6 level 2: 3072 elements, 19008 dof, 2.9 s; T6 level 4: 12288 elements, 74880 dof, 11.9 s.
 
 ## pipe (VABS, vabs order)
 
@@ -219,4 +219,50 @@ ASM Q8 against the other published VABS sets:
 | K55 | -0.001 | -0.004 |
 | K66 | -0.009 | -0.007 |
 
-Meshes: Q8 level 1: 224 elements, 2352 dof, 0.4 s; Q8 level 2: 896 elements, 8736 dof, 1.9 s; Q8 level 4: 3584 elements, 33600 dof, 9.4 s; T6 level 1: 448 elements, 3024 dof, 0.5 s; T6 level 2: 1792 elements, 11424 dof, 2.1 s; T6 level 4: 7168 elements, 44352 dof, 8.2 s.
+Meshes: Q8 level 1: 224 elements, 2352 dof, 0.4 s; Q8 level 2: 896 elements, 8736 dof, 1.7 s; Q8 level 4: 3584 elements, 33600 dof, 7.7 s; T6 level 1: 448 elements, 3024 dof, 0.4 s; T6 level 2: 1792 elements, 11424 dof, 1.7 s; T6 level 4: 7168 elements, 44352 dof, 7.1 s.
+
+## box_cus (VABS, vabs order)
+
+Source: Yu, Hodges and Ho, Int. J. Eng. Sci. 2012 (via PreVABS documentation and repository, example ex_box (wenbinyugroup/prevabs)).
+
+| term | published | rnd % | Q8 % | T6 % | Q8 order |
+|---|---|---|---|---|---|
+| K11 | 1.437e+06 | 0.0348 | -0.000 | +0.015 | 1.3 |
+| K22 | 90270 | 0.0055 | -0.168 | -0.159 | 1.8 |
+| K33 | 39430 | 0.0127 | -0.403 | -0.372 | -1.4 |
+| K14 | 107400 | 0.0466 | -0.019 | -0.007 | 1.3 |
+| K25 | -52010 | 0.0096 | -0.011 | -0.005 | 1.4 |
+| K36 | -56350 | 0.0089 | -0.069 | -0.044 | 1.2 |
+| K44 | 16790 | 0.0298 | -0.146 | -0.137 | 1.9 |
+| K55 | 66210 | 0.0076 | -0.056 | -0.041 | 1.3 |
+| K66 | 172500 | 0.0290 | -0.049 | -0.024 | 1.3 |
+
+ASM Q8 against the other published VABS sets:
+
+| term | PreVABS docs, current VABS |
+|---|---|
+| K11 | -0.000 |
+| K22 | -0.157 |
+| K33 | -0.352 |
+| K14 | -0.019 |
+| K25 | -0.011 |
+| K36 | -0.069 |
+| K44 | -0.146 |
+| K55 | -0.056 |
+| K66 | -0.049 |
+
+Meshes: Q8 level 1: 576 elements, 5760 dof, 1.0 s; Q8 level 2: 2304 elements, 21888 dof, 4.0 s; Q8 level 4: 9216 elements, 85248 dof, 18.1 s; T6 level 1: 1152 elements, 7488 dof, 1.0 s; T6 level 2: 4608 elements, 28800 dof, 4.5 s; T6 level 4: 18432 elements, 112896 dof, 19.4 s.
+
+## strip, pretwisted (VABS, classical, k1 = 0.1 / in)
+
+Source: Yu, Liao, Hodges and Volovoi, Thin-Walled Structures 43 (2005) 1296-1311, table 1 (via the paper's PDF on dhodges.gatech.edu (twistedbeamTWS.pdf)). VABS's model is first order in the twist; `first order` is ASM's `S0 + k1 dS/dk1` on the finest Q8 mesh, `exact twist` ASM solved on the twisted section, both against the published value.
+
+| term | published | first order | % | exact twist | % | order |
+|---|---|---|---|---|---|---|
+| S11 | 8598593.1 | 8598593.1 | +0.000 | 8.46789e+06 | -1.52 | - |
+| S12 | 277923.11 | 277561.91 | -0.130 | 270346 | -2.73 | 3.7 |
+| S22 | 27868.182 | 27868.188 | +0.000 | 43234.1 | +55.14 | 3.7 |
+| S13 | 24.939907 | -1574.3784 | -6412.688 | -1471.67 | -6000.86 | 3.7 |
+| S23 | 7087.0494 | 7087.0507 | +0.000 | 6882.93 | -2.88 | 3.7 |
+| S33 | 30464.257 | 30464.258 | +0.000 | 30027.4 | -1.43 | 3.7 |
+| S44 | 2866197.7 | 2866197.7 | +0.000 | 2.63235e+06 | -8.16 | - |
