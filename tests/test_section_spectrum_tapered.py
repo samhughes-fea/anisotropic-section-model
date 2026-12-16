@@ -150,3 +150,63 @@ def test_first_order_matches_the_tapered_body(scale):
     assert first < 0.03 * leading
     # what is left is of second order: 0.0035 at scale 0.5, 0.0006 at 0.25
     assert first < 0.016 * scale ** 2
+
+
+# --------------------------------------------------------------------------- #
+# Repeated eigenvalues (SM-012): the orthotropic square has real double roots
+# --------------------------------------------------------------------------- #
+@pytest.fixture(scope="module")
+def square():
+    return SectionMesh.rectangle(0.1, 0.1, 4, 4, CARBON)
+
+
+def _pairs(modes):
+    lams = np.array([m.lam for m in modes])
+    return [(i, j) for i in range(lams.size) for j in range(i + 1, lams.size)
+            if abs(lams[i] - lams[j]) <= 1e-6 * abs(lams[i])]
+
+
+def test_a_repeated_eigenvalue_of_similar_sections_has_the_simple_modes_terms(square):
+    """Sections scaled about the origin are similar, so every mode has the same transport and
+    ``lambda' = -lambda s'``; the double roots too (before the fix the two modes of a double
+    root had two different transports, 0.015 and 0.030 against 0.025)."""
+    import warnings
+
+    s_rate = 0.05
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        spec = SectionSpectrum(SolidSectionAnalysis(square, taper_rates=s_rate * square.nodes), n_modes=8)
+        spec.modes
+    assert len(_pairs(spec.modes)) == 2
+    t0 = spec.modes[0].transport
+    for m in spec.modes:
+        assert abs(m.lam_rate + m.lam * s_rate) <= 1e-8 * abs(m.lam * s_rate)
+        assert abs(m.transport - t0) <= 1e-6 * abs(t0), (m.lam, m.transport, t0)
+        assert np.isfinite(m.lam_shift)
+
+
+def test_a_repeated_eigenvalue_split_by_the_taper(square):
+    """A taper that narrows the width and deepens the section splits each double root: the
+    two branches' rates match the moved station's eigenvalues; their transport is not first
+    order at a crossing, so it is NaN with a warning, not a number."""
+    V = _rates(square)
+    spec = SectionSpectrum(SolidSectionAnalysis(square, taper_rates=V), n_modes=8)
+    with pytest.warns(RuntimeWarning, match="SM-012"):
+        spec.modes
+    pairs = _pairs(spec.modes)
+    assert len(pairs) == 2
+    h = 1e-5
+    station = SectionSpectrum(SolidSectionAnalysis(square), n_modes=8).eigenvalues
+    moved = SectionSpectrum(SolidSectionAnalysis(dataclasses.replace(square, nodes=square.nodes + h * V)),
+                            n_modes=8).eigenvalues
+    for i, j in pairs:
+        lam = spec.modes[i].lam
+        ref = np.sort(moved[np.argsort(np.abs(moved - lam))[:2]].real - station[np.argmin(np.abs(station - lam))].real) / h
+        got = np.sort([spec.modes[i].lam_rate.real, spec.modes[j].lam_rate.real])
+        np.testing.assert_allclose(got, ref, rtol=1e-3, atol=1e-3 * np.abs(ref).max())
+        assert ref[1] - ref[0] > 0.5                    # split, not a repeated rate
+        for k in (i, j):
+            assert np.isnan(spec.modes[k].transport)
+            assert np.isfinite(spec.modes[k].lam_shift)
+    simple = [m for k, m in enumerate(spec.modes) if all(k not in p for p in pairs)]
+    assert simple and all(np.isfinite(m.transport) for m in simple)

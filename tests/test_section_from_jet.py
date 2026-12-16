@@ -11,8 +11,9 @@ from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from laminate_binding import by_kind  # noqa: E402
 
 blade = pytest.importorskip("implicit_geometry_kernel.blade")
-if not hasattr(blade, "probe"):
-    pytest.skip("the pinned kernel has no section probe yet (kernel plan CR7s)", allow_module_level=True)
+# the pinned kernel (requirements/geometry.txt) has the probe: a kernel without it fails here
+# rather than skipping, so a broken pin cannot hide these tests
+assert hasattr(blade, "probe"), "the installed kernel has no section probe (kernel plan CR7s)"
 
 STIFFNESS = ("EA", "EI_XX", "EI_YY", "GJ")
 
@@ -71,3 +72,11 @@ def test_an_unknown_jet_version_is_refused(field, laminates):
 
     with pytest.raises(ValueError, match="version"):
         ThinWalledSection.from_section_jet(Later(), laminates)
+
+
+def test_a_jet_on_the_normal_plane_is_refused(field, laminates):
+    """A normal-plane jet's points are in its plane's basis, not frame B (wrong on prebent or
+    swept blades), so it is refused rather than read as B."""
+    jet = blade.probe(field, 1.37, plane="normal")
+    with pytest.raises(ValueError, match="normal"):
+        ThinWalledSection.from_section_jet(jet, laminates)
