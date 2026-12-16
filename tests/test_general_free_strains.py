@@ -176,3 +176,37 @@ def test_refusals():
     mesh = SectionMesh.from_thin_walled(_box(), {1: lam}, elements_along=4)
     with pytest.raises(ValueError, match="plies"):
         SolidSectionAnalysis(mesh).hygrothermal(ThroughThicknessProfile.per_ply(temperature=[1.0, 2.0]))
+
+
+def test_unsymmetric_walls_of_a_closed_box_need_the_hoop_restrained():
+    """R14 section 6: with ``B != 0`` the free hoop option lets each wall curl round under its
+    own free expansion, which a closed section holds. The 2D mesh agrees with
+    ``hoop="restrained"`` (twist within 4 %, stretch 0.3 %), and the free option's twist is
+    five times larger."""
+    lam = _lam((0, 45, 90, -30))
+    assert np.abs(lam.ABD()[:3, 3:]).max() > 0.0
+    geo = _box()
+    prof = ThroughThicknessProfile.per_ply(temperature=[[-100.0, 10.0]] * 4)
+    free = ThinWalledSectionAnalysis(geo, {1: lam}, hoop="free").hygrothermal(prof)
+    held = ThinWalledSectionAnalysis(geo, {1: lam}, hoop="restrained").hygrothermal(prof)
+    solid = SolidSectionAnalysis(SectionMesh.from_thin_walled(geo, {1: lam}, elements_along=16, rows_per_ply=2))
+    r = solid.hygrothermal(prof)
+    assert held.free_strains[5] == pytest.approx(r.free_strains[5], rel=4e-2)
+    assert held.free_strains[2] == pytest.approx(r.free_strains[2], rel=3e-3)
+    assert free.free_strains[5] > 4.0 * r.free_strains[5] > 0.0
+def test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains():
+    """A wall is plane stress: an eigenstrain's 33, 23 and 13 parts change no in-plane stress,
+    so the thin-walled engine leaves them out, with a warning, and its result is that of the
+    in-plane parts alone."""
+    import warnings
+
+    lam = _lam((0, 45, 90, -30))
+    geo = MidlineGeometry({1: (-0.05, 0.0), 2: (0.05, 0.0)}, [MidlineWall(1, 1, 2, 1)])
+    thin = ThinWalledSectionAnalysis(geo, {1: lam})
+    full = [1e-4, -2e-4, 5e-4, 2e-4, -1e-4, 3e-4]
+    with pytest.warns(RuntimeWarning, match="33, 23, 13"):
+        r = thin.hygrothermal(ThroughThicknessProfile.per_ply(temperature=CURE, eigenstrain=[full] + [[0.0] * 6] * 3))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        r0 = thin.hygrothermal(ThroughThicknessProfile.per_ply(temperature=CURE, eigenstrain=[EIG] + [[0.0] * 6] * 3))
+    np.testing.assert_allclose(r.free_strains, r0.free_strains, rtol=1e-12, atol=1e-18)

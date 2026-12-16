@@ -232,7 +232,59 @@ twisted, a curved and a curved and twisted anisotropic block (`test_mode_basis_c
 The `"solid_gbt"` basis is built from the GBT fields of the curved section as before; its
 projected matrices are exact for its span. The section contract carries a curved basis
 from 3.6 (D10), with `ModeBasis.rates` in B; a beam on it runs on a straight parametric
-axis and must not turn its fields again. Tapered sections are still refused.
+axis and must not turn its fields again.
+
+### 3.8 Mode bases of tapered sections (A2)
+
+On a section solved with `taper_rates` ([R9](R9_pretwist_taper.md) section 3.5) the material
+points move along the beam, `r(x) = r_s + (x - x_s) r'`. The basis keeps the station's
+fields $\boldsymbol\Phi$ (built on the prismatic station, `_straight`): nodal values that
+follow the material points, so $\mathbf U(x) = \boldsymbol\Phi\,\mathbf q(x)$ is the
+material description and $\mathbf q'$ is the derivative at fixed material point. Its
+`stiffness` and `mass` are the tapered station's operators projected on them: the fibre
+tilt in $\mathbf C$ and the drift in $\tilde{\mathbf B} = \mathbf B - \mathbf R_t$, as
+`SolidSectionAnalysis` solves the section. The rates of the operators along the beam at
+fixed material point (`_taper_rates`: the area, $\mathbf Z$, the in-plane gradient and a
+curved beam's metric move with the points; the station's untilted $\mathbf C$) give
+
+$$
+\mathbf K_x = \begin{bmatrix}\boldsymbol\Phi^{\mathsf T}\mathbf K_{xx,x}\boldsymbol\Phi &
+\boldsymbol\Phi^{\mathsf T}\mathbf K_{xs,x}\boldsymbol\Phi \\ \cdot &
+\boldsymbol\Phi^{\mathsf T}\mathbf K_{ss,x}\boldsymbol\Phi\end{bmatrix},\qquad
+\mathbf M_x = \boldsymbol\Phi^{\mathsf T}\mathbf M_{,x}\boldsymbol\Phi
+\tag{R5.11}
+$$
+
+(`stiffness_rate`, `mass_rate`). The energy of a beam on
+$\mathbf K(x) = \mathbf K + (x - x_s)\mathbf K_x$ has the Euler equation of the
+first-order tapered section (R13 section 6d) on the basis' span: the local rates
+$\mathbf E_x, \mathbf G_x, \mathbf M_x$, and, from the derivative of $x$ in
+$\partial/\partial\mathbf q'$, the coefficient gradients $-\mathbf C_{x,x}^{\mathsf T}\mathbf g
+- \mathbf M_{x,x}\mathbf g'$. `reach` $= |\mathbf K|_2 / |\mathbf K_x|_2$ is the length over
+which the change stays small. Load vectors carry their rates (`load_rates`, R14 section
+3f).
+
+The first six fields are the plane-section motions at the station. Away from it a rigid
+rotation held by constant $\mathbf q$ is not rigid: the points it rotates about have moved,
+and the drift strains it. The rates carry that, so the two must be used together: the
+frozen station (the rates left out) is a leading-order model. The tapered station's matrices
+on their own are not a beam either: the drift breaks the 12-fold central root at 0, and the
+roots of the frozen pencil $\mathbf K$ move from $\lambda$ by 0.2 to 0.3 of `lam_shift`
+(the Jordan chains are sensitive); only with $\mathbf K_x$ does a beam meet R13's first order.
+
+Checks (`tests/test_mode_basis_tapered.py`):
+
+- a nearly prismatic taper gives the prismatic basis (straight and curved; the `"beam"`,
+  `"spectral"` and `"solid_gbt"` kinds);
+- $\mathbf K_x$ and $\mathbf M_x$ are the central differences of the station basis' matrices
+  with its fields carried on the moved meshes, to first order (the gap, the rate of the
+  tilt and drift, falls with the taper: $4\times10^{-4}$ at a 10 % growth rate) and to
+  $10^{-8}$ for the mass;
+- on the `"spectral"` basis, which holds both members of each $\pm\lambda$ pair, the
+  projected pencil's first-order perturbations are the section's: `lam_rate` from
+  $\mathbf K_x$ ($10^{-3}$, $10^{-7}$ at a 1 % rate) and `lam_shift` from the tilt and drift in
+  $\mathbf K$ ($10^{-5}$);
+- load vectors and their rates; the contract in frame B (3.13).
 
 ## 4. Algorithm
 

@@ -157,7 +157,10 @@ a ply's free strain, this package integrates it over the section):
    is the special case linear in `n` (`ThroughThicknessProfile.from_state`).
 3. **Eigenstrains.** `eps*` is any free strain in the material's axes that is not
    hygrothermal: chemical shrinkage, a residual strain from a process model, a measured
-   field.
+   field. A wall is a plane-stress laminate, so an eigenstrain's `33`, `23` and `13` parts
+   strain each ply freely through its thickness and change no in-plane stress: the
+   thin-walled engine leaves them out and warns (`RuntimeWarning`). A 2D section meshed
+   through the plies keeps all six.
 
 **Walls.** The free resultants `h` are LCM's exact integrals of (R14.8) (`resultant_vector`),
 so (R14.2) to (R14.5) are unchanged. The ply stresses (R14.6) and the interlaminar
@@ -431,6 +434,16 @@ point on demand.
   each cap's torque) move the free twist by a third (2.6e-5 against the walls' 3.7e-5 and
   the shell's 3.65e-5 rad/m), converged in the mesh. The caps-minus-webs distortion of the
   end zone, a difference of large terms of the same sign, is not sensitive to it.
+- **Unsymmetric walls on a closed section need `hoop="restrained"`.** A wall with `B != 0`
+  bends in `s` under its own free expansion. `hoop="free"` (the default, A3 of R2) releases
+  `M_ss`, so that bending is free and its coupling with `kappa_xs` twists the walls; on a
+  closed section the walls cannot curl round independently, and the 2D mesh, which knows
+  no hoop option, holds them. On the 0.4 × 0.2 m box of [0/45/90/−30] walls under a
+  temperature linear through each ply (−100 ± 10 K), the free twist is 1.96e-3 rad/m with
+  `hoop="free"` against 3.66e-4 with `"restrained"` and 3.77e-4 on the 2D mesh (converged);
+  the stretch is within 10 % and 0.2 %. With `B = 0` both options agree with the 2D mesh.
+  Use `"restrained"` for the thermal free beam of a closed section with unsymmetric walls
+  (`tests/test_general_free_strains.py`).
 - **Profiles on a 2D mesh need ply tags.** A `ThroughThicknessProfile`, or a `PlyProfile`
   that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on
   other meshes give the state at each point. At a mitred corner the two walls' plies
@@ -441,8 +454,9 @@ point on demand.
   (`SectionAnalysis.hygrothermal`); that leaves out section 3e's interlayer shear, which is
   of order `t dT/dx / dT` against the uniform load's stresses.
 - **Not yet:** layup derivatives of the thermal forces and
-  residual stresses (plan extension E3); the end zone and the mode-basis load vectors of a
-  section with `taper_rates` (its free beam is section 3f, first order in the taper).
+  residual stresses (plan extension E3); the end zone of a section with `taper_rates` (its
+  free beam is section 3f, first order in the taper; its mode-basis load vectors carry
+  their rates, R5 section 3.8).
 
 ## 7. Verification
 

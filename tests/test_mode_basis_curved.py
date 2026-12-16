@@ -128,9 +128,11 @@ def test_contract_carries_the_curved_basis_in_b(block):
     assert np.allclose(back.beam_strain_map(), engine.beam_strain_map())
 
 
-def test_tapered_sections_are_refused(block):
+def test_a_curved_and_tapered_section_has_a_basis_with_rates(block):
+    """A tapered section's basis carries its rates along the beam
+    (``test_mode_basis_tapered.py``), on a curved beam too."""
     rates = np.zeros((block.nodes.shape[0], 2))
     rates[:, 0] = 0.1 * block.nodes[:, 0]
-    an = SolidSectionAnalysis(block, taper_rates=rates)
-    with pytest.raises(NotImplementedError):
-        solid_mode_basis(an, "beam")
+    an = SolidSectionAnalysis(block, taper_rates=rates, initial_curvature=(0.0, -2.0, 0.5))
+    mb = solid_mode_basis(an, "beam")
+    assert mb.stiffness_rate is not None and mb.stiffness_rate.shape == mb.stiffness.shape
