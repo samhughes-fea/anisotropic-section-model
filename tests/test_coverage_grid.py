@@ -149,6 +149,8 @@ from anisotropic_section_model.ply_failure import material_strength  # noqa: E40
 from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  # noqa: E402
                                                                solid_section_derivative)
+from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative  # noqa: E402
+from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
@@ -228,13 +230,32 @@ def _engine(name: str, value):
     return _FIELD_MAPS[name](value, False)
 
 
-#: the loss factors of the damped twin of the derivative grid's box
+#: the loss factors and expansion of the derivative grid box's twins
 _LOSS = DampingProperties.transversely_isotropic(0.002, 0.010, 0.015)
+_EXPANSION = HygrothermalProperties(-0.5e-6, 30e-6)
+#: a temperature field linear over the section, so a moving point sees a new temperature
+_FIELD = LinearSectionField(50.0, (300.0, -800.0))
 
 
-def _damped(an) -> SolidSectionAnalysis:
-    """``an`` with loss factors on its material (same geometry, taper order and jet step)."""
-    mesh = dataclasses.replace(an.mesh, materials={k: dataclasses.replace(m, damping=_LOSS)
+def _free_beam(an):
+    r = an.hygrothermal(_FIELD)
+    return {"free_strains": r.free_strains, "forces": r.forces,
+            "stresses": np.array([s.stress_material for s in an.point_stresses(hygrothermal=r)])}
+
+
+def _heated_check(an) -> SectionStrength:
+    """A strength check of the heated twin with the field superposed as load ``"hot"``."""
+    return SectionStrength.from_solid(_twin(an, hygrothermal=_EXPANSION), _STRENGTH, loads={"hot": _FIELD})
+
+
+def _free_beam_derivative(an, param):
+    d = hygrothermal_derivative(an, _FIELD, param)
+    return {"free_strains": d.free_strains, "forces": d.forces, "stresses": d.stresses_material}
+
+
+def _twin(an, **material) -> SolidSectionAnalysis:
+    """``an`` with ``material`` fields set on its material (same geometry, taper order and jet step)."""
+    mesh = dataclasses.replace(an.mesh, materials={k: dataclasses.replace(m, **material)
                                                    for k, m in an.mesh.materials.items()})
     out = SolidSectionAnalysis(mesh, initial_curvature=an.initial_curvature, taper_rates=an.taper_rates,
                                taper_order=an.taper_order)
@@ -248,13 +269,25 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
     "ply stresses": (lambda an: {"influence": SectionStrength.from_solid(an, _STRENGTH).influence},
                      lambda an, p: {"influence": SectionStrength.from_solid(an, _STRENGTH).influence_derivative(p)}),
-    "damping matrix": (lambda an: {"damping": _damped(an).damping_matrix},
-                       lambda an, p: {"damping": _engine("damping", solid_section_derivative(_damped(an), p).damping)}),
+    "damping matrix": (lambda an: {"damping": _twin(an, damping=_LOSS).damping_matrix},
+                       lambda an, p: {"damping": _engine("damping",
+                                                         solid_section_derivative(_twin(an, damping=_LOSS), p).damping)}),
+    "thermal free beam": (lambda an: _free_beam(_twin(an, hygrothermal=_EXPANSION)),
+                          lambda an, p: _free_beam_derivative(_twin(an, hygrothermal=_EXPANSION), p)),
+    "superposed thermal ply stresses": (
+        lambda an: {"load": _heated_check(an).load_influence["hot"]},
+        lambda an, p: {"load": _heated_check(an).load_influence_derivative(p)["hot"]}),
 }
 
+#: cells the derivatives do not reach yet, and why: a tapered free beam is solved along the
+#: span by the load solver, whose derivative comes with the spectrum's (B3.3)
+D_REFUSED = {(o, g): "B3.3" for o in ("thermal free beam", "superposed thermal ply stresses")
+             for g in D_GEOMETRIES if D_GEOMETRIES[g][1]}
+
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
-#: carries the elastic part's round-off, about 1e-8 of the loss on a curved section)
-D_NOISE = {"damping": 3e-8}
+#: carries the elastic part's round-off, about 1e-8 of the loss on a curved section; a free
+#: beam's strains and forces that the parameter does not change are round-off, 1e-10)
+D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
@@ -268,6 +301,10 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
     param, h = PARAMETERS[parameter]
     values, derivative = D_OUTPUTS[output]
     an = _box(geometry)
+    if (output, geometry) in D_REFUSED:
+        with pytest.raises(NotImplementedError, match=D_REFUSED[output, geometry]):
+            derivative(an, param)
+        return
     exact = derivative(an, param)
     step = _jet_step(an) if D_GEOMETRIES[geometry][2] == 2 else None
     base = values(an)

@@ -96,8 +96,10 @@ first part takes the solid engine's layup derivatives from one derivative of its
 (`solid.operator_derivative`, R8 section 3.9): the 6 x 6, mass, Benscoter, second-order
 terms and ply stresses now have exact derivatives on curved, twisted and tapered sections
 (first and second order), checked by a derivative grid in `tests/test_coverage_grid.py`.
-Next in B3: the damping matrix, loads and thermal outputs, then the spectrum and mode
-bases, then the contract minor for 1d-fem's F6, then the thin-walled engine.
+The damping matrix (every geometry), the thermal free beam and superposed thermal exposures
+(untapered sections) followed (R8 sections 3.10 and 3.11). Next in B3: the spectrum, mode
+bases and the load solver along the span (lateral loads, tapered thermal), then the
+contract minor for 1d-fem's F6, then the thin-walled engine.
 
 ```{mermaid}
 flowchart TB

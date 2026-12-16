@@ -304,6 +304,33 @@ $\mathbf{C}$ does, so an angle or a tilt gives $\delta\mathbf{C}''$ by (R8.8) wi
 $\mathbf{C}''$ for $\mathbf{C}$; a thickness moves the points of both alike. One complex
 derivative solve per parameter, on a section whose materials carry loss factors.
 
+### 3.11 Thermal, moisture and residual loads
+
+The free beam under an eigenstress $\boldsymbol\tau = \mathbf{C}\boldsymbol\varepsilon_T$ is
+one saddle solve (R14, section 3), $\mathcal{S}\mathbf{X} = \mathbf{b}$ with
+$\mathbf{b} = (\mathbf{T}^\top\!\int\mathbf{B}^\top\boldsymbol\tau\,dA,\ \int\mathbf{Z}^\top\boldsymbol\tau\,dA,\ \mathbf{0})$.
+Its derivative is the tangent of that solve,
+
+\begin{equation*}
+\mathcal{S}\mathbf{X}' = \mathbf{b}' - \mathcal{S}'\mathbf{X},
+\qquad
+\boldsymbol\tau' = \mathbf{C}'\boldsymbol\varepsilon_T + \mathbf{C}\boldsymbol\varepsilon_T',
+\tag{R8.18}
+\end{equation*}
+
+with $\mathcal{S}'$ the operator's derivative of section 3.5 (3.9 on a curved or twisted
+section, the constraint moving with the nodes) and $\mathbf{b}'$ from the point rates.
+The free strain $\boldsymbol\varepsilon_T$ is the load's own data, a closed form of the
+point (the expansion vectors turned to the ply, a field over the section, a profile across
+the ply); it turns with an angle or a tilt and, under a thickness, is read where the point
+has moved. Its derivative is the five-point difference of that closed form at the turned or
+moved point (no solve inside, round-off $10^{-9}$). The stresses
+$\mathbf{C}(\mathbf{Z}\boldsymbol\psi_T + \mathbf{B}\mathbf{g}_T - \boldsymbol\varepsilon_T)$
+follow by the product rule, and a superposed thermal load's exposures by (R8.12) with
+$\mathbf{S}'\mathbf{F} + \sum_k a_k\,\boldsymbol\sigma_k'$ for the amplitudes $a_k$.
+A tapered section's free beam is solved along its span by the load solver (R14 section 3f),
+whose derivative comes with the spectrum's.
+
 ## 4. Algorithm
 
 1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the
@@ -312,7 +339,8 @@ derivative solve per parameter, on a section whose materials carry loss factors.
    of $\mathcal{K}$ already held, form (R8.6), the mass, Benscoter and second-order derivatives.
    On a curved, twisted or tapered meshed section, differentiate the points (R8.14)–(R8.15),
    assemble the matrices' derivatives and solve the tangents (R8.16). With loss factors,
-   repeat step 2 on the complex twin for the damping matrix (R8.17).
+   repeat step 2 on the complex twin for the damping matrix (R8.17). A thermal load's free
+   beam takes one more tangent solve (R8.18).
 3. For the stresses, rerun the recovery of R7 for the unit forces with (R8.9)–(R8.11)
    alongside, giving $\mathbf{S}_i'$.
 4. For exposures, evaluate the criteria and their stress gradients once per force set and
@@ -325,7 +353,8 @@ derivative solve per parameter, on a section whose materials carry loss factors.
 (R8.7), `section_analysis_derivative` (the station's `SectionAnalysis`, frame B). `solid.layup_sensitivity`:
 `material_derivative`, `solid_section_derivative` (R8.8). `solid.operator_derivative`:
 `point_rates` (R8.14)–(R8.15), `matrices_rate`, `constraint_rate` and the solve tangents (R8.16);
-`SectionDerivative.damping` (R8.17). `thin_walled.stress_derivative.wall_point_stress_derivative`
+`SectionDerivative.damping` (R8.17). `solid.hygrothermal_derivative.hygrothermal_derivative`
+and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18). `thin_walled.stress_derivative.wall_point_stress_derivative`
 (R8.9)–(R8.11) and `solid.layup_sensitivity.point_stress_derivative`.
 `SectionStrength.influence_derivative`, `stress_derivative`, `gradients`, `derivative`,
 `derivatives` (R8.12); `SectionStrengthDerivative.critical` and `CriticalDerivative` (R8.13).
@@ -351,6 +380,9 @@ derivative solve per parameter, on a section whose materials carry loss factors.
   no mesh supplies yet.
 - The second-order taper's derivative is that of its differenced operator rates at a held
   step (section 3.9).
+- Lateral (distributed) loads, and thermal loads on a tapered section, are solved by the
+  load solver on the spectrum's central basis; their derivatives come with the spectrum's
+  (B3.3 of the parity plan) and refuse until then, as do a thin-walled check's superposed loads (B3.5).
 
 ## 7. Verification
 
@@ -369,6 +401,11 @@ thickness and tilt on straight, curved, twisted, tapered (first and second order
 and their combinations, against five-point differences of the rebuilt section, to 3e-5.
 The damping matrix's derivative is checked the same way, to 3e-5 plus the complex solves'
 round-off ($3\times10^{-8}$ of the loss stiffness over the step, which the curved tilt reaches).
+The thermal free beam (strains, forces, ply stresses) and the superposed thermal ply
+stresses under a temperature field linear over the section are checked the same way on the
+untapered geometries, and refuse on the tapered ones. `tests/test_hygrothermal_derivative.py`:
+Tsai–Wu exposure derivatives with a superposed thermal load against differences of the
+rebuilt check, to 1e-5.
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 
