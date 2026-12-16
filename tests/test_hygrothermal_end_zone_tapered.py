@@ -51,7 +51,10 @@ def _whole(an):
     E, C, M = _pencil(an)
     n = E.shape[0]
     I, Z = np.eye(n), np.zeros((n, n))
-    mu, V = sl.eig(np.block([[Z, I], [E, C.T - C]]), np.block([[I, Z], [Z, M]]))
+    # the stiffness rows are scaled to order one: unscaled, the identity and the stiffness
+    # differ by |E| and the dense roots lose 1e-5 to round-off with one BLAS thread
+    s = float(np.abs(E).sum(axis=1).max())
+    mu, V = sl.eig(np.block([[Z, I], [E / s, (C.T - C) / s]]), np.block([[I, Z], [Z, M / s]]))
     ok = np.isfinite(mu)
     mu, V = mu[ok], V[:n, ok]
     keep = np.argsort(np.abs(mu))[12:]
