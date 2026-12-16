@@ -499,16 +499,25 @@ def _eigenspace(spec, lam: complex, k: int) -> npt.NDArray[np.complex128]:
     eigenspace, the same one for every mode that shares it."""
     E, G, M = spec._ops
     mu = complex(lam) * spec.length
-    sigma = mu * (1.0 + 1e-9) + 1e-9j * abs(mu)
-    lu = spla.splu((E + sigma * G - sigma ** 2 * M).astype(np.complex128).tocsc())
-    X = np.random.default_rng(1).standard_normal((E.shape[0], k)).astype(np.complex128)
+    # a shift 1e-6 off: the factor stays well conditioned (round-off ~1e-10 in the vectors)
+    # and three solves still take the next eigenvalue out. A real eigenvalue is iterated in
+    # real arithmetic, so its vectors are real and a conjugate adds nothing new.
+    real = abs(mu.imag) <= 1e-12 * abs(mu)
+    if real:
+        sigma: complex = mu.real * (1.0 + 1e-6)
+        dtype: type = np.float64
+    else:
+        sigma = mu * (1.0 + 1e-6) + 1e-6j * abs(mu)
+        dtype = np.complex128
+    lu = spla.splu((E + sigma * G - sigma ** 2 * M).astype(dtype).tocsc())
+    X: npt.NDArray = np.random.default_rng(1).standard_normal((E.shape[0], k)).astype(dtype)
     for _ in range(3):
         X = lu.solve(X)
         if k == 1:
             X /= np.linalg.norm(X)
         else:
             X = np.linalg.qr(X)[0]
-    return X
+    return X.astype(np.complex128)
 
 
 def _in_span(v: npt.NDArray, V: List[npt.NDArray], tol: float = 1e-6) -> bool:
