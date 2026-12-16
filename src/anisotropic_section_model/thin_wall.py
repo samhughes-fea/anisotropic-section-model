@@ -389,10 +389,19 @@ class ThinWalledSection:
         import the kernel. ``section.z`` is the jet's span position and
         ``section.provenance`` its provenance (source, gap bound to the kernel's
         builder, stations).
+
+        Only a jet on the constant-``z`` plane (``probe(field, s, plane="z")``, the default) is
+        a section in frame B. A jet on the plane normal to the reference axis
+        (``plane="normal"``) has its points in that plane's own basis, measured from the axis
+        point, and is refused: on a prebent or swept blade its section is not frame B's.
         """
         version = tuple(getattr(jet, "version", (0, 0)))
         if version[:1] != (0,) or version < (0, 1):
             raise ValueError(f"section jet version {version} is not supported (need 0.x, x >= 1)")
+        plane = getattr(jet, "plane", "z")
+        if plane != "z":
+            raise ValueError(f"a section jet on the {plane!r} plane is not a section in frame B (its points are "
+                             "in the plane's own basis); probe the field with plane='z'")
         section = cls.from_geometry(jet, laminates, thickness_tol=thickness_tol, **options)
         section.provenance = getattr(jet, "provenance", None)
         return section
