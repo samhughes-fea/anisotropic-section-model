@@ -30,3 +30,16 @@ def test_example_rechecks_its_results(name, tmp_path):
                          encoding="utf-8", env=env, timeout=600)
     assert out.returncode == 0, out.stdout[-3000:] + out.stderr[-3000:]
     assert "checks passed" in out.stdout
+
+
+def test_shards_run_every_example_once(monkeypatch):
+    """CI's parallel examples jobs (EXAMPLES_SHARD of EXAMPLES_SHARDS) cover each example once."""
+    monkeypatch.syspath_prepend(str(EXAMPLES))
+    import run_all
+
+    scripts = sorted(p for p in EXAMPLES.glob("[0-9][0-9]_*/*.py") if not p.name.startswith("_"))
+    for shards in (1, 3, 4):
+        parts = [run_all.shard_of(scripts, i, shards) for i in range(1, shards + 1)]
+        assert sorted(s for part in parts for s in part) == scripts
+    numbers = {s.parent.name[:2] for s in scripts}
+    assert numbers <= set(run_all.RUN_TIMES), "add the new example's run time to RUN_TIMES"
