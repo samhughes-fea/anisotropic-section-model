@@ -521,9 +521,11 @@ def _eigenspace(spec, lam: complex, k: int) -> npt.NDArray[np.complex128]:
     return X.astype(np.complex128)
 
 
-def _in_span(v: npt.NDArray, V: List[npt.NDArray], tol: float = 1e-6) -> bool:
+def _in_span(v: npt.NDArray, V: List[npt.NDArray], tol: float = 1e-4) -> bool:
     """Whether ``v`` lies in the span of the vectors ``V`` (relative residual of the least
-    squares fit below ``tol``)."""
+    squares fit below ``tol``). Vectors from ``_eigenspace`` carry the round-off of a
+    near-singular solve (up to ~1e-6), and independent vectors of one eigenspace differ by
+    order one, so the test sits well between them."""
     if not V:
         return False
     A = np.column_stack(V)

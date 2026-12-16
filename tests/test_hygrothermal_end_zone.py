@@ -106,7 +106,7 @@ def test_modes_that_share_an_eigenvalue_are_all_used(square):
         # every mode found is used (12, plus the conjugate of a complex mode cut off at the
         # 12th), and they are independent: the end-zone fields have full rank
         assert z.lams.size >= 12
-        # the modes that share an eigenvalue are independent (unit columns, below the 1e-6 the
+        # the modes that share an eigenvalue are independent (unit columns, well above the 1e-4 the
         # end zone itself uses to tell a new mode). Displacement fields of different
         # eigenvalues of a quadratic pencil need not be independent, so only groups are checked
         for lam in z.lams:
