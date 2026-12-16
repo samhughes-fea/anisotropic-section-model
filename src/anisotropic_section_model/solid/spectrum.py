@@ -36,8 +36,10 @@ Method
 The quadratic problem is linearised to the first-order pencil ``A z = lambda B_ z`` with
 ``z = (phi, lambda phi)``, ``A = [[0, I], [E, G]]`` and ``B_ = [[I, 0], [0, M]]``,
 nondimensionalised by a section length ``L`` (``mu = lambda L``). The central space at
-``lambda = 0`` is built exactly, level by level, as the generalised null space of the
-pencil (one factorisation of ``E`` with its four rigid null vectors fixed). Its left
+``lambda = 0`` is read off the section's own Saint-Venant solution: the states
+``[R, W] y`` and ``[R, W] A y`` of the rigid motions ``R`` and the warping per unit force
+``W``, with ``A`` the generator of the central solutions (nilpotent for a straight section,
+``central_generator`` for a curved one), 12 columns by construction (SM-017). Its left
 space follows from the pairing above: ``S_ = [[G, -M], [I, 0]]`` maps the right central
 space to the left one. The decaying spectrum is then found by shift-and-invert Arnoldi
 (ARPACK) on ``(A - sigma B_)^{-1} B_`` with the central space projected out
@@ -136,6 +138,10 @@ import scipy.sparse.linalg as spla
 from anisotropic_section_model.stage_log import stage
 
 from anisotropic_section_model.solid.section_analysis import _rate_map  # noqa: E402
+
+#: largest relative difference allowed between ``central_flexibility`` and the section's
+#: flexibility before the spectrum refuses to run (SM-017)
+_CENTRAL_FLEXIBILITY_RTOL = 1e-6
 
 __all__ = ["SectionSpectrum", "SpectralMode", "benscoter_decay_rates", "gbt_decay_rates"]
 
@@ -304,26 +310,6 @@ class SectionSpectrum:
                              "(a mesh of disconnected parts?)")
         return Q
 
-    @cached_property
-    def _e_solver(self):
-        """Solves ``E a = r`` for ``r`` orthogonal to the rigid motions, with ``a`` too."""
-        E = self._ops[0]
-        K = self._kernel
-        S = sp.bmat([[E, sp.csr_matrix(K)], [sp.csr_matrix(K.T), None]], format="csc")
-        lu = spla.splu(S)
-        n, k = self.n, K.shape[1]
-
-        def solve(r: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-            r = np.atleast_2d(r.T).T
-            rhs = np.zeros((n + k, r.shape[1]))
-            rhs[:n] = r
-            return lu.solve(rhs)[:n]
-
-        return solve
-
-    # ------------------------------------------------------------------ #
-    # Central space (lambda = 0)
-    # ------------------------------------------------------------------ #
     @staticmethod
     def _orth(V: npt.NDArray[np.float64], tol: float = 1e-9) -> npt.NDArray[np.float64]:
         U, s, _ = np.linalg.svd(V, full_matrices=False)
@@ -341,11 +327,17 @@ class SectionSpectrum:
         ``u' = -k x u - e_1 x theta + gamma``, ``theta' = -k x theta + kappa``, with the beam
         strains ``(gamma, kappa)`` of ``psi = P F``. Its eigenvalues are 0 and the frame's
         rates ``+-i |k|``: the central eigenvalues of a curved or twisted section."""
+        if getattr(self.analysis, "_rates", None) is None:
+            return None
+        return self._generator
+
+    @cached_property
+    def _generator(self) -> npt.NDArray[np.float64]:
+        """``central_generator`` at the section's rates, zero rates for a straight section
+        (then nilpotent: the Jordan chains of ``lambda = 0``)."""
         an = self.analysis
         rates = getattr(an, "_rates", None)
-        if rates is None:
-            return None
-        k1, k2, k3 = rates
+        k1, k2, k3 = (0.0, 0.0, 0.0) if rates is None else rates
         K = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
         e1x = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
         P = np.asarray(an._solution["P0"])
@@ -357,31 +349,23 @@ class SectionSpectrum:
         return A
 
     @cached_property
-    def _straight_generator(self) -> npt.NDArray[np.float64]:
-        """``central_generator`` of a straight section: the same map at zero rates,
-        ``u' = -e_1 x theta + gamma``, ``theta' = kappa``, ``F' = T F``."""
-        P = np.asarray(self.analysis._solution["P0"])
-        gamma, kappa = P[[0, 3, 4]], P[[5, 1, 2]]
-        e1x = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
-        A = np.zeros((12, 12))
-        A[0:3, 3:6], A[0:3, 6:] = -e1x, gamma
-        A[3:6, 6:] = kappa
-        A[6:, 6:] = _rate_map((0.0, 0.0, 0.0))
-        return A
-
-    @cached_property
     def central_basis(self) -> npt.NDArray[np.float64]:
-        """Orthonormal basis (2n, 12) of the central invariant space of the pencil: the states
-        ``(g, L g')`` of the Saint-Venant solutions, ``[R, W] y`` and ``[R, W] A y`` with ``R``
-        the six rigid motions, ``W`` the warping per unit force and ``A`` the generator
-        (``central_generator``; for a straight section the same map at zero rates, whose
-        eigenvalue 0 carries the Jordan chains). Built from the section's own solution, so the
-        space has 12 dimensions whatever the stiffness contrast of the section (SM-017)."""
-        A = self.central_generator
-        if A is None:
-            A = self._straight_generator
+        """Orthonormal basis (2n, 12) of the central invariant space of the pencil: states
+        ``(g, L g')`` of the Saint-Venant solutions, ``[R, W] y`` and ``[R, W] A y`` with
+        ``A`` the generator of the central solutions (``central_generator``; for a straight
+        section its zero-rate form, whose eigenvalue 0 carries the Jordan chains).
+
+        The states are read off the section's own Saint-Venant solution, so the space is
+        12-dimensional by construction. (Before SM-017 a straight section's space was grown
+        chain by chain from the rigid motions with a rank tolerance, which over-counted it on
+        sections of high stiffness contrast.) Raises if the 12 states are not independent or
+        do not carry the section's flexibility."""
         an = self.analysis
-        _ = self._kernel_parts
+        if self.central_generator is None:
+            _ = self._kernel              # one part, and no in-plane mechanism besides the rigid motions
+        else:
+            _ = self._kernel_parts        # curved or twisted: E's null space is not the plane rigid motions
+        A = self._generator
         free = an._free_nodes
         rows = (3 * free[:, None] + np.arange(3)[None, :]).ravel()
         Phi = np.hstack([an._full_modes[rows], an._solution["W0_free"]])
@@ -391,7 +375,7 @@ class SectionSpectrum:
         with stage("anisotropic_section_model", "section_spectrum") as rec:
             rec.set("central_dimension", int(V.shape[1]))
         if V.shape[1] != 12:
-            raise ValueError(f"the central space has {V.shape[1]} dimensions, not 12")
+            raise ValueError(f"the section's central space has {V.shape[1]} independent states, not 12")
         return V
 
     @cached_property
@@ -476,6 +460,11 @@ class SectionSpectrum:
 
         op = spla.LinearOperator((2 * n, 2 * n), matvec=matvec, dtype=dtype)
         n_central = self.central_basis.shape[1]
+        F, S = self.central_flexibility, np.asarray(self.analysis.flexibility)
+        err = float(np.abs(F - S).max() / np.abs(S).max())
+        if err > _CENTRAL_FLEXIBILITY_RTOL:
+            raise ValueError(f"the central space does not carry the section's flexibility (relative difference "
+                             f"{err:.2e}); its spectrum would be wrong")
         k = min(2 * n - n_central - 2, 4 * self.n_modes + 8)
         v0 = project(np.random.default_rng(0).standard_normal(2 * n)).astype(dtype)
         with stage("anisotropic_section_model", "section_spectrum") as rec:
@@ -495,6 +484,9 @@ class SectionSpectrum:
         tol = 1e-6 * np.abs(lam).max()
         keep = [i for i in range(lam.size) if lam[i].real < -tol]
         keep.sort(key=lambda i: (round(abs(lam[i].real) / tol), lam[i].imag))
+        if not keep:
+            raise ValueError("no decaying eigenvalue was found: every eigenvalue returned is the shift, so the "
+                             "central space was not projected out")
         kept = keep[:self.n_modes]
         firsts = self._first_orders(kept) if self.tapered is not None else {}
         out: List[SpectralMode] = []

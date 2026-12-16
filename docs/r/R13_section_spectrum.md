@@ -85,11 +85,16 @@ oscillates with wavelength `2 pi / |Im lambda|` as it decays.
    `G -> G / L`, `M -> M / L^2`.
 2. Linearise (R13.3) to the pencil `A z = mu B_ z`, `z = (phi, mu phi)`, with
    `A = [[0, I], [E, G]]` and `B_ = [[I, 0], [0, M]]`.
-3. Build the central space `V` (12 columns) as the generalised null space of the pencil,
-   level by level: start from the rigid motions `(phi, 0)`; at each level, keep the
-   combinations `w` of the current basis for which `M w_2 - G w_1` is orthogonal to the
-   rigid motions, and solve `E phi = M w_2 - G w_1` (one factorisation of `E` with its null
-   vectors fixed) to add `(phi, w_1)`. Stop when the basis stops growing.
+3. Build the central space `V` (12 columns) from the section's own Saint-Venant solution:
+   with `R` the six rigid motions, `W` the warping per unit section force (R3) and
+   `y = [u, theta, F]`, the central solutions are `g = [R, W] y` with `y' = A y`, so `V`
+   spans the states `([R, W], L [R, W] A)` (R13 section 6b). For a straight section `A` is
+   the generator at zero rates: nilpotent, `A^4 = 0`, its chains those of (R13.4). `V` is
+   checked to have 12 independent columns and to reproduce the flexibility (R13.4) to
+   1e-6; otherwise the spectrum raises (SM-017). (Until SM-017 the straight space was grown
+   chain by chain from the rigid motions, solving `E phi = M w_2 - G w_1` with a rank
+   tolerance; on thin composite walls and stiffness contrasts that over-counted the space,
+   17 to 42 columns, and no decaying mode came out.)
 4. The left central space is `Y = S_ V`, with `S_ = [[G, -M], [I, 0]]`, which maps a
    right eigenvector at `-mu` to a left one at `mu` (section 3).
 5. Shift and invert: the eigenvalues `nu` of `P (A - sigma B_)^{-1} B_ P`, with the

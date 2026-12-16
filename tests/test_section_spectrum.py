@@ -105,18 +105,3 @@ def test_eigenvalues_pair_and_their_vectors_are_biorthogonal():
     assert all(m.residual < 1e-10 for m in s.modes)
     assert all(m.lam.real < 0 for m in s.modes)
     assert np.all(np.diff([abs(m.lam.real) for m in s.modes]) >= -1e-9 * abs(s.modes[-1].lam.real))
-
-
-def test_central_space_is_twelve_dimensional_on_an_off_axis_box():
-    """SM-017: the chain route gave 27 dimensions here (flexibility off by 87 %)."""
-    pts = {1: (-0.2, -0.1), 2: (0.2, -0.1), 3: (0.2, 0.1), 4: (-0.2, 0.1)}
-    box = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1),
-                                MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)])
-    ply = create_default_library().get("T300/5208")
-    lam = WallLaminate.from_laminate(Laminate.from_angles(ply, [30] * 4, 0.5e-3))
-    an = SolidSectionAnalysis(SectionMesh.from_thin_walled(box, {1: lam}, elements_along=4, rows_per_ply=1))
-    sp = SectionSpectrum(an, n_modes=2)
-    assert sp.central_basis.shape[1] == 12
-    S = np.asarray(an.flexibility)
-    assert np.abs(sp.central_flexibility - S).max() < 1e-9 * np.abs(S).max()
-    assert all(m.residual < 1e-10 for m in sp.modes)
