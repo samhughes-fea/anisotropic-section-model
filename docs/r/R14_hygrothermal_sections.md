@@ -282,7 +282,8 @@ section forces, `F = int Z^T (C eps - tau_T) dA`, being zero at `x = 0`. The sol
 force anywhere along it. That is a check of the solve. At `x = 0` the state holds the free
 beam of `tau_0`, plus what the rate adds through `r_x1`: the interlayer shear, and a change
 of the beam strains that the law `F = K (psi - psi_T)` reads as part of `psi_T(0)`. Beam
-strains are taken by work, as for the lateral loads (R15).
+strains are those of the state's rigid fit, as in section 3a (on a straight section the
+same as by work, R15).
 
 Checks (`tests/test_hygrothermal_gradient.py`):
 
@@ -337,6 +338,44 @@ The end zone of a tapered section is refused for now: checked against the same b
 a free end, the end zone with the twelve slowest modes misses the decaying part by tens
 of per cent even on a prismatic beam, so it cannot yet show the taper's first-order
 change (the modes' `local_rate`, [R13](R13_section_spectrum.md) section 6c).
+
+## 3g. Loads that vary along curved, twisted and tapered beams
+
+On a curved or twisted section (section 3d) the beam equation keeps R14.11's form on the
+curved operators, in the turning frame, and its operators do not change along the beam, so
+section 3e's solve runs unchanged: the complement by bordered solves, the central part by
+its recursion (no longer nilpotent; only its first two Taylor terms enter at `x = 0`).
+
+On a tapered section the load and its rate follow the material, so at a fixed material
+point the eigenstress is `tau_0 + x tau_1`, each tilted with the fibres, and its work
+`r(x) = r[tau_0](x) + x r[tau_1](x)` also changes as the section moves. To first order in
+the taper, and in full in the rate:
+
+```text
+f = (r_s0 - r_x0,x - r_x1) + x (r_s0,x + r_s1 - 2 r_x1,x) + x^2 r_s1,x      (R14.13)
+```
+
+with `r_0`, `r_1` the work of `tau_0` and `tau_1` on the tapered station and `,x` their
+change with the section's motion (central differences on moved meshes, as in section 3f).
+It is solved as section 3f solves a uniform load, the force of `tau_0` held at the
+station. `F'(0) = F_x z_0 + F z_0' - (int Z^T tau)'` is then zero to second order in the
+taper, and `stress_rate` is the stresses' change at fixed material point, the operators'
+own change (`_taper_rates`) included.
+
+Checks (`tests/test_hygrothermal_gradient_general.py`):
+
+- a load uniform along the beam gives section 3d's and 3f's free beam (curved, tapered,
+  both; 1e-9), and a nearly prismatic taper the straight gradient (1e-6);
+- `F'(0) = 0` to round-off on a curved beam, and to second order in the taper (falling by
+  four when it halves);
+- on a curved beam the stress rate is the free beam of the rate (1e-8); on a tapered one it
+  is the central difference of the stations' solutions along the beam, up to the first
+  order's error (1.7e-2 at a 20 % growth rate, 4.6e-3 at 10 %);
+- mid-span of a 2 m body solved along its span (quadratic elements on the section's own
+  operators, moved meshes for the taper), whose top half heats by 100 K plus 50 K/m: on a
+  curved beam the gap is the body's discretisation (1.5e-2, 3.9e-3, 1.1e-3 as its elements
+  halve); with a taper scale of 0.25 the first order is within 4.5e-3 (straight) and
+  5.6e-3 (curved).
 
 ## 4. Algorithm
 
@@ -448,9 +487,9 @@ point on demand.
   that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on
   other meshes give the state at each point. At a mitred corner the two walls' plies
   overlap and each element reads its own wall's coordinate.
-- **Loads along the beam:** linear in `x`, on straight 2D sections (section 3e); not on the
-  thin-walled engine, which has no load-dependent solutions, nor on curved, twisted or
-  tapered sections yet. A beam code scales a uniform load along the span
+- **Loads along the beam:** linear in `x`, on 2D sections, straight (section 3e), curved,
+  twisted and tapered (section 3g, first order in the taper); not on the thin-walled engine,
+  which has no load-dependent solutions. A beam code scales a uniform load along the span
   (`SectionAnalysis.hygrothermal`); that leaves out section 3e's interlayer shear, which is
   of order `t dT/dx / dT` against the uniform load's stresses.
 - **Not yet:** layup derivatives of the thermal forces and

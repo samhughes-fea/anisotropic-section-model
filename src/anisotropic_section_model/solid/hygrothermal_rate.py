@@ -27,14 +27,17 @@ and ``F'(0) = 0`` (the free beam carries no force anywhere along it), a check of
 A load uniform along the beam (``rate`` zero) gives the free beam of
 ``solid.hygrothermal`` to round-off.
 
-The beam strains ``free_strains`` are defined by work, as ``SectionLoads.strain_offset``
-(mutual strain energy with the central states of unit force), so the law stays
-``F = stiffness @ (psi - psi_T(x))``.
+The beam strains ``free_strains`` are those of the state's rigid fit, as ``solve`` defines
+them, so the law stays ``F = stiffness @ (psi - psi_T(x))``.
 
 Scope
 -----
-Straight sections (no ``initial_curvature`` or ``taper_rates``), loads linear along the
-beam. Components are in the mesh's axes (engine frame), as ``solid.hygrothermal``.
+Any section: straight, curved and twisted (the same equation on the curved operators, in
+the turning frame, R14 section 3g) or tapered (first order in the taper, the load and its
+rate following the material, ``_gradient_tapered``). Loads linear along the beam.
+Components are in the mesh's axes (engine frame), as ``solid.hygrothermal``. The beam
+strains are those of the state's rigid fit (``solid.hygrothermal._beam_strains``), so a
+uniform load gives ``solve``'s free strains on every section.
 
 Public API
 ----------
@@ -49,7 +52,7 @@ from typing import TYPE_CHECKING, List, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.solid.hygrothermal import SolidHygrothermalLoad, eigenstresses, solve
+from anisotropic_section_model.solid.hygrothermal import SolidHygrothermalLoad, _beam_strains, eigenstresses, solve
 
 if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
@@ -119,7 +122,7 @@ def hygrothermal_gradient(analysis: "SolidSectionAnalysis", load: SolidHygrother
     Parameters
     ----------
     analysis : SolidSectionAnalysis
-        A straight section.
+        Any section: straight, curved, twisted or tapered.
     load : object
         The change from the stress-free state at ``x = 0`` (any load
         ``SolidSectionAnalysis.hygrothermal`` takes: a ``HygrothermalState``, a mapping, a
@@ -133,17 +136,17 @@ def hygrothermal_gradient(analysis: "SolidSectionAnalysis", load: SolidHygrother
     -------
     HygrothermalGradientResponse
 
-    Raises
-    ------
-    NotImplementedError
-        For a section solved with ``initial_curvature`` or ``taper_rates``.
+    Notes
+    -----
+    On a tapered section ``free_strain_rate`` is the free beam of ``rate`` on the tapered
+    station (``solve``), and ``stress_rate`` the stresses' change at fixed material point,
+    the operators' own change included (first order in the taper).
     """
     from anisotropic_section_model.solid.section_loads import SectionLoads
 
     an = analysis
-    if getattr(an, "_rates", None) is not None or getattr(an, "taper_rates", None) is not None:
-        raise NotImplementedError("thermal loads varying along the beam on a section solved with "
-                                  "initial_curvature or taper_rates are not available yet")
+    if getattr(an, "taper_rates", None) is not None:
+        return _gradient_tapered(an, load, rate)
     _, tau0 = eigenstresses(an, load)
     _, tau1 = eigenstresses(an, rate)
     rx0, rs0, F0 = _work(an, tau0)
@@ -167,11 +170,59 @@ def hygrothermal_gradient(analysis: "SolidSectionAnalysis", load: SolidHygrother
     g = an.T @ z0[:n]
     disp = g - an._full_modes @ (sl._rigid_fit @ z0[:n])
     return HygrothermalGradientResponse(
-        free_strains=np.asarray(sl._strain_map @ z0, dtype=np.float64),
+        free_strains=_beam_strains(an, sl._rigid_fit, z0[:n], z0[n:] / L),
         uniform_free_strains=np.asarray(solve(an, load).free_strains, dtype=np.float64),
         free_strain_rate=np.asarray(solve(an, rate).free_strains, dtype=np.float64),
         force_rate=np.asarray(force_rate, dtype=np.float64),
         displacement=disp.reshape(-1, 3),
         stresses=stresses,
         stress_rate=stress_rate,
+    )
+
+
+def _gradient_tapered(an, load: SolidHygrothermalLoad, rate: SolidHygrothermalLoad) -> HygrothermalGradientResponse:
+    """``hygrothermal_gradient`` on a tapered section, to first order in the taper (R14
+    section 3g). The load and its rate follow the material, so at fixed material point the
+    eigenstress is ``tau_0 + x tau_1``, each tilted with the fibres, and its work
+    ``r(x) = r[tau_0](x) + x r[tau_1](x)`` also changes as the section moves. To first
+    order in the taper (and in full in the rate) the load ``f = r_s - r_x'`` is::
+
+        f = (r_s0 - r_x0,x - r_x1) + x (r_s0,x + r_s1 - 2 r_x1,x) + x^2 r_s1,x
+
+    with ``r_0``, ``r_1`` the work of ``tau_0``, ``tau_1`` on the tapered station and ``,x``
+    their rates with the section's motion. It is solved as ``_solve_tapered`` solves a
+    uniform load, the section force of ``tau_0`` held at the station."""
+    from anisotropic_section_model.solid.hygrothermal import _loads, _tapered_load
+    from anisotropic_section_model.solid.section_analysis import _taper_rates
+    from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
+
+    e00, _, tau0, (rx0, rs0, fz), (rx0x, rs0x, fz0x) = _tapered_load(an, load)
+    e10, _, tau1, (rx1, rs1, fz1), (rx1x, rs1x, _) = _tapered_load(an, rate)
+    del rx0
+    sl = SectionLoads(an)
+    station = sl._station
+    tau_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, e00)])
+    fz_station = _loads(station, tau_station)[2]
+    f = SectionLoad((rs0 - rx0x - rx1).reshape(-1, 3), (rs0x + rs1 - 2.0 * rx1x).reshape(-1, 3))
+    z0, z1, z2 = sl._tapered_solve(f, targets=(fz_station, fz), quadratic=rs1x.reshape(-1, 3), n_out=3)
+    n, L = sl._spectrum.n, sl._spectrum.length
+    g, gd, gdd = an.T @ z0[:n], an.T @ z0[n:] / L, an.T @ z1[n:] / L ** 2
+    force_rate = sl._force_map @ z1 / L + sl._force_map_rate @ z0 - (fz0x + fz1)
+    stresses = [(p.element, p.y, p.z, p.C @ eps - t) for p, eps, t in zip(an._points, sl._strains(z0), tau0)]
+    rates = []
+    for p, t in zip(an._points, tau1):
+        _, B_x, Nx_x, _ = _taper_rates(p)
+        d = p.dofs
+        eps_x = p.B @ gd[d] + p.Nx @ gdd[d] + B_x @ g[d] + Nx_x @ gd[d]
+        rates.append(p.C @ eps_x - t)
+    disp = g - an._full_modes @ (sl._rigid_fit @ z0[:n])
+    del z2, e10
+    return HygrothermalGradientResponse(
+        free_strains=_beam_strains(an, sl._rigid_fit, z0[:n], z0[n:] / L),
+        uniform_free_strains=np.asarray(solve(an, load).free_strains, dtype=np.float64),
+        free_strain_rate=np.asarray(solve(an, rate).free_strains, dtype=np.float64),
+        force_rate=np.asarray(force_rate, dtype=np.float64),
+        displacement=np.asarray(disp, dtype=np.float64).reshape(-1, 3),
+        stresses=stresses,
+        stress_rate=np.array(rates),
     )

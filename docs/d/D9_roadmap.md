@@ -85,9 +85,9 @@ for a cleaner reference), mode bases with their rates along the beam (R5 section
 sections (R4 section 5), and a
 coverage test over the grid (`tests/test_coverage_grid.py`: every output of the solid
 engine on straight, curved, twisted and tapered sections and their combinations, failing on
-any refusal it does not list). Its list holds three exclusions: the tapered end zone (A2,
-waiting for a cleaner reference), thermal loads varying along a curved or tapered beam (R14
-section 3e) and solid GBT matrices of curved sections, which Sam chose to keep refused
+any refusal it does not list). Its list holds two exclusions: the tapered end zone (A2,
+waiting for a cleaner reference) and solid GBT matrices of curved sections (thermal loads
+varying along curved and tapered beams followed, R14 section 3g), which Sam chose to keep refused
 because GBT's kinematics over-stiffen a curved beam (R5 section 3.10). Layup derivatives on
 curved and tapered sections are B3; the thin-walled engine on the same operator is phase 3.
 

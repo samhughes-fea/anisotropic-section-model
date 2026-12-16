@@ -7,7 +7,7 @@
 - A bimetal strip under ``dT/dx``: the free beam carries no force anywhere (``F' = 0``); the
   stresses' rate is the free beam of the rate; axial equilibrium in the weak form against a
   ramp through the lower metal (the shear it carries is its force's change); superposition.
-- Curved and tapered sections are refused.
+- Curved, twisted and tapered sections: ``test_hygrothermal_gradient_general.py``.
 """
 
 import numpy as np
@@ -102,8 +102,3 @@ def test_load_and_rate_superpose(bimetal):
                                rtol=0, atol=1e-10 * np.abs(both.free_strains).max())
     np.testing.assert_allclose(both.free_strain_rate, solve(bimetal, HOT).free_strains, rtol=1e-12)
 
-
-def test_curved_and_tapered_sections_are_refused(bimetal):
-    curved = SolidSectionAnalysis(bimetal.mesh, initial_curvature=(0.0, 0.1, 0.0))
-    with pytest.raises(NotImplementedError):
-        hygrothermal_gradient(curved, NONE, HOT)

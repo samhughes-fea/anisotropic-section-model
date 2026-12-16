@@ -528,12 +528,14 @@ class SectionLoads:
             Q.append(Nc @ Q[-1] + (h[k] if k < K else 0.0))
         return P, Phi, Q
 
-    def _tapered_solve(self, load: SectionLoad, targets=None):
+    def _tapered_solve(self, load: SectionLoad, targets=None, quadratic=None, n_out: int = 2):
         """Taylor coefficients of the state at the station of a tapered beam, to first order
         in the taper: ``z = z_0 + z_1`` (module notes, R15 section 6b). ``targets``
         ``(t_0, t)`` set the force map's value at the station, ``F_0 z_0 = t_0`` on the
         prismatic station and ``F (z_0 + z_1) = t`` on the tapered section (default zero):
-        an eigenstress ``tau`` adds ``int Z^T tau`` to the stiffness's forces."""
+        an eigenstress ``tau`` adds ``int Z^T tau`` to the stiffness's forces. ``quadratic``
+        (nodal forces, as ``load.force``) adds ``x^2 quadratic`` to the load. Returns the
+        first ``n_out`` coefficients ``d^k z / d xi^k`` at the station."""
         s = self._spectrum
         n, L = s.n, s.length
         V = s.central_basis
@@ -543,6 +545,9 @@ class SectionLoads:
         f0 = st.T.T @ load.force.ravel()
         f1 = st.T.T @ load.rate.ravel() * L
         c0 = [np.concatenate([np.zeros(n), -f0]), np.concatenate([np.zeros(n), -f1])]
+        if quadratic is not None:
+            f2 = st.T.T @ np.asarray(quadratic, dtype=np.float64).ravel() * (2.0 * L ** 2)
+            c0.append(np.concatenate([np.zeros(n), -f2]))
         nt = 16
         P, Phi, Q = self._series(c0, nt)
         F0 = self._force_map_station
@@ -572,7 +577,7 @@ class SectionLoads:
         Ft = self._force_map
         b0 = np.linalg.lstsq(Ft @ V, (tt - t0) - Ft @ P1[0] - (Ft - F0) @ z0[0], rcond=1e-10)[0]
         z1 = [V @ (Ph @ b0 + q) + p for p, Ph, q in zip(P1, Phi1, Q1)]
-        return z0[0] + z1[0], z0[1] + z1[1]
+        return tuple(z0[k] + z1[k] for k in range(n_out))
 
     def _state(self, sol, xi: float, derivative: bool = False) -> npt.NDArray[np.float64]:
         """State ``z = (g, L g')`` at ``x = xi L`` (or its ``xi``-derivative)."""
