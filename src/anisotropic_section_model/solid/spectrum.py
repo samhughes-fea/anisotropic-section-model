@@ -125,7 +125,7 @@ from __future__ import annotations
 import warnings
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -801,7 +801,7 @@ def _decay_rates(K: npt.NDArray[np.float64], L0: npt.NDArray[np.float64], L1: np
     B[(deg - 1) * nd:, (deg - 1) * nd:] = P[deg]
     mu = sla.eig(A, B, right=False)
     mu = mu[np.isfinite(mu)]
-    mu = mu[(mu.real < 0) & (np.abs(mu) > 1e-3)]
+    mu = mu[(mu.real < -1e-8 * np.abs(mu)) & (np.abs(mu) > 1e-3)]
     mu = mu[np.lexsort((mu.imag, -mu.real))]
     return mu / scale
 
@@ -817,12 +817,29 @@ def _beam_rows(ne: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     return L0, L1, np.zeros((ne, 6))
 
 
-def gbt_decay_rates(stiffness: npt.ArrayLike, n_modes: int, scale: float = 1.0) -> npt.NDArray[np.complex128]:
+def _turning_rows(ne: int, rates: Sequence[float]) -> npt.NDArray[np.float64]:
+    """The turning frame's part ``k x u``, ``k x theta`` of the six beam strains (rows as
+    ``_beam_rows``: ``gamma = (eps, gamma_xy, gamma_xz)`` in rows 0, 3, 4 and
+    ``kappa = (phi, kappa_y, kappa_z)`` in rows 5, 1, 2), padded to ``ne``."""
+    k1, k2, k3 = (float(v) for v in rates)
+    kx = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
+    L0 = np.zeros((ne, 6))
+    L0[np.ix_([0, 3, 4], [0, 1, 2])] = kx
+    L0[np.ix_([5, 1, 2], [3, 4, 5])] = kx
+    return L0
+
+
+def gbt_decay_rates(stiffness: npt.ArrayLike, n_modes: int, scale: float = 1.0,
+                    initial_curvature: Optional[Sequence[float]] = None) -> npt.NDArray[np.complex128]:
     """Decay rates ``lambda`` [1/m] (``Re lambda < 0``, slowest first) of a GBT beam with
     section stiffness ``stiffness`` on the strains ``[psi6, b'(p), b(p), a''(m), a'(m), a(m)]``
     (``CrossSectionModes.stiffness`` or ``SolidCrossSectionModes.stiffness``, ``m = n_modes``).
     ``scale`` [m] only conditions the eigenproblem (use the section's size, e.g.
-    ``SectionSpectrum.length``)."""
+    ``SectionSpectrum.length``). On a curved or twisted beam give its ``initial_curvature``
+    ``(k1, k2, k3)`` (engine frame, as the section was solved): the beam strains are then
+    those of the turning frame, ``u' + k x u + e1 x theta`` and ``theta' + k x theta``, and
+    the cross-section amplitudes are their fields' own (R5 section 3.10); the central roots
+    ``+-i |k|`` are left out with the rigid motions."""
     K = np.asarray(stiffness, dtype=np.float64)
     m = int(n_modes)
     ne = K.shape[0]
@@ -831,6 +848,8 @@ def gbt_decay_rates(stiffness: npt.ArrayLike, n_modes: int, scale: float = 1.0) 
         raise ValueError(f"a GBT stiffness of size {ne} does not have {m} cross-section modes")
     nd = 6 + p + m
     b0, b1, _ = _beam_rows(ne)
+    if initial_curvature is not None and any(initial_curvature):
+        b0 = b0 + _turning_rows(ne, initial_curvature)
     L0 = np.zeros((ne, nd))
     L1 = np.zeros((ne, nd))
     L2 = np.zeros((ne, nd))
