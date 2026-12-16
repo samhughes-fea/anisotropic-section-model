@@ -373,17 +373,14 @@ def solve(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> Soli
                                      np.asarray(analysis.T @ X[:nd], dtype=np.float64), eps, tau)
 
 
-def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
-    """The free beam at the station of a tapered beam, to first order in the taper (R14
-    section 3f). The temperature and moisture follow the material along the beam. The
-    eigenstress is a distributed load ``f = r_s - r_x'`` on the beam equation, with
-    ``r_s = int B^T tau``, ``r_x = int N_x^T tau`` changing along the beam as the section
-    and its fibres move; it is solved as ``SectionLoads`` solves a load on a tapered beam,
-    with the section force ``int Z^T (C eps - tau)`` zero at the station."""
+def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad):
+    """On a tapered section: the free strains before the tilt ``eps0``, the tilted
+    ``(eps_T, tau_T)``, ``_loads`` at the station and the rates ``(r_x', r_s')`` along the
+    beam at fixed material point (central differences on the station mesh moved at its node
+    rates; the free strain follows the material)."""
     import dataclasses
 
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-    from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
 
     mesh = analysis.mesh
     at = point_state_function(load, mesh)
@@ -391,7 +388,7 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
     eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords)
                      for p in analysis._points]).reshape(-1, 6)
     eps, tau = _tilted(analysis, eps0)
-    rx0, rs0, fz = _loads(analysis, tau)
+    here = _loads(analysis, tau)
     V = analysis.taper_rates
     assert V is not None
     span = float(np.ptp(mesh.nodes, axis=0).max())
@@ -403,6 +400,19 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
         moved.append(_loads(an, _tilted(an, eps0)[1]))
     rx1 = (moved[0][0] - moved[1][0]) / (2.0 * h)
     rs1 = (moved[0][1] - moved[1][1]) / (2.0 * h)
+    return eps0, eps, tau, here, (rx1, rs1)
+
+
+def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
+    """The free beam at the station of a tapered beam, to first order in the taper (R14
+    section 3f). The temperature and moisture follow the material along the beam. The
+    eigenstress is a distributed load ``f = r_s - r_x'`` on the beam equation, with
+    ``r_s = int B^T tau``, ``r_x = int N_x^T tau`` changing along the beam as the section
+    and its fibres move; it is solved as ``SectionLoads`` solves a load on a tapered beam,
+    with the section force ``int Z^T (C eps - tau)`` zero at the station."""
+    from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
+
+    eps0, eps, tau, (rx0, rs0, fz), (rx1, rs1) = _tapered_load(analysis, load)
     loads = SectionLoads(analysis)
     station = loads._station
     tau_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, eps0)])
@@ -521,14 +531,29 @@ class HygrothermalEndZone:
         sign = -1.0 if side == "start" else 1.0
         self.response = solve(analysis, load)
         if modes is None:
-            from anisotropic_section_model.solid.mode_basis import _eigenvector
+            from anisotropic_section_model.solid.mode_basis import _SAME, _eigenspace
             from anisotropic_section_model.solid.spectrum import SectionSpectrum
 
             spec = SectionSpectrum(analysis, n_modes=n_modes)
             if side == "start":
-                modes = [(m.lam, m.phi) for m in spec.modes]
+                modes = [(mode.lam, mode.phi) for mode in spec.modes]
             else:
-                modes = [(-m.lam, analysis.T @ _eigenvector(spec, -m.lam)) for m in spec.modes]
+                # the partners at -lambda: the whole eigenspace, one vector for each mode
+                # that shares lambda (SM-011)
+                modes = []
+                done: list = []
+                for mode in spec.modes:
+                    # the conjugate of a complex eigenvalue already done comes in below with
+                    # the conjugate vectors; iterating at it again would add each vector twice
+                    if any(abs(mode.lam - d) <= _SAME * abs(d) or abs(mode.lam - d.conjugate()) <= _SAME * abs(d)
+                           for d in done):
+                        continue
+                    done.append(mode.lam)
+                    k = sum(1 for o in spec.modes if abs(o.lam - mode.lam) <= _SAME * abs(mode.lam))
+                    V = analysis.T @ _eigenspace(spec, -mode.lam, k)
+                    modes += [(-mode.lam, V[:, i]) for i in range(k)]
+        from anisotropic_section_model.solid.mode_basis import _SAME, _in_span
+
         lams: list = []
         phis: list = []
         for lam, phi in modes:
@@ -537,7 +562,10 @@ class HygrothermalEndZone:
                 raise ValueError("the modes must decay into the beam: Re lambda < 0 at its start, > 0 at its end")
             phi = np.asarray(phi, dtype=np.complex128).reshape(-1)
             for lj, pj in ((lam, phi), (lam.conjugate(), phi.conj())):
-                if any(abs(lj - l) <= 1e-9 * abs(l) for l in lams):
+                # a mode already used (or the conjugate of a real mode) is skipped; another
+                # mode with the same eigenvalue is not (SM-011)
+                same = [p for l, p in zip(lams, phis) if abs(lj - l) <= _SAME * abs(l)]
+                if _in_span(pj, same):
                     continue
                 lams.append(lj)
                 phis.append(pj)

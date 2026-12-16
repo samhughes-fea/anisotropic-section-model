@@ -1,4 +1,4 @@
-"""``with_pretwist`` and ``with_taper`` are applied once to a section (SA-002, contract 3.12).
+"""``with_pretwist`` and ``with_taper`` are applied once to a section (SA-002, contract 3.14).
 
 Each adds its coupling to the stiffnesses of the section it is called on. A second call on
 the result added the coupling again: twice the taper's 6 x 6, and for the pretwist the
@@ -32,8 +32,8 @@ def straight():
     return SectionAnalysis.from_solid(SolidSectionAnalysis(mesh))
 
 
-def test_contract_minor_is_3_12():
-    assert SECTION_API_VERSION >= (3, 12)
+def test_contract_minor_is_3_14():
+    assert SECTION_API_VERSION >= (3, 14)
 
 
 def test_the_section_records_its_pretwist(straight):
