@@ -106,7 +106,10 @@ def test_modes_that_share_an_eigenvalue_are_all_used(square):
         # every mode found is used (12, plus the conjugate of a complex mode cut off at the
         # 12th), and they are independent: the end-zone fields have full rank
         assert z.lams.size >= 12
-        assert np.linalg.matrix_rank(z._phi, tol=1e-8 * np.linalg.norm(z._phi, 2)) == z.lams.size
+        # unit columns, and the tolerance the end zone itself uses to tell a new mode (1e-6)
+        U = z._phi / np.linalg.norm(z._phi, axis=0)
+        s = np.linalg.svd(U, compute_uv=False)
+        assert s[-1] > 1e-7 * s[0], (side, z.lams, s[-3:])
 
 
 def test_more_slow_modes_leave_less_at_the_end(strip):
