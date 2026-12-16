@@ -80,8 +80,8 @@ def test_a_free_strip_under_a_ply_profile_is_classical_laminate_theory():
 
 
 @pytest.mark.parametrize("eigenstrain, index, rtol", [
-    (None, 0, 2e-4),           # cure profile only: the stretch
-    (EIG, 5, 2e-2),            # an eigenstrain with a shear part in two plies: the box twists
+    (None, 0, 5e-5),           # cure profile only: the stretch (3.1e-5, R14 section 7)
+    (EIG, 5, 1e-2),            # an eigenstrain with a shear part in two plies: the box twists (0.7 %)
 ])
 def test_box_meshed_through_the_plies_matches_the_thin_walls(eigenstrain, index, rtol):
     lam = _lam((0, 90, 90, 0))
@@ -105,10 +105,17 @@ def test_ply_coordinates_of_a_mesh_through_the_plies():
     for e in range(len(mesh.elements)):
         z = [coords.zeta(e, *mesh.nodes[n]) for n in mesh.elements[e]]
         assert min(z) >= -1.0 - 1e-9 and max(z) <= 1.0 + 1e-9
-    # a ply split in two rows: the bottom row spans [-1, 0]
-    e0 = next(e for e, t in enumerate(mesh.plies) if t == (1, 1) and mesh.stations[e] == 1)
-    z = [coords.zeta(e0, *mesh.nodes[n]) for n in mesh.elements[e0]]
-    assert (min(z), max(z)) in [pytest.approx((-1.0, 0.0), abs=1e-9), pytest.approx((0.0, 1.0), abs=1e-9)]
+    # a ply split in two rows: the row further along the wall normal (-sin a, cos a) spans
+    # [0, 1], the other [-1, 0] (a mirrored ply coordinate would swap them)
+    for station in (1, 2):
+        rows = [e for e, t in enumerate(mesh.plies) if t == (1, 1) and mesh.stations[e] == station]
+        assert len(rows) == 2
+        a = np.radians(mesh.alpha[rows[0]])
+        normal = np.array([-np.sin(a), np.cos(a)])
+        rows.sort(key=lambda e: mesh.nodes[mesh.elements[e]].mean(axis=0) @ normal)
+        for e, span in zip(rows, ((-1.0, 0.0), (0.0, 1.0))):
+            z = [coords.zeta(e, *mesh.nodes[n]) for n in mesh.elements[e]]
+            assert (min(z), max(z)) == pytest.approx(span, abs=1e-9), (station, e)
 
 
 def _anisotropic_rectangle(theta=30.0):

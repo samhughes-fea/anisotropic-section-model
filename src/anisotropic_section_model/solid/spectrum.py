@@ -77,8 +77,9 @@ At first order in the taper (R13 section 6d) the mode is
   coefficients that the integration by parts leaves (``-Cx_x^T g - Mx_x g'``).
 
 Checked against the tapered body solved along the span (a Kantorovich model on the moved
-station meshes): the first order removes 100 to 400 times the leading order's error in the
-local decay rate, and what is left falls as the square of the taper.
+station meshes): the first order removes 40 to 400 times the leading order's error in the
+local decay rate (40 at the largest taper of example 52, 100 to 400 at the smaller ones),
+and what is left falls 5 to 9 times as the taper halves, at least as the square of the taper.
 
 Classification
 --------------
