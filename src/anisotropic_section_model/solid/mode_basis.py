@@ -48,8 +48,19 @@ mode-basis beam on these matrices must not turn its fields again. The plane-sect
 then strain as the curved beam does, ``gamma = u' + k x u + e_1 x theta``,
 ``kappa = theta' + k x theta`` (``beam_strain_map``), the central roots of the projected
 equation are 0 and the frame's rates ``+-i |k|``, and the ``"spectral"`` basis keeps the
-curved section's decaying roots exactly. The section contract carries it from 3.6. A
-section solved with ``taper_rates`` is refused for now.
+curved section's decaying roots exactly. The section contract carries it from 3.6.
+
+On a section solved with ``taper_rates`` (straight or curved) the fields ``Phi`` are the
+station's, nodal values that follow the material points as the section moves along the
+beam, and ``stiffness`` and ``mass`` are the tapered station's (the fibre tilt and the
+drift ``B~`` in). ``stiffness_rate`` and ``mass_rate`` are their rates along the beam at
+fixed material point (per unit length of the reference axis, from ``_taper_rates``), so a
+beam on ``K(x) = K + (x - x_s) K_x`` meets the first-order tapered equation of R13 section
+6d, ``x_s`` the station. The first six fields keep their meaning at the station; away from
+it a rigid rotation held by constant ``q`` strains through the drift, which the rates carry.
+``reach`` ``= |K| / |K_x|`` is the distance over which the first-order change stays small.
+With the ``"spectral"`` basis the projected equation keeps each kept mode's ``lam_shift``
+and ``lam_rate`` exactly (it holds both members of each ``+-lambda`` pair).
 
 Public API
 ----------
@@ -131,6 +142,13 @@ class ModeBasis:
     nodal vector (engine axes, 3 per node), so that ``U = fields @ q`` in this basis' frame
     (``mapped`` keeps that true). ``section_strength.SectionStrength.from_solid(mode_basis=)``
     recovers stresses from ``[q'; q]`` with them. Not part of the section contract.
+
+    On a section solved with ``taper_rates``, ``stiffness_rate`` (2n, 2n) and ``mass_rate``
+    (n, n) are the rates of ``stiffness`` and ``mass`` along the beam at fixed material
+    point, about the solved station, per unit length of the reference axis;
+    ``load_rates`` the rates of ``loads``; ``reach`` the length ``|K| / |K_x|`` (2-norms)
+    over which the first-order change stays small (module docstring). All are ``None`` (or
+    empty) on a prismatic section. ``support_rows`` hold at the station.
     """
 
     kind: str
@@ -143,6 +161,10 @@ class ModeBasis:
     loads: Dict[str, npt.NDArray[np.float64]] = dc_field(default_factory=dict)
     damping: Optional[npt.NDArray[np.float64]] = None
     fields: Optional[npt.NDArray[np.float64]] = dc_field(default=None, repr=False, compare=False)
+    stiffness_rate: Optional[npt.NDArray[np.float64]] = None
+    mass_rate: Optional[npt.NDArray[np.float64]] = None
+    load_rates: Dict[str, npt.NDArray[np.float64]] = dc_field(default_factory=dict)
+    reach: Optional[float] = None
 
     @property
     def n(self) -> int:
@@ -215,6 +237,9 @@ class ModeBasis:
             supports={k: R @ Lq.T for k, R in self.supports.items()},
             loads={k: L2 @ f for k, f in self.loads.items()},
             fields=None if self.fields is None else self.fields @ Lq.T,
+            stiffness_rate=None if self.stiffness_rate is None else L2 @ self.stiffness_rate @ L2.T,
+            mass_rate=None if self.mass_rate is None else Lq @ self.mass_rate @ Lq.T,
+            load_rates={k: L2 @ f for k, f in self.load_rates.items()},
             frame=frame,
             rates=_triple(np.asarray(L)[3:, 3:] @ np.asarray(self.rates, dtype=np.float64)),
         )
@@ -225,9 +250,45 @@ class ModeBasis:
 # ---------------------------------------------------------------------- #
 class _Operators:
     def __init__(self, analysis) -> None:
-        if getattr(analysis, "taper_rates", None) is not None:
-            raise NotImplementedError("a mode basis of a section solved with taper_rates is not available yet")
         self.analysis = analysis
+        self.tapered = getattr(analysis, "taper_rates", None) is not None
+
+    @cached_property
+    def rates(self) -> Dict[str, sp.csr_matrix]:
+        """On a tapered section, the rates along the beam at fixed material point of ``xx``,
+        ``xs``, ``ss`` and ``M`` (the station's material stiffness, ``B`` before the drift,
+        as ``SolidSectionAnalysis._taper_matrices``)."""
+        from anisotropic_section_model.solid.section_analysis import _taper_rates
+
+        an = self.analysis
+        nf = an.n_full
+        mesh = an.mesh
+        keys = ("xx", "xs", "ss", "M")
+        rows, cols = [], []
+        vals: Dict[str, list] = {k: [] for k in keys}
+        by_el: Dict[int, list] = {}
+        for p in an._points:
+            by_el.setdefault(p.element, []).append(p)
+        for pts in by_el.values():
+            d = pts[0].dofs
+            nd = d.size
+            blk = {k: np.zeros((nd, nd)) for k in keys}
+            rho = float(mesh.materials[mesh.material_ids[pts[0].element]].rho)
+            for p in pts:
+                _, B_x, Nx_x, w_x = _taper_rates(p)
+                w, C, B, Nx = p.weight, p.C0, p.B0, p.Nx
+                CB, CN = C @ B, C @ Nx
+                blk["xx"] += w_x * Nx.T @ CN + w * (Nx_x.T @ CN + CN.T @ Nx_x)
+                blk["xs"] += w_x * Nx.T @ CB + w * (Nx_x.T @ CB + CN.T @ B_x)
+                blk["ss"] += w_x * B.T @ CB + w * (B_x.T @ CB + CB.T @ B_x)
+                blk["M"] += w_x * rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+            r, c = np.meshgrid(d, d, indexing="ij")
+            rows.append(r.ravel())
+            cols.append(c.ravel())
+            for k in keys:
+                vals[k].append(blk[k].ravel())
+        r, c = np.concatenate(rows), np.concatenate(cols)
+        return {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
 
     @cached_property
     def full(self) -> Dict[str, sp.csr_matrix]:
@@ -284,6 +345,11 @@ class _Operators:
         P[0::3, 4] = z
         P[0::3, 5] = -y
         return P
+
+
+def _station(analysis):
+    """The prismatic station of a tapered section (the analysis itself otherwise)."""
+    return analysis._straight if getattr(analysis, "taper_rates", None) is not None else analysis
 
 
 def _triple(v) -> Tuple[float, float, float]:
@@ -392,7 +458,9 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     ``SolidSectionAnalysis.hygrothermal`` takes; ``ModeBasis.loads`` then holds each one's
     vector ``f = [Phi^T r_x; Phi^T r_s]`` on ``[q'; q]``, with ``r_x = int N_x^T tau_T dA``
     and ``r_s = int B^T tau_T dA`` the work of its eigenstress ``tau_T = C eps_T``
-    (``solid.hygrothermal.eigenstress_load``). Straight sections only for now.
+    (``solid.hygrothermal.eigenstress_load``). On a tapered section the eigenstress is the
+    tilted one and ``ModeBasis.load_rates`` holds each vector's rate along the beam (the
+    free strain follows the material, R14 section 3f).
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
@@ -405,7 +473,7 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     if kind == "beam":
         if n_modes:
             raise ValueError("the beam basis has no distortional modes (n_modes must be 0)")
-        sol = analysis._solution
+        sol = _station(analysis)._solution  # a tapered section's fields are its station's
         W = np.hstack([sol["W0"], sol["W1"]])
         W = _project_out(W, P, G)
         E = _orthonormal_columns(W, G, _norm_scale(W, G))
@@ -418,7 +486,7 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     else:
         from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 
-        modes = SolidCrossSectionModes(analysis, max_modes=max(int(n_modes), 1))
+        modes = SolidCrossSectionModes(_station(analysis), max_modes=max(int(n_modes), 1))
         if not 0 <= n_modes <= modes.n_modes:
             raise ValueError(f"asked for {n_modes} distortional modes; the section has {modes.n_modes}")
         Om = np.asarray(T @ modes._warping)
@@ -426,7 +494,8 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
         D = np.asarray(T @ modes._modes[1][:, :n_modes])
         U = np.asarray(T @ modes._modes[2][:, :n_modes])
         axial = np.hstack([Om, U])
-        comp = _companions(ops, axial) if axial.shape[1] else np.zeros((P.shape[0], 0))
+        comp = (_companions(_Operators(_station(analysis)) if ops.tapered else ops, axial) if axial.shape[1]
+                else np.zeros((P.shape[0], 0)))
         groups = [(Om, "gbt_warping", "axial warping"), (S, "gbt_poisson", "poisson warping"),
                   (D, "gbt_distortion", "distortion"), (U, "gbt_distortional_warping", "distortional warping"),
                   (comp, "poisson_companion", "poisson companion")]
@@ -474,14 +543,33 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     kr = getattr(analysis, "_rates", None)
     rates = (0.0, 0.0, 0.0) if kr is None else _triple(kr)
     vectors: Dict[str, npt.NDArray[np.float64]] = {}
+    vector_rates: Dict[str, npt.NDArray[np.float64]] = {}
     if loads:
-        from anisotropic_section_model.solid.hygrothermal import eigenstress_load
+        from anisotropic_section_model.solid.hygrothermal import _tapered_load, eigenstress_load
 
         for name, load in loads.items():
-            rx, rs = eigenstress_load(analysis, load)
+            if ops.tapered:
+                _, _, _, (rx, rs, _), (rx1, rs1) = _tapered_load(analysis, load)
+                vector_rates[str(name)] = np.concatenate([Phi.T @ rx1, Phi.T @ rs1])
+            else:
+                rx, rs = eigenstress_load(analysis, load)
             vectors[str(name)] = np.concatenate([Phi.T @ rx, Phi.T @ rs])
+    K_x = M_x = None
+    reach = None
+    if ops.tapered:
+        dr = ops.rates
+        Ax = Phi.T @ (dr["xx"] @ Phi)
+        Bx = Phi.T @ (dr["xs"] @ Phi)
+        Cx = Phi.T @ (dr["ss"] @ Phi)
+        K_x = np.block([[Ax, Bx], [Bx.T, Cx]])
+        K_x = 0.5 * (K_x + K_x.T)
+        M_x = Phi.T @ (dr["M"] @ Phi)
+        M_x = 0.5 * (M_x + M_x.T)
+        nx = float(np.linalg.norm(K_x, 2))
+        reach = float(np.linalg.norm(K, 2)) / nx if nx > 0.0 else float("inf")
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,
-                     loads=vectors, damping=Kd, fields=np.asarray(Phi, dtype=np.float64))
+                     loads=vectors, damping=Kd, fields=np.asarray(Phi, dtype=np.float64),
+                     stiffness_rate=K_x, mass_rate=M_x, load_rates=vector_rates, reach=reach)
 
 
 def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:
@@ -546,7 +634,7 @@ def _spectral_fields(analysis, ops: _Operators, n_modes: int):
         raise ValueError("the spectral basis needs n_modes >= 1 decaying modes")
     G, P, T = ops.metric, ops.plane, analysis.T
     spec = SectionSpectrum(analysis, n_modes=n_modes)
-    sol = analysis._solution
+    sol = _station(analysis)._solution  # a tapered section's fields are its station's
     cols = [np.hstack([sol["W0"], sol["W1"]])]
     meta: list = [("central", "saint-venant warping", None)] * cols[0].shape[1]
     lam_all, Z = spec._eigen
