@@ -24,6 +24,7 @@ requests.
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
 | [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
 | [SM-011](#sm-011) | solid engine | `HygrothermalEndZone` and the spectral mode basis drop modes that share an eigenvalue | Fixed | #299 | next |
+| [SM-012](#sm-012) | solid engine | The tapered spectrum's first-order terms are wrong at a repeated eigenvalue | Fixed | #300 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -370,6 +371,33 @@ round-off and the end zone keeps 12 independent modes out of 12
 the orthotropic square's spectral basis is singular at every kept root to the root's
 multiplicity (`tests/test_spectral_mode_basis.py::test_a_repeated_eigenvalue_keeps_every_partner`).
 Both fail before the fix. Sections without repeated eigenvalues give the same modes.
+
+### SM-012
+
+**Status:** Fixed 2026-12-16 ([#298](https://github.com/samhughes-fea/anisotropic-section-model/issues/298), [#300](https://github.com/samhughes-fea/anisotropic-section-model/pull/300)); found by the 2026-12-12 review of #252.
+
+**Symptom.** On a tapered section whose spectrum has a repeated eigenvalue, the
+`SpectralMode` first-order terms came out as arbitrary numbers. A carbon square (4 x 4,
+fibres along the beam) has double roots at -13.75 and -17.73 per metre: under a taper that
+splits them, `lam_rate` was 0.04 and -0.91 where the moved station gives 0.358 and -0.770,
+and `transport` was 2e13 and 4e12; scaled uniformly (similar sections, where every mode
+has one transport, 0.025), the two modes of a double root had 0.015 and 0.030.
+
+**Root cause.** `_first_order` assumes a simple eigenvalue. The left vector came from
+inverse iteration at `-lambda` on one fixed starting vector, so at a repeated eigenvalue it
+was one arbitrary vector of the left eigenspace; the bordered solve for `phi'` was singular,
+since the pencil keeps another null vector; and nothing guarded `phi^T A phi` near zero.
+
+**Fix.** The modes of a repeated eigenvalue are treated together by degenerate
+perturbation on the eigenspace (R13 section 6e): the rates are the eigenvalues of the
+reduced problem and the modes are turned to its eigenvectors, the transport solves the
+pencil bordered by every mode of the eigenspace. Where a mode's own first order does not
+exist (a defective eigenvalue, coupled shifts, a taper that splits the eigenvalue, for the
+transport, or a bilinear norm near zero) its terms are NaN with a `RuntimeWarning`.
+
+**Verification.** `tests/test_section_spectrum_tapered.py::test_a_repeated_eigenvalue_of_similar_sections_has_the_simple_modes_terms`
+and `::test_a_repeated_eigenvalue_split_by_the_taper`, both failing before the fix. Simple
+eigenvalues are unchanged (the other tapered-spectrum tests, the slow body check included).
 
 ## GBT and restrained torsion (GB)
 
