@@ -60,8 +60,8 @@ import scipy.sparse as sp
 from anisotropic_section_model.solid.elements import shape
 from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
-from anisotropic_section_model.solid.material import _PAIRS, material_axes
-from anisotropic_section_model.solid.operator_derivative import (STILL, PointRate, constraint_rate,
+from anisotropic_section_model.solid.material import material_axes
+from anisotropic_section_model.solid.operator_derivative import (STILL, PointRate, _bond_pair, constraint_rate,
                                                                  curved_solution_rate,
                                                                  matrices_rate, point_rates, taper_jets_rate,
                                                                  tapered_solution_2_rate, tapered_solution_rate)
@@ -93,18 +93,6 @@ class TiltParameter:
 _TURNS = ("angle", "tilt")                              # kinds that turn the material axes
 
 _MASS_KEYS = ("m", "my", "mz", "yy", "zz", "yz")
-
-
-def _bond_pair(R: np.ndarray, dR: np.ndarray) -> np.ndarray:
-    """``T(R, dR) + T(dR, R)``: the derivative of ``bond_matrix`` along ``dR``."""
-    T = np.zeros((6, 6))
-    for I, (i, j) in enumerate(_PAIRS):
-        for J, (k, m) in enumerate(_PAIRS):
-            v = R[i, k] * dR[j, m] + dR[i, k] * R[j, m]
-            if k != m:
-                v += R[i, m] * dR[j, k] + dR[i, m] * R[j, k]
-            T[I, J] = v
-    return T
 
 
 def _axes_rate(theta_deg: float, alpha_deg: float, tilt_deg: float = 0.0, kind: str = "angle") -> np.ndarray:

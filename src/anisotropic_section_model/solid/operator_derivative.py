@@ -51,6 +51,7 @@ import numpy.typing as npt
 from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
 from anisotropic_section_model.solid.elements import quadrature, shape
+from anisotropic_section_model.solid.material import _PAIRS
 from anisotropic_section_model.solid.section_analysis import (_XX, _XY, _XZ, _frame_turning, _gradient_rows,
                                                                _operators)
 
@@ -96,10 +97,21 @@ def _skew(v: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     return np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
 
 
+def _bond_pair(R: np.ndarray, dR: np.ndarray) -> np.ndarray:
+    """``T(R, dR) + T(dR, R)``: the derivative of ``bond_matrix`` along ``dR``."""
+    T = np.zeros((6, 6))
+    for I, (i, j) in enumerate(_PAIRS):
+        for J, (k, m) in enumerate(_PAIRS):
+            v = R[i, k] * dR[j, m] + dR[i, k] * R[j, m]
+            if k != m:
+                v += R[i, m] * dR[j, k] + dR[i, m] * R[j, k]
+            T[I, J] = v
+    return T
+
+
+
 def bond_pair(R: npt.NDArray[np.float64], dR: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """The derivative of ``bond_matrix_3d(R)`` along ``dR`` (it is bilinear in ``R``)."""
-    from anisotropic_section_model.solid.layup_sensitivity import _bond_pair
-
     return _bond_pair(R, dR)
 
 
