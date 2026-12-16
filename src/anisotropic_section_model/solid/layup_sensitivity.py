@@ -115,12 +115,13 @@ def _axes_rate(theta_deg: float, alpha_deg: float, tilt_deg: float = 0.0, kind: 
 
 
 def material_derivative(material, theta_deg: float, alpha_deg: float, tilt_deg: float = 0.0,
-                        kind: str = "angle") -> npt.NDArray[np.float64]:
+                        kind: str = "angle", loss: bool = False) -> npt.NDArray[np.float64]:
     """``d C / d theta`` (``kind="angle"``) or ``d C / d phi`` (``kind="tilt"``), (6, 6, per
-    degree), of the material's ``stiffness_in_section(theta, alpha, phi)``."""
+    degree), of the material's ``stiffness_in_section(theta, alpha, phi)``; with ``loss``, of
+    its ``loss_stiffness_in_section`` (the loss stiffness turns with ``C``)."""
     R = material_axes(theta_deg, alpha_deg, tilt_deg)
     T, dT = bond_matrix_3d(R), _bond_pair(R, _axes_rate(theta_deg, alpha_deg, tilt_deg, kind))
-    Cm = material.stiffness()
+    Cm = material.loss_stiffness() if loss else material.stiffness()
     dC = dT @ Cm @ T.T + T @ Cm @ dT.T
     return 0.5 * (dC + dC.T)
 
@@ -232,9 +233,9 @@ def _assemble(an, rates: List[_Rate]) -> Dict[str, Any]:
     reduction (``full``) for the point rates ``rates``."""
     nf = an.n_full
     rr, cc, ev, cv = [], [], [], []
-    R = np.zeros((nf, 6))
-    L = np.zeros((nf, 6))
-    A = np.zeros((6, 6))
+    R = np.zeros((nf, 6), dtype=an._dtype)
+    L = np.zeros((nf, 6), dtype=an._dtype)
+    A = np.zeros((6, 6), dtype=an._dtype)
     for p, q in zip(an._points, rates):
         if q is _STILL or (q.dC is None and not q.moves):
             continue
@@ -283,8 +284,8 @@ def _full_matrices(an):
     if cache is None:
         nf = an.n_full
         rr, cc, ev, cv = [], [], [], []
-        R = np.zeros((nf, 6))
-        L = np.zeros((nf, 6))
+        R = np.zeros((nf, 6), dtype=an._dtype)
+        L = np.zeros((nf, 6), dtype=an._dtype)
         for p in an._points:
             d, w = p.dofs, p.weight
             CB, CZ = p.C @ p.B, p.C @ p.Z
@@ -359,7 +360,8 @@ def _zero(param, an, benscoter, geometric, moves=False) -> SectionDerivative:
     return SectionDerivative(param, z6, z6.copy(), {k: 0.0 for k in _MASS_KEYS}, z6.copy(),
                              np.zeros((8, 8)) if benscoter else None, 0.0,
                              np.zeros((7, 6)) if geometric else None, np.zeros(n), 0.0,
-                             axial_positions=np.zeros((n, 2)) if moves else None)
+                             axial_positions=np.zeros((n, 2)) if moves else None,
+                             damping=z6.copy() if an.has_damping else None)
 
 
 def _axial_modulus_derivative(C: np.ndarray, dC: np.ndarray) -> float:
@@ -397,8 +399,9 @@ def _mass_rate(an, rates: List[_Rate]) -> Dict[str, float]:
     return t
 
 
-def _parameter_rates(an, param: LayupParameter):
-    """The point rates and tie-matrix rate of ``param``, or ``None`` when it tags no element."""
+def _parameter_rates(an, param: LayupParameter, loss: bool = False):
+    """The point rates and tie-matrix rate of ``param``, or ``None`` when it tags no element.
+    With ``loss`` (``an`` the loss twin) the material rate is complex, ``dC + i dC''``."""
     mesh = an.mesh
     if mesh.plies is None:
         raise ValueError(f"section {mesh.section_id}: the 2D mesh has no ply tags (SectionMesh.plies, "
@@ -415,6 +418,10 @@ def _parameter_rates(an, param: LayupParameter):
         raise ValueError(f"a 2D section takes a ply's angle, tilt or thickness, not {param.kind!r}")
     dC = {e: material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e], mesh.alpha[e],
                                  mesh.tilt_of(e), param.kind) for e in elems}
+    if loss:
+        dC = {e: dC[e] + 1j * material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e],
+                                                  mesh.alpha[e], mesh.tilt_of(e), param.kind, loss=True)
+              for e in elems}
     return dC, None, _point_rates(an, dC, None), None
 
 
@@ -439,7 +446,7 @@ def _fields_rate(an, rates: List[_Rate], dT, dC: Optional[Dict[int, np.ndarray]]
     W0, W1 = W0f[free_dofs], W1f[free_dofs]
 
     def dS_times(W, P):
-        out = np.zeros((n_tot, W.shape[1]))
+        out = np.zeros((n_tot, W.shape[1]), dtype=an._dtype)
         out[:nd] = dm["E"] @ W + dm["R"] @ P
         out[nd:nd + 6] = dm["R"].T @ W + dm["A"] @ P
         return out
@@ -447,7 +454,7 @@ def _fields_rate(an, rates: List[_Rate], dT, dC: Optional[Dict[int, np.ndarray]]
     dX1 = lu.solve(-dS_times(W1, P1))
     dW1, dP1 = dX1[:nd], dX1[nd:nd + 6]
     Cx, L, dCx, dL = m["Cx"], m["L"], dm["Cx"], dm["L"]
-    drhs = np.zeros((n_tot, 6))
+    drhs = np.zeros((n_tot, 6), dtype=an._dtype)
     drhs[:nd] = -(dCx - dCx.T) @ W1 - (Cx - Cx.T) @ dW1 + dL @ P1 + L @ dP1
     drhs[nd:nd + 6] = -dL.T @ W1 - L.T @ dW1
     dX0 = lu.solve(drhs - dS_times(W0, P0))
@@ -482,7 +489,7 @@ def _general_fields_rate(an, rates: List[_Rate], dT, dC: Dict[int, np.ndarray], 
     if dT is not None:
         dW0f, dW1f = dW0f + dT @ G.v, dW1f + dT @ W1.v
     sol = an._solution
-    dP0 = P.d if P.d is not None else np.zeros((6, 6))
+    dP0 = P.d if P.d is not None else np.zeros((6, 6), dtype=an._dtype)
     return dm, (sol["P0"], sol["W0"], sol["W1"]), (dP0, dW0f, dW1f)
 
 
@@ -584,7 +591,7 @@ def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geomet
 
     dH = None
     if geometric:
-        dH = np.zeros((7, 6))
+        dH = np.zeros((7, 6), dtype=an._dtype)
         for p, q in zip(an._points, rates):
             Phi = phi(p, P0, W0f, W1f)
             ds = p.C @ _dphi(an, p, q, fields, dfields)
@@ -606,13 +613,29 @@ def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geomet
     from anisotropic_section_model.thin_walled.layup_sensitivity import _mass_matrix
 
     return SectionDerivative(param, dF, dK, dmass, _mass_matrix(dmass), dK8, dI, dH, dw, 0.0,
-                             axial_positions=dpos)
+                             axial_positions=dpos, damping=_damping_rate(an, param))
+
+
+def _damping_rate(an, param: LayupParameter) -> Optional[npt.NDArray[np.float64]]:
+    """``d damping_matrix`` (6, 6): ``Im dK`` of the loss twin (complex moduli ``C + i C''``,
+    ``_loss_twin``), the elastic derivative taken in complex arithmetic with the material rate
+    ``dC + i dC''`` (R8.17); ``None`` on an undamped section."""
+    if not an.has_damping:
+        return None
+    tw = an._loss_twin
+    got = _parameter_rates(tw, param, loss=True)
+    if got is None:
+        return np.zeros((6, 6))
+    dC, V, rates, dT = got
+    _, fields, dfields = _fields_rate(tw, rates, dT, dC, V)
+    dD = np.asarray(_stiffness_rate(tw, rates, fields, dfields)[1]).imag
+    return 0.5 * (dD + dD.T)
 
 
 def _stiffness_rate(an, rates, fields, dfields):
     """``(d flexibility, d stiffness)`` from the fields and their derivatives (step 3)."""
     P0, W0f, W1f = fields
-    dF = np.zeros((6, 6))
+    dF = np.zeros((6, 6), dtype=an._dtype)
     for p, q in zip(an._points, rates):
         dF += _energy_rate(p, q, an._phi(p, P0, W0f, W1f), _dphi(an, p, q, fields, dfields))
     dF = 0.5 * (dF + dF.T)

@@ -287,6 +287,23 @@ step-dependence too (1e-5 of the derivative); at a held step they agree to round
 A tapered section's restrained warping is its prismatic station's (R9 section 3.5), so its
 Benscoter derivative is the station's, with the tapered 6 × 6's derivative in its leading block.
 
+### 3.10 The damping matrix
+
+The section's loss stiffness is $\mathbf{K}'' = \operatorname{Im}\mathbf{K}(\mathbf{C} + i\mathbf{C}'')$
+(R16.3), the elastic section solved with complex moduli. Every step above is algebraic
+in the moduli, so it holds in complex arithmetic and
+
+\begin{equation*}
+\frac{\partial\mathbf{K}''}{\partial p} = \operatorname{Im}\,\delta\mathbf{K}\big|_{\mathbf{C} + i\mathbf{C}'',\; \delta\mathbf{C} + i\,\delta\mathbf{C}''},
+\tag{R8.17}
+\end{equation*}
+
+the derivative of section 3.5 (or 3.9) taken on the complex twin with the material rate
+$\delta\mathbf{C} + i\,\delta\mathbf{C}''$. The loss stiffness turns with the ply as
+$\mathbf{C}$ does, so an angle or a tilt gives $\delta\mathbf{C}''$ by (R8.8) with
+$\mathbf{C}''$ for $\mathbf{C}$; a thickness moves the points of both alike. One complex
+derivative solve per parameter, on a section whose materials carry loss factors.
+
 ## 4. Algorithm
 
 1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the
@@ -294,7 +311,8 @@ Benscoter derivative is the station's, with the tapered 6 × 6's derivative in i
 2. Assemble $\delta\mathcal{K}$ and $\delta\mathbf{b}$, solve (R8.5) with the factorisation
    of $\mathcal{K}$ already held, form (R8.6), the mass, Benscoter and second-order derivatives.
    On a curved, twisted or tapered meshed section, differentiate the points (R8.14)–(R8.15),
-   assemble the matrices' derivatives and solve the tangents (R8.16).
+   assemble the matrices' derivatives and solve the tangents (R8.16). With loss factors,
+   repeat step 2 on the complex twin for the damping matrix (R8.17).
 3. For the stresses, rerun the recovery of R7 for the unit forces with (R8.9)–(R8.11)
    alongside, giving $\mathbf{S}_i'$.
 4. For exposures, evaluate the criteria and their stress gradients once per force set and
@@ -306,7 +324,8 @@ Benscoter derivative is the station's, with the tapered 6 × 6's derivative in i
 `wall_law_derivative` (R8.4), `section_derivative` (R8.5)–(R8.6), `gbt_section_derivative`
 (R8.7), `section_analysis_derivative` (the station's `SectionAnalysis`, frame B). `solid.layup_sensitivity`:
 `material_derivative`, `solid_section_derivative` (R8.8). `solid.operator_derivative`:
-`point_rates` (R8.14)–(R8.15), `matrices_rate`, `constraint_rate` and the solve tangents (R8.16). `thin_walled.stress_derivative.wall_point_stress_derivative`
+`point_rates` (R8.14)–(R8.15), `matrices_rate`, `constraint_rate` and the solve tangents (R8.16);
+`SectionDerivative.damping` (R8.17). `thin_walled.stress_derivative.wall_point_stress_derivative`
 (R8.9)–(R8.11) and `solid.layup_sensitivity.point_stress_derivative`.
 `SectionStrength.influence_derivative`, `stress_derivative`, `gradients`, `derivative`,
 `derivatives` (R8.12); `SectionStrengthDerivative.critical` and `CriticalDerivative` (R8.13).
@@ -348,6 +367,8 @@ against finite differences. `tests/test_taper.py`: derivatives of tapered sectio
 mass, Benscoter and second-order derivatives and the ply stresses for a ply's angle,
 thickness and tilt on straight, curved, twisted, tapered (first and second order) sections
 and their combinations, against five-point differences of the rebuilt section, to 3e-5.
+The damping matrix's derivative is checked the same way, to 3e-5 plus the complex solves'
+round-off ($3\times10^{-8}$ of the loss stiffness over the step, which the curved tilt reaches).
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 

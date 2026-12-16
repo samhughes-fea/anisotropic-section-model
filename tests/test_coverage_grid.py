@@ -221,12 +221,40 @@ def _section_derivative(an, param):
             "mass": np.array([d.mass["m"], d.mass["mY"], d.mass["mX"]])}
 
 
+def _engine(name: str, value):
+    """A frame-B derivative field in the engine frame, as the solid analysis gives its values."""
+    from anisotropic_section_model.section_analysis import _FIELD_MAPS
+
+    return _FIELD_MAPS[name](value, False)
+
+
+#: the loss factors of the damped twin of the derivative grid's box
+_LOSS = DampingProperties.transversely_isotropic(0.002, 0.010, 0.015)
+
+
+def _damped(an) -> SolidSectionAnalysis:
+    """``an`` with loss factors on its material (same geometry, taper order and jet step)."""
+    mesh = dataclasses.replace(an.mesh, materials={k: dataclasses.replace(m, damping=_LOSS)
+                                                   for k, m in an.mesh.materials.items()})
+    out = SolidSectionAnalysis(mesh, initial_curvature=an.initial_curvature, taper_rates=an.taper_rates,
+                               taper_order=an.taper_order)
+    if "_JET_STEP" in an.__dict__:
+        out._JET_STEP = an._JET_STEP
+    return out
+
+
 #: output -> (its values on a section, their derivative for a parameter)
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
     "ply stresses": (lambda an: {"influence": SectionStrength.from_solid(an, _STRENGTH).influence},
                      lambda an, p: {"influence": SectionStrength.from_solid(an, _STRENGTH).influence_derivative(p)}),
+    "damping matrix": (lambda an: {"damping": _damped(an).damping_matrix},
+                       lambda an, p: {"damping": _engine("damping", solid_section_derivative(_damped(an), p).damping)}),
 }
+
+#: the round-off of an output's solves relative to its value (the loss part of a complex solve
+#: carries the elastic part's round-off, about 1e-8 of the loss on a curved section)
+D_NOISE = {"damping": 3e-8}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
@@ -248,4 +276,5 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
         fd = (vals[-2][key] - 8.0 * vals[-1][key] + 8.0 * vals[1][key] - vals[2][key]) / (12.0 * h)
         # a derivative that vanishes (the mass under an angle) is compared with the value's size
         scale = max(np.abs(fd).max(), 1e-5 * np.abs(base[key]).max())
-        assert np.abs(ex - fd).max() <= 3e-5 * scale, f"{key}: {np.abs(ex - fd).max() / scale:.1e}"
+        noise = D_NOISE.get(key, 0.0) * np.abs(base[key]).max() / h
+        assert np.abs(ex - fd).max() <= 3e-5 * scale + noise, f"{key}: {np.abs(ex - fd).max() / scale:.1e}"
