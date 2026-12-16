@@ -55,6 +55,7 @@ release.
 | FD-045 | Contract 3.11: `SectionAnalysis.with_curvature`, the Winkler correction as a station modifier | [R9](../r/R9_pretwist_taper.md) §3.7, [D10](D10_package_boundary.md) | `test_section_with_curvature.py` | #240 | next |
 | FD-046 | Mode bases of tapered sections (A2, contract 3.13): `ModeBasis.stiffness_rate`, `mass_rate`, `load_rates`, `reach` | [R5](../r/R5_gbt.md) §3.8 | `test_mode_basis_tapered.py` | #315 | next |
 | FD-047 | GBT matrices of tapered sections (A2, contract 3.15): `SolidCrossSectionModes.stiffness_rate`, `mass_rate`; `SectionAnalysis.gbt_stiffness_rate`, `gbt_mass_rate` | [R5](../r/R5_gbt.md) §3.9 | `test_gbt_tapered.py` | #317 | next |
+| FD-048 | Stresses from Benscoter strains on tapered sections (A2): `point_stresses(benscoter=)`, `stress_at(benscoter=)` | [R4](../r/R4_restrained_torsion.md) §5 | `test_benscoter_stresses_tapered.py` | #319 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
