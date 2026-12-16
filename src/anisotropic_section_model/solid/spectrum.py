@@ -801,7 +801,7 @@ def _decay_rates(K: npt.NDArray[np.float64], L0: npt.NDArray[np.float64], L1: np
     B[(deg - 1) * nd:, (deg - 1) * nd:] = P[deg]
     mu = sla.eig(A, B, right=False)
     mu = mu[np.isfinite(mu)]
-    mu = mu[(mu.real < -1e-8 * np.abs(mu)) & (np.abs(mu) > 1e-3)]
+    mu = mu[(mu.real < -1e-4 * np.abs(mu)) & (np.abs(mu) > 1e-3)]
     mu = mu[np.lexsort((mu.imag, -mu.real))]
     return mu / scale
 
@@ -839,7 +839,7 @@ def gbt_decay_rates(stiffness: npt.ArrayLike, n_modes: int, scale: float = 1.0,
     ``(k1, k2, k3)`` (engine frame, as the section was solved): the beam strains are then
     those of the turning frame, ``u' + k x u + e1 x theta`` and ``theta' + k x theta``, and
     the cross-section amplitudes are their fields' own (R5 section 3.10); the central roots
-    ``+-i |k|`` are left out with the rigid motions."""
+    ``+-i |k|`` are left out with the rigid motions (any root with ``|Re lambda| < 1e-4 |lambda|``)."""
     K = np.asarray(stiffness, dtype=np.float64)
     m = int(n_modes)
     ne = K.shape[0]

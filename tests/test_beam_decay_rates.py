@@ -8,6 +8,8 @@ import pytest
 
 from anisotropic_section_model.solid import (SectionMesh, SectionSpectrum, SolidSectionAnalysis,
                                              benscoter_decay_rates, gbt_decay_rates)
+from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
+from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from laminate_constitutive_model import Laminate, create_default_library
 
@@ -66,3 +68,43 @@ def test_benscoter_gives_the_slowest_mode_of_an_i_section():
     assert lam == s.eigenvalues[0] and model is not None
     assert err < 1e-3
     assert s.compare([])[0][1] is None
+
+
+def _box_mesh():
+    al = WallLaminate.from_laminate(Laminate.from_angles(create_default_library().get("Al-6061-T6"), [0], 2e-3))
+    pts = {1: (-0.2, -0.1), 2: (0.2, -0.1), 3: (0.2, 0.1), 4: (-0.2, 0.1)}
+    geom = MidlineGeometry(pts, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)])
+    return SectionMesh.from_thin_walled(geom, {1: al}, elements_along=16, rows_per_ply=2)
+
+
+def test_gbt_rates_on_a_curved_beam_leave_out_the_central_roots():
+    """With ``initial_curvature`` the beam strains turn with the frame; roots on the
+    imaginary axis (the central ``+-i |k|``) are not decay rates, and a slow curvature
+    leaves a straight section's decaying roots nearly where they were."""
+    an = SolidSectionAnalysis(SectionMesh.rectangle(0.3, 0.1, 8, 4, SolidMaterial.isotropic(70e9, 0.3, 2700.0)))
+    K = SolidCrossSectionModes(an).stiffness(2)
+    straight = gbt_decay_rates(K, 2, 0.3)
+    turned = gbt_decay_rates(K, 2, 0.3, initial_curvature=(0.0, 0.0, 0.5))
+    assert np.all(np.abs(turned.real) > 1e-4 * np.abs(turned))
+    near = turned[np.argmin(np.abs(turned - straight[0]))]
+    assert abs(near - straight[0]) < 1e-2 * abs(straight[0])
+
+
+def test_gbt_kinematics_over_stiffen_a_curved_box():
+    """Why solid GBT matrices refuse curved sections (R5 section 3.10): bent to R = 10 m, a
+    0.4 x 0.2 m aluminium box's slowest exact distortion root moves by about 5 %, GBT's by
+    almost 90 %: its axial fields ride on ``a'`` and cannot relax the fibre-length strain
+    of a distortion that is constant along a curved beam."""
+    k = (0.0, 0.0, 0.1)
+    mesh = _box_mesh()
+    exact0 = SectionSpectrum(SolidSectionAnalysis(mesh), n_modes=2).eigenvalues[0]
+    curved = SolidSectionAnalysis(mesh, initial_curvature=k)
+    exact = SectionSpectrum(curved, n_modes=2).eigenvalues[0]
+    modes = SolidCrossSectionModes(curved)
+    with pytest.raises(NotImplementedError, match="over-stiffen"):
+        modes.stiffness(4)
+    K = modes._stiffness(curved._points, 4, None)       # the refused matrices, for the record
+    gbt = gbt_decay_rates(K, 4, 0.4, initial_curvature=k)
+    gbt = gbt[np.argmin(np.abs(gbt - exact))]
+    assert abs(exact - exact0) < 0.1 * abs(exact0)
+    assert abs(gbt - exact) > 0.5 * abs(exact)
