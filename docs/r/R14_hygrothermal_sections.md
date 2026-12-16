@@ -157,7 +157,10 @@ a ply's free strain, this package integrates it over the section):
    is the special case linear in `n` (`ThroughThicknessProfile.from_state`).
 3. **Eigenstrains.** `eps*` is any free strain in the material's axes that is not
    hygrothermal: chemical shrinkage, a residual strain from a process model, a measured
-   field.
+   field. A wall is a plane-stress laminate, so an eigenstrain's `33`, `23` and `13` parts
+   strain each ply freely through its thickness and change no in-plane stress: the
+   thin-walled engine leaves them out and warns (`RuntimeWarning`). A 2D section meshed
+   through the plies keeps all six.
 
 **Walls.** The free resultants `h` are LCM's exact integrals of (R14.8) (`resultant_vector`),
 so (R14.2) to (R14.5) are unchanged. The ply stresses (R14.6) and the interlaminar
