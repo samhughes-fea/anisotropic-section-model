@@ -7,9 +7,11 @@ bending stiffness on a curved beam (contract 3.11).
   are rebuilt on 5 x 5).
 - Its first-order extension-bending coupling, sign included, is that of the section solved on
   the curved beam (``SolidSectionAnalysis(initial_curvature=)``), in either plane.
-- Shear, torsion and mass are unchanged; zero curvature returns the section; a converted
-  section, a section solved with its curvature and a centre of curvature inside the section are
-  refused.
+- Shear, torsion and mass are unchanged; the tension centre follows the corrected 6 x 6, and
+  the section records the curvature applied (``curvature``).
+- Zero curvature returns the section; a converted section, a section solved with its
+  curvature, a section already corrected, a section carrying loads or damping and a centre of
+  curvature inside the section are refused.
 """
 
 import dataclasses
@@ -37,8 +39,8 @@ def straight(mesh):
     return SectionAnalysis.from_solid(SolidSectionAnalysis(mesh))
 
 
-def test_contract_minor_is_3_7():
-    assert SECTION_API_VERSION >= (3, 7)
+def test_contract_minor_is_3_11():
+    assert SECTION_API_VERSION >= (3, 11)
 
 
 @pytest.mark.parametrize("k", [(1.5, 0.0), (0.0, -4.0), (0.8, 2.5)])
@@ -107,3 +109,37 @@ def test_refusals(mesh, straight):
         straight.with_curvature(25.0, 0.0)            # radius 4 cm inside a 10 cm deep section
     with pytest.raises(ValueError, match="axial_points"):
         dataclasses.replace(straight, axial_points=None).with_curvature(0.1, 0.0)
+
+
+@pytest.mark.parametrize("k", [(2.0, 0.0), (0.0, -3.0), (0.8, 2.5)])
+def test_tension_centre_follows_the_corrected_stiffness(straight, k):
+    """The tension centre is the point where an axial force gives no curvature: that of the
+    corrected 6 x 6, as ``from_matrices`` finds it (it stayed at the origin before; at
+    ``k_X = 2/m`` the 0.1 x 0.03 rectangle's moves to ``Y = -1.67 mm``)."""
+    curved = straight.with_curvature(*k)
+    ref = SectionAnalysis.from_matrices(curved.stiffness, frame="public")
+    np.testing.assert_allclose(curved.tension_centre, ref.tension_centre, rtol=1e-9, atol=1e-12)
+    assert curved.curvature == (float(k[0]), float(k[1]))
+    assert straight.curvature is None
+    assert curved.shear_centre == straight.shear_centre
+    if k == (2.0, 0.0):
+        assert curved.tension_centre[1] == pytest.approx(-1.671e-3, rel=2e-3)
+
+
+def test_applying_twice_is_refused(straight):
+    """A second ``with_curvature`` would add the correction again (K[eps, kappa_X] doubled)."""
+    once = straight.with_curvature(2.0, 0.0)
+    with pytest.raises(ValueError, match="already applied"):
+        once.with_curvature(2.0, 0.0)
+    assert once.with_curvature(0.0, 0.0) is once
+
+
+def test_sections_with_loads_or_damping_are_refused(mesh, straight):
+    from laminate_constitutive_model import HygrothermalState
+
+    hot = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh), hygrothermal={"hot": HygrothermalState(delta_temperature=10.0)})
+    with pytest.raises(NotImplementedError, match="with_curvature"):
+        hot.with_curvature(1.0, 0.0)
+    damped = dataclasses.replace(straight, damping=0.01 * straight.stiffness)
+    with pytest.raises(NotImplementedError, match="with_curvature"):
+        damped.with_curvature(1.0, 0.0)

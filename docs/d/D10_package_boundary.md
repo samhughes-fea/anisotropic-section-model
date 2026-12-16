@@ -42,6 +42,12 @@ another frame, and a centre of curvature inside the section. Sections that ASM c
 the curved beam (`initial_curvature`) stay the better route; the entry point that picks the
 method per section kind is the rest of #235.
 
+New optional field `SectionAnalysis.curvature`: the `(k_X, k_Y)` that `with_curvature`
+added, `None` if it was not applied; `with_curvature` refuses a section that carries it (a
+second call would add the correction again), and a section that carries thermal loads or a
+damping matrix (as `with_pretwist` and `with_taper` do). The corrected section's
+`tension_centre` is that of its corrected 6 × 6; the shear centre does not move.
+
 `SECTION_API_VERSION = (3, 11)`. The minor 3.8 was held for this change while it was open
 and is not used: 3.9 and 3.10 merged first.
 

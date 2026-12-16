@@ -417,6 +417,10 @@ class SectionAnalysis:
         ``I_YY = int X^2 dA``, the polar moment ``I_p``, the Saint-Venant torsion constant
         ``J_t`` and the warping constant ``Gamma``. ``None`` for composite sections, which
         have stiffness-weighted constants only.
+    curvature : tuple of float or None
+        ``(k_X, k_Y)`` [1/m] in B that ``with_curvature`` added (its Winkler correction is
+        in the stiffnesses, and ``tension_centre`` follows it); ``None`` if it was not applied
+        (contract v3.11). ``with_curvature`` refuses a section that carries it.
     """
 
     stiffness: npt.NDArray[np.float64]
@@ -452,6 +456,7 @@ class SectionAnalysis:
     mode_basis: Optional["ModeBasis"] = None
     hygrothermal: Optional[Dict[str, SectionHygrothermal]] = None
     damping: Optional[npt.NDArray[np.float64]] = None
+    curvature: Optional[Tuple[float, float]] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -1039,6 +1044,13 @@ class SectionAnalysis:
         if not k_X and not k_Y:
             return self
         self._require_b("with_curvature")
+        if self.curvature is not None:
+            raise ValueError(
+                f"with_curvature was already applied to this section (k_X, k_Y = {self.curvature[0]:g}, "
+                f"{self.curvature[1]:g} 1/m); applying it again would add the correction twice. Apply the "
+                "total curvature once to the uncorrected section")
+        self._refuse_hygrothermal("with_curvature")
+        self._refuse_damping("with_curvature")
         if self.initial_curvature is not None and (self.initial_curvature[0] or self.initial_curvature[1]):
             raise ValueError(
                 "this section was solved with its curvature (initial_curvature k_X, k_Y = "
@@ -1047,7 +1059,8 @@ class SectionAnalysis:
         if self.axial_points is None:
             raise ValueError("curvature needs the section's axial_points (a section with area and inertias)")
         # engine (y, z) = (Y, X) and its curvatures about y, z are (-k_Y, -k_X)
-        return _convert(_convert(self, False)._curvature_engine(-float(k_Y), -float(k_X)), True)
+        out = _convert(_convert(self, False)._curvature_engine(-float(k_Y), -float(k_X)), True)
+        return dataclasses.replace(out, curvature=(float(k_X), float(k_Y)))
 
     def _curvature_engine(self, k_y: float, k_z: float) -> "SectionAnalysis":
         P = np.asarray(self.axial_points, dtype=np.float64)
@@ -1070,10 +1083,17 @@ class SectionAnalysis:
             K[:3, :3] += dD
             return K
 
+        C = add(self.classical_stiffness)
+        # the tension centre moves with the axial-bending block (the shear centre does not:
+        # the shear and torsion rows are unchanged); the same rule as ``from_matrices``
+        Fc = np.linalg.inv(C)
+        A = np.array([[-Fc[1, 2], Fc[1, 1]], [-Fc[2, 2], Fc[2, 1]]])
+        yc, zc = np.linalg.solve(A, -Fc[1:3, 0])
         return dataclasses.replace(
             self,
             stiffness=add(self.stiffness),
-            classical_stiffness=add(self.classical_stiffness),
+            classical_stiffness=C,
+            tension_centre=(float(yc), float(zc)),
             benscoter_stiffness=add(self.benscoter_stiffness),
             third_order_stiffness=add(self.third_order_stiffness),
             gbt_stiffness=add(self.gbt_stiffness),
