@@ -521,14 +521,29 @@ class HygrothermalEndZone:
         sign = -1.0 if side == "start" else 1.0
         self.response = solve(analysis, load)
         if modes is None:
-            from anisotropic_section_model.solid.mode_basis import _eigenvector
+            from anisotropic_section_model.solid.mode_basis import _SAME, _eigenspace
             from anisotropic_section_model.solid.spectrum import SectionSpectrum
 
             spec = SectionSpectrum(analysis, n_modes=n_modes)
             if side == "start":
-                modes = [(m.lam, m.phi) for m in spec.modes]
+                modes = [(mode.lam, mode.phi) for mode in spec.modes]
             else:
-                modes = [(-m.lam, analysis.T @ _eigenvector(spec, -m.lam)) for m in spec.modes]
+                # the partners at -lambda: the whole eigenspace, one vector for each mode
+                # that shares lambda (SM-011)
+                modes = []
+                done: list = []
+                for mode in spec.modes:
+                    # the conjugate of a complex eigenvalue already done comes in below with
+                    # the conjugate vectors; iterating at it again would add each vector twice
+                    if any(abs(mode.lam - d) <= _SAME * abs(d) or abs(mode.lam - d.conjugate()) <= _SAME * abs(d)
+                           for d in done):
+                        continue
+                    done.append(mode.lam)
+                    k = sum(1 for o in spec.modes if abs(o.lam - mode.lam) <= _SAME * abs(mode.lam))
+                    V = analysis.T @ _eigenspace(spec, -mode.lam, k)
+                    modes += [(-mode.lam, V[:, i]) for i in range(k)]
+        from anisotropic_section_model.solid.mode_basis import _SAME, _in_span
+
         lams: list = []
         phis: list = []
         for lam, phi in modes:
@@ -537,7 +552,10 @@ class HygrothermalEndZone:
                 raise ValueError("the modes must decay into the beam: Re lambda < 0 at its start, > 0 at its end")
             phi = np.asarray(phi, dtype=np.complex128).reshape(-1)
             for lj, pj in ((lam, phi), (lam.conjugate(), phi.conj())):
-                if any(abs(lj - l) <= 1e-9 * abs(l) for l in lams):
+                # a mode already used (or the conjugate of a real mode) is skipped; another
+                # mode with the same eigenvalue is not (SM-011)
+                same = [p for l, p in zip(lams, phis) if abs(lj - l) <= _SAME * abs(l)]
+                if _in_span(pj, same):
                     continue
                 lams.append(lj)
                 phis.append(pj)
