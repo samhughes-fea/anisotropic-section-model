@@ -39,8 +39,8 @@ The split follows the suite boundary ([D10](../d/D10_package_boundary.md)):
    cards when they are needed. Temperature-dependent stiffness is out of scope
    ([0009](../decisions/0009-modelling-scope.md)).
 5. **Straight, curved, twisted and tapered sections** (sections 3d and 3f). On a
-   tapered section the free beam is first order in the taper, and its end zone is
-   refused for now.
+   tapered section the free beam is first order in the taper, and its end zone uses the
+   tapered station's own modes (section 3h).
 
 ## 3. Derivation
 
@@ -334,10 +334,7 @@ Checks (`tests/test_hygrothermal_tapered.py`):
   (scale 0.25) of the body's, where the station taken as prismatic misses by 7.5e-2 and
   3.8e-2.
 
-The end zone of a tapered section is refused for now: checked against the same body near
-a free end, the end zone with the twelve slowest modes misses the decaying part by tens
-of per cent even on a prismatic beam, so it cannot yet show the taper's first-order
-change (the modes' `local_rate`, [R13](R13_section_spectrum.md) section 6c).
+The end zone of a tapered section is section 3h.
 
 ## 3g. Loads that vary along curved, twisted and tapered beams
 
@@ -376,6 +373,54 @@ Checks (`tests/test_hygrothermal_gradient_general.py`):
   curved beam the gap is the body's discretisation (1.5e-2, 3.9e-3, 1.1e-3 as its elements
   halve); with a taper scale of 0.25 the first order is within 4.5e-3 (straight) and
   5.6e-3 (curved).
+
+## 3h. The end zone of a tapered section
+
+At the end `x = 0` of a tapered beam the state is the station's free beam (section 3f)
+plus decaying solutions, and the end condition is met with the station's own tractions:
+`t = int N_x^T C (B~ g + N_x g') dA`, with the fibre tilt in `C` and the drift in `B~`. A
+solution near the end is, to first order in the taper, `phi e^{mu x}` with `(mu, phi)` a
+root of the tapered station's own pencil
+
+    Q~(mu) phi = (E~ + mu (C~^T - C~) - mu^2 M~) phi = 0,                    (R14.14)
+
+`E~`, `C~`, `M~` the section's `ss`, `xs`, `xx` operators on its tapered points. Its roots
+come in `+-mu` pairs (`E~`, `M~` symmetric, `C~^T - C~` skew, so `Q~(-mu)^T = Q~(mu)`),
+and to first order they are the frozen station's `lambda + lam_shift`
+([R13](R13_section_spectrum.md) section 6d). On the test block the roots barely move
+(`lam_shift` is itself of second order there, 8e-5 of `lambda` at a 20 % growth rate):
+what the end needs is the modes' fields and tractions on the tapered points. `HygrothermalEndZone` takes the frozen station's modes from
+`SectionSpectrum` and refines each by Newton on `Q~(mu) x = 0`, `w^H x = 1` (`w` the
+starting vector), started at `lambda + lam_shift` (`-` that at an end), in real arithmetic
+for a real root. The rest of section 3c is unchanged.
+
+The modes must be the tapered station's: with the frozen station's, a whole spectrum
+leaves a traction residual of first order at a free end (1.3 % at a 10 % growth rate) and
+the stresses at the end an error of first order (3.6e-2 at 20 %, 1.8e-2 at 10 %). With the
+tapered station's whole spectrum (a dense solve of R14.14, less the 12 roots nearest zero,
+the central ones the taper moves off it) a clamped end holds every node to 1e-13; a free
+end leaves a residual along those central directions, of second order on a straight
+section (1.3e-4, 3.3e-5, 8.5e-6 as the taper halves) and of first order on a curved one
+(1.1e-3 at a 20 % growth rate), which does not reach the stresses (below).
+
+Along the zone the modes stay frozen, `e^{mu x}`: the change of `mu`, `phi` and the
+amplitude along the beam ([R13](R13_section_spectrum.md) section 6d, `lam_rate`,
+`transport`) is left out, an error of order `taper x distance` times the end zone.
+
+Checked (`test_hygrothermal_end_zone_tapered.py`) on a 0.3 x 0.1 m 30 degree carbon block
+whose top half heats by 100 K, with growth rates up to 20 % per metre, straight and curved:
+
+- the Newton roots are the dense roots of R14.14 (1e-5, the dense solve's own accuracy);
+- a nearly prismatic taper gives the prismatic end zone (1e-5);
+- against the tapered body solved along a 1 m span (section 3g's, 400 quadratic elements),
+  free at the end: within the body's own error at and near the end (prismatic 1.7e-3
+  straight, 1.0e-3 curved, of the free beam's stresses; 3.1e-3 and 3.3e-3 at 20 %, and on
+  the curved beam 1.5e-3 and 1.06e-3 at 10 % and 5 %, so the taper's share is second
+  order), where the frozen station's modes miss by 3.6e-2;
+- clamped at the end, whose end zone is 12 times the free beam's stresses at the end and
+  2.3 times at 5 cm: at 5 cm (0.4 of the slowest decay length) 6e-4 prismatic, 4.5e-3 at
+  10 % and 9.2e-3 at 20 %, the frozen modes' first-order error along the zone (0.4 % of
+  the end zone).
 
 ## 4. Algorithm
 
@@ -492,10 +537,11 @@ point on demand.
   which has no load-dependent solutions. A beam code scales a uniform load along the span
   (`SectionAnalysis.hygrothermal`); that leaves out section 3e's interlayer shear, which is
   of order `t dT/dx / dT` against the uniform load's stresses.
-- **Not yet:** layup derivatives of the thermal forces and
-  residual stresses (plan extension E3); the end zone of a section with `taper_rates` (its
-  free beam is section 3f, first order in the taper; its mode-basis load vectors carry
-  their rates, R5 section 3.8).
+- **Tapered end zones** (section 3h) are exact at the end to first order in the taper;
+  along the zone the modes are frozen, an error of order taper times distance times the
+  end zone.
+- **Not yet:** layup derivatives of the thermal forces and residual stresses (plan
+  extension E3).
 
 ## 7. Verification
 
