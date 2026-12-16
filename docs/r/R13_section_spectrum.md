@@ -277,6 +277,44 @@ of the first order; the tilt and drift shift little. A complex (oscillating) mod
 the mode along the span at three taper scales: over 0.22 m the first order keeps the
 amplitude within 0.3 % where the station's $\lambda$ alone is 3 to 13 % off.
 
+## 6e. Repeated eigenvalues on a tapered section
+
+§6c and §6d assume a simple $\lambda$. On a symmetric section decaying modes come in
+pairs (or more) with one $\lambda$, and then $\boldsymbol\psi$ is any vector of the
+eigenspace at $-\lambda$ and the bordered solve for $\hat{\boldsymbol\phi}'$ is singular
+(the pencil keeps another null vector): the simple formulas give arbitrary numbers
+(D6 SM-012). With the eigenspaces $\boldsymbol\Phi$ ($n \times k$) at $\lambda$ and
+$\boldsymbol\Psi$ at $-\lambda$, and $\mathbf D = \boldsymbol\Psi^{\mathsf T}\mathbf Q_\lambda\boldsymbol\Phi$
+($k \times k$, invertible unless $\lambda$ is defective), degenerate perturbation gives:
+
+- `lam_rate`: the eigenvalues of $-\mathbf D^{-1}\boldsymbol\Psi^{\mathsf T}\mathbf Q_x\boldsymbol\Phi$,
+  the rates of the $k$ branches; the modes are turned to its eigenvectors;
+- `lam_shift`: the diagonal of $-\mathbf D^{-1}\boldsymbol\Psi^{\mathsf T}\Delta\mathbf Q\boldsymbol\Phi$
+  in that basis (its eigenvectors if the rates are all equal);
+- `transport`: when the taper keeps the eigenvalue repeated (equal rates and shifts, as
+  when it keeps the section's symmetry), the amplitudes obey a $k \times k$ first-order
+  system: with the dual vectors $\tilde{\boldsymbol\Psi}^{\mathsf T}\mathbf Q_\lambda\boldsymbol\Phi = \mathbf I$,
+  each $\hat{\boldsymbol\phi}_j'$ solves the pencil bordered by all $k$ modes, with
+  no part along the others ($\tilde{\boldsymbol\psi}_i^{\mathsf T}\mathbf Q_\lambda\hat{\boldsymbol\phi}_j' = 0$)
+  and $\hat{\boldsymbol\phi}_j$'s own normalisation; the system's matrix is turned diagonal
+  and its diagonal is each mode's transport.
+
+Where a mode's own first order does not exist, its terms are NaN with a `RuntimeWarning`,
+never a silent number: a defective $\lambda$; shifts that couple the branches; a taper that
+splits the eigenvalue (the branches cross at the station, so their amplitudes exchange at
+second order and the transport is NaN, while `lam_rate` and `lam_shift` hold); a transport
+system that does not turn diagonal; or a mode with $\hat{\boldsymbol\phi}^{\mathsf T}\mathbf A\hat{\boldsymbol\phi}$
+near zero, where the bilinear normalisation fails.
+
+Checks (`tests/test_section_spectrum_tapered.py`): a carbon square (4 x 4 Q8, fibres
+along the beam) has double real roots at $-13.75$ and $-17.73$ m$^{-1}$. Scaled uniformly,
+every mode, the double ones too, has $\lambda' = -\lambda s'$ to 1e-8 and one transport
+(0.025 m$^{-1}$ at $s' = 0.05$) to 1e-6; before, the two modes of a double root had 0.015
+and 0.030. Narrowed along $y$ and deepened along $z$, each double root splits: the
+branches' rates ($0.358$ and $-0.770$; $0.886$ and $-1.418$) match the moved station's
+eigenvalues by a one-sided difference to 1e-3, where the simple formula gave $0.04$ and
+$-0.91$, and their transport, $10^{13}$ before, is NaN with the warning.
+
 ## 7. Verification
 
 `tests/test_section_spectrum.py` and worked example 48:

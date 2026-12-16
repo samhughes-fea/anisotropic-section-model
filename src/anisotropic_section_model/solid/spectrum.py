@@ -121,9 +121,10 @@ anisotropic cylinders. Theory and checks: docs/r/R13_section_spectrum.md.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from functools import cached_property
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -492,9 +493,16 @@ class SectionSpectrum:
         tol = 1e-6 * np.abs(lam).max()
         keep = [i for i in range(lam.size) if lam[i].real < -tol]
         keep.sort(key=lambda i: (round(abs(lam[i].real) / tol), lam[i].imag))
+        kept = keep[:self.n_modes]
+        firsts = self._first_orders(kept) if self.tapered is not None else {}
         out: List[SpectralMode] = []
-        for i in keep[:self.n_modes]:
+        for i in kept:
             phi = Z[:n, i]
+            first: Tuple[complex, complex, complex] = (0j, 0j, 0j)
+            if i in firsts:
+                first, adapted = firsts[i]
+                if adapted is not None:
+                    phi = adapted
             mu = lam[i] * self.length
             res = np.linalg.norm((E @ phi) + mu * (G @ phi) - mu ** 2 * (M @ phi)) / (Escale * np.linalg.norm(phi))
             full = an.T @ phi
@@ -508,7 +516,6 @@ class SectionSpectrum:
                 label = IN_PLANE
             else:
                 label = OUT_OF_PLANE
-            first = self._first_order(complex(lam[i]), phi) if self.tapered is not None else (0j, 0j, 0j)
             out.append(SpectralMode(complex(lam[i]), full.reshape(-1, 3), 1.0 / re,
                                     2.0 * np.pi / im if im > 1e-9 * re else np.inf, inp, wall, label, float(res),
                                     *first))
@@ -542,6 +549,128 @@ class SectionSpectrum:
         t = tp._taper_matrices(untilted=True)
         A = (T.T @ st._mass_matrix @ T).tocsr()
         return dE, dG, dM, t["Cx_x"], t["Mx_x"], A, t["area_x"]
+
+    def _first_orders(self, kept: List[int]) -> Dict[int, Tuple[Tuple[complex, complex, complex],
+                                                             Optional[npt.NDArray[np.complex128]]]]:
+        """The first-order terms of the kept modes, by index into ``_eigen``: for each, the
+        ``(lam_rate, lam_shift, transport)`` and the mode's vector if a repeated eigenvalue
+        turned it (``None`` otherwise). A simple eigenvalue goes through ``_first_order``;
+        the modes of a repeated one together through ``_first_order_repeated`` (SM-012)."""
+        from anisotropic_section_model.solid.mode_basis import _SAME, _eigenspace
+
+        lam_all, Z = self._eigen
+        n = self.n
+        out: Dict[int, Tuple[Tuple[complex, complex, complex], Optional[npt.NDArray[np.complex128]]]] = {}
+        for i in kept:
+            if i in out:
+                continue
+            lam = complex(lam_all[i])
+            group = [j for j in kept if abs(lam_all[j] - lam) <= _SAME * abs(lam)]
+            k = max(len(group), int(np.sum(np.abs(lam_all - lam) <= _SAME * abs(lam))))
+            if k == 1:
+                out[i] = (self._first_order(lam, Z[:n, i]), None)
+                continue
+            Phi = Z[:n, group] if len(group) == k else _eigenspace(self, lam, k)
+            for j, (terms, phi) in zip(group, self._first_order_repeated(lam, Phi)):
+                out[j] = (terms, phi)
+        return out
+
+    def _first_order_repeated(self, lam: complex, Phi: npt.NDArray[np.complex128]
+                              ) -> List[Tuple[Tuple[complex, complex, complex], npt.NDArray[np.complex128]]]:
+        """``(lam_rate, lam_shift, transport)`` and the vector (free coordinates) of each mode
+        of an eigenvalue of multiplicity ``k`` with eigenspace ``Phi`` (n, k): degenerate
+        perturbation on the eigenspace (R13 section 6e). With ``D = Psi^T Q_lambda Phi``
+        (``Psi`` the eigenspace at ``-lambda``), the rates of the branches are the
+        eigenvalues of ``-D^-1 Psi^T Q_x Phi`` and the shifts of ``-D^-1 Psi^T dQ Phi``; the
+        modes are turned to the basis that makes them diagonal. The transport is the
+        diagonal of the amplitudes' first-order system, turned diagonal the same way.
+
+        Where the first order of a single mode does not hold, its terms are NaN with a
+        ``RuntimeWarning``: a defective eigenvalue (``D`` singular), shifts that couple the
+        branches, a repeated eigenvalue that the taper splits (the branches cross at the
+        station: their transport is not first order), a transport system that does not
+        turn diagonal, or a vector with ``phi^T A phi`` near zero (the bilinear
+        normalisation of the transport fails)."""
+        from anisotropic_section_model.solid.mode_basis import _eigenspace
+
+        E, G, M = self._ops
+        L = self.length
+        G0, M0 = G * L, M * L ** 2
+        E_x, G_x, M_x = self._taper_ops
+        dE, dG, dM, Cx_x, Mx_x, A, A_x = self._taper_terms
+        n, k = Phi.shape
+        nan = complex(np.nan, np.nan)
+
+        def ql(X):
+            return G0 @ X - 2.0 * lam * (M0 @ X)
+
+        def qx(X):
+            return E_x @ X + lam * (G_x @ X) - lam ** 2 * (M_x @ X)
+
+        def dq(X):
+            return dE @ X + lam * (dG @ X) - lam ** 2 * (dM @ X)
+
+        def scalar(X):
+            return np.linalg.norm(X - np.trace(X) / k * np.eye(k)) <= 1e-6 * max(np.linalg.norm(X), 1e-300)
+
+        def offdiag(X):
+            return np.linalg.norm(X - np.diag(np.diag(X))) > 1e-6 * max(np.abs(np.diag(X)).max(), 1e-300)
+
+        def fail(why):
+            warnings.warn(f"SectionSpectrum: lambda = {lam:.6g} [1/m] is repeated {k} times and {why}; its "
+                          "first-order taper terms are NaN (SM-012)", RuntimeWarning, stacklevel=4)
+
+        Psi = _eigenspace(self, -lam, k)
+        D = Psi.T @ ql(Phi)
+        if np.linalg.cond(D) > 1e10:
+            fail("defective (its left and right eigenvectors do not pair)")
+            return [((nan, nan, nan), Phi[:, j]) for j in range(k)]
+        Rm = -np.linalg.solve(D, Psi.T @ qx(Phi))
+        Sm = -np.linalg.solve(D, Psi.T @ dq(Phi))
+        split = not scalar(Rm)
+        if split:
+            W = np.linalg.eig(Rm)[1]
+        elif not scalar(Sm):
+            W = np.linalg.eig(Sm)[1]
+        else:
+            W = np.eye(k, dtype=np.complex128)
+        Q = (E + lam * G0 - lam ** 2 * M0).tocsc()
+        for _ in range(4):
+            Phi = Phi @ W
+            nrm = np.einsum("ij,ij->j", Phi, A @ Phi)
+            herm = np.einsum("ij,ij->j", Phi.conj(), A @ Phi).real
+            Psit = Psi @ np.linalg.inv(Psi.T @ ql(Phi)).T             # Psit^T Q_lambda Phi = I
+            rate = np.diag(-Psit.T @ qx(Phi))
+            Sr = -Psit.T @ dq(Phi)
+            shift = np.diag(Sr)
+            if split or offdiag(Sr) or np.any(np.abs(nrm) <= 1e-8 * herm):
+                break
+            Phi = Phi / np.sqrt(nrm)
+            Psit = Psit * np.sqrt(nrm)
+            Qlp = ql(Phi)
+            Tm = np.zeros((k, k), dtype=np.complex128)
+            for j in range(k):
+                rows = np.vstack([(G0.T @ Psit[:, i] - 2.0 * lam * (M0 @ Psit[:, i])) if i != j else A @ Phi[:, j]
+                                  for i in range(k)])
+                bordered = sp.bmat([[Q, sp.csc_matrix(Qlp)], [sp.csc_matrix(rows), None]], format="csc")
+                b = np.zeros(k, dtype=np.complex128)
+                b[j] = -0.5 * (Phi[:, j] @ (A_x @ Phi[:, j]))
+                dphi = spla.spsolve(bordered.astype(np.complex128), np.concatenate([-qx(Phi[:, [j]])[:, 0], b]))[:n]
+                Tm[:, j] = -(Psit.T @ ql(dphi) - rate[j] * (Psit.T @ (M0 @ Phi[:, j]))
+                             - Psit.T @ (Cx_x.T @ Phi[:, j] + lam * (Mx_x @ Phi[:, j])))
+            if not offdiag(Tm):
+                return [((complex(rate[j]), complex(shift[j]), complex(Tm[j, j])), Phi[:, j]) for j in range(k)]
+            W = np.linalg.eig(Tm)[1]
+        if split:
+            fail("the taper splits it (the branches cross at the station)")
+        elif offdiag(Sr):
+            fail("the taper's tilt and drift couple its modes")
+        elif np.any(np.abs(nrm) <= 1e-8 * herm):
+            fail("a mode has phi^T A phi near zero")
+        else:
+            fail("its amplitudes stay coupled along the beam")
+        bad_shift = (not split) and offdiag(Sr)
+        return [((complex(rate[j]), nan if bad_shift else complex(shift[j]), nan), Phi[:, j]) for j in range(k)]
 
     def _first_order(self, lam: complex, phi: npt.NDArray[np.complex128]) -> Tuple[complex, complex, complex]:
         """``(lam_rate, lam_shift, transport)`` of the eigenpair ``(lam, phi)`` (free
