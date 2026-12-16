@@ -91,6 +91,14 @@ followed. Its list holds one exclusion: solid GBT matrices of curved sections, w
 because GBT's kinematics over-stiffen a curved beam (R5 section 3.10). Layup derivatives on
 curved and tapered sections are B3; the thin-walled engine on the same operator is phase 3.
 
+Phase 2 (B1 dynamics, B2 drops and free edges, B3 derivatives) started 2026-12-16. B3's
+first part takes the solid engine's layup derivatives from one derivative of its operator
+(`solid.operator_derivative`, R8 section 3.9): the 6 x 6, mass, Benscoter, second-order
+terms and ply stresses now have exact derivatives on curved, twisted and tapered sections
+(first and second order), checked by a derivative grid in `tests/test_coverage_grid.py`.
+Next in B3: the damping matrix, loads and thermal outputs, then the spectrum and mode
+bases, then the contract minor for 1d-fem's F6, then the thin-walled engine.
+
 ```{mermaid}
 flowchart TB
     IN["Section mesh and ply laws, one station"]

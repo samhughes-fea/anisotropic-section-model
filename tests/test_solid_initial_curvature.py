@@ -15,7 +15,6 @@ import scipy.sparse.linalg as spla
 
 from anisotropic_section_model import SolidSection, axes
 from anisotropic_section_model.section_analysis import SectionAnalysis
-from anisotropic_section_model.solid.layup_sensitivity import LayupParameter, solid_section_derivative
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis, _rate_map, _solve_rate_system
@@ -113,8 +112,6 @@ def test_contract_field_and_refusals():
         sa.with_pretwist(0.1)
     with pytest.raises(NotImplementedError, match="GBT"):
         SectionAnalysis.from_solid(sec.analysis, gbt_modes=2)
-    with pytest.raises(NotImplementedError, match="layup derivatives"):
-        solid_section_derivative(sec.analysis, LayupParameter(1, 0, "angle"))
     with pytest.raises(ValueError, match="centre of curvature"):
         _ = SolidSectionAnalysis(mesh, initial_curvature=(-25.0, 0.0, 0.0)).stiffness
 

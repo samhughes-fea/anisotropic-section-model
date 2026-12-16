@@ -8,8 +8,9 @@ unless the cell is in ``EXCLUDED``, whose entries say why and where the work is 
 They are strict expected failures, so an excluded cell that starts to work fails too, and
 the entry must then be removed.
 
-Not in the grid: layup derivatives on curved and tapered sections (parity plan B3, a
-package of its own) and the thin-walled engine (phase 3).
+A second grid (``test_every_derivative_on_every_geometry``) checks the layup derivatives
+of the outputs B3 of the parity plan has built so far against differences of rebuilt
+sections. Not in the grid: the thin-walled engine (phase 3).
 """
 
 from __future__ import annotations
@@ -136,3 +137,115 @@ def test_every_output_on_every_geometry(analyses, output, geometry):
 def test_the_exclusions_name_cells_of_the_grid():
     for output, geometry in EXCLUDED:
         assert output in OUTPUTS and geometry in GEOMETRIES
+
+
+# ---------------------------------------------------------------------- layup derivatives (B3)
+#: B3 of the parity plan: every output's layup derivative on every geometry, from the one
+#: operator derivative (``solid.operator_derivative``), against central differences of the
+#: section rebuilt with the changed ply. Built so far (B3.1): the 6 x 6, mass, Benscoter and
+#: second-order terms and the ply stresses. The damping matrix, loads and thermal outputs
+#: (B3.2) and the spectrum and mode bases (B3.3) follow in their own issues.
+from anisotropic_section_model.ply_failure import material_strength  # noqa: E402
+from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
+from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  # noqa: E402
+                                                               solid_section_derivative)
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
+
+_CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+_STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
+_PLIES = [(30.0, 1e-3), (-30.0, 1e-3), (0.0, 1e-3), (60.0, 1e-3)]
+_GEOMETRY = MidlineGeometry({1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)},
+                            [MidlineWall(w, w, w % 4 + 1, 1) for w in range(1, 5)])
+
+#: (initial rates in frame B, tapered, taper order) of the derivative grid
+D_GEOMETRIES = {
+    "straight": (None, False, 1),
+    "curved": ((0.0, -1.0, 0.5), False, 1),
+    "twisted": ((0.0, 0.0, 0.8), False, 1),
+    "curved and twisted": ((0.3, -1.0, 0.8), False, 1),
+    "tapered": (None, True, 1),
+    "tapered, curved and twisted": ((0.3, -1.0, 0.8), True, 1),
+    "tapered to second order": (None, True, 2),
+    "tapered to second order, curved and twisted": ((0.3, -1.0, 0.8), True, 2),
+}
+PARAMETERS = {"angle": (LayupParameter(1, 1, "angle"), 0.5), "thickness": (LayupParameter(1, 1, "thickness"), 3e-6),
+              "tilt": (TiltParameter(1, 2), 0.1)}
+
+
+def _box_mesh(param=None, h=0.0) -> SectionMesh:
+    plies = [(a + (h if param is not None and param.kind == "angle" and j == param.ply else 0.0),
+              t + (h if param is not None and param.kind == "thickness" and j == param.ply else 0.0))
+             for j, (a, t) in enumerate(_PLIES)]
+    mesh = SectionMesh.from_thin_walled(_GEOMETRY, {1: WallLaminate([Ply(_CFRP, a, t) for a, t in plies])},
+                                        elements_along=2)
+    if param is not None and param.kind == "tilt":
+        tag = (param.laminate_id, param.ply)
+        mesh = mesh.with_tilt([h if t is not None and tuple(t) == tag else 0.0 for t in mesh.plies])
+    return mesh
+
+
+_BASE = _box_mesh()
+_TAPER = _BASE.nodes * np.array([0.1, -0.2])
+
+
+def _box(geometry: str, param=None, h=0.0, jet_step=None) -> SolidSectionAnalysis:
+    k, tapered, order = D_GEOMETRIES[geometry]
+    an = SolidSectionAnalysis(_box_mesh(param, h), initial_curvature=k, taper_rates=_TAPER if tapered else None,
+                              taper_order=order)
+    if jet_step is not None:
+        # the second-order jets difference the operators along the beam with a step that scales
+        # with the section's size; the derivative is that of the jets at a held step
+        an._JET_STEP = jet_step * float(np.abs(_TAPER).max()) / float(np.ptp(an.mesh.nodes, axis=0).max())
+    return an
+
+
+def _jet_step(an) -> float:
+    return an._JET_STEP * float(np.ptp(an.mesh.nodes, axis=0).max()) / float(np.abs(_TAPER).max())
+
+
+def _section_values(an):
+    mp = an.mass_properties
+    return {"stiffness": an.stiffness, "benscoter": an.benscoter_stiffness, "geometric": an.geometric_terms,
+            "mass": np.array([mp["m"], mp["m"] * mp["y_m"], mp["m"] * mp["z_m"]])}
+
+
+def _section_derivative(an, param):
+    d = solid_section_derivative(an, param, benscoter=True, geometric=True)
+    from anisotropic_section_model.section_analysis import _FIELD_MAPS
+
+    return {"stiffness": _FIELD_MAPS["stiffness"](d.stiffness, False),
+            "benscoter": _FIELD_MAPS["benscoter_stiffness"](d.benscoter_stiffness, False),
+            "geometric": _FIELD_MAPS["geometric_terms"](d.geometric_terms, False),
+            "mass": np.array([d.mass["m"], d.mass["mY"], d.mass["mX"]])}
+
+
+#: output -> (its values on a section, their derivative for a parameter)
+D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
+    "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
+    "ply stresses": (lambda an: {"influence": SectionStrength.from_solid(an, _STRENGTH).influence},
+                     lambda an, p: {"influence": SectionStrength.from_solid(an, _STRENGTH).influence_derivative(p)}),
+}
+
+
+@pytest.mark.parametrize("parameter", list(PARAMETERS))
+@pytest.mark.parametrize("geometry", list(D_GEOMETRIES))
+@pytest.mark.parametrize("output", list(D_OUTPUTS))
+def test_every_derivative_on_every_geometry(output, geometry, parameter):
+    """Each derivative against five-point central differences of the rebuilt section. The
+    steps (0.5 degrees of angle, 0.1 degrees of tilt, whose fourth derivative is large, and
+    3 micrometres, 0.3 % of the ply) keep the truncation and the solves' round-off below the
+    tolerance."""
+    param, h = PARAMETERS[parameter]
+    values, derivative = D_OUTPUTS[output]
+    an = _box(geometry)
+    exact = derivative(an, param)
+    step = _jet_step(an) if D_GEOMETRIES[geometry][2] == 2 else None
+    base = values(an)
+    vals = {s: values(_box(geometry, param, s * h, step)) for s in (-2, -1, 1, 2)}
+    for key, ex in exact.items():
+        fd = (vals[-2][key] - 8.0 * vals[-1][key] + 8.0 * vals[1][key] - vals[2][key]) / (12.0 * h)
+        # a derivative that vanishes (the mass under an angle) is compared with the value's size
+        scale = max(np.abs(fd).max(), 1e-5 * np.abs(base[key]).max())
+        assert np.abs(ex - fd).max() <= 3e-5 * scale, f"{key}: {np.abs(ex - fd).max() / scale:.1e}"
