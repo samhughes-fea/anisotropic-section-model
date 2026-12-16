@@ -98,7 +98,9 @@ Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed s
   span is the beam code's.
 - Stress recovery under a load stays a per-station call into ASM
   (`SaintVenantRecovery.at(hygrothermal=)`, the solid `point_stresses(hygrothermal=)`).
-- Sections solved with `taper_rates` refuse loads for now. A section solved with
+- A section solved with `taper_rates` carries its free beam's `psi_T` and `F_T`, first
+  order in the taper (R14 section 3f); its mode basis, and so its mode-basis load vectors,
+  are refused for now. A section solved with
   `initial_curvature` carries them (R14 section 3d, #274): its `psi_T`, `F_T` and
   mode-basis load vectors are the curved section's own. `with_pretwist` and `with_taper`
   refuse a section that carries loads, because those first-order modifiers would change

@@ -289,6 +289,47 @@ if (ROOT / "benchmarks" / "precomp_same_section" / "precomp_reference.json").exi
               "test_asm_against_recorded_precomp")(lambda n=_name: _precomp_against_stored(n))
 
 
+# --- V9 ANBA4 on the same mesh ----------------------------------------------------------------
+
+_ANBA4: Dict[str, object] = {}
+
+
+def _anba4_case(case):
+    if not _ANBA4:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "anba4_same_mesh_run", ROOT / "benchmarks" / "anba4_same_mesh" / "run.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _ANBA4["bench"] = mod
+        _ANBA4["stored"] = json.loads((ROOT / "benchmarks" / "anba4_same_mesh" / "anba4_reference.json").read_text())
+    bench, ref = _ANBA4["bench"], _ANBA4["stored"][case]
+    if case not in _ANBA4:
+        _ANBA4[case] = bench.asm(bench.mesh_for(case), ref["load"], ref["stress_cells"])
+    return bench, ref, _ANBA4[case]
+
+
+def _anba4_K(case):
+    bench, ref, A = _anba4_case(case)
+    return max(bench.scaled(A["K"], ref["K"]), bench.scaled(A["M"], ref["M"]))
+
+
+def _anba4_stress(case):
+    bench, ref, A = _anba4_case(case)
+    return max(bench.stress_error(A["global"], ref["global"]), bench.stress_error(A["local"], ref["local"]))
+
+
+if (ROOT / "benchmarks" / "anba4_same_mesh" / "anba4_reference.json").exists():
+    for _name in ("S1", "S2", "S3_22.5", "C2", "tube", "pipe", "layered_cylinder", "box_cus", "box_cas", "mh104"):
+        check("V9", f"{_name}: 6 × 6 and mass matrix against ANBA4 on the same mesh",
+              "ANBA4 (stored by run.py --anba4)", 1e-8, "test_asm_matches_anba4_on_the_same_mesh",
+              unit="scaled")(lambda n=_name: _anba4_K(n))
+        check("V9", f"{_name}: cell-mean stresses, section and material axes, against ANBA4",
+              "ANBA4 (stored by run.py --anba4)", 1e-8, "test_asm_matches_anba4_on_the_same_mesh",
+              unit="of max")(lambda n=_name: _anba4_stress(n))
+
+
 # --- V3 Published BECAS and VABS results -----------------------------------------------------
 
 def _vabs():
@@ -343,6 +384,31 @@ def _():
        "test_vabs_composite_pipe")
 def _():
     return max(v for k, v in _published("pipe", 2, "Q8")[2].items() if k in ("K14", "K25", "K36"))
+
+
+@check("V3", "CUS box, every term with the couplings K14, K25, K36, mitred corners (Q8)", "VABS, Yu et al. 2012",
+       5e-3, "test_vabs_cus_box")
+def _():
+    return max(_published("box_cus", 1, "Q8")[2].values())
+
+
+def _pretwist_errors():
+    _, reference, run = _vabs()
+    r = run.pretwist("strip", levels=(1,))
+    pub = reference.PRETWIST["strip"]["terms"]
+    return {row["term"]: abs(row["first_order"] / pub[row["term"]] - 1.0) for row in r["rows"]}
+
+
+@check("V3", "Pretwisted strip, terms that do not depend on the twist (first-order model, Q8)",
+       "VABS, Yu et al. 2005", 1e-4, "test_vabs_pretwisted_strip")
+def _():
+    return max(v for k, v in _pretwist_errors().items() if k not in ("S12", "S13"))
+
+
+@check("V3", "Pretwisted strip, extension-twist coupling S12 from the twist k1 = 0.1 / in",
+       "VABS, Yu et al. 2005", 2e-3, "test_vabs_pretwisted_strip")
+def _():
+    return _pretwist_errors()["S12"]
 
 
 # --- V5 Reference beams ----------------------------------------------------------------------
@@ -564,7 +630,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"

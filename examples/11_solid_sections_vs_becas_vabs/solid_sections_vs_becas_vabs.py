@@ -48,6 +48,9 @@ TOLERANCE = {"S1": 0.015, "S2": 0.015, "S3_0": 0.015, "S3_22.5": 0.015, "S3_90":
 #: published terms reported but not gated against the source: VABS's tube GJ is 2 % above
 #: the exact annulus value, which ASM matches (it is gated against the exact value instead)
 NOT_GATED = {("tube", "K44")}
+#: the cases this example draws and gates; the benchmark's later cases (the CUS box, the pretwisted
+#: strip) are gated by benchmarks/vabs_becas and V3, not drawn here
+EXAMPLE_CASES = tuple(TOLERANCE)
 
 
 def stiffness(case, n, kind):
@@ -58,7 +61,7 @@ def stiffness(case, n, kind):
 
 def run():
     out = {}
-    for case in CASES:
+    for case in EXAMPLE_CASES:
         pub = PUBLISHED[case]
         rec = {"tool": pub["tool"], "source": pub["source"], "terms": {}, "exact": exact(case),
                "centres": pub.get("centres")}
@@ -98,7 +101,7 @@ def run():
 # ----------------------------------------------------------------------------- checks
 def check(r) -> Checks:
     c = Checks("11 solid sections against BECAS and VABS")
-    for case in CASES:
+    for case in EXAMPLE_CASES:
         rec = r[case]
         tool = rec["tool"]
         for name, row in rec["terms"].items():
@@ -160,7 +163,7 @@ def figure_meshes(r):
 def figure_differences(r):
     fig, ax = plt.subplots(figsize=(14, 4.4))
     x, ticks, labels, seen = 0, [], [], set()
-    for ci, case in enumerate(CASES):
+    for ci, case in enumerate(EXAMPLE_CASES):
         rec = r[case]
         start = x
         for name, row in rec["terms"].items():
@@ -235,7 +238,7 @@ def figure_convergence(r):
 
 
 def report(r):
-    for case in CASES:
+    for case in EXAMPLE_CASES:
         rec = r[case]
         parts = []
         for name, row in rec["terms"].items():
