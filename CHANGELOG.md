@@ -29,6 +29,7 @@
 
 ### Changed
 
+- CI's examples job runs as four parallel shards (`EXAMPLES_SHARD` of `EXAMPLES_SHARDS`, set by the shared tests workflow): `examples/run_all.py` runs only its share, balanced by a rough run time per example (`RUN_TIMES`), and takes `--shard I/N`. Every example still runs once; in one job they took 17 to 26 minutes against the 30-minute limit. Without the variables it runs every example as before (#295) (#296).
 - Temperature-dependent stiffness is now out of scope, with nonlinear material, damage, fatigue and oblique sections (decision 0009, `SCOPE.md`, R14) (#270).
 - Geometry kernel pin moved to v0.9.14, which removes `section_normal_at` and `cut_layer_assignment` (nothing here calls them) (#269).
 - The geometry kernel is pinned at its v0.9.13 release (`requirements/geometry.txt`; was v0.9.12). 0.9.13 adds the section jet's regions and wall-gauge rates and deprecates `section_normal_at` and `cut_layer_assignment` (removed in 0.9.14), which this package does not call. The floor is unchanged (#267).
