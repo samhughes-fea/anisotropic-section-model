@@ -428,6 +428,16 @@ point on demand.
   each cap's torque) move the free twist by a third (2.6e-5 against the walls' 3.7e-5 and
   the shell's 3.65e-5 rad/m), converged in the mesh. The caps-minus-webs distortion of the
   end zone, a difference of large terms of the same sign, is not sensitive to it.
+- **Unsymmetric walls on a closed section need `hoop="restrained"`.** A wall with `B != 0`
+  bends in `s` under its own free expansion. `hoop="free"` (the default, A3 of R2) releases
+  `M_ss`, so that bending is free and its coupling with `kappa_xs` twists the walls; on a
+  closed section the walls cannot curl round independently, and the 2D mesh, which knows
+  no hoop option, holds them. On the 0.4 × 0.2 m box of [0/45/90/−30] walls under a
+  temperature linear through each ply (−100 ± 10 K), the free twist is 1.96e-3 rad/m with
+  `hoop="free"` against 3.66e-4 with `"restrained"` and 3.77e-4 on the 2D mesh (converged);
+  the stretch is within 10 % and 0.2 %. With `B = 0` both options agree with the 2D mesh.
+  Use `"restrained"` for the thermal free beam of a closed section with unsymmetric walls
+  (`tests/test_general_free_strains.py`).
 - **Profiles on a 2D mesh need ply tags.** A `ThroughThicknessProfile`, or a `PlyProfile`
   that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on
   other meshes give the state at each point. At a mitred corner the two walls' plies
