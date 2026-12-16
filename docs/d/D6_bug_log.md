@@ -23,6 +23,7 @@ requests.
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
 | [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
+| [SM-011](#sm-011) | solid engine | `HygrothermalEndZone` and the spectral mode basis drop modes that share an eigenvalue | Fixed | #299 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -339,6 +340,36 @@ on a curved strip with and without taper rates.
 taper's tilt and drift, so it used the straight prismatic strain operators while the
 displacement field came from the curved or tapered solve. It now builds the point as the
 analysis's own points are built.
+
+### SM-011
+
+**Status:** Fixed 2026-12-16 ([#297](https://github.com/samhughes-fea/anisotropic-section-model/issues/297), [#299](https://github.com/samhughes-fea/anisotropic-section-model/pull/299)); found by the 2026-12-12 review of #253.
+
+**Symptom.** On a symmetric section, where decaying modes come in pairs that share an
+eigenvalue, `HygrothermalEndZone` used fewer modes than it was given: on an isotropic
+square meshed 3 x 3 with its whole spectrum (114 modes, 14 repeated pairs) it used 86, and
+missed the free and clamped end conditions by 52 % and 64 % instead of round-off; with
+`n_modes=12` it used 9. `solid_mode_basis(kind="spectral")` on an orthotropic square lost
+the repeated real roots (`lambda = -13.75`, `-17.73`, `-22.41` per metre, each double): its
+projected pencil was not singular at them.
+
+**Root cause.** Three places treated an eigenvalue as naming one mode. The end zone skipped
+a mode whose `lambda` it had already used; the partners at `-lambda` (`side="end"`, and the
+spectral basis) came from inverse iteration on one fixed starting vector, which returns
+the same vector for every mode of the eigenspace; and the spectral basis skipped a real
+repeated root as the conjugate of itself.
+
+**Fix.** A mode is skipped only if its vector lies in the span of the vectors already used
+at that eigenvalue (`mode_basis._in_span`). The partners are the whole eigenspace at
+`-lambda`, by block inverse iteration with one starting vector per mode sharing `lambda`
+(`mode_basis._eigenspace`), and only a complex root is skipped as a conjugate.
+
+**Verification.** The square's whole spectrum meets both end conditions at either end to
+round-off and the end zone keeps 12 independent modes out of 12
+(`tests/test_hygrothermal_end_zone.py::test_modes_that_share_an_eigenvalue_are_all_used`);
+the orthotropic square's spectral basis is singular at every kept root to the root's
+multiplicity (`tests/test_spectral_mode_basis.py::test_a_repeated_eigenvalue_keeps_every_partner`).
+Both fail before the fix. Sections without repeated eigenvalues give the same modes.
 
 ## GBT and restrained torsion (GB)
 

@@ -62,7 +62,7 @@ import dataclasses
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from functools import cached_property
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -77,6 +77,8 @@ BASIS_KINDS: Tuple[str, ...] = ("beam", "solid_gbt", "spectral")
 SUPPORT_KINDS: Tuple[str, ...] = ("clamp", "warping_free", "diaphragm", "fork")
 #: relative size below which a field is taken as dependent on the ones before it
 _RANK_TOL = 1e-9
+#: two decaying eigenvalues closer than this (relative) are one repeated eigenvalue
+_SAME = 1e-6
 
 
 @dataclass(frozen=True)
@@ -485,16 +487,38 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
 def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:
     """The eigenvector (free coordinates) of the section at a known eigenvalue ``lam``, by
     inverse iteration with ``Q`` shifted just off it (the Arnoldi run need not return both
-    members of a ``+-lambda`` pair)."""
+    members of a ``+-lambda`` pair). At a repeated eigenvalue use ``_eigenspace``: this
+    returns one vector of the eigenspace."""
+    return _eigenspace(spec, lam, 1)[:, 0]
+
+
+def _eigenspace(spec, lam: complex, k: int) -> npt.NDArray[np.complex128]:
+    """``k`` independent eigenvectors (free coordinates, columns) of the section at a known
+    eigenvalue ``lam`` of multiplicity ``k``, by block inverse iteration with ``Q`` shifted
+    just off it. One starting vector would give one vector of a repeated eigenvalue's
+    eigenspace, the same one for every mode that shares it."""
     E, G, M = spec._ops
     mu = complex(lam) * spec.length
     sigma = mu * (1.0 + 1e-9) + 1e-9j * abs(mu)
     lu = spla.splu((E + sigma * G - sigma ** 2 * M).astype(np.complex128).tocsc())
-    x = np.random.default_rng(1).standard_normal(E.shape[0]).astype(np.complex128)
+    X = np.random.default_rng(1).standard_normal((E.shape[0], k)).astype(np.complex128)
     for _ in range(3):
-        x = lu.solve(x)
-        x /= np.linalg.norm(x)
-    return x
+        X = lu.solve(X)
+        if k == 1:
+            X /= np.linalg.norm(X)
+        else:
+            X = np.linalg.qr(X)[0]
+    return X
+
+
+def _in_span(v: npt.NDArray, V: List[npt.NDArray], tol: float = 1e-6) -> bool:
+    """Whether ``v`` lies in the span of the vectors ``V`` (relative residual of the least
+    squares fit below ``tol``)."""
+    if not V:
+        return False
+    A = np.column_stack(V)
+    c = np.linalg.lstsq(A, v, rcond=None)[0]
+    return bool(np.linalg.norm(v - A @ c) <= tol * np.linalg.norm(v))
 
 
 def _spectral_fields(analysis, ops: _Operators, n_modes: int):
@@ -516,16 +540,25 @@ def _spectral_fields(analysis, ops: _Operators, n_modes: int):
     lam_all, Z = spec._eigen
     n = spec.n
     seen: list = []
+    partners: Dict[int, npt.NDArray] = {}
     for m in spec.modes:
-        if any(abs(m.lam - np.conj(l)) <= 1e-8 * abs(l) for l in seen):
+        if abs(m.lam.imag) > _SAME * abs(m.lam) and any(abs(m.lam - np.conj(l)) <= _SAME * abs(l) for l in seen):
             continue                                    # its conjugate gives the same two fields
         seen.append(m.lam)
-        j = int(np.argmin(np.abs(lam_all + m.lam)))
-        if abs(lam_all[j] + m.lam) <= 1e-8 * abs(m.lam):
-            partner = np.asarray(T @ Z[:n, j])
-        else:
-            partner = np.asarray(T @ _eigenvector(spec, -m.lam))
-        for lam, field in ((m.lam, m.phi.reshape(-1)), (complex(-m.lam), partner)):
+        # the partners decaying from the other end: the whole eigenspace at -lambda, one
+        # vector per mode sharing lambda (a repeated eigenvalue has several)
+        key = next((i for i, l in enumerate(seen) if abs(m.lam - l) <= _SAME * abs(l)), len(seen) - 1)
+        if key not in partners:
+            k = sum(1 for o in spec.modes if abs(o.lam - m.lam) <= _SAME * abs(m.lam))
+            js = np.where(np.abs(lam_all + m.lam) <= 1e-8 * abs(m.lam))[0]
+            if js.size >= k:
+                V = Z[:n, js]
+            else:
+                V = _eigenspace(spec, -m.lam, k)
+            partners[key] = np.asarray(T @ V)
+        partner = partners[key]
+        fields = [(m.lam, m.phi.reshape(-1))] + [(complex(-m.lam), partner[:, i]) for i in range(partner.shape[1])]
+        for lam, field in fields:
             parts = [field.real] + ([field.imag] if abs(lam.imag) > 1e-9 * abs(lam) else [])
             for part in parts:
                 cols.append(part[:, None])
