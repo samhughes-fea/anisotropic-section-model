@@ -29,6 +29,18 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.15 (next): GBT matrices of tapered sections
+
+A2 of the parity plan; theory in [R5](../r/R5_gbt.md) section 3.9.
+`SectionAnalysis.from_solid(gbt_modes=...)` takes a section solved with `taper_rates`
+(straight; curved GBT sections are still refused). The GBT matrices are the tapered
+station's on the station's fields, and two new optional fields give their rates along the
+beam at fixed material point, in the same rows and frame: `gbt_stiffness_rate` and
+`gbt_mass_rate` (B, per metre; `None` on a section not solved with `taper_rates`). A GBT
+beam on `K + (x - x_s) K_x` meets the first-order tapered equation; the station's matrices
+alone do not, so a provider that uses them should use the rates too.
+`SECTION_API_VERSION = (3, 15)`.
+
 ### v3.14 (next): station modifiers applied once
 
 New optional field `SectionAnalysis.pretwist`: the rate (rad/m about `+Z`, B) that
