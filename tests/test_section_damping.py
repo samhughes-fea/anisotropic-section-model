@@ -48,10 +48,12 @@ def _taper_rates(mesh):
 
 
 def _variants(mesh):
-    return {"straight": {}, "curved": {"initial_curvature": (0.5, 0.3, 2.0)}, "tapered": {"taper_rates": _taper_rates(mesh)}}
+    return {"straight": {}, "curved": {"initial_curvature": (0.5, 0.3, 2.0)}, "tapered": {"taper_rates": _taper_rates(mesh)},
+            "tapered to second order": {"taper_rates": _taper_rates(mesh), "taper_order": 2,
+                                        "initial_curvature": (0.5, 0.3, 2.0)}}
 
 
-@pytest.mark.parametrize("variant", ["straight", "curved", "tapered"])
+@pytest.mark.parametrize("variant", ["straight", "curved", "tapered", "tapered to second order"])
 def test_one_loss_factor_gives_eta_times_stiffness(variant):
     mesh = _strip(dataclasses.replace(CARBON, damping=DampingProperties.uniform(0.01)))
     an = SolidSectionAnalysis(mesh, **_variants(mesh)[variant])

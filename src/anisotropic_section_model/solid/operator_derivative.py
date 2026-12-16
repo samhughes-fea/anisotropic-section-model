@@ -663,6 +663,7 @@ def taper_jets_rate(an, rates_of) -> Dict[str, Tuple[Dual, Dual, Dual]]:
         else:
             moved = replace(an.mesh, nodes=an.mesh.nodes + x * V + 0.5 * x * x * Acc)
             a = SolidSectionAnalysis(moved, initial_curvature=an.initial_curvature, taper_rates=V + x * Acc)
+            a._dtype = an._dtype                        # complex moduli: the loss twin's stations
         rates, dT, Vx = rates_of(a, x)
         dm = _main_rate(a, rates, dT)
         dm["D_modes"] = constraint_rate(a, rates, Vx, dT)[0]
