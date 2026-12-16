@@ -533,7 +533,10 @@ class HygrothermalEndZone:
                 modes = []
                 done: list = []
                 for mode in spec.modes:
-                    if any(abs(mode.lam - d) <= _SAME * abs(d) for d in done):
+                    # the conjugate of a complex eigenvalue already done comes in below with
+                    # the conjugate vectors; iterating at it again would add each vector twice
+                    if any(abs(mode.lam - d) <= _SAME * abs(d) or abs(mode.lam - d.conjugate()) <= _SAME * abs(d)
+                           for d in done):
                         continue
                     done.append(mode.lam)
                     k = sum(1 for o in spec.modes if abs(o.lam - mode.lam) <= _SAME * abs(mode.lam))
