@@ -30,13 +30,17 @@ shrink, at three scales `s`.
 
 ## How to read the results
 
-- **Use `local_rate`, not `λ`, for an end zone's reach on a tapered beam.** The leading
-  order misses the first-order term, and that term is as large as the change of `λ` itself.
-  Over two decay lengths it sets the amplitude to within a few per cent.
+- **Use `local_rate`, not `λ`, to follow a mode's amplitude along a tapered beam.** The
+  leading order misses the first-order term, and that term is as large as the change of `λ`
+  itself. `local_rate` is `d ln a/dx` for `φ` normalised by `∫ g·g dA = 1` at each station;
+  another normalisation (a stress or a peak displacement) changes `transport` by that
+  measure's own rate along the beam. So read an end zone's reach in the measure you need:
+  with the mode's normalisation it sets the amplitude to within a few per cent over two
+  decay lengths here.
 - **Transport is almost all of the first order here.** The amplitude grows as the section
   narrows. The fibre tilt and the drift move λ by less than 1 % of the transport.
 - **Measure near the end.** In the body, the slowest mode feeds a small Saint-Venant part at
   first order. That part does not decay, so further along the span it shows in the
   projection. The checks use the first half of the stations.
 
-Run: `python tapered_end_zones.py` (about 2 min; `--reuse` reads `data/results.json`).
+Run: `python tapered_end_zones.py` (2 to over 10 min, depending on the machine; `--reuse` reads `data/results.json`).

@@ -418,6 +418,12 @@ point on demand.
   dissimilar plies grow as the mesh is refined (example 47: the peak `sigma_nn` of a
   [0/90]s strip goes from 18 to 25 MPa when the mesh doubles). Their integrals converge:
   read them as resultants over a ply thickness or so, not as point values.
+- **Each end zone is that of a semi-infinite beam.** `HygrothermalEndZone` restores one
+  end; a beam's two end zones are superposed, each as if the beam ran on for ever from its
+  end, so each leaves at the other end whatever of it has not decayed. On the 3 m CAS box of
+  example 47 about 14 % of the root's end field is still there at the tip. Where the slowest
+  decay length is not small against the length, solve the two ends together (or on a mode
+  basis along the beam).
 - **End zones from a truncated spectrum.** The slowest modes carry a section-level end
   zone; the stresses within a few wall thicknesses of the end need the fast modes too
   (the residuals say how much is left). Straight, curved and twisted sections. The free beam's `psi_T`
@@ -476,9 +482,9 @@ point on demand.
 | 2D mesh: residual state's section forces | zero | 1e-12 of `F_T` |
 | Profile written from a linear state | the state | round-off |
 | Free strip, exotherm cure profile and shrinkage eigenstrain, 8 plies | CLT, ply by ply | 5e-16 |
-| 2D mesh of the same box, two rows per ply | thin-walled section | 2e-5 (stretch) |
+| 2D mesh of a cured [0/90]s box, two rows per ply | thin-walled section | 3e-5 (stretch), 0.7 % (twist of an eigenstrain with shear) |
 | 2D mesh: homogeneous anisotropic section, shear expansion and eigenstrain | compatible, no stress | round-off |
-| Bimetal strip, whole spectrum (153 modes): free and clamped ends, either side | exact end condition | 1e-10 |
+| Bimetal strip, whole spectrum (153 modes): free and clamped ends, either side | exact end condition | 1e-9 |
 | CAS box, 3 to 20 m, clamped root and free tip (24 modes each): caps minus webs rotation rate at mid-span | shell-fem | 3 %, 5 %, 0.8 %, 4 % |
 | Mode-basis load vector, plane-section rows | eigenstress resultants | round-off |
 | Load varying along the beam: homogeneous strip, `dT/dx` | compatible, no stress, warping `-alpha g r^2 / 2` | round-off, 1e-6 |

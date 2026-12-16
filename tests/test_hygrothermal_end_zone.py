@@ -142,6 +142,15 @@ def test_load_vectors_on_a_mode_basis(strip):
     A1, A2 = 0.02 * 1e-3, 0.02 * 1.5e-3
     expected = (200e9 * 12e-6 * A1 + 70e9 * 23e-6 * A2) * 100.0 / (1 - 2 * 0.3)
     assert f[0] == pytest.approx(expected, rel=1e-10)
+    # every plane-section row: the moments int z tau_xx (q'_4) and -int y tau_xx (q'_5), no
+    # shear or torque rows, and nothing on the amplitudes q of the plane-section motions
+    tx = [(p.C @ e)[0] for p, e in zip(strip._points, strip.hygrothermal(HOT).free_strain_points)]
+    M_y = sum(p.weight * p.z * t for p, t in zip(strip._points, tx))
+    M_z = -sum(p.weight * p.y * t for p, t in zip(strip._points, tx))
+    assert abs(M_y) > 1e-6 * N * 2.5e-3
+    assert f[4] == pytest.approx(M_y, rel=1e-12)
+    np.testing.assert_allclose(f[[1, 2, 3, 5]], [0.0, 0.0, 0.0, M_z], atol=1e-12 * abs(N) * 2.5e-3)
+    np.testing.assert_allclose(f[n:n + 6], 0.0, atol=1e-12 * abs(N))
     # the vectors turn with the basis
     L = np.eye(6)[[1, 0, 2, 4, 3, 5]]
     m = basis.mapped(L, "B")
