@@ -29,7 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.12 (next): mode bases of tapered sections
+### v3.13 (next): mode bases of tapered sections
 
 For 1d-fem's E3 (A2 of the parity plan; theory in [R5](../r/R5_gbt.md) section 3.8).
 `SectionAnalysis.from_solid(mode_basis=)` takes a section solved with `taper_rates`,
@@ -49,7 +49,7 @@ on a prismatic section:
   another station.
 
 Away from the station a rigid rotation held by constant `q` strains through the drift
-(the material description); the rates carry that. `SECTION_API_VERSION = (3, 12)`.
+(the material description); the rates carry that. `SECTION_API_VERSION = (3, 13)`.
 
 ### v3.11: curvature as a station modifier
 
@@ -141,7 +141,7 @@ Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed s
 - Stress recovery under a load stays a per-station call into ASM
   (`SaintVenantRecovery.at(hygrothermal=)`, the solid `point_stresses(hygrothermal=)`).
 - A section solved with `taper_rates` carries its free beam's `psi_T` and `F_T`, first
-  order in the taper (R14 section 3f), and from 3.12 its mode basis carries the load
+  order in the taper (R14 section 3f), and from 3.13 its mode basis carries the load
   vectors with their rates along the beam (`load_rates`). A section solved with
   `initial_curvature` carries them (R14 section 3d, #274): its `psi_T`, `F_T` and
   mode-basis load vectors are the curved section's own. `with_pretwist` and `with_taper`

@@ -284,7 +284,7 @@ Checks (`tests/test_mode_basis_tapered.py`):
   projected pencil's first-order perturbations are the section's: `lam_rate` from
   $\mathbf K_x$ ($10^{-3}$, $10^{-7}$ at a 1 % rate) and `lam_shift` from the tilt and drift in
   $\mathbf K$ ($10^{-5}$);
-- load vectors and their rates; the contract in frame B (3.12).
+- load vectors and their rates; the contract in frame B (3.13).
 
 ## 4. Algorithm
 
