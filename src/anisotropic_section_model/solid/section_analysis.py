@@ -91,6 +91,7 @@ docs/element_library/solid_section_analysis.md
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -263,6 +264,14 @@ def _taper_point(p: "_Point", rates_el: npt.NDArray[np.float64]) -> None:
     Rt[_XY, 1::3] = drift
     Rt[_XZ, 2::3] = drift
     p.B = p.B0 - Rt / p.sqrt_g
+
+
+def _untapered(p: "_Point") -> "_Point":
+    """A copy of a tapered section's point as its prismatic station's: the material stiffness
+    before the fibre tilt and ``B`` before the drift (the other operators are the station's)."""
+    q = copy.copy(p)
+    q.C, q.B, q.Tb, q.rate, q.G = p.C0, p.B0, None, None, None
+    return q
 
 
 def _taper_rates(p: "_Point"):
@@ -1177,14 +1186,25 @@ class SolidSectionAnalysis:
     def _benscoter_operator(self, p) -> npt.NDArray[np.float64]:
         """3D strains (6, 8) at a point per unit Benscoter strain ``[psi6, d, psi']`` (``BENSCOTER_STRAINS``)."""
         sol = self._solution
-        om = self._omega_tilde[p.dofs]
         G = np.zeros((6, 8))
         G[:, :6] = self._phi(p, sol["P0"], sol["W0"], sol["W1"]) @ self._stiffness
+        if self.taper_rates is not None:
+            # the restrained warping is the prismatic station's (as benscoter_stiffness):
+            # its fields at the same material point, before the tilt and the drift
+            G[:, 6:] = self._straight._warping_columns(_untapered(p))
+        else:
+            G[:, 6:] = self._warping_columns(p)
+        return G
+
+    def _warping_columns(self, p) -> npt.NDArray[np.float64]:
+        """3D strains (6, 2) at a point per unit ``d`` and ``psi'`` (``_benscoter_operator``)."""
+        om = self._omega_tilde[p.dofs]
+        G = np.zeros((6, 2))
         # warping deviation d = psi - phi strains the section in shear; in a wall only the
         # primary warping: the through-thickness shear of the secondary warping is left out
-        G[:, 6] = self._primary_shear(p.element, p.B @ om)
+        G[:, 0] = self._primary_shear(p.element, p.B @ om)
         # warping amplitude gradient psi' stretches it; the section relaxes in its own plane
-        G[:, 7] = p.Nx @ om + p.B @ self._relaxed_gradient[p.dofs]
+        G[:, 1] = p.Nx @ om + p.B @ self._relaxed_gradient[p.dofs]
         return G
 
     @cached_property
@@ -1286,9 +1306,6 @@ class SolidSectionAnalysis:
                 forces = np.zeros(6)
         if (forces is None) == (benscoter is None):
             raise ValueError("give either section forces (6,) or Benscoter strains (8,)")
-        if benscoter is not None and self.taper_rates is not None:
-            raise NotImplementedError("stresses from Benscoter strains of a section solved with taper_rates "
-                                      "are not available yet: give section forces")
         if benscoter is not None:
             eps = self._benscoter_operator(p) @ np.asarray(benscoter, dtype=np.float64)
         else:
