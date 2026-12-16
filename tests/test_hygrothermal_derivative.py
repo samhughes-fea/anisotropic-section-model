@@ -26,7 +26,6 @@ from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionFiel
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
 
-pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
 _PLIES = [(30.0, 1e-3), (-30.0, 1e-3), (0.0, 1e-3), (60.0, 1e-3)]
 _GEOMETRY = MidlineGeometry({1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)},
