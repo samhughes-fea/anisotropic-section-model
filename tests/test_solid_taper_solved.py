@@ -265,8 +265,9 @@ def test_contract_field_and_refusals():
     np.testing.assert_array_equal(an.benscoter_stiffness[:6, :6], an.stiffness)
     with pytest.raises(ValueError, match="twice"):
         sec.with_taper(solid_section_taper(a, b, 0.5))
-    with pytest.raises(NotImplementedError, match="GBT"):
-        SectionAnalysis.from_solid(an, gbt_modes=2)
+    gbt = SectionAnalysis.from_solid(an, gbt_modes=2)          # A2: GBT on tapered sections
+    assert gbt.gbt_stiffness_rate.shape == gbt.gbt_stiffness.shape
+    assert gbt.gbt_mass_rate.shape == gbt.gbt_mass.shape
     with pytest.raises(NotImplementedError, match="taper_rates"):
         solid_section_derivative(an, LayupParameter(1, 0, "angle"))
     with pytest.raises(ValueError, match="n_nodes"):

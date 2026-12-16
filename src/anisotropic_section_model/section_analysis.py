@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 14)
+SECTION_API_VERSION: Tuple[int, int] = (3, 15)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -182,6 +182,8 @@ _FIELD_MAPS = {
     "axial_positions": lambda P, b: _swap_points(P, 2),
     "gbt_stiffness": lambda A, b: None if A is None else _mat(A, _gbt_map(np.shape(A)[0]), None, b),
     "gbt_mass": lambda A, b: None if A is None else _mat(A, _blockdiag(_D6, np.eye(np.shape(A)[0] - 6)), None, b),
+    "gbt_stiffness_rate": lambda A, b: None if A is None else _mat(A, _gbt_map(np.shape(A)[0]), None, b),
+    "gbt_mass_rate": lambda A, b: None if A is None else _mat(A, _blockdiag(_D6, np.eye(np.shape(A)[0] - 6)), None, b),
     "gbt_geometric": _gbt_geometric,
     "gbt_brazier": _gbt_brazier,
     "beam_strains": lambda P, b: None if P is None else tuple(_mat(x, _T6, None, b) for x in P),
@@ -430,6 +432,13 @@ class SectionAnalysis:
         The rate [rad/m] about ``+Z`` in B that ``with_pretwist`` added (its helical-fibre
         coupling is in the stiffnesses); ``None`` if it was not applied (contract v3.14).
         ``with_pretwist`` refuses a section that carries it.
+    gbt_stiffness_rate, gbt_mass_rate : ndarray or None
+        On a section solved with ``taper_rates`` (``taper_solved``), the rates along the beam
+        [per m] of ``gbt_stiffness`` and ``gbt_mass`` at fixed material point, in the same rows:
+        the GBT matrices are the tapered station's (its fibre tilt and drift in) on the
+        station's fields, and a GBT beam on ``K + (x - x_s) K_x`` meets the first-order
+        tapered equation (R5 section 3.9; contract v3.15). ``None`` otherwise. ``with_pretwist``
+        and ``with_curvature`` leave them unchanged.
     """
 
     stiffness: npt.NDArray[np.float64]
@@ -467,6 +476,8 @@ class SectionAnalysis:
     damping: Optional[npt.NDArray[np.float64]] = None
     curvature: Optional[Tuple[float, float]] = None
     pretwist: Optional[float] = None
+    gbt_stiffness_rate: Optional[npt.NDArray[np.float64]] = None
+    gbt_mass_rate: Optional[npt.NDArray[np.float64]] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -866,10 +877,11 @@ class SectionAnalysis:
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
         taper_solved = getattr(analysis, "taper_rates", None) is not None
-        if (curved or taper_solved) and (gbt or gbt_modes or gbt_shear_modes):
+        K_rate = M_rate = None
+        if curved and (gbt or gbt_modes or gbt_shear_modes):
             raise NotImplementedError(
-                "GBT matrices of a section solved with initial_curvature or taper_rates are not checked yet; "
-                "build the GBT section without them")
+                "GBT matrices of a section solved with initial_curvature are not checked yet; "
+                "build the GBT section without it")
         if gbt or gbt_modes or gbt_shear_modes:
             from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 
@@ -880,6 +892,9 @@ class SectionAnalysis:
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
             G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
             brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
+            if taper_solved:
+                K_rate = modes.stiffness_rate(gbt_modes, gbt_shear_modes)
+                M_rate = modes.mass_rate(gbt_modes, gbt_shear_modes)
         out = cls(
             np.array(analysis.stiffness, dtype=np.float64),
             np.array(analysis.classical_stiffness, dtype=np.float64),
@@ -901,6 +916,8 @@ class SectionAnalysis:
             gbt_sv_modes=int(n_sv),
             gbt_geometric=G_gbt,
             gbt_brazier=brazier,
+            gbt_stiffness_rate=K_rate,
+            gbt_mass_rate=M_rate,
             frame=ENGINE_FRAME,
             initial_curvature=rates if curved else None,
             taper_solved=taper_solved,

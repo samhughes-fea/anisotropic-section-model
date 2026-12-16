@@ -286,6 +286,32 @@ Checks (`tests/test_mode_basis_tapered.py`):
   $\mathbf K$ ($10^{-5}$);
 - load vectors and their rates; the contract in frame B (3.13).
 
+### 3.9 GBT modes of tapered sections (A2)
+
+`SolidCrossSectionModes` on a section solved with `taper_rates` works as §3.8 does: the
+warping $\boldsymbol\Omega$, the Poisson field $\mathbf S$ and the distortional pairs
+$(\mathbf d_k, \mathbf u_k)$ are the prismatic station's (built on `_straight`), as nodal
+values that follow the material points. `stiffness`, `mass`, `geometric_tensor` and
+`brazier_tensor` integrate them over the tapered station's points: the fibre tilt in
+$\mathbf C$ and the drift in $\tilde{\mathbf B}$, with the slaved strains ($\sigma_{nn} = 0$
+and each wall station's hoop force zero) condensed on the tapered stiffness.
+
+`stiffness_rate` and `mass_rate` are their rates along the beam at fixed material point: the
+same integrals with each point's $\mathbf Z$, $\mathbf B$ (before the drift), $\mathbf N_x$,
+weight and position moved by $ih$ along their rates (`_taper_rates`) and the station's
+untilted $\mathbf C$, so $\mathbf K_x = \operatorname{Im}\mathbf K(ih)/h$ is exact (complex
+step, no cancellation). The slaved strains move with the section, so their rates are in.
+A GBT beam on $\mathbf K + (x - x_s)\mathbf K_x$ then meets the first-order tapered equation
+on the GBT span, as the mode basis does (§3.8), and the same caution holds: the station's
+matrices and their rates go together.
+
+Checks (`tests/test_gbt_tapered.py`): a nearly prismatic taper gives the prismatic matrices
+and no rate; $\mathbf K_x$ is the central difference of the GBT matrices with the station's
+fields carried on the moved meshes ($2.7\times10^{-4}$ at a 10 % growth rate,
+$5.5\times10^{-5}$ at 2 %: the rate of the tilt and drift, second order) and $\mathbf M_x$
+to $10^{-8}$; the contract carries both in frame B (3.15). Curved sections still refuse GBT
+matrices.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -312,12 +338,14 @@ forces at section points, and loads along walls.
 modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `CrossSectionModes(wall_theory="mindlin", shear_model=...)` and
 `ring_shear_stiffness` (§3.5). `solid.mode_basis` (`ModeBasis`, `solid_mode_basis`,
-`SectionAnalysis.from_solid(mode_basis=)`) (§3.6).
+`SectionAnalysis.from_solid(mode_basis=)`) (§3.6). `SolidCrossSectionModes.stiffness_rate`,
+`mass_rate` (§3.9).
 
 ## 6. Limits
 
-- Prismatic, linear static. A tapered beam is handled one cut at a time, and the beam
-  itself is 1d-fem's.
+- Linear static. A tapered beam is handled one station at a time, to first order in the
+  taper through the matrices' rates (§3.8, §3.9), and the beam itself is 1d-fem's. Solid
+  GBT matrices of curved and twisted sections are still refused.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
   between twist and distortion is approximate, while the energy is exact.
