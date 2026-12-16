@@ -178,6 +178,9 @@ class SpectralMode:
         First order in the taper [1/m] (zero for a prismatic section): the shift of
         ``lambda`` by the fibre tilt and the warping's drift, and the amplitude's rate
         ``a'/a`` for ``phi`` normalised by ``int g . g dA = 1`` (module notes).
+        At a repeated eigenvalue the modes are turned to the taper's branches (R13 section
+        6e); a term that has no single-mode value there (the transport of a pair the taper
+        splits, for one) is NaN, with a ``RuntimeWarning``.
     """
 
     lam: complex
