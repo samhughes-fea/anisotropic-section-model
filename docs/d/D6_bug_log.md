@@ -19,9 +19,10 @@ requests.
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
 | [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Fixed | #223 | next |
-| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Fixed | #224 | next |
+| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Fixed | #224 | 0.21.0 |
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
+| [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -34,6 +35,7 @@ requests.
 | [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | next |
 | [EX-001](#ex-001) | examples, tests | `run_all.py` and the import-boundary test read sources in the locale encoding and failed on Windows | Fixed | #142 | next |
 | [EX-002](#ex-002) | examples | Example 44's 1 % bound on the known #155 butt-joint error failed on CI from platform round-off | Fixed | #167 | next |
+| [EX-003](#ex-003) | examples, tests | Example 50 fails on Windows: its check report and the example test use the cp1252 locale encoding | Fixed | #257 | next |
 
 Areas: `SA` section analysis and the contract, `TW` thin-walled engine, `SM` solid engine
 and meshes, `GB` GBT and restrained torsion, `CF` closed forms, `ST` strength and
@@ -300,6 +302,44 @@ the Kronecker solve on a small mesh (it failed before the fix); the curvature an
 tests pass unchanged. The blade stations of the benchmark are still to be re-run with the
 fix.
 
+### SM-008
+
+**Status:** Open, found 2026-12-11 ([#228](https://github.com/samhughes-fea/anisotropic-section-model/issues/228)).
+
+**Symptom.** On the IEA 15 MW section at r/L = 0.70 (z = 81.9 m, cut by the geometry kernel,
+windIO 2.0 layup per segment), the solid section's GA_X (frame B, `K[0, 0]`) is 14 to 15 %
+above the thin-walled section's on the same segments and stacks: 1.141 at mesh level 1 and
+1.149 at level 2. The gap grows with refinement rather than closing. Every other diagonal
+term agrees within 1.6 % at level 2 (GA_Y 0.984, EA 0.987, EI 0.994 and 0.987, GJ 1.006).
+
+**Evidence.** Found by the thesis Chapter 6 section benchmark while fixing SM-004. At the
+other stations the two models agree within 0.7 % on GA_X (root, transition and tip), and at
+r/L = 0.22 within 2.5 % on every term. It isn't SM-004's trailing-edge fill: with the
+trailing-edge layers given the medium-density foam's stiffness in both models, the ratio is
+1.149 at level 1. GA_X here is a tenth of GA_Y (4.66e7 against 4.53e8 N), so the term is
+small and may be sensitive to a local detail.
+
+**Root cause.** Not known yet. Candidates are the web feet and cap butt joints (250 tied
+nodes at this station) and the thin-walled model's energy shear stiffness at this station.
+Expected: the two models agree to the order of t/b, as at the other stations, or the
+difference is explained.
+
+### SM-010
+
+**Status:** Fixed 2026-12-15 ([#275](https://github.com/samhughes-fea/anisotropic-section-model/pull/275)).
+
+**Symptom.** On a curved, twisted or tapered `SolidSectionAnalysis`, `stress_at(element, xi,
+eta)` at a quadrature point gave a different 3D state from `point_stresses` at the same
+point (by up to 1e8 Pa on a curved strip under unit-order forces).
+
+**Evidence.** `tests/test_hygrothermal_curved.py::test_stress_at_a_quadrature_point_is_point_stresses`,
+on a curved strip with and without taper rates.
+
+**Root cause.** `stress_at` built its point without the curvature rates and without the
+taper's tilt and drift, so it used the straight prismatic strain operators while the
+displacement field came from the curved or tapered solve. It now builds the point as the
+analysis's own points are built.
+
 ## GBT and restrained torsion (GB)
 
 ### GB-001
@@ -529,6 +569,30 @@ so a 1 % bound has too little margin.
 
 **Fix.** The bound is 2 % (#167). It still catches a regression of the butt-joint error well
 past what SM-003 records.
+
+### EX-003
+
+**Status:** Fixed (#257), found 2026-12-12 in the full suite on Windows
+([#254](https://github.com/samhughes-fea/anisotropic-section-model/issues/254)).
+
+**Symptom.** `tests/test_examples.py::test_example_rechecks_its_results[50_section_loads]` fails
+on Windows. Without `PYTHONIOENCODING`, the example's check report raises
+`UnicodeEncodeError: 'charmap' codec can't encode character '\u2212'`
+(`examples/_shared/checks.py`, line 77). With `PYTHONIOENCODING=utf-8`, the example exits 0 but
+the test fails with `TypeError: argument of type 'NoneType' is not iterable`.
+
+**Evidence.** The example's stdout is a pipe, which Python encodes in the locale's code page
+(cp1252) on Windows, and one of example 50's check labels holds a Unicode minus. The test's
+`subprocess.run(text=True)` has no encoding either, so it decodes the child's UTF-8 output as
+cp1252; the reader fails and `stdout` comes back as None. The same run fails on main. Linux CI
+uses UTF-8 throughout and never sees it. `PYTHONIOENCODING=cp1252` reproduces it on Linux.
+
+**Fix.** `examples/_shared/checks.py`, which every example imports, switches stdout to UTF-8 when
+it is in another encoding. `tests/test_examples.py` and `scripts/validation.py` read the child's
+output with `encoding="utf-8"`.
+
+**Verification.** With `PYTHONIOENCODING=cp1252`, example 50 `--reuse` raised the error before
+the fix and passes its 15 checks after it, and the example test passes.
 
 ### DS-001
 

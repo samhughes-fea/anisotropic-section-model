@@ -29,11 +29,11 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.7 (next): curvature as a station modifier
+### v3.11 (next): curvature as a station modifier
 
 `SectionAnalysis.with_curvature(k_X, k_Y)` (frame B, 1/m about `X` and `Y`) adds the
 Winkler–Bach correction of the axial and bending block ([R9](../r/R9_pretwist_taper.md)
-section 3.6) to every stiffness carrying those strains, the mode basis included, as
+section 3.7) to every stiffness carrying those strains, the mode basis included, as
 `with_pretwist` adds the helical-fibre coupling. It moves this section integral from 1d-fem
 (`section_curvature.with_curvature`, its `precurvature.txt` `[winkler] 1`) into ASM, bit for
 bit, so 1d-fem passes the element's rates and integrates nothing over the section (#235,
@@ -42,6 +42,83 @@ another frame, and a centre of curvature inside the section. Sections that ASM c
 the curved beam (`initial_curvature`) stay the better route; the entry point that picks the
 method per section kind is the rest of #235.
 
+`SECTION_API_VERSION = (3, 11)`. The minor 3.8 was held for this change while it was open
+and is not used: 3.9 and 3.10 merged first.
+
+### v3.10 (next): ply failure over superposed stresses
+
+For 1d-fem's F5 (superposed strength) (gap G13, #273; theory in
+[R7](../r/R7_stress_recovery_failure.md) section 3.10). All optional, on `SectionStrength`;
+no `SectionAnalysis` field changes:
+
+- `SectionStrength.from_thin_walled(..., loads={name: load})` and
+  `from_solid(..., loads={name: load}, mode_basis=basis)`. A load is a thermal, moisture or
+  residual load (anything `hygrothermal` takes, or its response; the same names and
+  linearity as `SectionAnalysis.hygrothermal`), or on a 2D section a distributed
+  `solid.SectionLoad` (pressure, body force, gravity, centrifugal). The thin-walled engine
+  refuses distributed loads.
+- `load_influence[name]` (m, 6): ply stresses at unit amplitude and zero section force, so
+  `stress = influence @ F + sum_k a_k load_influence[k]` with `F` the section force the beam
+  carries in B about the origin (`F = stiffness @ (psi - a psi_T)` for a thermal load).
+  `load_names`, `load_kinds` (`"hygrothermal"` or `"distributed"`).
+- `evaluate`, `stresses` and `gradients` take `loads={name: amplitude}`;
+  `d f_i / d a_k = load_influence[k][i] @ gradient[i]`. `SectionStrengthResult` gains
+  `loads` and `modes`.
+- Mode-basis beams: `mode_influence` (m, 6, 2n) on `[q'; q]` in the basis' frame (B for
+  `SectionAnalysis.mode_basis`), from the new `ModeBasis.fields` (nodal fields, not a
+  contract field). `evaluate(None, modes=z, loads={name: a})` adds each thermal load's
+  `eigenstress[name]` (`-C eps_T`); a distributed load is refused there (the amplitudes
+  hold it), and `forces` and `modes` are exclusive (`result.forces` is NaN).
+- Layup derivatives (`influence_derivative`, `derivative`) stay Saint-Venant only.
+- `SECTION_API_VERSION = (3, 10)`.
+
+### v3.9 (next): the section damping matrix
+
+Parity package A4 (issue #278; theory in [R16](../r/R16_section_damping.md)).
+
+- New optional field `SectionAnalysis.damping`: the section loss stiffness (6 × 6) on
+  `axes.STRAINS` / `axes.FORCES` in B, about the origin like `stiffness`. Under a harmonic
+  beam strain the section forces are `(stiffness + i damping) @ psi`; for viscous
+  stiffness-proportional damping at circular frequency `omega` a beam code uses
+  `damping / omega`. With a mode basis, `mode_basis.damping` is the loss stiffness on
+  `[q', q]`, mapped with the basis like its stiffness.
+- Filled by `from_solid` when a material of the mesh carries loss factors (LCM's
+  `MaterialCard.damping`, through `SolidMaterial.damping`); `None` otherwise and from every
+  other builder (the thin-walled engine has none yet).
+- Exact on straight, curved and twisted, and tapered sections (the section is solved with
+  complex moduli). `with_pretwist` and `with_taper` refuse a section that carries it.
+- `SECTION_API_VERSION = (3, 9)`.
+
+### v3.7 (next): thermal, moisture and residual loads
+
+Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed strength)
+(step 6.3, #258; theory in [R14](../r/R14_hygrothermal_sections.md)):
+
+- New optional field `SectionAnalysis.hygrothermal`, a dict from a load's name to a
+  `section_analysis.SectionHygrothermal` with `free_strains` (`psi_T`, on `axes.STRAINS`) and
+  `forces` (`F_T = stiffness @ psi_T`, on `axes.FORCES`), both 6-vectors in B about the
+  origin. The beam law under the load is `F = stiffness @ (psi - psi_T)`, so an element's
+  load is the initial-strain vector of `F_T`. Built on request by
+  `from_thin_walled(analysis, hygrothermal={name: load})` and `from_solid(..., hygrothermal=...)`,
+  where a load is anything the engine's `hygrothermal` takes (a `HygrothermalState`, per-wall
+  or per-material states, an LCM `ThroughThicknessProfile`, a `LinearSectionField` or a
+  callable). `None` when no load is asked for.
+- With `from_solid(mode_basis=..., hygrothermal=...)`, `mode_basis.loads[name]` is the same
+  load's vector on `[q', q]` (R14.10), mapped with the basis like its stiffness. It is the
+  eigenstress on the basis' fields, so on the plane-section rows it is larger than `forces`
+  where the basis lacks the section's in-plane (Poisson) relaxation.
+- All of these are linear in the load state (constant expansion coefficients), so a beam
+  code may scale a named load by a spanwise amplitude exactly. Load variation along the
+  span is the beam code's.
+- Stress recovery under a load stays a per-station call into ASM
+  (`SaintVenantRecovery.at(hygrothermal=)`, the solid `point_stresses(hygrothermal=)`).
+- A section solved with `taper_rates` carries its free beam's `psi_T` and `F_T`, first
+  order in the taper (R14 section 3f); its mode basis, and so its mode-basis load vectors,
+  are refused for now. A section solved with
+  `initial_curvature` carries them (R14 section 3d, #274): its `psi_T`, `F_T` and
+  mode-basis load vectors are the curved section's own. `with_pretwist` and `with_taper`
+  refuse a section that carries loads, because those first-order modifiers would change
+  `psi_T`; solve the section with `initial_curvature` instead.
 - `SECTION_API_VERSION = (3, 7)`.
 
 ### v3.6 (next): mode bases of curved and twisted sections

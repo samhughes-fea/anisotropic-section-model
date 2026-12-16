@@ -11,8 +11,6 @@ from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 
 blade = pytest.importorskip("implicit_geometry_kernel.blade")
 structure = pytest.importorskip("implicit_geometry_kernel.structure")
-if not hasattr(blade, "cut_layer_assignment"):
-    pytest.skip("needs the kernel's cut_layer_assignment", allow_module_level=True)
 
 AIRFOIL = Airfoil.naca4("0024")
 HOST = "spar_cap_suction_surface"
@@ -23,6 +21,12 @@ def geo():
     stations = [Station(0.0, 1.0, AIRFOIL, pitch_axis=0.3), Station(4.0, 1.0, AIRFOIL, pitch_axis=0.3)]
     return BladeGeometry(stations, "2D-F-LC-0R", 0.003, pitch_axis=0.3, spar_cap_thickness=0.008,
                          shear_web_thickness=0.002, web_positions=(0.18, 0.48), trailing_edge="pinch")
+
+
+@pytest.fixture(scope="module")
+def jet(geo):
+    # the section jet at z = 1 (a straight axis, so s = z); its cut is the builder's
+    return blade.probe(blade.BladeField(geo, refine=False), 1.0)
 
 
 @pytest.fixture(scope="module")
@@ -47,10 +51,10 @@ def book():
     return lams, laminate_for
 
 
-def test_without_extents_it_is_the_wall_lookup_section(geo, book):
+def test_without_extents_it_is_the_wall_lookup_section(jet, book):
     lams, laminate_for = book
-    cut = geo.section_at(1.0)
-    empty = blade.cut_layer_assignment(cut, geo, [])
+    cut = jet.cut
+    empty = jet.layer_assignment([])
     layered = ThinWalledSection.from_layered_cut(cut, empty, laminate_for)
     walled = ThinWalledSection.from_geometry(
         cut, lambda wall: lams["web" if wall.kind == "web" else "cap" if wall.kind == "cap" else "skin"])
@@ -59,11 +63,11 @@ def test_without_extents_it_is_the_wall_lookup_section(geo, book):
     assert layered.shear_centre == pytest.approx(walled.shear_centre, abs=1e-9)
 
 
-def test_extents_reach_each_segment_with_its_outer_face_on_the_mould_line(geo, book):
+def test_extents_reach_each_segment_with_its_outer_face_on_the_mould_line(jet, book):
     _lams, laminate_for = book
-    cut = geo.section_at(1.0)
+    cut = jet.cut
     ex = [structure.LayerExtent("uc0", HOST, (0.1, 0.9), 0.004, position=0)]
-    a = blade.cut_layer_assignment(cut, geo, ex)
+    a = jet.layer_assignment(ex)
     assert a.covered.any()
     stacks = segment_laminates(cut, a, laminate_for)
     for k, (seg, (keys, lam)) in enumerate(zip(cut.mid_surface().segments, stacks)):
@@ -79,15 +83,15 @@ def test_extents_reach_each_segment_with_its_outer_face_on_the_mould_line(geo, b
             assert lam.offset + 0.5 * lam.thickness == pytest.approx(0.5 * outer.thickness, abs=1e-12)
         else:
             assert lam.offset == 0.0
-    base = ThinWalledSection.from_layered_cut(cut, blade.cut_layer_assignment(cut, geo, []), laminate_for)
+    base = ThinWalledSection.from_layered_cut(cut, jet.layer_assignment([]), laminate_for)
     more = ThinWalledSection.from_layered_cut(cut, a, laminate_for)
     assert more.EA != pytest.approx(base.EA, rel=1e-3)
 
 
-def test_errors(geo, book):
+def test_errors(jet, book):
     _lams, laminate_for = book
-    cut = geo.section_at(1.0)
-    a = blade.cut_layer_assignment(cut, geo, [])
+    cut = jet.cut
+    a = jet.layer_assignment([])
 
     def thick(keys, thicknesses, z):
         lam = laminate_for(keys, thicknesses, z)

@@ -29,11 +29,15 @@ free beam ``K (Z psi_T + B w_T) - h_c`` are self-equilibrated (zero section forc
 the residual stresses a beam never sees.
 
 The state is given relative to the stress-free state, so a cure residual is a
-temperature change ``T_service - T_stress_free``.
+temperature change ``T_service - T_stress_free``. A wall's state is LCM's
+``HygrothermalState`` (uniform or linear through the wall) or its
+``ThroughThicknessProfile``: per ply, the temperature and moisture changes and an
+eigenstrain in the ply's material axes as polynomials across the ply, for cure profiles
+of thick walls and residual strains that are not hygrothermal.
 
 Public API
 ----------
-LinearSectionField, HygrothermalLoad, HygrothermalBeamLoad, state_function, wall_free_resultants, condensed_free_resultants,
+LinearSectionField, WallState, HygrothermalLoad, HygrothermalBeamLoad, state_function, wall_free_resultants, condensed_free_resultants,
 HygrothermalSectionResponse.
 
 See Also
@@ -49,6 +53,8 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Tuple, Union
 import numpy as np
 import numpy.typing as npt
 from laminate_constitutive_model.laminate_hygrothermal import HygrothermalEngine, HygrothermalState
+from laminate_constitutive_model.laminate_hygrothermal_profile import PlyProfile, ThroughThicknessProfile
+from numpy.polynomial import polynomial as P
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
 
@@ -102,14 +108,20 @@ class LinearSectionField:
         )
 
 
+#: a wall's state: uniform or linear through the wall, or ply by ply (LCM)
+WallState = Union[HygrothermalState, ThroughThicknessProfile]
+
 #: a state for every wall, one per wall id, a field linear over the section, or a
 #: function of ``(wall_id, (y, z))``
 HygrothermalLoad = Union[
     HygrothermalState,
-    Mapping[int, HygrothermalState],
+    ThroughThicknessProfile,
+    Mapping[int, WallState],
     LinearSectionField,
-    Callable[[int, Array], HygrothermalState],
+    Callable[[int, Array], WallState],
 ]
+
+_STATES = (HygrothermalState, ThroughThicknessProfile)
 
 _ENGINE = HygrothermalEngine()
 _NULL = HygrothermalState()
@@ -117,26 +129,28 @@ _NULL = HygrothermalState()
 _RELEASED = {"free": (1, 4), "restrained": (1,)}
 
 
-def state_function(load: HygrothermalLoad, section=None) -> Callable[[int, Array], HygrothermalState]:
+def state_function(load: HygrothermalLoad, section=None) -> Callable[[int, Array], WallState]:
     """The load as a function of ``(wall_id, position)``.
 
     Parameters
     ----------
-    load : HygrothermalState, mapping int -> HygrothermalState, LinearSectionField or callable
+    load : HygrothermalState, ThroughThicknessProfile, mapping, LinearSectionField or callable
         One state for every wall; a state per wall id (walls not named have no
         change); a field linear over the section; or ``load(wall_id, (y, z))`` giving
         the state at a point of a wall's mid-line (a sun-heated skin, a measured
-        field). Each state is uniform or linear through the wall thickness, about the
-        laminate mid-plane, along the wall normal.
+        field). A ``HygrothermalState`` is uniform or linear through the wall
+        thickness, about the laminate mid-plane, along the wall normal; a
+        ``ThroughThicknessProfile`` gives each ply its own polynomials (and
+        eigenstrain) and must have as many plies as the wall's laminate.
     section : MidlineGeometry, optional
         Needed for a ``LinearSectionField`` (the wall normals).
 
     Returns
     -------
     callable
-        ``f(wall_id, position) -> HygrothermalState``.
+        ``f(wall_id, position) -> state``.
     """
-    if isinstance(load, HygrothermalState):
+    if isinstance(load, _STATES):
         return lambda wall_id, position: load
     if isinstance(load, LinearSectionField):
         if section is None:
@@ -145,25 +159,32 @@ def state_function(load: HygrothermalLoad, section=None) -> Callable[[int, Array
         return lambda wall_id, position: load.state(position, normals[int(wall_id)])
     if isinstance(load, Mapping):
         states = dict(load)
-        bad = [k for k, v in states.items() if not isinstance(v, HygrothermalState)]
+        bad = [k for k, v in states.items() if not isinstance(v, _STATES)]
         if bad:
-            raise TypeError(f"the states of walls {bad} are not HygrothermalState")
+            raise TypeError(f"the states of walls {bad} are not HygrothermalState or ThroughThicknessProfile")
         return lambda wall_id, position: states.get(int(wall_id), _NULL)
     if callable(load):
         return lambda wall_id, position: load(int(wall_id), np.asarray(position, dtype=np.float64))
-    raise TypeError("load must be a HygrothermalState, a mapping wall_id -> HygrothermalState or a "
-                    f"callable (wall_id, position) -> HygrothermalState, got {type(load).__name__}")
+    raise TypeError("load must be a HygrothermalState, a ThroughThicknessProfile, a mapping wall_id -> state, "
+                    f"a LinearSectionField or a callable (wall_id, position) -> state, got {type(load).__name__}")
 
 
-def wall_free_resultants(laminate: WallLaminate, state: HygrothermalState) -> Array:
+def _check_plies(laminate: WallLaminate, state) -> None:
+    if isinstance(state, ThroughThicknessProfile) and state.n_plies != len(laminate.lcm_plies):
+        raise ValueError(f"the profile has {state.n_plies} plies but the wall's laminate has "
+                         f"{len(laminate.lcm_plies)}")
+
+
+def wall_free_resultants(laminate: WallLaminate, state: WallState) -> Array:
     """Free resultants ``[N_ht; M_ht]`` (6,) of a wall in wall axes, order of ``WallLaminate.ABD``.
 
-    LCM's ``HygrothermalEngine.resultant_vector`` on the wall's laminate: the state's
-    gradients act about the laminate mid-plane, the moments about the wall's reference
-    line.
+    LCM's ``HygrothermalEngine.resultant_vector`` on the wall's laminate: a state's
+    gradients act about the laminate mid-plane, a profile's polynomials across each
+    ply; the moments are about the wall's reference line. Exact for both.
     """
     if state.is_null:
         return np.zeros(6)
+    _check_plies(laminate, state)
     return np.asarray(_ENGINE.resultant_vector(laminate.laminate, state), dtype=np.float64)
 
 
@@ -190,25 +211,59 @@ def condensed_free_resultants(laminate: WallLaminate, h6: npt.ArrayLike, hoop: s
                       dtype=np.float64)
 
 
-def ply_free_strain_polys(laminate: WallLaminate, state: HygrothermalState) -> list:
-    """Per ply: coefficients (3, 2) of its free strain ``[eps_xx, eps_ss, gamma_xs](n) = c0 + c1 n``.
+def ply_free_strain_polys(laminate: WallLaminate, state: WallState, degree: int = 1) -> list:
+    """Per ply: coefficients (3, q) of its free strain ``[eps_xx, eps_ss, gamma_xs](n) = sum_i c_i n^i``.
 
     ``n`` is measured from the wall's reference line, as ``WallLaminate.interfaces``.
-    Inside a ply the free strain is linear in ``n`` (LCM's fields are linear about
-    the laminate mid-plane), so two evaluations give it exactly.
+    A ``HygrothermalState`` gives a free strain linear in ``n`` inside each ply (LCM's
+    fields are linear about the laminate mid-plane), so two evaluations give it
+    exactly. A ``ThroughThicknessProfile`` gives LCM's polynomial in the ply
+    coordinate ``zeta`` (``HygrothermalEngine.free_strain_polynomial``), rewritten in
+    powers of ``n`` with ``zeta = (2 n - z_b - z_t) / (z_t - z_b)``; its eigenstrain is
+    in it. Every ply gets ``q = max(degree, p) + 1`` coefficients (zeros padded), ``p``
+    the profile's degree.
     """
     z = laminate.interfaces
+    n_ply = len(laminate.lcm_plies)
+    if state.is_null:
+        return [np.zeros((3, degree + 1)) for _ in range(n_ply)]
+    _check_plies(laminate, state)
     out = []
-    for k, ply in enumerate(laminate.lcm_plies):
-        if state.is_null:
-            out.append(np.zeros((3, 2)))
-            continue
-        zb, zt = float(z[k]), float(z[k + 1])
-        fb = np.asarray(_ENGINE.global_free_strain(ply, state, zb, laminate.offset), dtype=np.float64)
-        ft = np.asarray(_ENGINE.global_free_strain(ply, state, zt, laminate.offset), dtype=np.float64)
-        c1 = (ft - fb) / (zt - zb)
-        out.append(np.column_stack([fb - c1 * zb, c1]))
-    return out
+    if isinstance(state, HygrothermalState):
+        for k, ply in enumerate(laminate.lcm_plies):
+            zb, zt = float(z[k]), float(z[k + 1])
+            fb = np.asarray(_ENGINE.global_free_strain(ply, state, zb, laminate.offset), dtype=np.float64)
+            ft = np.asarray(_ENGINE.global_free_strain(ply, state, zt, laminate.offset), dtype=np.float64)
+            c1 = (ft - fb) / (zt - zb)
+            out.append(np.column_stack([fb - c1 * zb, c1]))
+    else:
+        for k in range(n_ply):
+            zb, zt = float(z[k]), float(z[k + 1])
+            cz = np.asarray(_ENGINE.free_strain_polynomial(laminate.laminate, k, state), dtype=np.float64)
+            # zeta = a + b n
+            ab = np.array([-(zt + zb) / (zt - zb), 2.0 / (zt - zb)])
+            cn = np.zeros((3, len(cz)))
+            for i, ci in enumerate(cz):
+                cn += np.outer(ci, pad(P.polypow(ab, i), len(cz)))
+            out.append(cn)
+    q = max(degree + 1, max(c.shape[1] for c in out))
+    return [np.column_stack([c, np.zeros((3, q - c.shape[1]))]) for c in out]
+
+
+def state_degree(state: WallState) -> int:
+    """Degree in ``n`` of a state's free strain inside a ply (1 for a ``HygrothermalState``)."""
+    if isinstance(state, ThroughThicknessProfile):
+        return max(1, state.degree)
+    return 1
+
+
+def pad(c: npt.ArrayLike, q: int) -> Array:
+    """Coefficients ``c`` (powers last) padded with zeros to ``q`` powers."""
+    c = np.asarray(c, dtype=np.float64)
+    if c.shape[-1] >= q:
+        return c
+    width = [(0, 0)] * (c.ndim - 1) + [(0, q - c.shape[-1])]
+    return np.pad(c, width)
 
 
 @dataclass(frozen=True)
@@ -236,7 +291,7 @@ class HygrothermalSectionResponse:
     forces: Array
     warping: Array = field(repr=False)
 
-    def state_at(self, wall_id: int, position: npt.ArrayLike) -> HygrothermalState:
+    def state_at(self, wall_id: int, position: npt.ArrayLike) -> WallState:
         """The state at a point of a wall's mid-line."""
         return state_function(self.load, self.analysis.section)(wall_id, np.asarray(position, dtype=np.float64))
 
@@ -340,7 +395,7 @@ def load_to_engine(load, names=None):
     walls by index or by ``Wall.name`` (``names``: wall index by name), or a solid mesh's
     material ids.
     """
-    if isinstance(load, HygrothermalState):
+    if isinstance(load, _STATES + (PlyProfile,)):
         return load
     if isinstance(load, LinearSectionField):
         gX, gY = load.temperature_gradient

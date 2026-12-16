@@ -36,9 +36,11 @@ The split follows the suite boundary ([D10](../d/D10_package_boundary.md)):
    the Saint-Venant solution needs. Variation along the span is the beam's (1d-fem).
 4. **Assumption A2.** Strains are small and linear. The ply properties do not depend on
    the temperature; shell-fem's `apply_operating_temperature` picks temperature-dependent
-   cards when they are needed.
-5. **Plain sections only**, first. A section solved with `initial_curvature` refuses the
-   load. The coupling between them is the product of two small terms.
+   cards when they are needed. Temperature-dependent stiffness is out of scope
+   ([0009](../decisions/0009-modelling-scope.md)).
+5. **Straight, curved, twisted and tapered sections** (sections 3d and 3f). On a
+   tapered section the free beam is first order in the taper, and its end zone is
+   refused for now.
 
 ## 3. Derivation
 
@@ -134,6 +136,205 @@ function of the point (or a `LinearSectionField`), not as a gradient about a mid
 On a homogeneous section a field linear over the section is compatible, so it gives the
 elementary free strains and no stress, as in section 3.
 
+## 3b. General free strains
+
+The derivation above needs only the free strain of each ply, not where it comes from.
+laminate-constitutive-model gives it in three forms (decision of the suite boundary: LCM owns
+a ply's free strain, this package integrates it over the section):
+
+1. **The expansion tensor.** `HygrothermalProperties` holds `alpha` and `beta` as full
+   6-vectors in the material's axes, Voigt order `[11, 22, 33, 23, 13, 12]` with engineering
+   shear, so an off-axis or general material expands in shear too. A ply in a wall has the
+   transverse shear terms zero (LCM's monoclinic rule); a point of a 2D mesh may have all six.
+2. **Profiles through the thickness.** `ThroughThicknessProfile` gives each ply `k` its
+   temperature and moisture changes and an eigenstrain as polynomials in the ply coordinate
+   `zeta in [-1, 1]` (`n = n_k + (t_k / 2) zeta`):
+
+       eps_free(zeta) = alpha dT_k(zeta) + beta dC_k(zeta) + eps*_k(zeta)        (R14.8)
+
+   A cure from the gel state with an exotherm (the middle of a thick wall gelled hotter) is
+   a quadratic in each ply; a chemical shrinkage is an eigenstrain. A `HygrothermalState`
+   is the special case linear in `n` (`ThroughThicknessProfile.from_state`).
+3. **Eigenstrains.** `eps*` is any free strain in the material's axes that is not
+   hygrothermal: chemical shrinkage, a residual strain from a process model, a measured
+   field.
+
+**Walls.** The free resultants `h` are LCM's exact integrals of (R14.8) (`resultant_vector`),
+so (R14.2) to (R14.5) are unchanged. The ply stresses (R14.6) and the interlaminar
+integrals of R7 take the free strain as a polynomial of degree `p` in `n`: LCM's
+coefficients in `zeta`, rewritten with `zeta = (2 n - n_b - n_t) / (n_t - n_b)`. The
+integrals through the thickness stay exact.
+
+**The 2D mesh.** At a point, `eps_T` is (R14.8)'s free strain turned to section axes as a
+tensor, `R t R^T` with `t` the strain tensor of the 6-vector (half the engineering shears
+off the diagonal) and `R` the columns of `material_axes`. A point's state is a
+`HygrothermalState` or a `PlyProfile`. A wall's profile is read at the point's own ply
+coordinate: `SectionMesh.from_thin_walled` stacks ply 0 to the top along the wall normal
+`(-sin alpha, cos alpha)` and tags each element with its ply and wall station, so the
+nodes of a ply's elements at a station give the ply's bottom `n_b` and top `n_t` there
+(`PlyCoordinates`).
+
+**Free fields, again.** A uniform free strain on a homogeneous section is compatible
+whatever its shear part: `u = eps x` with `x` along the beam gives
+`psi_T = [eps_xx, 0, 0, gamma_xy, gamma_xz, 0]` and the in-plane parts go into the
+warping, with no stress.
+
+## 3c. The decaying part: end zones and mode-basis loads
+
+Sections 3 and 3a solve the free beam far from its ends (A1). Near an end the beam is not
+free: a free end must be traction free, while the free beam leaves a self-equilibrated
+traction `sigma_T` on every cut (zero section forces, not zero point by point), and a clamp
+holds the section's own warping and in-plane expansion `g_T`. The difference is carried
+by the section's decaying solutions `phi_j e^{lambda_j x}` ([R13](R13_section_spectrum.md)).
+On the 2D mesh, with the end at `x = 0` and the beam on `x > 0` (`Re lambda_j < 0`):
+
+```
+g(x) = g_T(x) + P c + sum_j a_j phi_j e^{lambda_j x}                       (R14.9)
+free:     p_T + sum_j a_j t_j = 0,     p_T = int N_x^T sigma_T dA,
+                                       t_j = int N_x^T C (B + lambda_j N_x) phi_j dA
+clamped:  g_T(0) + P c + sum_j a_j phi_j = 0
+```
+
+where `P c` is a rigid motion (no stress). The discrete section has exactly `n - 6`
+decaying pairs for `n` free unknowns, so with the whole spectrum (R14.9) is the exact
+solution of the discretised end. With the `m` slowest modes a free end is met in the
+Galerkin sense (`phi_k^H p(0) = 0`, the natural end condition of a beam on those modes)
+and a clamp in the least-squares sense of the area metric; what is left decays within the
+faster modes' reach. At the far end of a beam (`x < 0`) the partners `-lambda_j` do the
+same. The stresses at a distance `x` are `sigma_T + sum_j a_j e^{lambda_j x} C (B + lambda_j N_x) phi_j`.
+
+Which modes an end excites tells where the end effect lives:
+
+- **Wall-level.** The free-end transfer of axial force between the layers of a bimetal
+  strip, or between plies, decays within a few thicknesses: it needs the fast modes of the
+  wall (P7), and the slowest section modes do not carry it.
+- **Section-level.** Walls whose free resultants differ in a way the section cannot follow
+  rigidly (section 6, the CAS box) excite the slowest distortion mode. Its decay length is
+  the reach of the end zone: 1.5 m, with a 10 m wavelength, on example 47's CAS box.
+
+**Mode-basis loads.** A beam on a mode basis `U = Phi q` ([R5](R5_gbt.md) section 3.6) has
+the load's energy `-int (eps(U))^T tau_T dA = -[q'; q]^T f` per unit length, with
+
+```
+f = [Phi^T r_x; Phi^T r_s],   r_x = int N_x^T tau_T dA,   r_s = int B^T tau_T dA     (R14.10)
+```
+
+so its equations gain `f` and its natural end condition becomes
+`A q' + B q - f_x = 0`. The rows of the plane-section fields on `q'` are the eigenstress
+resultants `[int tau_xx, int tau_xy, int tau_xz, ...]` (a hot layer's `E alpha dT A /(1 - 2 nu)`).
+
+## 3d. Curved and twisted sections
+
+On a section solved with `initial_curvature` ([R12](R12_initial_curvature.md)) the free
+beam under a load that is the same at every station is constant in the turning frame:
+its warping and beam strains do not change along the beam, and the frame's turning is
+inside the curved operators (`Z / sqrt(g)`, `B + R_k / sqrt(g)`, the weight
+`sqrt(g) dA`). So the free beam solves the zeroth-order system of section 3a on the
+curved matrices, with no new terms; `F = K (psi - psi_T)` holds with the curved section's
+`K`. The end zone (section 3c) takes the curved spectrum's decaying modes
+([R13](R13_section_spectrum.md) section 6b): the free beam's end traction is
+self-equilibrated, so it needs no central state, and a clamp's rigid motion is the
+section's at the end. The mode-basis load vectors (R14.10) carry the curved operators
+too.
+
+The split of the free expansion between `psi_T` and the warping follows the section's
+rigid fit, weighted by `sqrt(g)`: a homogeneous section heated uniformly has no stress
+on any curved beam, and its stretch is `alpha dT` to within `O(k^2 h^2)` (4e-4 at
+`k h = 0.12`), the same convention as its stiffness.
+
+Checks (`tests/test_hygrothermal_curved.py`):
+
+- a uniform change on a homogeneous section is stress free on curved, twisted and
+  curved-and-twisted beams (to round-off), and so is a temperature linear in space (linear
+  along a planar ring's axis, which bends the ring out of its plane);
+- a thin ring under a radial temperature gradient (an annular disk, `nu = 0`, `R/h = 2`),
+  closed by its own moment so its curvature does not change, has Timoshenko and Goodier's
+  plane-stress disk solution {cite:p}`timoshenko1970` to 1e-4 of `alpha E dT/dr h`;
+- the end zone of a curved and twisted bimetal strip meets a free and a clamped end with
+  the whole spectrum, to 1e-8, at either end of the beam;
+- the curved mode basis' load vectors, and `SectionAnalysis.from_solid(hygrothermal=)` on
+  a curved section.
+
+## 3e. Loads that vary along the beam
+
+When the temperature, moisture or eigenstrain changes along the beam, so does the
+eigenstress, `tau_T(x) = tau_0 + x tau_1`. The layers' thermal forces then change along the
+beam, and the shear that carries the change passes between them: between the metals of a
+bimetal, the plies of a laminate, a skin and its cap. A uniform load never gives it.
+
+With the section's whole displacement `g` and strains `eps = B g + N_x g'`, the load's
+energy per unit length is `-(g'^T r_x + g^T r_s)` (R14.10's vectors). Integrating the
+`g'` term by parts along the beam puts it into Giavotto's equilibrium as a nodal force
+([R15](R15_section_loads.md)):
+
+```text
+E g + G g' - M g'' = r_s(x) - r_x'(x)                                    (R14.11)
+```
+
+For a load linear along the beam the right side is `(r_s0 - r_x1) + x r_s1`, which
+`SectionLoads` solves as a polynomial in `x`: the complement by bordered solves and the
+central part by its finite series. The central constant is fixed by the thermal state's
+section forces, `F = int Z^T (C eps - tau_T) dA`, being zero at `x = 0`. The solution's
+`x`-derivative is then the free beam of `tau_1`, and `F'(0) = 0`: the free beam carries no
+force anywhere along it. That is a check of the solve. At `x = 0` the state holds the free
+beam of `tau_0`, plus what the rate adds through `r_x1`: the interlayer shear, and a change
+of the beam strains that the law `F = K (psi - psi_T)` reads as part of `psi_T(0)`. Beam
+strains are taken by work, as for the lateral loads (R15).
+
+Checks (`tests/test_hygrothermal_gradient.py`):
+
+- a load uniform along the beam gives the free beam of section 3a (1e-10);
+- a homogeneous isotropic strip under `dT/dx = g`: the field `alpha g x` is compatible, so
+  there is no stress and no beam strain at `x = 0`, and the axial warping is
+  `-alpha g (y^2 + z^2) / 2` (1e-6);
+- a bimetal strip under `dT/dx`: `F'(0) = 0`, the stresses' rate equals the free beam of
+  the rate (1e-9), and the weak axial equilibrium against a test field ramping through the
+  lower metal holds to round-off. In that equilibrium the shear through the metal is the
+  change of its force: 540 N/m per 100 K/m on a 20 mm, 1 + 1.5 mm steel and aluminium
+  strip. Load and rate superpose.
+
+## 3f. Tapered sections
+
+On a section solved with `taper_rates` ([R9](R9_pretwist_taper.md) section 3.5) the temperature and
+moisture follow the material along the beam: each material point keeps its free strain in
+its material axes, which tilt with the fibres (`eps_T = Tb^-T eps_T0`,
+`tau_T = Tb C0 eps_T0`, `Tb` the tilt's stress rotation, the same that turns `C`). The
+section, its points and its fibres move along the beam, so the eigenstress's work vectors
+change with `x` even under a uniform temperature, and the free beam is no longer constant:
+it solves the beam equation with the eigenstress as a distributed load (R14.11's form)
+
+```text
+E g + G g' - M g'' = r_s(0) - r_x'(0) + x r_s'(0) + O(x^2, taper^2)       (R14.12)
+F(0) = int Z^T (C eps - tau_T) dA = 0
+```
+
+to first order in the taper, as `SectionLoads` solves a load on a tapered beam
+([R15](R15_section_loads.md) section 6b): the station's prismatic solution plus the
+first-order terms acting on it, with the section force held at zero on the station and
+on the tapered section (`int Z^T tau_T` is the eigenstress's share of the force map). The
+rates `r_s'`, `r_x'` are central differences over the station's mesh moved at its node
+rates. The response carries the whole displacement `g` and its rate `g'`
+(`warping_rate`), so the free beam's strain is `B g + N_x g'`. `psi_T` is the strain of
+the state's rigid fit (the gauge of section 3a), so it tends to the prismatic `psi_T`,
+straight or curved, as the taper goes to zero.
+
+Checks (`tests/test_hygrothermal_tapered.py`):
+
+- a homogeneous section heated uniformly is stress free to second order in the taper
+  (3e-5 of `E alpha dT` at a 10 % growth rate, falling by four when it halves), straight
+  and curved;
+- a nearly prismatic taper gives the prismatic section's response (straight and curved,
+  1e-5), and `stress_at` agrees with `point_stresses`;
+- mid-span of a 2 m tapered 30 degree carbon block, half heated, solved along its span:
+  the first-order free beam's stresses are within 2.4e-2 (taper scale 0.5) and 7.4e-3
+  (scale 0.25) of the body's, where the station taken as prismatic misses by 7.5e-2 and
+  3.8e-2.
+
+The end zone of a tapered section is refused for now: checked against the same body near
+a free end, the end zone with the twelve slowest modes misses the decaying part by tens
+of per cent even on a prismatic beam, so it cannot yet show the taper's first-order
+change (the modes' `local_rate`, [R13](R13_section_spectrum.md) section 6c).
+
 ## 4. Algorithm
 
 1. At each Gauss point, find the state at the point. Compute `h` (LCM) and `h_c`
@@ -173,6 +374,28 @@ point on demand.
   or `load(element, (y, z))`. The materials' coefficients are `SolidMaterial.hygrothermal`,
   taken from the ply cards by `SolidMaterial.from_material_card` (so by
   `SectionMesh.from_thin_walled` and `from_cut`); `SolidMaterial.isotropic(alpha=, beta=)`.
+- Tapered sections (section 3f): `solid.hygrothermal` solves the free beam of a section with
+  `taper_rates` through `SectionLoads._tapered_solve(load, targets=)`, the section force's
+  eigenstress share as its targets; `SolidHygrothermalResponse.warping_rate` is `g'`, and
+  a point's tilt rotation `Tb` turns its free strain. On a section with `taper_order=2`
+  the free beam is still first order in the taper.
+- General free strains (section 3b): a wall's state may be LCM's `ThroughThicknessProfile`
+  (`thin_walled.hygrothermal.WallState`), with `ply_free_strain_polys(laminate, state, degree)`
+  giving each ply's free strain as a polynomial in `n` and `through_thickness` taking it to
+  any degree. On the 2D mesh `SolidMaterial.free_strain_in_section(..., eigenstrain=)` uses
+  the full expansion vectors; a point's state is a `HygrothermalState` or a `PlyProfile`
+  (`solid.hygrothermal.PointState`); a `ThroughThicknessProfile` per laminate id (or one
+  for all) is read through `solid.hygrothermal.PlyCoordinates`.
+- Section 3c: `solid.hygrothermal.HygrothermalEndZone(analysis, load, n_modes, end, side,
+  modes)` (`"free"` or `"clamped"`, at the `"start"` or the `"end"` of the beam) with
+  `amplitudes`, `rigid`, `traction_residual`, `displacement_residual`, `decay_length`,
+  `point_stresses(x)`, `decaying_displacement(x)` and `section_force_of(elements, x)`;
+  `solid.hygrothermal.eigenstress_load` (R14.10's `r_x`, `r_s`);
+  `solid_mode_basis(analysis, kind, n_modes, loads={name: load})` and `ModeBasis.loads`.
+- Section 3e: `solid.hygrothermal_rate.hygrothermal_gradient(analysis, load, rate)` returns
+  a `HygrothermalGradientResponse` (`free_strains`, `uniform_free_strains`,
+  `free_strain_rate`, `force_rate`, `displacement`, `stresses`, `stress_rate`). It uses
+  `SectionLoads`' series, with the eigenstress as the load (R14.11).
 - The per-point eigenstress (`eigenstress_points`, in the order of the analysis' points) is
   what the generalised section model's thermal package (P5) projects to add end effects
   and loads that vary along the beam.
@@ -192,9 +415,28 @@ point on demand.
   dissimilar plies grow as the mesh is refined (example 47: the peak `sigma_nn` of a
   [0/90]s strip goes from 18 to 25 MPa when the mesh doubles). Their integrals converge:
   read them as resultants over a ply thickness or so, not as point values.
-- **Not yet:** the section contract and 1d-fem; layup derivatives of the thermal forces and
-  residual stresses (plan extension E3); temperature-dependent stiffness (A2); a section
-  with `initial_curvature` or `taper_rates` (D5).
+- **End zones from a truncated spectrum.** The slowest modes carry a section-level end
+  zone; the stresses within a few wall thicknesses of the end need the fast modes too
+  (the residuals say how much is left). Straight, curved and twisted sections. The free beam's `psi_T`
+  and `F_T` and the mode-basis load vectors reach the section contract from 3.7
+  (`SectionAnalysis.hygrothermal`, D10).
+- **The net thermal twist of a CAS box is a small difference.** Its caps' thermal torques
+  are each about 150 times the net, of opposite sign, so the 2D mesh's corners (0.3 % of
+  each cap's torque) move the free twist by a third (2.6e-5 against the walls' 3.7e-5 and
+  the shell's 3.65e-5 rad/m), converged in the mesh. The caps-minus-webs distortion of the
+  end zone, a difference of large terms of the same sign, is not sensitive to it.
+- **Profiles on a 2D mesh need ply tags.** A `ThroughThicknessProfile`, or a `PlyProfile`
+  that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on
+  other meshes give the state at each point. At a mitred corner the two walls' plies
+  overlap and each element reads its own wall's coordinate.
+- **Loads along the beam:** linear in `x`, on straight 2D sections (section 3e); not on the
+  thin-walled engine, which has no load-dependent solutions, nor on curved, twisted or
+  tapered sections yet. A beam code scales a uniform load along the span
+  (`SectionAnalysis.hygrothermal`); that leaves out section 3e's interlayer shear, which is
+  of order `t dT/dx / dT` against the uniform load's stresses.
+- **Not yet:** layup derivatives of the thermal forces and
+  residual stresses (plan extension E3); the end zone and the mode-basis load vectors of a
+  section with `taper_rates` (its free beam is section 3f, first order in the taper).
 
 ## 7. Verification
 
@@ -218,6 +460,15 @@ point on demand.
 | 2D mesh: [0/90]s strip, cure, `sigma_yy` at the centre | CLT | 1e-4 |
 | 2D mesh: interface shear from the centre to the free edge | the ply's transverse force (equilibrium) | 1.8 % |
 | 2D mesh: residual state's section forces | zero | 1e-12 of `F_T` |
+| Profile written from a linear state | the state | round-off |
+| Free strip, exotherm cure profile and shrinkage eigenstrain, 8 plies | CLT, ply by ply | 5e-16 |
+| 2D mesh of the same box, two rows per ply | thin-walled section | 2e-5 (stretch) |
+| 2D mesh: homogeneous anisotropic section, shear expansion and eigenstrain | compatible, no stress | round-off |
+| Bimetal strip, whole spectrum (153 modes): free and clamped ends, either side | exact end condition | 1e-10 |
+| CAS box, 3 to 20 m, clamped root and free tip (24 modes each): caps minus webs rotation rate at mid-span | shell-fem | 3 %, 5 %, 0.8 %, 4 % |
+| Mode-basis load vector, plane-section rows | eigenstress resultants | round-off |
+| Load varying along the beam: homogeneous strip, `dT/dx` | compatible, no stress, warping `-alpha g r^2 / 2` | round-off, 1e-6 |
+| Load varying along the beam: bimetal, `F'(0)` and the stresses' rate | zero; free beam of the rate | 1e-8, 1e-9 |
 
 ## 8. References
 

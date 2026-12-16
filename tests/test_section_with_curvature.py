@@ -1,5 +1,5 @@
 """``SectionAnalysis.with_curvature``: the Winkler-Bach correction of a station's axial and
-bending stiffness on a curved beam (contract 3.7).
+bending stiffness on a curved beam (contract 3.11).
 
 - The added block is ``int E a a^T (1/g - 1)`` with ``a = (1, Y, -X)``, ``g = 1 + Y k_X - X k_Y``
   on the section's axial points, in B.

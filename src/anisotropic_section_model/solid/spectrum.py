@@ -63,9 +63,22 @@ operators' rates at fixed material point (``E_x``, ``G_x``, ``M_x``)::
 
     lam_rate = -psi^T (E_x + lambda G_x - lambda^2 M_x) phi / psi^T (G - 2 lambda M) phi
 
-with ``psi`` the eigenvector at ``-lambda`` (the left eigenvector of the pencil). Left out,
-being of first order in the taper: the fibre tilt's shift of ``lambda`` and the amplitude's
-transport ``a(x)`` (R13 section 6c).
+with ``psi`` the eigenvector at ``-lambda`` (the left eigenvector of the pencil).
+
+At first order in the taper (R13 section 6d) the mode is
+``g ~ phi^(x) exp(int (lambda + lam_shift + transport) dx)``, with ``phi^`` normalised by
+``int g . g dA = 1`` (bilinear, so it stays analytic along the beam):
+
+- ``lam_shift``: the shift of ``lambda`` by the station's own first-order terms, the fibre
+  tilt (a ply that follows a sloping wall turns with it) and the warping's in-plane drift
+  (``B~ = B - R_t``), ``-psi^T dQ(lambda) phi / psi^T Q_lambda phi``;
+- ``transport``: ``a' / a`` of the amplitude, from the solvability of the first-order
+  equation: the change of ``phi^`` along the beam, ``lambda'`` and the gradients of the
+  coefficients that the integration by parts leaves (``-Cx_x^T g - Mx_x g'``).
+
+Checked against the tapered body solved along the span (a Kantorovich model on the moved
+station meshes): the first order removes 100 to 400 times the leading order's error in the
+local decay rate, and what is left falls as the square of the taper.
 
 Classification
 --------------
@@ -160,6 +173,10 @@ class SpectralMode:
     lam_rate : complex
         ``d lambda / dx`` [1/m^2] along a tapered beam (zero for a prismatic section): the
         rate at which the frozen station's ``lambda`` changes (module notes).
+    lam_shift, transport : complex
+        First order in the taper [1/m] (zero for a prismatic section): the shift of
+        ``lambda`` by the fibre tilt and the warping's drift, and the amplitude's rate
+        ``a'/a`` for ``phi`` normalised by ``int g . g dA = 1`` (module notes).
     """
 
     lam: complex
@@ -171,6 +188,14 @@ class SpectralMode:
     label: str
     residual: float
     lam_rate: complex = 0j
+    lam_shift: complex = 0j
+    transport: complex = 0j
+
+    @property
+    def local_rate(self) -> complex:
+        """``lambda + lam_shift + transport`` [1/m]: the local ``d ln a / dx`` of a mode
+        along a tapered beam to first order in the taper (``lambda`` when prismatic)."""
+        return self.lam + self.lam_shift + self.transport
 
 
 class SectionSpectrum:
@@ -483,10 +508,10 @@ class SectionSpectrum:
                 label = IN_PLANE
             else:
                 label = OUT_OF_PLANE
-            rate = self._lam_rate(complex(lam[i]), phi) if self.tapered is not None else 0j
+            first = self._first_order(complex(lam[i]), phi) if self.tapered is not None else (0j, 0j, 0j)
             out.append(SpectralMode(complex(lam[i]), full.reshape(-1, 3), 1.0 / re,
                                     2.0 * np.pi / im if im > 1e-9 * re else np.inf, inp, wall, label, float(res),
-                                    rate))
+                                    *first))
         return out
 
     @cached_property
@@ -499,19 +524,53 @@ class SectionSpectrum:
         Cx_x = t["Cx_x"]
         return t["E_x"], (Cx_x - Cx_x.T).tocsr(), t["Mx_x"]
 
-    def _lam_rate(self, lam: complex, phi: npt.NDArray[np.complex128]) -> complex:
-        """``d lambda / dx`` of the eigenpair ``(lam, phi)`` (free coordinates, module notes):
-        first-order perturbation of the pencil with the eigenvector at ``-lam`` as the left
-        eigenvector (``Q(lambda)^T = Q(-lambda)``: ``E``, ``M`` symmetric, ``G`` skew)."""
+    @cached_property
+    def _taper_terms(self):
+        """The station's first-order pencil change ``(dE, dG, dM)`` (fibre tilt and drift: the
+        tapered analysis' operators less the station's), the coefficient rates ``Cx_x``,
+        ``Mx_x``, the area operator ``A`` and its rate ``A_x`` (free coordinates)."""
+        assert self.tapered is not None
+        st, tp = self.analysis, self.tapered
+        T = st.T
+        mt = tp._matrices
+        E, G, M = self._ops
+        L = self.length
+        G0, M0 = G * L, M * L ** 2
+        dE = (mt["E"] - E).tocsr()
+        dG = ((mt["Cx"] - mt["Cx"].T) - G0).tocsr()
+        dM = (mt["Mx"] - M0).tocsr()
+        t = tp._taper_matrices(untilted=True)
+        A = (T.T @ st._mass_matrix @ T).tocsr()
+        return dE, dG, dM, t["Cx_x"], t["Mx_x"], A, t["area_x"]
+
+    def _first_order(self, lam: complex, phi: npt.NDArray[np.complex128]) -> Tuple[complex, complex, complex]:
+        """``(lam_rate, lam_shift, transport)`` of the eigenpair ``(lam, phi)`` (free
+        coordinates; module notes, R13 sections 6c and 6d). The left eigenvector is the
+        eigenvector at ``-lam`` (``Q(lambda)^T = Q(-lambda)``: ``E``, ``M`` symmetric, ``G``
+        skew); ``phi'`` solves the station's pencil differentiated along the beam, bordered
+        by the normalisation ``phi^T A phi = 1``."""
         from anisotropic_section_model.solid.mode_basis import _eigenvector
 
         E, G, M = self._ops
         L = self.length
+        G0, M0 = G * L, M * L ** 2
         E_x, G_x, M_x = self._taper_ops
+        dE, dG, dM, Cx_x, Mx_x, A, A_x = self._taper_terms
+        phi = phi / np.sqrt(phi @ (A @ phi))
         psi = _eigenvector(self, -lam)
-        num = psi @ (E_x @ phi + lam * (G_x @ phi) - lam ** 2 * (M_x @ phi))
-        den = L * (psi @ (G @ phi) - 2.0 * lam * L * (psi @ (M @ phi)))
-        return complex(-num / den)
+        Ql = G0 @ phi - 2.0 * lam * (M0 @ phi)
+        den = psi @ Ql
+        Qx = E_x @ phi + lam * (G_x @ phi) - lam ** 2 * (M_x @ phi)
+        rate = -(psi @ Qx) / den
+        Q = (E + lam * G0 - lam ** 2 * M0).tocsc()
+        n = phi.size
+        bordered = sp.bmat([[Q, sp.csc_matrix(Ql[:, None])], [sp.csc_matrix((A @ phi)[None, :]), None]], format="csc")
+        sol = spla.spsolve(bordered.astype(np.complex128), np.concatenate([-Qx, [-0.5 * (phi @ (A_x @ phi))]]))
+        dphi = sol[:n]
+        shift = -(psi @ (dE @ phi + lam * (dG @ phi) - lam ** 2 * (dM @ phi))) / den
+        transport = -(psi @ (G0 @ dphi - 2.0 * lam * (M0 @ dphi)) - rate * (psi @ (M0 @ phi))
+                      - psi @ (Cx_x.T @ phi + lam * (Mx_x @ phi))) / den
+        return complex(rate), complex(shift), complex(transport)
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.complex128]:

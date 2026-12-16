@@ -8,4 +8,6 @@ windIO 2.0 elastic properties, and read back from both.
 
 .. autoclass:: BeamDynBlade
    :members:
+
+.. autofunction:: anisotropic_section_model.beamdyn.stiffness_proportional_damping
 ```

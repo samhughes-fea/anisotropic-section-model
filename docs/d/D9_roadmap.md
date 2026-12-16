@@ -44,8 +44,14 @@ measurement of where the thin-walled engine is good enough
    sections: `ThinWalledSection.hygrothermal` (R14), free beam strains, thermal section forces
    and residual wall and ply stresses, within 0.03 % of a shell box. Done for 2D-meshed
    sections too: `SolidSection.hygrothermal`, with the 3D cure and free-edge stresses a
-   beam never sees. Next: the contract fields and 1d-fem's loads along the span, then
-   layup derivatives of the thermal results.
+   beam never sees. Both take any free strain laminate-constitutive-model gives: the
+   expansion tensor with shear terms, per-ply profiles through the thickness and
+   eigenstrains (R14 section 3b). The decaying part is in too: end zones from the spectrum
+   and load vectors on a mode basis (R14 section 3c). The section contract carries them from
+   3.7 (`SectionAnalysis.hygrothermal`, D10). Curved and twisted sections are in (R14
+   section 3d), and so are loads varying along the beam on 2D sections (R14 section 3e).
+   Next: 1d-fem's loads along the span, tapered sections, then layup derivatives of the
+   thermal results.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
 strains `[q', q]`, so no mode is slaved or split to fit the beam. The contract fields are
@@ -69,8 +75,13 @@ today (the kernel's station hand-off follows): P6a solves curvature, twist and t
 together (R12 section 6a); P6b gives the exact spectrum of curved and twisted sections
 (R13 section 6b); P6c the loads on them (R15 section 6a); P6d the mode bases of curved and
 twisted sections (R5 section 3.7, contract 3.6); P6e the spectrum of tapered sections, the
-frozen station with each eigenvalue's rate along the beam (R13 section 6c); loads on
-tapered sections and the thin-walled engine on the same operator come next.
+frozen station with each eigenvalue's rate along the beam (R13 section 6c), then its first
+order in the taper (fibre tilt, drift and the amplitude's transport, R13 section 6d); P6f
+the loads on tapered sections, to first order (R15 section 6b). The parity plan's A2
+finishes P6 without refusals: thermal loads on curved and twisted sections (R14 section
+3d) first, then the free beam on tapered sections (R14 section 3f; their end zone waits
+for a cleaner reference), mode bases and GBT modes of tapered sections, and a
+coverage test over the grid; the thin-walled engine on the same operator is phase 3.
 
 ```{mermaid}
 flowchart TB
@@ -101,6 +112,21 @@ Curved thin walls are not planned while sections are drawn with at least 5 strai
 per radian of turn: example 40 has the polygon within 1 % there.
 
 The GBT signature curve and the corotational GBT element's local modes are 1d-fem's.
+
+The parity plan's A1 is done in the solid engine: general anisotropic materials (21
+constants, laminate-constitutive-model's `AnisotropicProperties3D`), a third orientation
+angle (the ply's tilt out of the wall plane, R3.1) and fibres on the helical skin of a
+twisted section (R12 section 6). Exact fibre angles of a blade cut wait on the geometry
+kernel (its fibre-angle item, KG6), until then `section_mesh_from_cut` leaves the tilt at
+zero; the VABS same-mesh check is C2, and the thin engine's version is phase 3 (T4).
+
+The parity plan's A5 is done in the solid engine: the taper solved to second order
+(`taper_order=2`, R9 section 3.6), with the nodes' accelerations from the geometry kernel's
+second span rates (`RunRates.shape_second`, kernel plan CR10c). It is opt-in: it pays on
+layered and sandwich walls (8.5 % of the taper's effect down to 3e-4 on a soft core), while
+on a thin box in torsion the first order is already within 0.5 % of a 3D body. Reading the
+kernel's rates into a blade cut's mesh nodes waits on a mesher that keeps each node's run
+and arc parameter; until then the caller maps them.
 
 ## Later
 
