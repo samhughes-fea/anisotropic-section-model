@@ -24,6 +24,12 @@ requests.
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
 | [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
+| [SM-011](#sm-011) | solid engine | `HygrothermalEndZone` and the spectral mode basis drop modes that share an eigenvalue | Fixed | #299 | next |
+| [SM-012](#sm-012) | solid engine | The tapered spectrum's first-order terms are wrong at a repeated eigenvalue | Fixed | #300 | next |
+| [SM-013](#sm-013) | solid mesh | Tied junction nodes sit up to 41 mm off the master point their weights interpolate, so `SectionLoads` refuses blade meshes | Open | – | – |
+| [SM-014](#sm-014) | solid mesh | `SectionMesh.from_thin_walled` ties nodes across real gaps (stack-change wedges, a skin end facing a thinner stack) | Open | – | – |
+| [SM-015](#sm-015) | solid mesh | `SectionMesh.from_thin_walled` ties step-face nodes that join nothing | Open | – | – |
+| [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -359,6 +365,122 @@ taper's tilt and drift, so it used the straight prismatic strain operators while
 displacement field came from the curved or tapered solve. It now builds the point as the
 analysis's own points are built.
 
+### SM-011
+
+**Status:** Fixed 2026-12-16 ([#297](https://github.com/samhughes-fea/anisotropic-section-model/issues/297), [#299](https://github.com/samhughes-fea/anisotropic-section-model/pull/299)); found by the 2026-12-12 review of #253.
+
+**Symptom.** On a symmetric section, where decaying modes come in pairs that share an
+eigenvalue, `HygrothermalEndZone` used fewer modes than it was given: on an isotropic
+square meshed 3 x 3 with its whole spectrum (114 modes, 14 repeated pairs) it used 86, and
+missed the free and clamped end conditions by 52 % and 64 % instead of round-off; with
+`n_modes=12` it used 9. `solid_mode_basis(kind="spectral")` on an orthotropic square lost
+the repeated real roots (`lambda = -13.75`, `-17.73`, `-22.41` per metre, each double): its
+projected pencil was not singular at them.
+
+**Root cause.** Three places treated an eigenvalue as naming one mode. The end zone skipped
+a mode whose `lambda` it had already used; the partners at `-lambda` (`side="end"`, and the
+spectral basis) came from inverse iteration on one fixed starting vector, which returns
+the same vector for every mode of the eigenspace; and the spectral basis skipped a real
+repeated root as the conjugate of itself.
+
+**Fix.** A mode is skipped only if its vector lies in the span of the vectors already used
+at that eigenvalue (`mode_basis._in_span`). The partners are the whole eigenspace at
+`-lambda`, by block inverse iteration with one starting vector per mode sharing `lambda`
+(`mode_basis._eigenspace`), and only a complex root is skipped as a conjugate.
+
+**Verification.** The square's whole spectrum meets both end conditions at either end to
+round-off and the end zone keeps 12 independent modes out of 12
+(`tests/test_hygrothermal_end_zone.py::test_modes_that_share_an_eigenvalue_are_all_used`);
+the orthotropic square's spectral basis is singular at every kept root to the root's
+multiplicity (`tests/test_spectral_mode_basis.py::test_a_repeated_eigenvalue_keeps_every_partner`).
+Both fail before the fix. Sections without repeated eigenvalues give the same modes.
+
+### SM-012
+
+**Status:** Fixed 2026-12-16 ([#298](https://github.com/samhughes-fea/anisotropic-section-model/issues/298), [#300](https://github.com/samhughes-fea/anisotropic-section-model/pull/300)); found by the 2026-12-12 review of #252.
+
+**Symptom.** On a tapered section whose spectrum has a repeated eigenvalue, the
+`SpectralMode` first-order terms came out as arbitrary numbers. A carbon square (4 x 4,
+fibres along the beam) has double roots at -13.75 and -17.73 per metre: under a taper that
+splits them, `lam_rate` was 0.04 and -0.91 where the moved station gives 0.358 and -0.770,
+and `transport` was 2e13 and 4e12; scaled uniformly (similar sections, where every mode
+has one transport, 0.025), the two modes of a double root had 0.015 and 0.030.
+
+**Root cause.** `_first_order` assumes a simple eigenvalue. The left vector came from
+inverse iteration at `-lambda` on one fixed starting vector, so at a repeated eigenvalue it
+was one arbitrary vector of the left eigenspace; the bordered solve for `phi'` was singular,
+since the pencil keeps another null vector; and nothing guarded `phi^T A phi` near zero.
+
+**Fix.** The modes of a repeated eigenvalue are treated together by degenerate
+perturbation on the eigenspace (R13 section 6e): the rates are the eigenvalues of the
+reduced problem and the modes are turned to its eigenvectors, the transport solves the
+pencil bordered by every mode of the eigenspace. Where a mode's own first order does not
+exist (a defective eigenvalue, coupled shifts, a taper that splits the eigenvalue, for the
+transport, or a bilinear norm near zero) its terms are NaN with a `RuntimeWarning`.
+
+**Verification.** `tests/test_section_spectrum_tapered.py::test_a_repeated_eigenvalue_of_similar_sections_has_the_simple_modes_terms`
+and `::test_a_repeated_eigenvalue_split_by_the_taper`, both failing before the fix. Simple
+eigenvalues are unchanged (the other tapered-spectrum tests, the slow body check included).
+
+### SM-013
+
+**Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
+
+**Symptom.** On the IEA 15 MW blade cuts (ASM c29f60c, geometry kernel v0.9.12) a tied
+junction node does not sit at the point of the master element that its tie weights
+interpolate: up to 1 mm off at the root, 3.7 mm at the tip and 41 mm at max chord. The
+in-plane rigid rotation is then not a null vector of the in-plane stiffness, and
+`SectionLoads` refuses every blade mesh but the root's (residual 3.7e-7 against its 1e-8
+check at the tip). The same ties constrain the 6 x 6; that effect is not measured.
+
+**Evidence.** The 2026-12-12 review's addendum (2026-12-15), from the thesis section
+benchmark; `SectionMesh.ties` against the master elements' shape functions at the tie
+coordinates.
+
+**Root cause.** Not established. The tie model is to be deprecated for a conforming mesh
+(Sam, 2026-12-15): the geometry kernel's partition-conformal solid mesher (kernel decision
+0049). A conforming Q8 mesh of the same strip elements has no ties, and on it BECAS equals
+ASM to printed digits and OpenSG is within 0.06 %.
+
+### SM-014
+
+**Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
+
+**Symptom.** `SectionMesh.from_thin_walled` ties nodes across real gaps instead of closing
+them: stack-change wedges up to 1 mm wide at the IEA 15 MW root, and a skin end facing a
+thinner stack up to 46 mm away at 70 % span. Left open, the root wedges are slits that
+lower GJ by 2.2 % and GA_Y by 4 %.
+
+**Evidence.** As SM-013 (thesis section benchmark, fourth set).
+
+**Root cause.** The strip mesher joins walls by ties wherever stacks change, with no
+filler for the gap the change leaves. Superseded by the conforming mesh (SM-013).
+
+### SM-015
+
+**Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
+
+**Symptom.** `SectionMesh.from_thin_walled` ties nodes on the step faces of a stack change
+that join nothing, up to 13 per station on the IEA 15 MW cuts.
+
+**Evidence.** As SM-013.
+
+**Root cause.** As SM-014: the tie search does not check that a step face meets another
+element. Superseded by the conforming mesh (SM-013).
+
+### SM-016
+
+**Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
+
+**Symptom.** Where webs cross the spar caps and the skin, the strips of
+`SectionMesh.from_thin_walled` overlap and that area is counted twice: 1.5 % of the section
+area at max chord, 2.9 % at 70 % span (IEA 15 MW).
+
+**Evidence.** As SM-013. A Gmsh-fragmented conforming mesh of the same strips removes the
+overlap.
+
+**Root cause.** Each wall is meshed as its own strip, with no fragmenting where strips
+cross. Superseded by the conforming mesh (SM-013).
 ## GBT and restrained torsion (GB)
 
 ### GB-001

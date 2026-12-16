@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `tests.yml` | `lint` | `ruff check .` and `mypy` at the pinned versions (`requirements/lint.txt`) | 1 min |
 | `tests.yml` | `pytest` (3.11, 3.12) | the test suite, then `python -m build` | 5–10 min |
-| `tests.yml` | `examples` (one job per example) | every worked example solved in full; each fails if a check drifts | 1–4 min each |
+| `tests.yml` | `examples` (four parallel shards) | every worked example solved in full, each in one shard (`run_all.py` balances them by `RUN_TIMES`); each fails if a check drifts | about 5 min of examples per shard (17–26 min in one job before) |
 | `docs.yml` | `build` | docstring coverage, the tracker page, the [validation tables](../v/index.md), `sphinx-build -W` with every cross-reference resolved | 5 min |
 | `docs.yml` | `linkcheck` | external links (weekly too) | 2 min |
 | `pr-title.yml` | `conventional` | the pull request title | seconds |

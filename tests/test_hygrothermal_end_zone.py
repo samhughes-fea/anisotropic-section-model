@@ -75,6 +75,47 @@ def test_the_whole_spectrum_meets_either_end_exactly(strip):
     assert abs(z.section_force_of(bottom, 0.0)) < 0.5 * abs(N_far)
 
 
+@pytest.fixture(scope="module")
+def square():
+    return SolidSectionAnalysis(SectionMesh.rectangle(0.02, 0.02, 3, 3, SolidMaterial.isotropic(70e9, 0.3, alpha=23e-6)))
+
+
+def _cubic(element, yz):
+    """A temperature with no symmetry of the square, so every mode pair is excited."""
+    y, z = yz
+    return HygrothermalState(delta_temperature=100.0 * ((y / 0.01) ** 3 + (y * z / 1e-4) ** 2))
+
+
+def test_modes_that_share_an_eigenvalue_are_all_used(square):
+    """SM-011: the square's whole spectrum has repeated eigenvalues (two modes each). Every
+    mode is used, at either end, so the end conditions are met exactly; with the slowest
+    modes, the end zone uses as many as it was asked for."""
+    start, end = _all_modes(square)
+    lams = np.array([m[0] for m in start])
+    assert sum(np.sum(np.abs(lams - l) <= 1e-6 * abs(l)) > 1 for l in lams) > 0
+    for side, modes in (("start", start), ("end", end)):
+        free = HygrothermalEndZone(square, _cubic, end="free", side=side, modes=modes)
+        assert free.lams.size == len(modes)
+        assert free.traction_residual < 1e-8
+        clamp = HygrothermalEndZone(square, _cubic, end="clamped", side=side, modes=modes)
+        assert clamp.displacement_residual < 1e-8
+    spec = SectionSpectrum(square, n_modes=12)
+    assert np.any([abs(a.lam - b.lam) <= 1e-6 * abs(a.lam) for i, a in enumerate(spec.modes) for b in spec.modes[i + 1:]])
+    for side in ("start", "end"):
+        z = HygrothermalEndZone(square, _cubic, end="free", side=side, n_modes=12)
+        # every mode found is used (12, plus the conjugate of a complex mode cut off at the
+        # 12th), and they are independent: the end-zone fields have full rank
+        assert z.lams.size >= 12
+        # the modes that share an eigenvalue are independent (unit columns, well above the 1e-4 the
+        # end zone itself uses to tell a new mode). Displacement fields of different
+        # eigenvalues of a quadratic pencil need not be independent, so only groups are checked
+        for lam in z.lams:
+            group = np.abs(z.lams - lam) <= 1e-6 * abs(lam)
+            U = z._phi[:, group] / np.linalg.norm(z._phi[:, group], axis=0)
+            s = np.linalg.svd(U, compute_uv=False)
+            assert s[-1] > 1e-7 * s[0], (side, lam, np.array2string(z.lams, threshold=10_000), s)
+
+
 def test_more_slow_modes_leave_less_at_the_end(strip):
     res = [HygrothermalEndZone(strip, HOT, end="clamped", n_modes=n).displacement_residual for n in (4, 16, 48)]
     assert res[0] > res[1] > res[2]
