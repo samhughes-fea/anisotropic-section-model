@@ -51,6 +51,7 @@ release.
 | FD-042 | BECAS stresses and Tsai-Wu on the same mesh (parity check C1): `external.becas.write_failmat`, `read_becas_stresses`, `run_becas(loads=)`, `benchmarks/becas_same_mesh/stresses.py` | [R7](../r/R7_stress_recovery_failure.md) | [V2](../v/V2_becas_same_mesh.md), `test_benchmark_becas_stresses.py` | #287 | next |
 | FD-040 | ANBA4 adapter and same-mesh benchmark (parity check C4): `external.anba4` | [R3](../r/R3_solid_section.md) | [V9](../v/V9_anba4_same_mesh.md) | – | next |
 | FD-043 | Thermal loads on tapered sections (A2): the free beam to first order in the taper, free strains tilted with the fibres, `warping_rate` | [R14](../r/R14_hygrothermal_sections.md) §3f | `test_hygrothermal_tapered.py` | #293 | next |
+| FD-044 | Thermal loads varying along the beam (P5): `solid.hygrothermal_rate.hygrothermal_gradient` | [R14](../r/R14_hygrothermal_sections.md) §3e | `test_hygrothermal_gradient.py` | #291 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

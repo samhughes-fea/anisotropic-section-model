@@ -48,9 +48,10 @@ measurement of where the thin-walled engine is good enough
    expansion tensor with shear terms, per-ply profiles through the thickness and
    eigenstrains (R14 section 3b). The decaying part is in too: end zones from the spectrum
    and load vectors on a mode basis (R14 section 3c). The section contract carries them from
-   3.7 (`SectionAnalysis.hygrothermal`, D10). Next: 1d-fem's loads along the span, loads
-   varying along the beam, curved, twisted and tapered sections, then layup derivatives of
-   the thermal results.
+   3.7 (`SectionAnalysis.hygrothermal`, D10). Curved and twisted sections are in (R14
+   section 3d), and so are loads varying along the beam on 2D sections (R14 section 3e).
+   Next: 1d-fem's loads along the span, tapered sections, then layup derivatives of the
+   thermal results.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
 strains `[q', q]`, so no mode is slaved or split to fit the beam. The contract fields are
