@@ -499,15 +499,16 @@ def _eigenspace(spec, lam: complex, k: int) -> npt.NDArray[np.complex128]:
     eigenspace, the same one for every mode that shares it."""
     E, G, M = spec._ops
     mu = complex(lam) * spec.length
-    # a shift 1e-6 off: the factor stays well conditioned (round-off ~1e-10 in the vectors)
-    # and three solves still take the next eigenvalue out. A real eigenvalue is iterated in
-    # real arithmetic, so its vectors are real and a conjugate adds nothing new.
+    # ``Q`` is not linear in lambda, so the vectors are those of ``Q(sigma)``: the shift stays
+    # 1e-9 off. A real eigenvalue is iterated in real arithmetic, so its vectors are real
+    # and a conjugate adds nothing new (with an imaginary shift the near-singular solve's
+    # round-off, ~1e-7 with a random phase, made a conjugate look like a new vector).
     real = abs(mu.imag) <= 1e-12 * abs(mu)
     if real:
-        sigma: complex = mu.real * (1.0 + 1e-6)
+        sigma: complex = mu.real * (1.0 + 1e-9)
         dtype: type = np.float64
     else:
-        sigma = mu * (1.0 + 1e-6) + 1e-6j * abs(mu)
+        sigma = mu * (1.0 + 1e-9) + 1e-9j * abs(mu)
         dtype = np.complex128
     lu = spla.splu((E + sigma * G - sigma ** 2 * M).astype(dtype).tocsc())
     X: npt.NDArray = np.random.default_rng(1).standard_normal((E.shape[0], k)).astype(dtype)
