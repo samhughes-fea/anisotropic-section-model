@@ -106,10 +106,14 @@ def test_modes_that_share_an_eigenvalue_are_all_used(square):
         # every mode found is used (12, plus the conjugate of a complex mode cut off at the
         # 12th), and they are independent: the end-zone fields have full rank
         assert z.lams.size >= 12
-        # unit columns, and the tolerance the end zone itself uses to tell a new mode (1e-6)
-        U = z._phi / np.linalg.norm(z._phi, axis=0)
-        s = np.linalg.svd(U, compute_uv=False)
-        assert s[-1] > 1e-7 * s[0], (side, z.lams, s[-3:])
+        # the modes that share an eigenvalue are independent (unit columns, below the 1e-6 the
+        # end zone itself uses to tell a new mode). Displacement fields of different
+        # eigenvalues of a quadratic pencil need not be independent, so only groups are checked
+        for lam in z.lams:
+            group = np.abs(z.lams - lam) <= 1e-6 * abs(lam)
+            U = z._phi[:, group] / np.linalg.norm(z._phi[:, group], axis=0)
+            s = np.linalg.svd(U, compute_uv=False)
+            assert s[-1] > 1e-7 * s[0], (side, lam, np.array2string(z.lams, threshold=10_000), s)
 
 
 def test_more_slow_modes_leave_less_at_the_end(strip):
