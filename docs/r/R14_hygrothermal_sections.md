@@ -435,8 +435,9 @@ point on demand.
   (`SectionAnalysis.hygrothermal`); that leaves out section 3e's interlayer shear, which is
   of order `t dT/dx / dT` against the uniform load's stresses.
 - **Not yet:** layup derivatives of the thermal forces and
-  residual stresses (plan extension E3); the end zone and the mode-basis load vectors of a
-  section with `taper_rates` (its free beam is section 3f, first order in the taper).
+  residual stresses (plan extension E3); the end zone of a section with `taper_rates` (its
+  free beam is section 3f, first order in the taper; its mode-basis load vectors carry
+  their rates, R5 section 3.8).
 
 ## 7. Verification
 

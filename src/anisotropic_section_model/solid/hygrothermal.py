@@ -373,17 +373,14 @@ def solve(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> Soli
                                      np.asarray(analysis.T @ X[:nd], dtype=np.float64), eps, tau)
 
 
-def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
-    """The free beam at the station of a tapered beam, to first order in the taper (R14
-    section 3f). The temperature and moisture follow the material along the beam. The
-    eigenstress is a distributed load ``f = r_s - r_x'`` on the beam equation, with
-    ``r_s = int B^T tau``, ``r_x = int N_x^T tau`` changing along the beam as the section
-    and its fibres move; it is solved as ``SectionLoads`` solves a load on a tapered beam,
-    with the section force ``int Z^T (C eps - tau)`` zero at the station."""
+def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad):
+    """On a tapered section: the free strains before the tilt ``eps0``, the tilted
+    ``(eps_T, tau_T)``, ``_loads`` at the station and the rates ``(r_x', r_s')`` along the
+    beam at fixed material point (central differences on the station mesh moved at its node
+    rates; the free strain follows the material)."""
     import dataclasses
 
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-    from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
 
     mesh = analysis.mesh
     at = point_state_function(load, mesh)
@@ -391,7 +388,7 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
     eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords)
                      for p in analysis._points]).reshape(-1, 6)
     eps, tau = _tilted(analysis, eps0)
-    rx0, rs0, fz = _loads(analysis, tau)
+    here = _loads(analysis, tau)
     V = analysis.taper_rates
     assert V is not None
     span = float(np.ptp(mesh.nodes, axis=0).max())
@@ -403,6 +400,19 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
         moved.append(_loads(an, _tilted(an, eps0)[1]))
     rx1 = (moved[0][0] - moved[1][0]) / (2.0 * h)
     rs1 = (moved[0][1] - moved[1][1]) / (2.0 * h)
+    return eps0, eps, tau, here, (rx1, rs1)
+
+
+def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
+    """The free beam at the station of a tapered beam, to first order in the taper (R14
+    section 3f). The temperature and moisture follow the material along the beam. The
+    eigenstress is a distributed load ``f = r_s - r_x'`` on the beam equation, with
+    ``r_s = int B^T tau``, ``r_x = int N_x^T tau`` changing along the beam as the section
+    and its fibres move; it is solved as ``SectionLoads`` solves a load on a tapered beam,
+    with the section force ``int Z^T (C eps - tau)`` zero at the station."""
+    from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
+
+    eps0, eps, tau, (rx0, rs0, fz), (rx1, rs1) = _tapered_load(analysis, load)
     loads = SectionLoads(analysis)
     station = loads._station
     tau_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, eps0)])

@@ -80,7 +80,8 @@ order in the taper (fibre tilt, drift and the amplitude's transport, R13 section
 the loads on tapered sections, to first order (R15 section 6b). The parity plan's A2
 finishes P6 without refusals: thermal loads on curved and twisted sections (R14 section
 3d) first, then the free beam on tapered sections (R14 section 3f; their end zone waits
-for a cleaner reference), mode bases and GBT modes of tapered sections, and a
+for a cleaner reference), mode bases with their rates along the beam (R5 section 3.8, contract
+3.12) and GBT modes of tapered sections, and a
 coverage test over the grid; the thin-walled engine on the same operator is phase 3.
 
 ```{mermaid}

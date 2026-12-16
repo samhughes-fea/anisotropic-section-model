@@ -29,7 +29,29 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.11 (next): curvature as a station modifier
+### v3.12 (next): mode bases of tapered sections
+
+For 1d-fem's E3 (A2 of the parity plan; theory in [R5](../r/R5_gbt.md) section 3.8).
+`SectionAnalysis.from_solid(mode_basis=)` takes a section solved with `taper_rates`,
+straight or curved. The basis keeps the station's fields, nodal values that follow the
+material points along the beam, so the six plane-section motions about the B origin and the
+supports mean what they did, at the station; its `stiffness` and `mass` are the tapered
+station's (fibre tilt and drift in). New optional fields on `ModeBasis`, `None` (or empty)
+on a prismatic section:
+
+- `stiffness_rate` (2n × 2n) and `mass_rate` (n × n): the rates along the beam at fixed
+  material point, about the solved station, per unit length of the reference axis, in the
+  basis' frame. A beam on `K(x) = K + (x - x_s) K_x` meets the first-order tapered
+  equation (R13 section 6d); with the rates left out it is the frozen station.
+- `load_rates`: the rate of each of `loads` (the free strain follows the material).
+- `reach`: `|K| / |K_x|` (2-norms) [m], the length over which the first-order change
+  stays small; an element further from the station than a fraction of it should use
+  another station.
+
+Away from the station a rigid rotation held by constant `q` strains through the drift
+(the material description); the rates carry that. `SECTION_API_VERSION = (3, 12)`.
+
+### v3.11: curvature as a station modifier
 
 `SectionAnalysis.with_curvature(k_X, k_Y)` (frame B, 1/m about `X` and `Y`) adds the
 Winkler–Bach correction of the axial and bending block ([R9](../r/R9_pretwist_taper.md)
@@ -119,8 +141,8 @@ Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed s
 - Stress recovery under a load stays a per-station call into ASM
   (`SaintVenantRecovery.at(hygrothermal=)`, the solid `point_stresses(hygrothermal=)`).
 - A section solved with `taper_rates` carries its free beam's `psi_T` and `F_T`, first
-  order in the taper (R14 section 3f); its mode basis, and so its mode-basis load vectors,
-  are refused for now. A section solved with
+  order in the taper (R14 section 3f), and from 3.12 its mode basis carries the load
+  vectors with their rates along the beam (`load_rates`). A section solved with
   `initial_curvature` carries them (R14 section 3d, #274): its `psi_T`, `F_T` and
   mode-basis load vectors are the curved section's own. `with_pretwist` and `with_taper`
   refuse a section that carries loads, because those first-order modifiers would change
