@@ -35,6 +35,7 @@
 
 ### Fixed
 
+- The thin-walled engine warns when a `ThroughThicknessProfile` eigenstrain has through-thickness parts (`33`, `23`, `13`), which a plane-stress wall leaves out; a section meshed through its plies keeps them (TW-003) (#305) (#306).
 - `SolidSectionAnalysis.stress_at` on curved, twisted and tapered sections used the straight strain operators, so it disagreed with `point_stresses` at the same point; it now builds the point with the curvature rates and the taper's tilt and drift (SM-010) (#274) (#275).
 - The worked examples and their test run on Windows without `PYTHONIOENCODING`: the examples write stdout as UTF-8, and `tests/test_examples.py` and `scripts/validation.py` read it as UTF-8 (example 50's check labels hold a Unicode minus, which cp1252 cannot encode; D6 EX-003) (#254) (#257).
 - `SectionMesh.from_thin_walled` fills a mitred turn whose stack is thicker than the turn's radius, as at a blunt trailing edge, instead of folding the strips over each other (inverted elements). The stack's rows follow their offsets with the backward edges collapsed, and the turn's section points are spread along each row by arc length; walls elsewhere keep their nodes. A fold that would reach the butt-jointed end of an open run of walls is refused with the walls named (SM-004, #187) (#223).
