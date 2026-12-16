@@ -15,6 +15,7 @@ requests.
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
@@ -79,6 +80,24 @@ plane (ribs, a tip closure) and named each wall after its longest element set, w
 layer label.
 
 **Fix.** In-plane elements are skipped; walls take the kernel's region names.
+
+### TW-002
+
+**Status:** Fixed 2026-12-16 ([#303](https://github.com/samhughes-fea/anisotropic-section-model/issues/303), [#304](https://github.com/samhughes-fea/anisotropic-section-model/pull/304)); found by the 2026-12-12 review of #243.
+
+**Symptom.** `ThinWalledSection.from_section_jet` accepted a jet probed with
+`plane="normal"` and returned it as a section in frame B.
+
+**Root cause.** The kernel's normal-plane jet has its points in the plane's own
+rotation-minimising basis, measured from the axis point (kernel decision 0044); only the
+`"z"` plane's points are blade-frame `x, y`. The reader checked the jet's version, not its
+plane, so on a prebent or swept blade the section's axes and origin were wrong.
+
+**Fix.** A jet whose `plane` is not `"z"` is refused with a message naming the plane. The
+test module no longer skips when the kernel lacks `probe` (the pinned kernel has it).
+
+**Verification.** `tests/test_section_from_jet.py::test_a_jet_on_the_normal_plane_is_refused`
+fails before the fix.
 
 ## Solid engine and meshes (SM)
 
