@@ -418,6 +418,12 @@ point on demand.
   dissimilar plies grow as the mesh is refined (example 47: the peak `sigma_nn` of a
   [0/90]s strip goes from 18 to 25 MPa when the mesh doubles). Their integrals converge:
   read them as resultants over a ply thickness or so, not as point values.
+- **Each end zone is that of a semi-infinite beam.** `HygrothermalEndZone` restores one
+  end; a beam's two end zones are superposed, each as if the beam ran on for ever from its
+  end, so each leaves at the other end whatever of it has not decayed. On the 3 m CAS box of
+  example 47 about 14 % of the root's end field is still there at the tip. Where the slowest
+  decay length is not small against the length, solve the two ends together (or on a mode
+  basis along the beam).
 - **End zones from a truncated spectrum.** The slowest modes carry a section-level end
   zone; the stresses within a few wall thicknesses of the end need the fast modes too
   (the residuals say how much is left). Straight, curved and twisted sections. The free beam's `psi_T`
@@ -428,6 +434,16 @@ point on demand.
   each cap's torque) move the free twist by a third (2.6e-5 against the walls' 3.7e-5 and
   the shell's 3.65e-5 rad/m), converged in the mesh. The caps-minus-webs distortion of the
   end zone, a difference of large terms of the same sign, is not sensitive to it.
+- **Unsymmetric walls on a closed section need `hoop="restrained"`.** A wall with `B != 0`
+  bends in `s` under its own free expansion. `hoop="free"` (the default, A3 of R2) releases
+  `M_ss`, so that bending is free and its coupling with `kappa_xs` twists the walls; on a
+  closed section the walls cannot curl round independently, and the 2D mesh, which knows
+  no hoop option, holds them. On the 0.4 × 0.2 m box of [0/45/90/−30] walls under a
+  temperature linear through each ply (−100 ± 10 K), the free twist is 1.96e-3 rad/m with
+  `hoop="free"` against 3.66e-4 with `"restrained"` and 3.77e-4 on the 2D mesh (converged);
+  the stretch is within 10 % and 0.2 %. With `B = 0` both options agree with the 2D mesh.
+  Use `"restrained"` for the thermal free beam of a closed section with unsymmetric walls
+  (`tests/test_general_free_strains.py`).
 - **Profiles on a 2D mesh need ply tags.** A `ThroughThicknessProfile`, or a `PlyProfile`
   that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on
   other meshes give the state at each point. At a mitred corner the two walls' plies
@@ -466,9 +482,9 @@ point on demand.
 | 2D mesh: residual state's section forces | zero | 1e-12 of `F_T` |
 | Profile written from a linear state | the state | round-off |
 | Free strip, exotherm cure profile and shrinkage eigenstrain, 8 plies | CLT, ply by ply | 5e-16 |
-| 2D mesh of the same box, two rows per ply | thin-walled section | 2e-5 (stretch) |
+| 2D mesh of a cured [0/90]s box, two rows per ply | thin-walled section | 3e-5 (stretch), 0.7 % (twist of an eigenstrain with shear) |
 | 2D mesh: homogeneous anisotropic section, shear expansion and eigenstrain | compatible, no stress | round-off |
-| Bimetal strip, whole spectrum (153 modes): free and clamped ends, either side | exact end condition | 1e-10 |
+| Bimetal strip, whole spectrum (153 modes): free and clamped ends, either side | exact end condition | 1e-9 |
 | CAS box, 3 to 20 m, clamped root and free tip (24 modes each): caps minus webs rotation rate at mid-span | shell-fem | 3 %, 5 %, 0.8 %, 4 % |
 | Mode-basis load vector, plane-section rows | eigenstress resultants | round-off |
 | Load varying along the beam: homogeneous strip, `dT/dx` | compatible, no stress, warping `-alpha g r^2 / 2` | round-off, 1e-6 |
