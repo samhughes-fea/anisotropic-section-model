@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 11)
+SECTION_API_VERSION: Tuple[int, int] = (3, 13)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -387,7 +387,11 @@ class SectionAnalysis:
         2D sections only, built on request (``from_solid(mode_basis=)``); ``None``
         otherwise (contract v3.5). On a curved or twisted section the amplitudes are in the
         turning frame, the frame's turning is in the stiffness and ``mode_basis.rates`` are
-        the rates in B, the ``initial_curvature`` (contract v3.6).
+        the rates in B, the ``initial_curvature`` (contract v3.6). On a section solved with
+        ``taper_rates`` it also carries ``stiffness_rate``, ``mass_rate`` and
+        ``load_rates``, the rates along the beam at fixed material point about this
+        station, and ``reach``, the length over which they stay a small change (contract
+        v3.13; ``None`` on a prismatic section).
     hygrothermal : dict of str to anisotropic_section_model.section_analysis.SectionHygrothermal, or None
         Named thermal, moisture or residual loads of the section: each one's free beam
         strains ``psi_T`` and forces ``F_T = stiffness @ psi_T`` (``SectionHygrothermal``;
