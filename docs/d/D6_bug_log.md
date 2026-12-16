@@ -15,6 +15,7 @@ requests.
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
 | [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
@@ -81,6 +82,25 @@ layer label.
 
 **Fix.** In-plane elements are skipped; walls take the kernel's region names.
 
+### TW-003
+
+**Status:** Fixed 2026-12-16 ([#305](https://github.com/samhughes-fea/anisotropic-section-model/issues/305), [#306](https://github.com/samhughes-fea/anisotropic-section-model/pull/306)); found by the 2026-12-12 review of #249.
+
+**Symptom.** A `ThroughThicknessProfile` whose eigenstrain has `33`, `23` or `13` parts gave
+the same thin-walled result as one without them, and said nothing.
+
+**Root cause.** LCM's in-plane free-strain polynomial keeps rows `11`, `22`, `12` (turned to
+the wall axes): a wall is a plane-stress laminate, where the through-thickness parts strain
+the ply freely and change no in-plane stress. Leaving them out is right for that model, but
+it was silent.
+
+**Fix.** The thin-walled engine warns (`RuntimeWarning`) when a profile carries them, naming
+the solid engine (a section meshed through its plies) as the model that keeps them; R14
+section 3b says so.
+
+**Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
+the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
+before the fix.
 ### TW-002
 
 **Status:** Fixed 2026-12-16 ([#303](https://github.com/samhughes-fea/anisotropic-section-model/issues/303), [#304](https://github.com/samhughes-fea/anisotropic-section-model/pull/304)); found by the 2026-12-12 review of #243.
