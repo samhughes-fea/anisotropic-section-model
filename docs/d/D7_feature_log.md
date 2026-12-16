@@ -57,6 +57,7 @@ release.
 | FD-047 | GBT matrices of tapered sections (A2, contract 3.15): `SolidCrossSectionModes.stiffness_rate`, `mass_rate`; `SectionAnalysis.gbt_stiffness_rate`, `gbt_mass_rate` | [R5](../r/R5_gbt.md) §3.9 | `test_gbt_tapered.py` | #317 | next |
 | FD-048 | Stresses from Benscoter strains on tapered sections (A2): `point_stresses(benscoter=)`, `stress_at(benscoter=)` | [R4](../r/R4_restrained_torsion.md) §5 | `test_benscoter_stresses_tapered.py` | #319 | next |
 | FD-049 | Coverage grid of the solid engine (G0, A2): `tests/test_coverage_grid.py`; `gbt_decay_rates(initial_curvature=)`; curved solid GBT refused by decision (R5 §3.10) | [R5](../r/R5_gbt.md) §3.10, [D9](D9_roadmap.md) | `test_coverage_grid.py`, `test_beam_decay_rates.py` | #321 | next |
+| FD-050 | Thermal loads varying along curved, twisted and tapered beams (A2): `hygrothermal_gradient` on any section | [R14](../r/R14_hygrothermal_sections.md) §3g | `test_hygrothermal_gradient_general.py` | #326 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

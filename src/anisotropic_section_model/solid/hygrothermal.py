@@ -375,8 +375,8 @@ def solve(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> Soli
 
 def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad):
     """On a tapered section: the free strains before the tilt ``eps0``, the tilted
-    ``(eps_T, tau_T)``, ``_loads`` at the station and the rates ``(r_x', r_s')`` along the
-    beam at fixed material point (central differences on the station mesh moved at its node
+    ``(eps_T, tau_T)``, ``_loads`` at the station and the rates ``(r_x', r_s', F_tau')`` along
+    the beam at fixed material point (central differences on the station mesh moved at its node
     rates; the free strain follows the material)."""
     import dataclasses
 
@@ -398,9 +398,8 @@ def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
         an = SolidSectionAnalysis(dataclasses.replace(mesh, nodes=mesh.nodes + sgn * h * V),
                                   initial_curvature=analysis.initial_curvature, taper_rates=V)
         moved.append(_loads(an, _tilted(an, eps0)[1]))
-    rx1 = (moved[0][0] - moved[1][0]) / (2.0 * h)
-    rs1 = (moved[0][1] - moved[1][1]) / (2.0 * h)
-    return eps0, eps, tau, here, (rx1, rs1)
+    rx1, rs1, fz1 = ((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))
+    return eps0, eps, tau, here, (rx1, rs1, fz1)
 
 
 def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
@@ -412,7 +411,7 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
     with the section force ``int Z^T (C eps - tau)`` zero at the station."""
     from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
 
-    eps0, eps, tau, (rx0, rs0, fz), (rx1, rs1) = _tapered_load(analysis, load)
+    eps0, eps, tau, (rx0, rs0, fz), (rx1, rs1, _) = _tapered_load(analysis, load)
     loads = SectionLoads(analysis)
     station = loads._station
     tau_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, eps0)])

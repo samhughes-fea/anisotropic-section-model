@@ -549,7 +549,7 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
 
         for name, load in loads.items():
             if ops.tapered:
-                _, _, _, (rx, rs, _), (rx1, rs1) = _tapered_load(analysis, load)
+                _, _, _, (rx, rs, _), (rx1, rs1, _) = _tapered_load(analysis, load)
                 vector_rates[str(name)] = np.concatenate([Phi.T @ rx1, Phi.T @ rs1])
             else:
                 rx, rs = eigenstress_load(analysis, load)

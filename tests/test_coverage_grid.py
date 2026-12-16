@@ -105,8 +105,6 @@ _TAPERED = ("tapered", "tapered, curved and twisted")
 EXCLUDED: Dict[Tuple[str, str], str] = {
     **{("thermal end zone", g): "A2: the tapered end zone needs a cleaner reference than a body near a free end"
        for g in _TAPERED},
-    **{("thermal varying along the beam", g): "P5 dT/dx: straight sections only (R14 section 3e)"
-       for g in _CURVED + _TAPERED if g != "straight"},
     **{(o, g): "R5 section 3.10: GBT's kinematics over-stiffen a curved beam's distortion; the spectral "
        "mode basis is the curved route" for g in _CURVED for o in ("GBT matrices", "section contract with GBT")},
 }
