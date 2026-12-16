@@ -103,9 +103,10 @@ def test_modes_that_share_an_eigenvalue_are_all_used(square):
     assert np.any([abs(a.lam - b.lam) <= 1e-6 * abs(a.lam) for i, a in enumerate(spec.modes) for b in spec.modes[i + 1:]])
     for side in ("start", "end"):
         z = HygrothermalEndZone(square, _cubic, end="free", side=side, n_modes=12)
-        assert z.lams.size == 12
-        # independent modes: the end-zone fields have full rank
-        assert np.linalg.matrix_rank(z._phi, tol=1e-8 * np.linalg.norm(z._phi, 2)) == 12
+        # every mode found is used (12, plus the conjugate of a complex mode cut off at the
+        # 12th), and they are independent: the end-zone fields have full rank
+        assert z.lams.size >= 12
+        assert np.linalg.matrix_rank(z._phi, tol=1e-8 * np.linalg.norm(z._phi, 2)) == z.lams.size
 
 
 def test_more_slow_modes_leave_less_at_the_end(strip):
