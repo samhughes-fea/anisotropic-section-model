@@ -357,44 +357,42 @@ class SectionSpectrum:
         return A
 
     @cached_property
+    def _straight_generator(self) -> npt.NDArray[np.float64]:
+        """``central_generator`` of a straight section: the same map at zero rates,
+        ``u' = -e_1 x theta + gamma``, ``theta' = kappa``, ``F' = T F``."""
+        P = np.asarray(self.analysis._solution["P0"])
+        gamma, kappa = P[[0, 3, 4]], P[[5, 1, 2]]
+        e1x = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
+        A = np.zeros((12, 12))
+        A[0:3, 3:6], A[0:3, 6:] = -e1x, gamma
+        A[3:6, 6:] = kappa
+        A[6:, 6:] = _rate_map((0.0, 0.0, 0.0))
+        return A
+
+    @cached_property
     def central_basis(self) -> npt.NDArray[np.float64]:
-        """Orthonormal basis (2n, 12) of the central invariant space of the pencil: states
-        ``(g, L g')`` of the Saint-Venant solutions. Straight: the generalised null space
-        (eigenvalue 0, Jordan chains). Curved or twisted: the states ``[R, W] y`` and
-        ``[R, W] A y`` of ``central_generator`` (eigenvalues 0 and ``+-i |k|``)."""
+        """Orthonormal basis (2n, 12) of the central invariant space of the pencil: the states
+        ``(g, L g')`` of the Saint-Venant solutions, ``[R, W] y`` and ``[R, W] A y`` with ``R``
+        the six rigid motions, ``W`` the warping per unit force and ``A`` the generator
+        (``central_generator``; for a straight section the same map at zero rates, whose
+        eigenvalue 0 carries the Jordan chains). Built from the section's own solution, so the
+        space has 12 dimensions whatever the stiffness contrast of the section (SM-017)."""
         A = self.central_generator
-        if A is not None:
-            an = self.analysis
-            _ = self._kernel_parts
-            free = an._free_nodes
-            rows = (3 * free[:, None] + np.arange(3)[None, :]).ravel()
-            Phi = np.hstack([an._full_modes[rows], an._solution["W0_free"]])
-            V = np.vstack([Phi, self.length * Phi @ A])
-            # the warping per unit force is many decades below the rigid motions
-            return self._orth(V / np.linalg.norm(V, axis=0))
+        if A is None:
+            A = self._straight_generator
+        an = self.analysis
+        _ = self._kernel_parts
+        free = an._free_nodes
+        rows = (3 * free[:, None] + np.arange(3)[None, :]).ravel()
+        Phi = np.hstack([an._full_modes[rows], an._solution["W0_free"]])
+        V = np.vstack([Phi, self.length * Phi @ A])
+        # the warping per unit force is many decades below the rigid motions
+        V = self._orth(V / np.linalg.norm(V, axis=0))
         with stage("anisotropic_section_model", "section_spectrum") as rec:
-            E, G, M = self._ops
-            n = self.n
-            K = self._kernel
-            V = np.vstack([K, np.zeros_like(K)])
-            for _ in range(8):
-                W1, W2 = V[:n], V[n:]
-                rhs = M @ W2 - G @ W1
-                # combinations whose right-hand side is orthogonal to the rigid motions
-                _, s, vt = np.linalg.svd(K.T @ rhs)
-                tol = 1e-9 * max(np.abs(rhs).max(), 1e-300)
-                rank = int(np.sum(s > tol * np.sqrt(n)))
-                C = vt[rank:].T
-                if C.shape[1] == 0:
-                    break
-                phi = self._e_solver(rhs @ C)
-                new = np.vstack([phi, W1 @ C])
-                V2 = self._orth(np.hstack([V, new]))
-                if V2.shape[1] == V.shape[1]:
-                    break
-                V = V2
             rec.set("central_dimension", int(V.shape[1]))
-            return V
+        if V.shape[1] != 12:
+            raise ValueError(f"the central space has {V.shape[1]} dimensions, not 12")
+        return V
 
     @cached_property
     def _left_central(self) -> npt.NDArray[np.float64]:

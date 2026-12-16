@@ -41,6 +41,7 @@
 
 ### Fixed
 
+- `SectionSpectrum.central_basis` of a straight section is built from the section's Saint-Venant solution, as for curved sections, and not from Jordan chains. The chain route's rank test accepted spurious vectors on high-contrast or off-axis sections (17 to 29 dimensions, central flexibility off by up to 87 %, no decaying roots on the IEA 15 MW 70 % span and tip). It now raises unless the space has 12 dimensions. SM-017 (#324) (#325).
 - `SectionAnalysis.with_pretwist` and `with_taper` refuse a section they were already applied to: a second call added the coupling again (twice the taper's 6 x 6, and a spurious term in the pretwisted twist stiffness). New optional field `SectionAnalysis.pretwist` records the rate applied (contract 3.14, `SECTION_API_VERSION = (3, 14)`); D6 SA-002 (#311) (#312).
 - The thin-walled engine warns when a `ThroughThicknessProfile` eigenstrain has through-thickness parts (`33`, `23`, `13`), which a plane-stress wall leaves out; a section meshed through its plies keeps them (TW-003) (#305) (#306).
 - `ThinWalledSection.from_section_jet` refuses a jet probed on the plane normal to the reference axis, whose points are in that plane's own basis rather than frame B (TW-002) (#303) (#304).

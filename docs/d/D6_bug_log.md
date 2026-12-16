@@ -32,6 +32,7 @@ requests.
 | [SM-014](#sm-014) | solid mesh | `SectionMesh.from_thin_walled` ties nodes across real gaps (stack-change wedges, a skin end facing a thinner stack) | Open | – | – |
 | [SM-015](#sm-015) | solid mesh | `SectionMesh.from_thin_walled` ties step-face nodes that join nothing | Open | – | – |
 | [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
+| [SM-017](#sm-017) | solid engine | `SectionSpectrum.central_basis` of a straight section has more than 12 dimensions on high-contrast or off-axis sections | Fixed | #325 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -521,6 +522,29 @@ overlap.
 
 **Root cause.** Each wall is meshed as its own strip, with no fragmenting where strips
 cross. Superseded by the conforming mesh (SM-013).
+### SM-017
+
+**Status:** Fixed, found 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324)).
+
+**Symptom.** `SectionSpectrum` of a straight section returns a central space of 17 to 29
+dimensions instead of 12. `central_flexibility` is off by up to 87 %, and `modes` returns no
+decaying root, or wrong ones.
+
+**Evidence.** IEA 15 MW conforming full-layup meshes at 70 % span and the tip (17
+dimensions, flexibility error 2.5e-2). A three-cell NACA 0024 with a ±45 skin, 2 elements per
+segment (17 to 20). A 0.4 x 0.2 m box of T300/5208 [30]_4 with 4 elements per wall (27,
+error 0.87).
+
+**Root cause.** The straight branch grew the space by Jordan chains, keeping the combinations
+whose right-hand side has no rigid-motion component below a tolerance relative to the largest
+right-hand side. On sections whose stiffness varies by decades, or whose off-axis plies are
+coarsely meshed, that test accepts combinations that are not chains.
+
+**Fix.** The central space of a straight section is built as the curved branch builds it, from
+the section's own Saint-Venant solution (`[R, W] y`, `[R, W] A y`), with the generator at
+zero rates. It has 12 columns by construction. `central_basis` raises if it has any other
+number.
+
 ## GBT and restrained torsion (GB)
 
 ### GB-001
