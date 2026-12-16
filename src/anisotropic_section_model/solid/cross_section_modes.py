@@ -269,6 +269,11 @@ class SolidCrossSectionModes:
         return T @ modes[1][:, k], T @ modes[2][:, k]
 
     def _check(self, n_modes: int, n_shear: int) -> None:
+        k = getattr(self.analysis, "initial_curvature", None)
+        if k is not None and any(k):
+            raise NotImplementedError(
+                "GBT matrices of a section solved with initial_curvature are refused: GBT's kinematics "
+                "over-stiffen a curved beam's distortion (R5 section 3.10); use the spectral mode basis")
         if n_shear:
             raise ValueError("2D sections offer no extra shear-lag modes (gbt_shear_modes must be 0)")
         if not 0 <= n_modes <= self.n_modes:

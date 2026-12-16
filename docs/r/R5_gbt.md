@@ -312,6 +312,31 @@ $5.5\times10^{-5}$ at 2 %: the rate of the tilt and drift, second order) and $\m
 to $10^{-8}$; the contract carries both in frame B (3.15). Curved sections still refuse GBT
 matrices.
 
+### 3.10 Curved and twisted sections: GBT is refused, the spectral basis is the route
+
+On a section solved with `initial_curvature` the GBT matrices could be built the same way,
+with the curved operators (the frame's turning in $\mathbf B$, the metric in the weights),
+and `gbt_decay_rates(..., initial_curvature=)` gives the decay rates of a GBT beam whose
+beam strains turn with the frame ($\mathbf u' + \mathbf k\times\mathbf u + \mathbf e_1\times
+\boldsymbol\theta$, $\boldsymbol\theta' + \mathbf k\times\boldsymbol\theta$). Against the
+exact curved spectrum (R13) they fail. A 0.4 × 0.2 m aluminium box bent to $R = 10$ m
+moves its slowest exact distortion root from $-0.57 \pm 0.56i$ to $-0.60 \pm 0.54i$ per
+metre; GBT's (4 modes) moves to $-1.07 \pm 0.69i$, 78 % off where it was within 0.2 % on the
+straight box. The error grows about as $50 k^2$ against the exact $3 k^2$ (in m$^2$).
+
+The cause is GBT's kinematics, not the operators. On a curved beam an in-plane
+displacement changes the fibres' length: a distortion $\mathbf d_k a_k$ strains the fibres
+axially in proportion to $\mathbf k$ and $a_k$. The exact solution relaxes it with an axial
+displacement that varies along the beam. GBT's axial fields ride on $a_k'$ (the Vlasov
+companion $\mathbf u_k$) and on the warping amplitudes, never on $a_k$ itself, so a
+distortion that decays slowly keeps its fibre strain and the beam over-stiffens.
+
+Sam chose on 2026-12-16 to keep the refusal: `SolidCrossSectionModes`' matrices and
+`SectionAnalysis.from_solid(gbt_modes=)` raise on a curved or twisted section. The mode
+bases are the curved route (§3.7): their fields carry the axial motion as amplitudes of
+their own, and the `"spectral"` kind reproduces the curved spectrum's kept roots.
+`tests/test_beam_decay_rates.py` records the box above.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -345,7 +370,8 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 
 - Linear static. A tapered beam is handled one station at a time, to first order in the
   taper through the matrices' rates (§3.8, §3.9), and the beam itself is 1d-fem's. Solid
-  GBT matrices of curved and twisted sections are still refused.
+  GBT matrices of curved and twisted sections are refused: GBT's kinematics over-stiffen a
+  curved beam's distortion (§3.10); use a mode basis there.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
   between twist and distortion is approximate, while the energy is exact.

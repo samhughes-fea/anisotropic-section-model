@@ -880,8 +880,8 @@ class SectionAnalysis:
         K_rate = M_rate = None
         if curved and (gbt or gbt_modes or gbt_shear_modes):
             raise NotImplementedError(
-                "GBT matrices of a section solved with initial_curvature are not checked yet; "
-                "build the GBT section without it")
+                "GBT matrices of a section solved with initial_curvature are refused: GBT's kinematics "
+                "over-stiffen a curved beam's distortion (R5 section 3.10); use mode_basis='spectral'")
         if gbt or gbt_modes or gbt_shear_modes:
             from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 
