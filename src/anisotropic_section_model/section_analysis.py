@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 13)
+SECTION_API_VERSION: Tuple[int, int] = (3, 14)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -361,7 +361,8 @@ class SectionAnalysis:
         section (``CrossSectionModes.shape_moments``), in the solvers' own coordinates, used
         only to align the bases of neighbouring sections (``gbt_alignment``).
     tapered : bool
-        The section carries a taper coupling (``with_taper``).
+        The section carries a taper coupling (``with_taper``), which refuses it (a second call
+        would add the coupling again).
     taper_parts : dict or None
         The taper's split by laminate (``SectionTaper.parts``: rows of ``section_taper.txt``),
         when it has one.
@@ -425,6 +426,10 @@ class SectionAnalysis:
         ``(k_X, k_Y)`` [1/m] in B that ``with_curvature`` added (its Winkler correction is
         in the stiffnesses, and ``tension_centre`` follows it); ``None`` if it was not applied
         (contract v3.11). ``with_curvature`` refuses a section that carries it.
+    pretwist : float or None
+        The rate [rad/m] about ``+Z`` in B that ``with_pretwist`` added (its helical-fibre
+        coupling is in the stiffnesses); ``None`` if it was not applied (contract v3.14).
+        ``with_pretwist`` refuses a section that carries it.
     """
 
     stiffness: npt.NDArray[np.float64]
@@ -461,6 +466,7 @@ class SectionAnalysis:
     hygrothermal: Optional[Dict[str, SectionHygrothermal]] = None
     damping: Optional[npt.NDArray[np.float64]] = None
     curvature: Optional[Tuple[float, float]] = None
+    pretwist: Optional[float] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -983,10 +989,19 @@ class SectionAnalysis:
         along the beam is in the element geometry, not here. As for the Benscoter warping, the
         helical stretch of the warping and distortional fields is left out (``k`` times their
         axial strain: second order in ``k r`` for the slender blades it is meant for).
+
+        A section that already carries a pretwist (``pretwist``, from an earlier call) is
+        refused: a second call would add the coupling again, and the coupling is not linear in
+        the rate. Apply the total rate once to the uncorrected section.
         """
         if not rate:
             return self
         self._require_b("with_pretwist")
+        if self.pretwist is not None:
+            raise ValueError(
+                f"with_pretwist was already applied to this section (rate = {self.pretwist:g} rad/m); "
+                "applying it again would add the coupling twice. Apply the total rate once to the "
+                "uncorrected section")
         self._refuse_hygrothermal("with_pretwist")
         self._refuse_damping("with_pretwist")
         if self.initial_curvature is not None and self.initial_curvature[2]:
@@ -996,7 +1011,8 @@ class SectionAnalysis:
         if self.axial_points is None:
             raise ValueError("pretwist needs the section's axial_points (a section with area and inertias)")
         # the engine twist rate about x is -rate (engine x = Z, a reflection of B)
-        return _convert(_convert(self, False)._pretwist_engine(-float(rate)), True)
+        out = _convert(_convert(self, False)._pretwist_engine(-float(rate)), True)
+        return dataclasses.replace(out, pretwist=float(rate))
 
     def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
         y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
@@ -1112,12 +1128,17 @@ class SectionAnalysis:
         (``taper.matrix()``, coupling the axial and bending strains with the shear strains)
         goes into every stiffness that carries the shear strains: the 6 x 6 and the leading
         blocks of the Benscoter, third-order and GBT ones. The classical (shear-rigid) stiffness
-        is unchanged: the coupling acts through the shear strains only.
+        is unchanged: the coupling acts through the shear strains only. A section that already
+        carries a taper coupling (``tapered``) is refused: a second call would add it again.
         """
         dK = np.asarray(taper.matrix(), dtype=np.float64)
         if not np.any(dK):
             return self
         self._require_b("with_taper")
+        if self.tapered:
+            raise ValueError(
+                "with_taper was already applied to this section (tapered); applying it again would add "
+                "the coupling twice. Apply one taper to the uncorrected section")
         self._refuse_hygrothermal("with_taper")
         self._refuse_damping("with_taper")
         if self.taper_solved:

@@ -268,7 +268,9 @@ section jet gives both as `RunRates.shape` and `RunRates.shape_second`);
 (cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
 `solid.taper` for meshed sections. Both modifiers take a section in frame B, as the section
 contract hands it out, and refuse a section in any other frame; `with_pretwist` takes the
-rate about $+Z$, which is the engine rate of (R9.2) with its sign changed.
+rate about $+Z$, which is the engine rate of (R9.2) with its sign changed. Each modifier is applied
+once: the section records what was added (`pretwist`, `curvature`, `tapered`) and a second
+call is refused, since it would add the coupling again (D6 SA-002).
 
 ## 6. Limits
 

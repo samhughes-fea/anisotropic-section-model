@@ -29,6 +29,20 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.14 (next): station modifiers applied once
+
+New optional field `SectionAnalysis.pretwist`: the rate (rad/m about `+Z`, B) that
+`with_pretwist` added, `None` if it was not applied. `with_pretwist` refuses a section that
+carries it, and `with_taper` refuses a section that is already `tapered`: a second call added
+the coupling again (twice the taper's 6 x 6; for the pretwist the coupling of the summed rate
+plus a spurious $2 k_1 k_2 \int E r^4\,dA$ in the twist stiffness), the same defect
+`with_curvature` refuses since v3.11 (D6 SA-002). Apply each modifier once, with the total
+rate or taper, to the uncorrected section. A provider that applies a modifier to a fresh
+copy per element, as 1d-fem does, is unaffected.
+
+`SECTION_API_VERSION = (3, 14)`. The minor 3.12 was held for this change while it was open
+and is not used: 3.13 merged first.
+
 ### v3.13 (next): mode bases of tapered sections
 
 For 1d-fem's E3 (A2 of the parity plan; theory in [R5](../r/R5_gbt.md) section 3.8).

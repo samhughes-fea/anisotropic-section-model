@@ -14,6 +14,7 @@ requests.
 | ID | Area | Summary | Status | PR | Release |
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
+| [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
 | [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
@@ -66,6 +67,25 @@ $D_{46} = -z_{sc}\,kGA$, $D_{56} = y_{sc}\,kGA$ and $D_{66} = GJ_t + kGA\,(y_{sc
 
 **Verification.** On a thin-walled channel the block matches the thin-walled model's to
 $10^{-9}$, and `from_matrices` recovers the centre (`tests/test_isotropic_sections.py`).
+
+### SA-002
+
+**Status:** Fixed (#311, #312).
+
+**Symptom.** `with_taper(t).with_taper(t)` held twice the taper's 6 x 6, and
+`with_pretwist(k1).with_pretwist(k2)` held the coupling of $k_1 + k_2$ plus
+$2 k_1 k_2 \int E r^4\,dA$ in the twist stiffness, with no error. Found by the 12 Dec 2026
+review of #241, where `with_curvature` had the same gap.
+
+**Root cause.** The modifiers add to the stiffnesses of the section they are given and
+nothing on the result said a modifier had been applied (`tapered` was set but not checked).
+
+**Fix.** New optional field `pretwist` (contract 3.14) records the rate `with_pretwist`
+applied; `with_pretwist` refuses a section that carries it and `with_taper` a section that is
+`tapered`, as `with_curvature` refuses one that carries `curvature`.
+
+**Verification.** `tests/test_station_modifiers_applied_once.py`: the field is set and kept
+through the other modifiers, second calls are refused, and one call of each still composes.
 
 ## Thin-walled engine (TW)
 

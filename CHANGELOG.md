@@ -39,6 +39,7 @@
 
 ### Fixed
 
+- `SectionAnalysis.with_pretwist` and `with_taper` refuse a section they were already applied to: a second call added the coupling again (twice the taper's 6 x 6, and a spurious term in the pretwisted twist stiffness). New optional field `SectionAnalysis.pretwist` records the rate applied (contract 3.14, `SECTION_API_VERSION = (3, 14)`); D6 SA-002 (#311) (#312).
 - The thin-walled engine warns when a `ThroughThicknessProfile` eigenstrain has through-thickness parts (`33`, `23`, `13`), which a plane-stress wall leaves out; a section meshed through its plies keeps them (TW-003) (#305) (#306).
 - `ThinWalledSection.from_section_jet` refuses a jet probed on the plane normal to the reference axis, whose points are in that plane's own basis rather than frame B (TW-002) (#303) (#304).
 - The tapered spectrum's first-order terms at a repeated eigenvalue, as on symmetric sections: the modes that share `lambda` are treated together by degenerate perturbation (R13 section 6e), so `lam_rate` gives each branch's rate and `lam_shift` and `transport` are those of the turned modes; where a mode's own first order does not exist (the taper splits the eigenvalue, for the transport; a defective eigenvalue; a bilinear norm near zero) the terms are NaN with a `RuntimeWarning` instead of arbitrary numbers (up to 1e13 before). Simple eigenvalues are unchanged (SM-012) (#298) (#300).
