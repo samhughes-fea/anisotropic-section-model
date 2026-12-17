@@ -146,6 +146,16 @@ on a thin box in torsion the first order is already within 0.5 % of a 3D body. R
 kernel's rates into a blade cut's mesh nodes waits on a mesher that keeps each node's run
 and arc parameter; until then the caller maps them.
 
+Phase 2 of the parity plan has started. B1 (section dynamics, gap G15, roadmap P8) part 1
+is in the solid engine: the geometric stiffness of a mode basis under any prestress, per
+unit section force and per named load such as the centrifugal one, and the mass split by
+displacement direction, from which a beam code forms the spin softening and Coriolis
+matrices for any rotor axis (R17, contract 3.16). Next in B1: the dynamic spectrum and the
+basis' frequency limit (part 2), then the rotating spectrum with the Coriolis coupling,
+checked on a spinning ring's whirl and a prestressed box against shell-fem (part 3).
+1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
+geometric tensor builds on the same operator (`prestress_stiffness`).
+
 ## Later
 
 - **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box

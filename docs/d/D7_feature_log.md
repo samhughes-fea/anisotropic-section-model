@@ -60,6 +60,7 @@ release.
 | FD-050 | Thermal loads varying along curved, twisted and tapered beams (A2): `hygrothermal_gradient` on any section | [R14](../r/R14_hygrothermal_sections.md) §3g | `test_hygrothermal_gradient_general.py` | #326 | next |
 | FD-060 | Layup derivatives of curved, twisted and tapered 2D sections from the operator (B3, first part): `solid.operator_derivative`, the damping matrix's, the thermal free beam's and superposed thermal exposures' | [R8](../r/R8_layup_derivatives.md) §3.9–3.11 | `test_coverage_grid.py` (derivative grid), `test_hygrothermal_derivative.py` | #331 | next |
 | FD-051 | End zones of tapered sections (A2): `HygrothermalEndZone` on a section with `taper_rates`, with the tapered station's own modes | [R14](../r/R14_hygrothermal_sections.md) §3h | `test_hygrothermal_end_zone_tapered.py` | #328 | next |
+| FD-052 | Section dynamics part 1 (B1): geometric stiffness of a mode basis per unit section force and per named load (`ModeBasis.geometric`, `load_geometric`, `prestress_stiffness`), mass blocks with spin softening and Coriolis (`mass_blocks`, `spin_softening`, `gyroscopic`), `SectionAnalysis.mass_blocks`; contract 3.16 | [R17](../r/R17_section_dynamics.md) | `test_section_dynamics.py`, example 53 | #335 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
