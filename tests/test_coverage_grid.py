@@ -159,14 +159,19 @@ def test_the_exclusions_name_cells_of_the_grid():
 # ---------------------------------------------------------------------- layup derivatives (B3)
 #: B3 of the parity plan: every output's layup derivative on every geometry, from the one
 #: operator derivative (``solid.operator_derivative``), against central differences of the
-#: section rebuilt with the changed ply. Built so far (B3.1): the 6 x 6, mass, Benscoter and
-#: second-order terms and the ply stresses. The damping matrix, loads and thermal outputs
-#: (B3.2) and the spectrum and mode bases (B3.3) follow in their own issues.
+#: section rebuilt with the changed ply. B3.1 built the 6 x 6, mass, Benscoter and second-order
+#: terms and the ply stresses; B3.2 the damping matrix, loads and thermal outputs; B3.3 the beam
+#: and spectral mode bases, the spectrum, lateral loads and thermal end zones (the solid-GBT
+#: basis follows in #344).
 from anisotropic_section_model.ply_failure import material_strength  # noqa: E402
 from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  # noqa: E402
                                                                solid_section_derivative)
 from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative  # noqa: E402
+from anisotropic_section_model.solid.mode_basis_derivative import mode_basis_derivative  # noqa: E402
+from anisotropic_section_model.solid.end_zone_derivative import end_zone_derivative  # noqa: E402
+from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative  # noqa: E402
+from anisotropic_section_model.solid.spectrum_derivative import _area, spectrum_derivative  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
@@ -281,6 +286,147 @@ def _twin(an, **material) -> SolidSectionAnalysis:
     return out
 
 
+def _beam_basis(an):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    b = solid_mode_basis(an, "beam", loads={"hot": _FIELD}, geometric=True)
+    out = {"stiffness": b.stiffness, "mass": b.mass, "damping": b.damping, "mass_blocks": b.mass_blocks,
+           "geometric": b.geometric}
+    if b.stiffness_rate is not None:
+        out.update(stiffness_rate=b.stiffness_rate, mass_rate=b.mass_rate, mass_blocks_rate=b.mass_blocks_rate)
+    out.update({f"load {k}": v for k, v in b.loads.items()})
+    out.update({f"load rate {k}": v for k, v in b.load_rates.items()})
+    return out
+
+
+def _beam_basis_derivative(an, param):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    d = mode_basis_derivative(an, param, "beam", loads={"hot": _FIELD}, geometric=True)
+    out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks,
+           "geometric": d.geometric}
+    if d.stiffness_rate is not None:
+        out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
+    out.update({f"load {k}": v for k, v in d.loads.items()})
+    out.update({f"load rate {k}": v for k, v in d.load_rates.items()})
+    return out
+
+
+_SPECTRUM_MODES = 4
+
+
+def _spectrum(an):
+    spec = SectionSpectrum(an, n_modes=_SPECTRUM_MODES)
+    ms = spec.modes
+    # the area operator of int |g|^2 dA, to turn a rebuilt section's modes to these phases
+    return {"lam": np.array([m.lam for m in ms]), "phi": np.array([m.phi for m in ms]),
+            "area": _area(spec.analysis)}
+
+
+def _spectrum_derivative(an, param):
+    d = spectrum_derivative(SectionSpectrum(an, n_modes=_SPECTRUM_MODES), param)
+    return {"lam": d.lam, "phi": d.phi}
+
+
+def _matched_spectrum(base, values):
+    """``values`` (a rebuilt section's spectrum) in ``base``'s mode order, each mode turned to
+    its base mode's phase (the derivative holds the phase, ``spectrum_derivative``)."""
+    lam, phi = values["lam"], values["phi"]
+    idx = [int(np.argmin(np.abs(lam - lam0))) for lam0 in base["lam"]]
+    lam, phi = lam[idx], phi[idx].copy()
+    for j in range(len(idx)):
+        c = np.vdot(base["phi"][j], base["area"] @ phi[j].ravel())
+        phi[j] *= np.conj(c) / abs(c)
+    return {"lam": lam, "phi": phi}
+
+
+#: a body force with a rate along the beam, its nodal forces held (built once on the box)
+_LATERAL = SectionLoad.body_force(_BASE, (0.0, 2e4, -3e4), rate=(1e3, 0.0, 5e3))
+
+
+def _lateral(an):
+    r = SectionLoads(an).response(_LATERAL)
+    return {"force_rate": r.force_rate, "strain_offset": r.strain_offset, "displacement": r.displacement,
+            "stresses": np.array([st[3] for st in r.stresses])}
+
+
+def _lateral_derivative(an, param):
+    d = section_load_derivative(an, _LATERAL, param)
+    return {"force_rate": d.force_rate, "strain_offset": d.strain_offset, "displacement": d.displacement,
+            "stresses": d.stresses}
+
+
+_ZONE_AT = (0.0, 0.01)
+
+
+def _end_zones(an):
+    an = _twin(an, hygrothermal=_EXPANSION)
+    return {end: HygrothermalEndZone(an, _FIELD, n_modes=_SPECTRUM_MODES, end=end) for end in ("free", "clamped")}
+
+
+def _end_zone(an):
+    return {f"{end} at {x}": z.point_stresses(x) for end, z in _end_zones(an).items() for x in _ZONE_AT}
+
+
+def _end_zone_derivative(an, param):
+    out = {}
+    for end, z in _end_zones(an).items():
+        d = end_zone_derivative(z, param)
+        out.update({f"{end} at {x}": d.point_stresses(x) for x in _ZONE_AT})
+    return out
+
+
+_SPECTRAL_MODES = 2
+
+
+def _basis_values(b, Q=None):
+    n = b.mass.shape[0]
+    Q = np.eye(n) if Q is None else Q
+    Q2 = np.kron(np.eye(2), Q)
+    out = {"stiffness": Q2.T @ b.stiffness @ Q2, "mass": Q.T @ b.mass @ Q, "damping": Q2.T @ b.damping @ Q2,
+           "mass_blocks": np.einsum("ai,klab,bj->klij", Q, b.mass_blocks, Q),
+           "geometric": np.einsum("ai,fab,bj->fij", Q2, b.geometric, Q2)}
+    if b.stiffness_rate is not None:
+        out.update(stiffness_rate=Q2.T @ b.stiffness_rate @ Q2, mass_rate=Q.T @ b.mass_rate @ Q,
+                   mass_blocks_rate=np.einsum("ai,klab,bj->klij", Q, b.mass_blocks_rate, Q))
+    out.update({f"load {k}": Q2.T @ v for k, v in b.loads.items()})
+    out.update({f"load rate {k}": Q2.T @ v for k, v in b.load_rates.items()})
+    return out
+
+
+def _spectral_basis(an):
+    from anisotropic_section_model.solid.mode_basis import _Operators
+
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    b = solid_mode_basis(an, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True)
+    out = _basis_values(b)
+    # to turn a rebuilt basis's decaying fields to these (their phase is the solver's)
+    out["_basis"], out["_metric"] = b, _Operators(an).metric
+    return out
+
+
+def _spectral_basis_derivative(an, param):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    d = mode_basis_derivative(an, param, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True)
+    out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks,
+           "geometric": d.geometric}
+    if d.stiffness_rate is not None:
+        out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
+    out.update({f"load {k}": v for k, v in d.loads.items()})
+    out.update({f"load rate {k}": v for k, v in d.load_rates.items()})
+    return out
+
+
+def _matched_basis(base, values):
+    """A rebuilt spectral basis with its decaying fields turned (orthogonal Procrustes in the
+    base's metric) to the base's: the parallel transport ``mode_basis_derivative`` follows."""
+    b0, b = base["_basis"], values["_basis"]
+    nd = sum(1 for lab in b0.labels if lab.kind == "decaying")
+    n = b0.mass.shape[0]
+    W, _, Vt = np.linalg.svd(b.fields[:, n - nd:].T @ (base["_metric"] @ b0.fields[:, n - nd:]))
+    Q = np.eye(n)
+    Q[n - nd:, n - nd:] = W @ Vt
+    return _basis_values(b, Q)
+
+
 #: output -> (its values on a section, their derivative for a parameter)
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
@@ -294,17 +440,30 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "superposed thermal ply stresses": (
         lambda an: {"load": _heated_check(an).load_influence["hot"]},
         lambda an, p: {"load": _heated_check(an).load_influence_derivative(p)["hot"]}),
+    "beam mode basis": (_beam_basis, _beam_basis_derivative),
+    "spectrum": (_spectrum, _spectrum_derivative),
+    "lateral loads": (_lateral, _lateral_derivative),
+    "thermal end zone": (_end_zone, _end_zone_derivative),
+    "spectral mode basis": (_spectral_basis, _spectral_basis_derivative),
+    "solid-GBT mode basis": (lambda an: {}, lambda an, p: mode_basis_derivative(an, p, "solid_gbt", 2)),
 }
 
-#: cells the derivatives do not reach yet, and why: a tapered free beam is solved along the
-#: span by the load solver, whose derivative comes with the spectrum's (B3.3)
-D_REFUSED = {(o, g): "B3.3" for o in ("thermal free beam", "superposed thermal ply stresses")
-             for g in D_GEOMETRIES if D_GEOMETRIES[g][1]}
+#: outputs whose rebuilt values are matched to the base's before differencing
+D_MATCHED = {"spectrum": _matched_spectrum, "spectral mode basis": _matched_basis}
+
+#: steps other than ``PARAMETERS``'s: the spectral basis' decaying fields have a large fifth
+#: derivative in the angle on a curved and twisted section (the truncation at 0.5 degrees is
+#: 6e-5, at 0.25 degrees 4e-6)
+D_STEPS = {("spectral mode basis", "angle"): 0.25}
+
+#: cells the derivatives do not reach yet, and the issue that adds them
+D_REFUSED: Dict[Tuple[str, str], str] = {("solid-GBT mode basis", g): "#344" for g in D_GEOMETRIES}
 
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
 #: carries the elastic part's round-off, about 1e-8 of the loss on a curved section; a free
 #: beam's strains and forces that the parameter does not change are round-off, 1e-10)
-D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9}
+D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
+           "force_rate": 1e-13}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
@@ -316,6 +475,7 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
     3 micrometres, 0.3 % of the ply) keep the truncation and the solves' round-off below the
     tolerance."""
     param, h = PARAMETERS[parameter]
+    h = D_STEPS.get((output, parameter), h)
     values, derivative = D_OUTPUTS[output]
     an = _box(geometry)
     if (output, geometry) in D_REFUSED:
@@ -326,6 +486,8 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
     step = _jet_step(an) if D_GEOMETRIES[geometry][2] == 2 else None
     base = values(an)
     vals = {s: values(_box(geometry, param, s * h, step)) for s in (-2, -1, 1, 2)}
+    if output in D_MATCHED:
+        vals = {s: D_MATCHED[output](base, v) for s, v in vals.items()}
     for key, ex in exact.items():
         fd = (vals[-2][key] - 8.0 * vals[-1][key] + 8.0 * vals[1][key] - vals[2][key]) / (12.0 * h)
         # a derivative that vanishes (the mass under an angle) is compared with the value's size

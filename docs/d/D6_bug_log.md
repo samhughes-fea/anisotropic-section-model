@@ -34,6 +34,7 @@ requests.
 | [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
 | [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
 | [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
+| [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -575,6 +576,27 @@ twisted: the size of the second-order taper terms.
 stations take the twin's dtype, and `_RateSolver` stays complex when its operator is
 complex. The two boxes now give $4\times10^{-14}$ and $3\times10^{-11}$, and
 `test_one_loss_factor_gives_eta_times_stiffness` covers the second-order taper.
+
+### SM-019
+
+**Status:** Fixed, found 2026-12-17 ([#343](https://github.com/samhughes-fea/anisotropic-section-model/issues/343)).
+
+**Symptom.** On a tilted ply, `SectionStrength.from_solid` gave a distributed load's
+`load_influence` in axes other than the force block's. On a rectangle at
+$\theta = 30^\circ$ with a $6^\circ$ tilt under a body force, it differed from the load's
+`SectionLoads` stresses in the tilted material axes. On the B3 derivative-grid box with a
+$5^\circ$ tilt the difference was 5.8 % of the largest stress. The superposed stresses then
+added blocks in two sets of axes, so the exposures of tilted plies were wrong.
+
+**Root cause.** `section_strength._to_material` turned stresses with
+`material_axes(theta, alpha)`. It predates the fibre tilt (A1, #272) and never took it.
+`PointStress.stress_material`, used by the force and thermal blocks, does include the tilt.
+The distributed-load, eigenstress and mode-basis blocks went through `_to_material`.
+
+**Fix.** `_to_material` uses `material_axes(theta, alpha, tilt)`.
+`test_distributed_load_and_eigenstress_blocks_on_tilted_plies` fails before the fix.
+Found while differentiating distributed loads (B3.3, #340).
+
 ## GBT and restrained torsion (GB)
 
 ### GB-001

@@ -97,8 +97,10 @@ first part takes the solid engine's layup derivatives from one derivative of its
 terms and ply stresses now have exact derivatives on curved, twisted and tapered sections
 (first and second order), checked by a derivative grid in `tests/test_coverage_grid.py`.
 The damping matrix (every geometry), the thermal free beam and superposed thermal exposures
-(untapered sections) followed (R8 sections 3.10 and 3.11). Next in B3: the spectrum, mode
-bases and the load solver along the span (lateral loads, tapered thermal), then the
+(untapered sections) followed (R8 sections 3.10 and 3.11). B3.3's first part added the
+beam and spectral mode bases, the spectrum, lateral loads on every geometry, tapered thermal
+loads and end zones (R8 sections 3.12 to 3.15). Next in B3: the solid-GBT basis,
+prestress-load geometric stiffness and a tapered spectrum's taper terms (#344), then the
 contract minor for 1d-fem's F6, then the thin-walled engine.
 
 ```{mermaid}
