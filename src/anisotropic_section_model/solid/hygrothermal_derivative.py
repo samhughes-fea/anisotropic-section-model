@@ -248,7 +248,7 @@ def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
         return HygrothermalDerivative(np.zeros(6), np.zeros(6), np.zeros(an.n_full), z, z.copy(), z.copy())
     dC, V, rates, dT = got
     eps0, eps_T, _, (_, rs0, fz), (rx1, rs1, _) = _tapered_load(an, load)
-    (_, drs0, dfz), drate = _load_rate(an, load, param, rates, V, dC, {}, with_force=True)
+    (_, drs0, dfz), drate = _load_rate(an, load, param, rates, V, dC, {})
     drx1, drs1 = drate[0], drate[1]
     deps0 = free_strain_derivative(an, load, param, V)
     sl = SectionLoads(an)
@@ -256,7 +256,7 @@ def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
     st = sl._station
     tau_st, dtau_st = _eigenstress_rate(st, S.rates, eps0, deps0)
     fz0 = _loads(st, tau_st)[2]
-    dfz0 = _work_rate(st, S.rates, tau_st, dtau_st, with_force=True)[2]
+    dfz0 = _work_rate(st, S.rates, tau_st, dtau_st)[2]
     f = SectionLoad((rs0 - rx1).reshape(-1, 3), rs1.reshape(-1, 3))
     df = SectionLoad((drs0 - drx1).reshape(-1, 3), drs1.reshape(-1, 3))
     z0, dz0, _, _, _, _ = _tapered_state(S, an, rates, dT, f, df, targets=(fz0, fz), dtargets=(dfz0, dfz))
