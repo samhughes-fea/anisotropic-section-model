@@ -373,6 +373,59 @@ def _end_zone_derivative(an, param):
     return out
 
 
+_SPECTRAL_MODES = 2
+
+
+def _basis_values(b, Q=None):
+    n = b.mass.shape[0]
+    Q = np.eye(n) if Q is None else Q
+    Q2 = np.kron(np.eye(2), Q)
+    out = {"stiffness": Q2.T @ b.stiffness @ Q2, "mass": Q.T @ b.mass @ Q, "damping": Q2.T @ b.damping @ Q2,
+           "mass_blocks": np.einsum("ai,klab,bj->klij", Q, b.mass_blocks, Q),
+           "geometric": np.einsum("ai,fab,bj->fij", Q2, b.geometric, Q2)}
+    if b.stiffness_rate is not None:
+        out.update(stiffness_rate=Q2.T @ b.stiffness_rate @ Q2, mass_rate=Q.T @ b.mass_rate @ Q,
+                   mass_blocks_rate=np.einsum("ai,klab,bj->klij", Q, b.mass_blocks_rate, Q))
+    out.update({f"load {k}": Q2.T @ v for k, v in b.loads.items()})
+    out.update({f"load rate {k}": Q2.T @ v for k, v in b.load_rates.items()})
+    return out
+
+
+def _spectral_basis(an):
+    from anisotropic_section_model.solid.mode_basis import _Operators
+
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    b = solid_mode_basis(an, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True)
+    out = _basis_values(b)
+    # to turn a rebuilt basis's decaying fields to these (their phase is the solver's)
+    out["_basis"], out["_metric"] = b, _Operators(an).metric
+    return out
+
+
+def _spectral_basis_derivative(an, param):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    d = mode_basis_derivative(an, param, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True)
+    out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks,
+           "geometric": d.geometric}
+    if d.stiffness_rate is not None:
+        out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
+    out.update({f"load {k}": v for k, v in d.loads.items()})
+    out.update({f"load rate {k}": v for k, v in d.load_rates.items()})
+    return out
+
+
+def _matched_basis(base, values):
+    """A rebuilt spectral basis with its decaying fields turned (orthogonal Procrustes in the
+    base's metric) to the base's: the parallel transport ``mode_basis_derivative`` follows."""
+    b0, b = base["_basis"], values["_basis"]
+    nd = sum(1 for lab in b0.labels if lab.kind == "decaying")
+    n = b0.mass.shape[0]
+    W, _, Vt = np.linalg.svd(b.fields[:, n - nd:].T @ (base["_metric"] @ b0.fields[:, n - nd:]))
+    Q = np.eye(n)
+    Q[n - nd:, n - nd:] = W @ Vt
+    return _basis_values(b, Q)
+
+
 #: output -> (its values on a section, their derivative for a parameter)
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
@@ -390,10 +443,16 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "spectrum": (_spectrum, _spectrum_derivative),
     "lateral loads": (_lateral, _lateral_derivative),
     "thermal end zone": (_end_zone, _end_zone_derivative),
+    "spectral mode basis": (_spectral_basis, _spectral_basis_derivative),
 }
 
 #: outputs whose rebuilt values are matched to the base's before differencing
-D_MATCHED = {"spectrum": _matched_spectrum}
+D_MATCHED = {"spectrum": _matched_spectrum, "spectral mode basis": _matched_basis}
+
+#: steps other than ``PARAMETERS``'s: the spectral basis' decaying fields have a large fifth
+#: derivative in the angle on a curved and twisted section (the truncation at 0.5 degrees is
+#: 6e-5, at 0.25 degrees 4e-6)
+D_STEPS = {("spectral mode basis", "angle"): 0.25}
 
 #: cells the derivatives do not reach yet, and why (none since B3.3 differentiated the
 #: tapered load solver; kept for the bases and outputs still to come)
@@ -415,6 +474,7 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
     3 micrometres, 0.3 % of the ply) keep the truncation and the solves' round-off below the
     tolerance."""
     param, h = PARAMETERS[parameter]
+    h = D_STEPS.get((output, parameter), h)
     values, derivative = D_OUTPUTS[output]
     an = _box(geometry)
     if (output, geometry) in D_REFUSED:

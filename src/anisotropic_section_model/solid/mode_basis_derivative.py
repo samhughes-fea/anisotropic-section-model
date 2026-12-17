@@ -18,11 +18,21 @@ rebuilt section gives (what a beam model rebuilt at each design sees):
    (``operator_derivative``).
 
 The stiffness and mass, the loss stiffness, the load vectors of thermal loads, the rates
-along a tapered beam (of the matrices, the mass blocks and the load vectors) and the mass
-blocks follow. A tapered load vector's rate is ``hygrothermal._tapered_load``'s central
-difference over the moved station, differentiated at its held step. The spectral and
-solid-GBT bases (built on eigenvectors of the spectrum and of the GBT problem) and the
-geometric stiffness come next in B3.3 and refuse until then.
+along a tapered beam (of the matrices, the mass blocks and the load vectors), the mass
+blocks and the geometric stiffness follow. A tapered load vector's rate is
+``hygrothermal._tapered_load``'s central difference over the moved station, differentiated
+at its held step.
+
+The ``"spectral"`` basis adds the real and imaginary parts of decaying eigenvectors, whose
+phase (and, at a repeated eigenvalue, whose basis) is the eigensolver's: a rebuilt
+section's basis is not a smooth function of the layup, only its span is. Its Saint-Venant
+block is the beam basis's; its decaying block ``E_d`` is differentiated in the parallel
+transport of its span, ``E_d^T G dE_d = -E_d^T dG E_d / 2`` (no turn within the span), from
+the eigenvectors' rates (``spectrum_derivative``'s bordered solve). A beam built on the
+basis is the same for any basis of the span, so its responses' derivatives do not depend on
+this choice; a rebuilt basis compares after its decaying fields are turned to these by an
+orthogonal Procrustes fit. The solid-GBT basis (eigenvectors of the GBT problem) comes next
+in B3.3 and refuses until then.
 """
 
 from __future__ import annotations
@@ -232,7 +242,8 @@ def _load_rate(an, load, param, rates, V, dC, dCd, with_force: bool = False):
     coords = _coords(mesh)
     eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords) for p in an._points]).reshape(-1, 6)
     deps0 = free_strain_derivative(an, load, param, V)
-    here = _work_rate(an, rates, *_eigenstress_rate(an, rates, eps0, deps0), with_force=with_force)
+    tau, dtau = _eigenstress_rate(an, rates, eps0, deps0)
+    here = _work_rate(an, rates, tau, dtau, with_force=with_force)
     Vt = getattr(an, "taper_rates", None)
     if Vt is None:
         return here, None
@@ -243,9 +254,109 @@ def _load_rate(an, load, param, rates, V, dC, dCd, with_force: bool = False):
         ms = SolidSectionAnalysis(dataclasses.replace(mesh, nodes=mesh.nodes + sgn * h * Vt),
                                   initial_curvature=an.initial_curvature, taper_rates=Vt)
         rs_ = point_rates(ms, dC, V, dCd=dCd)
-        moved.append(_work_rate(ms, rs_, *_eigenstress_rate(ms, rs_, eps0, deps0), with_force=with_force))
+        tau_s, dtau_s = _eigenstress_rate(ms, rs_, eps0, deps0)
+        moved.append(_work_rate(ms, rs_, tau_s, dtau_s, with_force=with_force))
     rate = tuple((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))
     return here, rate
+
+
+def _project_rate(W, dW, P, dP, G, dG):
+    """``F = W - P (P^T G P)^-1 P^T G W`` (``mode_basis._project_out``) and its rate."""
+    QGQ = P.T @ (G @ P)
+    c = np.linalg.solve(QGQ, P.T @ (G @ W))
+    dQGQ = dP.T @ (G @ P) + P.T @ (G @ dP) + P.T @ (dG @ P)
+    dc = np.linalg.solve(QGQ, dP.T @ (G @ W) + P.T @ (dG @ W) + P.T @ (G @ dW) - dQGQ @ c)
+    return W - P @ c, dW - dP @ c - P @ dc
+
+
+def _cholesky_rate(F, dF, G, dG):
+    """The ``G``-orthonormal ``E = F R^-1`` of Gram-Schmidt in column order (``R^T R = F^T G F``)
+    and its rate ``dE = (dF - E dR) R^-1``, ``dR = triu*(R^-T dS R^-1) R``."""
+    S = F.T @ (G @ F)
+    S = 0.5 * (S + S.T)
+    R = np.linalg.cholesky(S).T                     # S = R^T R, R upper
+    E = np.linalg.solve(R.T, F.T).T                 # F R^-1
+    dS = dF.T @ (G @ F)
+    dS = dS + dS.T + F.T @ (dG @ F)
+    Ri = np.linalg.inv(R)
+    X = Ri.T @ dS @ Ri
+    Up = np.triu(X)
+    Up[np.diag_indices_from(Up)] *= 0.5
+    dR = Up @ R
+    return E, (dF - E @ dR) @ Ri
+
+
+def _spectral_columns(analysis, n_modes: int):
+    """The complex fields behind the ``"spectral"`` basis' decaying columns, in
+    ``mode_basis._spectral_fields``' order: ``[(lam, field (n_full,))]``; each gives its real
+    part, then its imaginary part when ``lam`` is complex."""
+    from anisotropic_section_model.solid.mode_basis import _SAME, _eigenspace
+    from anisotropic_section_model.solid.spectrum import SectionSpectrum
+
+    spec = SectionSpectrum(analysis, n_modes=n_modes)
+    T = analysis.T
+    lam_all, Z = spec._eigen
+    n = spec.n
+    seen: list = []
+    partners: Dict[int, Any] = {}
+    out: list = []
+    for m in spec.modes:
+        if abs(m.lam.imag) > _SAME * abs(m.lam) and any(abs(m.lam - np.conj(l)) <= _SAME * abs(l) for l in seen):
+            continue
+        seen.append(m.lam)
+        key = next((i for i, l in enumerate(seen) if abs(m.lam - l) <= _SAME * abs(l)), len(seen) - 1)
+        if key not in partners:
+            k = sum(1 for o in spec.modes if abs(o.lam - m.lam) <= _SAME * abs(m.lam))
+            js = np.where(np.abs(lam_all + m.lam) <= 1e-8 * abs(m.lam))[0]
+            Vp = Z[:n, js] if js.size >= k else _eigenspace(spec, -m.lam, k)
+            partners[key] = np.asarray(T @ Vp)
+        partner = partners[key]
+        out.append((complex(m.lam), np.asarray(m.phi).reshape(-1)))
+        out += [(complex(-m.lam), partner[:, i]) for i in range(partner.shape[1])]
+    return spec, out
+
+
+def _spectral_rate(analysis, param, n_modes, Phi, W, dW, P, dP, G, dG):
+    """``dE`` of the ``"spectral"`` basis (module docstring): the Saint-Venant block as the
+    beam basis's, the decaying block in the parallel-transport gauge of its span."""
+    from anisotropic_section_model.solid.end_zone_derivative import _eigen_rates, _pencil
+    from anisotropic_section_model.solid.layup_sensitivity import _parameter_rates
+
+    spec, fields = _spectral_columns(analysis, n_modes)
+    st = spec.analysis
+    got = _parameter_rates(st, param)
+    lams = np.array([lam for lam, _ in fields], dtype=np.complex128)
+    Fc = np.column_stack([f for _, f in fields])
+    if got is None:
+        dFc = np.zeros_like(Fc)
+    else:
+        _, _, rs, dTs = got
+        ops, dops = _pencil(st, rs, dTs)
+        _, dFc = _eigen_rates(st, ops, dops, lams, Fc, dTs)
+    cols, dcols = [], []
+    for j, lam in enumerate(lams):
+        cols.append(Fc[:, j].real)
+        dcols.append(dFc[:, j].real)
+        if abs(lam.imag) > 1e-9 * abs(lam):
+            cols.append(Fc[:, j].imag)
+            dcols.append(dFc[:, j].imag)
+    R, dR = np.column_stack(cols), np.column_stack(dcols)
+    nw = W.shape[1]
+    F, dF = _project_rate(np.hstack([W, R]), np.hstack([dW, dR]), P, dP, G, dG)
+    norms = np.sqrt(np.maximum(np.einsum("ij,ij->j", F, G @ F), 1e-300))
+    kept = _kept(F / norms, G, 1.0)
+    kw = [j for j in kept if j < nw]
+    kd = [j for j in kept if j >= nw]
+    Ew, dEw = _cholesky_rate(F[:, kw], dF[:, kw], G, dG)
+    Fd, dFd = F[:, kd], dF[:, kd]
+    c = Ew.T @ (G @ Fd)
+    dc = dEw.T @ (G @ Fd) + Ew.T @ (dG @ Fd) + Ew.T @ (G @ dFd)
+    Ec, dEc = _cholesky_rate(Fd - Ew @ c, dFd - dEw @ c - Ew @ dc, G, dG)
+    Ed0 = Phi[:, 6 + len(kw):]
+    U = Ec.T @ (G @ Ed0)                            # Ed0 = Ec U, U orthogonal
+    A = Ec.T @ (G @ dEc) + 0.5 * Ec.T @ (dG @ Ec)   # skew: the turn the transport removes
+    dEd = (dEc - Ec @ A) @ U
+    return np.hstack([dEw, dEd])
 
 
 def _gradient_rates(p, q):
@@ -293,7 +404,7 @@ def _geometric_rate(an, Phi, dPhi, rates, S, dS):
     return 0.5 * (out + np.transpose(out, (0, 2, 1)))
 
 
-def mode_basis_derivative(analysis, param, kind: str = "beam",
+def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
                           loads: Optional[Mapping[str, Any]] = None, *, geometric: bool = False,
                           prestress_loads: Optional[Mapping[str, Any]] = None) -> ModeBasisDerivative:
     """Exact derivative of ``solid_mode_basis(analysis, kind, loads=loads)`` for a ply angle,
@@ -305,14 +416,14 @@ def mode_basis_derivative(analysis, param, kind: str = "beam",
                                                             solid_mode_basis)
     from anisotropic_section_model.solid.operator_derivative import point_rates
 
-    if kind != "beam":
-        raise NotImplementedError(f"the layup derivative of the {kind!r} basis (eigenvectors of the spectrum or "
-                                  "of the GBT problem) is not available yet (B3.3)")
+    if kind not in ("beam", "spectral"):
+        raise NotImplementedError(f"the layup derivative of the {kind!r} basis (eigenvectors of the GBT "
+                                  "problem) is not available yet (B3.3)")
     if prestress_loads:
         raise NotImplementedError("the layup derivative of a prestress load's geometric stiffness needs that of "
                                   "the lateral load solver (SectionLoads), which is not available yet (B3.3)")
     ops = _Operators(analysis)
-    base = solid_mode_basis(analysis, kind, loads=loads, geometric=geometric)
+    base = solid_mode_basis(analysis, kind, n_modes, loads=loads, geometric=geometric)
     n = base.mass.shape[0]
     Phi = np.asarray(base.fields)
     got = _parameter_rates(analysis, param)
@@ -353,26 +464,12 @@ def mode_basis_derivative(analysis, param, kind: str = "beam",
     dW = np.hstack([dfields[1], dfields[2]])
 
     # 3: projection and orthonormalisation
-    QGQ = P.T @ (G @ P)
-    c = np.linalg.solve(QGQ, P.T @ (G @ W))
-    dQGQ = dP.T @ (G @ P) + P.T @ (G @ dP) + P.T @ (dG @ P)
-    dc = np.linalg.solve(QGQ, dP.T @ (G @ W) + P.T @ (dG @ W) + P.T @ (G @ dW) - dQGQ @ c)
-    F = W - P @ c
-    dF = dW - dP @ c - P @ dc
-    kept = _kept(_project_out(W, P, G), G, _norm_scale(_project_out(W, P, G), G))
-    F, dF = F[:, kept], dF[:, kept]
-    S = F.T @ (G @ F)
-    S = 0.5 * (S + S.T)
-    R = np.linalg.cholesky(S).T                     # S = R^T R, R upper
-    E = np.linalg.solve(R.T, F.T).T                 # F R^-1
-    dS = dF.T @ (G @ F)
-    dS = dS + dS.T + F.T @ (dG @ F)
-    Ri = np.linalg.inv(R)
-    X = Ri.T @ dS @ Ri
-    Up = np.triu(X)
-    Up[np.diag_indices_from(Up)] *= 0.5
-    dR = Up @ R
-    dE = (dF - E @ dR) @ Ri
+    if kind == "beam":
+        F, dF = _project_rate(W, dW, P, dP, G, dG)
+        kept = _kept(_project_out(W, P, G), G, _norm_scale(_project_out(W, P, G), G))
+        _, dE = _cholesky_rate(F[:, kept], dF[:, kept], G, dG)
+    else:
+        dE = _spectral_rate(analysis, param, int(n_modes), Phi, W, dW, P, dP, G, dG)
     dPhi = np.hstack([dP, dE])
 
     # 4: the generalised matrices
