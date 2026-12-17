@@ -227,8 +227,9 @@ def test_limits_survive_the_contract(tube):
     mb = sa.mode_basis
     own = solid_mode_basis(tube, "beam")
     assert mb.frame == "B"
-    assert mb.frequency_limit == pytest.approx(own.frequency_limit, rel=1e-12)
-    np.testing.assert_allclose(mb.cut_on, own.cut_on, rtol=1e-12)
+    # two Lanczos runs agree to round-off of the eigensolver, not bit for bit
+    assert mb.frequency_limit == pytest.approx(own.frequency_limit, rel=1e-9)
+    np.testing.assert_allclose(mb.cut_on, own.cut_on, rtol=1e-9)
     np.testing.assert_allclose(mb.basis_cut_on(), own.basis_cut_on(), rtol=1e-9)
 
 
