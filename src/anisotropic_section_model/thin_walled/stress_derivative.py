@@ -84,7 +84,7 @@ _FREE_STEP = {"angle": 1e-2, "thickness": 1e-3}
 
 
 def _with_ply(lam: WallLaminate, k: int, kind: str, h: float) -> WallLaminate:
-    from laminate_constitutive_model import Ply
+    from laminate_constitutive_model.laminate_mechanics import Ply
 
     plies = list(lam.lcm_plies)
     p = plies[k]
@@ -298,7 +298,7 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
     dhs: List[Any] = [None] * len(pts)
     frees = None
     if state_field is not None:
-        from laminate_constitutive_model import free_resultant_derivatives
+        from laminate_constitutive_model.laminate_derivatives import free_resultant_derivatives
 
         from anisotropic_section_model.thin_walled.hygrothermal import (_ENGINE, state_degree,
                                                                          wall_free_resultants)

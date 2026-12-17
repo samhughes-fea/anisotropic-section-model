@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model import free_resultant_derivatives
+from laminate_constitutive_model.laminate_derivatives import free_resultant_derivatives
 
 from anisotropic_section_model.thin_walled.hygrothermal import (_ENGINE, _check_plies, condensed_free_resultants,
                                                                  released_indices, state_function,

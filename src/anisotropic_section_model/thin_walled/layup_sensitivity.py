@@ -638,7 +638,7 @@ def _ring_shear_rates(modes, lam: WallLaminate, param: LayupParameter, dlaw: np.
     ``phi = 6 D / S`` with ``D`` the ring-bending entry of the GBT law. Zero for Kirchhoff walls."""
     if getattr(modes, "wall_theory", "kirchhoff") == "kirchhoff":
         return 0.0, 0.0
-    from laminate_constitutive_model import transverse_shear_derivatives
+    from laminate_constitutive_model.laminate_derivatives import transverse_shear_derivatives
 
     d_angle, d_thick = transverse_shear_derivatives(lam.laminate, modes._shear_model)
     dS = float((d_angle if param.kind == "angle" else d_thick)[int(param.ply)][0, 0])
