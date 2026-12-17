@@ -176,7 +176,7 @@ from anisotropic_section_model.solid.spectrum_derivative import _area, spectrum_
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_analysis_derivative  # noqa: E402
 
 _CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 _STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
@@ -483,6 +483,42 @@ def _matched_groups(base, values):
 
 
 #: output -> (its values on a section, their derivative for a parameter)
+#: what ``SectionAnalysis.from_solid`` is asked for in the contract row: the beam basis with
+#: its geometric stiffness and the heated load, on the damped and heated twin
+_CONTRACT = {"mode_basis": "beam", "hygrothermal": {"hot": _FIELD}, "mode_basis_geometric": True}
+_CONTRACT_FIELDS = ("stiffness", "classical_stiffness", "benscoter_stiffness", "geometric_terms", "damping",
+                    "mass_matrix", "warping_inertia")
+_BASIS_FIELDS = ("stiffness", "mass", "mass_blocks", "geometric", "damping", "stiffness_rate", "mass_rate",
+                 "mass_blocks_rate")
+
+
+def _contract_out(sa, d=None):
+    """The frame-B fields of a station's ``SectionAnalysis`` (``d is None``) or of its
+    ``SectionAnalysisDerivative`` ``d``, keyed alike."""
+    src = sa if d is None else d
+    out = {k: np.asarray(src.mass_matrix() if (d is None and k == "mass_matrix") else getattr(src, k),
+                         dtype=np.float64) for k in _CONTRACT_FIELDS}
+    hot = src.hygrothermal["hot"]
+    out.update({"free_strains": hot.free_strains, "forces": hot.forces})
+    mb = src.mode_basis
+    out.update({f"basis {k}": np.asarray(getattr(mb, k)) for k in _BASIS_FIELDS if getattr(mb, k) is not None})
+    out.update({f"basis load {k}": v for k, v in mb.loads.items()})
+    out.update({f"basis load rate {k}": v for k, v in mb.load_rates.items()})
+    return out
+
+
+def _contract(an):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    return _contract_out(SectionAnalysis.from_solid(an, **_CONTRACT))
+
+
+def _contract_derivative(an, param):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    sa = SectionAnalysis.from_solid(an, **_CONTRACT)
+    d = solid_section_derivative(an, param, benscoter=True, geometric=True, **_CONTRACT)
+    return _contract_out(sa, section_analysis_derivative(sa, d))
+
+
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
     "ply stresses": (lambda an: {"influence": SectionStrength.from_solid(an, _STRENGTH).influence},
@@ -501,6 +537,7 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "thermal end zone": (_end_zone, _end_zone_derivative),
     "spectral mode basis": (_spectral_basis, _spectral_basis_derivative),
     "solid-GBT mode basis": (_gbt_basis, _gbt_basis_derivative),
+    "section contract (frame B)": (_contract, _contract_derivative),
 }
 
 #: outputs whose rebuilt values are matched to the base's before differencing
@@ -526,10 +563,12 @@ D_REFUSED: Dict[Tuple[str, str], str] = {}
 #: left vector of ``mode_basis._eigenspace``, whose shift 1e-9 off the eigenvalue leaves 1e-7
 #: of it, which moves with the scipy version; the mass blocks, which a tilt
 #: changes only through the solid-GBT basis' fields, see their round-off at its small step,
-#: which varies with the BLAS threads: 2e-10 of the blocks on one thread)
+#: which varies with the BLAS threads: 2e-10 of the blocks on one thread; the warping
+#: inertia, which a tilt on a twisted section changes by 1e-5 of itself per degree, is the
+#: torsion warping's solve, round-off 1e-10 of it)
 D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
            "force_rate": 1e-13, "lam_rate": 3e-9, "lam_shift": 3e-9, "transport": 1e-7,
-           "mass_blocks": 5e-10}
+           "mass_blocks": 5e-10, "warping_inertia": 3e-10}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
@@ -558,5 +597,5 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
         fd = (vals[-2][key] - 8.0 * vals[-1][key] + 8.0 * vals[1][key] - vals[2][key]) / (12.0 * h)
         # a derivative that vanishes (the mass under an angle) is compared with the value's size
         scale = max(np.abs(fd).max(), 1e-5 * np.abs(base[key]).max())
-        noise = D_NOISE.get(key, 0.0) * np.abs(base[key]).max() / h
+        noise = D_NOISE.get(key, D_NOISE.get(key.rsplit(" ", 1)[-1], 0.0)) * np.abs(base[key]).max() / h
         assert np.abs(ex - fd).max() <= 3e-5 * scale + noise, f"{key}: {np.abs(ex - fd).max() / scale:.1e}"

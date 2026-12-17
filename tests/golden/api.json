@@ -583,7 +583,7 @@
  },
  "anisotropic_section_model.solid.solid_section_derivative": {
   "kind": "function",
-  "signature": "(an, param: 'LayupParameter', benscoter: 'bool' = False, geometric: 'bool' = False, taper=None, laminates: 'Optional[Dict[int, Any]]' = None) -> 'SectionDerivative'"
+  "signature": "(an, param: 'LayupParameter', benscoter: 'bool' = False, geometric: 'bool' = False, taper=None, laminates: 'Optional[Dict[int, Any]]' = None, *, mode_basis: 'Optional[str]' = None, mode_basis_modes: 'int' = 0, hygrothermal: 'Optional[Mapping[str, Any]]' = None, mode_basis_geometric: 'bool' = False, prestress_loads: 'Optional[Mapping[str, Any]]' = None) -> 'SectionDerivative'"
  },
  "anisotropic_section_model.solid.solid_section_taper": {
   "kind": "function",
