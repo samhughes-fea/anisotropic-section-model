@@ -36,14 +36,12 @@ The section forces' share of ``sigma0`` is per unit section force (the Saint-Ven
 of ``SolidSectionAnalysis.point_stresses``); a load along the beam adds its own stresses at
 zero section force (``SectionLoads.response``, R15), such as the in-plane centrifugal load.
 
-Public API
-----------
-prestress_stiffness, mass_blocks, spin_softening, gyroscopic
+Public names: ``prestress_stiffness``, ``mass_blocks``, ``spin_softening``, ``gyroscopic``.
 """
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
 import numpy.typing as npt
@@ -114,9 +112,9 @@ def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike
     return out
 
 
-def mass_blocks(mass: sp.spmatrix, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:
+def mass_blocks(mass: Any, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:
     """``J`` (3, 3, n, n): ``J[k, l] = Phi_k^T M_s Phi_l``, the mass of the fields split by
-    displacement direction, from the full nodal mass ``mass`` (``kron(M_s, I_3)``) and the
+    displacement direction, from the full nodal mass ``mass`` (``kron(M_s, I_3)``, sparse or dense) and the
     nodal fields (n_full, n). ``sum_k J[k, k]`` is the fields' mass matrix."""
     Phi = np.asarray(fields, dtype=np.float64)
     Ms = sp.csr_matrix(mass)[0::3, 0::3]
