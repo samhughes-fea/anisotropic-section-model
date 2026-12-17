@@ -284,8 +284,9 @@ def _twin(an, **material) -> SolidSectionAnalysis:
 
 def _beam_basis(an):
     an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
-    b = solid_mode_basis(an, "beam", loads={"hot": _FIELD})
-    out = {"stiffness": b.stiffness, "mass": b.mass, "damping": b.damping, "mass_blocks": b.mass_blocks}
+    b = solid_mode_basis(an, "beam", loads={"hot": _FIELD}, geometric=True)
+    out = {"stiffness": b.stiffness, "mass": b.mass, "damping": b.damping, "mass_blocks": b.mass_blocks,
+           "geometric": b.geometric}
     if b.stiffness_rate is not None:
         out.update(stiffness_rate=b.stiffness_rate, mass_rate=b.mass_rate, mass_blocks_rate=b.mass_blocks_rate)
     out.update({f"load {k}": v for k, v in b.loads.items()})
@@ -295,8 +296,9 @@ def _beam_basis(an):
 
 def _beam_basis_derivative(an, param):
     an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
-    d = mode_basis_derivative(an, param, "beam", loads={"hot": _FIELD})
-    out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks}
+    d = mode_basis_derivative(an, param, "beam", loads={"hot": _FIELD}, geometric=True)
+    out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks,
+           "geometric": d.geometric}
     if d.stiffness_rate is not None:
         out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
     out.update({f"load {k}": v for k, v in d.loads.items()})

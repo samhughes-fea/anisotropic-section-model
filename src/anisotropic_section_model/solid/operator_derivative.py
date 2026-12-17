@@ -67,11 +67,12 @@ class PointRate:
     ``dNx`` are ``None`` when the point does not move; ``dC`` is ``None`` when its stiffness
     does not change. On a tapered section ``dB0`` and ``dC0`` are ``B`` before the drift and
     ``C`` before the tilt, ``dCd`` the tilted loss stiffness, ``dTb`` the fibre tilt's
-    bond matrix, and ``taper`` holds the
+    bond matrix, ``dG`` the shape functions' gradients (``p.dN``; None when the point does not
+    move), and ``taper`` holds the
     derivatives of ``_taper_rates``: ``(dZ_x, dB_x, dNx_x, dw_x)``.
     """
 
-    __slots__ = ("dw", "dy", "dz", "dZ", "dB", "dNx", "dC", "dB0", "dC0", "dCd", "dTb", "taper")
+    __slots__ = ("dw", "dy", "dz", "dZ", "dB", "dNx", "dC", "dB0", "dC0", "dCd", "dTb", "dG", "taper")
 
     def __init__(self, dw=0.0, dy=0.0, dz=0.0, dZ=None, dB=None, dC=None, dNx=None):
         self.dw, self.dy, self.dz, self.dZ, self.dB, self.dC = dw, dy, dz, dZ, dB, dC
@@ -80,6 +81,7 @@ class PointRate:
         self.dC0 = dC
         self.dCd = None
         self.dTb = None
+        self.dG = None
         self.taper = None
 
     @property
@@ -199,6 +201,7 @@ def _point_rate(p, kind, xi, X, Ve, dC0, dCd0, k, rates_el, dRe) -> PointRate:
         Zp, Bp, Nxp = _operators(p.y, p.z, N, dN)
         dZp = _operators(dy, dz, N, dG)[0] - _operators(0.0, 0.0, N, dG)[0]
         dBp = _operators(0.0, 0.0, N, dG)[1]
+        q.dG = dG
     else:
         dG = np.zeros_like(dN)
         dqw, dy, dz = 0.0, 0.0, 0.0

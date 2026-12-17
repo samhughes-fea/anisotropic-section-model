@@ -55,6 +55,7 @@ class ModeBasisDerivative:
     mass_rate: Optional[Array] = None
     load_rates: Dict[str, Array] = field(default_factory=dict)
     mass_blocks_rate: Optional[Array] = None
+    geometric: Optional[Array] = None
 
 
 def _kept(F: Array, G, scale: float) -> List[int]:
@@ -243,12 +244,58 @@ def _load_rate(an, load, param, rates, V, dC, dCd):
     return here, rate
 
 
+def _gradient_rates(p, q):
+    """``d`` of ``section_dynamics._gradient_operators(p)`` for the point rate ``q``."""
+    from anisotropic_section_model.solid.section_analysis import _XX, _XY, _XZ, _operators
+
+    n = p.N.size
+    dLp = np.zeros((3, 3, 3 * n))
+    dLq = np.zeros((3, 3, 3 * n))
+    if q.dB is None:
+        return dLp, dLq
+    dG = q.dG if q.dG is not None else np.zeros_like(p.dN)
+    dextra = q.dB - _operators(0.0, 0.0, p.N, dG)[1]
+    dNx = q.dNx if q.dNx is not None else np.zeros_like(p.Nx)
+    for c, row in enumerate((_XX, _XY, _XZ)):
+        dLp[c, 0] = dNx[row]
+        dLq[c, 0] = dextra[row]
+        dLq[c, 1, c::3] = dG[0]
+        dLq[c, 2, c::3] = dG[1]
+    return dLp, dLq
+
+
+def _geometric_rate(an, Phi, dPhi, rates, S, dS):
+    """``d prestress_stiffness(an, Phi, S)`` (s, 2n, 2n) for the point rates, ``dPhi`` and the
+    stresses' rate ``dS`` (m, 6, s): ``sum_p w L^T sigma L`` by the product rule."""
+    from anisotropic_section_model.solid.section_dynamics import _VOIGT, _gradient_operators
+
+    n = Phi.shape[1]
+    ns = S.shape[2]
+    out = np.zeros((ns, 2 * n, 2 * n))
+    for k, (p, q) in enumerate(zip(an._points, rates)):
+        Lp, Lq = _gradient_operators(p)
+        dLp, dLq = _gradient_rates(p, q)
+        Pe, dPe = Phi[p.dofs], dPhi[p.dofs]
+        L = np.concatenate([Lp @ Pe, Lq @ Pe], axis=2)                       # (3, 3, 2n)
+        dL = np.concatenate([dLp @ Pe + Lp @ dPe, dLq @ Pe + Lq @ dPe], axis=2)
+        w, dw = p.weight, q.dw or 0.0
+        sig = S[k][_VOIGT]                                                   # (3, 3, s)
+        dsig = dw * sig + w * dS[k][_VOIGT]
+        sig = w * sig
+        for s in range(ns):
+            Y = np.einsum("ij,cjb->cib", sig[:, :, s], L)
+            dK = np.einsum("cia,cib->ab", dL, Y)
+            out[s] += dK + dK.T + np.einsum("cia,ij,cjb->ab", L, dsig[:, :, s], L)
+    return 0.5 * (out + np.transpose(out, (0, 2, 1)))
+
+
 def mode_basis_derivative(analysis, param, kind: str = "beam",
-                          loads: Optional[Mapping[str, Any]] = None) -> ModeBasisDerivative:
+                          loads: Optional[Mapping[str, Any]] = None, *, geometric: bool = False,
+                          prestress_loads: Optional[Mapping[str, Any]] = None) -> ModeBasisDerivative:
     """Exact derivative of ``solid_mode_basis(analysis, kind, loads=loads)`` for a ply angle,
     tilt or thickness ``param`` (engine frame; module docstring). Only the ``"beam"`` basis
     yet."""
-    from anisotropic_section_model.solid.layup_sensitivity import (_fields_rate, _parameter_rates,
+    from anisotropic_section_model.solid.layup_sensitivity import (_dphi, _fields_rate, _parameter_rates,
                                                                    material_derivative)
     from anisotropic_section_model.solid.mode_basis import (_Operators, _norm_scale, _project_out, _station,
                                                             solid_mode_basis)
@@ -257,8 +304,11 @@ def mode_basis_derivative(analysis, param, kind: str = "beam",
     if kind != "beam":
         raise NotImplementedError(f"the layup derivative of the {kind!r} basis (eigenvectors of the spectrum or "
                                   "of the GBT problem) is not available yet (B3.3)")
+    if prestress_loads:
+        raise NotImplementedError("the layup derivative of a prestress load's geometric stiffness needs that of "
+                                  "the lateral load solver (SectionLoads), which is not available yet (B3.3)")
     ops = _Operators(analysis)
-    base = solid_mode_basis(analysis, kind, loads=loads)
+    base = solid_mode_basis(analysis, kind, loads=loads, geometric=geometric)
     n = base.mass.shape[0]
     Phi = np.asarray(base.fields)
     got = _parameter_rates(analysis, param)
@@ -270,7 +320,8 @@ def mode_basis_derivative(analysis, param, kind: str = "beam",
                                    None if base.stiffness_rate is None else z2.copy(),
                                    None if base.mass_rate is None else z1.copy(),
                                    {k: np.zeros(2 * n) for k in base.load_rates},
-                                   None if base.mass_blocks_rate is None else np.zeros((3, 3, n, n)))
+                                   None if base.mass_blocks_rate is None else np.zeros((3, 3, n, n)),
+                                   None if base.geometric is None else np.zeros_like(base.geometric))
     dC, V, rates, dT = got
     mesh = analysis.mesh
     dCd: Dict[int, Any] = {}
@@ -358,7 +409,24 @@ def mode_basis_derivative(analysis, param, kind: str = "beam",
         dMx = _gram(Phi, r0["M"], dPhi, dr["M"])
         Mxs, dMxs = sp.csr_matrix(r0["M"])[0::3, 0::3], sp.csr_matrix(dr["M"])[0::3, 0::3]
         dJx = _blocks2(dMxs, Phi, Phi) + _blocks2(Mxs, dPhi, Phi) + _blocks2(Mxs, Phi, dPhi)
-    return ModeBasisDerivative(dK, dM, dPhi, dJ, dKd, dloads, dKx, dMx, dload_rates, dJx)
+    dgeo = None
+    if geometric:
+        if st is analysis:
+            sol_fields, sol_dfields = fields, dfields
+        else:
+            _, sol_fields, sol_dfields = _fields_rate(analysis, rates, dT, dC, V)
+        P0, W0f, W1f = sol_fields
+        S = np.empty((len(analysis._points), 6, 6))
+        dS = np.empty_like(S)
+        for k, (p, q) in enumerate(zip(analysis._points, rates)):
+            eps = analysis._phi(p, P0, W0f, W1f)
+            S[k] = np.real(p.C @ eps)
+            ds = p.C @ _dphi(analysis, p, q, sol_fields, sol_dfields)
+            if q.dC is not None:
+                ds = ds + q.dC @ eps
+            dS[k] = np.real(ds)
+        dgeo = _geometric_rate(analysis, Phi, dPhi, rates, S, dS)
+    return ModeBasisDerivative(dK, dM, dPhi, dJ, dKd, dloads, dKx, dMx, dload_rates, dJx, dgeo)
 
 
 __all__ = ["ModeBasisDerivative", "mode_basis_derivative"]
