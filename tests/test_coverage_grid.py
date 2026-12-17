@@ -389,6 +389,7 @@ def _basis_values(b, Q=None):
                    mass_blocks_rate=np.einsum("ai,klab,bj->klij", Q, b.mass_blocks_rate, Q))
     out.update({f"load {k}": Q2.T @ v for k, v in b.loads.items()})
     out.update({f"load rate {k}": Q2.T @ v for k, v in b.load_rates.items()})
+    out.update({f"load geometric {k}": Q2.T @ v @ Q2 for k, v in b.load_geometric.items()})
     return out
 
 
@@ -396,7 +397,8 @@ def _spectral_basis(an):
     from anisotropic_section_model.solid.mode_basis import _Operators
 
     an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
-    b = solid_mode_basis(an, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True)
+    b = solid_mode_basis(an, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True,
+                         prestress_loads={"lateral": _LATERAL})
     out = _basis_values(b)
     # to turn a rebuilt basis's decaying fields to these (their phase is the solver's)
     out["_basis"], out["_metric"] = b, _Operators(an).metric
@@ -405,13 +407,15 @@ def _spectral_basis(an):
 
 def _spectral_basis_derivative(an, param):
     an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
-    d = mode_basis_derivative(an, param, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True)
+    d = mode_basis_derivative(an, param, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True,
+                              prestress_loads={"lateral": _LATERAL})
     out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks,
            "geometric": d.geometric}
     if d.stiffness_rate is not None:
         out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
     out.update({f"load {k}": v for k, v in d.loads.items()})
     out.update({f"load rate {k}": v for k, v in d.load_rates.items()})
+    out.update({f"load geometric {k}": v for k, v in d.load_geometric.items()})
     return out
 
 

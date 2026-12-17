@@ -53,7 +53,7 @@ class ModeBasisDerivative:
     ``stiffness`` (2n, 2n), ``mass`` (n, n), ``damping`` (2n, 2n or None), ``loads`` by name,
     ``stiffness_rate``, ``mass_rate``, ``load_rates`` and ``mass_blocks_rate`` (tapered, or
     None / empty), ``mass_blocks`` (3, 3, n, n) and ``fields`` (n_full, n), the derivative of
-    ``Phi``."""
+    ``Phi``; ``geometric`` (6, 2n, 2n) and ``load_geometric`` by name (2n, 2n) when asked for."""
 
     stiffness: Array
     mass: Array
@@ -66,6 +66,7 @@ class ModeBasisDerivative:
     load_rates: Dict[str, Array] = field(default_factory=dict)
     mass_blocks_rate: Optional[Array] = None
     geometric: Optional[Array] = None
+    load_geometric: Dict[str, Array] = field(default_factory=dict)
 
 
 def _kept(F: Array, G, scale: float) -> List[int]:
@@ -419,11 +420,9 @@ def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
     if kind not in ("beam", "spectral"):
         raise NotImplementedError(f"the layup derivative of the {kind!r} basis (eigenvectors of the GBT "
                                   "problem) is not available yet (#344)")
-    if prestress_loads:
-        raise NotImplementedError("the layup derivative of a prestress load's geometric stiffness is not "
-                                  "available yet (#344)")
     ops = _Operators(analysis)
-    base = solid_mode_basis(analysis, kind, n_modes, loads=loads, geometric=geometric)
+    base = solid_mode_basis(analysis, kind, n_modes, loads=loads, geometric=geometric,
+                            prestress_loads=prestress_loads)
     n = base.mass.shape[0]
     Phi = np.asarray(base.fields)
     got = _parameter_rates(analysis, param)
@@ -436,7 +435,8 @@ def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
                                    None if base.mass_rate is None else z1.copy(),
                                    {k: np.zeros(2 * n) for k in base.load_rates},
                                    None if base.mass_blocks_rate is None else np.zeros((3, 3, n, n)),
-                                   None if base.geometric is None else np.zeros_like(base.geometric))
+                                   None if base.geometric is None else np.zeros_like(base.geometric),
+                                   {k: np.zeros_like(v) for k, v in base.load_geometric.items()})
     dC, V, rates, dT = got
     mesh = analysis.mesh
     dCd: Dict[int, Any] = {}
@@ -527,7 +527,18 @@ def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
                 ds = ds + q.dC @ eps
             dS[k] = np.real(ds)
         dgeo = _geometric_rate(analysis, Phi, dPhi, rates, S, dS)
-    return ModeBasisDerivative(dK, dM, dPhi, dJ, dKd, dloads, dKx, dMx, dload_rates, dJx, dgeo)
+    dload_geo: Dict[str, Array] = {}
+    if prestress_loads:
+        from anisotropic_section_model.solid.section_loads import SectionLoads
+        from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative
+
+        solver = SectionLoads(analysis)
+        for name, load in prestress_loads.items():
+            r = solver.response(load)
+            S1 = np.array([np.real(st[3]) for st in r.stresses])[:, :, None]
+            dS1 = np.real(section_load_derivative(analysis, load, param).stresses)[:, :, None]
+            dload_geo[str(name)] = _geometric_rate(analysis, Phi, dPhi, rates, S1, dS1)[0]
+    return ModeBasisDerivative(dK, dM, dPhi, dJ, dKd, dloads, dKx, dMx, dload_rates, dJx, dgeo, dload_geo)
 
 
 __all__ = ["ModeBasisDerivative", "mode_basis_derivative"]
