@@ -149,6 +149,25 @@ class ModeBasis:
     ``load_rates`` the rates of ``loads``; ``reach`` the length ``|K| / |K_x|`` (2-norms)
     over which the first-order change stays small (module docstring). All are ``None`` (or
     empty) on a prismatic section. ``support_rows`` hold at the station.
+
+    Section dynamics (``solid.section_dynamics``, R17), each ``None`` (or empty) unless
+    asked for (``solid_mode_basis(geometric=, prestress_loads=)``):
+
+    - ``geometric`` (6, 2n, 2n): the geometric stiffness ``K_sigma`` per unit section force,
+      the force index in the frame's force order (engine ``FORCES``, B ``axes.FORCES``,
+      the order of the 6 x 6). A prestress of section forces ``F`` adds
+      ``1/2 [q'; q]^T (sum_i F_i geometric[i]) [q'; q]`` to the energy per unit length;
+      each matrix is symmetric on the rows of ``stiffness``.
+    - ``load_geometric`` (2n, 2n) by name: ``K_sigma`` of a load's own stresses at zero
+      section force (R15), per unit amplitude of the load as given; a centrifugal load
+      built with ``omega = 1`` gives the term per ``omega^2``.
+    - ``mass_blocks`` (3, 3, n, n): ``J_kl = int rho Phi_k^T Phi_l dA``, the mass split by
+      displacement direction (``k, l`` the frame's translation axes: engine ``x, y, z``,
+      B ``X, Y, Z``), from which ``spin_softening`` and ``gyroscopic`` form the rotating
+      frame's terms for any rotor axis. ``sum_k J_kk = mass``. Always filled.
+    - ``mass_blocks_rate``: on a tapered section, the rate of ``mass_blocks`` along the
+      beam (as ``mass_rate``). ``geometric`` and ``load_geometric`` are the tapered
+      station's own values; their rates along the beam are not computed (R17 section 5).
     """
 
     kind: str
@@ -165,6 +184,10 @@ class ModeBasis:
     mass_rate: Optional[npt.NDArray[np.float64]] = None
     load_rates: Dict[str, npt.NDArray[np.float64]] = dc_field(default_factory=dict)
     reach: Optional[float] = None
+    geometric: Optional[npt.NDArray[np.float64]] = None
+    load_geometric: Dict[str, npt.NDArray[np.float64]] = dc_field(default_factory=dict)
+    mass_blocks: Optional[npt.NDArray[np.float64]] = None
+    mass_blocks_rate: Optional[npt.NDArray[np.float64]] = None
 
     @property
     def n(self) -> int:
@@ -220,15 +243,69 @@ class ModeBasis:
         S = self.beam_strain_map()
         return dataclasses.replace(self, stiffness=self.stiffness + S.T @ np.asarray(dK, dtype=np.float64) @ S)
 
-    def mapped(self, L: npt.NDArray[np.float64], frame: str) -> "ModeBasis":
+    def spin_softening(self, omega: float, axis) -> npt.NDArray[np.float64]:
+        """``K_soft`` (n, n) on ``q`` of a spin ``omega`` [rad/s] about ``axis``: ``int rho
+        Phi^T W^2 Phi dA``, negative semi-definite (``solid.section_dynamics.spin_softening``).
+
+        ``axis`` is the spin's direction as a rotation vector in this basis' frame (the
+        turning frame on a curved section): it maps between frames as the rotation
+        amplitudes ``q[3:6]`` do, so in frame B it is the right-hand rule about B's axes."""
+        from anisotropic_section_model.solid.section_dynamics import spin_softening
+
+        return spin_softening(self._blocks(), omega, axis)
+
+    def gyroscopic(self, omega: float, axis) -> npt.NDArray[np.float64]:
+        """The Coriolis matrix ``G`` (n, n, skew) on ``q_dot`` of a spin ``omega`` [rad/s]
+        about ``axis``, a rotation vector in this basis' frame as for ``spin_softening``
+        (``solid.section_dynamics.gyroscopic``)."""
+        from anisotropic_section_model.solid.section_dynamics import gyroscopic
+
+        return gyroscopic(self._blocks(), omega, axis)
+
+    def prestress_stiffness(self, forces=None, loads: Optional[Mapping[str, float]] = None
+                            ) -> npt.NDArray[np.float64]:
+        """``K_sigma`` (2n, 2n) of section forces ``forces`` (6,), in this basis' force
+        order, plus ``amplitude * load_geometric[name]`` for each named load in ``loads``."""
+        n = self.n
+        out = np.zeros((2 * n, 2 * n))
+        if forces is not None:
+            if self.geometric is None:
+                raise ValueError("this basis has no geometric stiffness: build it with geometric=True")
+            out += np.einsum("f,fab->ab", np.asarray(forces, dtype=np.float64), self.geometric)
+        for name, amp in (loads or {}).items():
+            if name not in self.load_geometric:
+                raise KeyError(f"no prestress load {name!r}; have {sorted(self.load_geometric)}")
+            out += float(amp) * self.load_geometric[name]
+        return out
+
+    def _blocks(self) -> npt.NDArray[np.float64]:
+        if self.mass_blocks is None:
+            raise ValueError("this basis has no mass blocks")
+        return self.mass_blocks
+
+    def mapped(self, L: npt.NDArray[np.float64], frame: str,
+               force_map: Optional[npt.NDArray[np.float64]] = None) -> "ModeBasis":
         """The same basis in ``frame``, its first six amplitudes mapped by the orthogonal
         ``L`` (6, 6): ``q_new = blockdiag(L, I) q``; ``rates`` turn with the rotations,
-        ``L[3:, 3:] rates``."""
+        ``L[3:, 3:] rates``. ``mass_blocks`` turn their direction indices by ``L[:3, :3]``.
+        ``force_map`` (6, 6, orthogonal) takes the section forces to the new frame's
+        (``F_new = force_map F``) and turns ``geometric``'s force index; it is needed only
+        when ``geometric`` is set."""
         n = self.n
         Lq = np.eye(n)
         Lq[:6, :6] = L
         L2 = np.zeros((2 * n, 2 * n))
         L2[:n, :n], L2[n:, n:] = Lq, Lq
+        L3 = np.asarray(L, dtype=np.float64)[:3, :3]
+        geo = self.geometric
+        if geo is not None:
+            if force_map is None:
+                raise ValueError("mapping a basis with geometric stiffness needs force_map")
+            geo = np.einsum("gf,ab,fbc,dc->gad", np.asarray(force_map, dtype=np.float64), L2, geo, L2)
+
+        def turn(J):
+            return None if J is None else np.einsum("ka,lb,ij,abjm,nm->klin", L3, L3, Lq, J, Lq)
+
         return dataclasses.replace(
             self,
             stiffness=L2 @ self.stiffness @ L2.T,
@@ -240,6 +317,10 @@ class ModeBasis:
             stiffness_rate=None if self.stiffness_rate is None else L2 @ self.stiffness_rate @ L2.T,
             mass_rate=None if self.mass_rate is None else Lq @ self.mass_rate @ Lq.T,
             load_rates={k: L2 @ f for k, f in self.load_rates.items()},
+            geometric=geo,
+            load_geometric={k: L2 @ X @ L2.T for k, X in self.load_geometric.items()},
+            mass_blocks=turn(self.mass_blocks),
+            mass_blocks_rate=turn(self.mass_blocks_rate),
             frame=frame,
             rates=_triple(np.asarray(L)[3:, 3:] @ np.asarray(self.rates, dtype=np.float64)),
         )
@@ -447,7 +528,8 @@ def _supports(Phi: np.ndarray, G: sp.csr_matrix, plane: np.ndarray) -> Dict[str,
 
 
 def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
-                     loads: Optional[Mapping[str, Any]] = None) -> ModeBasis:
+                     loads: Optional[Mapping[str, Any]] = None, *, geometric: bool = False,
+                     prestress_loads: Optional[Mapping[str, Any]] = None) -> ModeBasis:
     """The ``ModeBasis`` of a ``SolidSectionAnalysis`` (engine frame); see the module docstring.
 
     ``n_modes`` is the number of distortional modes of the ``"solid_gbt"`` basis (0 to
@@ -461,6 +543,12 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     (``solid.hygrothermal.eigenstress_load``). On a tapered section the eigenstress is the
     tilted one and ``ModeBasis.load_rates`` holds each vector's rate along the beam (the
     free strain follows the material, R14 section 3f).
+
+    ``geometric=True`` fills ``ModeBasis.geometric``, the geometric stiffness per unit
+    section force (R17); ``prestress_loads`` maps names to ``solid.SectionLoad``s (built on
+    this analysis' mesh, with its ``initial_curvature`` or ``taper_rates``) and fills
+    ``ModeBasis.load_geometric`` with the geometric stiffness of each one's stresses at zero
+    section force (``SectionLoads.response``). ``mass_blocks`` are always filled.
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
@@ -567,9 +655,28 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
         M_x = 0.5 * (M_x + M_x.T)
         nx = float(np.linalg.norm(K_x, 2))
         reach = float(np.linalg.norm(K, 2)) / nx if nx > 0.0 else float("inf")
+    from anisotropic_section_model.solid import section_dynamics as dyn
+
+    J = dyn.mass_blocks(full["M"], Phi)
+    J_x = dyn.mass_blocks(ops.rates["M"], Phi) if ops.tapered else None
+    geo = None
+    if geometric:
+        sol = analysis._solution
+        S = np.array([np.real(p.C @ analysis._phi(p, sol["P0"], sol["W0"], sol["W1"])) for p in analysis._points])
+        geo = dyn.prestress_stiffness(analysis, Phi, S)
+    load_geo: Dict[str, npt.NDArray[np.float64]] = {}
+    if prestress_loads:
+        from anisotropic_section_model.solid.section_loads import SectionLoads
+
+        solver = SectionLoads(analysis)
+        for name, load in prestress_loads.items():
+            r = solver.response(load)
+            S = np.array([np.real(st[3]) for st in r.stresses])
+            load_geo[str(name)] = dyn.prestress_stiffness(analysis, Phi, S)[0]
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,
                      loads=vectors, damping=Kd, fields=np.asarray(Phi, dtype=np.float64),
-                     stiffness_rate=K_x, mass_rate=M_x, load_rates=vector_rates, reach=reach)
+                     stiffness_rate=K_x, mass_rate=M_x, load_rates=vector_rates, reach=reach,
+                     geometric=geo, load_geometric=load_geo, mass_blocks=J, mass_blocks_rate=J_x)
 
 
 def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:
