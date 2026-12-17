@@ -850,6 +850,7 @@ class SectionStrength:
         from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrothermal_derivative
         from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
 
+        assert self._recovery is not None
         an, plan, ppp = self._recovery
         resp = self._load_of[key]
         dr = hygrothermal_derivative(an, resp.load, param)

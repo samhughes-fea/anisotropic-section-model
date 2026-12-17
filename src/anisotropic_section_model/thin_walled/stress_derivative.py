@@ -30,7 +30,7 @@ wall_point_stress_derivative.
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -195,7 +195,12 @@ def _through_thickness(lay: _Layup, e, ex, es, exs, ess, de, dex, des, dexs, des
     ``free_rate_s``, ``free_rate_ss``), each with its derivative."""
     z, dz = lay.z, lay.dz
     nply = len(lay.T)
-    f0 = df0 = fs0 = dfs0 = fss0 = dfss0 = None
+    f0: Any = None
+    df0: Any = None
+    fs0: Any = None
+    dfs0: Any = None
+    fss0: Any = None
+    dfss0: Any = None
     if free is not None:
         f0, df0, fs0, dfs0, fss0, dfss0 = free
     (sx, dsx), (sxs, dsxs) = (lay.polys(r, dr) for r, dr in ((ex, dex), (exs, dexs)))
@@ -288,8 +293,10 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
     pts = _s_stencil(s, *element_span)
     V = np.vander(pts - s, 3, increasing=True)
     Ci = np.linalg.inv(V)
-    states = [None] * len(pts) if state_field is None else [state_field(si) for si in pts]
-    hs, dhs, frees = [None] * len(pts), [None] * len(pts), None
+    states: List[Any] = [None] * len(pts) if state_field is None else [state_field(si) for si in pts]
+    hs: List[Any] = [None] * len(pts)
+    dhs: List[Any] = [None] * len(pts)
+    frees = None
     if state_field is not None:
         from laminate_constitutive_model import free_resultant_derivatives
 
