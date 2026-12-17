@@ -389,10 +389,12 @@ class _RateSolver:
         self.U, self.Q = sla.schur(np.asarray(Tk, dtype=complex), output="complex")
         self.U2 = self.U @ self.U
         self._lu: Dict[Tuple[complex, complex], Tuple[Any, bool]] = {}
+        #: complex moduli (``_loss_twin``): every factor and the result are complex
+        self._complex = np.iscomplexobj(S) or np.iscomplexobj(N1) or np.iscomplexobj(N2)
 
     def _factor(self, shift: Tuple[complex, complex]):
         if shift not in self._lu:
-            real = shift[0].imag == 0.0 and shift[1].imag == 0.0
+            real = shift[0].imag == 0.0 and shift[1].imag == 0.0 and not self._complex
             A = self.S - shift[0] * self.N1 - shift[1] * self.N2
             A = sp.csc_matrix(A.real.astype(np.float64) if real else A.astype(np.complex128))
             A.sort_indices()
@@ -413,7 +415,10 @@ class _RateSolver:
                     b += U2[i, j] * (self.N2 @ Y[:, i])
             lu, real = self._factor((U[j, j], U2[j, j]))
             Y[:, j] = lu.solve(b.real) + 1j * lu.solve(b.imag) if real else lu.solve(b)
-        return np.ascontiguousarray((Y @ self.Q.conj().T).real)
+        X = Y @ self.Q.conj().T
+        if self._complex or np.iscomplexobj(rhs):
+            return np.ascontiguousarray(X)
+        return np.ascontiguousarray(X.real)
 
 
 @dataclass(frozen=True)
@@ -917,8 +922,9 @@ class SolidSectionAnalysis:
                 mm = self._matrices
             else:
                 moved = replace(self.mesh, nodes=self.mesh.nodes + x * V + 0.5 * x * x * Acc)
-                mm = SolidSectionAnalysis(moved, initial_curvature=self.initial_curvature,
-                                          taper_rates=V + x * Acc)._matrices
+                ms = SolidSectionAnalysis(moved, initial_curvature=self.initial_curvature, taper_rates=V + x * Acc)
+                ms._dtype = self._dtype                 # the loss twin's stations are complex too
+                mm = ms._matrices
             vals[k] = {key: (sp.csr_matrix(mm[key]) if sp.issparse(mm[key]) else np.asarray(mm[key]))
                        for key in self._JET_KEYS}
         out = {}
@@ -1040,8 +1046,10 @@ class SolidSectionAnalysis:
         """The same section solved with complex moduli ``C + i C''`` (the correspondence
         principle): every operator and solve is the elastic one in complex arithmetic."""
         twin = SolidSectionAnalysis(self.mesh, initial_curvature=self.initial_curvature,
-                                    taper_rates=self.taper_rates)
+                                    taper_rates=self.taper_rates, taper_accelerations=self.taper_accelerations,
+                                    taper_order=self.taper_order)
         twin._dtype = np.complex128
+        twin._JET_STEP = self._JET_STEP
         return twin
 
     @cached_property
