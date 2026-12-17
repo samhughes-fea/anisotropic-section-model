@@ -78,6 +78,28 @@ class ModeBasisDerivative:
     mass_blocks_rate: Optional[Array] = None
     geometric: Optional[Array] = None
     load_geometric: Dict[str, Array] = field(default_factory=dict)
+    #: ``"engine"`` as ``mode_basis_derivative`` gives it; ``"B"`` in a
+    #: ``SectionAnalysisDerivative`` (``ModeBasis.frame``)
+    frame: str = "engine"
+
+    def mapped(self, L: Array, frame: str, force_map: Optional[Array] = None) -> "ModeBasisDerivative":
+        """The same derivative in ``frame``, mapped exactly as ``ModeBasis.mapped`` maps the
+        basis (the map does not depend on the parameter)."""
+        import dataclasses
+
+        from anisotropic_section_model.solid.mode_basis import ModeBasis
+
+        n = self.mass.shape[0]
+        shell = ModeBasis(kind="", stiffness=self.stiffness, mass=self.mass, labels=("",) * n, supports={},
+                          fields=self.fields, damping=self.damping, loads=self.loads,
+                          stiffness_rate=self.stiffness_rate, mass_rate=self.mass_rate, load_rates=self.load_rates,
+                          geometric=self.geometric, load_geometric=self.load_geometric,
+                          mass_blocks=self.mass_blocks, mass_blocks_rate=self.mass_blocks_rate,
+                          frame=self.frame)
+        m = shell.mapped(L, frame, force_map=force_map)
+        return dataclasses.replace(self, **{k: getattr(m, k) for k in (
+            "stiffness", "mass", "fields", "mass_blocks", "damping", "loads", "stiffness_rate", "mass_rate",
+            "load_rates", "mass_blocks_rate", "geometric", "load_geometric")}, frame=frame)
 
 
 def _kept(F: Array, G, scale: float) -> List[int]:

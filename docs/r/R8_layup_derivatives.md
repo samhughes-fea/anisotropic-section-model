@@ -447,6 +447,21 @@ amplitudes that cancel the free or clamped end's residual are a small linear sol
 tangent gives their rates, and the stresses at a distance $x$ from the end follow by the
 product rule with $\lambda'x$ in each exponential.
 
+### 3.16 The station's contract
+
+A beam code reads a station's section through `SectionAnalysis` (frame B) and its
+derivative through `section_analysis_derivative`. Every field of the derivative is the
+engine field's derivative mapped by the same constant signed permutation as the field
+itself, so it needs no new derivation: the 6 × 6 (its taper and turning frame in, on a
+section solved with `initial_curvature` or `taper_rates`), the classical stiffness
+($\delta\mathbf{C} = -\mathbf{C}\,\delta\mathbf{F}_c\,\mathbf{C}$), mass, Benscoter,
+second-order and damping terms (R8.6), (R8.16), (R8.17); the mode basis' stiffness, mass,
+mass blocks, geometric stiffness, load vectors and tapered rates (R8.19)–(R8.20a), mapped as
+`ModeBasis.mapped` maps the basis; and each named thermal load's free beam strains and
+forces (R8.18), mapped as `SectionAnalysis.hygrothermal`. `solid_section_derivative` takes
+`SectionAnalysis.from_solid`'s `mode_basis` and `hygrothermal` arguments so that the two
+describe the same basis and loads; `section_analysis_derivative` refuses a mismatch.
+
 ## 4. Algorithm
 
 1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the
@@ -475,7 +490,9 @@ and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18).
 `solid.mode_basis_derivative.mode_basis_derivative` (R8.19)–(R8.20a),
 `solid.spectrum_derivative.spectrum_derivative` (R8.21, and a tapered mode's first-order terms),
 `solid.section_loads_derivative.section_load_derivative` (R8.22) and
-`solid.end_zone_derivative.end_zone_derivative` (section 3.15). `thin_walled.stress_derivative.wall_point_stress_derivative`
+`solid.end_zone_derivative.end_zone_derivative` (section 3.15); `solid_section_derivative(mode_basis=,
+hygrothermal=)` and `SectionDerivative.mode_basis`, `hygrothermal`, passed on by
+`section_analysis_derivative` (section 3.16). `thin_walled.stress_derivative.wall_point_stress_derivative`
 (R8.9)–(R8.11) and `solid.layup_sensitivity.point_stress_derivative`.
 `SectionStrength.influence_derivative`, `stress_derivative`, `gradients`, `derivative`,
 `derivatives` (R8.12); `SectionStrengthDerivative.critical` and `CriticalDerivative` (R8.13).
@@ -507,6 +524,10 @@ and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18).
   first order but far from linear: differences of rebuilt bases need steps of 0.05° of angle
   and 0.0015° of tilt.
 - A tapered spectrum's first-order terms need simple eigenvalues.
+- The derivatives are exact, but a blade cut solved on a tapered and curved or twisted beam
+  carries round-off in its 6 × 6 (up to 4e-7 of it) and its thermal free beam (up to 3e-5),
+  and 3e-5 in the 6 × 6 when prebent, pretwisted and tapered at once (SM-020), so differences
+  of rebuilt cuts check them only to that level over the step. The mode basis is 1e-8.
 - The spectral basis and the spectrum need the kept decaying eigenvalues to be apart from
   the dropped ones; a cluster that straddles the cut has no derivative.
 
@@ -537,7 +558,14 @@ force's lateral-load response (forces, strain offsets, displacements, stresses) 
 clamped thermal end zones at two distances, a tapered mode's first-order terms (round-off
 $3\times10^{-9}$ of their size over the step), a prestress load's geometric stiffness on the
 spectral basis and the solid-GBT basis (each group turned by its own Procrustes fit; steps
-0.05° of angle and 0.0015° of tilt). `tests/test_hygrothermal_derivative.py`:
+0.05° of angle and 0.0015° of tilt). The row "section contract (frame B)" checks
+`section_analysis_derivative` of a damped, heated station built by `SectionAnalysis.from_solid`
+with its beam basis (geometric stiffness, load vector, tapered rates) and free beam, every
+field in B, the same way (the warping inertia's solve round-off is $3\times10^{-10}$ of it
+over the step); `tests/test_section_analysis_derivative_solid.py` checks the frame map and
+the refusals. Worked example 59 checks the same fields on a tapered blade cut, prebent
+and pretwisted, against rebuilt stations: the mode basis to 4e-5, the 6 × 6 and the thermal
+free beam to 1e-4 plus the stations' measured round-off. `tests/test_hygrothermal_derivative.py`:
 Tsai–Wu exposure derivatives with a superposed thermal load against differences of the
 rebuilt check, to 1e-5.
 
