@@ -180,9 +180,11 @@ def check(r) -> Checks:
     beam = r["bases"]["beam 0"]
     c.close("thin tube: beam basis limited by the first ovalisation cut-on [rad/s]", beam["limit"], beam["cut_on"][0],
             1e-12, "ModeBasis.frequency_limit")
-    limits = [b["limit"] for b in r["bases"].values()]
-    c.true("thin tube: richer bases reach higher frequency limits", limits == sorted(limits) and limits[-1] > limits[0],
-           "beam < GBT 4 < GBT 8 <= spectral 16")
+    lim = {k: b["limit"] for k, b in r["bases"].items()}
+    # GBT 8 and spectral 16 stop at the same cut-on: equal to the eigensolver's round-off
+    richer = (lim["beam 0"] < lim["solid_gbt 4"] < lim["solid_gbt 8"]
+              and lim["spectral 16"] >= lim["solid_gbt 8"] * (1.0 - 1e-9))
+    c.true("thin tube: richer bases reach higher frequency limits", richer, "beam < GBT 4 < GBT 8 <= spectral 16")
     bound = all(np.all(np.array(b["own"][:k]) >= np.array(b["cut_on"][:k]) * (1 - 1e-8))
                 for b in r["bases"].values() for k in [min(len(b["own"]), len(b["cut_on"]))])
     c.true("every basis' cut-ons bound the section's from above, in order", bound, "minimax principle")
