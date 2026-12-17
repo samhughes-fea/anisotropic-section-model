@@ -168,6 +168,7 @@ from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  #
                                                                solid_section_derivative)
 from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative  # noqa: E402
 from anisotropic_section_model.solid.mode_basis_derivative import mode_basis_derivative  # noqa: E402
+from anisotropic_section_model.solid.end_zone_derivative import end_zone_derivative  # noqa: E402
 from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative  # noqa: E402
 from anisotropic_section_model.solid.spectrum_derivative import _area, spectrum_derivative  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
@@ -352,6 +353,26 @@ def _lateral_derivative(an, param):
             "stresses": d.stresses}
 
 
+_ZONE_AT = (0.0, 0.01)
+
+
+def _end_zones(an):
+    an = _twin(an, hygrothermal=_EXPANSION)
+    return {end: HygrothermalEndZone(an, _FIELD, n_modes=_SPECTRUM_MODES, end=end) for end in ("free", "clamped")}
+
+
+def _end_zone(an):
+    return {f"{end} at {x}": z.point_stresses(x) for end, z in _end_zones(an).items() for x in _ZONE_AT}
+
+
+def _end_zone_derivative(an, param):
+    out = {}
+    for end, z in _end_zones(an).items():
+        d = end_zone_derivative(z, param)
+        out.update({f"{end} at {x}": d.point_stresses(x) for x in _ZONE_AT})
+    return out
+
+
 #: output -> (its values on a section, their derivative for a parameter)
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
@@ -368,6 +389,7 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "beam mode basis": (_beam_basis, _beam_basis_derivative),
     "spectrum": (_spectrum, _spectrum_derivative),
     "lateral loads": (_lateral, _lateral_derivative),
+    "thermal end zone": (_end_zone, _end_zone_derivative),
 }
 
 #: outputs whose rebuilt values are matched to the base's before differencing
