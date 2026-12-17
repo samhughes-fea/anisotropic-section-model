@@ -29,6 +29,31 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.16 (next): section dynamics of the mode basis
+
+B1 of the parity plan, part 1; theory in [R17](../r/R17_section_dynamics.md).
+`SectionAnalysis.from_solid(mode_basis=..., mode_basis_geometric=True, prestress_loads={name: SectionLoad})`
+fills new optional fields of `mode_basis`, all in frame B on the rows of
+`mode_basis.stiffness` (`[q'; q]`) or `mode_basis.mass` (`q`):
+
+- `geometric` (6, 2n, 2n): the geometric stiffness per unit section force, the force index
+  in the order of the 6 × 6 forces. A beam code adds
+  `1/2 [q'; q]^T (sum_i F_i geometric[i]) [q'; q]` per unit length with the section forces
+  of its prestress state (each slice symmetric).
+- `load_geometric[name]` (2n, 2n): the same for a load's own stresses at zero section force
+  (R15), per unit amplitude of the load as built; a centrifugal load built at `omega = 1`
+  gives the term per `Omega^2`, linear in the station's radius.
+- `mass_blocks` (3, 3, n, n), always filled: the mass split by displacement direction, the
+  direction indices B's `X, Y, Z`. `ModeBasis.spin_softening(omega, axis)` and
+  `gyroscopic(omega, axis)` give the rotating frame's terms for a rotor axis given as a
+  rotation vector in B (in the turning frame on a curved section); `sum_k J_kk = mass`.
+- `mass_blocks_rate`: on a tapered section, the rate of `mass_blocks` along the beam.
+  `geometric` and `load_geometric` are the tapered station's values (no rates).
+
+`SectionAnalysis.mass_blocks()` gives the same (3, 3, 6, 6) blocks for the six rigid motions
+of any section. On the continuum these terms replace a rigid-section beam's lumped point
+masses and its rotation-load stiffness. `SECTION_API_VERSION = (3, 16)`.
+
 ### v3.15 (next): GBT matrices of tapered sections
 
 A2 of the parity plan; theory in [R5](../r/R5_gbt.md) section 3.9.

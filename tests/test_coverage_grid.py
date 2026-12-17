@@ -58,13 +58,28 @@ def _analysis(geometry: str) -> SolidSectionAnalysis:
                                 taper_rates=_rates() if tapered else None)
 
 
-def _gravity(an):
+def _load_kw(an):
     taper = getattr(an, "taper_rates", None)
     kw = {"taper_rates": taper} if taper is not None else {}
     k = getattr(an, "initial_curvature", None)
     if k is not None and any(k):
         kw["initial_curvature"] = k
-    return SectionLoads(an).response(SectionLoad.gravity(MESH, (0.0, 0.0, -9.81), **kw)).stresses
+    return kw
+
+
+def _gravity(an):
+    return SectionLoads(an).response(SectionLoad.gravity(MESH, (0.0, 0.0, -9.81), **_load_kw(an))).stresses
+
+
+def _prestress(an):
+    spin = SectionLoad.centrifugal(MESH, 1.0, (0.0, 0.0, 1.0), radius=10.0, **_load_kw(an))
+    mb = solid_mode_basis(an, "spectral", 2, geometric=True, prestress_loads={"spin": spin})
+    return mb.geometric, mb.load_geometric["spin"]
+
+
+def _spin(an):
+    mb = solid_mode_basis(an, "spectral", 2)
+    return mb.spin_softening(1.0, (0.0, 0.0, 1.0)), mb.gyroscopic(1.0, (0.0, 0.0, 1.0))
 
 
 def _stresses(an, **kw):
@@ -96,6 +111,8 @@ OUTPUTS: Dict[str, Callable] = {
     "section contract with GBT": lambda an: SectionAnalysis.from_solid(an, gbt_modes=2).gbt_stiffness,
     "section contract with a mode basis": lambda an: SectionAnalysis.from_solid(an, mode_basis="spectral",
                                                                                 mode_basis_modes=2).stiffness,
+    "prestress geometric stiffness": _prestress,
+    "spin softening and Coriolis": _spin,
 }
 
 _CURVED = ("curved", "twisted", "curved and twisted", "tapered, curved and twisted")

@@ -26,6 +26,13 @@ contract version. The fields, frames and versions are in
 .. autofunction:: anisotropic_section_model.solid.mode_basis.solid_mode_basis
 ```
 
+## Section dynamics (contract 3.16, R17)
+
+```{eval-rst}
+.. automodule:: anisotropic_section_model.solid.section_dynamics
+   :members:
+```
+
 ## Thin-walled engine and layup parameters
 
 ```{eval-rst}
