@@ -161,7 +161,8 @@ def test_the_exclusions_name_cells_of_the_grid():
 #: operator derivative (``solid.operator_derivative``), against central differences of the
 #: section rebuilt with the changed ply. B3.1 built the 6 x 6, mass, Benscoter and second-order
 #: terms and the ply stresses; B3.2 the damping matrix, loads and thermal outputs; B3.3 the beam
-#: mode basis so far, with the spectrum and the other bases to come.
+#: and spectral mode bases, the spectrum, lateral loads and thermal end zones (the solid-GBT
+#: basis follows in #344).
 from anisotropic_section_model.ply_failure import material_strength  # noqa: E402
 from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  # noqa: E402
@@ -444,6 +445,7 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "lateral loads": (_lateral, _lateral_derivative),
     "thermal end zone": (_end_zone, _end_zone_derivative),
     "spectral mode basis": (_spectral_basis, _spectral_basis_derivative),
+    "solid-GBT mode basis": (lambda an: {}, lambda an, p: mode_basis_derivative(an, p, "solid_gbt", 2)),
 }
 
 #: outputs whose rebuilt values are matched to the base's before differencing
@@ -454,9 +456,8 @@ D_MATCHED = {"spectrum": _matched_spectrum, "spectral mode basis": _matched_basi
 #: 6e-5, at 0.25 degrees 4e-6)
 D_STEPS = {("spectral mode basis", "angle"): 0.25}
 
-#: cells the derivatives do not reach yet, and why (none since B3.3 differentiated the
-#: tapered load solver; kept for the bases and outputs still to come)
-D_REFUSED: Dict[Tuple[str, str], str] = {}
+#: cells the derivatives do not reach yet, and the issue that adds them
+D_REFUSED: Dict[Tuple[str, str], str] = {("solid-GBT mode basis", g): "#344" for g in D_GEOMETRIES}
 
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
 #: carries the elastic part's round-off, about 1e-8 of the loss on a curved section; a free

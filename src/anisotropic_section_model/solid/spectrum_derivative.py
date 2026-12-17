@@ -22,7 +22,7 @@ rate) and does not turn the phase (``Im phi^H A dphi = 0``), so a rebuilt sectio
 turned to the base mode's phase, differences to it.
 
 The first-order taper terms of a mode (``lam_rate``, ``lam_shift``, ``transport``) are not
-differentiated yet (B3.3).
+differentiated yet (#344).
 """
 
 from __future__ import annotations

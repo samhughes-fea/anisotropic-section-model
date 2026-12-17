@@ -31,8 +31,8 @@ transport of its span, ``E_d^T G dE_d = -E_d^T dG E_d / 2`` (no turn within the 
 the eigenvectors' rates (``spectrum_derivative``'s bordered solve). A beam built on the
 basis is the same for any basis of the span, so its responses' derivatives do not depend on
 this choice; a rebuilt basis compares after its decaying fields are turned to these by an
-orthogonal Procrustes fit. The solid-GBT basis (eigenvectors of the GBT problem) comes next
-in B3.3 and refuses until then.
+orthogonal Procrustes fit. The solid-GBT basis (eigenvectors of the GBT problem) and the
+geometric stiffness of prestress loads refuse until #344.
 """
 
 from __future__ import annotations
@@ -408,8 +408,8 @@ def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
                           loads: Optional[Mapping[str, Any]] = None, *, geometric: bool = False,
                           prestress_loads: Optional[Mapping[str, Any]] = None) -> ModeBasisDerivative:
     """Exact derivative of ``solid_mode_basis(analysis, kind, loads=loads)`` for a ply angle,
-    tilt or thickness ``param`` (engine frame; module docstring). Only the ``"beam"`` basis
-    yet."""
+    tilt or thickness ``param`` (engine frame; module docstring): the ``"beam"`` and
+    ``"spectral"`` bases (``n_modes`` as ``solid_mode_basis``)."""
     from anisotropic_section_model.solid.layup_sensitivity import (_dphi, _fields_rate, _parameter_rates,
                                                                    material_derivative)
     from anisotropic_section_model.solid.mode_basis import (_Operators, _norm_scale, _project_out, _station,
@@ -418,10 +418,10 @@ def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
 
     if kind not in ("beam", "spectral"):
         raise NotImplementedError(f"the layup derivative of the {kind!r} basis (eigenvectors of the GBT "
-                                  "problem) is not available yet (B3.3)")
+                                  "problem) is not available yet (#344)")
     if prestress_loads:
-        raise NotImplementedError("the layup derivative of a prestress load's geometric stiffness needs that of "
-                                  "the lateral load solver (SectionLoads), which is not available yet (B3.3)")
+        raise NotImplementedError("the layup derivative of a prestress load's geometric stiffness is not "
+                                  "available yet (#344)")
     ops = _Operators(analysis)
     base = solid_mode_basis(analysis, kind, n_modes, loads=loads, geometric=geometric)
     n = base.mass.shape[0]
