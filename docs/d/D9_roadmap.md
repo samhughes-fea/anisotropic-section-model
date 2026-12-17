@@ -158,10 +158,13 @@ geometric tensor builds on the same operator (`prestress_stiffness`).
 
 The parity plan's B2 (P7 with gap G12) is under way in the solid engine. B2a is done:
 singular fields at free edges and ply corners (`solid.corner`, R18), with intensities and
-the stress averaged over a distance for strength. Next are B2b, ply drops, web ends and core
-ramps as jumps between two section meshes, solved by matching the two sides' spectra, with
-the dropped side built from the other's mesh, and B2c, layup changes along the span (a
-stiffness rate beside the node velocities) and turning points of the tapered spectrum. A
+the stress averaged over a distance for strength. B2b part 1 solves ply drops, web ends and
+core ramps as jumps between two section meshes by matching the two sides' full decaying
+spectra, with the dropped side built from the other's mesh (`solid.jump`, R18 section 3.5).
+Next are B2b part 2 (interface stiffness of blade-size meshes, the ply-end intensity, the
+delamination energy release rate, a web end against shell-fem) and B2c, layup changes along
+the span (a stiffness rate beside the node velocities) and turning points of the tapered
+spectrum. A
 blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
 mesher does not have yet.
 

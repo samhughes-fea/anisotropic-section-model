@@ -145,8 +145,8 @@
  "anisotropic_section_model.SectionStrength": {
   "kind": "class",
   "members": {
-   "derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001) -> 'SectionStrengthDerivative'",
-   "derivatives": "(self, params: 'Sequence[Any]', forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001) -> 'List[SectionStrengthDerivative]'",
+   "derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001, *, loads: 'Optional[Mapping[str, float]]' = None) -> 'SectionStrengthDerivative'",
+   "derivatives": "(self, params: 'Sequence[Any]', forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001, *, loads: 'Optional[Mapping[str, float]]' = None) -> 'List[SectionStrengthDerivative]'",
    "eigenstress": "",
    "evaluate": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', *, loads: 'Optional[Mapping[str, float]]' = None, modes: 'Optional[npt.ArrayLike]' = None) -> 'SectionStrengthResult'",
    "from_solid": "(cls, analysis, strengths: 'StrengthSpec', *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None, loads: 'Optional[Mapping[str, Any]]' = None, mode_basis: 'Any' = None) -> \"'SectionStrength'\"",
@@ -155,12 +155,13 @@
    "influence": "",
    "influence_derivative": "(self, param) -> 'Array'",
    "load_influence": "",
+   "load_influence_derivative": "(self, param, names: 'Optional[Sequence[str]]' = None) -> 'Dict[str, Array]'",
    "load_kinds": "",
    "load_names": "",
    "mode_influence": "",
    "n_points": "",
    "ply_strengths": "(section) -> 'Dict[Tuple[int, int], Strength]'",
-   "stress_derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam') -> 'Array'",
+   "stress_derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', *, loads: 'Optional[Mapping[str, float]]' = None) -> 'Array'",
    "stresses": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', *, loads: 'Optional[Mapping[str, float]]' = None, modes: 'Optional[npt.ArrayLike]' = None) -> 'Array'"
   },
   "signature": "(influence: 'Array', strengths: 'Sequence[Strength]', wall, element, ply, position, n, names, kind: 'str', tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None)"
@@ -365,10 +366,30 @@
   },
   "signature": "(C: 'npt.NDArray[np.float64]', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> None"
  },
+ "anisotropic_section_model.solid.JumpResponse": {
+  "kind": "class",
+  "members": {
+   "decay_length": "(self, side: 'str' = 'after', tol: 'float' = 0.001) -> 'float'",
+   "decaying_displacement": "(self, x: 'float', side: 'Optional[str]' = None) -> 'npt.NDArray[np.float64]'",
+   "exposures": "(self, x: 'float', strength, side: 'Optional[str]' = None, **kwargs) -> 'Dict[str, npt.NDArray]'",
+   "point_stresses": "(self, x: 'float', side: 'Optional[str]' = None)"
+  },
+  "signature": "(jump: \"'SectionJump'\", forces: 'npt.NDArray[np.float64]', a_before: 'npt.NDArray[np.complex128]', a_after: 'npt.NDArray[np.complex128]', rigid: 'npt.NDArray[np.float64]', residual: 'float') -> None"
+ },
  "anisotropic_section_model.solid.LoadResponse": {
   "kind": "class",
   "members": {},
   "signature": "(resultant: 'npt.NDArray[np.float64]', force_rate: 'npt.NDArray[np.float64]', strain_offset: 'npt.NDArray[np.float64]', displacement: 'npt.NDArray[np.float64]', stresses: 'List[Tuple[int, float, float, npt.NDArray[np.float64]]]') -> None"
+ },
+ "anisotropic_section_model.solid.SectionJump": {
+  "kind": "class",
+  "members": {
+   "after": "",
+   "before": "",
+   "eigenvalues": "(self, side: 'str') -> 'npt.NDArray[np.complex128]'",
+   "solve": "(self, forces: 'npt.ArrayLike') -> 'JumpResponse'"
+  },
+  "signature": "(before, after, node_map: 'Optional[npt.ArrayLike]' = None, map_before: 'Optional[npt.ArrayLike]' = None)"
  },
  "anisotropic_section_model.solid.SectionLoad": {
   "kind": "class",
@@ -519,6 +540,10 @@
  "anisotropic_section_model.solid.corner_spectrum": {
   "kind": "function",
   "signature": "(sectors: 'Sequence[CornerSector]', per_sector: 'int' = 4, closed: 'Optional[bool]' = None, origin: 'Tuple[float, float]' = (0.0, 0.0)) -> 'CornerSpectrum'"
+ },
+ "anisotropic_section_model.solid.drop_mesh": {
+  "kind": "function",
+  "signature": "(mesh: 'SectionMesh', removed: 'Sequence[int]' = (), pocket: 'Optional[Mapping[int, Tuple[int, float]]]' = None, materials: 'Optional[Mapping[int, Any]]' = None) -> 'Tuple[SectionMesh, npt.NDArray[np.int64]]'"
  },
  "anisotropic_section_model.solid.gbt_decay_rates": {
   "kind": "function",

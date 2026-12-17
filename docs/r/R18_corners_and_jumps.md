@@ -11,9 +11,10 @@ the exponents and angular shapes of the singular field, which depend only on the
 and angles at the point, the intensity of each singular term for a given load, and the
 stress averaged over a distance.
 
-It is package B2 of the parity plan (roadmap P7 with gap G12). Section 3 (corners and free
-edges) is B2a. Jumps between two section meshes at one station (ply drops, web ends, core
-ramps, B2b) and layup changes along the span (B2c) will follow in sections 3.5 and 3.6.
+It is package B2 of the parity plan (roadmap P7 with gap G12). Sections 3.1 to 3.4
+(corners and free edges) are B2a. Section 3.5 is B2b: a jump between two section meshes at
+one station (a ply drop, a web end, a core ramp), solved by matching the two sides' decaying
+spectra. Layup changes along the span (B2c) will follow in section 3.6.
 
 ## 2. Definitions and assumptions
 
@@ -133,6 +134,74 @@ $\boldsymbol\sigma_h$ at $r = d$ less its singular terms, taken as constant over
 system, measured, not computed. $\bar{\boldsymbol\sigma}$ turns into the sector's material
 axes and goes through the ply criteria (R7).
 
+### 3.5 Jumps between two sections
+
+A ply that stops, a web that ends or a core that ramps down changes the section abruptly at
+one station, $x = 0$. Each side is a semi-infinite prism of its own section: the side
+$x < 0$ (before) and the side $x > 0$ (after). On a prismatic section the nodal
+displacement $\mathbf g(x)$ (all three components, R3) satisfies
+
+$$
+\mathbf E\,\mathbf g + (\mathbf C_x - \mathbf C_x^{\mathsf T})\,\mathbf g' - \mathbf M\,\mathbf g'' = \mathbf 0,
+\qquad
+\mathbf p = \mathbf C_x^{\mathsf T}\mathbf g + \mathbf M\,\mathbf g',
+\tag{R18.7}
+$$
+
+with $\mathbf E = \int \mathbf B^{\mathsf T}\mathbf C\mathbf B$,
+$\mathbf C_x = \int \mathbf B^{\mathsf T}\mathbf C\mathbf N_x$,
+$\mathbf M = \int \mathbf N_x^{\mathsf T}\mathbf C\mathbf N_x$ (R3, R13), and $\mathbf p$ the
+nodal force of the axial tractions on a face of normal $+x$. Its solutions are the
+Saint-Venant states of the section forces (the 12 roots at $\lambda = 0$) and the decaying
+modes $\boldsymbol\phi_k e^{\lambda_k x}$ (R13), which pair as $\pm\lambda$. The side before
+keeps the $n - 6$ modes with $\operatorname{Re}\lambda > 0$ (they die out toward
+$x \to -\infty$), the side after the $n - 6$ with $\operatorname{Re}\lambda < 0$, $n$ being
+the side's nodal unknowns.
+
+Both sides carry the same section forces $\mathbf F$ at the jump. On each side the field at
+$x = 0$ is the Saint-Venant state of $\mathbf F$ ($\mathbf g^{SV}$, $\mathbf p^{SV}$) plus
+the decaying modes with amplitudes $\mathbf a$ (before) and $\mathbf b$ (after), and the side
+after may move rigidly by $\mathbf c$ (6 rigid motions $\mathbf R$) relative to the side
+before. The side after is built from the side before (plan decision D1, `drop_mesh`): the
+elements of whatever stops are removed or given the resin's stiffness, so the two sides share
+the nodes of the material that continues. At $x = 0$:
+
+$$
+\begin{aligned}
+\boldsymbol\Phi^-_s\,\mathbf a - \boldsymbol\Phi^+_s\,\mathbf b - \mathbf R_s\,\mathbf c &= \mathbf g^{SV+}_s - \mathbf g^{SV-}_s
+&&\text{(displacement, shared nodes)}\\
+\mathbf P^-\mathbf a - \mathbf S\,\mathbf P^+\mathbf b &= \mathbf S\,\mathbf p^{SV+} - \mathbf p^{SV-}
+&&\text{(traction, nodes of the side before)}\\
+\mathbf P^+_o\,\mathbf b &= -\mathbf p^{SV+}_o
+&&\text{(traction free, nodes only the side after has)}
+\end{aligned}
+\tag{R18.8}
+$$
+
+with $\mathbf P = \mathbf C_x^{\mathsf T}\boldsymbol\Phi + \mathbf M\boldsymbol\Phi\boldsymbol\Lambda$
+from (R18.7) and $\mathbf S$ the scatter of the shared nodes of the side after into the side
+before. The rows of the side before's nodes that the side after lacks say that the end face of
+what stops is traction free. There are six more equations than unknowns; they are the six
+section forces, which the decaying modes carry none of and the two Saint-Venant states carry
+equally, so (R18.8) is consistent and its least-squares residual is round-off. With every
+decaying mode of each side kept the solution is exact on the discretised sections: it is the
+field of the 3D body made of the two prisms (finite elements in the section, exact along $x$).
+Solving for $\mathbf b$ in terms of the interface displacement is the same as using each
+side's interface stiffness (the plan's D2).
+
+The stress at $x$ is the Saint-Venant state of the forces at $x$,
+$\mathbf F(x) = \mathbf F + x\,\mathbf T\mathbf F$ (the moments change with the shear
+forces), plus $\mathbf C(\mathbf B\mathbf g_d + \mathbf N_x\mathbf g_d')$ of the decaying
+part $\mathbf g_d = \boldsymbol\Phi\,(\mathbf a \circ e^{\boldsymbol\lambda x})$. The decay
+length on a side is the distance beyond which the envelope
+$\sum_k |a_k|\,e^{-|\operatorname{Re}\lambda_k|\,|x|}$ of the normalised modes falls below a
+fraction of the decaying displacement at the jump.
+
+The ply end is itself a corner in the plane through the span and the wall normal (section
+3.1 applies there with the materials turned into that plane): the decaying field holds it as
+well as the section mesh resolves it. Its intensity and the energy released if the dropped
+ply delaminates come with the second part of B2b.
+
 ## 4. Algorithm
 
 1. `corner_sectors(mesh, node)`: for each element at the node, the angles of its two edges
@@ -150,6 +219,13 @@ axes and goes through the ply criteria (R7).
 4. `CornerField.averaged_stress(d, phi)`: (R18.6), with $\boldsymbol\sigma_h(d)$ from
    `SolidSectionAnalysis.stress_at` at the point found by an inverse map of the element on
    the ray's side.
+5. `drop_mesh(mesh, removed=, pocket=)`: the side after a jump from the side before, and the
+   node map between them.
+6. `SectionJump(before, after, node_map)`: on each side the dense companion eigenproblem
+   of (R18.7) (size $2n$, $\lambda$ scaled by the section's size), the 12 smallest roots set
+   aside as the Saint-Venant cluster (refused unless the 12th is under 0.05 times the 13th)
+   and the other $n - 6$ of each sign kept, with their eigenvectors normalised. `solve(F)`:
+   (R18.8) by least squares, the traction rows scaled to the displacement rows.
 
 ## 5. Implementation
 
@@ -159,6 +235,10 @@ axes and goes through the ply criteria (R7).
 `singular_stress`, `averaged_stress`) and `AveragedStress` (`stress`, `stress_material`,
 `singular`, `exposures`). `solid.structured.graded` grades a patch's cells geometrically
 toward an edge, so a coupon mesh can be refined at its corners.
+
+`solid/jump.py`: `drop_mesh`, `SectionJump` (`eigenvalues`, `solve`) and `JumpResponse`
+(`a_before`, `a_after`, `rigid`, `residual`, `decaying_displacement`, `point_stresses`,
+`decay_length`).
 
 ## 6. Limits
 
@@ -177,11 +257,22 @@ toward an edge, so a coupon mesh can be refined at its corners.
 5. **Logarithmic terms.** Repeated roots with Jordan chains other than $\lambda = 0$
    (possible at special angles) give $r^\lambda\log r$ terms that the fit does not hold; the
    residual shows them.
-6. **Not yet:** jumps between section meshes (B2b) and layup changes along the span (B2c).
+6. **Jumps: sizes.** Every decaying mode comes from a dense eigensolution of size $6\times$
+   the side's nodes, so `SectionJump` suits coupons and meshes up to a few hundred nodes. The
+   interface stiffness of blade-size meshes without the full spectrum (a matrix Riccati
+   solve), the ply-end corner intensity and the energy release rate of a delaminating dropped
+   ply are the second part of B2b.
+7. **Jumps: kinds of section.** Both sides straight and prismatic, conforming meshes (no
+   tied nodes), sharing the nodes of the continuing material. A drop is a step at one
+   station; the kernel's layered 3D solid ramps a dropped ply over a shell bay instead (a
+   meshing idealisation), and the cover plies' step down after a drop is a taper (B2c). The
+   kernel meshes each station on its own, so its two cuts at a drop share no nodes; build
+   the side after with `drop_mesh`.
+8. **Not yet:** layup changes along the span (B2c).
 
 ## 7. Verification
 
-`tests/test_corner.py` and worked example 56:
+`tests/test_corner.py`, `tests/test_jump.py` and worked examples 56 and 57:
 
 | Result | Check | Test |
 |---|---|---|
@@ -192,6 +283,11 @@ toward an edge, so a coupon mesh can be refined at its corners.
 | (R18.5) | a field of one mode plus a rigid motion and a linear field gives its $K$ to $10^{-5}$ | `test_sectors_of_a_mesh_node_and_intensity_of_a_one_mode_field` |
 | (R18.5), (R18.6) | the $[45/-45]_s$ coupon under tension: $K$ and the shear averaged over 0.1 ply converge (0.2 % and 0.3 % between the finest meshes) while the edge peak keeps growing | `test_coupon_intensity_and_averaged_stress_converge_while_the_peak_grows`, example 56 |
 | (R18.6) | the averaged stress goes through the ply criteria | `test_coupon_averaged_stress_is_checked_with_the_ply_criteria` |
+| (R18.7) | each side keeps $n - 6$ decaying modes of its sign | `test_matching_is_exact_and_each_side_keeps_all_its_decaying_modes` |
+| (R18.8) | the matching residual is round-off ($<10^{-11}$) for each unit force; a jump to the same section has no end effect | `test_matching_is_exact_and_each_side_keeps_all_its_decaying_modes`, `test_a_jump_to_the_same_section_has_no_end_effect` |
+| (R18.8) | next to the jump the axial resultants of the stress are the section forces at $x$ to $10^{-8}$ | `test_the_decaying_field_carries_no_section_force` |
+| (R18.8) | a $[0/45/-45/0]$ strip whose top ply stops: the stress at $\pm 0.2$, 1 and 5 mm from the drop against a 3D body of the two prisms (graded linear elements along $x$), within $2\times10^{-3}$ of the peak, where the Saint-Venant state alone is off by up to 90 % | `test_the_jump_matches_a_3d_body_of_the_two_prisms`, example 57 |
+| (R18.8) | an internal drop (resin pocket) solves exactly | `test_an_internal_drop_with_a_resin_pocket_solves` |
 
 ## 8. References
 
