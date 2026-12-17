@@ -161,8 +161,9 @@ def test_the_exclusions_name_cells_of_the_grid():
 #: operator derivative (``solid.operator_derivative``), against central differences of the
 #: section rebuilt with the changed ply. B3.1 built the 6 x 6, mass, Benscoter and second-order
 #: terms and the ply stresses; B3.2 the damping matrix, loads and thermal outputs; B3.3 the beam
-#: and spectral mode bases, the spectrum, lateral loads and thermal end zones (the solid-GBT
-#: basis follows in #344).
+#: and spectral mode bases, the spectrum (with a tapered mode's first-order terms), lateral
+#: loads, thermal end zones and a prestress load's geometric stiffness (the solid-GBT basis
+#: follows in #344).
 from anisotropic_section_model.ply_failure import material_strength  # noqa: E402
 from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  # noqa: E402
@@ -311,19 +312,27 @@ def _beam_basis_derivative(an, param):
 
 
 _SPECTRUM_MODES = 4
+#: a tapered spectrum mode's first-order terms (R13 sections 6c, 6d)
+_FIRST_ORDER = ("lam_rate", "lam_shift", "transport")
 
 
 def _spectrum(an):
     spec = SectionSpectrum(an, n_modes=_SPECTRUM_MODES)
     ms = spec.modes
     # the area operator of int |g|^2 dA, to turn a rebuilt section's modes to these phases
-    return {"lam": np.array([m.lam for m in ms]), "phi": np.array([m.phi for m in ms]),
-            "area": _area(spec.analysis)}
+    out = {"lam": np.array([m.lam for m in ms]), "phi": np.array([m.phi for m in ms]),
+           "area": _area(spec.analysis)}
+    if spec.tapered is not None:
+        out.update({key: np.array([getattr(m, key) for m in ms]) for key in _FIRST_ORDER})
+    return out
 
 
 def _spectrum_derivative(an, param):
     d = spectrum_derivative(SectionSpectrum(an, n_modes=_SPECTRUM_MODES), param)
-    return {"lam": d.lam, "phi": d.phi}
+    out = {"lam": d.lam, "phi": d.phi}
+    if d.lam_rate is not None:
+        out.update(lam_rate=d.lam_rate, lam_shift=d.lam_shift, transport=d.transport)
+    return out
 
 
 def _matched_spectrum(base, values):
@@ -335,7 +344,9 @@ def _matched_spectrum(base, values):
     for j in range(len(idx)):
         c = np.vdot(base["phi"][j], base["area"] @ phi[j].ravel())
         phi[j] *= np.conj(c) / abs(c)
-    return {"lam": lam, "phi": phi}
+    out = {"lam": lam, "phi": phi}
+    out.update({key: values[key][idx] for key in _FIRST_ORDER if key in values})
+    return out
 
 
 #: a body force with a rate along the beam, its nodal forces held (built once on the box)
@@ -465,9 +476,11 @@ D_REFUSED: Dict[Tuple[str, str], str] = {("solid-GBT mode basis", g): "#344" for
 
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
 #: carries the elastic part's round-off, about 1e-8 of the loss on a curved section; a free
-#: beam's strains and forces that the parameter does not change are round-off, 1e-10)
+#: beam's strains and forces that the parameter does not change are round-off, 1e-10; a
+#: tapered mode's first-order terms are ratios of near-cancelling sums, round-off 1e-9 of
+#: their size, which a tilt, changing them by 1e-5, reaches)
 D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
-           "force_rate": 1e-13}
+           "force_rate": 1e-13, "lam_rate": 3e-9, "lam_shift": 3e-9, "transport": 3e-9}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
