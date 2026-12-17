@@ -80,6 +80,8 @@ import numpy.typing as npt
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from anisotropic_section_model.solid import section_dynamics as dyn
+
 __all__ = ["ModeBasis", "ModeLabel", "solid_mode_basis", "BASIS_KINDS", "SUPPORT_KINDS"]
 
 #: the bases ``solid_mode_basis`` builds
@@ -250,17 +252,13 @@ class ModeBasis:
         ``axis`` is the spin's direction as a rotation vector in this basis' frame (the
         turning frame on a curved section): it maps between frames as the rotation
         amplitudes ``q[3:6]`` do, so in frame B it is the right-hand rule about B's axes."""
-        from anisotropic_section_model.solid.section_dynamics import spin_softening
-
-        return spin_softening(self._blocks(), omega, axis)
+        return dyn.spin_softening(self._blocks(), omega, axis)
 
     def gyroscopic(self, omega: float, axis) -> npt.NDArray[np.float64]:
         """The Coriolis matrix ``G`` (n, n, skew) on ``q_dot`` of a spin ``omega`` [rad/s]
         about ``axis``, a rotation vector in this basis' frame as for ``spin_softening``
         (``solid.section_dynamics.gyroscopic``)."""
-        from anisotropic_section_model.solid.section_dynamics import gyroscopic
-
-        return gyroscopic(self._blocks(), omega, axis)
+        return dyn.gyroscopic(self._blocks(), omega, axis)
 
     def prestress_stiffness(self, forces=None, loads: Optional[Mapping[str, float]] = None
                             ) -> npt.NDArray[np.float64]:
@@ -655,8 +653,6 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
         M_x = 0.5 * (M_x + M_x.T)
         nx = float(np.linalg.norm(K_x, 2))
         reach = float(np.linalg.norm(K, 2)) / nx if nx > 0.0 else float("inf")
-    from anisotropic_section_model.solid import section_dynamics as dyn
-
     J = dyn.mass_blocks(full["M"], Phi)
     J_x = dyn.mass_blocks(ops.rates["M"], Phi) if ops.tapered else None
     geo = None

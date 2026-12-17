@@ -49,6 +49,8 @@ import numpy as np
 import numpy.typing as npt
 import scipy.sparse as sp
 
+from anisotropic_section_model.solid.section_analysis import _operators
+
 __all__ = ["prestress_stiffness", "mass_blocks", "spin_softening", "gyroscopic"]
 
 _XX, _YY, _ZZ, _YZ, _XZ, _XY = range(6)
@@ -59,8 +61,6 @@ _VOIGT = np.array([[_XX, _XY, _XZ], [_XY, _YY, _YZ], [_XZ, _YZ, _ZZ]])
 def _gradient_operators(p):
     """``(Lq', Lq)`` (3 components, 3 directions, 3 m) at a point: ``u_c,i = Lq'[c, i] g'
     + Lq[c, i] g`` for the element's nodal field ``g`` (node-major ``g_x, g_y, g_z``)."""
-    from anisotropic_section_model.solid.section_analysis import _operators
-
     n = p.N.size
     B_plain = _operators(p.y, p.z, p.N, p.dN)[1]
     extra = p.B - B_plain                     # the frame's turning and the drift, in the d/dx rows
