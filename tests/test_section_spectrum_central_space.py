@@ -50,9 +50,11 @@ def test_central_space_of_a_thin_composite_box_is_twelve_dimensional(angles):
     assert lam.size == 6
     dense = _dense_decaying(s)
     slowest = dense[np.argsort(np.abs(dense.real))][:6]
-    # the slow distortion pair (Re ~ Im, a beam on an elastic foundation) to 1e-6; a faster
-    # real root converges in ARPACK to 1e-4
-    assert np.min(np.abs(dense - lam[0])) <= 1e-6 * abs(lam[0])
+    # the slow distortion pair (Re ~ Im, a beam on an elastic foundation) to 1e-5: the root is
+    # conditioned at about 1e-6 here (ARPACK, the dense solve and a Newton polish of either
+    # differ by 3e-7 to 9e-7, and by 2e-6 on another BLAS), so 1e-6 sat on its round-off; a
+    # faster real root converges in ARPACK to 1e-4
+    assert np.min(np.abs(dense - lam[0])) <= 1e-5 * abs(lam[0])
     for x in lam:
         assert np.min(np.abs(dense - x)) <= 1e-3 * abs(x)
     assert np.abs(np.sort(np.abs(lam.real)) - np.sort(np.abs(slowest.real))).max() <= 1e-3 * np.abs(lam).max()

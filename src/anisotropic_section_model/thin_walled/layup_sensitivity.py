@@ -192,6 +192,9 @@ class SectionDerivative:
     #: ``d`` of the section's taper coupling (``thin_walled.taper.taper_derivative``), when the
     #: derivative was taken with its taper; ``section_analysis_derivative`` adds it
     taper: Optional[Any] = None
+    #: ``d damping`` (6, 6), the section's loss stiffness (``SolidSectionAnalysis.damping_matrix``),
+    #: on a section whose materials carry loss factors; ``None`` otherwise
+    damping: Optional[npt.NDArray[np.float64]] = None
     #: ``"B"`` as ``section_derivative`` and ``solid_section_derivative`` hand it out (contract
     #: v3); ``"engine"`` inside the solvers
     frame: str = "engine"
@@ -711,6 +714,7 @@ class SectionAnalysisDerivative:
     gbt_stiffness: Optional[npt.NDArray[np.float64]] = None
     gbt_mass: Optional[npt.NDArray[np.float64]] = None
     gbt_geometric: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
+    damping: Optional[npt.NDArray[np.float64]] = None
     frame: str = "B"
 
 
@@ -759,6 +763,8 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
         kw["warping_inertia"] = float(d.warping_inertia)
     if d.geometric_terms is not None:
         kw["geometric_terms"] = np.array(d.geometric_terms, dtype=np.float64, copy=True)
+    if d.damping is not None:
+        kw["damping"] = np.array(d.damping, dtype=np.float64, copy=True)
     if d.gbt_stiffness is not None:
         Kg = np.array(d.gbt_stiffness, dtype=np.float64, copy=True)
         Kg[:6, :6] += dK - dK0

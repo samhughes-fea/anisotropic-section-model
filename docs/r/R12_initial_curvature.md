@@ -101,8 +101,10 @@ reference axis.
 
 - Each rate times the section size must stay below 1 (`sqrt(g) > 0`): a point past the
   centre of curvature is refused.
-- The GBT matrices and the layup derivatives of a curved section are refused for now; the
-  Benscoter terms use the curved operators but have no check of their own yet.
+- The GBT matrices of a curved section are refused (R5 section 3.10); the Benscoter terms
+  use the curved operators but have no check of their own yet. The layup derivatives of a
+  curved 2D-meshed section come from its operator (R8 section 3.9); those of a curved
+  thin-walled section are refused for now.
 - Material axes are those of the section frame (A2) unless the mesh tilts them. A ply laid
   along the helical surface of a twisted section is tilted by `atan(k1 r_s)` out of its wall
   plane, `r_s` the point's position along the wall direction: the skin a wall sweeps

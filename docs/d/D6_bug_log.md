@@ -33,6 +33,7 @@ requests.
 | [SM-015](#sm-015) | solid mesh | `SectionMesh.from_thin_walled` ties step-face nodes that join nothing | Open | – | – |
 | [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
 | [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
+| [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -556,6 +557,24 @@ section-loads and mode-basis tests pass unchanged. On composite boxes meshed wit
 `structured_mesh` (66 600 unknowns) the base, CUS and CAS layups give 12 dimensions and the
 flexibility to 1e-13.
 
+### SM-018
+
+**Status:** Fixed, found 2026-12-16 ([#332](https://github.com/samhughes-fea/anisotropic-section-model/issues/332)).
+
+**Symptom.** With one loss factor $\eta$ on every material, `damping_matrix` must be
+$\eta$ times `stiffness`. With `taper_order=2` it was off by $9\times10^{-6}$ of the
+largest stiffness term on a tapered box, and by $5\times10^{-4}$ on the box also curved and
+twisted: the size of the second-order taper terms.
+
+**Root cause.** `_loss_twin` built the complex-moduli twin without `taper_order` or
+`taper_accelerations`, so it was solved to first order. Two more defects were behind that one:
+`_taper_jets` built its moved stations real, which dropped their loss part, and
+`_RateSolver` cast its factors and its result to real.
+
+**Fix.** The twin takes the section's taper order, accelerations and jet step. The moved
+stations take the twin's dtype, and `_RateSolver` stays complex when its operator is
+complex. The two boxes now give $4\times10^{-14}$ and $3\times10^{-11}$, and
+`test_one_loss_factor_gives_eta_times_stiffness` covers the second-order taper.
 ## GBT and restrained torsion (GB)
 
 ### GB-001

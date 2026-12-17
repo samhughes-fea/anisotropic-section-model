@@ -35,4 +35,8 @@ Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
 .. autofunction:: anisotropic_section_model.solid.hygrothermal_rate.hygrothermal_gradient
 
 .. autoclass:: anisotropic_section_model.solid.hygrothermal_rate.HygrothermalGradientResponse
+
+.. autofunction:: anisotropic_section_model.solid.hygrothermal_derivative.hygrothermal_derivative
+
+.. autoclass:: anisotropic_section_model.solid.hygrothermal_derivative.HygrothermalDerivative
 ```
