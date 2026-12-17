@@ -523,10 +523,11 @@ D_REFUSED: Dict[Tuple[str, str], str] = {}
 #: beam's strains and forces that the parameter does not change are round-off, 1e-10; a
 #: tapered mode's first-order terms are ratios of near-cancelling sums, round-off 1e-9 of
 #: their size, which a tilt, changing them by 1e-5, reaches; the mass blocks, which a tilt
-#: changes only through the solid-GBT basis' fields, see their round-off at its small step)
+#: changes only through the solid-GBT basis' fields, see their round-off at its small step,
+#: which varies with the BLAS threads: 2e-10 of the blocks on one thread)
 D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
            "force_rate": 1e-13, "lam_rate": 3e-9, "lam_shift": 3e-9, "transport": 3e-9,
-           "mass_blocks": 1e-10}
+           "mass_blocks": 5e-10}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
