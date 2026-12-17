@@ -381,13 +381,15 @@ def _thin_responses(section, analysis, loads: Optional[Mapping[str, Any]]) -> Di
 
 
 def _to_material(analysis, element: int, sig: Array) -> Array:
-    """Section-axes Voigt stresses (..., 6) of ``element`` in its material axes."""
+    """Section-axes Voigt stresses (..., 6) of ``element`` in its material axes, the fibre
+    tilt included (as ``PointStress.stress_material``; SM-019)."""
     from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
     from anisotropic_section_model.solid.material import material_axes
 
-    th, al = analysis.mesh.theta[element], analysis.mesh.alpha[element]
-    return np.linalg.solve(bond_matrix_3d(material_axes(th, al)), sig)
+    mesh = analysis.mesh
+    th, al = mesh.theta[element], mesh.alpha[element]
+    return np.linalg.solve(bond_matrix_3d(material_axes(th, al, mesh.tilt_of(element))), sig)
 
 
 def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loads: Optional[Mapping[str, Any]],
@@ -408,6 +410,7 @@ def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loa
                 out._load_influence[key] = np.array([_to_material(analysis, stresses[r][0], stresses[r][3])
                                                      for r in keep])
                 out._load_kind[key] = "distributed"
+                out._load_of[key] = load
                 continue
             resp = _hygro_response(analysis, load)
             states = analysis.point_stresses(hygrothermal=resp)
@@ -816,21 +819,25 @@ class SectionStrength:
     def load_influence_derivative(self, param, names: Optional[Sequence[str]] = None) -> Dict[str, Array]:
         """Exact derivative of ``load_influence`` (name -> (m, 6)) for one layup parameter, the
         loads held: the thermal, moisture or residual loads of a solid check
-        (``solid.hygrothermal_derivative``, R8 section 3.11), on a straight, curved or twisted
-        section. A distributed load, and a tapered section, go through the load solver along
-        the span, which has no derivative yet (B3.3), and a thin-walled check's loads come
-        with the thin engine's derivatives (B3.5): those raise ``NotImplementedError``. ``names``
-        picks the loads (default all)."""
+        (``solid.hygrothermal_derivative``, R8 section 3.11) and its distributed loads, their
+        nodal forces held (``solid.section_loads_derivative``, R8 section 3.14), on every
+        geometry. A thin-walled check's loads come with the thin engine's derivatives (B3.5)
+        and raise ``NotImplementedError``. ``names`` picks the loads (default all)."""
         out: Dict[str, Array] = {}
         for key in (self._load_influence if names is None else [str(k) for k in names]):
             if key not in self._load_influence:
                 raise KeyError(f"no superposed load named {key!r}; built with {list(self._load_influence)}")
-            if self._load_kind[key] != "hygrothermal" or self._solid is None:
-                raise NotImplementedError(f"superposed load {key!r}: layup derivatives of distributed loads and of a "
-                                          "thin-walled check's loads are not available yet (B3.3, B3.5)")
+            if self._solid is None:
+                raise NotImplementedError(f"superposed load {key!r}: layup derivatives of a thin-walled check's "
+                                          "loads are not available yet (B3.5)")
+            an_s, keep = self._solid
+            if self._load_kind[key] == "distributed":
+                from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative
+
+                out[key] = section_load_derivative(an_s, self._load_of[key], param).stresses_material[keep]
+                continue
             from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative
 
-            an_s, keep = self._solid
             out[key] = hygrothermal_derivative(an_s, self._load_of[key], param).stresses_material[keep]
         return out
 
