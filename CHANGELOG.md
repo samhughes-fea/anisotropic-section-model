@@ -45,6 +45,7 @@
 
 ### Fixed
 
+- `SectionSpectrum` reads a straight section's central space off the section's own Saint-Venant solution (`[R, W] y`, `[R, W] A y`, the generator at zero rates), as it already did for curved and twisted sections. Grown chain by chain with a rank tolerance, it came out with 17 to 42 dimensions instead of 12 on thin composite walls and high-stiffness-contrast meshes, and then no decaying mode. The spectrum now raises when the space is not 12-dimensional, when it does not carry the section's flexibility to 1e-6, or when no decaying eigenvalue is found. D6 SM-017, R13 section 4 (#324) (#325).
 - `SectionAnalysis.with_pretwist` and `with_taper` refuse a section they were already applied to: a second call added the coupling again (twice the taper's 6 x 6, and a spurious term in the pretwisted twist stiffness). New optional field `SectionAnalysis.pretwist` records the rate applied (contract 3.14, `SECTION_API_VERSION = (3, 14)`); D6 SA-002 (#311) (#312).
 - The thin-walled engine warns when a `ThroughThicknessProfile` eigenstrain has through-thickness parts (`33`, `23`, `13`), which a plane-stress wall leaves out; a section meshed through its plies keeps them (TW-003) (#305) (#306).
 - `ThinWalledSection.from_section_jet` refuses a jet probed on the plane normal to the reference axis, whose points are in that plane's own basis rather than frame B (TW-002) (#303) (#304).

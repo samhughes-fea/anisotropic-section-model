@@ -32,6 +32,7 @@ requests.
 | [SM-014](#sm-014) | solid mesh | `SectionMesh.from_thin_walled` ties nodes across real gaps (stack-change wedges, a skin end facing a thinner stack) | Open | – | – |
 | [SM-015](#sm-015) | solid mesh | `SectionMesh.from_thin_walled` ties step-face nodes that join nothing | Open | – | – |
 | [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
+| [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -521,6 +522,40 @@ overlap.
 
 **Root cause.** Each wall is meshed as its own strip, with no fragmenting where strips
 cross. Superseded by the conforming mesh (SM-013).
+
+### SM-017
+
+**Status:** Fixed 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324), #325).
+
+**Symptom.** `SectionSpectrum` on a straight section returned a central space of 17 to 42
+dimensions instead of 12 on thin composite walls and high-stiffness-contrast meshes, and
+then no decaying mode, with no warning (every eigenvalue came back as the shift). A
+T300/5208 box 0.4 x 0.2 m with 1 mm walls meshed by `from_thin_walled` at four elements per
+wall: 29 dimensions ([45/-45]s) and 39 ([30]4), central flexibility off by 1 % and 87 %,
+0 modes. Also CUS and CAS composite boxes (17), full-layup blade sections with carbon and
+foam (17 to 29) and a three-cell aerofoil (26, flexibility 18 % off).
+
+**Root cause.** The straight central space was grown chain by chain from the rigid motions:
+each pass solved `E phi = M w_2 - G w_1` for every column of the basis again, kept the
+combinations whose right-hand side was orthogonal to the rigid motions by a rank tolerance
+(`1e-9 max|rhs|`), and stopped when the basis stopped growing. Round-off in the solve,
+amplified along the chains, left directions above the `1e-9` cut of the orthonormalisation,
+so each pass added one. Nothing compared the result with the known dimension or with the
+section's flexibility.
+
+**Fix.** The central space is read off the section's own Saint-Venant solution, as the
+curved and twisted branch already did: the states `[R, W] y` and `[R, W] A y` with the
+generator `A` at zero rates (nilpotent), 12 columns by construction (R13 section 4, step
+3). The spectrum raises if the 12 are not independent, if `central_flexibility` differs from
+the section's flexibility by more than 1e-6, or if no decaying eigenvalue is found.
+
+**Verification.** `tests/test_section_spectrum_central_space.py`: both boxes have 12
+dimensions, the flexibility to 1e-10, and the slowest roots of the dense pencil (the slow
+distortion pair to 1e-6); all fail before the fix. The other spectrum, end-zone,
+section-loads and mode-basis tests pass unchanged. On composite boxes meshed with
+`structured_mesh` (66 600 unknowns) the base, CUS and CAS layups give 12 dimensions and the
+flexibility to 1e-13.
+
 ## GBT and restrained torsion (GB)
 
 ### GB-001
