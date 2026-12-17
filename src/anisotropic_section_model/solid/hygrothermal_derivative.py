@@ -19,8 +19,11 @@ over the ply): its derivative is the five-point difference of that closed form a
 moved or turned point, with no solve inside, so it is exact to round-off.
 
 The stresses ``C (Z psi + B g - eps_T)`` follow by the product rule. A tapered section's
-free beam is solved along its span as a distributed load (``SectionLoads``), whose
-derivative is that of the load solver (B3.3).
+free beam is solved along its span as a distributed load on the station's tapered load solve
+(``hygrothermal._solve_tapered``); its derivative is that solve's tangent
+(``section_loads_derivative``, R8 section 3.14) with the load's own derivative: the
+eigenstress's work at the section, its rate along the beam (the central difference over the
+moved station, at its held step) and the section-force targets.
 """
 
 from __future__ import annotations
@@ -123,8 +126,7 @@ def hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
                                                                      matrices_rate)
 
     if getattr(an, "taper_rates", None) is not None:
-        raise NotImplementedError("the layup derivative of a tapered section's free beam goes through the load "
-                                  "solver along the span (SectionLoads), which has no derivative yet (B3.3)")
+        return _tapered_hygrothermal_derivative(an, load, param)
     resp = an.hygrothermal(load)
     n_pts = len(an._points)
     got = _parameter_rates(an, param)
@@ -207,6 +209,121 @@ def hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
             ds = ds - _bond_pair(Rm, _axes_rate(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e), param.kind)) @ s_mat
         dmat[k] = np.linalg.solve(Tm, ds)
     return HygrothermalDerivative(dpsi, dforces, dg, deps0, dsig, dmat)
+
+
+def _material_rate(an, param, dC, k, p, sig, ds):
+    """``d`` of the material-axis stress ``Tm^-1 sigma`` at point ``k`` (the axes turn with an angle or tilt)."""
+    from anisotropic_section_model.solid.layup_sensitivity import _TURNS, _axes_rate
+    from anisotropic_section_model.solid.operator_derivative import _bond_pair
+
+    mesh = an.mesh
+    e = p.element
+    Rm = material_axes(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e))
+    Tm = bond_matrix_3d(Rm)
+    if e in dC and param.kind in _TURNS:
+        s_mat = np.linalg.solve(Tm, sig)
+        ds = ds - _bond_pair(Rm, _axes_rate(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e), param.kind)) @ s_mat
+    return np.linalg.solve(Tm, ds)
+
+
+def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
+    """The free beam of a tapered section (``hygrothermal._solve_tapered``, R14 section 3f):
+    the eigenstress is a distributed load on the station's tapered load solve, with the
+    section force at the station as its targets; all of it differentiated by the load
+    solver's tangent (``section_loads_derivative``) and the load's own derivative
+    (``mode_basis_derivative._load_rate``)."""
+    from anisotropic_section_model.solid.hygrothermal import _loads, _tapered_load
+    from anisotropic_section_model.solid.layup_sensitivity import (_fields_rate, _parameter_rates,
+                                                                   _stiffness_rate)
+    from anisotropic_section_model.solid.mode_basis_derivative import _eigenstress_rate, _load_rate, _work_rate
+    from anisotropic_section_model.solid.operator_derivative import constraint_rate
+    from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
+    from anisotropic_section_model.solid.section_loads_derivative import _Station, _tapered_state
+
+    resp = an.hygrothermal(load)
+    n_pts = len(an._points)
+    got = _parameter_rates(an, param)
+    if got is None:
+        z = np.zeros((n_pts, 6))
+        return HygrothermalDerivative(np.zeros(6), np.zeros(6), np.zeros(an.n_full), z, z.copy(), z.copy())
+    dC, V, rates, dT = got
+    eps0, eps_T, _, (_, rs0, fz), (rx1, rs1, _) = _tapered_load(an, load)
+    (_, drs0, dfz), drate = _load_rate(an, load, param, rates, V, dC, {}, with_force=True)
+    drx1, drs1 = drate[0], drate[1]
+    deps0 = free_strain_derivative(an, load, param, V)
+    sl = SectionLoads(an)
+    S = _Station(sl, param, None)
+    st = sl._station
+    tau_st, dtau_st = _eigenstress_rate(st, S.rates, eps0, deps0)
+    fz0 = _loads(st, tau_st)[2]
+    dfz0 = _work_rate(st, S.rates, tau_st, dtau_st, with_force=True)[2]
+    f = SectionLoad((rs0 - rx1).reshape(-1, 3), rs1.reshape(-1, 3))
+    df = SectionLoad((drs0 - drx1).reshape(-1, 3), drs1.reshape(-1, 3))
+    z0, dz0, _, _, _, _ = _tapered_state(S, an, rates, dT, f, df, targets=(fz0, fz), dtargets=(dfz0, dfz))
+
+    n, L, T = S.n, S.L, an.T
+    g, gd = T @ z0[:n], T @ z0[n:] / L
+    dg, dgd = T @ dz0[:n], T @ dz0[n:] / L
+    if dT is not None:
+        dg, dgd = dg + dT @ z0[:n], dgd + dT @ z0[n:] / L
+    # the beam strains: the least-squares fit of Z psi to the strains of the rigid fit
+    # (hygrothermal._beam_strains)
+    rows = S.free_rows
+    D = an._matrices["D_modes"]
+    dD, _ = constraint_rate(an, rates, V, dT)
+    R, dR = an._full_modes, S.dmodes
+    Xf = np.linalg.inv(D.T @ R[rows])
+    dXf = -Xf @ (dD.T @ R[rows] + D.T @ dR[rows]) @ Xf
+    c, cd = Xf @ (D.T @ z0[:n]), Xf @ (D.T @ z0[n:]) / L
+    dc = dXf @ (D.T @ z0[:n]) + Xf @ (dD.T @ z0[:n] + D.T @ dz0[:n])
+    dcd = (dXf @ (D.T @ z0[n:]) + Xf @ (dD.T @ z0[n:] + D.T @ dz0[n:])) / L
+    u, ud = R @ c, R @ cd
+    du, dud = dR @ c + R @ dc, dR @ cd + R @ dcd
+    ZtZ = np.zeros((6, 6))
+    Zte = np.zeros(6)
+    pts_eps = []
+    for p, q in zip(an._points, rates):
+        e = p.B @ u[p.dofs] + p.Nx @ ud[p.dofs]
+        de = p.B @ du[p.dofs] + p.Nx @ dud[p.dofs]
+        if q.dB is not None:
+            de = de + q.dB @ u[p.dofs]
+        if q.dNx is not None:
+            de = de + q.dNx @ ud[p.dofs]
+        pts_eps.append((e, de))
+        ZtZ += p.Z.T @ p.Z
+        Zte += p.Z.T @ e
+    psi = np.linalg.solve(ZtZ, Zte)
+    rhs = np.zeros(6)
+    for (e, de), p, q in zip(pts_eps, an._points, rates):
+        dZ = q.dZ if q.dZ is not None else 0.0 * p.Z
+        rhs += dZ.T @ (e - p.Z @ psi) + p.Z.T @ (de - dZ @ psi)
+    dpsi = np.linalg.solve(ZtZ, rhs)
+    _, fields, dfields = _fields_rate(an, rates, dT, dC, V)
+    dK = _stiffness_rate(an, rates, fields, dfields)[1]
+    dforces = dK @ resp.free_strains + an.stiffness @ dpsi
+
+    deps_T = np.zeros((n_pts, 6))
+    dsig = np.zeros((n_pts, 6))
+    dmat = np.zeros((n_pts, 6))
+    for k, (p, q) in enumerate(zip(an._points, rates)):
+        if p.Tb is not None:
+            dTb = q.dTb if q.dTb is not None else np.zeros((6, 6))
+            deps_T[k] = np.linalg.solve(p.Tb.T, deps0[k] - dTb.T @ eps_T[k])
+        else:
+            deps_T[k] = deps0[k]
+        eps = p.B @ g[p.dofs] + p.Nx @ gd[p.dofs]
+        deps = p.B @ dg[p.dofs] + p.Nx @ dgd[p.dofs]
+        if q.dB is not None:
+            deps = deps + q.dB @ g[p.dofs]
+        if q.dNx is not None:
+            deps = deps + q.dNx @ gd[p.dofs]
+        sig = p.C @ (eps - eps_T[k])
+        ds = p.C @ (deps - deps_T[k])
+        if q.dC is not None:
+            ds = ds + q.dC @ (eps - eps_T[k])
+        dsig[k] = np.real(ds)
+        dmat[k] = np.real(_material_rate(an, param, dC, k, p, np.real(sig), np.real(ds)))
+    return HygrothermalDerivative(dpsi, dforces, np.real(dg), deps_T, dsig, dmat)
 
 
 __all__: List[str] = ["HygrothermalDerivative", "hygrothermal_derivative", "free_strain_derivative"]

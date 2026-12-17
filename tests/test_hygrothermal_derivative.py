@@ -2,10 +2,10 @@
 
 - Exposure derivatives with a thermal load superposed on section forces, against five-point
   differences of the rebuilt check, for a ply's angle and thickness.
-- A parameter that tags no element gives zeros; a tapered section and a distributed load
-  refuse with the package that will add them (B3.3).
+- A parameter that tags no element gives zeros.
+- A distributed load's block is the load solver's derivative in material axes (B3.3).
 The derivative grid (``tests/test_coverage_grid.py``) checks the free beam and the superposed
-stresses on every untapered geometry.
+stresses on every geometry, tapered ones included.
 """
 
 from __future__ import annotations
@@ -68,12 +68,14 @@ def test_parameter_that_tags_nothing_gives_zeros():
     assert not np.any(d.free_strains) and not np.any(d.stresses_material)
 
 
-def test_tapered_section_and_distributed_load_refuse():
+def test_distributed_load_block_is_the_load_solvers_derivative():
+    from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative
+
     mesh = _mesh()
-    an = SolidSectionAnalysis(mesh, taper_rates=0.1 * mesh.nodes)
-    with pytest.raises(NotImplementedError, match="B3.3"):
-        hygrothermal_derivative(an, _FIELD, LayupParameter(1, 0, "angle"))
-    check = SectionStrength.from_solid(SolidSectionAnalysis(mesh), _STRENGTH,
-                                       loads={"weight": SectionLoad.gravity(mesh, (0.0, -9.81, 0.0))})
-    with pytest.raises(NotImplementedError, match="B3.3"):
-        check.load_influence_derivative(LayupParameter(1, 0, "angle"))
+    an = SolidSectionAnalysis(mesh)
+    weight = SectionLoad.gravity(mesh, (0.0, -9.81, 0.0))
+    check = SectionStrength.from_solid(an, _STRENGTH, loads={"weight": weight})
+    param = LayupParameter(1, 0, "angle")
+    ref = section_load_derivative(an, weight, param).stresses_material
+    np.testing.assert_allclose(check.load_influence_derivative(param)["weight"], ref, rtol=0,
+                               atol=1e-12 * np.abs(ref).max())

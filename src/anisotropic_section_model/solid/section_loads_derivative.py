@@ -48,12 +48,15 @@ Array = npt.NDArray[np.float64]
 class LoadResponseDerivative:
     """Derivatives of a ``LoadResponse`` for one layup parameter (the load held):
     ``force_rate`` (6,), ``strain_offset`` (6,), ``displacement`` (n_nodes, 3) and ``stresses``
-    (n_points, 6), section axes, at the quadrature points in their order."""
+    (n_points, 6), section axes, at the quadrature points in their order, and
+    ``stresses_material`` (n_points, 6), in each point's material axes (which an angle or a
+    tilt turns)."""
 
     force_rate: Array
     strain_offset: Array
     displacement: Array
     stresses: Array
+    stresses_material: Array
 
 
 def _sym(X):
@@ -253,7 +256,8 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
     nn = an.mesh.nodes.shape[0]
     npts = len(an._points)
     if _parameter_rates(an, param) is None and dload is None:
-        return LoadResponseDerivative(np.zeros(6), np.zeros(6), np.zeros((nn, 3)), np.zeros((npts, 6)))
+        z = np.zeros((npts, 6))
+        return LoadResponseDerivative(np.zeros(6), np.zeros(6), np.zeros((nn, 3)), z, z.copy())
     S = _Station(sl, param, dload)
     n, L = S.n, S.L
     if sl.tapered:
@@ -293,7 +297,10 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
     dg, dgd = T @ dz0[:n], T @ dz0[n:] / L
     if dT is not None:
         dg, dgd = dg + dT @ z0[:n], dgd + dT @ z0[n:] / L
+    from anisotropic_section_model.solid.hygrothermal_derivative import _material_rate
+
     stresses = np.zeros((npts, 6))
+    material = np.zeros((npts, 6))
     psi = np.zeros(6)
     for k, (p, q) in enumerate(zip(an._points, rates)):
         eps = p.B @ g[p.dofs] + p.Nx @ gd[p.dofs]
@@ -305,6 +312,7 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
         sig = p.C @ eps
         dsig = p.C @ deps + (q.dC @ eps if q.dC is not None else 0.0)
         stresses[k] = np.real(dsig)
+        material[k] = _material_rate(an, param, dC, k, p, np.real(sig), np.real(dsig))
         unit = an._phi(p, *fields)                         # Saint-Venant strains per unit force
         dunit = _dphi(an, p, q, fields, dfields)
         psi += np.real((q.dw or 0.0) * unit.T @ sig + p.weight * (dunit.T @ sig + unit.T @ dsig))
@@ -318,12 +326,13 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
     c_ = X @ (D.T @ z0[:n])
     dc_ = dX @ (D.T @ z0[:n]) + X @ (dD.T @ z0[:n] + D.T @ dz0[:n])
     ddisp = dg - S.dmodes @ c_ - an._full_modes @ dc_
-    return LoadResponseDerivative(np.real(force_rate), psi, np.real(ddisp).reshape(-1, 3), stresses)
+    return LoadResponseDerivative(np.real(force_rate), psi, np.real(ddisp).reshape(-1, 3), stresses, material)
 
 
-def _tapered_state(S: _Station, tp, rates, dT, load, dload):
+def _tapered_state(S: _Station, tp, rates, dT, load, dload, targets=None, dtargets=None):
     """``SectionLoads._tapered_solve`` (first order in the taper, R15 section 6b) with its
-    tangent: ``(z, dz, z', dz', F, dF)`` at the station, ``F`` the tapered force map."""
+    tangent: ``(z, dz, z', dz', F, dF)`` at the station, ``F`` the tapered force map.
+    ``targets`` ``(t_0, t)`` and their rates ``dtargets`` as there (default zero)."""
     from anisotropic_section_model.solid.operator_derivative import matrices_rate
 
     s, st = S.s, S.st
@@ -353,7 +362,10 @@ def _tapered_state(S: _Station, tp, rates, dT, load, dload):
     P, dP, Ph, dPh, Q, dQ = S.series(c0, dc0, nt)
     F0, dF0 = _state_maps(st, lambda k, p: p.weight * p.Z.T @ p.C,
                           lambda k, p, q: _force_rows_rate(p, q), S.rates, sdT, L)
-    a0, da0 = _fit(F0, dF0, Vc, dV, P[0], dP[0], dH=S.dH)
+    z6 = np.zeros(6)
+    t0, tt = (z6, z6) if targets is None else targets
+    dt0, dtt_ = (z6, z6) if dtargets is None else dtargets
+    a0, da0 = _fit(F0, dF0, Vc, dV, P[0], dP[0], target=t0, dtarget=dt0, dH=S.dH)
     z0 = [Vc @ (Pk @ a0 + q) + p for p, Pk, q in zip(P, Ph, Q)]
     dz0 = [dV @ (Pk @ a0 + q) + Vc @ (dPk @ a0 + Pk @ da0 + dq) + dp
            for p, dp, Pk, dPk, q, dq in zip(P, dP, Ph, dPh, Q, dQ)]
@@ -385,8 +397,8 @@ def _tapered_state(S: _Station, tp, rates, dT, load, dload):
     Ft, dFt = _state_maps(tp, lambda k, p: p.weight * p.Z.T @ p.C,
                           lambda k, p, q: _force_rows_rate(p, q), rates, dT, L)
     # b0 = lstsq(Ft V, -Ft P1_0 - (Ft - F0) z0_0)
-    b0, db0 = _fit(Ft, dFt, Vc, dV, P1[0] + z0[0], dP1[0] + dz0[0], target=F0 @ z0[0],
-                   dtarget=dF0 @ z0[0] + F0 @ dz0[0], dH=S.dH)
+    b0, db0 = _fit(Ft, dFt, Vc, dV, P1[0] + z0[0], dP1[0] + dz0[0], target=tt - t0 + F0 @ z0[0],
+                   dtarget=dtt_ - dt0 + dF0 @ z0[0] + F0 @ dz0[0], dH=S.dH)
     z1 = [Vc @ (Pk @ b0 + q) + p for p, Pk, q in zip(P1[:2], Ph1[:2], Q1[:2])]
     dz1 = [dV @ (Pk @ b0 + q) + Vc @ (dPk @ b0 + Pk @ db0 + dq) + dp
            for p, dp, Pk, dPk, q, dq in zip(P1[:2], dP1[:2], Ph1[:2], dPh1[:2], Q1[:2], dQ1[:2])]

@@ -175,20 +175,24 @@ def _taper_assembled(an, rates):
     return {"xx": d["Mx_x"], "xs": d["Cx_x"].T.tocsr(), "ss": d["E_x"], "M": dM}
 
 
-def _work_rate(an, rates, tau, dtau):
+def _work_rate(an, rates, tau, dtau, with_force: bool = False):
     """``d (r_x, r_s)`` of ``int N_x^T tau``, ``int B^T tau`` over the points of ``an`` for the
-    point rates ``rates`` and the eigenstress's rate ``dtau`` (n_points, 6)."""
+    point rates ``rates`` and the eigenstress's rate ``dtau`` (n_points, 6); with
+    ``with_force`` also ``d int Z^T tau`` (``hygrothermal._loads``)."""
     drx = np.zeros(an.n_full)
     drs = np.zeros(an.n_full)
+    dfz = np.zeros(6)
     for p, q, t, dt in zip(an._points, rates, tau, dtau):
         if not (t.any() or dt.any()):
             continue
         dw = q.dw or 0.0
         dB = q.dB if q.dB is not None else 0.0 * p.B
         dNx = q.dNx if q.dNx is not None else 0.0 * p.Nx
+        dZ = q.dZ if q.dZ is not None else 0.0 * p.Z
         np.add.at(drx, p.dofs, dw * (p.Nx.T @ t) + p.weight * (dNx.T @ t + p.Nx.T @ dt))
         np.add.at(drs, p.dofs, dw * (p.B.T @ t) + p.weight * (dB.T @ t + p.B.T @ dt))
-    return drx, drs
+        dfz += dw * (p.Z.T @ t) + p.weight * (dZ.T @ t + p.Z.T @ dt)
+    return (drx, drs, dfz) if with_force else (drx, drs)
 
 
 def _eigenstress_rate(an, rates, eps0, deps0):
@@ -212,7 +216,7 @@ def _eigenstress_rate(an, rates, eps0, deps0):
     return tau, dtau
 
 
-def _load_rate(an, load, param, rates, V, dC, dCd):
+def _load_rate(an, load, param, rates, V, dC, dCd, with_force: bool = False):
     """``d (r_x, r_s)`` of ``eigenstress_load`` (untapered), and on a tapered section also
     ``d (r_x', r_s')``, the derivative of ``hygrothermal._tapered_load``'s rates along the beam
     (its central difference over the station moved at the taper's node rates, at a held step)."""
@@ -228,7 +232,7 @@ def _load_rate(an, load, param, rates, V, dC, dCd):
     coords = _coords(mesh)
     eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords) for p in an._points]).reshape(-1, 6)
     deps0 = free_strain_derivative(an, load, param, V)
-    here = _work_rate(an, rates, *_eigenstress_rate(an, rates, eps0, deps0))
+    here = _work_rate(an, rates, *_eigenstress_rate(an, rates, eps0, deps0), with_force=with_force)
     Vt = getattr(an, "taper_rates", None)
     if Vt is None:
         return here, None
@@ -239,7 +243,7 @@ def _load_rate(an, load, param, rates, V, dC, dCd):
         ms = SolidSectionAnalysis(dataclasses.replace(mesh, nodes=mesh.nodes + sgn * h * Vt),
                                   initial_curvature=an.initial_curvature, taper_rates=Vt)
         rs_ = point_rates(ms, dC, V, dCd=dCd)
-        moved.append(_work_rate(ms, rs_, *_eigenstress_rate(ms, rs_, eps0, deps0)))
+        moved.append(_work_rate(ms, rs_, *_eigenstress_rate(ms, rs_, eps0, deps0), with_force=with_force))
     rate = tuple((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))
     return here, rate
 
