@@ -47,7 +47,7 @@ section_analysis_derivative.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -230,21 +230,94 @@ def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
     return out
 
 
+def _constraint_derivative(an, laminate_id: int) -> np.ndarray:
+    """``d D`` of the warping constraint per unit wall thickness of laminate ``laminate_id``.
+
+    ``D`` spans ``int t N_x^T N_x`` times the rigid warping modes (``_matrices``; orthonormal,
+    ``D = M2 R V / s`` with the kept singular vectors). Only its span constrains the warping,
+    so holding ``V`` and ``s`` gives the same tangent of the solution's primal part; the span
+    moves with the walls' thickness, and the rigid warping it removes (``w = y`` with a
+    shear ``gamma_xy``, ...) is not energy-free in the free strains of a load, so a
+    thickness reaches the free beam's shear strains through it."""
+    nd = an.n_dof
+    lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
+    dM2 = np.zeros((nd, nd))
+    M2 = np.zeros((nd, nd))
+    for g in an._gauss_points:
+        Ng = g.weight * np.outer(g.Nx_local[0], g.Nx_local[0])
+        np.add.at(M2, np.ix_(g.dofs, g.dofs), g.thickness * Ng)
+        if lid_of[g.wall_id] == laminate_id:
+            np.add.at(dM2, np.ix_(g.dofs, g.dofs), Ng)
+    R = an._rigid_modes
+    _, sv, Vt = np.linalg.svd(M2 @ R, full_matrices=False)
+    keep = sv > 1e-12 * sv[0]
+    return dM2 @ R @ (Vt[keep].T / sv[keep])
+
+
+def _with_multipliers(an, W: np.ndarray, P: np.ndarray, top: np.ndarray) -> np.ndarray:
+    """The full solution vector(s) of ``an._system`` from the warping ``W`` and beam strains
+    ``P`` of a solve whose warping rows had the right-hand side ``top``: the constraint's
+    multipliers ``lambda = D^T (top - E W - R P)`` (``D`` orthonormal), which ``dD`` meets."""
+    m = an._matrices
+    nd = an.n_dof
+    D = m["D"]
+    X = np.zeros((an._system.shape[0],) + W.shape[1:])
+    X[:nd], X[nd:nd + 6] = W, P
+    X[nd + 6:] = D.T @ (top - m["E"] @ W - m["R"] @ P)
+    return X
+
+
+def _system_derivative(an, laminate_id: int, dlaw: np.ndarray, dmx: Optional[Dict[str, np.ndarray]] = None,
+                       dthick: float = 0.0) -> np.ndarray:
+    """``d an._system`` for a change ``dlaw`` of laminate ``laminate_id``'s wall law and
+    ``dthick`` of its thickness (the warping constraint, ``_constraint_derivative``)."""
+    if dmx is None:
+        dmx = _assemble(an, {laminate_id: dlaw})
+    nd = an.n_dof
+    dS = np.zeros_like(an._system)
+    dS[:nd, :nd] = dmx["E"]
+    dS[:nd, nd:nd + 6] = dmx["R"]
+    dS[nd:nd + 6, :nd] = dmx["R"].T
+    dS[nd:nd + 6, nd:nd + 6] = dmx["A"]
+    if dthick:
+        dD = dthick * _constraint_derivative(an, laminate_id)
+        dS[:nd, nd + 6:] = dD
+        dS[nd + 6:, :nd] = dD.T
+    return dS
+
+
 def _phi(g, P0, P1, W0, W1) -> np.ndarray:
     return g.Z @ P0 + g.Y @ P1 + g.B_local @ W0[g.dofs] + g.Nx_local @ W1[g.dofs]
 
 
 def section_derivative(an, param: LayupParameter, benscoter: bool = False,
-                       geometric: bool = False, taper=None) -> SectionDerivative:
+                       geometric: bool = False, taper=None, *,
+                       hygrothermal: Optional[Mapping[str, Any]] = None) -> SectionDerivative:
     """Exact derivatives of the section stiffness, flexibility and mass for ``param``.
 
-    ``an`` is a ``ThinWalledSectionAnalysis``. A parameter of a laminate the section does not
-    use gives zeros. ``benscoter=True`` adds the derivatives of the Benscoter stiffness and
-    the warping inertia, ``geometric=True`` that of the second-order terms, and a
+    ``an`` is a ``ThinWalledSectionAnalysis``, straight or solved with ``initial_curvature``.
+    A parameter of a laminate the section does not use gives zeros. ``benscoter=True`` adds
+    the derivatives of the Benscoter stiffness and the warping inertia, ``geometric=True``
+    that of the second-order terms (both straight sections only, as the section's own), a
     ``taper`` (``thin_walled.taper.SectionTaper`` of this section) that of its coupling
-    (``SectionDerivative.taper``).
+    (``SectionDerivative.taper``), and ``hygrothermal`` (name -> engine-frame load, as
+    ``SectionAnalysis.from_thin_walled(hygrothermal=)`` takes it) the derivatives of each
+    load's free beam (``SectionDerivative.hygrothermal``,
+    ``thin_walled.hygrothermal_derivative``).
     """
-    return derivative_to_b(_engine_section_derivative(an, param, benscoter, geometric, taper))
+    d = _engine_section_derivative(an, param, benscoter, geometric, taper)
+    if hygrothermal:
+        from dataclasses import replace
+
+        from anisotropic_section_model.section_analysis import SectionHygrothermal
+        from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrothermal_derivative
+
+        out = {}
+        for name, load in hygrothermal.items():
+            h = hygrothermal_derivative(an, load, param, d)
+            out[str(name)] = SectionHygrothermal(h.free_strains, h.forces)
+        d = replace(d, hygrothermal=out)
+    return derivative_to_b(d)
 
 
 def _engine_section_derivative(an, param: LayupParameter, benscoter: bool = False, geometric: bool = False,
@@ -282,9 +355,11 @@ def _derivative_to_engine(d: SectionDerivative) -> SectionDerivative:
 def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool) -> SectionDerivative:
     from anisotropic_section_model.thin_walled.section_analysis import _solve
 
-    if any(getattr(an, "initial_curvature", (0.0, 0.0, 0.0))):
-        raise NotImplementedError("layup derivatives of a section solved with initial_curvature are not "
-                                  "available yet")
+    curved = getattr(an, "_rates", None) is not None
+    if curved and benscoter:
+        raise ValueError("no Benscoter terms for a section solved with initial_curvature yet")
+    if curved and geometric:
+        raise ValueError("no second-order terms for a section solved with initial_curvature yet")
     lam = an.laminates.get(param.laminate_id)
     used = lam is not None and any(w.laminate_id == param.laminate_id for w in an.section.walls)
     if not used:
@@ -300,25 +375,18 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
     dmx = _assemble(an, {param.laminate_id: dlaw})
     S = an._system
     nd = an.n_dof
-    dS = np.zeros_like(S)
-    dS[:nd, :nd] = dmx["E"]
-    dS[:nd, nd:nd + 6] = dmx["R"]
-    dS[nd:nd + 6, :nd] = dmx["R"].T
-    dS[nd:nd + 6, nd:nd + 6] = dmx["A"]
+    dS = _system_derivative(an, param.laminate_id, dlaw, dmx, float(param.kind == "thickness"))
     sol = an._solution
     W1, P1, W0, P0 = sol["W1"], sol["P1"], sol["W0"], sol["P0"]
-    # dS is zero on the warping-constraint rows and columns, so the constraint multipliers
-    # of the solution do not enter dS @ X
+    # a thickness moves the warping constraint, which meets the solution's multipliers
     n_tot = S.shape[0]
-    X1 = np.zeros((n_tot, 6))
-    X1[:nd], X1[nd:nd + 6] = W1, P1
+    X1 = _with_multipliers(an, W1, P1, np.zeros((nd, 6)))
     dX1 = _solve(S, -dS @ X1)
     dW1, dP1 = dX1[:nd], dX1[nd:nd + 6]
 
     C, Lm, Ly, Q = m["C"], m["L"], m["Ly"], m["Q"]
     dC, dL, dLy, dQ = dmx["C"], dmx["L"], dmx["Ly"], dmx["Q"]
-    X0 = np.zeros((n_tot, 6))
-    X0[:nd], X0[nd:nd + 6] = W0, P0
+    X0 = _with_multipliers(an, W0, P0, -(C - C.T) @ W1 + (Lm - Ly) @ P1)
     drhs = np.zeros((n_tot, 6))
     drhs[:nd] = -(dC - dC.T) @ W1 - (C - C.T) @ dW1 + (dL - dLy) @ P1 + (Lm - Ly) @ dP1
     drhs[nd:nd + 6] = -(dL - dLy).T @ W1 - (Lm - Ly).T @ dW1 - (dQ - dQ.T) @ P1 - (Q - Q.T) @ dP1
@@ -335,9 +403,11 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
         if lid_of[g.wall_id] == param.laminate_id:
             dF += g.weight * Phi.T @ dlaw @ Phi
     dF = 0.5 * (dF + dF.T)
-    Ks = an.stiffness
+    Ks = an._straight_stiffness
     dK = -Ks @ dF @ Ks
     dK = 0.5 * (dK + dK.T)
+    if curved:
+        return _curved_derivative(an, param, lam, dABD, dK, dlaw)
     dmass = _mass_derivative(an, param.laminate_id, dm)
     dK8, dI = None, 0.0
     if benscoter:
@@ -363,6 +433,73 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
     return SectionDerivative(param, dF, dK, dmass, _mass_matrix(dmass), dK8, dI, dH, dwE,
                              _wall_axial_derivative(lam, param), warping_fields=(dW0, dW1),
                              beam_strains=(dP0, dP1))
+
+
+def _curved_derivative(an, param: LayupParameter, lam: WallLaminate, dABD: np.ndarray, dK_straight: np.ndarray,
+                       dlaw: np.ndarray) -> SectionDerivative:
+    """The derivative of a section solved with ``initial_curvature``: its stiffness is the
+    straight one plus the ring model's change from zero rates (``curved_stiffness``), so
+    ``dK`` is the straight ``dK`` plus that change's derivative
+    (``curved_stiffness_derivative``, the ring model's tangent solve); the flexibility is
+    its inverse and the mass carries the metric (``_curved_mass_derivative``). The section
+    has no wall strains, Benscoter or second-order terms on a curved beam, nor their
+    derivatives."""
+    from anisotropic_section_model.thin_walled.initial_curvature import curved_stiffness_derivative
+
+    dthick = float(param.kind == "thickness")
+    dK = dK_straight + curved_stiffness_derivative(an, an._rates, param.laminate_id, dABD, dthick)
+    dK = 0.5 * (dK + dK.T)
+    F = an._flexibility
+    dF = -F @ dK @ F
+    dmass = _curved_mass_derivative(an, param)
+    lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
+    dwE = np.array([g.weight * dlaw[0, 0] if lid_of[g.wall_id] == param.laminate_id else 0.0
+                    for g in an._gauss_points])
+    return SectionDerivative(param, 0.5 * (dF + dF.T), dK, dmass, _mass_matrix(dmass), None, 0.0, None, dwE,
+                             _wall_axial_derivative(lam, param))
+
+
+def _curved_mass_derivative(an, param: LayupParameter) -> Dict[str, float]:
+    """Derivatives of ``_curved_mass_properties``. Along a wall normal ``n`` at the mid-line
+    point ``p`` the integrands (density times the metric ``1 - y k3 + z k2`` times ``1``,
+    ``y``, ``z``, ``y^2``, ``z^2``, ``y z`` at ``(y, z) = p + zeta n``) are cubics in
+    ``zeta``, so each integral is a sum of the wall's mass moments ``int rho zeta^j``,
+    ``j = 0..3``, whose derivatives follow from those of the ply interfaces; along the wall
+    they are cubics too (two Gauss points, as the section's own rule)."""
+    from anisotropic_section_model.thin_walled.laminate import ply_density
+
+    tot = dict(m=0.0, my=0.0, mz=0.0, yy=0.0, zz=0.0, yz=0.0)
+    lam = an.laminates[param.laminate_id]
+    if param.kind != "thickness":
+        return tot
+    z = lam.interfaces
+    dz = _interface_derivative(lam, int(param.ply))
+    rho = [ply_density(p) for p in lam.lcm_plies]
+    dmom = np.array([sum(r * (z[j + 1] ** q * dz[j + 1] - z[j] ** q * dz[j]) for j, r in enumerate(rho))
+                     for q in range(4)])
+    _, k2, k3 = an._rates
+    sec = an.section
+    P = np.polynomial.polynomial
+    xg, wg = np.polynomial.legendre.leggauss(2)
+    for w in sec.walls:
+        if w.laminate_id != param.laminate_id:
+            continue
+        a, b = sec.endpoints(w)
+        L = sec.length(w)
+        nrm = np.asarray(sec.normal(w), dtype=np.float64)
+        for xs, ws in zip(xg, wg):
+            mid = a + 0.5 * (1.0 + xs) * (b - a)
+            y, zz = np.array([mid[0], nrm[0]]), np.array([mid[1], nrm[1]])   # in powers of zeta
+            g = P.polyadd(P.polymul([-k3], y), P.polymul([k2], zz))
+            g = P.polyadd(g, [1.0])
+            f = 0.5 * L * ws
+            for key, poly in (("m", g), ("my", P.polymul(g, y)), ("mz", P.polymul(g, zz)),
+                              ("zz", P.polymul(g, P.polymul(y, y))), ("yy", P.polymul(g, P.polymul(zz, zz))),
+                              ("yz", P.polymul(g, P.polymul(y, zz)))):
+                c = np.zeros(4)
+                c[:len(poly)] = poly
+                tot[key] += f * float(c @ dmom)
+    return tot
 
 
 def _wall_axial_derivative(lam: WallLaminate, param: LayupParameter) -> float:
@@ -495,7 +632,23 @@ def _gbt_law_derivative(lam: WallLaminate, dABD: np.ndarray) -> np.ndarray:
     return 0.5 * (dK + dK.T)
 
 
-def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int) -> np.ndarray:
+def _ring_shear_rates(modes, lam: WallLaminate, param: LayupParameter, dlaw: np.ndarray) -> Tuple[float, float]:
+    """``(d phi, d S)`` of a Mindlin wall's ring: the shear stiffness ``S`` (``ring_shear_stiffness``,
+    LCM's ``transverse_shear_matrix[0, 0]``) has LCM's ``transverse_shear_derivatives``, and
+    ``phi = 6 D / S`` with ``D`` the ring-bending entry of the GBT law. Zero for Kirchhoff walls."""
+    if getattr(modes, "wall_theory", "kirchhoff") == "kirchhoff":
+        return 0.0, 0.0
+    from laminate_constitutive_model import transverse_shear_derivatives
+
+    d_angle, d_thick = transverse_shear_derivatives(lam.laminate, modes._shear_model)
+    dS = float((d_angle if param.kind == "angle" else d_thick)[int(param.ply)][0, 0])
+    S = modes._shear[param.laminate_id]
+    D = modes._laws[param.laminate_id][3, 3]
+    return 6.0 * (dlaw[3, 3] / S - D * dS / S**2), dS
+
+
+def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: float = 0.0,
+                     dS: float = 0.0) -> np.ndarray:
     """``dX`` of the first ``n_modes`` distortional modes, up to a change of basis of their span.
 
     The modes are eigenvectors of ``B x = lambda C x`` on the admissible frame space, whose
@@ -509,14 +662,34 @@ def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int) -> np.ndar
     lam_all, X_all = modes._modes
     nf = modes.n_frame_dof
     dC, dB = np.zeros((nf, nf)), np.zeros((nf, nf))
+    xg, wg = np.polynomial.legendre.leggauss(5)
     for e, f, wt, l in modes._gauss():
         if l != lid:
             continue
         d = modes._element_dofs(e)
         E2 = np.vstack([f["u"], np.zeros(8), -f["w"], np.zeros(8), np.zeros(8)])
-        E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["w_ss"], np.zeros(8)])
+        E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["th_s"], np.zeros(8)])
         dC[np.ix_(d, d)] += wt * E2.T @ dlaw @ E2
-        dB[np.ix_(d, d)] += wt * E0.T @ dlaw @ E0
+        dB[np.ix_(d, d)] += wt * (E0.T @ dlaw @ E0 + dS * np.outer(f["gam"], f["gam"]))
+    if dphi:
+        # Mindlin walls: the frame element's interpolation moves with phi = 6 D / S
+        for e in modes._elements:
+            if e["wall"].laminate_id != lid:
+                continue
+            d = modes._element_dofs(e)
+            K, S = modes._laws[lid], modes._shear[lid]
+            for x, w in zip(xg, wg):
+                xi = 0.5 * (1.0 + x)
+                wt = 0.5 * w * e["le"]
+                f, r = modes._fields(e, xi), modes._field_rates(e, xi, dphi)
+                E2 = np.vstack([f["u"], np.zeros(8), -f["w"], np.zeros(8), np.zeros(8)])
+                dE2 = np.vstack([np.zeros(8), np.zeros(8), -r["w"], np.zeros(8), np.zeros(8)])
+                E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["th_s"], np.zeros(8)])
+                dE0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -r["th_s"], np.zeros(8)])
+                sym = dE2.T @ K @ E2
+                dC[np.ix_(d, d)] += wt * (sym + sym.T)
+                sym = dE0.T @ K @ E0 + S * np.outer(r["gam"], f["gam"])
+                dB[np.ix_(d, d)] += wt * (sym + sym.T)
     C = modes._frame_matrices["C"]
     R = modes._rigid
     RCR = R.T @ C @ R
@@ -610,9 +783,6 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     with ``dH`` the strains of the derivatives of the distortional modes (``_mode_derivative``)
     and of the warping modes (``_warping_derivative``).
     """
-    if getattr(modes, "wall_theory", "kirchhoff") != "kirchhoff":
-        raise NotImplementedError("GBT layup derivatives of Mindlin walls are not built yet; "
-                                  "use wall_theory='kirchhoff' for gbt_section_derivative")
     param = d.parameter
     an = modes.analysis
     X, Om = modes._check(n_modes), modes._check_warping(n_shear)
@@ -625,10 +795,12 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         return dK, dM, (dTX, dTY)
     dABD, dm = laminate_derivative(lam, param)
     dlaw = _gbt_law_derivative(lam, dABD)
-    dX = _mode_derivative(modes, param.laminate_id, dlaw, n_modes)
+    dphi, dS = _ring_shear_rates(modes, lam, param, dlaw)
+    dX = _mode_derivative(modes, param.laminate_id, dlaw, n_modes, dphi, dS)
     dOm = _warping_derivative(modes, param.laminate_id, wall_law_derivative(lam, dABD, an.hoop), d, n_shear)
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
     iq = np.r_[1, 2, 3, 6 + p:6 + p + m]
+    o_a = 6 + 2 * p + 2 * m
 
     def frame(g, Xm, Om_, ex, xi):
         Pi, _ = modes._displacement_map(g, Xm, Om_)
@@ -636,19 +808,37 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         return Pi, w_s
 
     for g in an._gauss_points:
-        own = lid_of[g.wall_id] == param.laminate_id
-        law = modes._laws[lid_of[g.wall_id]]
+        lid = lid_of[g.wall_id]
+        own = lid == param.laminate_id
+        law = modes._laws[lid]
         H, ex = modes._strain_map(g, X, Om)
         dH, _ = modes._strain_map(g, dX, dOm)
         dH[:, :6] = 0.0                                   # the rigid fields do not change
+        xi = modes._locate(g.wall_id, g.position)[1]
+        q = X[modes._element_dofs(ex)]
+        rates = modes._field_rates(ex, xi, dphi if own else 0.0)
+        # a Mindlin wall's interpolation moves with its phi: the modes' fields change at fixed dofs
+        dH[2, 6 + 2 * p:6 + 2 * p + m] -= rates["w"] @ q
+        dH[4, 6 + 2 * p + m:o_a] -= (rates["w_s"] + rates["th"]) @ q
+        dH[3, o_a:] -= rates["th_s"] @ q
         KH = law @ H
         dK += g.weight * (dH.T @ KH + KH.T @ dH)
         if own:
             dK += g.weight * H.T @ dlaw @ H
-        xi = modes._locate(g.wall_id, g.position)[1]
+        if modes._shear[lid] > 0.0:
+            f = modes._fields(ex, xi)
+            gam = f["gam"] @ q
+            dgam = f["gam"] @ dX[modes._element_dofs(ex)] + rates["gam"] @ q
+            dK[o_a:, o_a:] += g.weight * (modes._shear[lid] * (np.outer(dgam, gam) + np.outer(gam, dgam))
+                                          + (dS * np.outer(gam, gam) if own else 0.0))
         Pi, w_s = frame(g, X, Om, ex, xi)
         dPi, dw_s = frame(g, dX, dOm, ex, xi)
         dPi[:, :6] = 0.0
+        dw_k = rates["w"] @ q
+        o = 6 + p
+        dPi[1, o:o + m] += dw_k * ex["n"][0]
+        dPi[2, o:o + m] += dw_k * ex["n"][1]
+        dw_s = dw_s + rates["w_s"] @ q
         rho = an.laminates[lid_of[g.wall_id]].mass_per_area
         dM += g.weight * rho * (dPi.T @ Pi + Pi.T @ dPi)
         if own:
@@ -773,8 +963,11 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
         from anisotropic_section_model.thin_walled.taper import SectionTaper
 
         if sa.taper_parts is None:
-            raise NotImplementedError("layup sensitivities of a tapered section need its taper split by laminate "
-                                      "([Section_Taper_Laminate] in section_taper.txt)")
+            # a coupling given as numbers alone (a [Section_Taper] row) does not say which walls
+            # carry it, so no layup derivative of it exists; a taper the package built has its parts
+            raise ValueError("the section's taper coupling is not split by laminate, so its layup derivative "
+                             "is unknown: give the split ([Section_Taper_Laminate] in section_taper.txt), or "
+                             "take the derivative with the section's SectionTaper (section_derivative(taper=))")
         row = sa.taper_parts.get(d.parameter.laminate_id)
         if row is not None:
             dK += d.wall_axial * SectionTaper.from_row(row)._engine_matrix()
