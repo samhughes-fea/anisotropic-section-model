@@ -65,7 +65,7 @@ def _loads(mesh, **kw):
 
 
 def test_contract_version():
-    assert SECTION_API_VERSION == (3, 16)
+    assert SECTION_API_VERSION >= (3, 16)
 
 
 def test_beam_basis_geometric_holds_the_rigid_second_order_terms(box):

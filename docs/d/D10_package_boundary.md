@@ -29,7 +29,21 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.16 (next): section dynamics of the mode basis
+### v3.17 (next): frequency limits of the mode basis
+
+B1 of the parity plan, part 2; theory in [R17](../r/R17_section_dynamics.md) section 3.7.
+Every `mode_basis` of a section with mass carries two more optional fields, frame free:
+
+- `cut_on` (k,): the section's lowest cut-on frequencies [rad/s], ascending, at least one
+  more than the basis can hold; the plane rigid motions' zeros left out.
+- `frequency_limit` [rad/s]: the first of `cut_on` the basis misses. A beam code warns when
+  a modal or transient run goes past it: a section deformation then travels along the beam
+  that the basis cannot carry. `ModeBasis.basis_cut_on()` gives the basis' own.
+
+Both are `None` for a section without mass. The decay of the kept modes at a frequency,
+for the span mesh check, comes from `SectionSpectrum(omega=)` on the section.
+
+### v3.16: section dynamics of the mode basis
 
 B1 of the parity plan, part 1; theory in [R17](../r/R17_section_dynamics.md).
 `SectionAnalysis.from_solid(mode_basis=..., mode_basis_geometric=True, prestress_loads={name: SectionLoad})`
