@@ -18,9 +18,11 @@ rebuilt section gives (what a beam model rebuilt at each design sees):
    (``operator_derivative``).
 
 The stiffness and mass, the loss stiffness, the load vectors of thermal loads, the rates
-along a tapered beam and the mass blocks follow. The spectral and solid-GBT bases (built
-on eigenvectors of the spectrum and of the GBT problem) and the tapered load vectors come
-next in B3.3 and refuse until then.
+along a tapered beam (of the matrices, the mass blocks and the load vectors) and the mass
+blocks follow. A tapered load vector's rate is ``hygrothermal._tapered_load``'s central
+difference over the moved station, differentiated at its held step. The spectral and
+solid-GBT bases (built on eigenvectors of the spectrum and of the GBT problem) and the
+geometric stiffness come next in B3.3 and refuse until then.
 """
 
 from __future__ import annotations
@@ -39,8 +41,9 @@ Array = npt.NDArray[np.float64]
 class ModeBasisDerivative:
     """Derivatives of a ``ModeBasis`` (engine frame) for one layup parameter, field for field:
     ``stiffness`` (2n, 2n), ``mass`` (n, n), ``damping`` (2n, 2n or None), ``loads`` by name,
-    ``stiffness_rate`` and ``mass_rate`` (tapered, or None), ``mass_blocks`` (3, 3, n, n) and
-    ``fields`` (n_full, n), the derivative of ``Phi``."""
+    ``stiffness_rate``, ``mass_rate``, ``load_rates`` and ``mass_blocks_rate`` (tapered, or
+    None / empty), ``mass_blocks`` (3, 3, n, n) and ``fields`` (n_full, n), the derivative of
+    ``Phi``."""
 
     stiffness: Array
     mass: Array
@@ -50,6 +53,8 @@ class ModeBasisDerivative:
     loads: Dict[str, Array] = field(default_factory=dict)
     stiffness_rate: Optional[Array] = None
     mass_rate: Optional[Array] = None
+    load_rates: Dict[str, Array] = field(default_factory=dict)
+    mass_blocks_rate: Optional[Array] = None
 
 
 def _kept(F: Array, G, scale: float) -> List[int]:
@@ -169,37 +174,80 @@ def _taper_assembled(an, rates):
     return {"xx": d["Mx_x"], "xs": d["Cx_x"].T.tocsr(), "ss": d["E_x"], "M": dM}
 
 
-def _load_rate(an, load, param, rates, V):
-    """``d (r_x, r_s)`` of ``eigenstress_load`` (untapered): the eigenstress's rate at each
-    point as in ``hygrothermal_derivative``."""
-    from anisotropic_section_model.solid.hygrothermal import _coords, free_strain_at, point_state_function
-    from anisotropic_section_model.solid.hygrothermal_derivative import free_strain_derivative
-
-    mesh = an.mesh
-    at = point_state_function(load, mesh)
-    coords = _coords(mesh)
-    deps = free_strain_derivative(an, load, param, V)
+def _work_rate(an, rates, tau, dtau):
+    """``d (r_x, r_s)`` of ``int N_x^T tau``, ``int B^T tau`` over the points of ``an`` for the
+    point rates ``rates`` and the eigenstress's rate ``dtau`` (n_points, 6)."""
     drx = np.zeros(an.n_full)
     drs = np.zeros(an.n_full)
-    for p, q, de in zip(an._points, rates, deps):
-        e0 = free_strain_at(mesh, at, p.element, p.y, p.z, coords)
-        tau = p.C @ e0
-        dtau = p.C @ de + (q.dC @ e0 if q.dC is not None else 0.0)
-        if not (tau.any() or np.any(dtau)):
+    for p, q, t, dt in zip(an._points, rates, tau, dtau):
+        if not (t.any() or dt.any()):
             continue
         dw = q.dw or 0.0
         dB = q.dB if q.dB is not None else 0.0 * p.B
         dNx = q.dNx if q.dNx is not None else 0.0 * p.Nx
-        np.add.at(drx, p.dofs, dw * (p.Nx.T @ tau) + p.weight * (dNx.T @ tau + p.Nx.T @ dtau))
-        np.add.at(drs, p.dofs, dw * (p.B.T @ tau) + p.weight * (dB.T @ tau + p.B.T @ dtau))
+        np.add.at(drx, p.dofs, dw * (p.Nx.T @ t) + p.weight * (dNx.T @ t + p.Nx.T @ dt))
+        np.add.at(drs, p.dofs, dw * (p.B.T @ t) + p.weight * (dB.T @ t + p.B.T @ dt))
     return drx, drs
+
+
+def _eigenstress_rate(an, rates, eps0, deps0):
+    """``(tau, dtau)`` at the points of ``an``: ``tau = Tb C0 eps0`` (``C eps0`` when untilted),
+    with the free strain before the tilt ``eps0`` changing by ``deps0`` (``hygrothermal._tilted``)."""
+    tau = np.zeros((len(an._points), 6))
+    dtau = np.zeros_like(tau)
+    for k, (p, q) in enumerate(zip(an._points, rates)):
+        e, de = eps0[k], deps0[k]
+        if not (e.any() or de.any()):
+            continue
+        Tb = np.eye(6) if p.Tb is None else p.Tb
+        C0 = p.C if p.Tb is None else p.C0
+        tau[k] = Tb @ (C0 @ e) if p.Tb is not None else p.C @ e
+        d = Tb @ (C0 @ de)
+        if q.dC0 is not None:
+            d = d + Tb @ (q.dC0 @ e)
+        if q.dTb is not None:
+            d = d + q.dTb @ (C0 @ e)
+        dtau[k] = np.real(d)
+    return tau, dtau
+
+
+def _load_rate(an, load, param, rates, V, dC, dCd):
+    """``d (r_x, r_s)`` of ``eigenstress_load`` (untapered), and on a tapered section also
+    ``d (r_x', r_s')``, the derivative of ``hygrothermal._tapered_load``'s rates along the beam
+    (its central difference over the station moved at the taper's node rates, at a held step)."""
+    import dataclasses
+
+    from anisotropic_section_model.solid.hygrothermal import _coords, free_strain_at, point_state_function
+    from anisotropic_section_model.solid.hygrothermal_derivative import free_strain_derivative
+    from anisotropic_section_model.solid.operator_derivative import point_rates
+    from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+
+    mesh = an.mesh
+    at = point_state_function(load, mesh)
+    coords = _coords(mesh)
+    eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords) for p in an._points]).reshape(-1, 6)
+    deps0 = free_strain_derivative(an, load, param, V)
+    here = _work_rate(an, rates, *_eigenstress_rate(an, rates, eps0, deps0))
+    Vt = getattr(an, "taper_rates", None)
+    if Vt is None:
+        return here, None
+    span = float(np.ptp(mesh.nodes, axis=0).max())
+    h = 1e-3 * span / max(float(np.abs(Vt).max()), 1e-300)
+    moved = []
+    for sgn in (1.0, -1.0):
+        ms = SolidSectionAnalysis(dataclasses.replace(mesh, nodes=mesh.nodes + sgn * h * Vt),
+                                  initial_curvature=an.initial_curvature, taper_rates=Vt)
+        rs_ = point_rates(ms, dC, V, dCd=dCd)
+        moved.append(_work_rate(ms, rs_, *_eigenstress_rate(ms, rs_, eps0, deps0)))
+    rate = tuple((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))
+    return here, rate
 
 
 def mode_basis_derivative(analysis, param, kind: str = "beam",
                           loads: Optional[Mapping[str, Any]] = None) -> ModeBasisDerivative:
     """Exact derivative of ``solid_mode_basis(analysis, kind, loads=loads)`` for a ply angle,
     tilt or thickness ``param`` (engine frame; module docstring). Only the ``"beam"`` basis
-    yet; a tapered section's ``loads`` refuse (B3.3)."""
+    yet."""
     from anisotropic_section_model.solid.layup_sensitivity import (_fields_rate, _parameter_rates,
                                                                    material_derivative)
     from anisotropic_section_model.solid.mode_basis import (_Operators, _norm_scale, _project_out, _station,
@@ -210,9 +258,6 @@ def mode_basis_derivative(analysis, param, kind: str = "beam",
         raise NotImplementedError(f"the layup derivative of the {kind!r} basis (eigenvectors of the spectrum or "
                                   "of the GBT problem) is not available yet (B3.3)")
     ops = _Operators(analysis)
-    if loads and ops.tapered:
-        raise NotImplementedError("the layup derivative of a tapered section's load vectors is not available yet "
-                                  "(B3.3)")
     base = solid_mode_basis(analysis, kind, loads=loads)
     n = base.mass.shape[0]
     Phi = np.asarray(base.fields)
@@ -223,9 +268,12 @@ def mode_basis_derivative(analysis, param, kind: str = "beam",
                                    None if base.damping is None else z2.copy(),
                                    {k: np.zeros(2 * n) for k in base.loads},
                                    None if base.stiffness_rate is None else z2.copy(),
-                                   None if base.mass_rate is None else z1.copy())
+                                   None if base.mass_rate is None else z1.copy(),
+                                   {k: np.zeros(2 * n) for k in base.load_rates},
+                                   None if base.mass_blocks_rate is None else np.zeros((3, 3, n, n)))
     dC, V, rates, dT = got
     mesh = analysis.mesh
+    dCd: Dict[int, Any] = {}
     if mesh.has_damping and dC:
         dCd = {e: material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e], mesh.alpha[e],
                                       mesh.tilt_of(e), param.kind, loss=True) for e in dC}
@@ -288,20 +336,29 @@ def mode_basis_derivative(analysis, param, kind: str = "beam",
     Ms, dMs = sp.csr_matrix(full["M"])[0::3, 0::3], sp.csr_matrix(dX["M"])[0::3, 0::3]
     dJ = _blocks2(dMs, Phi, Phi) + _blocks2(Ms, dPhi, Phi) + _blocks2(Ms, Phi, dPhi)
     dloads: Dict[str, Array] = {}
+    dload_rates: Dict[str, Array] = {}
     if loads:
-        from anisotropic_section_model.solid.hygrothermal import eigenstress_load
+        from anisotropic_section_model.solid.hygrothermal import _tapered_load, eigenstress_load
 
         for name, load in loads.items():
-            rx, rs = eigenstress_load(analysis, load)
-            drx, drs = _load_rate(analysis, load, param, rates, V)
+            (drx, drs), drate = _load_rate(analysis, load, param, rates, V, dC, dCd)
+            if ops.tapered:
+                _, _, _, (rx, rs, _), (rx1, rs1, _) = _tapered_load(analysis, load)
+                assert drate is not None
+                dload_rates[str(name)] = np.concatenate([dPhi.T @ rx1 + Phi.T @ drate[0],
+                                                         dPhi.T @ rs1 + Phi.T @ drate[1]])
+            else:
+                rx, rs = eigenstress_load(analysis, load)
             dloads[str(name)] = np.concatenate([dPhi.T @ rx + Phi.T @ drx, dPhi.T @ rs + Phi.T @ drs])
-    dKx = dMx = None
+    dKx = dMx = dJx = None
     if ops.tapered:
         r0 = ops.rates
         dr = _taper_assembled(analysis, rates)
         dKx = blocks(r0["xx"], r0["xs"], r0["ss"], dr["xx"], dr["xs"], dr["ss"])
         dMx = _gram(Phi, r0["M"], dPhi, dr["M"])
-    return ModeBasisDerivative(dK, dM, dPhi, dJ, dKd, dloads, dKx, dMx)
+        Mxs, dMxs = sp.csr_matrix(r0["M"])[0::3, 0::3], sp.csr_matrix(dr["M"])[0::3, 0::3]
+        dJx = _blocks2(dMxs, Phi, Phi) + _blocks2(Mxs, dPhi, Phi) + _blocks2(Mxs, Phi, dPhi)
+    return ModeBasisDerivative(dK, dM, dPhi, dJ, dKd, dloads, dKx, dMx, dload_rates, dJx)
 
 
 __all__ = ["ModeBasisDerivative", "mode_basis_derivative"]

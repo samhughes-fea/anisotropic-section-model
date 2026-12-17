@@ -282,28 +282,25 @@ def _twin(an, **material) -> SolidSectionAnalysis:
     return out
 
 
-def _beam_basis_loads(an):
-    # loads on a tapered basis are solved along the span by the load solver (later in B3.3)
-    return None if an.taper_rates is not None else {"hot": _FIELD}
-
-
 def _beam_basis(an):
     an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
-    b = solid_mode_basis(an, "beam", loads=_beam_basis_loads(an))
+    b = solid_mode_basis(an, "beam", loads={"hot": _FIELD})
     out = {"stiffness": b.stiffness, "mass": b.mass, "damping": b.damping, "mass_blocks": b.mass_blocks}
     if b.stiffness_rate is not None:
-        out.update(stiffness_rate=b.stiffness_rate, mass_rate=b.mass_rate)
+        out.update(stiffness_rate=b.stiffness_rate, mass_rate=b.mass_rate, mass_blocks_rate=b.mass_blocks_rate)
     out.update({f"load {k}": v for k, v in b.loads.items()})
+    out.update({f"load rate {k}": v for k, v in b.load_rates.items()})
     return out
 
 
 def _beam_basis_derivative(an, param):
     an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
-    d = mode_basis_derivative(an, param, "beam", loads=_beam_basis_loads(an))
+    d = mode_basis_derivative(an, param, "beam", loads={"hot": _FIELD})
     out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks}
     if d.stiffness_rate is not None:
-        out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate)
+        out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
     out.update({f"load {k}": v for k, v in d.loads.items()})
+    out.update({f"load rate {k}": v for k, v in d.load_rates.items()})
     return out
 
 
