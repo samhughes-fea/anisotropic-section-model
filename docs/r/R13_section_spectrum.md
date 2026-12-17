@@ -128,7 +128,8 @@ eigenvalue and its `-lambda` partner).
 - The classification is a label on the energy, not a decomposition: a mode that mixes
   distortion and warping gets the label of its larger share.
 - Wall-level end effects decay within a wall thickness; resolving them needs several
-  elements through each ply.
+  elements through each ply. The singular fields at free edges and ply corners are
+  [R18](R18_corners_and_jumps.md)'s.
 
 ## 6a. Beam bases against the spectrum
 

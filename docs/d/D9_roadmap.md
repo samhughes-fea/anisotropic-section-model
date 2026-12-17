@@ -156,6 +156,15 @@ checked on a spinning ring's whirl and a prestressed box against shell-fem (part
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).
 
+The parity plan's B2 (P7 with gap G12) is under way in the solid engine. B2a is done:
+singular fields at free edges and ply corners (`solid.corner`, R18), with intensities and
+the stress averaged over a distance for strength. Next are B2b, ply drops, web ends and core
+ramps as jumps between two section meshes, solved by matching the two sides' spectra, with
+the dropped side built from the other's mesh, and B2c, layup changes along the span (a
+stiffness rate beside the node velocities) and turning points of the tapered spectrum. A
+blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
+mesher does not have yet.
+
 ## Later
 
 - **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box
