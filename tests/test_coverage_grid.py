@@ -159,14 +159,15 @@ def test_the_exclusions_name_cells_of_the_grid():
 # ---------------------------------------------------------------------- layup derivatives (B3)
 #: B3 of the parity plan: every output's layup derivative on every geometry, from the one
 #: operator derivative (``solid.operator_derivative``), against central differences of the
-#: section rebuilt with the changed ply. Built so far (B3.1): the 6 x 6, mass, Benscoter and
-#: second-order terms and the ply stresses. The damping matrix, loads and thermal outputs
-#: (B3.2) and the spectrum and mode bases (B3.3) follow in their own issues.
+#: section rebuilt with the changed ply. B3.1 built the 6 x 6, mass, Benscoter and second-order
+#: terms and the ply stresses; B3.2 the damping matrix, loads and thermal outputs; B3.3 the beam
+#: mode basis so far, with the spectrum and the other bases to come.
 from anisotropic_section_model.ply_failure import material_strength  # noqa: E402
 from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  # noqa: E402
                                                                solid_section_derivative)
 from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative  # noqa: E402
+from anisotropic_section_model.solid.mode_basis_derivative import mode_basis_derivative  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
@@ -281,6 +282,31 @@ def _twin(an, **material) -> SolidSectionAnalysis:
     return out
 
 
+def _beam_basis_loads(an):
+    # loads on a tapered basis are solved along the span by the load solver (later in B3.3)
+    return None if an.taper_rates is not None else {"hot": _FIELD}
+
+
+def _beam_basis(an):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    b = solid_mode_basis(an, "beam", loads=_beam_basis_loads(an))
+    out = {"stiffness": b.stiffness, "mass": b.mass, "damping": b.damping, "mass_blocks": b.mass_blocks}
+    if b.stiffness_rate is not None:
+        out.update(stiffness_rate=b.stiffness_rate, mass_rate=b.mass_rate)
+    out.update({f"load {k}": v for k, v in b.loads.items()})
+    return out
+
+
+def _beam_basis_derivative(an, param):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    d = mode_basis_derivative(an, param, "beam", loads=_beam_basis_loads(an))
+    out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks}
+    if d.stiffness_rate is not None:
+        out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate)
+    out.update({f"load {k}": v for k, v in d.loads.items()})
+    return out
+
+
 #: output -> (its values on a section, their derivative for a parameter)
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
@@ -294,6 +320,7 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "superposed thermal ply stresses": (
         lambda an: {"load": _heated_check(an).load_influence["hot"]},
         lambda an, p: {"load": _heated_check(an).load_influence_derivative(p)["hot"]}),
+    "beam mode basis": (_beam_basis, _beam_basis_derivative),
 }
 
 #: cells the derivatives do not reach yet, and why: a tapered free beam is solved along the
