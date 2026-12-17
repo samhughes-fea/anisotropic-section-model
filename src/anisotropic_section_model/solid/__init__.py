@@ -10,6 +10,8 @@ from anisotropic_section_model.solid.compare import (
     named_stiffness,
     published_from_record,
 )
+from anisotropic_section_model.solid.corner import (CornerField, CornerMode, CornerSector, CornerSpectrum,
+                                                    corner_field, corner_sectors, corner_spectrum)
 from anisotropic_section_model.solid.material import (GeneralSolidMaterial, SolidMaterial, bond_matrix, material_axes,
                                                       material_from_card)
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
@@ -23,6 +25,13 @@ from anisotropic_section_model.solid.taper import solid_section_taper, solid_tap
 
 __all__ = [
     "ABSENT",
+    "CornerField",
+    "CornerMode",
+    "CornerSector",
+    "CornerSpectrum",
+    "corner_field",
+    "corner_sectors",
+    "corner_spectrum",
     "SolidMaterial",
     "GeneralSolidMaterial",
     "StationComparison",

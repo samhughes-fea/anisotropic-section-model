@@ -11,9 +11,12 @@ Every element gets a material id, a ply angle ``theta`` and a wall angle ``alpha
 patch's ``data(u, v)`` at the cell centre. ``alpha`` defaults to the direction of increasing
 ``u`` there, so a curved wall's plies follow it.
 
+``graded`` refines a patch geometrically toward an edge or both (cell sizes in a fixed
+ratio), as a free edge or a ply corner needs (``solid.corner``).
+
 Public API
 ----------
-Patch, structured_mesh.
+Patch, structured_mesh, graded.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ import numpy as np
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh, _merge_nodes
 
-__all__ = ["Patch", "structured_mesh"]
+__all__ = ["Patch", "structured_mesh", "graded"]
 
 #: ``data(u, v) -> (material_id, theta)`` or ``(material_id, theta, alpha)``, degrees
 PatchData = Callable[[float, float], Tuple]
@@ -136,3 +139,44 @@ def arc_patch(centre: Tuple[float, float], r_in: float, r_out: float, phi0: floa
         return cy + r * np.cos(phi), cz + r * np.sin(phi)
 
     return Patch(at, n_u, n_v, data)
+
+
+def _breaks(n: int, ratio: float, toward: str) -> np.ndarray:
+    """``n + 1`` break points on ``[0, 1]``, cell sizes in geometric progression, the largest
+    ``ratio`` times the smallest, the small cells at ``toward`` (``"start"``, ``"end"`` or ``"both"``)."""
+    if not ratio >= 1.0:
+        raise ValueError(f"grading ratio must be at least 1, got {ratio}")
+    if toward not in ("start", "end", "both"):
+        raise ValueError(f"toward must be 'start', 'end' or 'both', got {toward!r}")
+    if toward == "both":
+        half = (n + 1) // 2
+        left = _breaks(half, ratio, "start") * (half / n if n % 2 == 0 else 0.5)
+        if n % 2 == 0:
+            return np.concatenate([left, 1.0 - left[-2::-1]])
+        # odd: the middle cell is the largest and is shared
+        sizes = ratio ** (np.arange(half) / max(half - 1, 1))
+        sizes = np.concatenate([sizes, sizes[-2::-1]])
+        return np.concatenate([[0.0], np.cumsum(sizes) / sizes.sum()])
+    q = ratio ** (1.0 / max(n - 1, 1))
+    sizes = q ** np.arange(n)
+    b = np.concatenate([[0.0], np.cumsum(sizes) / sizes.sum()])
+    return b if toward == "start" else 1.0 - b[::-1]
+
+
+def _remap(breaks: np.ndarray):
+    n = breaks.size - 1
+    grid = np.linspace(0.0, 1.0, n + 1)
+    return lambda t: float(np.interp(t, grid, breaks))
+
+
+def graded(patch: Patch, u_ratio: float = 1.0, v_ratio: float = 1.0, u_toward: str = "both",
+           v_toward: str = "both") -> Patch:
+    """``patch`` with its cells graded geometrically: along ``u`` the largest cell is
+    ``u_ratio`` times the smallest, the small ones at ``u_toward`` (``"start"`` = ``u = 0``,
+    ``"end"``, or ``"both"``), and likewise along ``v``. Each cell keeps straight sides in
+    ``(u, v)`` (mid-side nodes at the middle of its sides), and ``data`` is still read at the
+    cell centre."""
+    gu = _remap(_breaks(patch.n_u, u_ratio, u_toward))
+    gv = _remap(_breaks(patch.n_v, v_ratio, v_toward))
+    at, data = patch.at, patch.data
+    return Patch(lambda u, v: at(gu(u), gv(v)), patch.n_u, patch.n_v, lambda u, v: data(gu(u), gv(v)))
