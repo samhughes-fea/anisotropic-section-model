@@ -375,7 +375,7 @@ D_MATCHED = {"spectrum": _matched_spectrum}
 
 #: cells the derivatives do not reach yet, and why: a tapered free beam is solved along the
 #: span by the load solver, whose derivative comes with the spectrum's (B3.3)
-D_REFUSED = {(o, g): "B3.3" for o in ("thermal free beam", "superposed thermal ply stresses", "lateral loads")
+D_REFUSED = {(o, g): "B3.3" for o in ("thermal free beam", "superposed thermal ply stresses")
              for g in D_GEOMETRIES if D_GEOMETRIES[g][1]}
 
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
