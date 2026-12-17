@@ -157,8 +157,11 @@ unit section force and per named load such as the centrifugal one, and the mass 
 displacement direction, from which a beam code forms the spin softening and Coriolis
 matrices for any rotor axis (R17, contract 3.16). Part 2 adds the section's spectrum at a
 frequency, its cut-on frequencies and the frequency limit of a basis (R17 sections 3.6 and
-3.7, contract 3.18). Next in B1: the rotating spectrum with the Coriolis coupling,
-checked on a spinning ring's whirl and a prestressed box against shell-fem (part 3).
+3.7, contract 3.18). Part 3 adds the spectrum of a spinning, prestressed section with the
+Coriolis coupling and its forward and backward whirl, checked on a spinning ring against
+ring theory and Bryan's split (R17 section 3.8, no contract change). The check against a
+prestressed, spinning shell box waits for shell-fem's prestressed modal solve (shell-fem
+roadmap R8, its #140).
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).
 

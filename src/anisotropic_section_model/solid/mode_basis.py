@@ -752,7 +752,8 @@ def _eigenspace(spec, lam: complex, k: int) -> npt.NDArray[np.complex128]:
     # 1e-9 off. A real eigenvalue is iterated in real arithmetic, so its vectors are real
     # and a conjugate adds nothing new (with an imaginary shift the near-singular solve's
     # round-off, ~1e-7 with a random phase, made a conjugate look like a new vector).
-    real = abs(mu.imag) <= 1e-12 * abs(mu)
+    # a complex pencil (the Coriolis term of a spinning section) has no real eigenvectors
+    real = abs(mu.imag) <= 1e-12 * abs(mu) and not np.iscomplexobj(E.data)
     if real:
         sigma: complex = mu.real * (1.0 + 1e-9)
         dtype: type = np.float64

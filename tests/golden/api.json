@@ -437,7 +437,7 @@
    "eigenvalues": "",
    "n": ""
   },
-  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None, *, omega: 'float' = 0.0) -> 'None'"
+  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None, *, omega: 'float' = 0.0, spin: 'Optional[Tuple[float, Sequence[float]]]' = None, prestress: 'Optional[npt.ArrayLike]' = None) -> 'None'"
  },
  "anisotropic_section_model.solid.SolidMaterial": {
   "kind": "class",
