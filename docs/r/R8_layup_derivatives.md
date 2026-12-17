@@ -328,8 +328,95 @@ moved point (no solve inside, round-off $10^{-9}$). The stresses
 $\mathbf{C}(\mathbf{Z}\boldsymbol\psi_T + \mathbf{B}\mathbf{g}_T - \boldsymbol\varepsilon_T)$
 follow by the product rule, and a superposed thermal load's exposures by (R8.12) with
 $\mathbf{S}'\mathbf{F} + \sum_k a_k\,\boldsymbol\sigma_k'$ for the amplitudes $a_k$.
-A tapered section's free beam is solved along its span by the load solver (R14 section 3f),
-whose derivative comes with the spectrum's.
+A tapered section's free beam is solved along its span by the load solver (R14 section 3f);
+its derivative is that solver's, section 3.14, with $\mathbf{C}'\boldsymbol\varepsilon_T$,
+$\mathbf{C}\boldsymbol\varepsilon_T'$ and the bond rate of a tilted ply in the load.
+
+### 3.12 Mode bases
+
+The beam basis is $\boldsymbol\Phi = \mathbf{E}\mathbf{R}^{-1}$ with $\mathbf{F}$ the
+section's fields taken off the plane fields $\mathbf{P}$ in the metric $\mathbf{G}$ and
+$\mathbf{F} = \mathbf{E}\mathbf{R}$ its Cholesky-QR factorisation,
+$\mathbf{S} = \mathbf{F}^\top\mathbf{G}\mathbf{F} = \mathbf{R}^\top\mathbf{R}$. With
+$\mathbf{F}'$ from the solve tangents of sections 3.5 and 3.9 and the projection's own rate,
+
+\begin{equation*}
+\mathbf{R}' = \Big\lfloor \mathbf{R}^{-\top}\mathbf{S}'\mathbf{R}^{-1} \Big\rfloor\,\mathbf{R},
+\qquad
+\mathbf{E}' = (\mathbf{F}' - \mathbf{E}\mathbf{R}')\,\mathbf{R}^{-1},
+\tag{R8.19}
+\end{equation*}
+
+where $\lfloor\cdot\rfloor$ keeps the upper triangle and halves its diagonal. Every reduced
+matrix $\boldsymbol\Phi^\top\mathbf{X}\boldsymbol\Phi$ (stiffness, mass, mass blocks,
+damping, geometric stiffness, the tapered $x$-rates) and every load vector
+$\boldsymbol\Phi^\top\mathbf{f}$ follows by the product rule with $\mathbf{X}'$ assembled
+from the point rates. A tapered load's span rate is a central difference over stations moved
+along the beam; its derivative is the same difference of the moved stations' derivatives at a
+held step.
+
+The spectral basis adds the decaying fields $\mathbf{E}_d$, eigenvectors of a symmetric
+pencil fixed only up to a turn inside each kept cluster. The derivative takes the
+parallel-transport gauge, the one with no turn,
+
+\begin{equation*}
+\mathbf{E}_d^\top\mathbf{G}\,\mathbf{E}_d' = -\tfrac12\,\mathbf{E}_d^\top\mathbf{G}'\mathbf{E}_d,
+\tag{R8.20}
+\end{equation*}
+
+so the derivative of a basis rebuilt at a moved parameter matches it after an orthogonal
+Procrustes turn of the decaying block. Reduced matrices of the spectral basis are invariant
+to that turn.
+
+### 3.13 The spectrum
+
+An eigenpair of the pencil $\mathbf{Q}(\lambda) = \mathbf{E} + \lambda\hat{\mathbf{G}} - \lambda^2\hat{\mathbf{M}}$
+(R13.4) moves by the bordered solve
+
+\begin{equation*}
+\begin{bmatrix} \mathbf{Q} & \partial_\lambda\mathbf{Q}\,\boldsymbol\varphi \\ \boldsymbol\varphi^{\mathsf H}\mathbf{A} & 0 \end{bmatrix}
+\begin{bmatrix} \boldsymbol\varphi' \\ \lambda' \end{bmatrix}
+= \begin{bmatrix} -\mathbf{Q}'\boldsymbol\varphi \\ \tfrac12\boldsymbol\varphi^{\mathsf H}\mathbf{A}'\boldsymbol\varphi \end{bmatrix},
+\tag{R8.21}
+\end{equation*}
+
+with $\mathbf{Q}'$ assembled from the point rates and $\mathbf{A}$ the area metric that
+normalises the mode ($\boldsymbol\varphi^{\mathsf H}\mathbf{A}\boldsymbol\varphi = 1$). The
+phase is held, $\operatorname{Im}\boldsymbol\varphi^{\mathsf H}\mathbf{A}\boldsymbol\varphi' = 0$.
+Eigenvalues must be simple; a mode in a cluster refuses.
+
+### 3.14 Lateral loads
+
+The load solver (R15) fits the load's particular solution in the central space
+$\mathbf{V} = \operatorname{orth}[\boldsymbol\Phi;\ L\boldsymbol\Phi\mathbf{A}]$ with bordered
+solves. Their derivatives are tangents of the same solves,
+$\mathbf{x}' = \mathbf{K}^{-1}(\mathbf{b}' - \mathbf{K}'\mathbf{x})$, with $\mathbf{V}'$ the
+rate of an orthonormal basis,
+$\mathbf{V}' \leftarrow \mathbf{V}' - \tfrac12\mathbf{V}(\mathbf{V}^\top\mathbf{V}' + \mathbf{V}'^\top\mathbf{V})$.
+The fits that zero the end forces are minimum-norm in $\mathbf{V}$, and on a tapered section
+that choice reaches the stresses at $O(\text{taper}^2)$, so their derivative is the exact
+one of the minimum-norm solution $\mathbf{a} = \mathbf{A}^\top\mathbf{y}$,
+
+\begin{equation*}
+\mathbf{a}' = \mathbf{H}^{-1}\mathbf{A}^\top\mathbf{y}' + \big(\mathbf{H}^{-1}\big)'\mathbf{A}^\top\mathbf{y}
++ \mathbf{H}^{-1}\mathbf{A}'^\top\mathbf{y},
+\qquad \mathbf{H}' = \frac{2L'}{L}\,\mathbf{V}_d^\top\mathbf{V}_d,
+\tag{R8.22}
+\end{equation*}
+
+the norm's weight moving with the length $L$ of the section, which a thickness changes. A
+tapered section sums the two Taylor series of R15 section 6b (16 terms), each term the
+tangent of its solve.
+
+### 3.15 End zones
+
+An end zone's stresses are a sum over decaying modes and are invariant to each mode's phase.
+The zone's pencil is formed from the full operators, $\mathbf{E} = \mathbf{T}^\top\mathbf{K}_{ss}\mathbf{T}$,
+$\mathbf{C} = \mathbf{T}^\top\mathbf{K}_{xs}\mathbf{T}$, $\mathbf{M} = \mathbf{T}^\top\mathbf{K}_{xx}\mathbf{T}$,
+$\mathbf{G} = \mathbf{C}^\top - \mathbf{C}$, and its eigenpairs move by (R8.21). The
+amplitudes that cancel the free or clamped end's residual are a small linear solve whose
+tangent gives their rates, and the stresses at a distance $x$ from the end follow by the
+product rule with $\lambda'x$ in each exponential.
 
 ## 4. Algorithm
 
@@ -340,7 +427,8 @@ whose derivative comes with the spectrum's.
    On a curved, twisted or tapered meshed section, differentiate the points (R8.14)–(R8.15),
    assemble the matrices' derivatives and solve the tangents (R8.16). With loss factors,
    repeat step 2 on the complex twin for the damping matrix (R8.17). A thermal load's free
-   beam takes one more tangent solve (R8.18).
+   beam takes one more tangent solve (R8.18). Mode bases, the spectrum, lateral loads and
+   end zones differentiate their own solves the same way (R8.19)–(R8.22).
 3. For the stresses, rerun the recovery of R7 for the unit forces with (R8.9)–(R8.11)
    alongside, giving $\mathbf{S}_i'$.
 4. For exposures, evaluate the criteria and their stress gradients once per force set and
@@ -354,7 +442,11 @@ whose derivative comes with the spectrum's.
 `material_derivative`, `solid_section_derivative` (R8.8). `solid.operator_derivative`:
 `point_rates` (R8.14)–(R8.15), `matrices_rate`, `constraint_rate` and the solve tangents (R8.16);
 `SectionDerivative.damping` (R8.17). `solid.hygrothermal_derivative.hygrothermal_derivative`
-and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18). `thin_walled.stress_derivative.wall_point_stress_derivative`
+and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18).
+`solid.mode_basis_derivative.mode_basis_derivative` (R8.19)–(R8.20),
+`solid.spectrum_derivative.spectrum_derivative` (R8.21),
+`solid.section_loads_derivative.section_load_derivative` (R8.22) and
+`solid.end_zone_derivative.end_zone_derivative` (section 3.15). `thin_walled.stress_derivative.wall_point_stress_derivative`
 (R8.9)–(R8.11) and `solid.layup_sensitivity.point_stress_derivative`.
 `SectionStrength.influence_derivative`, `stress_derivative`, `gradients`, `derivative`,
 `derivatives` (R8.12); `SectionStrengthDerivative.critical` and `CriticalDerivative` (R8.13).
@@ -380,9 +472,12 @@ and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18). `
   no mesh supplies yet.
 - The second-order taper's derivative is that of its differenced operator rates at a held
   step (section 3.9).
-- Lateral (distributed) loads, and thermal loads on a tapered section, are solved by the
-  load solver on the spectrum's central basis; their derivatives come with the spectrum's
-  (B3.3 of the parity plan) and refuse until then, as do a thin-walled check's superposed loads (B3.5).
+- The solid-GBT basis, the geometric stiffness of prestress loads and the taper terms of a
+  tapered spectrum have no derivative yet and refuse
+  ([#344](https://github.com/samhughes-fea/anisotropic-section-model/issues/344)), as do a
+  thin-walled check's superposed loads (B3.5 of the parity plan).
+- The spectral basis and the spectrum need the kept decaying eigenvalues to be apart from
+  the dropped ones; a cluster that straddles the cut has no derivative.
 
 ## 7. Verification
 
@@ -402,8 +497,13 @@ and their combinations, against five-point differences of the rebuilt section, t
 The damping matrix's derivative is checked the same way, to 3e-5 plus the complex solves'
 round-off ($3\times10^{-8}$ of the loss stiffness over the step, which the curved tilt reaches).
 The thermal free beam (strains, forces, ply stresses) and the superposed thermal ply
-stresses under a temperature field linear over the section are checked the same way on the
-untapered geometries, and refuse on the tapered ones. `tests/test_hygrothermal_derivative.py`:
+stresses under a temperature field linear over the section are checked the same way on
+every geometry. So are the beam basis (with its geometric stiffness, and the tapered rates,
+load vectors and load rates), the spectral basis (after a Procrustes turn of the decaying
+block; the curved angle at a 0.25° step), the spectrum's eigenvalues and modes (matched by
+phase; tilt is round-off limited at $3	imes10^{-10}$ of $\lambda$ over the step), a body
+force's lateral-load response (forces, strain offsets, displacements, stresses) and free and
+clamped thermal end zones at two distances. The solid-GBT basis cells refuse, naming #344. `tests/test_hygrothermal_derivative.py`:
 Tsai–Wu exposure derivatives with a superposed thermal load against differences of the
 rebuilt check, to 1e-5.
 

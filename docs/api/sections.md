@@ -39,4 +39,20 @@ Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
 .. autofunction:: anisotropic_section_model.solid.hygrothermal_derivative.hygrothermal_derivative
 
 .. autoclass:: anisotropic_section_model.solid.hygrothermal_derivative.HygrothermalDerivative
+
+.. autofunction:: anisotropic_section_model.solid.mode_basis_derivative.mode_basis_derivative
+
+.. autoclass:: anisotropic_section_model.solid.mode_basis_derivative.ModeBasisDerivative
+
+.. autofunction:: anisotropic_section_model.solid.spectrum_derivative.spectrum_derivative
+
+.. autoclass:: anisotropic_section_model.solid.spectrum_derivative.SpectrumDerivative
+
+.. autofunction:: anisotropic_section_model.solid.section_loads_derivative.section_load_derivative
+
+.. autoclass:: anisotropic_section_model.solid.section_loads_derivative.LoadResponseDerivative
+
+.. autofunction:: anisotropic_section_model.solid.end_zone_derivative.end_zone_derivative
+
+.. autoclass:: anisotropic_section_model.solid.end_zone_derivative.EndZoneDerivative
 ```
