@@ -194,7 +194,10 @@ class SolidCrossSectionModes:
         Rr = self._free(Rf)[yz]
         k = min(self.max_modes + 8, K.shape[0] - 2)
         scale = float(abs(K.diagonal()).max()) / float(abs(M.diagonal()).max())
-        lam, X = spla.eigsh(K.tocsc(), k=k, M=M.tocsc(), sigma=-1e-6 * scale, which="LM")
+        # a seeded start: the modes' signs (fixed by their largest entry, which a symmetric
+        # section may hold twice) then repeat from run to run
+        v0 = np.random.default_rng(0).standard_normal(K.shape[0])
+        lam, X = spla.eigsh(K.tocsc(), k=k, M=M.tocsc(), sigma=-1e-6 * scale, which="LM", v0=v0)
         # remove the rigid in-plane motions (M-orthogonal complement), then re-solve in the span
         Q = _orthonormal(Rr, M)
         X = X - Q @ (Q.T @ (M @ X))
@@ -203,6 +206,7 @@ class SolidCrossSectionModes:
         keep = lam > 1e-8 * max(lam.max(), 1e-300)
         lam, X = lam[keep], X @ Y[:, keep]
         lam, X = lam[:self.max_modes], X[:, :self.max_modes]
+        lam, X = _refined(K, M, Rr, lam, X)
         D = np.zeros((an.n_dof, X.shape[1]))
         D[yz] = X
         D = D / np.abs(D).max(axis=0)
@@ -542,6 +546,32 @@ class _RatePoint:
         self.B = p.B0 + h * B_x
         self.Nx = p.Nx + h * Nx_x
         self.C = p.C0
+
+
+def _refined(K, M, R, lam: np.ndarray, X: np.ndarray, steps: int = 2) -> Tuple[np.ndarray, np.ndarray]:
+    """The Ritz pairs ``(lam, X)`` of ``K x = lam M x`` on the ``M``-orthogonal complement of
+    ``R`` made exact by Newton on the bordered system ``K x - M R mu = lam M x``,
+    ``R^T M x = 0``, ``x^T M x = 1``. On a straight section ``R`` (the rigid in-plane motions)
+    is in the null space of ``K`` and the Ritz pairs are exact already; on a curved one it is
+    not, and the Ritz vectors of the unconstrained eigenvectors' span miss by 1e-5 (GB-007)."""
+    MR = np.asarray(M @ R)
+    RMR = R.T @ MR
+    lam, X = lam.copy(), X.copy()
+    n = X.shape[0]
+    for k in range(X.shape[1]):
+        x = X[:, k] - R @ np.linalg.solve(RMR, MR.T @ X[:, k])
+        x = x / np.sqrt(x @ (M @ x))
+        lk = float(lam[k])
+        mu = np.linalg.solve(RMR, R.T @ (K @ x))
+        for _ in range(steps):
+            Mx = np.asarray(M @ x)
+            r = np.concatenate([K @ x - lk * Mx - MR @ mu, MR.T @ x, [0.5 * (x @ Mx - 1.0)]])
+            J = sp.bmat([[K - lk * M, sp.csr_matrix(np.hstack([-Mx[:, None], -MR]))],
+                         [sp.csr_matrix(np.vstack([MR.T, Mx[None, :]])), None]], format="csc")
+            d = spla.spsolve(J, -np.concatenate([r[:n], r[n:]]))
+            x, lk, mu = x + d[:n], lk + float(d[n]), mu + d[n + 1:]
+        X[:, k], lam[k] = x, lk
+    return lam, X
 
 
 def _orthonormal(W: np.ndarray, A) -> np.ndarray:

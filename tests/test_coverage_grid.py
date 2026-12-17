@@ -161,8 +161,9 @@ def test_the_exclusions_name_cells_of_the_grid():
 #: operator derivative (``solid.operator_derivative``), against central differences of the
 #: section rebuilt with the changed ply. B3.1 built the 6 x 6, mass, Benscoter and second-order
 #: terms and the ply stresses; B3.2 the damping matrix, loads and thermal outputs; B3.3 the beam
-#: and spectral mode bases, the spectrum, lateral loads and thermal end zones (the solid-GBT
-#: basis follows in #344).
+#: and spectral mode bases, the spectrum (with a tapered mode's first-order terms), lateral
+#: loads, thermal end zones and a prestress load's geometric stiffness (the solid-GBT basis
+#: follows in #344).
 from anisotropic_section_model.ply_failure import material_strength  # noqa: E402
 from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  # noqa: E402
@@ -311,19 +312,27 @@ def _beam_basis_derivative(an, param):
 
 
 _SPECTRUM_MODES = 4
+#: a tapered spectrum mode's first-order terms (R13 sections 6c, 6d)
+_FIRST_ORDER = ("lam_rate", "lam_shift", "transport")
 
 
 def _spectrum(an):
     spec = SectionSpectrum(an, n_modes=_SPECTRUM_MODES)
     ms = spec.modes
     # the area operator of int |g|^2 dA, to turn a rebuilt section's modes to these phases
-    return {"lam": np.array([m.lam for m in ms]), "phi": np.array([m.phi for m in ms]),
-            "area": _area(spec.analysis)}
+    out = {"lam": np.array([m.lam for m in ms]), "phi": np.array([m.phi for m in ms]),
+           "area": _area(spec.analysis)}
+    if spec.tapered is not None:
+        out.update({key: np.array([getattr(m, key) for m in ms]) for key in _FIRST_ORDER})
+    return out
 
 
 def _spectrum_derivative(an, param):
     d = spectrum_derivative(SectionSpectrum(an, n_modes=_SPECTRUM_MODES), param)
-    return {"lam": d.lam, "phi": d.phi}
+    out = {"lam": d.lam, "phi": d.phi}
+    if d.lam_rate is not None:
+        out.update(lam_rate=d.lam_rate, lam_shift=d.lam_shift, transport=d.transport)
+    return out
 
 
 def _matched_spectrum(base, values):
@@ -335,7 +344,9 @@ def _matched_spectrum(base, values):
     for j in range(len(idx)):
         c = np.vdot(base["phi"][j], base["area"] @ phi[j].ravel())
         phi[j] *= np.conj(c) / abs(c)
-    return {"lam": lam, "phi": phi}
+    out = {"lam": lam, "phi": phi}
+    out.update({key: values[key][idx] for key in _FIRST_ORDER if key in values})
+    return out
 
 
 #: a body force with a rate along the beam, its nodal forces held (built once on the box)
@@ -389,6 +400,7 @@ def _basis_values(b, Q=None):
                    mass_blocks_rate=np.einsum("ai,klab,bj->klij", Q, b.mass_blocks_rate, Q))
     out.update({f"load {k}": Q2.T @ v for k, v in b.loads.items()})
     out.update({f"load rate {k}": Q2.T @ v for k, v in b.load_rates.items()})
+    out.update({f"load geometric {k}": Q2.T @ v @ Q2 for k, v in b.load_geometric.items()})
     return out
 
 
@@ -396,7 +408,8 @@ def _spectral_basis(an):
     from anisotropic_section_model.solid.mode_basis import _Operators
 
     an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
-    b = solid_mode_basis(an, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True)
+    b = solid_mode_basis(an, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True,
+                         prestress_loads={"lateral": _LATERAL})
     out = _basis_values(b)
     # to turn a rebuilt basis's decaying fields to these (their phase is the solver's)
     out["_basis"], out["_metric"] = b, _Operators(an).metric
@@ -405,13 +418,15 @@ def _spectral_basis(an):
 
 def _spectral_basis_derivative(an, param):
     an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
-    d = mode_basis_derivative(an, param, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True)
+    d = mode_basis_derivative(an, param, "spectral", _SPECTRAL_MODES, loads={"hot": _FIELD}, geometric=True,
+                              prestress_loads={"lateral": _LATERAL})
     out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks,
            "geometric": d.geometric}
     if d.stiffness_rate is not None:
         out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
     out.update({f"load {k}": v for k, v in d.loads.items()})
     out.update({f"load rate {k}": v for k, v in d.load_rates.items()})
+    out.update({f"load geometric {k}": v for k, v in d.load_geometric.items()})
     return out
 
 
@@ -424,6 +439,46 @@ def _matched_basis(base, values):
     W, _, Vt = np.linalg.svd(b.fields[:, n - nd:].T @ (base["_metric"] @ b0.fields[:, n - nd:]))
     Q = np.eye(n)
     Q[n - nd:, n - nd:] = W @ Vt
+    return _basis_values(b, Q)
+
+
+_GBT_MODES = 2
+
+
+def _gbt_basis(an):
+    from anisotropic_section_model.solid.mode_basis import _Operators
+
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    b = solid_mode_basis(an, "solid_gbt", _GBT_MODES, loads={"hot": _FIELD}, geometric=True)
+    out = _basis_values(b)
+    out["_basis"], out["_metric"] = b, _Operators(an).metric
+    return out
+
+
+def _gbt_basis_derivative(an, param):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    d = mode_basis_derivative(an, param, "solid_gbt", _GBT_MODES, loads={"hot": _FIELD}, geometric=True)
+    out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks,
+           "geometric": d.geometric}
+    if d.stiffness_rate is not None:
+        out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
+    out.update({f"load {k}": v for k, v in d.loads.items()})
+    out.update({f"load rate {k}": v for k, v in d.load_rates.items()})
+    return out
+
+
+def _matched_groups(base, values):
+    """A rebuilt solid-GBT basis with each group's fields turned (orthogonal Procrustes in the
+    base's metric) to the base's: the parallel transport of each group's span."""
+    b0, b = base["_basis"], values["_basis"]
+    kinds = [lab.kind for lab in b0.labels]
+    assert kinds == [lab.kind for lab in b.labels]
+    n = b0.mass.shape[0]
+    Q = np.eye(n)
+    for kind in dict.fromkeys(kinds[6:]):
+        idx = [i for i in range(6, n) if kinds[i] == kind]
+        W, _, Vt = np.linalg.svd(b.fields[:, idx].T @ (base["_metric"] @ b0.fields[:, idx]))
+        Q[np.ix_(idx, idx)] = W @ Vt
     return _basis_values(b, Q)
 
 
@@ -445,25 +500,36 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "lateral loads": (_lateral, _lateral_derivative),
     "thermal end zone": (_end_zone, _end_zone_derivative),
     "spectral mode basis": (_spectral_basis, _spectral_basis_derivative),
-    "solid-GBT mode basis": (lambda an: {}, lambda an, p: mode_basis_derivative(an, p, "solid_gbt", 2)),
+    "solid-GBT mode basis": (_gbt_basis, _gbt_basis_derivative),
 }
 
 #: outputs whose rebuilt values are matched to the base's before differencing
-D_MATCHED = {"spectrum": _matched_spectrum, "spectral mode basis": _matched_basis}
+D_MATCHED = {"spectrum": _matched_spectrum, "spectral mode basis": _matched_basis,
+             "solid-GBT mode basis": _matched_groups}
 
 #: steps other than ``PARAMETERS``'s: the spectral basis' decaying fields have a large fifth
 #: derivative in the angle on a curved and twisted section (the truncation at 0.5 degrees is
-#: 6e-5, at 0.25 degrees 4e-6)
-D_STEPS = {("spectral mode basis", "angle"): 0.25}
+#: 6e-5, at 0.25 degrees 4e-6). The solid-GBT basis keeps an axial warping field that is
+#: nearly dependent on the others (1e-5 of its size), whose span turns fast with the ply: the
+#: truncation is 1e-2 at 0.5 degrees of angle and 2e-2 at 0.01 degrees of tilt, falling as h^4
+D_STEPS = {("spectral mode basis", "angle"): 0.25, ("solid-GBT mode basis", "angle"): 0.05,
+           ("solid-GBT mode basis", "tilt"): 1.5e-3}
 
 #: cells the derivatives do not reach yet, and the issue that adds them
-D_REFUSED: Dict[Tuple[str, str], str] = {("solid-GBT mode basis", g): "#344" for g in D_GEOMETRIES}
+D_REFUSED: Dict[Tuple[str, str], str] = {}
 
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
 #: carries the elastic part's round-off, about 1e-8 of the loss on a curved section; a free
-#: beam's strains and forces that the parameter does not change are round-off, 1e-10)
+#: beam's strains and forces that the parameter does not change are round-off, 1e-10; a
+#: tapered mode's first-order terms are ratios of near-cancelling sums, round-off 1e-9 of
+#: their size, which a tilt, changing them by 1e-5, reaches, and the transport also holds the
+#: left vector of ``mode_basis._eigenspace``, whose shift 1e-9 off the eigenvalue leaves 1e-7
+#: of it, which moves with the scipy version; the mass blocks, which a tilt
+#: changes only through the solid-GBT basis' fields, see their round-off at its small step,
+#: which varies with the BLAS threads: 2e-10 of the blocks on one thread)
 D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
-           "force_rate": 1e-13}
+           "force_rate": 1e-13, "lam_rate": 3e-9, "lam_shift": 3e-9, "transport": 1e-7,
+           "mass_blocks": 5e-10}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
