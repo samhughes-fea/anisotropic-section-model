@@ -51,7 +51,7 @@ TiltParameter, material_derivative, solid_section_derivative, point_stress_deriv
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 import numpy.typing as npt
@@ -530,7 +530,11 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
 
 def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
                              geometric: bool = False, taper=None,
-                             laminates: Optional[Dict[int, Any]] = None) -> SectionDerivative:
+                             laminates: Optional[Dict[int, Any]] = None, *,
+                             mode_basis: Optional[str] = None, mode_basis_modes: int = 0,
+                             hygrothermal: Optional[Mapping[str, Any]] = None,
+                             mode_basis_geometric: bool = False,
+                             prestress_loads: Optional[Mapping[str, Any]] = None) -> SectionDerivative:
     """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle, ply-thickness or ply-tilt
     (``TiltParameter``) ``param``.
 
@@ -551,8 +555,38 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
     (``SectionTaper.parts``, a thin-walled taper such as ``section_taper_from_geometry``
     gives) needs it: ``section_analysis_derivative`` then adds ``d.wall_axial`` times the
     laminate's share, exactly as for a thin-walled section. Without ``laminates`` it is 0.
+
+    ``mode_basis``, ``mode_basis_modes``, ``hygrothermal``, ``mode_basis_geometric`` and
+    ``prestress_loads`` are ``SectionAnalysis.from_solid``'s: with them the derivative also
+    carries ``mode_basis`` (``solid.mode_basis_derivative.mode_basis_derivative`` of that
+    basis, its named loads' vectors included) and ``hygrothermal`` (per name, the
+    derivatives of the free beam strains and forces, ``hygrothermal_derivative``), which
+    ``section_analysis_derivative`` passes on (contract v3.17). Every geometry is exact:
+    straight, curved, twisted and tapered, to first or second order.
     """
-    return derivative_to_b(_engine_solid_section_derivative(an, param, benscoter, geometric, taper, laminates))
+    from dataclasses import replace
+
+    d = _engine_solid_section_derivative(an, param, benscoter, geometric, taper, laminates)
+    if mode_basis is not None:
+        from anisotropic_section_model.solid.mode_basis_derivative import mode_basis_derivative
+
+        d = replace(d, mode_basis=mode_basis_derivative(an, param, mode_basis, int(mode_basis_modes),
+                                                        loads=dict(hygrothermal) if hygrothermal else None,
+                                                        geometric=mode_basis_geometric,
+                                                        prestress_loads=prestress_loads))
+    elif mode_basis_geometric or prestress_loads:
+        raise ValueError("mode_basis_geometric and prestress_loads need a mode_basis")
+    if hygrothermal:
+        from anisotropic_section_model.section_analysis import SectionHygrothermal
+        from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative
+
+        out = {}
+        for name, load in hygrothermal.items():
+            h = hygrothermal_derivative(an, load, param)
+            out[str(name)] = SectionHygrothermal(np.array(h.free_strains, dtype=np.float64),
+                                                 np.array(h.forces, dtype=np.float64))
+        d = replace(d, hygrothermal=out)
+    return derivative_to_b(d)
 
 
 def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool = False, geometric: bool = False,

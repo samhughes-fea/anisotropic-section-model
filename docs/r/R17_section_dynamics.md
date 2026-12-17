@@ -225,7 +225,7 @@ an end, is $\lambda(\omega)$ from section 3.6: the beam code reads it from
 | Inputs | `solid_mode_basis(geometric=, prestress_loads=)`, `SectionAnalysis.from_solid(mode_basis_geometric=, prestress_loads=)` |
 | (R17.4) | `SectionSpectrum(omega=)`, `SpectralMode.propagating` |
 | (R17.5) | `SectionSpectrum.cut_on_frequencies`; `ModeBasis.cut_on`, `frequency_limit`, `basis_cut_on`, `CUT_ON_TOL` |
-| Contract | `mode_basis.geometric`, `load_geometric`, `mass_blocks`, `mass_blocks_rate` (contract 3.16, B); `mode_basis.cut_on`, `frequency_limit` (3.17) |
+| Contract | `mode_basis.geometric`, `load_geometric`, `mass_blocks`, `mass_blocks_rate` (contract 3.16, B); `mode_basis.cut_on`, `frequency_limit` (3.18) |
 
 ## 6. Limits
 

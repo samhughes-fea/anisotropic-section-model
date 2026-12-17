@@ -29,7 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.17 (next): frequency limits of the mode basis
+### v3.18 (next): frequency limits of the mode basis
 
 B1 of the parity plan, part 2; theory in [R17](../r/R17_section_dynamics.md) section 3.7.
 Every `mode_basis` of a section with mass carries two more optional fields, frame free:
@@ -43,7 +43,33 @@ Every `mode_basis` of a section with mass carries two more optional fields, fram
 Both are `None` for a section without mass. The decay of the kept modes at a frequency,
 for the span mesh check, comes from `SectionSpectrum(omega=)` on the section.
 
-### v3.16: section dynamics of the mode basis
+### v3.17 (next): derivatives of the mode basis and thermal loads
+
+B3.4 of the parity plan; theory in [R8](../r/R8_layup_derivatives.md) section 3.16.
+`solid.layup_sensitivity.solid_section_derivative(an, param, ..., mode_basis=, mode_basis_modes=,
+hygrothermal=, mode_basis_geometric=, prestress_loads=)` takes the same arguments as
+`SectionAnalysis.from_solid` and fills two new optional fields of `SectionDerivative`, which
+`section_analysis_derivative` passes on as new optional fields of `SectionAnalysisDerivative`,
+in frame B:
+
+- `mode_basis`: a `solid.mode_basis_derivative.ModeBasisDerivative` of the station's
+  `mode_basis`, field for field (`stiffness`, `mass`, `mass_blocks`, `damping`, `loads`,
+  `geometric`, `load_geometric`, and on a tapered section `stiffness_rate`, `mass_rate`,
+  `load_rates`, `mass_blocks_rate`), on the same rows. The spectral and solid-GBT bases'
+  derivatives are in the transport gauge of their spans (R8 section 3.12): a beam on the
+  basis has the same response for any basis of the span, so its responses' derivatives are
+  exact, but the derivative of one field is not that of a rebuilt basis' same-numbered field.
+- `hygrothermal[name]`: a `SectionHygrothermal` of the derivatives of the load's
+  `free_strains` and `forces`.
+
+Both are `None` unless asked for; a derivative whose basis or load names differ from the
+section's is refused. A section solved with `initial_curvature` or `taper_rates` needs no
+split taper: its 6 × 6 already holds the taper, and every field's derivative is exact on
+straight, curved, twisted and tapered sections (first and second order), checked against
+differences of rebuilt sections in the coverage grid. `SECTION_API_VERSION = (3, 17)`
+(renumbered to the next free minor on merge).
+
+### v3.16 (next): section dynamics of the mode basis
 
 B1 of the parity plan, part 1; theory in [R17](../r/R17_section_dynamics.md).
 `SectionAnalysis.from_solid(mode_basis=..., mode_basis_geometric=True, prestress_loads={name: SectionLoad})`

@@ -13,7 +13,7 @@ frequency and the frequency limits of a mode basis.
   frequency; a tapered station's ``lam_rate`` matches the moved stations' at the frequency;
 - ``ModeBasis.cut_on`` and ``frequency_limit``: the basis' own cut-ons bound the section's
   from above in order (minimax); a beam basis is limited by the first cut-on, a richer
-  basis reaches higher; the contract carries them (3.17).
+  basis reaches higher; the contract carries them (3.18).
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def _annulus(r_in, r_out, mat, n_theta=64, n_r=2):
 
 
 def test_contract_version():
-    assert SECTION_API_VERSION >= (3, 17)
+    assert SECTION_API_VERSION >= (3, 18)
 
 
 # --------------------------------------------------------------------------- #

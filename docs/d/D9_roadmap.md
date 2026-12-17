@@ -101,8 +101,10 @@ The damping matrix (every geometry), the thermal free beam and superposed therma
 beam and spectral mode bases, the spectrum, lateral loads on every geometry, tapered thermal
 loads and end zones (R8 sections 3.12 to 3.15), and its second part the solid-GBT basis,
 prestress-load geometric stiffness and a tapered spectrum's first-order terms, so the
-derivative grid refuses no cell. Next in B3: the contract minor for 1d-fem's F6, then the
-thin-walled engine.
+derivative grid refuses no cell. B3.4 puts them in the contract (3.17):
+`section_analysis_derivative` carries the mode basis' and named thermal loads' derivatives
+on every geometry, for 1d-fem's F6; worked example 59 checks it on a tapered blade cut
+and found SM-020. Next in B3: the thin-walled engine.
 
 ```{mermaid}
 flowchart TB
@@ -155,7 +157,7 @@ unit section force and per named load such as the centrifugal one, and the mass 
 displacement direction, from which a beam code forms the spin softening and Coriolis
 matrices for any rotor axis (R17, contract 3.16). Part 2 adds the section's spectrum at a
 frequency, its cut-on frequencies and the frequency limit of a basis (R17 sections 3.6 and
-3.7, contract 3.17). Next in B1: the rotating spectrum with the Coriolis coupling,
+3.7, contract 3.18). Next in B1: the rotating spectrum with the Coriolis coupling,
 checked on a spinning ring's whirl and a prestressed box against shell-fem (part 3).
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).

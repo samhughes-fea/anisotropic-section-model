@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 17)
+SECTION_API_VERSION: Tuple[int, int] = (3, 18)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -865,7 +865,7 @@ class SectionAnalysis:
         ``mode_basis.load_geometric``; ``mode_basis.mass_blocks`` is always there
         (contract v3.16, R17). On a section with mass ``mode_basis.cut_on`` and
         ``mode_basis.frequency_limit`` give the section's cut-on frequencies and the first
-        one the basis misses (contract v3.17, R17 section 3.7).
+        one the basis misses (contract v3.18, R17 section 3.7).
 
         ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
         fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a

@@ -35,6 +35,7 @@ requests.
 | [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
 | [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
+| [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -597,6 +598,27 @@ The distributed-load, eigenstress and mode-basis blocks went through `_to_materi
 **Fix.** `_to_material` uses `material_axes(theta, alpha, tilt)`.
 `test_distributed_load_and_eigenstress_blocks_on_tilted_plies` fails before the fix.
 Found while differentiating distributed loads (B3.3, #340).
+
+### SM-020
+
+**Status:** Open, found 2026-12-17 ([#348](https://github.com/samhughes-fea/anisotropic-section-model/issues/348)).
+
+**Symptom.** A blade cut from `section_mesh_from_cut` (a 2 m tapered NACA 0024 segment,
+734 nodes, worked example 59) solved with `initial_curvature=(0, -0.05, -0.052)` and its
+`taper_rates` changes its 6 × 6 by 2.8e-5 of the largest entry when every node moves by
+1e-13 m. With only some of the three it is quieter: tapered 2e-7; tapered and prebent 3e-7
+(its thermal forces 3e-5); tapered and pretwisted 6e-8; prebent and pretwisted without a
+taper 1e-8. Differences of rebuilt stations cannot check a derivative of that 6 × 6 below
+about 1e-3. The coverage grid's box, whose rates are large for its size, does not show it.
+
+**Root cause (suspected).** `_tapered_solution` chains two shifted solves of
+`_solve_rate_system` (`X0`, then `Xx` from `X0`). At the Schur shifts `±i|k|` of a small rate
+`k`, near the Saint-Venant cluster at 0, each solve is nearly singular, and the chain
+amplifies twice. Refining the whole chain brings the round-off to 4e-7, while each solve's
+residual stays at 3e-9 of its right-hand side. Refining each column's solve, or scaling the
+saddle's rows and columns, does not help.
+
+**Fix.** Not yet. Example 59 leaves this combination out and measures it.
 
 ## GBT and restrained torsion (GB)
 

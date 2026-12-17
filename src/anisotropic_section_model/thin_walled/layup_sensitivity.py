@@ -195,6 +195,12 @@ class SectionDerivative:
     #: ``d damping`` (6, 6), the section's loss stiffness (``SolidSectionAnalysis.damping_matrix``),
     #: on a section whose materials carry loss factors; ``None`` otherwise
     damping: Optional[npt.NDArray[np.float64]] = None
+    #: ``d mode_basis`` (``solid.mode_basis_derivative.ModeBasisDerivative``) when
+    #: ``solid_section_derivative`` was asked for the section's mode basis; ``None`` otherwise
+    mode_basis: Optional[Any] = None
+    #: ``d hygrothermal``: per named load, a ``SectionHygrothermal`` of the derivatives of its
+    #: free beam strains and forces, when ``solid_section_derivative`` was given the loads
+    hygrothermal: Optional[Dict[str, Any]] = None
     #: ``"B"`` as ``section_derivative`` and ``solid_section_derivative`` hand it out (contract
     #: v3); ``"engine"`` inside the solvers
     frame: str = "engine"
@@ -701,6 +707,13 @@ class SectionAnalysisDerivative:
     is the derivative of ``SectionAnalysis.mass_matrix()``. ``axial_points`` is a
     quadrature whose sums are the derivatives of the section's ``axial_points`` sums
     (``with_pretwist`` and the fourth-order energy are linear in them).
+
+    ``mode_basis`` (a ``solid.mode_basis_derivative.ModeBasisDerivative`` in B) and
+    ``hygrothermal`` (name -> ``SectionHygrothermal`` of the derivatives of the free beam
+    strains and forces) are filled when the ``solid_section_derivative`` was taken with the
+    same ``mode_basis`` and ``hygrothermal`` arguments as ``SectionAnalysis.from_solid``
+    (contract v3.17). A section solved with ``initial_curvature`` or ``taper_rates`` has every
+    field exactly, its taper and turning frame in.
     """
 
     parameter: LayupParameter
@@ -715,7 +728,23 @@ class SectionAnalysisDerivative:
     gbt_mass: Optional[npt.NDArray[np.float64]] = None
     gbt_geometric: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
     damping: Optional[npt.NDArray[np.float64]] = None
+    mode_basis: Optional[Any] = None
+    hygrothermal: Optional[Dict[str, Any]] = None
     frame: str = "B"
+
+
+def _check_named(sa, d: SectionDerivative) -> None:
+    """``d``'s mode basis and named loads must be those of ``sa`` when it has them."""
+    if d.mode_basis is not None:
+        mb = getattr(sa, "mode_basis", None)
+        if mb is None or mb.mass.shape != d.mode_basis.mass.shape:
+            raise ValueError("the derivative's mode basis does not match the section's (build both with the same "
+                             "mode_basis and mode_basis_modes)")
+    if d.hygrothermal is not None:
+        names = set(sa.hygrothermal or ())
+        if set(d.hygrothermal) != names:
+            raise ValueError(f"the derivative's hygrothermal loads {sorted(d.hygrothermal)} are not the section's "
+                             f"{sorted(names)}")
 
 
 def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDerivative:
@@ -765,6 +794,8 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
         kw["geometric_terms"] = np.array(d.geometric_terms, dtype=np.float64, copy=True)
     if d.damping is not None:
         kw["damping"] = np.array(d.damping, dtype=np.float64, copy=True)
+    _check_named(sa, d)
+    kw["mode_basis"], kw["hygrothermal"] = d.mode_basis, d.hygrothermal
     if d.gbt_stiffness is not None:
         Kg = np.array(d.gbt_stiffness, dtype=np.float64, copy=True)
         Kg[:6, :6] += dK - dK0
