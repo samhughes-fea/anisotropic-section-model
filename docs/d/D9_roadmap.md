@@ -161,8 +161,9 @@ Phase 2 of the parity plan has started. B1 (section dynamics, gap G15, roadmap P
 is in the solid engine: the geometric stiffness of a mode basis under any prestress, per
 unit section force and per named load such as the centrifugal one, and the mass split by
 displacement direction, from which a beam code forms the spin softening and Coriolis
-matrices for any rotor axis (R17, contract 3.16). Next in B1: the dynamic spectrum and the
-basis' frequency limit (part 2), then the rotating spectrum with the Coriolis coupling,
+matrices for any rotor axis (R17, contract 3.16). Part 2 adds the section's spectrum at a
+frequency, its cut-on frequencies and the frequency limit of a basis (R17 sections 3.6 and
+3.7, contract 3.18). Next in B1: the rotating spectrum with the Coriolis coupling,
 checked on a spinning ring's whirl and a prestressed box against shell-fem (part 3).
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).

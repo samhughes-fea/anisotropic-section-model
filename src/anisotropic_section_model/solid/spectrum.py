@@ -153,6 +153,15 @@ THROUGH_THICKNESS = "through-thickness"
 #: share of the energy in hoop strain (``eps_ss``) above which a mode is in-plane deformation
 IN_PLANE_SHARE = 0.25
 
+#: ``omega^2`` below which a cut-on frequency is a zero of ``E`` (a rigid motion), relative to
+#: the largest ``omega^2`` the mesh holds (``|E|_inf / |M_rho|_inf``): a zero sits at round-off
+#: of that scale, ~1e-16
+_ZERO = 1e-12
+
+#: largest ``|Re lambda| / |lambda|`` of a propagating wave at a frequency (round-off of the
+#: Arnoldi residual; an evanescent or decaying mode is many decades above)
+_PROPAGATING = 1e-7
+
 _XX, _YY, _ZZ, _YZ, _XZ, _XY = range(6)
 
 
@@ -169,7 +178,8 @@ class SpectralMode:
         Nodal displacement ``(g_x, g_y, g_z)`` (``x`` the beam axis, engine frame), unit
         ``int |g|^2 dA``.
     decay_length : float
-        ``1 / |Re lambda|`` [m]: the distance in which the mode falls by ``e``.
+        ``1 / |Re lambda|`` [m]: the distance in which the mode falls by ``e`` (``inf`` for
+        a propagating wave).
     wavelength : float
         ``2 pi / |Im lambda|`` [m], ``inf`` for a real ``lambda``.
     in_plane_fraction, wall_fraction : float
@@ -188,6 +198,10 @@ class SpectralMode:
         At a repeated eigenvalue the modes are turned to the taper's branches (R13 section
         6e); a term that has no single-mode value there (the transport of a pair the taper
         splits, for one) is NaN, with a ``RuntimeWarning``.
+    propagating : bool
+        At a frequency (``SectionSpectrum(omega=)``): ``lambda`` is imaginary, a wave that
+        travels along the beam without decay. Its ``lam`` is the member of the pair with
+        ``Im lambda > 0``. Always ``False`` at ``omega = 0``.
     """
 
     lam: complex
@@ -201,6 +215,7 @@ class SpectralMode:
     lam_rate: complex = 0j
     lam_shift: complex = 0j
     transport: complex = 0j
+    propagating: bool = False
 
     @property
     def local_rate(self) -> complex:
@@ -225,6 +240,14 @@ class SectionSpectrum:
     shift : complex, optional
         Look for the eigenvalues nearest ``shift`` [1/m] instead of the slowest ones (a
         complex shift solves in complex arithmetic). The default sits just off zero.
+    omega : float
+        Angular frequency [rad/s] of a harmonic motion ``g e^{i omega t}`` (R17 section 3.6).
+        The pencil gains the section's inertia, ``E - omega^2 M_rho``; ``lambda = 0`` is then
+        no longer an eigenvalue (below the first cut-on frequency the 12 central solutions
+        become the beam's waves: two travelling, extension and torsion, and the bending pair,
+        travelling and evanescent), so nothing is projected out and ``modes`` lists the
+        propagating waves first (``SpectralMode.propagating``), then the decaying modes.
+        ``central_basis`` and ``central_flexibility`` stay those of ``omega = 0``.
 
     Notes
     -----
@@ -234,9 +257,15 @@ class SectionSpectrum:
     ``analysis.flexibility()`` to round-off.
     """
 
-    def __init__(self, analysis, n_modes: int = 12, shift: Optional[complex] = None) -> None:
+    def __init__(self, analysis, n_modes: int = 12, shift: Optional[complex] = None, *,
+                 omega: float = 0.0) -> None:
         if n_modes < 1:
             raise ValueError("n_modes must be at least 1")
+        omega = float(omega)
+        if not np.isfinite(omega) or omega < 0.0:
+            raise ValueError("omega must be a finite angular frequency >= 0 [rad/s]")
+        #: angular frequency [rad/s] of the harmonic motion (0: the static spectrum)
+        self.omega = omega
         #: the tapered analysis, or ``None`` for a prismatic section
         self.tapered = None
         if getattr(analysis, "taper_rates", None) is not None:
@@ -278,7 +307,30 @@ class SectionSpectrum:
         G = ((Cx - Cx.T) / L).tocsr()
         M = (0.5 * (Mx + Mx.T) / L ** 2).tocsr()
         E = (0.5 * (E + E.T)).tocsr()
+        if self.omega > 0.0:
+            E = (E - self.omega ** 2 * self._inertia).tocsr()
         return E, G, M
+
+    @cached_property
+    def _inertia(self) -> sp.csr_matrix:
+        """``M_rho = int rho N^T N dA`` on the free coordinates (the station's)."""
+        from anisotropic_section_model.solid.mode_basis import _Operators
+
+        T = self.analysis.T
+        M = T.T @ _Operators(self.analysis).full["M"] @ T
+        return (0.5 * (M + M.T)).tocsr()
+
+    def cut_on_frequencies(self, count: int = 6) -> npt.NDArray[np.float64]:
+        """The section's lowest ``count`` cut-on frequencies [rad/s], ascending: the
+        ``omega`` at which ``lambda = 0`` is an eigenvalue, ``E phi = omega^2 M_rho phi``
+        (a motion uniform along the beam, the section's own in-plane and warping
+        resonances; R17 section 3.7). The zero frequencies of ``E``'s null space (the plane
+        rigid motions of a straight section) are left out. Above the first cut-on a section
+        deformation travels along the beam as a wave of its own: a beam model without it
+        is valid only below (``ModeBasis.frequency_limit``)."""
+        if count < 1:
+            raise ValueError("count must be at least 1")
+        return _cut_on(self.analysis, int(count))
 
     @property
     def n(self) -> int:
@@ -451,27 +503,63 @@ class SectionSpectrum:
         sigma: complex = 1e-3 if self.shift is None else self.shift * L
         complex_shift = isinstance(sigma, complex) and sigma.imag != 0.0
         apply = self._solve_pencil(sigma)
-        project = self._projector
         dtype = np.complex128 if complex_shift else np.float64
+        if self.omega > 0.0:
+            # no eigenvalue at zero: the central solutions are the beam's waves, found with the rest
+            def project(z):
+                return z
+
+            n_central = 0
+            k = min(2 * n - 2, 4 * self.n_modes + 32)
+        else:
+            project = self._projector
+            n_central = self.central_basis.shape[1]
+            F, S = self.central_flexibility, np.asarray(self.analysis.flexibility)
+            err = float(np.abs(F - S).max() / np.abs(S).max())
+            if err > _CENTRAL_FLEXIBILITY_RTOL:
+                raise ValueError(f"the central space does not carry the section's flexibility (relative "
+                                 f"difference {err:.2e}); its spectrum would be wrong")
+            k = min(2 * n - n_central - 2, 4 * self.n_modes + 8)
 
         def matvec(v):
             v = np.asarray(v).ravel()
             return project(apply(project(v)))
 
         op = spla.LinearOperator((2 * n, 2 * n), matvec=matvec, dtype=dtype)
-        n_central = self.central_basis.shape[1]
-        F, S = self.central_flexibility, np.asarray(self.analysis.flexibility)
-        err = float(np.abs(F - S).max() / np.abs(S).max())
-        if err > _CENTRAL_FLEXIBILITY_RTOL:
-            raise ValueError(f"the central space does not carry the section's flexibility (relative difference "
-                             f"{err:.2e}); its spectrum would be wrong")
-        k = min(2 * n - n_central - 2, 4 * self.n_modes + 8)
         v0 = project(np.random.default_rng(0).standard_normal(2 * n)).astype(dtype)
         with stage("anisotropic_section_model", "section_spectrum") as rec:
             nu, Z = spla.eigs(op, k=k, which="LM", v0=v0, ncv=min(2 * n - n_central - 1, max(2 * k + 1, 20)))
             rec.set("eigenvalues", int(k))
         mu = sigma + 1.0 / nu
+        if self.omega > 0.0:
+            mu, Z = self._refine(mu, Z)
         return mu / L, Z
+
+    def _refine(self, mu: npt.NDArray[np.complex128], Z: npt.NDArray[np.complex128]
+                ) -> Tuple[npt.NDArray[np.complex128], npt.NDArray[np.complex128]]:
+        """Newton (nonlinear inverse iteration) on ``Q(mu) phi = 0`` for each eigenvalue that
+        does not grow into ``x > 0``. At a frequency the 12 central solutions sit close to zero
+        as a cluster of near-defective eigenvalues (the Jordan chains of ``omega = 0``
+        split), which costs the Arnoldi run digits on the rest (relative residuals up to
+        1e-6 at ``omega`` of 1 rad/s); two or three steps restore round-off."""
+        E, G, M = self._ops
+        n = self.n
+        mu = np.array(mu, dtype=np.complex128)
+        Z = np.array(Z, dtype=np.complex128)
+        for i in np.flatnonzero(mu.real <= 1e-4 * np.abs(mu)):
+            m = complex(mu[i])
+            phi = Z[:n, i] / np.linalg.norm(Z[:n, i])
+            for _ in range(4):
+                lu = spla.splu((E + m * G - m ** 2 * M).astype(np.complex128).tocsc())
+                u = lu.solve(np.asarray((G - 2.0 * m * M) @ phi, dtype=np.complex128))
+                step = complex(np.vdot(phi, phi) / np.vdot(phi, u))
+                m -= step
+                phi = u / np.linalg.norm(u)
+                if abs(step) <= 1e-14 * abs(m):
+                    break
+            mu[i] = m
+            Z[:, i] = np.concatenate([phi, m * phi])
+        return mu, Z
 
     @cached_property
     def modes(self) -> List[SpectralMode]:
@@ -482,8 +570,15 @@ class SectionSpectrum:
         E, G, M = self._ops
         Escale = float(abs(E).sum(axis=1).max())
         tol = 1e-6 * np.abs(lam).max()
-        keep = [i for i in range(lam.size) if lam[i].real < -tol]
+        travelling = set()
+        if self.omega > 0.0:
+            # a wave: |Re lambda| at round-off of |lambda| (the pencil is real, so an
+            # imaginary pair +-i k is exact up to the Arnoldi residual)
+            travelling = {i for i in range(lam.size)
+                          if abs(lam[i].real) <= _PROPAGATING * abs(lam[i]) and lam[i].imag > 0.0}
+        keep = [i for i in range(lam.size) if lam[i].real < -tol and i not in travelling]
         keep.sort(key=lambda i: (round(abs(lam[i].real) / tol), lam[i].imag))
+        keep = sorted(travelling, key=lambda i: lam[i].imag) + keep
         if not keep:
             raise ValueError("no decaying eigenvalue was found: every eigenvalue returned is the shift, so the "
                              "central space was not projected out")
@@ -502,7 +597,9 @@ class SectionSpectrum:
             full = an.T @ phi
             inp, wall, norm = self._fractions(full, lam[i])
             full = full / np.sqrt(norm)
-            re = abs(lam[i].real)
+            wave = i in travelling
+            lam_i = complex(0.0, lam[i].imag) if wave else complex(lam[i])
+            re = 0.0 if wave else abs(lam[i].real)
             im = abs(lam[i].imag)
             if wall > 0.5:
                 label = THROUGH_THICKNESS
@@ -510,9 +607,9 @@ class SectionSpectrum:
                 label = IN_PLANE
             else:
                 label = OUT_OF_PLANE
-            out.append(SpectralMode(complex(lam[i]), full.reshape(-1, 3), 1.0 / re,
+            out.append(SpectralMode(lam_i, full.reshape(-1, 3), 1.0 / re if re > 0.0 else np.inf,
                                     2.0 * np.pi / im if im > 1e-9 * re else np.inf, inp, wall, label, float(res),
-                                    *first))
+                                    *first, propagating=wave))
         return out
 
     @cached_property
@@ -523,7 +620,13 @@ class SectionSpectrum:
         assert self.tapered is not None
         t = self.tapered._taper_matrices(untilted=True)
         Cx_x = t["Cx_x"]
-        return t["E_x"], (Cx_x - Cx_x.T).tocsr(), t["Mx_x"]
+        E_x = t["E_x"]
+        if self.omega > 0.0:
+            from anisotropic_section_model.solid.mode_basis import _Operators
+
+            T = self.tapered.T
+            E_x = (E_x - self.omega ** 2 * (T.T @ _Operators(self.tapered).rates["M"] @ T)).tocsr()
+        return E_x, (Cx_x - Cx_x.T).tocsr(), t["Mx_x"]
 
     @cached_property
     def _taper_terms(self):
@@ -537,6 +640,8 @@ class SectionSpectrum:
         E, G, M = self._ops
         L = self.length
         G0, M0 = G * L, M * L ** 2
+        if self.omega > 0.0:
+            E = E + self.omega ** 2 * self._inertia      # the inertia has no tilt or drift
         dE = (mt["E"] - E).tocsr()
         dG = ((mt["Cx"] - mt["Cx"].T) - G0).tocsr()
         dM = (mt["Mx"] - M0).tocsr()
@@ -907,3 +1012,41 @@ def _n_parts(mesh) -> int:
         for m, _ in row:
             join(node, m)
     return len({root(i) for i in used})
+
+
+def _cut_on(analysis, count: int) -> npt.NDArray[np.float64]:
+    """The ``count`` lowest nonzero ``omega`` [rad/s] of ``E phi = omega^2 M_rho phi`` on
+    the free coordinates of ``analysis`` (``SectionSpectrum.cut_on_frequencies``)."""
+    from anisotropic_section_model.solid.mode_basis import _Operators
+
+    an = analysis
+    if getattr(an, "taper_rates", None) is not None:
+        from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+
+        curvature = tuple(getattr(an, "initial_curvature", (0.0, 0.0, 0.0)))
+        an = SolidSectionAnalysis(an.mesh, initial_curvature=curvature if any(curvature) else None)
+    T = an.T
+    E = an._matrices["E"]
+    E = (0.5 * (E + E.T)).tocsc()
+    M = T.T @ _Operators(an).full["M"] @ T
+    M = (0.5 * (M + M.T)).tocsc()
+    if M.diagonal().max() <= 0.0:
+        raise ValueError("the section has no mass (rho = 0), so it has no cut-on frequencies")
+    n = E.shape[0]
+    zeros = 6                                    # at most the six rigid motions sit at zero
+    k = min(n - 2, count + zeros)
+    # shift-invert just below zero: E - sigma M is positive definite
+    scale = float(abs(E).sum(axis=1).max() / abs(M).sum(axis=1).max())
+    sigma = -1e-6 * scale
+    if n <= 400:
+        w = sla.eigh(E.toarray(), M.toarray(), eigvals_only=True)
+    else:
+        w = spla.eigsh(E, k=k, M=M, sigma=sigma, which="LM", return_eigenvectors=False)
+    w = np.sort(np.real(w))
+    w = w[w > _ZERO * scale]
+    if w.size < count and n > 400:
+        k = min(n - 2, 2 * k)
+        w = spla.eigsh(E, k=k, M=M, sigma=sigma, which="LM", return_eigenvectors=False)
+        w = np.sort(np.real(w))
+        w = w[w > _ZERO * scale]
+    return np.sqrt(w[:count])
