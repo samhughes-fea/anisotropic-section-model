@@ -168,6 +168,7 @@ from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  #
                                                                solid_section_derivative)
 from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative  # noqa: E402
 from anisotropic_section_model.solid.mode_basis_derivative import mode_basis_derivative  # noqa: E402
+from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative  # noqa: E402
 from anisotropic_section_model.solid.spectrum_derivative import _area, spectrum_derivative  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
@@ -335,6 +336,22 @@ def _matched_spectrum(base, values):
     return {"lam": lam, "phi": phi}
 
 
+#: a body force with a rate along the beam, its nodal forces held (built once on the box)
+_LATERAL = SectionLoad.body_force(_BASE, (0.0, 2e4, -3e4), rate=(1e3, 0.0, 5e3))
+
+
+def _lateral(an):
+    r = SectionLoads(an).response(_LATERAL)
+    return {"force_rate": r.force_rate, "strain_offset": r.strain_offset, "displacement": r.displacement,
+            "stresses": np.array([st[3] for st in r.stresses])}
+
+
+def _lateral_derivative(an, param):
+    d = section_load_derivative(an, _LATERAL, param)
+    return {"force_rate": d.force_rate, "strain_offset": d.strain_offset, "displacement": d.displacement,
+            "stresses": d.stresses}
+
+
 #: output -> (its values on a section, their derivative for a parameter)
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
@@ -350,6 +367,7 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
         lambda an, p: {"load": _heated_check(an).load_influence_derivative(p)["hot"]}),
     "beam mode basis": (_beam_basis, _beam_basis_derivative),
     "spectrum": (_spectrum, _spectrum_derivative),
+    "lateral loads": (_lateral, _lateral_derivative),
 }
 
 #: outputs whose rebuilt values are matched to the base's before differencing
@@ -357,13 +375,14 @@ D_MATCHED = {"spectrum": _matched_spectrum}
 
 #: cells the derivatives do not reach yet, and why: a tapered free beam is solved along the
 #: span by the load solver, whose derivative comes with the spectrum's (B3.3)
-D_REFUSED = {(o, g): "B3.3" for o in ("thermal free beam", "superposed thermal ply stresses")
+D_REFUSED = {(o, g): "B3.3" for o in ("thermal free beam", "superposed thermal ply stresses", "lateral loads")
              for g in D_GEOMETRIES if D_GEOMETRIES[g][1]}
 
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
 #: carries the elastic part's round-off, about 1e-8 of the loss on a curved section; a free
 #: beam's strains and forces that the parameter does not change are round-off, 1e-10)
-D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10}
+D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
+           "force_rate": 1e-13}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
