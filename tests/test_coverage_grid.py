@@ -168,6 +168,7 @@ from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter,  #
                                                                solid_section_derivative)
 from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative  # noqa: E402
 from anisotropic_section_model.solid.mode_basis_derivative import mode_basis_derivative  # noqa: E402
+from anisotropic_section_model.solid.spectrum_derivative import _area, spectrum_derivative  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
@@ -306,6 +307,34 @@ def _beam_basis_derivative(an, param):
     return out
 
 
+_SPECTRUM_MODES = 4
+
+
+def _spectrum(an):
+    spec = SectionSpectrum(an, n_modes=_SPECTRUM_MODES)
+    ms = spec.modes
+    # the area operator of int |g|^2 dA, to turn a rebuilt section's modes to these phases
+    return {"lam": np.array([m.lam for m in ms]), "phi": np.array([m.phi for m in ms]),
+            "area": _area(spec.analysis)}
+
+
+def _spectrum_derivative(an, param):
+    d = spectrum_derivative(SectionSpectrum(an, n_modes=_SPECTRUM_MODES), param)
+    return {"lam": d.lam, "phi": d.phi}
+
+
+def _matched_spectrum(base, values):
+    """``values`` (a rebuilt section's spectrum) in ``base``'s mode order, each mode turned to
+    its base mode's phase (the derivative holds the phase, ``spectrum_derivative``)."""
+    lam, phi = values["lam"], values["phi"]
+    idx = [int(np.argmin(np.abs(lam - lam0))) for lam0 in base["lam"]]
+    lam, phi = lam[idx], phi[idx].copy()
+    for j in range(len(idx)):
+        c = np.vdot(base["phi"][j], base["area"] @ phi[j].ravel())
+        phi[j] *= np.conj(c) / abs(c)
+    return {"lam": lam, "phi": phi}
+
+
 #: output -> (its values on a section, their derivative for a parameter)
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
@@ -320,7 +349,11 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
         lambda an: {"load": _heated_check(an).load_influence["hot"]},
         lambda an, p: {"load": _heated_check(an).load_influence_derivative(p)["hot"]}),
     "beam mode basis": (_beam_basis, _beam_basis_derivative),
+    "spectrum": (_spectrum, _spectrum_derivative),
 }
+
+#: outputs whose rebuilt values are matched to the base's before differencing
+D_MATCHED = {"spectrum": _matched_spectrum}
 
 #: cells the derivatives do not reach yet, and why: a tapered free beam is solved along the
 #: span by the load solver, whose derivative comes with the spectrum's (B3.3)
@@ -330,7 +363,7 @@ D_REFUSED = {(o, g): "B3.3" for o in ("thermal free beam", "superposed thermal p
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
 #: carries the elastic part's round-off, about 1e-8 of the loss on a curved section; a free
 #: beam's strains and forces that the parameter does not change are round-off, 1e-10)
-D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9}
+D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
@@ -352,6 +385,8 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
     step = _jet_step(an) if D_GEOMETRIES[geometry][2] == 2 else None
     base = values(an)
     vals = {s: values(_box(geometry, param, s * h, step)) for s in (-2, -1, 1, 2)}
+    if output in D_MATCHED:
+        vals = {s: D_MATCHED[output](base, v) for s, v in vals.items()}
     for key, ex in exact.items():
         fd = (vals[-2][key] - 8.0 * vals[-1][key] + 8.0 * vals[1][key] - vals[2][key]) / (12.0 * h)
         # a derivative that vanishes (the mass under an angle) is compared with the value's size
