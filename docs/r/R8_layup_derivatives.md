@@ -368,6 +368,27 @@ so the derivative of a basis rebuilt at a moved parameter matches it after an or
 Procrustes turn of the decaying block. Reduced matrices of the spectral basis are invariant
 to that turn.
 
+The solid-GBT basis orthonormalises five groups in order (axial warping, Poisson warping,
+distortion, distortional warping, Poisson companions; R5 section 3.6), each through its
+span. With $\mathbf{F}_k$ a set that spans group $k$ and changes smoothly, $\mathbf{R}_k$ its
+part G-orthogonal to the plane fields $\mathbf{P}$ and the groups before it ($\mathbf{B}$),
+and $\mathbf{R}_k = \mathbf{E}_k\mathbf{C}_k$, the block moves by
+
+\begin{equation*}
+\mathbf{E}_k' = \mathbf{P}\mathbf{a} + \mathbf{B}\mathbf{b} - \tfrac12\mathbf{E}_k\mathbf{E}_k^\top\mathbf{G}'\mathbf{E}_k
++ (\mathbf{I} - \boldsymbol\Pi_k)\,(\mathbf{F}_k' - \mathbf{P}'\mathbf{c}_P - \mathbf{B}'\mathbf{c}_B)\,\mathbf{C}_k^{+},
+\tag{R8.20a}
+\end{equation*}
+
+with $\mathbf{a}$ and $\mathbf{b}$ from the G-orthogonality to $\mathbf{P}$ and $\mathbf{B}$,
+$\mathbf{c}_P$, $\mathbf{c}_B$ the coefficients of that projection and $\boldsymbol\Pi_k$ the
+projector on $[\mathbf{P}, \mathbf{B}, \mathbf{E}_k]$. The spanning sets are the axial
+warping before its Löwdin turn; the distortional eigenvectors of the in-plane problem on the
+complement of the rigid motions, $\mathbf{K}\mathbf{x} - \mathbf{M}\mathbf{R}\boldsymbol\mu = \lambda\mathbf{M}\mathbf{x}$,
+$\mathbf{R}^\top\mathbf{M}\mathbf{x} = 0$, by one bordered solve each; and the tangents of the
+solves for their axial warping, its rigid and torsion corrections and the companions. Each
+group of a rebuilt basis compares after its own Procrustes turn.
+
 ### 3.13 The spectrum
 
 An eigenpair of the pencil $\mathbf{Q}(\lambda) = \mathbf{E} + \lambda\hat{\mathbf{G}} - \lambda^2\hat{\mathbf{M}}$
@@ -384,6 +405,14 @@ with $\mathbf{Q}'$ assembled from the point rates and $\mathbf{A}$ the area metr
 normalises the mode ($\boldsymbol\varphi^{\mathsf H}\mathbf{A}\boldsymbol\varphi = 1$). The
 phase is held, $\operatorname{Im}\boldsymbol\varphi^{\mathsf H}\mathbf{A}\boldsymbol\varphi' = 0$.
 Eigenvalues must be simple; a mode in a cluster refuses.
+
+On a tapered section a mode's first-order terms (R13 sections 6c, 6d) are ratios
+$-\boldsymbol\psi^\top(\cdot)\boldsymbol\varphi / \boldsymbol\psi^\top\partial_\lambda\mathbf{Q}\boldsymbol\varphi$
+against the left vector $\boldsymbol\psi$ at $-\lambda$, whose scale cancels, and the
+transport also holds $\boldsymbol\varphi_x$, a bordered solve along the beam. Their
+derivatives follow by the product rule with the eigenpair's rate at
+$\boldsymbol\varphi^\top\mathbf{A}\boldsymbol\varphi = 1$, $\boldsymbol\psi$'s rate from the
+transposed pencil, the taper rates' derivatives and the tangent of the bordered solve.
 
 ### 3.14 Lateral loads
 
@@ -443,8 +472,8 @@ product rule with $\lambda'x$ in each exponential.
 `point_rates` (R8.14)–(R8.15), `matrices_rate`, `constraint_rate` and the solve tangents (R8.16);
 `SectionDerivative.damping` (R8.17). `solid.hygrothermal_derivative.hygrothermal_derivative`
 and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18).
-`solid.mode_basis_derivative.mode_basis_derivative` (R8.19)–(R8.20),
-`solid.spectrum_derivative.spectrum_derivative` (R8.21),
+`solid.mode_basis_derivative.mode_basis_derivative` (R8.19)–(R8.20a),
+`solid.spectrum_derivative.spectrum_derivative` (R8.21, and a tapered mode's first-order terms),
 `solid.section_loads_derivative.section_load_derivative` (R8.22) and
 `solid.end_zone_derivative.end_zone_derivative` (section 3.15). `thin_walled.stress_derivative.wall_point_stress_derivative`
 (R8.9)–(R8.11) and `solid.layup_sensitivity.point_stress_derivative`.
@@ -472,10 +501,12 @@ and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18).
   no mesh supplies yet.
 - The second-order taper's derivative is that of its differenced operator rates at a held
   step (section 3.9).
-- The solid-GBT basis, the geometric stiffness of prestress loads and the taper terms of a
-  tapered spectrum have no derivative yet and refuse
-  ([#344](https://github.com/samhughes-fea/anisotropic-section-model/issues/344)), as do a
-  thin-walled check's superposed loads (B3.5 of the parity plan).
+- A thin-walled check's superposed loads have no derivative yet (B3.5 of the parity plan).
+- The solid-GBT basis keeps an axial warping field nearly dependent on the others (1e-5 of
+  its size on the grid's box). Its span turns fast with the ply, so the basis is exact to
+  first order but far from linear: differences of rebuilt bases need steps of 0.05° of angle
+  and 0.0015° of tilt.
+- A tapered spectrum's first-order terms need simple eigenvalues.
 - The spectral basis and the spectrum need the kept decaying eigenvalues to be apart from
   the dropped ones; a cluster that straddles the cut has no derivative.
 
@@ -501,9 +532,12 @@ stresses under a temperature field linear over the section are checked the same 
 every geometry. So are the beam basis (with its geometric stiffness, and the tapered rates,
 load vectors and load rates), the spectral basis (after a Procrustes turn of the decaying
 block; the curved angle at a 0.25° step), the spectrum's eigenvalues and modes (matched by
-phase; tilt is round-off limited at $3	imes10^{-10}$ of $\lambda$ over the step), a body
+phase; tilt is round-off limited at $3\times10^{-10}$ of $\lambda$ over the step), a body
 force's lateral-load response (forces, strain offsets, displacements, stresses) and free and
-clamped thermal end zones at two distances. The solid-GBT basis cells refuse, naming #344. `tests/test_hygrothermal_derivative.py`:
+clamped thermal end zones at two distances, a tapered mode's first-order terms (round-off
+$3\times10^{-9}$ of their size over the step), a prestress load's geometric stiffness on the
+spectral basis and the solid-GBT basis (each group turned by its own Procrustes fit; steps
+0.05° of angle and 0.0015° of tilt). `tests/test_hygrothermal_derivative.py`:
 Tsai–Wu exposure derivatives with a superposed thermal load against differences of the
 rebuilt check, to 1e-5.
 

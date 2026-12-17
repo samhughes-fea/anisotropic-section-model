@@ -442,6 +442,46 @@ def _matched_basis(base, values):
     return _basis_values(b, Q)
 
 
+_GBT_MODES = 2
+
+
+def _gbt_basis(an):
+    from anisotropic_section_model.solid.mode_basis import _Operators
+
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    b = solid_mode_basis(an, "solid_gbt", _GBT_MODES, loads={"hot": _FIELD}, geometric=True)
+    out = _basis_values(b)
+    out["_basis"], out["_metric"] = b, _Operators(an).metric
+    return out
+
+
+def _gbt_basis_derivative(an, param):
+    an = _twin(an, damping=_LOSS, hygrothermal=_EXPANSION)
+    d = mode_basis_derivative(an, param, "solid_gbt", _GBT_MODES, loads={"hot": _FIELD}, geometric=True)
+    out = {"stiffness": d.stiffness, "mass": d.mass, "damping": d.damping, "mass_blocks": d.mass_blocks,
+           "geometric": d.geometric}
+    if d.stiffness_rate is not None:
+        out.update(stiffness_rate=d.stiffness_rate, mass_rate=d.mass_rate, mass_blocks_rate=d.mass_blocks_rate)
+    out.update({f"load {k}": v for k, v in d.loads.items()})
+    out.update({f"load rate {k}": v for k, v in d.load_rates.items()})
+    return out
+
+
+def _matched_groups(base, values):
+    """A rebuilt solid-GBT basis with each group's fields turned (orthogonal Procrustes in the
+    base's metric) to the base's: the parallel transport of each group's span."""
+    b0, b = base["_basis"], values["_basis"]
+    kinds = [lab.kind for lab in b0.labels]
+    assert kinds == [lab.kind for lab in b.labels]
+    n = b0.mass.shape[0]
+    Q = np.eye(n)
+    for kind in dict.fromkeys(kinds[6:]):
+        idx = [i for i in range(6, n) if kinds[i] == kind]
+        W, _, Vt = np.linalg.svd(b.fields[:, idx].T @ (base["_metric"] @ b0.fields[:, idx]))
+        Q[np.ix_(idx, idx)] = W @ Vt
+    return _basis_values(b, Q)
+
+
 #: output -> (its values on a section, their derivative for a parameter)
 D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "6 x 6, mass, Benscoter and second-order terms": (_section_values, _section_derivative),
@@ -460,27 +500,33 @@ D_OUTPUTS: Dict[str, Tuple[Callable, Callable]] = {
     "lateral loads": (_lateral, _lateral_derivative),
     "thermal end zone": (_end_zone, _end_zone_derivative),
     "spectral mode basis": (_spectral_basis, _spectral_basis_derivative),
-    "solid-GBT mode basis": (lambda an: {}, lambda an, p: mode_basis_derivative(an, p, "solid_gbt", 2)),
+    "solid-GBT mode basis": (_gbt_basis, _gbt_basis_derivative),
 }
 
 #: outputs whose rebuilt values are matched to the base's before differencing
-D_MATCHED = {"spectrum": _matched_spectrum, "spectral mode basis": _matched_basis}
+D_MATCHED = {"spectrum": _matched_spectrum, "spectral mode basis": _matched_basis,
+             "solid-GBT mode basis": _matched_groups}
 
 #: steps other than ``PARAMETERS``'s: the spectral basis' decaying fields have a large fifth
 #: derivative in the angle on a curved and twisted section (the truncation at 0.5 degrees is
-#: 6e-5, at 0.25 degrees 4e-6)
-D_STEPS = {("spectral mode basis", "angle"): 0.25}
+#: 6e-5, at 0.25 degrees 4e-6). The solid-GBT basis keeps an axial warping field that is
+#: nearly dependent on the others (1e-5 of its size), whose span turns fast with the ply: the
+#: truncation is 1e-2 at 0.5 degrees of angle and 2e-2 at 0.01 degrees of tilt, falling as h^4
+D_STEPS = {("spectral mode basis", "angle"): 0.25, ("solid-GBT mode basis", "angle"): 0.05,
+           ("solid-GBT mode basis", "tilt"): 1.5e-3}
 
 #: cells the derivatives do not reach yet, and the issue that adds them
-D_REFUSED: Dict[Tuple[str, str], str] = {("solid-GBT mode basis", g): "#344" for g in D_GEOMETRIES}
+D_REFUSED: Dict[Tuple[str, str], str] = {}
 
 #: the round-off of an output's solves relative to its value (the loss part of a complex solve
 #: carries the elastic part's round-off, about 1e-8 of the loss on a curved section; a free
 #: beam's strains and forces that the parameter does not change are round-off, 1e-10; a
 #: tapered mode's first-order terms are ratios of near-cancelling sums, round-off 1e-9 of
-#: their size, which a tilt, changing them by 1e-5, reaches)
+#: their size, which a tilt, changing them by 1e-5, reaches; the mass blocks, which a tilt
+#: changes only through the solid-GBT basis' fields, see their round-off at its small step)
 D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
-           "force_rate": 1e-13, "lam_rate": 3e-9, "lam_shift": 3e-9, "transport": 3e-9}
+           "force_rate": 1e-13, "lam_rate": 3e-9, "lam_shift": 3e-9, "transport": 3e-9,
+           "mass_blocks": 1e-10}
 
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))

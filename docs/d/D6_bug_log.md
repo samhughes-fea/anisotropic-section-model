@@ -41,6 +41,7 @@ requests.
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
+| [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | next |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
@@ -745,6 +746,30 @@ stresses and every committed example number.
 **Verification.** `tests/test_solid_benscoter.py::test_no_twist_warping_shear_coupling_on_a_symmetric_section`
 on the I-section and the box: $K[:6, 6]$ below 1e-9 of $\sqrt{K_{ii} S}$ and $S$ as before.
 Both cases fail on 0.20.0. 1d-fem's I-beam test passes again.
+
+### GB-007
+
+**Status:** Fixed, found 2026-12-17 ([#345](https://github.com/samhughes-fea/anisotropic-section-model/issues/345)).
+
+**Symptom.** On a curved section the distortional modes of `SolidCrossSectionModes` (and so
+the `solid_gbt` mode basis) were off by 1.3e-5 to 3.1e-5 of the field and 1e-7 of the
+eigenvalue on the B3 derivative-grid box, and their layup derivatives disagreed with
+differences of rebuilt sections by 2e-4. On a symmetric section a distortional field could
+change sign from one run to the next.
+
+**Root cause.** The modes solve the in-plane problem on the complement of the rigid in-plane
+motions. `_modes` took the Ritz pairs of that problem in the span of `eigsh`'s unconstrained
+eigenvectors. On a straight section the rigid motions are in the in-plane stiffness's null
+space, so the Ritz pairs are exact; on a curved one they are not ($|KR|/|K| = 7\times10^{-5}$),
+and the span does not hold the constrained eigenvectors. Separately, `eigsh` started from a
+random vector, and each mode's sign is fixed by its largest entry, which a symmetric section
+holds twice with opposite signs.
+
+**Fix.** `cross_section_modes._refined` takes each Ritz pair to the constrained eigenpair by
+Newton on the bordered system (two steps; the residual falls from 7e-7 to 2e-15), and `eigsh`
+starts from a seeded vector. Straight sections change by round-off. The derivative grid's
+solid-GBT cells (`tests/test_coverage_grid.py`) fail before the fix. Found while
+differentiating the solid-GBT basis (B3.3, #344).
 
 ## Closed forms (CF)
 

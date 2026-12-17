@@ -99,9 +99,10 @@ terms and ply stresses now have exact derivatives on curved, twisted and tapered
 The damping matrix (every geometry), the thermal free beam and superposed thermal exposures
 (untapered sections) followed (R8 sections 3.10 and 3.11). B3.3's first part added the
 beam and spectral mode bases, the spectrum, lateral loads on every geometry, tapered thermal
-loads and end zones (R8 sections 3.12 to 3.15). Next in B3: the solid-GBT basis,
-prestress-load geometric stiffness and a tapered spectrum's taper terms (#344), then the
-contract minor for 1d-fem's F6, then the thin-walled engine.
+loads and end zones (R8 sections 3.12 to 3.15), and its second part the solid-GBT basis,
+prestress-load geometric stiffness and a tapered spectrum's first-order terms, so the
+derivative grid refuses no cell. Next in B3: the contract minor for 1d-fem's F6, then the
+thin-walled engine.
 
 ```{mermaid}
 flowchart TB
