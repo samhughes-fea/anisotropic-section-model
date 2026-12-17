@@ -34,12 +34,14 @@ requests.
 | [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
 | [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
 | [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
+| [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
+| [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | next |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
@@ -575,6 +577,27 @@ twisted: the size of the second-order taper terms.
 stations take the twin's dtype, and `_RateSolver` stays complex when its operator is
 complex. The two boxes now give $4\times10^{-14}$ and $3\times10^{-11}$, and
 `test_one_loss_factor_gives_eta_times_stiffness` covers the second-order taper.
+
+### SM-019
+
+**Status:** Fixed, found 2026-12-17 ([#343](https://github.com/samhughes-fea/anisotropic-section-model/issues/343)).
+
+**Symptom.** On a tilted ply, `SectionStrength.from_solid` gave a distributed load's
+`load_influence` in axes other than the force block's. On a rectangle at
+$\theta = 30^\circ$ with a $6^\circ$ tilt under a body force, it differed from the load's
+`SectionLoads` stresses in the tilted material axes. On the B3 derivative-grid box with a
+$5^\circ$ tilt the difference was 5.8 % of the largest stress. The superposed stresses then
+added blocks in two sets of axes, so the exposures of tilted plies were wrong.
+
+**Root cause.** `section_strength._to_material` turned stresses with
+`material_axes(theta, alpha)`. It predates the fibre tilt (A1, #272) and never took it.
+`PointStress.stress_material`, used by the force and thermal blocks, does include the tilt.
+The distributed-load, eigenstress and mode-basis blocks went through `_to_material`.
+
+**Fix.** `_to_material` uses `material_axes(theta, alpha, tilt)`.
+`test_distributed_load_and_eigenstress_blocks_on_tilted_plies` fails before the fix.
+Found while differentiating distributed loads (B3.3, #340).
+
 ## GBT and restrained torsion (GB)
 
 ### GB-001
@@ -723,6 +746,30 @@ stresses and every committed example number.
 **Verification.** `tests/test_solid_benscoter.py::test_no_twist_warping_shear_coupling_on_a_symmetric_section`
 on the I-section and the box: $K[:6, 6]$ below 1e-9 of $\sqrt{K_{ii} S}$ and $S$ as before.
 Both cases fail on 0.20.0. 1d-fem's I-beam test passes again.
+
+### GB-007
+
+**Status:** Fixed, found 2026-12-17 ([#345](https://github.com/samhughes-fea/anisotropic-section-model/issues/345)).
+
+**Symptom.** On a curved section the distortional modes of `SolidCrossSectionModes` (and so
+the `solid_gbt` mode basis) were off by 1.3e-5 to 3.1e-5 of the field and 1e-7 of the
+eigenvalue on the B3 derivative-grid box, and their layup derivatives disagreed with
+differences of rebuilt sections by 2e-4. On a symmetric section a distortional field could
+change sign from one run to the next.
+
+**Root cause.** The modes solve the in-plane problem on the complement of the rigid in-plane
+motions. `_modes` took the Ritz pairs of that problem in the span of `eigsh`'s unconstrained
+eigenvectors. On a straight section the rigid motions are in the in-plane stiffness's null
+space, so the Ritz pairs are exact; on a curved one they are not ($|KR|/|K| = 7\times10^{-5}$),
+and the span does not hold the constrained eigenvectors. Separately, `eigsh` started from a
+random vector, and each mode's sign is fixed by its largest entry, which a symmetric section
+holds twice with opposite signs.
+
+**Fix.** `cross_section_modes._refined` takes each Ritz pair to the constrained eigenpair by
+Newton on the bordered system (two steps; the residual falls from 7e-7 to 2e-15), and `eigsh`
+starts from a seeded vector. Straight sections change by round-off. The derivative grid's
+solid-GBT cells (`tests/test_coverage_grid.py`) fail before the fix. Found while
+differentiating the solid-GBT basis (B3.3, #344).
 
 ## Closed forms (CF)
 

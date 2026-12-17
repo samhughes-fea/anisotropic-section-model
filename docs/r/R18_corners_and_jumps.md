@@ -1,0 +1,297 @@
+# R18 · Singular fields at corners, free edges and jumps
+
+## 1. Problem
+
+A laminated section has points where the 3D stress is singular: a free edge where plies of
+different angles meet the surface (a cut edge, a flat-back trailing edge, a coupon's side),
+a re-entrant corner, a point where several materials meet, and the corners of a ply drop.
+Near such a point the section's finite-element stress (R3) grows without bound as the mesh
+is refined, so its peak cannot be compared with a strength. This document derives what can:
+the exponents and angular shapes of the singular field, which depend only on the materials
+and angles at the point, the intensity of each singular term for a given load, and the
+stress averaged over a distance.
+
+It is package B2 of the parity plan (roadmap P7 with gap G12). Sections 3.1 to 3.4
+(corners and free edges) are B2a. Section 3.5 is B2b: a jump between two section meshes at
+one station (a ply drop, a web end, a core ramp), solved by matching the two sides' decaying
+spectra. Layup changes along the span (B2c) will follow in section 3.6.
+
+## 2. Definitions and assumptions
+
+1. **The corner.** A point $\mathbf p$ of the section plane and polar coordinates
+   $(r, \varphi)$ about it, $\varphi$ from $y$ toward $z$. Around $\mathbf p$ lie sectors
+   $\varphi_{k-1} < \varphi < \varphi_k$, each of one material with stiffness
+   $\mathbf C_k$ in section axes (R3, Voigt $[xx, yy, zz, yz, xz, xy]$). The sectors form
+   one contiguous run; its two end faces are traction free, unless the run closes all round
+   ($\varphi_n - \varphi_0 = 2\pi$), when the field is periodic.
+2. **Generalised plane deformation.** Near $\mathbf p$ the displacement depends on
+   $(y, z)$ only. The beam's own strains (R3) are regular at $\mathbf p$ and enter at order
+   $r^1$ or higher, so they do not change the exponents; they are part of the regular field
+   of section 3.3. All three displacements are kept, so in-plane and out-of-plane (antiplane)
+   fields couple through an anisotropic $\mathbf C_k$.
+3. **Strains.** With $\mathbf u = (u_x, u_y, u_z)$,
+   $\boldsymbol\varepsilon = \mathbf D_y\,\mathbf u_{,y} + \mathbf D_z\,\mathbf u_{,z}$, where
+   $\mathbf D_y$ and $\mathbf D_z$ are $6 \times 3$ selections: $\varepsilon_{yy} = u_{y,y}$,
+   $\varepsilon_{zz} = u_{z,z}$, $\gamma_{yz} = u_{y,z} + u_{z,y}$,
+   $\gamma_{xz} = u_{x,z}$, $\gamma_{xy} = u_{x,y}$, and $\varepsilon_{xx} = 0$.
+
+## 3. Derivation
+
+### 3.1 The corner eigenproblem
+
+Write $\partial_y = \cos\varphi\,\partial_r - \sin\varphi\,r^{-1}\partial_\varphi$ and
+$\partial_z = \sin\varphi\,\partial_r + \cos\varphi\,r^{-1}\partial_\varphi$, and
+
+$$
+\mathbf P(\varphi) = \mathbf D_y\cos\varphi + \mathbf D_z\sin\varphi, \qquad
+\mathbf Q(\varphi) = -\mathbf D_y\sin\varphi + \mathbf D_z\cos\varphi, \qquad
+\mathbf Q' = -\mathbf P. \tag{R18.1}
+$$
+
+A field $\mathbf u = r^\lambda\,\mathbf U(\varphi)$ has strain
+$r^{\lambda-1}(\lambda\mathbf P\mathbf U + \mathbf Q\mathbf U')$ and stress
+$\boldsymbol\sigma = r^{\lambda-1}\mathbf S(\varphi)$ with
+
+$$
+\mathbf S = \mathbf C_k\,(\lambda\,\mathbf P\,\mathbf U + \mathbf Q\,\mathbf U'). \tag{R18.2}
+$$
+
+Equilibrium with no $x$ dependence is $\mathbf D_y^{\mathsf T}\boldsymbol\sigma_{,y} +
+\mathbf D_z^{\mathsf T}\boldsymbol\sigma_{,z} = \mathbf 0$, which in polar form is
+$\mathbf P^{\mathsf T}\partial_r\boldsymbol\sigma + r^{-1}\mathbf Q^{\mathsf T}\partial_\varphi\boldsymbol\sigma = \mathbf 0$,
+so
+
+$$
+(\lambda - 1)\,\mathbf P^{\mathsf T}\mathbf S + \mathbf Q^{\mathsf T}\mathbf S' = \mathbf 0. \tag{R18.3}
+$$
+
+The traction on a ray $\varphi = $ const (normal $(-\sin\varphi, \cos\varphi)$) is
+$r^{\lambda-1}\mathbf Q^{\mathsf T}\mathbf S$: it is continuous between sectors and zero on a
+free face. Multiplying (R18.3) by a test function $\mathbf V(\varphi)$, integrating over the
+run and integrating $\mathbf V^{\mathsf T}\mathbf Q^{\mathsf T}\mathbf S'$ by parts (the
+boundary terms vanish on free faces, cancel between sectors and close on a periodic run;
+$\mathbf Q' = -\mathbf P$):
+
+$$
+\int \left[\lambda\,\mathbf V^{\mathsf T}\mathbf P^{\mathsf T}\mathbf S - \mathbf V'^{\mathsf T}\mathbf Q^{\mathsf T}\mathbf S\right] d\varphi = 0 .
+$$
+
+With (R18.2) this is a quadratic eigenproblem for $\lambda$ and $\mathbf U$:
+
+$$
+\left(\lambda^2\mathbf A + \lambda\,(\mathbf G - \mathbf G^{\mathsf T}) - \mathbf K\right)\mathbf U = \mathbf 0,
+\quad
+\mathbf A = \int \mathbf N^{\mathsf T}\mathbf P^{\mathsf T}\mathbf C\mathbf P\mathbf N,\;
+\mathbf G = \int \mathbf N^{\mathsf T}\mathbf P^{\mathsf T}\mathbf C\mathbf Q\mathbf N',\;
+\mathbf K = \int \mathbf N'^{\mathsf T}\mathbf Q^{\mathsf T}\mathbf C\mathbf Q\mathbf N',
+\tag{R18.4}
+$$
+
+once $\mathbf U = \mathbf N(\varphi)\,\mathbf x$ is discretised with 1D elements in the angle
+{cite:p}`leguillon1987`. $\mathbf A$ and $\mathbf K$ are symmetric and
+$\mathbf G - \mathbf G^{\mathsf T}$ skew, so the roots come in pairs $\pm\lambda$ (and in
+complex-conjugate pairs). $\lambda = 0$ is always a root: the rigid translations, with
+Jordan chains (the $\log r$ fields of a force at the point). A root with
+$0 < \operatorname{Re}\lambda < 1$ has unbounded stress.
+
+### 3.2 Normalisation
+
+Each mode is scaled so that the largest stress component of $\mathbf S(\varphi)$ over all
+angles is $1$ and real: its intensity $K$ is then that component's intensity, in
+Pa m$^{1-\lambda}$, and the field is $\operatorname{Re}(K\,r^{\lambda}\mathbf U)$.
+
+### 3.3 Intensities from a section solution
+
+The section's displacement near $\mathbf p$ (its warping for the given forces, R3, or the
+free beam's warping under a thermal or moisture load, R14) is
+
+$$
+\mathbf u(r, \varphi) = \sum_{\operatorname{Re}\lambda_j \le \lambda_{\max}}
+\operatorname{Re}\!\left(K_j\,r^{\lambda_j}\mathbf U_j(\varphi)\right) + \mathbf p_2(y, z) + \dots,
+\tag{R18.5}
+$$
+
+where $\mathbf p_2$, a quadratic polynomial in $(y, z)$ for each component, takes the
+regular part that the beam's own strains drive (section 2.2) and the rigid motion. The
+$K_j$ and the polynomial are fitted by least squares to the nodes within a radius $R$ of
+$\mathbf p$; the singular modes' $K_j$ are reported, with the fit's relative residual.
+
+### 3.4 Averaged stress
+
+Along a ray $\varphi$ from the corner, the stress averaged over $0 < r < d$ is
+
+$$
+\bar{\boldsymbol\sigma}(d) = \frac1d\int_0^d \boldsymbol\sigma\,dr
+= \sum_{\text{singular}} \operatorname{Re}\!\left(K_j\,\mathbf S_j(\varphi)\right)\frac{d^{\lambda_j - 1}}{\lambda_j}
++ \left[\boldsymbol\sigma_h(d) - \sum_{\text{singular}}\operatorname{Re}\!\left(K_j\,\mathbf S_j(\varphi)\right) d^{\lambda_j - 1}\right],
+\tag{R18.6}
+$$
+
+the singular terms integrated exactly and the rest, the finite-element stress
+$\boldsymbol\sigma_h$ at $r = d$ less its singular terms, taken as constant over $(0, d)$
+(it is regular there). This is the point- and average-stress idea of
+{cite:t}`whitney1974`: the characteristic distance $d$ is a property of the material
+system, measured, not computed. $\bar{\boldsymbol\sigma}$ turns into the sector's material
+axes and goes through the ply criteria (R7).
+
+### 3.5 Jumps between two sections
+
+A ply that stops, a web that ends or a core that ramps down changes the section abruptly at
+one station, $x = 0$. Each side is a semi-infinite prism of its own section: the side
+$x < 0$ (before) and the side $x > 0$ (after). On a prismatic section the nodal
+displacement $\mathbf g(x)$ (all three components, R3) satisfies
+
+$$
+\mathbf E\,\mathbf g + (\mathbf C_x - \mathbf C_x^{\mathsf T})\,\mathbf g' - \mathbf M\,\mathbf g'' = \mathbf 0,
+\qquad
+\mathbf p = \mathbf C_x^{\mathsf T}\mathbf g + \mathbf M\,\mathbf g',
+\tag{R18.7}
+$$
+
+with $\mathbf E = \int \mathbf B^{\mathsf T}\mathbf C\mathbf B$,
+$\mathbf C_x = \int \mathbf B^{\mathsf T}\mathbf C\mathbf N_x$,
+$\mathbf M = \int \mathbf N_x^{\mathsf T}\mathbf C\mathbf N_x$ (R3, R13), and $\mathbf p$ the
+nodal force of the axial tractions on a face of normal $+x$. Its solutions are the
+Saint-Venant states of the section forces (the 12 roots at $\lambda = 0$) and the decaying
+modes $\boldsymbol\phi_k e^{\lambda_k x}$ (R13), which pair as $\pm\lambda$. The side before
+keeps the $n - 6$ modes with $\operatorname{Re}\lambda > 0$ (they die out toward
+$x \to -\infty$), the side after the $n - 6$ with $\operatorname{Re}\lambda < 0$, $n$ being
+the side's nodal unknowns.
+
+Both sides carry the same section forces $\mathbf F$ at the jump. On each side the field at
+$x = 0$ is the Saint-Venant state of $\mathbf F$ ($\mathbf g^{SV}$, $\mathbf p^{SV}$) plus
+the decaying modes with amplitudes $\mathbf a$ (before) and $\mathbf b$ (after), and the side
+after may move rigidly by $\mathbf c$ (6 rigid motions $\mathbf R$) relative to the side
+before. The side after is built from the side before (plan decision D1, `drop_mesh`): the
+elements of whatever stops are removed or given the resin's stiffness, so the two sides share
+the nodes of the material that continues. At $x = 0$:
+
+$$
+\begin{aligned}
+\boldsymbol\Phi^-_s\,\mathbf a - \boldsymbol\Phi^+_s\,\mathbf b - \mathbf R_s\,\mathbf c &= \mathbf g^{SV+}_s - \mathbf g^{SV-}_s
+&&\text{(displacement, shared nodes)}\\
+\mathbf P^-\mathbf a - \mathbf S\,\mathbf P^+\mathbf b &= \mathbf S\,\mathbf p^{SV+} - \mathbf p^{SV-}
+&&\text{(traction, nodes of the side before)}\\
+\mathbf P^+_o\,\mathbf b &= -\mathbf p^{SV+}_o
+&&\text{(traction free, nodes only the side after has)}
+\end{aligned}
+\tag{R18.8}
+$$
+
+with $\mathbf P = \mathbf C_x^{\mathsf T}\boldsymbol\Phi + \mathbf M\boldsymbol\Phi\boldsymbol\Lambda$
+from (R18.7) and $\mathbf S$ the scatter of the shared nodes of the side after into the side
+before. The rows of the side before's nodes that the side after lacks say that the end face of
+what stops is traction free. There are six more equations than unknowns; they are the six
+section forces, which the decaying modes carry none of and the two Saint-Venant states carry
+equally, so (R18.8) is consistent and its least-squares residual is round-off. With every
+decaying mode of each side kept the solution is exact on the discretised sections: it is the
+field of the 3D body made of the two prisms (finite elements in the section, exact along $x$).
+Solving for $\mathbf b$ in terms of the interface displacement is the same as using each
+side's interface stiffness (the plan's D2).
+
+The stress at $x$ is the Saint-Venant state of the forces at $x$,
+$\mathbf F(x) = \mathbf F + x\,\mathbf T\mathbf F$ (the moments change with the shear
+forces), plus $\mathbf C(\mathbf B\mathbf g_d + \mathbf N_x\mathbf g_d')$ of the decaying
+part $\mathbf g_d = \boldsymbol\Phi\,(\mathbf a \circ e^{\boldsymbol\lambda x})$. The decay
+length on a side is the distance beyond which the envelope
+$\sum_k |a_k|\,e^{-|\operatorname{Re}\lambda_k|\,|x|}$ of the normalised modes falls below a
+fraction of the decaying displacement at the jump.
+
+The ply end is itself a corner in the plane through the span and the wall normal (section
+3.1 applies there with the materials turned into that plane): the decaying field holds it as
+well as the section mesh resolves it. Its intensity and the energy released if the dropped
+ply delaminates come with the second part of B2b.
+
+## 4. Algorithm
+
+1. `corner_sectors(mesh, node)`: for each element at the node, the angles of its two edges
+   at the node (the tangent of a quadratic edge, $-3\mathbf x_a + 4\mathbf x_m - \mathbf x_b$),
+   chained into one run that starts at a free face; neighbouring sectors of one stiffness
+   and one set of axes merge.
+2. `corner_spectrum`: quadratic 1D elements in $\varphi$, at least 4 per sector and none
+   wider than $\pi/64$, so the roots are good to about $10^{-7}$; (R18.4) as the companion
+   matrix of $\mathbf x'' = \mathbf A^{-1}(\mathbf K\mathbf x - \mathbf H\mathbf x')$
+   ($\mathbf A$ positive definite, Cholesky), a dense standard eigenproblem. Roots with
+   $|\operatorname{Im}\lambda| \le 10^{-9}|\lambda|$ are taken as real; a root is singular
+   if $10^{-5} < \operatorname{Re}\lambda < 1 - 10^{-5}$.
+3. `corner_field`: the fit (R18.5) over the nodes within $R$ (by default 4 times the
+   longest element edge at the node), columns scaled by $(r/R)^\lambda$.
+4. `CornerField.averaged_stress(d, phi)`: (R18.6), with $\boldsymbol\sigma_h(d)$ from
+   `SolidSectionAnalysis.stress_at` at the point found by an inverse map of the element on
+   the ray's side.
+5. `drop_mesh(mesh, removed=, pocket=)`: the side after a jump from the side before, and the
+   node map between them.
+6. `SectionJump(before, after, node_map)`: on each side the dense companion eigenproblem
+   of (R18.7) (size $2n$, $\lambda$ scaled by the section's size), the 12 smallest roots set
+   aside as the Saint-Venant cluster (refused unless the 12th is under 0.05 times the 13th)
+   and the other $n - 6$ of each sign kept, with their eigenvectors normalised. `solve(F)`:
+   (R18.8) by least squares, the traction rows scaled to the displacement rows.
+
+## 5. Implementation
+
+`solid/corner.py`: `CornerSector`, `CornerSpectrum` (`modes`, `singular_modes`,
+`all_eigenvalues`), `CornerMode` (`lam`, `exponent`, `displacement`, `stress`,
+`reference`), `corner_sectors`, `corner_field`, `CornerField` (`intensities`, `residual`,
+`singular_stress`, `averaged_stress`) and `AveragedStress` (`stress`, `stress_material`,
+`singular`, `exposures`). `solid.structured.graded` grades a patch's cells geometrically
+toward an edge, so a coupon mesh can be refined at its corners.
+
+`solid/jump.py`: `drop_mesh`, `SectionJump` (`eigenvalues`, `solve`) and `JumpResponse`
+(`a_before`, `a_after`, `rigid`, `residual`, `decaying_displacement`, `point_stresses`,
+`decay_length`).
+
+## 6. Limits
+
+1. **Solid engine only.** Thin-wall kinematics cannot hold a free-edge field; the
+   thin-walled engine has none (parity plan, solid-only list).
+2. **Weak singularities.** Free edges of angle-ply laminates have
+   $1 - \lambda$ of a few hundredths (Wang and Choi's 0.0256 at $\pm 45°$), so
+   $r^{\lambda - 1}$ is nearly a constant and a large regular part offsets it: $K$ is well
+   defined and converges, but it is not a measure of the stress by itself. Use the averaged
+   stress (R18.6) for strength.
+3. **The fit radius** must lie inside the corner's own neighbourhood, with no other corner
+   or free face within it, and the mesh must resolve the field there (graded toward the
+   corner). The kernel's section mesher has no in-plane grading yet (kernel gap, logged in
+   its D manual).
+4. **One contiguous run.** Two fans of elements that touch only at the node are refused.
+5. **Logarithmic terms.** Repeated roots with Jordan chains other than $\lambda = 0$
+   (possible at special angles) give $r^\lambda\log r$ terms that the fit does not hold; the
+   residual shows them.
+6. **Jumps: sizes.** Every decaying mode comes from a dense eigensolution of size $6\times$
+   the side's nodes, so `SectionJump` suits coupons and meshes up to a few hundred nodes. The
+   interface stiffness of blade-size meshes without the full spectrum (a matrix Riccati
+   solve), the ply-end corner intensity and the energy release rate of a delaminating dropped
+   ply are the second part of B2b.
+7. **Jumps: kinds of section.** Both sides straight and prismatic, conforming meshes (no
+   tied nodes), sharing the nodes of the continuing material. A drop is a step at one
+   station; the kernel's layered 3D solid ramps a dropped ply over a shell bay instead (a
+   meshing idealisation), and the cover plies' step down after a drop is a taper (B2c). The
+   kernel meshes each station on its own, so its two cuts at a drop share no nodes; build
+   the side after with `drop_mesh`.
+8. **Not yet:** layup changes along the span (B2c).
+
+## 7. Verification
+
+`tests/test_corner.py`, `tests/test_jump.py` and worked examples 56 and 57:
+
+| Result | Check | Test |
+|---|---|---|
+| (R18.4) | isotropic 270° re-entrant corner: 0.5445, 0.9085 in plane and 2/3 antiplane {cite:p}`williams1952`, to $2\times10^{-6}$ | `test_isotropic_re_entrant_corner_matches_williams` |
+| (R18.4) | a crack has three roots $1/2$; a closed point and a 90° corner none | `test_crack_has_three_square_root_modes_and_a_closed_point_none` |
+| (R18.4) | free edge of $[\theta/-\theta]_s$ graphite-epoxy {cite:p}`pipes1970` at 15° to 75° against {cite:t}`wang1981`, to $3\times10^{-4}$ | `test_free_edge_of_angle_ply_matches_wang_and_choi` |
+| (R18.2) | the normalised shape has $\max|S| = 1$; the free faces are traction free | `test_mode_shape_is_normalised_and_stress_matches_traction_free_faces` |
+| (R18.5) | a field of one mode plus a rigid motion and a linear field gives its $K$ to $10^{-5}$ | `test_sectors_of_a_mesh_node_and_intensity_of_a_one_mode_field` |
+| (R18.5), (R18.6) | the $[45/-45]_s$ coupon under tension: $K$ and the shear averaged over 0.1 ply converge (0.2 % and 0.3 % between the finest meshes) while the edge peak keeps growing | `test_coupon_intensity_and_averaged_stress_converge_while_the_peak_grows`, example 56 |
+| (R18.6) | the averaged stress goes through the ply criteria | `test_coupon_averaged_stress_is_checked_with_the_ply_criteria` |
+| (R18.7) | each side keeps $n - 6$ decaying modes of its sign | `test_matching_is_exact_and_each_side_keeps_all_its_decaying_modes` |
+| (R18.8) | the matching residual is round-off ($<10^{-11}$) for each unit force; a jump to the same section has no end effect | `test_matching_is_exact_and_each_side_keeps_all_its_decaying_modes`, `test_a_jump_to_the_same_section_has_no_end_effect` |
+| (R18.8) | next to the jump the axial resultants of the stress are the section forces at $x$ to $10^{-8}$ | `test_the_decaying_field_carries_no_section_force` |
+| (R18.8) | a $[0/45/-45/0]$ strip whose top ply stops: the stress at $\pm 0.2$, 1 and 5 mm from the drop against a 3D body of the two prisms (graded linear elements along $x$), within $2\times10^{-3}$ of the peak, where the Saint-Venant state alone is off by up to 90 % | `test_the_jump_matches_a_3d_body_of_the_two_prisms`, example 57 |
+| (R18.8) | an internal drop (resin pocket) solves exactly | `test_an_internal_drop_with_a_resin_pocket_solves` |
+
+## 8. References
+
+{cite:t}`williams1952` for the isotropic wedge; {cite:t}`pipes1970` for the free-edge
+laminate; {cite:t}`wang1981` for its exponents; {cite:t}`leguillon1987` for the
+finite-element corner eigenproblem; {cite:t}`whitney1974` for averaged-stress criteria.
+Full entries are in the [bibliography](R0_notation.md#bibliography).

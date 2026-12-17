@@ -176,6 +176,38 @@ def test_lame_tube_with_pressure_force_and_heat():
         assert s[i, 1] + s[i, 2] == pytest.approx(srr + stt, abs=2e-2 * p)
 
 
+def test_distributed_load_and_eigenstress_blocks_on_tilted_plies():
+    """SM-019: the distributed-load, eigenstress and mode blocks turn to the material axes
+    with the fibre tilt, as ``stress_material`` does (they dropped it)."""
+    mat = dataclasses.replace(SolidMaterial.transversely_isotropic(140e9, 10e9, 5e9, 0.3, 3.5e9),
+                              hygrothermal=HygrothermalProperties(1e-6, 3e-5, 3e-5))
+    mesh = SectionMesh.rectangle(0.1, 0.05, 8, 4, mat, theta=30.0)
+    mesh = mesh.with_tilt([6.0] * len(mesh.elements))
+    an = SolidSectionAnalysis(mesh)
+    weight = SectionLoad.body_force(mesh, (0.0, -2e4, 1e4))
+    heat = HygrothermalState(delta_temperature=50.0)
+    basis = solid_mode_basis(an, "beam")
+    check = SectionStrength.from_solid(an, METAL, loads={"w": weight, "heat": heat}, mode_basis=basis)
+    from anisotropic_section_model.solid.section_loads import SectionLoads
+
+    states = an.point_stresses(np.zeros(6), hygrothermal=an.hygrothermal(heat))
+    resp = SectionLoads(an).response(weight)
+    ref_w = np.array([_material(an, e, s) for e, _, _, s in resp.stresses])
+    np.testing.assert_allclose(check.load_influence["w"], ref_w, atol=1e-9 * np.abs(ref_w).max())
+    ref_h = np.array([st.stress_material for st in states])
+    np.testing.assert_allclose(check.load_influence["heat"], ref_h, atol=1e-9 * np.abs(ref_h).max())
+    np.testing.assert_allclose(check.stresses(np.zeros(6), loads={"w": 1.0}), ref_w, atol=1e-9 * np.abs(ref_w).max())
+
+
+def _material(an, e, sig):
+    from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+
+    from anisotropic_section_model.solid.material import material_axes
+
+    m = an.mesh
+    return np.linalg.solve(bond_matrix_3d(material_axes(m.theta[e], m.alpha[e], m.tilt_of(e))), sig)
+
+
 # ---------------------------------------------------------------------- mode basis
 def test_mode_basis_state_reproduces_saint_venant_stresses():
     an = SolidSectionAnalysis(SectionMesh.rectangle(0.1, 0.04, 8, 4, SolidMaterial.transversely_isotropic(

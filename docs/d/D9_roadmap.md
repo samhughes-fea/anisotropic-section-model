@@ -97,9 +97,12 @@ first part takes the solid engine's layup derivatives from one derivative of its
 terms and ply stresses now have exact derivatives on curved, twisted and tapered sections
 (first and second order), checked by a derivative grid in `tests/test_coverage_grid.py`.
 The damping matrix (every geometry), the thermal free beam and superposed thermal exposures
-(untapered sections) followed (R8 sections 3.10 and 3.11). Next in B3: the spectrum, mode
-bases and the load solver along the span (lateral loads, tapered thermal), then the
-contract minor for 1d-fem's F6, then the thin-walled engine.
+(untapered sections) followed (R8 sections 3.10 and 3.11). B3.3's first part added the
+beam and spectral mode bases, the spectrum, lateral loads on every geometry, tapered thermal
+loads and end zones (R8 sections 3.12 to 3.15), and its second part the solid-GBT basis,
+prestress-load geometric stiffness and a tapered spectrum's first-order terms, so the
+derivative grid refuses no cell. Next in B3: the contract minor for 1d-fem's F6, then the
+thin-walled engine.
 
 ```{mermaid}
 flowchart TB
@@ -156,6 +159,18 @@ frequency, its cut-on frequencies and the frequency limit of a basis (R17 sectio
 checked on a spinning ring's whirl and a prestressed box against shell-fem (part 3).
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).
+
+The parity plan's B2 (P7 with gap G12) is under way in the solid engine. B2a is done:
+singular fields at free edges and ply corners (`solid.corner`, R18), with intensities and
+the stress averaged over a distance for strength. B2b part 1 solves ply drops, web ends and
+core ramps as jumps between two section meshes by matching the two sides' full decaying
+spectra, with the dropped side built from the other's mesh (`solid.jump`, R18 section 3.5).
+Next are B2b part 2 (interface stiffness of blade-size meshes, the ply-end intensity, the
+delamination energy release rate, a web end against shell-fem) and B2c, layup changes along
+the span (a stiffness rate beside the node velocities) and turning points of the tapered
+spectrum. A
+blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
+mesher does not have yet.
 
 ## Later
 
