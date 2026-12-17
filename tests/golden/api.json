@@ -349,6 +349,11 @@
   },
   "signature": "(sectors: 'Sequence[CornerSector]', per_sector: 'int' = 4, closed: 'Optional[bool]' = None, origin: 'Tuple[float, float]' = (0.0, 0.0))"
  },
+ "anisotropic_section_model.solid.DelaminationRelease": {
+  "kind": "class",
+  "members": {},
+  "signature": "(rate: 'float', width: 'float', per_length: 'float', flexibility_intact: 'npt.NDArray[np.float64]', flexibility_detached: 'npt.NDArray[np.float64]') -> None"
+ },
  "anisotropic_section_model.solid.GeneralSolidMaterial": {
   "kind": "class",
   "members": {
@@ -374,12 +379,20 @@
    "exposures": "(self, x: 'float', strength, side: 'Optional[str]' = None, **kwargs) -> 'Dict[str, npt.NDArray]'",
    "point_stresses": "(self, x: 'float', side: 'Optional[str]' = None)"
   },
-  "signature": "(jump: \"'SectionJump'\", forces: 'npt.NDArray[np.float64]', a_before: 'npt.NDArray[np.complex128]', a_after: 'npt.NDArray[np.complex128]', rigid: 'npt.NDArray[np.float64]', residual: 'float') -> None"
+  "signature": "(jump: \"'SectionJump'\", forces: 'npt.NDArray[np.float64]', a_before: 'npt.NDArray[np.complex128]', a_after: 'npt.NDArray[np.complex128]', rigid: 'npt.NDArray[np.float64]', residual: 'float', _fields: 'Tuple[Any, Any]' = (None, None)) -> None"
  },
  "anisotropic_section_model.solid.LoadResponse": {
   "kind": "class",
   "members": {},
   "signature": "(resultant: 'npt.NDArray[np.float64]', force_rate: 'npt.NDArray[np.float64]', strain_offset: 'npt.NDArray[np.float64]', displacement: 'npt.NDArray[np.float64]', stresses: 'List[Tuple[int, float, float, npt.NDArray[np.float64]]]') -> None"
+ },
+ "anisotropic_section_model.solid.PlyEndField": {
+  "kind": "class",
+  "members": {
+   "modes": "",
+   "singular_stress": "(self, r: 'float', phi: 'float', sector: 'Optional[int]' = None) -> 'npt.NDArray[np.float64]'"
+  },
+  "signature": "(spectrum: 'Any', frame: 'npt.NDArray[np.float64]', intensities: 'npt.NDArray[np.complex128]', residual: 'float', n_points: 'int', radius: 'float') -> None"
  },
  "anisotropic_section_model.solid.SectionJump": {
   "kind": "class",
@@ -541,6 +554,10 @@
   "kind": "function",
   "signature": "(sectors: 'Sequence[CornerSector]', per_sector: 'int' = 4, closed: 'Optional[bool]' = None, origin: 'Tuple[float, float]' = (0.0, 0.0)) -> 'CornerSpectrum'"
  },
+ "anisotropic_section_model.solid.delamination_release": {
+  "kind": "function",
+  "signature": "(analysis, elements: 'Sequence[int]', forces: 'npt.ArrayLike', width: 'Optional[float]' = None) -> 'DelaminationRelease'"
+ },
  "anisotropic_section_model.solid.drop_mesh": {
   "kind": "function",
   "signature": "(mesh: 'SectionMesh', removed: 'Sequence[int]' = (), pocket: 'Optional[Mapping[int, Tuple[int, float]]]' = None, materials: 'Optional[Mapping[int, Any]]' = None) -> 'Tuple[SectionMesh, npt.NDArray[np.int64]]'"
@@ -552,6 +569,10 @@
  "anisotropic_section_model.solid.gyroscopic": {
   "kind": "function",
   "signature": "(blocks: 'npt.ArrayLike', omega: 'float', axis: 'Sequence[float]') -> 'npt.NDArray[np.float64]'"
+ },
+ "anisotropic_section_model.solid.interface_length": {
+  "kind": "function",
+  "signature": "(mesh: 'SectionMesh', elements: 'Sequence[int]') -> 'float'"
  },
  "anisotropic_section_model.solid.material_axes": {
   "kind": "function",
@@ -568,6 +589,10 @@
  "anisotropic_section_model.solid.parse_section_mesh_2d": {
   "kind": "function",
   "signature": "(path: 'str', materials: 'Mapping[int, SolidMaterial]') -> 'Dict[int, SectionMesh]'"
+ },
+ "anisotropic_section_model.solid.ply_end_field": {
+  "kind": "function",
+  "signature": "(response: 'JumpResponse', node: 'int', normal: 'Optional[Sequence[float]]' = None, radius: 'Optional[float]' = None, lam_max: 'float' = 2.0, per_sector: 'int' = 4, samples: 'int' = 8) -> 'PlyEndField'"
  },
  "anisotropic_section_model.solid.prestress_stiffness": {
   "kind": "function",

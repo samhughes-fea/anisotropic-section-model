@@ -38,9 +38,10 @@ inside the laminate and leaving a resin pocket.
 - **A drop is a step at one station here.** The cover plies' step down after an internal
   drop is a taper (layup changes, B2c); the kernel's layered 3D solid ramps a dropped ply
   over a shell bay instead.
-- **Size.** Every decaying mode of each side comes from a dense eigensolution, so this suits
-  coupons and meshes of a few hundred nodes; blade-size sections come with the second part
-  of B2b.
+- **Size.** Every decaying mode of each side comes from a dense eigensolution, so the cost
+  grows as the cube of the nodes: seconds for coupons, about a minute at 600 nodes. For a
+  blade, mesh a strip of the wall around the drop (R18 limit 6). Example 58 goes on to the
+  ply end's intensity, the energy a delaminating dropped ply releases and a web end.
 
 Run: `python ply_drop.py` (about 2 minutes, most of it the 3D reference; `--reuse` reads
 `data/results.json`).

@@ -498,54 +498,8 @@ class CornerField:
         self._fit(np.asarray(displacement, dtype=np.float64).reshape(-1, 3), float(lam_max))
 
     def _fit(self, u: npt.NDArray[np.float64], lam_max: float) -> None:
-        sp = self.spectrum
         X = self.analysis.mesh.nodes - np.array(self.origin)
-        r = np.hypot(X[:, 0], X[:, 1])
-        pts, phis = [], []
-        for i in np.nonzero((r > 0.0) & (r <= self.radius * (1.0 + 1e-12)))[0]:
-            phi = float(np.arctan2(X[i, 1], X[i, 0]))
-            try:
-                sp._normalise(phi)
-            except ValueError:
-                continue
-            pts.append(int(i))
-            phis.append(phi)
-        if len(pts) < 4:
-            raise ValueError(f"only {len(pts)} nodes within radius {self.radius} of the corner: give a larger radius")
-        idx = np.array(pts)
-        rr = r[idx] / self.radius                            # scaled radius, so columns are of one size
-        phis_a = np.array(phis)
-        cols: List[npt.NDArray[np.float64]] = []
-        sing: List[Tuple[int, int, int]] = []                  # (mode, column of Re, column of Im or -1)
-        for k, m in enumerate(sp.modes):
-            if m.lam.real > lam_max:
-                continue
-            w = (rr[:, None] ** m.lam) * m.displacement(phis_a)  # (n, 3)
-            c_re = len(cols)
-            cols.append(w.real.ravel())
-            c_im = -1
-            if m.lam.imag != 0.0:
-                c_im = len(cols)
-                cols.append(-w.imag.ravel())
-            if m.singular:
-                sing.append((k, c_re, c_im))
-        y, z = X[idx, 0] / self.radius, X[idx, 1] / self.radius
-        for poly in (np.ones_like(y), y, z, y * y, y * z, z * z):   # regular part (with the beam's own strains)
-            for c in range(3):
-                col = np.zeros((idx.size, 3))
-                col[:, c] = poly
-                cols.append(col.ravel())
-        M = np.column_stack(cols)
-        b = u[idx].ravel()
-        coef, *_ = np.linalg.lstsq(M, b, rcond=None)
-        self.residual = float(np.linalg.norm(M @ coef - b) / max(np.linalg.norm(b - b.mean()), 1e-300))
-        self.n_points = int(idx.size)
-        K = []
-        for k, c_re, c_im in sing:
-            lam = sp.modes[k].lam
-            a = coef[c_re] + (1j * coef[c_im] if c_im >= 0 else 0.0)
-            K.append(complex(a * self.radius ** (-lam)))      # undo the scaled radius
-        self.intensities: npt.NDArray[np.complex128] = np.array(K, dtype=np.complex128)
+        self.intensities, self.residual, self.n_points = _fit_intensities(self.spectrum, X, u, self.radius, lam_max)
 
     @property
     def modes(self) -> List[CornerMode]:
@@ -628,3 +582,56 @@ def corner_field(analysis, node: int, forces: Optional[npt.ArrayLike] = None, *,
         radius = 4.0 * h
     return CornerField(analysis, node, np.asarray(displacement, dtype=np.float64), float(radius), lam_max, per_sector,
                        None if forces is None else np.asarray(forces, dtype=np.float64), hygrothermal)
+
+
+def _fit_intensities(sp: CornerSpectrum, X: npt.NDArray[np.float64], u: npt.NDArray[np.float64], radius: float,
+                     lam_max: float) -> Tuple[npt.NDArray[np.complex128], float, int]:
+    """Least-squares fit (R18.5) of the displacements ``u`` (m, 3, corner axes) at points
+    ``X`` (m, 2, about the corner) within ``radius``: the corner's modes up to
+    ``Re lambda <= lam_max`` plus a quadratic polynomial per component. Returns the
+    singular modes' intensities, the relative residual and the number of points used."""
+    r = np.hypot(X[:, 0], X[:, 1])
+    pts, phis = [], []
+    for i in np.nonzero((r > 0.0) & (r <= radius * (1.0 + 1e-12)))[0]:
+        phi = float(np.arctan2(X[i, 1], X[i, 0]))
+        try:
+            sp._normalise(phi)
+        except ValueError:
+            continue
+        pts.append(int(i))
+        phis.append(phi)
+    if len(pts) < 4:
+        raise ValueError(f"only {len(pts)} points within radius {radius} of the corner: give a larger radius")
+    idx = np.array(pts)
+    rr = r[idx] / radius                                     # scaled radius, so columns are of one size
+    phis_a = np.array(phis)
+    cols: List[npt.NDArray[np.float64]] = []
+    sing: List[Tuple[int, int, int]] = []                    # (mode, column of Re, column of Im or -1)
+    for k, m in enumerate(sp.modes):
+        if m.lam.real > lam_max:
+            continue
+        w = (rr[:, None] ** m.lam) * m.displacement(phis_a)    # (n, 3)
+        c_re = len(cols)
+        cols.append(w.real.ravel())
+        c_im = -1
+        if m.lam.imag != 0.0:
+            c_im = len(cols)
+            cols.append(-w.imag.ravel())
+        if m.singular:
+            sing.append((k, c_re, c_im))
+    y, z = X[idx, 0] / radius, X[idx, 1] / radius
+    for poly in (np.ones_like(y), y, z, y * y, y * z, z * z):     # regular part (with the beam's own strains)
+        for c in range(3):
+            col = np.zeros((idx.size, 3))
+            col[:, c] = poly
+            cols.append(col.ravel())
+    M = np.column_stack(cols)
+    b = np.asarray(u, dtype=np.float64)[idx].ravel()
+    coef, *_ = np.linalg.lstsq(M, b, rcond=None)
+    residual = float(np.linalg.norm(M @ coef - b) / max(np.linalg.norm(b - b.mean()), 1e-300))
+    K = []
+    for k, c_re, c_im in sing:
+        lam = sp.modes[k].lam
+        a = coef[c_re] + (1j * coef[c_im] if c_im >= 0 else 0.0)
+        K.append(complex(a * radius ** (-lam)))                # undo the scaled radius
+    return np.array(K, dtype=np.complex128), residual, int(idx.size)

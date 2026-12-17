@@ -65,6 +65,7 @@ release.
 | FD-052 | Section dynamics part 1 (B1): geometric stiffness of a mode basis per unit section force and per named load (`ModeBasis.geometric`, `load_geometric`, `prestress_stiffness`), mass blocks with spin softening and Coriolis (`mass_blocks`, `spin_softening`, `gyroscopic`), `SectionAnalysis.mass_blocks`; contract 3.16 | [R17](../r/R17_section_dynamics.md) | `test_section_dynamics.py`, example 53 | #335 | next |
 | FD-056 | Singular fields at corners and free edges (B2a, P7/G12): `solid.corner` exponents, intensities and averaged stress with the ply criteria; `structured.graded` | [R18](../r/R18_corners_and_jumps.md) §3 | `test_corner.py`, example 56 | #333 | next |
 | FD-057 | Jumps between two section meshes, part 1 (B2b, P7/G12): `solid.jump` `drop_mesh`, `SectionJump` (matched full decaying spectra), `JumpResponse` stresses, decay lengths, near-field ply criteria | [R18](../r/R18_corners_and_jumps.md) §3.5 | `test_jump.py`, example 57 | #339 | next |
+| FD-058 | Jumps, part 2 (B2b, P7/G12): steady energy release rate of a delaminating dropped ply (`delamination_release`, `interface_length`), the ply-end corner's exponents and intensities (`ply_end_field`), a web end; the dense solver's size limit documented | [R18](../r/R18_corners_and_jumps.md) §3.6–3.7 | `test_jump.py`, example 58 | #350 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
