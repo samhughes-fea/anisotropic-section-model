@@ -61,8 +61,9 @@
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
   thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
   `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
-  GBT matrices and layup derivatives of a curved section, and the wall strains of a curved
-  thin-walled section, are not available yet.
+  GBT matrices of a curved section, and the wall strains and layup derivatives of a curved
+  thin-walled section, are not available yet; a 2D-meshed curved section has its layup
+  derivatives (R8 section 3.9).
 - **Thermal and moisture loads.** Thin-walled and 2D-meshed sections
   (`ThinWalledSection.hygrothermal`, `SolidSection.hygrothermal`,
   [R14](../r/R14_hygrothermal_sections.md)), on straight sections (not with

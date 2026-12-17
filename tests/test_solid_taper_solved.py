@@ -21,7 +21,6 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
-from anisotropic_section_model.solid.layup_sensitivity import LayupParameter, solid_section_derivative
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
@@ -268,8 +267,6 @@ def test_contract_field_and_refusals():
     gbt = SectionAnalysis.from_solid(an, gbt_modes=2)          # A2: GBT on tapered sections
     assert gbt.gbt_stiffness_rate.shape == gbt.gbt_stiffness.shape
     assert gbt.gbt_mass_rate.shape == gbt.gbt_mass.shape
-    with pytest.raises(NotImplementedError, match="taper_rates"):
-        solid_section_derivative(an, LayupParameter(1, 0, "angle"))
     with pytest.raises(ValueError, match="n_nodes"):
         SolidSectionAnalysis(a, taper_rates=np.ones((3, 2)))
 

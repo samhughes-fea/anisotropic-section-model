@@ -413,6 +413,7 @@ def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loa
             states = analysis.point_stresses(hygrothermal=resp)
             out._load_influence[key] = np.array([states[r].stress_material for r in keep])
             out._load_kind[key] = "hygrothermal"
+            out._load_of[key] = resp.load
             eps_T = resp.free_strain_points
             out._eigenstress[key] = np.array([_to_material(analysis, pts[r].element, -pts[r].C @ eps_T[r])
                                               for r in keep])
@@ -474,6 +475,8 @@ class SectionStrength:
         self._load_kind: Dict[str, str] = {}
         #: name -> (m, 6) eigenstress -C eps_T of a thermal load, for mode-basis states
         self._eigenstress: Dict[str, Array] = {}
+        #: name -> the load of a superposed thermal load of a solid check, for its layup derivative
+        self._load_of: Dict[str, Any] = {}
         #: (m, 6, 2n) ply stresses per mode-basis amplitude [q'; q], or None
         self._mode_influence: Optional[Array] = None
         self._strengths = list(strengths)
@@ -810,11 +813,42 @@ class SectionStrength:
                 row += 1
         return out
 
+    def load_influence_derivative(self, param, names: Optional[Sequence[str]] = None) -> Dict[str, Array]:
+        """Exact derivative of ``load_influence`` (name -> (m, 6)) for one layup parameter, the
+        loads held: the thermal, moisture or residual loads of a solid check
+        (``solid.hygrothermal_derivative``, R8 section 3.11), on a straight, curved or twisted
+        section. A distributed load, and a tapered section, go through the load solver along
+        the span, which has no derivative yet (B3.3), and a thin-walled check's loads come
+        with the thin engine's derivatives (B3.5): those raise ``NotImplementedError``. ``names``
+        picks the loads (default all)."""
+        out: Dict[str, Array] = {}
+        for key in (self._load_influence if names is None else [str(k) for k in names]):
+            if key not in self._load_influence:
+                raise KeyError(f"no superposed load named {key!r}; built with {list(self._load_influence)}")
+            if self._load_kind[key] != "hygrothermal" or self._solid is None:
+                raise NotImplementedError(f"superposed load {key!r}: layup derivatives of distributed loads and of a "
+                                          "thin-walled check's loads are not available yet (B3.3, B3.5)")
+            from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative
+
+            an_s, keep = self._solid
+            out[key] = hygrothermal_derivative(an_s, self._load_of[key], param).stresses_material[keep]
+        return out
+
     def stress_derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
-                          order: str = "beam") -> Array:
-        """Derivative of ``stresses(forces)`` (m, 6) for one layup parameter, forces held fixed."""
+                          order: str = "beam", *, loads: Optional[Mapping[str, float]] = None) -> Array:
+        """Derivative of ``stresses(forces, loads=loads)`` (m, 6) for one layup parameter, the
+        forces and the load amplitudes held fixed."""
         f = self._analysis_forces(forces, reference, order)
-        return self._engine_influence_derivative(param) @ f
+        return self._engine_influence_derivative(param) @ f + self._load_stress_derivative(param, loads)
+
+    def _load_stress_derivative(self, param, loads: Optional[Mapping[str, float]]):
+        """``sum_k a_k d load_influence[k]`` (m, 6), or 0 without loads."""
+        amps = {} if loads is None else {str(k): float(v) for k, v in dict(loads).items()}
+        amps = {k: a for k, a in amps.items() if a != 0.0}
+        if not amps:
+            return 0.0
+        d = self.load_influence_derivative(param, list(amps))
+        return sum(a * d[k] for k, a in amps.items())
 
     def gradients(self, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
                   order: str = "beam", criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA, *,
@@ -857,28 +891,32 @@ class SectionStrength:
 
     def derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
                    order: str = "beam", criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA,
-                   tol: float = 1e-3) -> SectionStrengthDerivative:
+                   tol: float = 1e-3, *, loads: Optional[Mapping[str, float]] = None) -> SectionStrengthDerivative:
         """Exposures under ``forces`` and their exact derivative for one layup parameter,
         the forces held fixed: ``d f = (d f / d stress) . (influence_derivative(param) f)``.
 
         ``criteria`` are from ``ply_failure.GRADIENT_CRITERIA``: maximum stress and Tsai-Wu
         by default, ``"hashin"`` and ``"puck"`` by name;
         ``tol`` sets when ``SectionStrengthDerivative.critical`` reports a near tie.
+        ``loads`` superposes named thermal loads at their amplitudes, as ``evaluate`` does,
+        and adds their stresses' derivative (``load_influence_derivative``).
         """
-        return self.derivatives([param], forces, reference, order, criteria, tol)[0]
+        return self.derivatives([param], forces, reference, order, criteria, tol, loads=loads)[0]
 
     def derivatives(self, params: Sequence[Any], forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
                     order: str = "beam", criteria: Sequence[str] = DEFAULT_GRADIENT_CRITERIA,
-                    tol: float = 1e-3) -> List[SectionStrengthDerivative]:
+                    tol: float = 1e-3, *, loads: Optional[Mapping[str, float]] = None
+                    ) -> List[SectionStrengthDerivative]:
         """``derivative`` for several parameters: the stresses and the criterion gradients are
         evaluated once."""
         from anisotropic_section_model import axes
 
-        f = self._analysis_forces(forces, reference, order)
-        s, ex, grad, gaps = self._gradients_engine(f, criteria)
+        f, s = self._superposed(forces, reference, order, loads, None)
+        assert f is not None                    # forces, not a mode-basis state
+        s, ex, grad, gaps = self._gradients_of(s, criteria)
         result = []
         for p in params:
-            ds = self._engine_influence_derivative(p) @ f
+            ds = self._engine_influence_derivative(p) @ f + self._load_stress_derivative(p, loads)
             dex = {c: np.einsum("ij,ij->i", grad[c], ds) for c in criteria}
             result.append(SectionStrengthDerivative(self, p, axes.from_engine(f), s, ds, ex, dex, grad, gaps,
                                                     float(tol)))
