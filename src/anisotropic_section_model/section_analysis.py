@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 15)
+SECTION_API_VERSION: Tuple[int, int] = (3, 16)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -188,7 +188,8 @@ _FIELD_MAPS = {
     "gbt_brazier": _gbt_brazier,
     "beam_strains": lambda P, b: None if P is None else tuple(_mat(x, _T6, None, b) for x in P),
     "warping_fields": lambda W, b: None if W is None else tuple(_mat(x, np.eye(np.shape(x)[0]), _T6, b) for x in W),
-    "mode_basis": lambda mb, b: None if mb is None else mb.mapped(_q(_D6, b), B_FRAME if b else ENGINE_FRAME),
+    "mode_basis": lambda mb, b: None if mb is None else mb.mapped(_q(_D6, b), B_FRAME if b else ENGINE_FRAME,
+                                                                force_map=_q(_T6, b)),
     "hygrothermal": lambda h, b: None if h is None else {k: v._mapped(_q(_T6, b)) for k, v in h.items()},
     "damping": lambda A, b: None if A is None else _mat(A, _T6, None, b),
 }
@@ -842,7 +843,9 @@ class SectionAnalysis:
     def from_solid(cls, analysis, section_id: Optional[int] = None, gbt_modes: int = 0,
                    gbt_shear_modes: int = 0, gbt: bool = False, mode_basis: Optional[str] = None,
                    mode_basis_modes: int = 0,
-                   hygrothermal: Optional[Mapping[str, Any]] = None) -> "SectionAnalysis":
+                   hygrothermal: Optional[Mapping[str, Any]] = None, *,
+                   mode_basis_geometric: bool = False,
+                   prestress_loads: Optional[Mapping[str, Any]] = None) -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -856,6 +859,11 @@ class SectionAnalysis:
         of section fields (``solid.mode_basis.solid_mode_basis``), ``mode_basis_modes``
         distortional modes in the ``"solid_gbt"`` one or decaying modes in the
         ``"spectral"`` one.
+
+        ``mode_basis_geometric=True`` fills ``mode_basis.geometric`` (the geometric stiffness
+        per unit section force) and ``prestress_loads`` (name -> ``solid.SectionLoad``)
+        ``mode_basis.load_geometric``; ``mode_basis.mass_blocks`` is always there
+        (contract v3.16, R17).
 
         ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
         fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a
@@ -872,7 +880,10 @@ class SectionAnalysis:
             from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 
             basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes),
-                                     loads=dict(hygrothermal) if hygrothermal else None)
+                                     loads=dict(hygrothermal) if hygrothermal else None,
+                                     geometric=mode_basis_geometric, prestress_loads=prestress_loads)
+        elif mode_basis_geometric or prestress_loads:
+            raise ValueError("mode_basis_geometric and prestress_loads need a mode_basis")
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
@@ -1175,8 +1186,8 @@ class SectionAnalysis:
             benscoter_stiffness=add(self.benscoter_stiffness),
             third_order_stiffness=add(self.third_order_stiffness),
             gbt_stiffness=add(self.gbt_stiffness),
-            mode_basis=None if self.mode_basis is None else self.mode_basis.mapped(_D6.T, ENGINE_FRAME)
-            .with_beam_stiffness_added(_T6.T @ dK @ _T6).mapped(_D6, B_FRAME),
+            mode_basis=None if self.mode_basis is None else self.mode_basis.mapped(_D6.T, ENGINE_FRAME, force_map=_T6.T)
+            .with_beam_stiffness_added(_T6.T @ dK @ _T6).mapped(_D6, B_FRAME, force_map=_T6),
             tapered=True,
             taper_parts=getattr(taper, "parts", None),
         )
@@ -1259,6 +1270,33 @@ class SectionAnalysis:
         if self.frame == B_FRAME:
             return _D6 @ M @ _D6.T
         return M
+
+    def mass_blocks(self) -> npt.NDArray[np.float64]:
+        """The rigid-section mass per length split by displacement direction, ``J`` (3, 3, 6, 6)
+        on ``axes.DISPLACEMENTS``, about the origin: ``J[k, l] = int rho P_k^T P_l dA`` with
+        ``P_k`` (1, 6) the ``k`` component of the rigid motion's displacement at a point
+        (``k, l`` over ``X, Y, Z`` in B). ``sum_k J[k, k] = mass_matrix()``.
+        ``solid.section_dynamics.spin_softening`` and ``gyroscopic`` form the rotating
+        frame's spin softening and Coriolis matrices from it for any rotor axis (R17)."""
+        mp = self._engine_mass()
+        if not mp:
+            raise ValueError("this SectionAnalysis has no mass properties")
+        m = mp["m"]
+        my, mz = m * mp["y_m"], m * mp["z_m"]
+        Iyy, Izz, Iyz = mp["I_yy"], mp["I_zz"], mp["I_yz"]   # int rho z^2, int rho y^2, int rho y z
+        # engine rigid motion: u_x = u + z th_y - y th_z, u_y = v - z th_x, u_z = w + y th_x;
+        # each component's row is a combination of the moments 1, y, z, so J_kl is
+        # sum_ab P_k[a] P_l[b] int rho f_a f_b over the basis f = (1, y, z)
+        P = np.zeros((3, 3, 6))                      # P[k, a, :]: coefficient of f_a in u_k
+        P[0, 0, 0], P[0, 2, 4], P[0, 1, 5] = 1.0, 1.0, -1.0
+        P[1, 0, 1], P[1, 2, 3] = 1.0, -1.0
+        P[2, 0, 2], P[2, 1, 3] = 1.0, 1.0
+        F = np.array([[m, my, mz], [my, Izz, Iyz], [mz, Iyz, Iyy]])   # int rho f_a f_b
+        J = np.einsum("kai,ab,lbj->klij", P, F, P)
+        if self.frame == B_FRAME:
+            D3 = _D6[:3, :3]
+            return np.einsum("ka,lb,ij,abjm,nm->klin", D3, D3, _D6, J, _D6)
+        return J
 
     def stress_resultants(self, strain: npt.ArrayLike) -> npt.NDArray[np.float64]:
         """``F = stiffness @ strain`` (``axes.STRAINS`` to ``axes.FORCES``)."""

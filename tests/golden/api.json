@@ -524,6 +524,10 @@
   "kind": "function",
   "signature": "(stiffness: 'npt.ArrayLike', n_modes: 'int', scale: 'float' = 1.0, initial_curvature: 'Optional[Sequence[float]]' = None) -> 'npt.NDArray[np.complex128]'"
  },
+ "anisotropic_section_model.solid.gyroscopic": {
+  "kind": "function",
+  "signature": "(blocks: 'npt.ArrayLike', omega: 'float', axis: 'Sequence[float]') -> 'npt.NDArray[np.float64]'"
+ },
  "anisotropic_section_model.solid.material_axes": {
   "kind": "function",
   "signature": "(theta_deg: 'float', alpha_deg: 'float', tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'"
@@ -539,6 +543,10 @@
  "anisotropic_section_model.solid.parse_section_mesh_2d": {
   "kind": "function",
   "signature": "(path: 'str', materials: 'Mapping[int, SolidMaterial]') -> 'Dict[int, SectionMesh]'"
+ },
+ "anisotropic_section_model.solid.prestress_stiffness": {
+  "kind": "function",
+  "signature": "(analysis, fields: 'npt.ArrayLike', stresses: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'"
  },
  "anisotropic_section_model.solid.published_from_record": {
   "kind": "function",
@@ -559,6 +567,10 @@
  "anisotropic_section_model.solid.solid_taper_derivative": {
   "kind": "function",
   "signature": "(taper: 'SectionTaper', param) -> 'SectionTaper'"
+ },
+ "anisotropic_section_model.solid.spin_softening": {
+  "kind": "function",
+  "signature": "(blocks: 'npt.ArrayLike', omega: 'float', axis: 'Sequence[float]') -> 'npt.NDArray[np.float64]'"
  },
  "anisotropic_section_model.thin_walled.DEFAULT_SHEAR_CORRECTION": {
   "kind": "float",
