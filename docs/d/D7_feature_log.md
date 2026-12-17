@@ -59,6 +59,7 @@ release.
 | FD-049 | Coverage grid of the solid engine (G0, A2): `tests/test_coverage_grid.py`; `gbt_decay_rates(initial_curvature=)`; curved solid GBT refused by decision (R5 §3.10) | [R5](../r/R5_gbt.md) §3.10, [D9](D9_roadmap.md) | `test_coverage_grid.py`, `test_beam_decay_rates.py` | #321 | next |
 | FD-050 | Thermal loads varying along curved, twisted and tapered beams (A2): `hygrothermal_gradient` on any section | [R14](../r/R14_hygrothermal_sections.md) §3g | `test_hygrothermal_gradient_general.py` | #326 | next |
 | FD-051 | End zones of tapered sections (A2): `HygrothermalEndZone` on a section with `taper_rates`, with the tapered station's own modes | [R14](../r/R14_hygrothermal_sections.md) §3h | `test_hygrothermal_end_zone_tapered.py` | #328 | next |
+| FD-056 | Singular fields at corners and free edges (B2a, P7/G12): `solid.corner` exponents, intensities and averaged stress with the ply criteria; `structured.graded` | [R18](../r/R18_corners_and_jumps.md) §3 | `test_corner.py`, example 56 | #333 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

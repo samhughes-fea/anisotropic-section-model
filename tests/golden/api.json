@@ -313,6 +313,41 @@
   "kind": "str",
   "signature": ""
  },
+ "anisotropic_section_model.solid.CornerField": {
+  "kind": "class",
+  "members": {
+   "averaged_stress": "(self, distance: 'float', angle: 'float', sector: 'Optional[int]' = None) -> 'AveragedStress'",
+   "modes": "",
+   "singular_stress": "(self, r: 'float', phi: 'float', sector: 'Optional[int]' = None) -> 'npt.NDArray[np.float64]'"
+  },
+  "signature": "(analysis, node: 'int', displacement: 'npt.NDArray[np.float64]', radius: 'float', lam_max: 'float', per_sector: 'int', forces=None, hygrothermal=None)"
+ },
+ "anisotropic_section_model.solid.CornerMode": {
+  "kind": "class",
+  "members": {
+   "displacement": "(self, phi: 'npt.ArrayLike') -> 'npt.NDArray[np.complex128]'",
+   "exponent": "",
+   "singular": "",
+   "stress": "(self, phi: 'npt.ArrayLike', sector: 'Optional[int]' = None) -> 'npt.NDArray[np.complex128]'"
+  },
+  "signature": "(lam: 'complex', reference: 'Tuple[int, float]', _spectrum: \"'CornerSpectrum'\", _vector: 'npt.NDArray[np.complex128]') -> None"
+ },
+ "anisotropic_section_model.solid.CornerSector": {
+  "kind": "class",
+  "members": {
+   "from_material": "(cls, start: 'float', end: 'float', material, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0, label: 'object' = None) -> \"'CornerSector'\""
+  },
+  "signature": "(start: 'float', end: 'float', C: 'npt.NDArray[np.float64]', axes: 'npt.NDArray[np.float64]' = <factory>, label: 'object' = None) -> None"
+ },
+ "anisotropic_section_model.solid.CornerSpectrum": {
+  "kind": "class",
+  "members": {
+   "eigenvalues": "",
+   "sector_at": "(self, phi: 'float') -> 'int'",
+   "singular_modes": ""
+  },
+  "signature": "(sectors: 'Sequence[CornerSector]', per_sector: 'int' = 4, closed: 'Optional[bool]' = None, origin: 'Tuple[float, float]' = (0.0, 0.0))"
+ },
  "anisotropic_section_model.solid.GeneralSolidMaterial": {
   "kind": "class",
   "members": {
@@ -473,9 +508,21 @@
   "kind": "function",
   "signature": "(stations: 'Iterable', laminates: 'Mapping[str, object]', published_by_role: 'Optional[Mapping[str, Mapping[str, Any]]]' = None, **kwargs) -> 'Tuple[StationComparison, ...]'"
  },
+ "anisotropic_section_model.solid.corner_field": {
+  "kind": "function",
+  "signature": "(analysis, node: 'int', forces: 'Optional[npt.ArrayLike]' = None, *, hygrothermal=None, displacement: 'Optional[npt.ArrayLike]' = None, radius: 'Optional[float]' = None, lam_max: 'float' = 2.0, per_sector: 'int' = 4) -> 'CornerField'"
+ },
+ "anisotropic_section_model.solid.corner_sectors": {
+  "kind": "function",
+  "signature": "(mesh, node: 'int') -> 'List[CornerSector]'"
+ },
+ "anisotropic_section_model.solid.corner_spectrum": {
+  "kind": "function",
+  "signature": "(sectors: 'Sequence[CornerSector]', per_sector: 'int' = 4, closed: 'Optional[bool]' = None, origin: 'Tuple[float, float]' = (0.0, 0.0)) -> 'CornerSpectrum'"
+ },
  "anisotropic_section_model.solid.gbt_decay_rates": {
   "kind": "function",
-  "signature": "(stiffness: 'npt.ArrayLike', n_modes: 'int', scale: 'float' = 1.0) -> 'npt.NDArray[np.complex128]'"
+  "signature": "(stiffness: 'npt.ArrayLike', n_modes: 'int', scale: 'float' = 1.0, initial_curvature: 'Optional[Sequence[float]]' = None) -> 'npt.NDArray[np.complex128]'"
  },
  "anisotropic_section_model.solid.material_axes": {
   "kind": "function",

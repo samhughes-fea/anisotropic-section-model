@@ -26,6 +26,7 @@ other manuals cite these documents by key, [R2], and their equations by number,
 | [R14](R14_hygrothermal_sections.md) | Thermal and moisture loads: free beam strains, thermal section forces, residual wall and ply stresses | `ThinWalledSectionAnalysis.hygrothermal`, `ThinWalledSection.hygrothermal`, `thin_walled.hygrothermal` | Written (thin-walled) |
 | [R15](R15_section_loads.md) | Lateral loads and body forces: Giavotto's load-dependent solutions | `solid.SectionLoads`, `solid.SectionLoad` | Written |
 | [R16](R16_section_damping.md) | Section damping from ply loss factors: the complex section, the mode basis, BeamDyn's coefficients | `solid.SolidSectionAnalysis.damping_matrix`, `ModeBasis.damping`, `beamdyn.stiffness_proportional_damping` | Written (solid engine) |
+| [R18](R18_corners_and_jumps.md) | Singular fields at corners, free edges and jumps: exponents, intensities, averaged stress | `solid.corner` | Written (corners and free edges; jumps and layup changes to come) |
 
 ## Document template
 
@@ -55,4 +56,5 @@ R13_section_spectrum
 R14_hygrothermal_sections
 R15_section_loads
 R16_section_damping
+R18_corners_and_jumps
 ```
