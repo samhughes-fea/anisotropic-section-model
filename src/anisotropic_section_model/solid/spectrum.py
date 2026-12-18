@@ -331,10 +331,28 @@ class SectionSpectrum:
         travelling and evanescent), so nothing is projected out and ``modes`` lists the
         propagating waves first (``SpectralMode.propagating``), then the decaying modes.
         ``central_basis`` and ``central_flexibility`` stay those of ``omega = 0``.
+    spin : (float, 3-vector), optional
+        ``(Omega, axis)``: the section is in a frame spinning at ``Omega`` [rad/s] about
+        ``axis`` (section axes, ``x`` along the beam; R17 section 3.8). The pencil gains the
+        spin softening ``K_soft`` and, at ``omega > 0``, the Coriolis term
+        ``i omega G_c``: it is then complex, its eigenvalues no longer pair as
+        ``+-lambda``, and ``modes`` lists the waves travelling both ways. The steady
+        stresses of the spin are not added: pass them as ``prestress``.
+    prestress : array (m, 6), optional
+        A steady stress state at the analysis' quadrature points (section axes, Voigt
+        ``[xx, yy, zz, yz, xz, xy]``, or ``LoadResponse.stresses`` as it comes; scale a
+        load's by its amplitude, a centrifugal one by ``Omega^2``): its geometric stiffness joins
+        the pencil (R17.2). On a tapered section it is the station's, frozen.
+
     turning : float
         On a tapered section: a mode that picks up more than this share of another mode
         along the beam within its own decay length (by the single-mode first order) is
         carried with it as a group (``coupled``, R13 section 6f). Default ``TURNING``.
+
+    With ``spin`` or ``prestress`` the rigid motions are no longer all free, so the
+    spectrum is solved as at a frequency (nothing projected out, Newton-refined), and
+    eigenvalues at zero (a motion the prestress and spin leave free) are left out of
+    ``modes``.
 
     Notes
     -----
@@ -345,7 +363,8 @@ class SectionSpectrum:
     """
 
     def __init__(self, analysis, n_modes: int = 12, shift: Optional[complex] = None, *,
-                 omega: float = 0.0, turning: float = TURNING) -> None:
+                 omega: float = 0.0, spin: Optional[Tuple[float, Sequence[float]]] = None,
+                 prestress: Optional[npt.ArrayLike] = None, turning: float = TURNING) -> None:
         if n_modes < 1:
             raise ValueError("n_modes must be at least 1")
         if not np.isfinite(turning) or turning < 0.0:
@@ -369,12 +388,81 @@ class SectionSpectrum:
         #: the length [m] that nondimensionalises lambda (the larger extent of the section)
         self.length = float(max(span.max(), 1e-300))
         self.shift = None if shift is None else complex(shift)
+        #: ``(Omega, unit axis)`` of the spinning frame, or ``None``
+        self.spin: Optional[Tuple[float, npt.NDArray[np.float64]]] = None
+        if spin is not None:
+            from anisotropic_section_model.solid.section_dynamics import _axis
+
+            rate, axis = spin
+            if not np.isfinite(float(rate)):
+                raise ValueError("spin rate must be finite [rad/s]")
+            self.spin = (float(rate), _axis(axis))
+        #: the steady stresses (m, 6), or ``None``
+        self.prestress = None
+        if prestress is not None:
+            if isinstance(prestress, list) and prestress and isinstance(prestress[0], tuple):
+                prestress = [row[-1] for row in prestress]        # LoadResponse.stresses
+            S = np.asarray(prestress, dtype=np.float64)
+            if S.shape != (len(analysis._points), 6):
+                raise ValueError(f"prestress must be (m, 6) with m = {len(analysis._points)} quadrature points of "
+                                 f"the {'station' if self.tapered is not None else 'section'}, got {S.shape}")
+            self.prestress = S
+
+    @property
+    def _plain(self) -> bool:
+        """The static pencil of R13: no frequency, spin or prestress (the central space is
+        projected out)."""
+        return self.omega == 0.0 and self.spin is None and self.prestress is None
+
+    @property
+    def _paired(self) -> bool:
+        """``Q(lambda)^T = Q(-lambda)``: false only with the Coriolis term."""
+        return self.spin is None or self.omega == 0.0 or self.spin[0] == 0.0
 
     # ------------------------------------------------------------------ #
     # Operators (free warping coordinates, nondimensional: mu = lambda L)
     # ------------------------------------------------------------------ #
     @cached_property
     def _ops(self) -> Tuple[sp.csr_matrix, sp.csr_matrix, sp.csr_matrix]:
+        """``(E, G, M)`` of the pencil, nondimensional, with the frequency, spin and prestress
+        terms (``_base_ops`` without them)."""
+        E, G, M = self._base_ops
+        if self._plain:
+            return E, G, M
+        L = self.length
+        T = self.analysis.T
+        if self.prestress is not None:
+            from anisotropic_section_model.solid.section_dynamics import prestress_operators
+
+            ps = prestress_operators(self.analysis, self.prestress)
+            xx, xs, ss = (T.T @ ps[k] @ T for k in ("xx", "xs", "ss"))
+            E = (E + 0.5 * (ss + ss.T)).tocsr()
+            G = (G + (xs.T - xs) / L).tocsr()
+            M = (M + 0.5 * (xx + xx.T) / L ** 2).tocsr()
+        if self.omega > 0.0:
+            E = (E - self.omega ** 2 * self._inertia).tocsr()
+        if self.spin is not None:
+            soft, cor = self._spin_ops
+            E = (E + soft).tocsr()
+            if self.omega > 0.0 and self.spin[0] != 0.0:
+                E = (E + 1j * self.omega * cor).tocsr()
+        return E, G, M
+
+    @cached_property
+    def _spin_ops(self) -> Tuple[sp.csr_matrix, sp.csr_matrix]:
+        """``(K_soft, G_c)`` on the free coordinates (dimensional)."""
+        from anisotropic_section_model.solid.mode_basis import _Operators
+        from anisotropic_section_model.solid.section_dynamics import spin_operators
+
+        assert self.spin is not None
+        T = self.analysis.T
+        soft, cor = spin_operators(_Operators(self.analysis).full["M"], *self.spin)
+        soft = T.T @ soft @ T
+        return (0.5 * (soft + soft.T)).tocsr(), (T.T @ cor @ T).tocsr()
+
+    @cached_property
+    def _base_ops(self) -> Tuple[sp.csr_matrix, sp.csr_matrix, sp.csr_matrix]:
+        """R13's static pencil ``(E, G, M)``, nondimensional."""
         an = self.analysis
         m = an._matrices
         E, Cx = m["E"], m["Cx"]
@@ -395,8 +483,6 @@ class SectionSpectrum:
         G = ((Cx - Cx.T) / L).tocsr()
         M = (0.5 * (Mx + Mx.T) / L ** 2).tocsr()
         E = (0.5 * (E + E.T)).tocsr()
-        if self.omega > 0.0:
-            E = (E - self.omega ** 2 * self._inertia).tocsr()
         return E, G, M
 
     @cached_property
@@ -418,7 +504,24 @@ class SectionSpectrum:
         is valid only below (``ModeBasis.frequency_limit``)."""
         if count < 1:
             raise ValueError("count must be at least 1")
-        return _cut_on(self.analysis, int(count))
+        if self.spin is None and self.prestress is None:
+            return _cut_on(self.analysis, int(count))
+        # spinning or prestressed (R17 section 3.8): K = E + K_sigma + K_soft, and the
+        # Coriolis term makes it gyroscopic, (K + i omega G_c - omega^2 M_rho) phi = 0
+        E = self._base_ops[0]
+        if self.prestress is not None:
+            from anisotropic_section_model.solid.section_dynamics import prestress_operators
+
+            T = self.analysis.T
+            ss = T.T @ prestress_operators(self.analysis, self.prestress)["ss"] @ T
+            E = E + 0.5 * (ss + ss.T)
+        cor = None
+        if self.spin is not None:
+            soft, cor = self._spin_ops
+            E = E + soft
+            if self.spin[0] == 0.0:
+                cor = None
+        return _cut_on_gyroscopic(E.tocsc(), self._inertia.tocsc(), cor, int(count))
 
     @property
     def n(self) -> int:
@@ -573,6 +676,8 @@ class SectionSpectrum:
             Q = Q.astype(np.complex128)
         else:
             sigma = float(np.real(sigma))
+            if np.iscomplexobj(Q.data):
+                Q = Q.astype(np.complex128)
         lu = spla.splu(Q)
         GmM = (G - sigma * M).tocsr()
 
@@ -591,9 +696,9 @@ class SectionSpectrum:
         sigma: complex = 1e-3 if self.shift is None else self.shift * L
         complex_shift = isinstance(sigma, complex) and sigma.imag != 0.0
         apply = self._solve_pencil(sigma)
-        dtype = np.complex128 if complex_shift else np.float64
-        if self.omega > 0.0:
-            # no eigenvalue at zero: the central solutions are the beam's waves, found with the rest
+        dtype = np.complex128 if complex_shift or np.iscomplexobj(self._ops[0].data) else np.float64
+        if not self._plain:
+            # no defective eigenvalue at zero: the central solutions are found with the rest
             def project(z):
                 return z
 
@@ -619,7 +724,7 @@ class SectionSpectrum:
             nu, Z = spla.eigs(op, k=k, which="LM", v0=v0, ncv=min(2 * n - n_central - 1, max(2 * k + 1, 20)))
             rec.set("eigenvalues", int(k))
         mu = sigma + 1.0 / nu
-        if self.omega > 0.0:
+        if not self._plain:
             mu, Z = self._refine(mu, Z)
         return mu / L, Z
 
@@ -638,7 +743,10 @@ class SectionSpectrum:
             m = complex(mu[i])
             phi = Z[:n, i] / np.linalg.norm(Z[:n, i])
             for _ in range(4):
-                lu = spla.splu((E + m * G - m ** 2 * M).astype(np.complex128).tocsc())
+                try:
+                    lu = spla.splu((E + m * G - m ** 2 * M).astype(np.complex128).tocsc())
+                except RuntimeError:                # Q(m) exactly singular: m is already exact
+                    break
                 u = lu.solve(np.asarray((G - 2.0 * m * M) @ phi, dtype=np.complex128))
                 step = complex(np.vdot(phi, phi) / np.vdot(phi, u))
                 m -= step
@@ -659,12 +767,17 @@ class SectionSpectrum:
         Escale = float(abs(E).sum(axis=1).max())
         tol = 1e-6 * np.abs(lam).max()
         travelling = set()
-        if self.omega > 0.0:
-            # a wave: |Re lambda| at round-off of |lambda| (the pencil is real, so an
-            # imaginary pair +-i k is exact up to the Arnoldi residual)
+        zero = set()
+        if not self._plain:
+            # a motion the prestress and spin leave free: an eigenvalue at zero
+            zero = {i for i in range(lam.size) if abs(lam[i]) <= 1e-9 * np.abs(lam).max()}
+            # a wave: |Re lambda| at round-off of |lambda| (Q(i k) is Hermitian, so a
+            # travelling wave's k is real up to the Arnoldi residual); a paired pencil
+            # lists one of +-i k, a gyroscopic one both directions
             travelling = {i for i in range(lam.size)
-                          if abs(lam[i].real) <= _PROPAGATING * abs(lam[i]) and lam[i].imag > 0.0}
-        keep = [i for i in range(lam.size) if lam[i].real < -tol and i not in travelling]
+                          if i not in zero and abs(lam[i].real) <= _PROPAGATING * abs(lam[i])
+                          and (lam[i].imag > 0.0 or not self._paired)}
+        keep = [i for i in range(lam.size) if lam[i].real < -tol and i not in travelling and i not in zero]
         keep.sort(key=lambda i: (round(abs(lam[i].real) / tol), lam[i].imag))
         keep = sorted(travelling, key=lambda i: lam[i].imag) + keep
         if not keep:
@@ -711,11 +824,19 @@ class SectionSpectrum:
         t = self.tapered._taper_matrices(untilted=True)
         Cx_x = t["Cx_x"]
         E_x = t["E_x"]
-        if self.omega > 0.0:
+        if self.omega > 0.0 or self.spin is not None:
             from anisotropic_section_model.solid.mode_basis import _Operators
+            from anisotropic_section_model.solid.section_dynamics import spin_operators
 
             T = self.tapered.T
-            E_x = (E_x - self.omega ** 2 * (T.T @ _Operators(self.tapered).rates["M"] @ T)).tocsr()
+            mass_x = _Operators(self.tapered).rates["M"]
+            if self.omega > 0.0:
+                E_x = (E_x - self.omega ** 2 * (T.T @ mass_x @ T)).tocsr()
+            if self.spin is not None:                  # the spin terms follow the mass; the prestress is frozen
+                soft_x, cor_x = spin_operators(mass_x, *self.spin)
+                E_x = (E_x + T.T @ soft_x @ T).tocsr()
+                if self.omega > 0.0 and self.spin[0] != 0.0:
+                    E_x = (E_x + 1j * self.omega * (T.T @ cor_x @ T)).tocsr()
         return E_x, (Cx_x - Cx_x.T).tocsr(), t["Mx_x"]
 
     @cached_property
@@ -727,17 +848,35 @@ class SectionSpectrum:
         st, tp = self.analysis, self.tapered
         T = st.T
         mt = tp._matrices
-        E, G, M = self._ops
+        # the tilt and drift change only R13's static pencil: the inertia and the spin have
+        # none, and the prestress is the station's
+        E, G, M = self._base_ops
         L = self.length
         G0, M0 = G * L, M * L ** 2
-        if self.omega > 0.0:
-            E = E + self.omega ** 2 * self._inertia      # the inertia has no tilt or drift
         dE = (mt["E"] - E).tocsr()
         dG = ((mt["Cx"] - mt["Cx"].T) - G0).tocsr()
         dM = (mt["Mx"] - M0).tocsr()
         t = tp._taper_matrices(untilted=True)
         A = (T.T @ st._mass_matrix @ T).tocsr()
         return dE, dG, dM, t["Cx_x"], t["Mx_x"], A, t["area_x"]
+
+    def _left_space(self, lam: complex, k: int) -> npt.NDArray[np.complex128]:
+        """``k`` left eigenvectors at ``lam`` (columns, ``psi^T Q(lambda) = 0``): the right
+        ones at ``-lam`` when the pencil pairs (``Q(lambda)^T = Q(-lambda)``), else by block
+        inverse iteration on ``Q(lambda)^T`` (the Coriolis term breaks the pairing)."""
+        from anisotropic_section_model.solid.mode_basis import _eigenspace
+
+        if self._paired:
+            return _eigenspace(self, -lam, k)
+        E, G, M = self._ops
+        mu = complex(lam) * self.length
+        sigma = mu * (1.0 + 1e-9) + 1e-9j * abs(mu)
+        lu = spla.splu((E + sigma * G - sigma ** 2 * M).T.astype(np.complex128).tocsc())
+        X = np.random.default_rng(1).standard_normal((E.shape[0], k)).astype(np.complex128)
+        for _ in range(3):
+            X = lu.solve(X)
+            X = X / np.linalg.norm(X, axis=0) if k == 1 else np.linalg.qr(X)[0]
+        return X
 
     def _first_orders(self, kept: List[int]) -> Dict[int, Tuple[Tuple[complex, complex, complex],
                                                              Optional[npt.NDArray[np.complex128]]]]:
@@ -780,8 +919,6 @@ class SectionSpectrum:
         station: their transport is not first order), a transport system that does not
         turn diagonal, or a vector with ``phi^T A phi`` near zero (the bilinear
         normalisation of the transport fails)."""
-        from anisotropic_section_model.solid.mode_basis import _eigenspace
-
         E, G, M = self._ops
         L = self.length
         G0, M0 = G * L, M * L ** 2
@@ -809,7 +946,7 @@ class SectionSpectrum:
             warnings.warn(f"SectionSpectrum: lambda = {lam:.6g} [1/m] is repeated {k} times and {why}; its "
                           "first-order taper terms are NaN (SM-012)", RuntimeWarning, stacklevel=4)
 
-        Psi = _eigenspace(self, -lam, k)
+        Psi = self._left_space(lam, k)
         D = Psi.T @ ql(Phi)
         if np.linalg.cond(D) > 1e10:
             fail("defective (its left and right eigenvectors do not pair)")
@@ -867,15 +1004,13 @@ class SectionSpectrum:
         eigenvector at ``-lam`` (``Q(lambda)^T = Q(-lambda)``: ``E``, ``M`` symmetric, ``G``
         skew); ``phi'`` solves the station's pencil differentiated along the beam, bordered
         by the normalisation ``phi^T A phi = 1``."""
-        from anisotropic_section_model.solid.mode_basis import _eigenvector
-
         E, G, M = self._ops
         L = self.length
         G0, M0 = G * L, M * L ** 2
         E_x, G_x, M_x = self._taper_ops
         dE, dG, dM, Cx_x, Mx_x, A, A_x = self._taper_terms
         phi = phi / np.sqrt(phi @ (A @ phi))
-        psi = _eigenvector(self, -lam)
+        psi = self._left_space(lam, 1)[:, 0]
         Ql = G0 @ phi - 2.0 * lam * (M0 @ phi)
         den = psi @ Ql
         Qx = E_x @ phi + lam * (G_x @ phi) - lam ** 2 * (M_x @ phi)
@@ -1293,3 +1428,39 @@ def _cut_on(analysis, count: int) -> npt.NDArray[np.float64]:
         w = np.sort(np.real(w))
         w = w[w > _ZERO * scale]
     return np.sqrt(w[:count])
+
+
+def _cut_on_gyroscopic(K: sp.csc_matrix, M: sp.csc_matrix, Gc: Optional[sp.csr_matrix], count: int
+                       ) -> npt.NDArray[np.float64]:
+    """The ``count`` lowest positive real ``omega`` [rad/s] of
+    ``(K + i omega Gc - omega^2 M) phi = 0`` (``Gc`` skew, or ``None``), by shift-and-invert
+    Arnoldi on the first-order form ``[[0, I], [K, i Gc]] z = omega [[I, 0], [0, M]] z``.
+    A motion the spin leaves free (zero) and unstable roots (complex ``omega``) are left
+    out; with ``Gc`` the roots of either sign are distinct (forward and backward whirl),
+    so the list holds the positive ones of both."""
+    n = K.shape[0]
+    scale = float(abs(K).sum(axis=1).max() / abs(M).sum(axis=1).max())
+    if Gc is None:
+        Gc = sp.csr_matrix((n, n))
+    Gi = (1j * Gc).tocsc()
+    sigma = 1e-7 * np.sqrt(scale)
+    Q = (K + sigma * Gi - sigma ** 2 * M).astype(np.complex128).tocsc()
+    lu = spla.splu(Q)
+    GmM = (Gi - sigma * M).tocsr()
+
+    def apply(z):
+        b1, b2 = z[:n], M @ z[n:]
+        x1 = lu.solve(np.asarray(b2 - GmM @ b1, dtype=np.complex128))
+        return np.concatenate([x1, b1 + sigma * x1])
+
+    k = min(2 * n - 2, 4 * count + 16)
+    op = spla.LinearOperator((2 * n, 2 * n), matvec=apply, dtype=np.complex128)
+    v0 = np.random.default_rng(0).standard_normal(2 * n).astype(np.complex128)
+    nu = spla.eigs(op, k=k, which="LM", v0=v0, return_eigenvectors=False)
+    w = sigma + 1.0 / nu
+    tiny = np.sqrt(_ZERO * scale)
+    # a double root (the rigid whirl at omega = Omega is a Jordan pair) splits by the square
+    # root of round-off into a near-real pair, so ``real`` is read loosely
+    w = np.sort(w[(np.abs(w.imag) <= 1e-3 * np.abs(w)) & (w.real > tiny)].real)
+    return w[:count]
+

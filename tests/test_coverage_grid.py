@@ -135,6 +135,9 @@ OUTPUTS: Dict[str, Callable] = {
                                            SectionSpectrum(an, n_modes=2, omega=50.0).modes],
     "cut-on frequencies and frequency limit": lambda an: (SectionSpectrum(an).cut_on_frequencies(3),
                                                           solid_mode_basis(an, "spectral", 2).frequency_limit),
+    "spinning spectrum and whirl": lambda an: (
+        [(m.lam, m.lam_rate) for m in SectionSpectrum(an, n_modes=2, omega=50.0, spin=(20.0, (1.0, 0.0, 0.0))).modes],
+        SectionSpectrum(an, spin=(20.0, (1.0, 0.0, 0.0))).cut_on_frequencies(3)),
 }
 
 _CURVED = ("curved", "twisted", "curved and twisted", "tapered, curved and twisted")

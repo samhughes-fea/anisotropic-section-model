@@ -41,7 +41,7 @@ Public names: ``prestress_stiffness``, ``mass_blocks``, ``spin_softening``, ``gy
 
 from __future__ import annotations
 
-from typing import Any, Sequence
+from typing import Any, Dict, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -49,7 +49,8 @@ import scipy.sparse as sp
 
 from anisotropic_section_model.solid.section_analysis import _operators
 
-__all__ = ["prestress_stiffness", "mass_blocks", "spin_softening", "gyroscopic"]
+__all__ = ["prestress_stiffness", "prestress_operators", "mass_blocks", "spin_softening", "gyroscopic",
+           "spin_operators"]
 
 _XX, _YY, _ZZ, _YZ, _XZ, _XY = range(6)
 #: Voigt index of the stress component ``sigma_ij`` (i, j in x, y, z)
@@ -112,6 +113,46 @@ def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike
     return out
 
 
+def prestress_operators(analysis, stresses: npt.ArrayLike) -> Dict[str, sp.csr_matrix]:
+    """The geometric stiffness of one stress state on the full nodal vector, sparse:
+    ``{"xx", "xs", "ss"}`` (n_full, n_full), the blocks on ``g' g'``, ``g' g`` and ``g g``
+    of ``1/2 [g'; g]^T K_sigma [g'; g]`` (``prestress_stiffness`` with every nodal motion
+    as a field). ``stresses`` (m, 6) as for ``prestress_stiffness``. Used by
+    ``SectionSpectrum(prestress=)``."""
+    S = np.asarray(stresses, dtype=np.float64)
+    pts = analysis._points
+    if S.shape != (len(pts), 6):
+        raise ValueError(f"stresses must be (m, 6) with m = {len(pts)} quadrature points, got {S.shape}")
+    nf = analysis.n_full
+    rows, cols = [], []
+    vals: Dict[str, list] = {"xx": [], "xs": [], "ss": []}
+    for k, p in enumerate(pts):
+        Lp, Lq = _gradient_operators(p)
+        sig = p.weight * S[k][_VOIGT]                                # w sigma_ij
+        Lp2, Lq2 = Lp.reshape(9, -1), Lq.reshape(9, -1)
+        Sg = np.kron(np.eye(3), sig)                                 # sum over components c of L_c^T sigma L_c
+        r, c = np.meshgrid(p.dofs, p.dofs, indexing="ij")
+        rows.append(r.ravel())
+        cols.append(c.ravel())
+        vals["xx"].append((Lp2.T @ Sg @ Lp2).ravel())
+        vals["xs"].append((Lp2.T @ Sg @ Lq2).ravel())
+        vals["ss"].append((Lq2.T @ Sg @ Lq2).ravel())
+    r, c = np.concatenate(rows), np.concatenate(cols)
+    return {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
+
+
+def spin_operators(mass: Any, omega: float, axis: npt.ArrayLike) -> Tuple[sp.csr_matrix, sp.csr_matrix]:
+    """``(K_soft, G)`` on the full nodal vector, sparse, from the full nodal mass
+    ``kron(M_s, I_3)``: ``K_soft = omega^2 kron(M_s, a a^T - I)`` and the Coriolis matrix
+    ``G = 2 omega kron(M_s, [a x])`` (skew) of a spin ``omega`` [rad/s] about the unit
+    ``axis`` (section axes). Used by ``SectionSpectrum(spin=)``."""
+    Ms = sp.csr_matrix(mass)[0::3, 0::3]
+    a = _axis(axis)
+    W = np.array([[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]])
+    om = float(omega)
+    return (om ** 2 * sp.kron(Ms, np.outer(a, a) - np.eye(3))).tocsr(), (2.0 * om * sp.kron(Ms, W)).tocsr()
+
+
 def mass_blocks(mass: Any, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:
     """``J`` (3, 3, n, n): ``J[k, l] = Phi_k^T M_s Phi_l``, the mass of the fields split by
     displacement direction, from the full nodal mass ``mass`` (``kron(M_s, I_3)``, sparse or dense) and the
@@ -127,7 +168,7 @@ def mass_blocks(mass: Any, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:
     return J
 
 
-def _axis(axis: Sequence[float]) -> npt.NDArray[np.float64]:
+def _axis(axis: npt.ArrayLike) -> npt.NDArray[np.float64]:
     a = np.asarray(axis, dtype=np.float64)
     if a.shape != (3,) or not np.linalg.norm(a) > 0.0:
         raise ValueError(f"axis must be a non-zero 3-vector, got {axis!r}")
