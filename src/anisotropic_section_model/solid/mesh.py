@@ -375,6 +375,31 @@ class SectionMesh:
                    plies, velocities, tie_points, stations)
 
     @classmethod
+    def from_kernel(cls, mesh, laminates, section_id: Optional[int] = None, **options) -> "SectionMesh":
+        """The geometry kernel's own solid section mesh
+        (``implicit_geometry_kernel.mesh.section_solid_mesh``), bound to laminates.
+
+        Build the kernel mesh with ``order=2`` and
+        ``split=solid.from_kernel.kernel_layer_split(cut, laminates)``, so each ply is a
+        sub-layer. ``laminates`` (with ``library=``) binds by layer key, the wall's label;
+        ``fill=`` is the material of the cores; ``origin=`` the point the coordinates are
+        measured from; ``materials=`` 3D materials for ply materials. See
+        ``solid.from_kernel.kernel_mesh_fields`` for each and for what is refused. The mesh
+        carries ``plies`` and the extra attributes ``labels`` (each element's layer key),
+        ``regions`` (its kernel region) and ``laminates``, and ``stations`` (the columns of
+        elements across each wall); it has no ``velocities``."""
+        from anisotropic_section_model.solid.from_kernel import kernel_mesh_fields
+
+        f = kernel_mesh_fields(mesh, laminates, **options)
+        out = cls(f["nodes"], f["elements"], f["kinds"], f["material_ids"], f["theta"], f["alpha"], f["materials"],
+                  section_id, plies=f["plies"], tie_points=[], stations=f["stations"])
+        # extra attributes of geometry meshes only, not SectionMesh fields
+        out.labels = f["labels"]  # type: ignore[attr-defined]
+        out.regions = f["regions"]  # type: ignore[attr-defined]
+        out.laminates = f["laminates"]  # type: ignore[attr-defined]
+        return out
+
+    @classmethod
     def from_gmsh(cls, path: str, groups: Mapping[object, Tuple[int, float, float]],
                   materials: Mapping[int, SolidMaterial]) -> "SectionMesh":
         """Read a Gmsh ``.msh`` (4.1 ASCII). ``groups`` maps each physical surface (its tag or

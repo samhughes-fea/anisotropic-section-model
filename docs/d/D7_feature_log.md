@@ -69,6 +69,7 @@ release.
 | FD-056 | Singular fields at corners and free edges (B2a, P7/G12): `solid.corner` exponents, intensities and averaged stress with the ply criteria; `structured.graded` | [R18](../r/R18_corners_and_jumps.md) §3 | `test_corner.py`, example 56 | #333 | next |
 | FD-057 | Jumps between two section meshes, part 1 (B2b, P7/G12): `solid.jump` `drop_mesh`, `SectionJump` (matched full decaying spectra), `JumpResponse` stresses, decay lengths, near-field ply criteria | [R18](../r/R18_corners_and_jumps.md) §3.5 | `test_jump.py`, example 57 | #339 | next |
 | FD-058 | Jumps, part 2 (B2b, P7/G12): steady energy release rate of a delaminating dropped ply (`delamination_release`, `interface_length`), the ply-end corner's exponents and intensities (`ply_end_field`), a web end; the dense solver's size limit documented | [R18](../r/R18_corners_and_jumps.md) §3.6–3.7 | `test_jump.py`, example 58 | #350 | next |
+| FD-059 | Sections on the geometry kernel's own solid mesh: `SectionMesh.from_kernel`, `SolidSection.from_kernel_mesh`, `solid.from_kernel.kernel_layer_split`; ASM binds laminates and builds no geometry | [U3](../u/U3_how_to.md) | `test_solid_section_from_kernel.py` | #363 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
