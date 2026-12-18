@@ -114,6 +114,10 @@ OUTPUTS: Dict[str, Callable] = {
                                                                                 mode_basis_modes=2).stiffness,
     "prestress geometric stiffness": _prestress,
     "spin softening and Coriolis": _spin,
+    "spectrum at a frequency": lambda an: [(m.lam, m.lam_rate) for m in
+                                           SectionSpectrum(an, n_modes=2, omega=50.0).modes],
+    "cut-on frequencies and frequency limit": lambda an: (SectionSpectrum(an).cut_on_frequencies(3),
+                                                          solid_mode_basis(an, "spectral", 2).frequency_limit),
 }
 
 _CURVED = ("curved", "twisted", "curved and twisted", "tapered, curved and twisted")

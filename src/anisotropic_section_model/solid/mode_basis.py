@@ -78,6 +78,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import numpy as np
 import numpy.typing as npt
 import scipy.sparse as sp
+import scipy.linalg as sla
 import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.solid import section_dynamics as dyn
@@ -169,7 +170,21 @@ class ModeBasis:
       frame's terms for any rotor axis. ``sum_k J_kk = mass``. Always filled.
     - ``mass_blocks_rate``: on a tapered section, the rate of ``mass_blocks`` along the
       beam (as ``mass_rate``). ``geometric`` and ``load_geometric`` are the tapered
-      station's own values; their rates along the beam are not computed (R17 section 5).
+      station's own values; their rates along the beam are not computed (R17 section 6).
+
+    Frequency limits (R17 section 3.7), set when the section has mass:
+
+    - ``cut_on`` (k,): the section's own lowest cut-on frequencies [rad/s], ascending, the
+      ``omega`` at which a motion uniform along the beam resonates (``lambda = 0`` of the
+      section's pencil at ``omega``; ``SectionSpectrum.cut_on_frequencies``), at least one
+      more than the basis can hold. The plane rigid motions' zeros are left out.
+    - ``frequency_limit`` [rad/s]: the first of ``cut_on`` that the basis misses, the one
+      where the basis' own cut-on (``basis_cut_on``, an upper bound of the exact one in
+      order) is more than ``CUT_ON_TOL`` above it, or that the basis has no field for.
+      Above it a section deformation travels along the beam that the basis cannot carry:
+      a modal or transient run on this basis is valid only below it.
+
+    On a tapered section both are the station's.
     """
 
     kind: str
@@ -190,6 +205,8 @@ class ModeBasis:
     load_geometric: Dict[str, npt.NDArray[np.float64]] = dc_field(default_factory=dict)
     mass_blocks: Optional[npt.NDArray[np.float64]] = None
     mass_blocks_rate: Optional[npt.NDArray[np.float64]] = None
+    cut_on: Optional[npt.NDArray[np.float64]] = None
+    frequency_limit: Optional[float] = None
 
     @property
     def n(self) -> int:
@@ -275,6 +292,13 @@ class ModeBasis:
                 raise KeyError(f"no prestress load {name!r}; have {sorted(self.load_geometric)}")
             out += float(amp) * self.load_geometric[name]
         return out
+
+    def basis_cut_on(self) -> npt.NDArray[np.float64]:
+        """The basis' own cut-on frequencies [rad/s], ascending, zeros left out: ``omega``
+        of ``C q = omega^2 M q`` (``C`` the ``qq`` block of ``stiffness``), a motion uniform
+        along the beam. By the minimax principle each is at or above the section's
+        ``cut_on`` of the same order."""
+        return _basis_cut_on(self.stiffness, self.mass)
 
     def _blocks(self) -> npt.NDArray[np.float64]:
         if self.mass_blocks is None:
@@ -669,10 +693,44 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
             r = solver.response(load)
             S = np.array([np.real(st[3]) for st in r.stresses])
             load_geo[str(name)] = dyn.prestress_stiffness(analysis, Phi, S)[0]
+    cut_on, limit = _frequency_limit(analysis, K, M)
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,
                      loads=vectors, damping=Kd, fields=np.asarray(Phi, dtype=np.float64),
                      stiffness_rate=K_x, mass_rate=M_x, load_rates=vector_rates, reach=reach,
-                     geometric=geo, load_geometric=load_geo, mass_blocks=J, mass_blocks_rate=J_x)
+                     geometric=geo, load_geometric=load_geo, mass_blocks=J, mass_blocks_rate=J_x,
+                     cut_on=cut_on, frequency_limit=limit)
+
+
+#: relative excess of a basis' cut-on frequency over the section's above which the basis
+#: misses that cut-on (``ModeBasis.frequency_limit``)
+CUT_ON_TOL = 0.02
+
+
+def _basis_cut_on(K: npt.NDArray[np.float64], M: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    n = M.shape[0]
+    C = 0.5 * (K[n:, n:] + K[n:, n:].T)
+    w = sla.eigh(C, 0.5 * (M + M.T), eigvals_only=True)
+    scale = float(np.abs(C).sum(axis=1).max() / np.abs(M).sum(axis=1).max())
+    w = np.sort(w[w > 1e-12 * scale])           # zeros (rigid motions) sit at round-off of scale
+    return np.sqrt(w)
+
+
+def _frequency_limit(analysis, K: npt.NDArray[np.float64], M: npt.NDArray[np.float64]
+                     ) -> Tuple[Optional[npt.NDArray[np.float64]], Optional[float]]:
+    """``(cut_on, frequency_limit)`` of a basis (``ModeBasis``), ``(None, None)`` for a
+    section without mass."""
+    from anisotropic_section_model.solid.spectrum import _cut_on
+
+    if not np.any(np.diag(M) > 0.0):
+        return None, None
+    own = _basis_cut_on(K, M)
+    exact = _cut_on(analysis, own.size + 1)
+    limit = float(exact[-1])
+    for j, w in enumerate(exact):
+        if j >= own.size or own[j] > (1.0 + CUT_ON_TOL) * w:
+            limit = float(w)
+            break
+    return exact, limit
 
 
 def _eigenvector(spec, lam: complex) -> npt.NDArray[np.complex128]:

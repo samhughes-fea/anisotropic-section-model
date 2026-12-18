@@ -1,4 +1,4 @@
-# R17 · Section dynamics: prestress, spin softening and Coriolis terms
+# R17 · Section dynamics: prestress, spin softening, waves and frequency limits
 
 ## 1. Problem
 
@@ -14,8 +14,12 @@ A beam code with rigid sections lumps the section's mass at a few points and add
 rotation-load stiffness for the second-order turning of those points. On a basis of section
 fields (R5 section 3.6, R13) the same terms come exactly from the continuum, for the
 warping and distortion fields too. This document derives them (parity plan B1, gap G15).
-The dynamic spectrum and frequency limits (part 2) and the rotating spectrum with whirl
-checks (part 3) follow in later revisions.
+
+A beam code also needs to know where its section model stops. At a frequency the section's
+own deformations travel along the beam as waves once the frequency passes their cut-on;
+a basis without them is then wrong however fine the mesh along the span. Sections 3.6 and
+3.7 give the section's spectrum at a frequency and the frequency limit of a basis (part 2).
+The rotating spectrum with whirl checks (part 3) follows in a later revision.
 
 ## 2. Definitions and assumptions
 
@@ -132,6 +136,65 @@ $\mathbf J_{kl}$ (3 × 3 × 6 × 6) follows from $m$, the mass centre and the se
 mass: `SectionAnalysis.mass_blocks()`. A beam code with rigid sections forms its spin
 softening and Coriolis matrices from it with (R17.3).
 
+### 3.6 The section at a frequency
+
+For a harmonic motion $\mathbf g(y, z, x)e^{i\omega t}$ the stationary energy of R13
+gains the kinetic term $-\tfrac12\omega^2\int\rho\,\mathbf g\cdot\mathbf g\,dA$, and the
+exponential solutions $\mathbf g = \boldsymbol\phi e^{\lambda x}$ solve
+
+\begin{equation*}
+\mathbf Q_\omega(\lambda)\boldsymbol\phi = \left(\mathbf E - \omega^2\mathbf M_\rho + \lambda\mathbf G - \lambda^2\mathbf M\right)\boldsymbol\phi = \mathbf 0,
+\qquad
+\mathbf M_\rho = \int\rho\,\mathbf N^\mathsf T\mathbf N\,dA,
+\tag{R17.4}
+\end{equation*}
+
+R13's pencil with $\mathbf E$ shifted by the section's inertia. $\mathbf M_\rho$ is symmetric,
+so $\mathbf Q_\omega(\lambda)^\mathsf T = \mathbf Q_\omega(-\lambda)$ still pairs $\pm\lambda$.
+For $\omega > 0$, $\lambda = 0$ is no longer an eigenvalue (except at a cut-on, section
+3.7): the twelve central solutions of R13 split into the beam's waves. Below the first
+cut-on, extension and torsion travel ($\lambda = \pm ik$, $k \approx \omega\sqrt{m/EA}$ and
+$\omega\sqrt{\rho I_p/GJ}$) and each bending plane has a travelling and an evanescent pair
+($\lambda = \pm ik, \pm k$, $k^4 \approx \omega^2 m/EI$ at low frequency, Timoshenko's
+dispersion above). The decaying modes slow down as $\omega$ grows. With nothing at zero,
+the spectrum needs no projection; the central cluster near zero is near-defective, so each
+eigenpair the Arnoldi run returns is refined by Newton's method on (R17.4).
+
+On a tapered section the station's spectrum at $\omega$ carries $\lambda'$ (R13 section 6c)
+with the rate of $\mathbf E - \omega^2\mathbf M_\rho$ at fixed material point; the mass has no
+fibre tilt or drift, so R13's first-order terms (section 6d) are otherwise unchanged.
+
+### 3.7 Cut-on frequencies and the frequency limit of a basis
+
+A cut-on is an $\omega$ at which $\lambda = 0$ solves (R17.4): a motion uniform along the
+beam that resonates,
+
+\begin{equation*}
+\mathbf E\boldsymbol\phi = \omega_c^2\mathbf M_\rho\boldsymbol\phi .
+\tag{R17.5}
+\end{equation*}
+
+Its zeros are $\mathbf E$'s null space (the plane rigid motions of a straight section, which
+are no cut-ons). Past each $\omega_c$ one more wave travels. For an isotropic section the
+axial motion decouples at $\lambda = 0$, so the antiplane cut-ons solve the membrane problem
+$G\nabla^2 u_x + \rho\omega^2 u_x = 0$ with free edges: on a rectangle
+$\omega_c = c_s\pi\sqrt{(m/a)^2 + (n/b)^2}$, on an annulus the roots of
+$J_n'(ka)Y_n'(kb) - J_n'(kb)Y_n'(ka)$, the Pochhammer-Chree cut-offs of this family.
+
+A basis $\mathbf U = \boldsymbol\Phi\mathbf q$ has cut-ons of its own, from the $\mathbf q\mathbf q$
+block $\mathbf C$ of its stiffness: $\mathbf C\mathbf q = \tilde\omega_c^2\mathbf M\mathbf q$. This
+is (R17.5) restricted to the fields, so by the minimax principle
+$\tilde\omega_{c,j} \ge \omega_{c,j}$ in order. The **frequency limit** of the basis is the
+first $\omega_{c,j}$ it misses: the first $j$ with $\tilde\omega_{c,j} > (1 + \epsilon)\,\omega_{c,j}$,
+$\epsilon$ = `CUT_ON_TOL` = 2 %, or beyond the basis' own count. Below it every section
+deformation that travels is one the basis carries; above it one travels that the basis
+cannot represent, whatever the span mesh. A beam basis on a thin tube is limited by the
+first ovalisation cut-on; GBT or spectral fields of the right shapes raise the limit.
+
+The decay of the kept modes at $\omega$, which sets how fine the span mesh must be near
+an end, is $\lambda(\omega)$ from section 3.6: the beam code reads it from
+`SectionSpectrum(omega=)` at the frequencies it runs.
+
 ## 4. Algorithm
 
 1. At each quadrature point, the gradient operators $\mathbf L_c$ of section 3.2 from the
@@ -145,6 +208,12 @@ softening and Coriolis matrices from it with (R17.3).
 4. The nodal mass $\mathbf M_s$ (per node, one component) gives
    $\mathbf J_{kl} = \boldsymbol\Phi_k^\mathsf T\mathbf M_s\boldsymbol\Phi_l$ (`mass_blocks`); on
    a tapered section its rate from the mass rate along the beam (`mass_blocks_rate`).
+5. At a frequency, R13's shift-and-invert Arnoldi on (R17.4) without the central
+   projection, then two to four Newton steps per eigenpair that does not grow into
+   $x > 0$; waves are the pairs with $|\mathrm{Re}\,\lambda| \le 10^{-7}|\lambda|$.
+6. Cut-ons: (R17.5) by shift-and-invert Lanczos just below zero (dense for small meshes);
+   zeros are those at round-off ($10^{-12}$) of the mesh's largest $\omega^2$. The basis'
+   own from a dense symmetric eigenproblem, and the limit by comparing the two in order.
 
 ## 5. Implementation
 
@@ -154,7 +223,9 @@ softening and Coriolis matrices from it with (R17.3).
 | (R17.3) | `solid.section_dynamics.mass_blocks`, `spin_softening`, `gyroscopic`; `ModeBasis.mass_blocks`, `mass_blocks_rate`, `spin_softening`, `gyroscopic` |
 | Section 3.5 | `SectionAnalysis.mass_blocks` |
 | Inputs | `solid_mode_basis(geometric=, prestress_loads=)`, `SectionAnalysis.from_solid(mode_basis_geometric=, prestress_loads=)` |
-| Contract | `mode_basis.geometric`, `load_geometric`, `mass_blocks`, `mass_blocks_rate` (contract 3.16, B) |
+| (R17.4) | `SectionSpectrum(omega=)`, `SpectralMode.propagating` |
+| (R17.5) | `SectionSpectrum.cut_on_frequencies`; `ModeBasis.cut_on`, `frequency_limit`, `basis_cut_on`, `CUT_ON_TOL` |
+| Contract | `mode_basis.geometric`, `load_geometric`, `mass_blocks`, `mass_blocks_rate` (contract 3.16, B); `mode_basis.cut_on`, `frequency_limit` (3.18) |
 
 ## 6. Limits
 
@@ -168,13 +239,16 @@ softening and Coriolis matrices from it with (R17.3).
    and, in part 3, against a spinning ring.
 4. **No steady deformation (A1).** Centrifugal untwisting and the change of the operators
    under the steady load are left out.
-5. **Not yet here:** the dynamic spectrum and the mode basis' frequency limit (part 2), and
-   the rotating spectrum with the Coriolis coupling (part 3). Layup derivatives of these
-   terms come with B3.
+5. **Frequency limits are those of the section.** `frequency_limit` says when the section
+   model breaks down; how many elements along the span a run needs at a frequency is the
+   beam code's check (from $\lambda(\omega)$). On a tapered section both are the station's.
+6. **Not yet here:** the rotating spectrum with the Coriolis coupling (part 3). Layup
+   derivatives of these terms come with B3.
 
 ## 7. Verification
 
-`tests/test_section_dynamics.py` and worked example 53:
+`tests/test_section_dynamics.py`, `tests/test_section_dynamics_spectrum.py` and worked
+examples 53 and 54:
 
 | Result | Check | Test |
 |---|---|---|
@@ -185,6 +259,11 @@ softening and Coriolis matrices from it with (R17.3).
 | (R17.3), section 3.5 | the blocks sum to the mass, hold `SectionAnalysis.mass_blocks()` on the rigid fields; $\mathbf K_\mathrm{soft} \le 0$, $\mathbf G$ skew | `test_mass_blocks_sum_to_the_mass_and_hold_the_rigid_section` |
 | Contract | frame B keeps every energy (the spin axis mapped as a rotation) | `test_section_contract_carries_the_dynamics_in_b` |
 | Section 6 | curved, twisted and tapered sections continuous at the straight limit; every output on every geometry | `test_curved_twisted_and_tapered_sections_are_continuous_at_the_straight_limit`, `test_coverage_grid.py` |
+| (R17.5) | a rectangle's antiplane cut-ons to $10^{-4}$; a thin ring's ovalisation, breathing and antiplane cut-ons to 0.5 % (ring theory) | `test_rectangle_antiplane_cut_on_frequencies_are_exact`, `test_thin_ring_cut_on_frequencies_match_ring_theory` |
+| (R17.4) | low-frequency waves are the beam's (extension, torsion, bending travelling and evanescent) to $3\times10^{-3}$; one more wave past the first cut-on; $\pm\lambda$ pairs and biorthogonality; small $\omega$ keeps the static decaying modes | `test_low_frequency_waves_are_the_beams`, `test_a_wave_cuts_on_past_the_first_cut_on_frequency`, `test_eigenvalues_pair_at_a_frequency`, `test_small_frequency_keeps_the_static_decaying_modes` |
+| Section 3.6, tapered | $\lambda'$ at $\omega$ matches the moved stations, straight and curved-twisted | `test_tapered_rate_at_a_frequency_matches_the_moved_stations` |
+| Section 3.7 | each basis' cut-ons bound the section's in order; the limit is the first missed; a richer basis reaches higher; the contract and curved/tapered sections carry them | `test_basis_cut_ons_bound_the_sections`, `test_a_richer_basis_reaches_higher`, `test_limits_survive_the_contract`, `test_limits_on_curved_and_tapered_sections` |
+| Example 54 | thick tube antiplane cut-ons against the Bessel roots to $1.5\times10^{-5}$; bending waves against Timoshenko's dispersion (0.03 % at 2 % of the cut-on, 1.3 % just below it); frequency limits of beam, GBT and spectral bases on a thin tube | `examples/54_section_waves` |
 | Example 53 | a 12 m strip built from the mode basis: flap Southwell coefficient 1.1936 against a rotating Euler-Bernoulli beam's 1.1933 {cite:p}`hodges1981`; lag the flap less 1 | `examples/53_rotating_section` |
 
 ## 8. References

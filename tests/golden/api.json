@@ -446,10 +446,11 @@
   "members": {
    "biorthogonality": "(self) -> 'npt.NDArray[np.complex128]'",
    "compare": "(self, rates: 'npt.ArrayLike') -> 'List[Tuple[complex, Optional[complex], float]]'",
+   "cut_on_frequencies": "(self, count: 'int' = 6) -> 'npt.NDArray[np.float64]'",
    "eigenvalues": "",
    "n": ""
   },
-  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None) -> 'None'"
+  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None, *, omega: 'float' = 0.0) -> 'None'"
  },
  "anisotropic_section_model.solid.SolidMaterial": {
   "kind": "class",
@@ -506,7 +507,7 @@
   "members": {
    "local_rate": ""
   },
-  "signature": "(lam: 'complex', phi: 'npt.NDArray[np.complex128]', decay_length: 'float', wavelength: 'float', in_plane_fraction: 'float', wall_fraction: 'float', label: 'str', residual: 'float', lam_rate: 'complex' = 0j, lam_shift: 'complex' = 0j, transport: 'complex' = 0j) -> None"
+  "signature": "(lam: 'complex', phi: 'npt.NDArray[np.complex128]', decay_length: 'float', wavelength: 'float', in_plane_fraction: 'float', wall_fraction: 'float', label: 'str', residual: 'float', lam_rate: 'complex' = 0j, lam_shift: 'complex' = 0j, transport: 'complex' = 0j, propagating: 'bool' = False) -> None"
  },
  "anisotropic_section_model.solid.StationComparison": {
   "kind": "class",

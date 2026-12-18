@@ -662,6 +662,7 @@ class SectionStrength:
         for key, lr in load_rows.items():
             out._load_influence[key] = np.array(lr, dtype=np.float64)
             out._load_kind[key] = "hygrothermal"
+            out._load_of[key] = responses[key]
         return out
 
     @classmethod
@@ -821,15 +822,16 @@ class SectionStrength:
         loads held: the thermal, moisture or residual loads of a solid check
         (``solid.hygrothermal_derivative``, R8 section 3.11) and its distributed loads, their
         nodal forces held (``solid.section_loads_derivative``, R8 section 3.14), on every
-        geometry. A thin-walled check's loads come with the thin engine's derivatives (B3.5)
-        and raise ``NotImplementedError``. ``names`` picks the loads (default all)."""
+        geometry, and a thin-walled check's thermal loads (``thin_walled.hygrothermal_derivative``
+        and ``wall_point_stress_derivative(state_field=)``, R8 section 3.18) on a straight
+        section. ``names`` picks the loads (default all)."""
         out: Dict[str, Array] = {}
         for key in (self._load_influence if names is None else [str(k) for k in names]):
             if key not in self._load_influence:
                 raise KeyError(f"no superposed load named {key!r}; built with {list(self._load_influence)}")
             if self._solid is None:
-                raise NotImplementedError(f"superposed load {key!r}: layup derivatives of a thin-walled check's "
-                                          "loads are not available yet (B3.5)")
+                out[key] = self._thin_load_influence_derivative(key, param)
+                continue
             an_s, keep = self._solid
             if self._load_kind[key] == "distributed":
                 from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative
@@ -839,6 +841,45 @@ class SectionStrength:
             from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative
 
             out[key] = hygrothermal_derivative(an_s, self._load_of[key], param).stresses_material[keep]
+        return out
+
+    def _thin_load_influence_derivative(self, key: str, param) -> Array:
+        """``d load_influence[key]`` of a thin-walled check: the free beam's strains move by
+        ``hygrothermal_derivative`` (the section's tangent solve), the wall's free resultants and
+        free strains with the ply (``wall_point_stress_derivative(state_field=)``)."""
+        from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrothermal_derivative
+        from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
+
+        assert self._recovery is not None
+        an, plan, ppp = self._recovery
+        resp = self._load_of[key]
+        dr = hygrothermal_derivative(an, resp.load, param)
+        geometry = an.section
+        out = np.empty_like(self._load_influence[key])
+        row = 0
+        for wid, s, span, kept_rows in plan:
+            w = geometry.wall(wid)
+            lam = an.laminates[w.laminate_id]
+            own = w.laminate_id == param.laminate_id
+            a, _ = geometry.endpoints(w)
+            t = geometry.tangent(w)
+
+            def field(ss, wid=wid):
+                return resp.wall_strains_at(wid, ss), np.zeros(4)
+
+            def dfield(ss, wid=wid):
+                g = an.point_at(wid, ss)
+                return g.Z @ dr.free_strains + g.B_local @ dr.warping[g.dofs], np.zeros(4)
+
+            def state(si, wid=wid, a=a, t=t):
+                return resp.state_at(wid, a + si * t)
+
+            _, ds, _, _ = wall_point_stress_derivative(lam, field, dfield, s, span, an.hoop, ppp,
+                                                       ply=param.ply if own else None,
+                                                       kind=param.kind if own else None, state_field=state)
+            for r in kept_rows:
+                out[row] = ds[r]
+                row += 1
         return out
 
     def stress_derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
