@@ -545,7 +545,7 @@ class _RatePoint:
         self.Z = p.Z + h * Z_x
         self.B = p.B0 + h * B_x
         self.Nx = p.Nx + h * Nx_x
-        self.C = p.C0
+        self.C = p.C0 if p.C0_x is None else p.C0 + h * p.C0_x
 
 
 def _refined(K, M, R, lam: np.ndarray, X: np.ndarray, steps: int = 2) -> Tuple[np.ndarray, np.ndarray]:

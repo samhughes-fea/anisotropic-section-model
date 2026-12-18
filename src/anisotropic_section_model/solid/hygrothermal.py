@@ -378,10 +378,6 @@ def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     ``(eps_T, tau_T)``, ``_loads`` at the station and the rates ``(r_x', r_s', F_tau')`` along
     the beam at fixed material point (central differences on the station mesh moved at its node
     rates; the free strain follows the material)."""
-    import dataclasses
-
-    from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-
     mesh = analysis.mesh
     at = point_state_function(load, mesh)
     coords = _coords(mesh)
@@ -389,15 +385,15 @@ def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
                      for p in analysis._points]).reshape(-1, 6)
     eps, tau = _tilted(analysis, eps0)
     here = _loads(analysis, tau)
-    V = analysis.taper_rates
-    assert V is not None
-    span = float(np.ptp(mesh.nodes, axis=0).max())
-    h = 1e-3 * span / max(float(np.abs(V).max()), 1e-300)
+    h = analysis._rate_step()
     moved = []
     for sgn in (1.0, -1.0):
-        an = SolidSectionAnalysis(dataclasses.replace(mesh, nodes=mesh.nodes + sgn * h * V),
-                                  initial_curvature=analysis.initial_curvature, taper_rates=V)
-        moved.append(_loads(an, _tilted(an, eps0)[1]))
+        an = analysis._moved(sgn * h)
+        e0 = eps0
+        if analysis.angle_rates is not None:             # a steered ply's free strain turns with it
+            e0 = np.array([free_strain_at(an.mesh, at, p.element, p.y, p.z, coords)
+                           for p in analysis._points]).reshape(-1, 6)
+        moved.append(_loads(an, _tilted(an, e0)[1]))
     rx1, rs1, fz1 = ((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))
     return eps0, eps, tau, here, (rx1, rs1, fz1)
 

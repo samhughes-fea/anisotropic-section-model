@@ -60,10 +60,11 @@ def _q8(xi, eta):
     return N, dN
 
 
-def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0, modulus=None):
+def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0, modulus=None, graded=None):
     """Energy in ``SLAB`` of a strip of depth ``h(x)`` and unit thickness, clamped at ``x = 0``,
     with a unit parabolic shear load at ``x = L`` (nu = 0, plane stress, Q8). ``modulus(eta)``,
-    if given, is E across the depth (eta from -1 to 1 at the element row's middle)."""
+    if given, is E across the depth (eta from -1 to 1 at the element row's middle);
+    ``graded(x, eta)``, if given, is E along the strip too, taken at each Gauss point."""
     X, Et = np.linspace(0, L, 2 * nx + 1), np.linspace(-1, 1, 2 * nz + 1)
     idx = -np.ones((X.size, Et.size), int)
     xy = []
@@ -75,8 +76,8 @@ def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0, modulus=None):
     xy = np.array(xy)
     els = [[idx[i, j], idx[i + 2, j], idx[i + 2, j + 2], idx[i, j + 2], idx[i + 1, j], idx[i + 2, j + 1],
             idx[i + 1, j + 2], idx[i, j + 1]] for i in range(0, 2 * nx, 2) for j in range(0, 2 * nz, 2)]
-    mods = [E if modulus is None else modulus(0.5 * (Et[j] + Et[j + 2]))
-            for i in range(0, 2 * nx, 2) for j in range(0, 2 * nz, 2)]
+    etas = [0.5 * (Et[j] + Et[j + 2]) for i in range(0, 2 * nx, 2) for j in range(0, 2 * nz, 2)]
+    mods = [E if modulus is None else modulus(eta) for eta in etas]
     g, gw = np.polynomial.legendre.leggauss(3)
 
     def bmat(conn, a, b):
@@ -87,15 +88,19 @@ def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0, modulus=None):
         B[0, 0::2], B[1, 1::2], B[2, 0::2], B[2, 1::2] = dx[:, 0], dx[:, 1], dx[:, 1], dx[:, 0]
         return B, np.linalg.det(J)
 
+    def dmat(conn, Ee, eta, a, b):
+        if graded is not None:
+            Ee = graded(_q8(a, b)[0] @ xy[conn, 0], eta)
+        return np.diag([Ee, Ee, Ee / 2])
+
     rows, cols, vals = [], [], []
-    for conn, Ee in zip(els, mods):
-        Dm = np.diag([Ee, Ee, Ee / 2])
+    for conn, Ee, eta in zip(els, mods, etas):
         dofs = np.ravel([[2 * c, 2 * c + 1] for c in conn])
         Ke = np.zeros((16, 16))
         for a, wa in zip(g, gw):
             for b, wb in zip(g, gw):
                 B, dj = bmat(conn, a, b)
-                Ke += wa * wb * dj * B.T @ Dm @ B
+                Ke += wa * wb * dj * B.T @ dmat(conn, Ee, eta, a, b) @ B
         r, c = np.meshgrid(dofs, dofs, indexing="ij")
         rows += list(r.ravel())
         cols += list(c.ravel())
@@ -116,16 +121,15 @@ def _plane_stress_slab_energy(h, L, nx=48, nz=8, E=1.0, modulus=None):
     u = np.zeros(n)
     u[free] = spla.spsolve(K[free][:, free].tocsc(), f[free])
     U = 0.0
-    for conn, Ee in zip(els, mods):
+    for conn, Ee, eta in zip(els, mods, etas):
         if not SLAB[0] <= xy[conn, 0].mean() <= SLAB[1]:
             continue
-        Dm = np.diag([Ee, Ee, Ee / 2])
         dofs = np.ravel([[2 * c, 2 * c + 1] for c in conn])
         for a, wa in zip(g, gw):
             for b, wb in zip(g, gw):
                 B, dj = bmat(conn, a, b)
                 e = B @ u[dofs]
-                U += 0.5 * wa * wb * dj * e @ Dm @ e
+                U += 0.5 * wa * wb * dj * e @ dmat(conn, Ee, eta, a, b) @ e
     return U
 
 

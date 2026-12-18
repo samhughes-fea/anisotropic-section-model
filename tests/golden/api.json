@@ -481,6 +481,7 @@
    "damping_matrix": "",
    "flexibility": "",
    "has_damping": "",
+   "has_material_rates": "",
    "hygrothermal": "(self, load)",
    "interface_stress": "(self, below: 'int', above: 'int', xi: 'float' = 0.0, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, hygrothermal=None) -> 'Tuple[float, float, np.ndarray]'",
    "interface_stresses": "(self, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, xi: 'Sequence[float]' = (0.0,), hygrothermal=None) -> 'List[Tuple[int, int, float, float, np.ndarray]]'",
@@ -500,7 +501,7 @@
    "warping_function": "(self) -> 'npt.NDArray[np.float64]'",
    "warping_inertia": ""
   },
-  "signature": "(mesh: 'SectionMesh', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None, *, taper_accelerations: 'Optional[npt.ArrayLike]' = None, taper_order: 'int' = 1) -> 'None'"
+  "signature": "(mesh: 'SectionMesh', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None, *, taper_accelerations: 'Optional[npt.ArrayLike]' = None, taper_order: 'int' = 1, angle_rates: 'Optional[npt.ArrayLike]' = None, stiffness_rates: 'Optional[npt.ArrayLike]' = None, loss_stiffness_rates: 'Optional[npt.ArrayLike]' = None) -> 'None'"
  },
  "anisotropic_section_model.solid.SpectralMode": {
   "kind": "class",

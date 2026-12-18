@@ -269,11 +269,8 @@ class SectionSpectrum:
         #: the tapered analysis, or ``None`` for a prismatic section
         self.tapered = None
         if getattr(analysis, "taper_rates", None) is not None:
-            from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-
             self.tapered = analysis
-            curvature = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
-            analysis = SolidSectionAnalysis(analysis.mesh, initial_curvature=curvature if any(curvature) else None)
+            analysis = analysis._straight
         self.analysis = analysis
         self.n_modes = int(n_modes)
         nodes = analysis.mesh.nodes
@@ -1021,10 +1018,7 @@ def _cut_on(analysis, count: int) -> npt.NDArray[np.float64]:
 
     an = analysis
     if getattr(an, "taper_rates", None) is not None:
-        from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-
-        curvature = tuple(getattr(an, "initial_curvature", (0.0, 0.0, 0.0)))
-        an = SolidSectionAnalysis(an.mesh, initial_curvature=curvature if any(curvature) else None)
+        an = an._straight
     T = an.T
     E = an._matrices["E"]
     E = (0.5 * (E + E.T)).tocsc()

@@ -15,7 +15,10 @@ It is package B2 of the parity plan (roadmap P7 with gap G12). Sections 3.1 to 3
 (corners and free edges) are B2a. Section 3.5 is B2b part 1: a jump between two section meshes at
 one station (a ply drop, a web end, a core ramp), solved by matching the two sides' decaying
 spectra. Sections 3.6 and 3.7 (B2b part 2) give the energy released by a delaminating dropped ply
-and the ply-end corner. Layup changes along the span (B2c) will follow in section 3.8.
+and the ply-end corner. Section 3.8 (B2c part 1) is the gradual change: plies whose angle
+turns along the span and materials that grade along it, carried by the tapered operator as
+a rate of each point's stiffness. Turning points of a tapered spectrum (B2c part 2) will
+follow.
 
 ## 2. Definitions and assumptions
 
@@ -256,6 +259,47 @@ directions. For one isotropic material the roots are Williams' 270° corner (0.5
 in plane, 2/3 antiplane); for a 0° ply dropped over a $-45°$ ply of graphite-epoxy,
 $\lambda_1 = 0.518$, close to a crack's square root.
 
+### 3.8 Material that changes along the span
+
+A ply that stops is a jump (section 3.5). A layup can also change gradually: a ply's angle
+turns along the span (steered fibres, or a layup blended over a length), or a material
+grades along it. The section at a station then sits on a beam whose stiffness changes with
+$x$ even where its shape does not, which is a taper of the material instead of the
+geometry. The first-order tapered operator (R13 §6d) follows each material point along the
+beam; its stiffness in section axes (before the taper's fibre tilt) is
+$\mathbf C(x) = \mathbf C + x\,\mathbf C_{,x} + O(x^2)$, with
+
+\begin{equation}
+\mathbf C_{,x} = \theta'\,\frac{\partial\mathbf C}{\partial\theta}
+ + \alpha_t'\,\frac{\partial\mathbf C}{\partial\alpha_t} + \mathbf S ,
+\tag{R18.10}
+\end{equation}
+
+where $\theta'$ and $\alpha_t'$ are the rates of the element's ply angle and tilt along the
+beam (`angle_rates`, deg/m), the derivatives are the material derivatives of the layup
+sensitivities (R8, `layup_sensitivity.material_derivative`), and $\mathbf S$ is any other
+rate of the element's stiffness (`stiffness_rates`, a graded material). A damped material's
+loss stiffness has the same rate, turned with the angle, plus `loss_stiffness_rates`. Under
+a taper's fibre tilt $\mathbf T_b$ the rate turns with the stiffness,
+$\mathbf T_b\mathbf C_{,x}\mathbf T_b^{\mathsf T}$ (the tilt's own rate is of second order).
+
+Every bilinear form of the section, $\int w\,\mathbf X^{\mathsf T}\mathbf C\,\mathbf Y\,dA$
+with $\mathbf X, \mathbf Y \in \{\mathbf B, \mathbf N_x, \mathbf Z\}$, then has the rate
+$\int w\,\mathbf X^{\mathsf T}\mathbf C_{,x}\mathbf Y\,dA$ beside the rate the node velocities
+give (R13 §6d): the rates of the warping operators $\mathbf E_x$, $\mathbf C_{x,x}$,
+$\mathbf M_{x,x}$, of the couplings to the beam strains and of the rigid block. Nothing else
+in the tapered solve changes, so every output of a tapered section carries the material's
+change at first order: stiffness, flexibility and stresses, the spectrum's `lam_rate`,
+`lam_shift` and `transport` (R13 §6d, §6e), mode bases' and GBT matrices' rates (R5 §3.8,
+§3.9), lateral loads (R15) and thermal loads, whose eigenstress
+$\boldsymbol\tau = \mathbf C\boldsymbol\varepsilon_0$ changes along the beam with $\mathbf C$
+and, for a turning ply, with the free strain $\boldsymbol\varepsilon_0$ in section axes. A
+material change and a taper can act together; a ply whose thickness changes is a taper (its
+nodes move), not a material rate.
+
+Each point keeps $\mathbf C_{,x}$ as its own field (untilted and tilted, and the loss
+stiffness's), so a layup derivative can differentiate it (B3).
+
 ## 4. Algorithm
 
 1. `corner_sectors(mesh, node)`: for each element at the node, the angles of its two edges
@@ -288,6 +332,13 @@ $\lambda_1 = 0.518$, close to a crack's square root.
    dropped ones', the sectors of section 3.7, and the fit within $R$ (default 4 times the
    longest element edge at the node) at the line's distances plus `samples` evenly spaced
    ones a side.
+9. `SolidSectionAnalysis(angle_rates=, stiffness_rates=, loss_stiffness_rates=)`: (R18.10)
+   per element (`_element_rates`), stored on each point (`C0_x`, `C_x`, `Cd_x`) and added to
+   the rates of the tapered operator (`_taper_matrices`), the mode bases' and GBT matrices'
+   rates and the load and thermal rates. Without `taper_rates` the nodes stand still.
+   Rates taken by differencing stations (thermal loads, central differences in checks) use
+   `_moved(x)`, the station a step along the beam with its nodes, angles and stiffness all
+   moved, and `_rate_step()`, a step over which the nodes or materials change by $10^{-3}$.
 
 ## 5. Implementation
 
@@ -304,6 +355,11 @@ toward an edge, so a coupon mesh can be refined at its corners.
 `width`, `per_length`, the two flexibilities); `interface_length`; `ply_end_field` and
 `PlyEndField` (`spectrum`, `frame`, `intensities`, `modes`, `residual`,
 `singular_stress`). The fit is the one `CornerField` uses (`corner._fit_intensities`).
+
+`solid/section_analysis.py`: `SolidSectionAnalysis` keywords `angle_rates` (per element,
+deg/m: one column for the ply angle or two for angle and tilt), `stiffness_rates` and
+`loss_stiffness_rates` (per element, $6\times6$ symmetric, section axes, per metre), and
+`has_material_rates`; per point `C0_x`, `C_x` and `Cd_x`.
 
 ## 6. Limits
 
@@ -339,11 +395,19 @@ toward an edge, so a coupon mesh can be refined at its corners.
    meshing idealisation), and the cover plies' step down after a drop is a taper (B2c). The
    kernel meshes each station on its own, so its two cuts at a drop share no nodes; build
    the side after with `drop_mesh`.
-10. **Not yet:** layup changes along the span (B2c).
+10. **Material rates: first order, solid engine.** (R18.10) is first order: what is left
+    grows as the square of the rate (example 62: 1.6e-3 of the peak stress at 10 deg/m on a
+    0.3 m block, 6.4e-3 at 20 deg/m). `taper_order=2` with material rates is refused. The
+    thin-walled engine has no material rates yet (phase 3).
+11. **Material rates: no layup derivatives yet.** Derivatives of a section with material
+    rates (B3) are refused; the per-point rates are kept for them.
+12. **Not yet:** turning points of a tapered spectrum, where two branches meet (B2c
+    part 2).
 
 ## 7. Verification
 
-`tests/test_corner.py`, `tests/test_jump.py` and worked examples 56, 57 and 58:
+`tests/test_corner.py`, `tests/test_jump.py`, `tests/test_material_rates.py` and worked
+examples 56, 57, 58 and 62:
 
 | Result | Check | Test |
 |---|---|---|
@@ -364,6 +428,12 @@ toward an edge, so a coupon mesh can be refined at its corners.
 | (R18.9) | both outer 0° plies of a $[0/45/-45/0]$ strip drop and delaminate over $a$ in a 3D body (linear elements along $x$): $G(a)$ by finite difference of the compliance is below 0.95 of (R18.9) at 0.5 mm and within $2\times10^{-3}$ of it at 32 mm | `test_delamination_release_is_where_a_growing_delamination_in_a_3d_body_goes`, example 58 |
 | (R18.4), section 3.7 | ply end of one isotropic material: Williams' 270° roots to $2\times10^{-5}$ | `test_ply_end_of_one_isotropic_material_is_williams_re_entrant_corner` |
 | (R18.5), section 3.7 | 0° ply dropped over $-45°$: $\lambda_1 = 0.518$; $K_1$ within 2 % between graded meshes | `test_ply_end_intensity_converges_on_graded_meshes`, example 58 |
+| (R18.10) | zero rates are the prismatic section bit for bit; bad rates are refused | `test_zero_rates_are_the_prismatic_section`, `test_bad_rates_are_refused` |
+| (R18.10) | the spectrum's `lam_rate`, the mode basis' and the GBT matrices' `stiffness_rate` are the central differences of stations moved along the beam (fields held), to $10^{-5}$, for steered plies and a graded material | `test_the_spectrum_rates_are_the_moved_stations`, `test_the_mode_basis_rate_is_the_moved_stations`, `test_the_gbt_rate_is_the_moved_stations` |
+| (R18.10) | a sandwich strip whose bottom face stiffens along the span (to 1.25 and 1.5 times over 6 m): energy in the middle half against plane-stress elasticity with the modulus graded at each Gauss point, to $10^{-6}$; the prismatic station misses $1.3$ to $2.7\times10^{-4}$ | `test_a_graded_face_has_the_plane_stress_energy`, example 62 |
+| (R18.10) | a uniformly heated graded section is stress free to second order in the grading; one loss factor on a steered or graded section gives `damping_matrix` $= \eta\,$`stiffness` to round-off | `test_uniform_heating_of_a_graded_section_is_stress_free_to_second_order`, `test_one_loss_factor_gives_stiffness_proportional_damping`, example 62 |
+| (R18.10) | a carbon block whose plies turn at 10 and $-5$ deg/m: mid-span stresses within $2.5\times10^{-3}$ of the 3D body solved along the span (station fields, 400 linear elements), at least 5 times closer than the prismatic station | `test_a_steered_block_matches_the_body` (slow), example 62 |
+| (R18.10) | every output of the coverage grid on steered, graded and steered-graded-tapered-curved-twisted sections | `test_coverage_grid.py` |
 
 ## 8. References
 
