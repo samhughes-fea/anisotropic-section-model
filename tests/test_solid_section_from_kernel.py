@@ -142,3 +142,36 @@ def test_a_laminate_of_another_thickness_is_refused():
     thick = by_kind({"skin": lam(GLASS, [0] * 8), "web": lam(GLASS, [0] * 4), "cap": lam(CARBON, [0] * 16)})
     with pytest.raises(ValueError, match="mm thick in the geometry"):
         kernel_layer_split(cut_of("0A-LC-0R"), thick)
+
+
+def test_stations_are_the_kernels_columns_across_the_wall(built):
+    """Each station is one column of wall elements: one run, each row of each ply once."""
+    _, source, mesh = built
+    assert mesh.stations is not None and len(mesh.stations) == len(mesh.elements)
+    columns: dict = {}
+    for e, st in enumerate(mesh.stations):
+        if st is not None:
+            columns.setdefault(st, []).append(e)
+    assert sorted(columns) == list(range(len(columns)))
+    full = 0
+    for els in columns.values():
+        assert len({source.element_run[e] for e in els}) == 1
+        rows = [(mesh.labels[e], mesh.plies[e][1], int(source.row[e])) for e in els]
+        assert len(set(rows)) == len(rows)
+        plies = sum(len(mesh.laminates[i].lcm_plies) for i in {mesh.plies[e][0] for e in els})
+        full += len(els) == plies
+    assert full > 0.95 * len(columns)        # all but the trailing-edge tip's triangles
+
+
+def test_the_gbt_modes_release_the_hoop_force_on_the_kernel_mesh():
+    from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
+
+    cut = cut_of("0A-LC-0R")
+    mesh = SectionMesh.from_kernel(kernel_mesh(cut), LAMINATES)
+    modes = SolidCrossSectionModes(SolidSectionAnalysis(mesh), max_modes=2)
+    assert modes._hoop
+    held = SolidCrossSectionModes(modes.analysis, max_modes=2)
+    held.__dict__.update(_modes=modes._modes, _warping=modes._warping, _hoop={})
+    point = next(iter(modes.analysis._points))
+    assert np.all(np.isfinite(modes.strain_map(point, 2)))
+    assert not np.allclose(modes.strain_map(point, 2), held.strain_map(point, 2))

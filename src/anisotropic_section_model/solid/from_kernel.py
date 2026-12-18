@@ -86,6 +86,43 @@ def kernel_layer_split(cut, laminates: Any, library: Optional[Mapping[int, Any]]
     return out
 
 
+def _stations(mesh, wall: np.ndarray, region: List[str], region_kind: List[str],
+              nodes: np.ndarray) -> Optional[List[Optional[int]]]:
+    """The wall station of each element: one id per column of elements across the wall.
+
+    Read from the kernel's node names (``node_ident``), which name a node by its column
+    and its depth, never from coordinates: two elements are one station when their corner
+    nodes stand on the same columns. ``None`` when the mesh carries no node names.
+    """
+    ident = getattr(mesh, "node_ident", ())
+    if len(ident) != nodes.shape[0]:
+        return None
+    ids: Dict[Any, int] = {}
+    out: List[Optional[int]] = []
+    for e, conn in enumerate(mesh.elements):
+        if not wall[e]:
+            out.append(None)
+            continue
+        corners = [int(i) for i in conn[: 4 if str(mesh.kinds[e]).startswith("Q") else 3]]
+        names = [ident[i] for i in corners]
+        key: Any
+        if region_kind[e] == "web":
+            own = [(i, x) for i, x in zip(corners, names) if x is not None and x[0] == "web"]
+            columns = frozenset(x[3] for _, x in own)
+            if len(columns) == 1 and len(own) < len(corners):
+                # an end element: its other corners are the skin's nodes; the two ends of a
+                # web with one column of its own differ by the side the skin is on
+                at = np.mean([nodes[i] for i, _ in own], axis=0)
+                side = float((nodes[corners].mean(axis=0) - at) @ np.asarray(mesh.tangent[e], float))
+                key = ("web", region[e], columns, side > 0.0)
+            else:
+                key = ("web", region[e], columns)
+        else:
+            key = ("loop", frozenset(x[1] for x in names if x is not None and x[0] == "loop"))
+        out.append(ids.setdefault(key, len(ids)))
+    return out
+
+
 def kernel_mesh_fields(
     mesh,
     laminates: Any,
@@ -124,8 +161,9 @@ def kernel_mesh_fields(
         ``materials``, ``plies`` (each wall element's ``(laminate_id, ply)``; ``None`` on a fill
         element), ``labels`` (each element's layer key, or its
         region on a fill element), ``regions`` (each element's kernel region) and
-        ``laminates`` (``{laminate_id: WallLaminate}``). The mesh has no ``velocities`` or
-        ``stations``: ply-thickness derivatives and the GBT hoop release still need
+        ``laminates`` (``{laminate_id: WallLaminate}``) and ``stations`` (each wall element's
+        column across the wall, from the kernel's node names; ``None`` on a fill element).
+        The mesh has no ``velocities``: ply-thickness derivatives still need
         ``section_mesh_from_cut``.
 
     Raises
@@ -216,6 +254,7 @@ def kernel_mesh_fields(
             plies.append(None)
         elements.append(conn)
 
-    return {"nodes": nodes, "elements": elements, "kinds": kinds, "material_ids": mids, "theta": thetas,
+    return {"nodes": nodes, "elements": elements, "stations": _stations(mesh, wall, region, region_kind, nodes),
+             "kinds": kinds, "material_ids": mids, "theta": thetas,
             "alpha": alphas, "materials": mats, "plies": plies, "labels": labels, "regions": region,
             "laminates": dict(sorted(lam_by_id.items()))}

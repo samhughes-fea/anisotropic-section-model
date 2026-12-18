@@ -386,13 +386,13 @@ class SectionMesh:
         measured from; ``materials=`` 3D materials for ply materials. See
         ``solid.from_kernel.kernel_mesh_fields`` for each and for what is refused. The mesh
         carries ``plies`` and the extra attributes ``labels`` (each element's layer key),
-        ``regions`` (its kernel region) and ``laminates``; it has no ``velocities`` or
-        ``stations``."""
+        ``regions`` (its kernel region) and ``laminates``, and ``stations`` (the columns of
+        elements across each wall); it has no ``velocities``."""
         from anisotropic_section_model.solid.from_kernel import kernel_mesh_fields
 
         f = kernel_mesh_fields(mesh, laminates, **options)
         out = cls(f["nodes"], f["elements"], f["kinds"], f["material_ids"], f["theta"], f["alpha"], f["materials"],
-                  section_id, plies=f["plies"], tie_points=[])
+                  section_id, plies=f["plies"], tie_points=[], stations=f["stations"])
         # extra attributes of geometry meshes only, not SectionMesh fields
         out.labels = f["labels"]  # type: ignore[attr-defined]
         out.regions = f["regions"]  # type: ignore[attr-defined]
