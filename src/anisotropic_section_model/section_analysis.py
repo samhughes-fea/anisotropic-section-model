@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 18)
+SECTION_API_VERSION: Tuple[int, int] = (3, 19)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -845,7 +845,9 @@ class SectionAnalysis:
                    mode_basis_modes: int = 0,
                    hygrothermal: Optional[Mapping[str, Any]] = None, *,
                    mode_basis_geometric: bool = False,
-                   prestress_loads: Optional[Mapping[str, Any]] = None) -> "SectionAnalysis":
+                   prestress_loads: Optional[Mapping[str, Any]] = None,
+                   mode_basis_geometric_tensor: bool = False,
+                   mode_basis_brazier: bool = False) -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -867,6 +869,11 @@ class SectionAnalysis:
         ``mode_basis.frequency_limit`` give the section's cut-on frequencies and the first
         one the basis misses (contract v3.18, R17 section 3.7).
 
+        ``mode_basis_geometric_tensor=True`` fills ``mode_basis.geometric_tensor`` (the
+        geometric stiffness of every unit state of ``[q'; q]``, for a prebuckling state that
+        holds warping, distortion or decaying fields) and ``mode_basis_brazier=True``
+        ``mode_basis.brazier`` (contract v3.19, R17 section 3.9).
+
         ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
         fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a
         ``mode_basis``, ``mode_basis.loads`` with its load vectors (contract v3.7).
@@ -883,9 +890,11 @@ class SectionAnalysis:
 
             basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes),
                                      loads=dict(hygrothermal) if hygrothermal else None,
-                                     geometric=mode_basis_geometric, prestress_loads=prestress_loads)
-        elif mode_basis_geometric or prestress_loads:
-            raise ValueError("mode_basis_geometric and prestress_loads need a mode_basis")
+                                     geometric=mode_basis_geometric, prestress_loads=prestress_loads,
+                                     geometric_tensor=mode_basis_geometric_tensor, brazier=mode_basis_brazier)
+        elif mode_basis_geometric or prestress_loads or mode_basis_geometric_tensor or mode_basis_brazier:
+            raise ValueError("mode_basis_geometric, mode_basis_geometric_tensor, mode_basis_brazier and "
+                             "prestress_loads need a mode_basis")
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)

@@ -29,6 +29,28 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.19 (next): general prestress and Brazier terms of the mode basis
+
+P2c of the response-mode plan, part 1; theory in [R17](../r/R17_section_dynamics.md)
+section 3.9. Two more optional fields of `mode_basis`, both `None` unless asked for
+(`SectionAnalysis.from_solid(mode_basis_geometric_tensor=True, mode_basis_brazier=True)`),
+in frame B:
+
+- `geometric_tensor` (2n, 2n, 2n): `T[i]` is the geometric stiffness of the unit state `i`
+  of `[q'; q]`. A prebuckling state `E = [q0'; q0]` in this basis adds
+  `1/2 [q'; q]^T (sum_i E_i T[i]) [q'; q]` to the energy per unit length
+  (`mode_basis.prestress_stiffness(state=E)`). Give a state's stresses once: as section
+  forces through `geometric`, or as amplitudes through this tensor. Its first index maps
+  with the amplitudes.
+- `brazier` `(T, Q)`: `T` (n - 6, 2, 2n) and `Q` (n - 6, n - 6, 2, 2) over the non-rigid
+  fields, the curvature index `(kappa_X, kappa_Y)`; under curvatures `kappa` and non-rigid
+  amplitudes `a` the energy per unit length gains
+  `a_k kappa_c T[k, c] E + 1/2 Q[k, l, c, d] a_k a_l kappa_c kappa_d`
+  (`mode_basis.brazier_energy`), as `gbt_brazier` does for the GBT modes.
+
+On a tapered section both are the station's values. A beam code gates on the fields, not
+on the minor number.
+
 ### v3.18 (next): frequency limits of the mode basis
 
 B1 of the parity plan, part 2; theory in [R17](../r/R17_section_dynamics.md) section 3.7.

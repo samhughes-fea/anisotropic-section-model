@@ -70,6 +70,7 @@ ModeBasis, ModeLabel, solid_mode_basis, BASIS_KINDS, SUPPORT_KINDS.
 from __future__ import annotations
 
 import dataclasses
+import warnings
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from functools import cached_property
@@ -91,6 +92,11 @@ BASIS_KINDS: Tuple[str, ...] = ("beam", "solid_gbt", "spectral")
 SUPPORT_KINDS: Tuple[str, ...] = ("clamp", "warping_free", "diaphragm", "fork")
 #: relative size below which a field is taken as dependent on the ones before it
 _RANK_TOL = 1e-9
+#: rows of the bending rotations in each frame's amplitudes (their derivatives are the
+#: bending curvatures: engine ``(kappa_y, kappa_z)``, B ``(kappa_X, kappa_Y)``)
+_BENDING = {"engine": [4, 5], "B": [3, 4]}
+#: size [bytes] of a geometric tensor above which ``solid_mode_basis`` warns
+TENSOR_WARN_BYTES = 100 * 2 ** 20
 #: two decaying eigenvalues closer than this (relative) are one repeated eigenvalue
 _SAME = 1e-6
 
@@ -172,6 +178,21 @@ class ModeBasis:
       beam (as ``mass_rate``). ``geometric`` and ``load_geometric`` are the tapered
       station's own values; their rates along the beam are not computed (R17 section 6).
 
+    General prestress and Brazier flattening (P2c of the response-mode plan, R17 section
+    3.9), each ``None`` unless asked for (``solid_mode_basis(geometric_tensor=, brazier=)``):
+
+    - ``geometric_tensor`` (2n, 2n, 2n): ``T[i]`` is ``K_sigma`` of the unit state ``i`` of
+      ``[q'; q]``, so a prebuckling state ``E = [q0'; q0]`` of the beam in this basis adds
+      ``1/2 [q'; q]^T (sum_i E_i T[i]) [q'; q]`` to the energy per unit length. It holds
+      ``geometric`` wherever the basis spans the Saint-Venant states (``beam`` and
+      ``spectral`` kinds), and adds the stresses of warping, distortion and decaying fields.
+    - ``brazier`` ``(T, Q)``: ``T`` (m, 2, 2n) and ``Q`` (m, m, 2, 2) over the ``m = n - 6``
+      non-rigid fields, the curvature index the frame's bending curvatures (engine
+      ``(kappa_y, kappa_z)``, B ``(kappa_X, kappa_Y)``), as ``SectionAnalysis.gbt_brazier``
+      for the GBT modes (``solid.section_dynamics.brazier_terms``).
+
+    On a tapered section both are the station's values (no rates).
+
     Frequency limits (R17 section 3.7), set when the section has mass:
 
     - ``cut_on`` (k,): the section's own lowest cut-on frequencies [rad/s], ascending, the
@@ -207,6 +228,8 @@ class ModeBasis:
     mass_blocks_rate: Optional[npt.NDArray[np.float64]] = None
     cut_on: Optional[npt.NDArray[np.float64]] = None
     frequency_limit: Optional[float] = None
+    geometric_tensor: Optional[npt.NDArray[np.float64]] = dc_field(default=None, repr=False)
+    brazier: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = dc_field(default=None, repr=False)
 
     @property
     def n(self) -> int:
@@ -277,12 +300,22 @@ class ModeBasis:
         (``solid.section_dynamics.gyroscopic``)."""
         return dyn.gyroscopic(self._blocks(), omega, axis)
 
-    def prestress_stiffness(self, forces=None, loads: Optional[Mapping[str, float]] = None
-                            ) -> npt.NDArray[np.float64]:
+    def prestress_stiffness(self, forces=None, loads: Optional[Mapping[str, float]] = None,
+                            state=None) -> npt.NDArray[np.float64]:
         """``K_sigma`` (2n, 2n) of section forces ``forces`` (6,), in this basis' force
-        order, plus ``amplitude * load_geometric[name]`` for each named load in ``loads``."""
+        order, plus ``amplitude * load_geometric[name]`` for each named load in ``loads``,
+        plus ``sum_i state_i geometric_tensor[i]`` for a prebuckling state ``state`` (2n,)
+        ``= [q0'; q0]`` of the beam in this basis. Give a state's stresses once: either as
+        its forces (the Saint-Venant share) or as its amplitudes, not both."""
         n = self.n
         out = np.zeros((2 * n, 2 * n))
+        if state is not None:
+            if self.geometric_tensor is None:
+                raise ValueError("this basis has no geometric tensor: build it with geometric_tensor=True")
+            E = np.asarray(state, dtype=np.float64)
+            if E.shape != (2 * n,):
+                raise ValueError(f"state must be [q'; q] with {2 * n} amplitudes, got shape {E.shape}")
+            out += np.einsum("i,iab->ab", E, self.geometric_tensor)
         if forces is not None:
             if self.geometric is None:
                 raise ValueError("this basis has no geometric stiffness: build it with geometric=True")
@@ -299,6 +332,19 @@ class ModeBasis:
         along the beam. By the minimax principle each is at or above the section's
         ``cut_on`` of the same order."""
         return _basis_cut_on(self.stiffness, self.mass)
+
+    def brazier_energy(self, curvature, amplitudes, state) -> float:
+        """The Brazier energy per unit length, ``a_k kappa_c T[k, c] E + 1/2 Q[k, l, c, d]
+        a_k a_l kappa_c kappa_d``, of the bending curvatures ``curvature`` (2,), the
+        non-rigid amplitudes ``amplitudes`` (n - 6,) and the state ``state`` = ``[q'; q]``
+        (2n,) whose axial stress the lever arm changes."""
+        if self.brazier is None:
+            raise ValueError("this basis has no Brazier terms: build it with brazier=True")
+        T, Q = self.brazier
+        k = np.asarray(curvature, dtype=np.float64)
+        a = np.asarray(amplitudes, dtype=np.float64)
+        E = np.asarray(state, dtype=np.float64)
+        return float(np.einsum("k,c,kce,e->", a, k, T, E) + 0.5 * np.einsum("klcd,k,l,c,d->", Q, a, a, k, k))
 
     def _blocks(self) -> npt.NDArray[np.float64]:
         if self.mass_blocks is None:
@@ -328,6 +374,15 @@ class ModeBasis:
         def turn(J):
             return None if J is None else np.einsum("ka,lb,ij,abjm,nm->klin", L3, L3, Lq, J, Lq)
 
+        tensor = self.geometric_tensor
+        if tensor is not None:
+            tensor = np.einsum("ij,ak,jkl,bl->iab", L2, L2, tensor, L2)
+        brazier = self.brazier
+        if brazier is not None:
+            K2 = np.asarray(L, dtype=np.float64)[np.ix_(_BENDING[frame], _BENDING[self.frame])]
+            Tb, Qb = brazier
+            brazier = (np.einsum("cd,kde,fe->kcf", K2, Tb, L2), np.einsum("ac,klcd,bd->klab", K2, Qb, K2))
+
         return dataclasses.replace(
             self,
             stiffness=L2 @ self.stiffness @ L2.T,
@@ -343,6 +398,8 @@ class ModeBasis:
             load_geometric={k: L2 @ X @ L2.T for k, X in self.load_geometric.items()},
             mass_blocks=turn(self.mass_blocks),
             mass_blocks_rate=turn(self.mass_blocks_rate),
+            geometric_tensor=tensor,
+            brazier=brazier,
             frame=frame,
             rates=_triple(np.asarray(L)[3:, 3:] @ np.asarray(self.rates, dtype=np.float64)),
         )
@@ -556,7 +613,8 @@ def _supports(Phi: np.ndarray, G: sp.csr_matrix, plane: np.ndarray) -> Dict[str,
 
 def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
                      loads: Optional[Mapping[str, Any]] = None, *, geometric: bool = False,
-                     prestress_loads: Optional[Mapping[str, Any]] = None) -> ModeBasis:
+                     prestress_loads: Optional[Mapping[str, Any]] = None, geometric_tensor: bool = False,
+                     brazier: bool = False) -> ModeBasis:
     """The ``ModeBasis`` of a ``SolidSectionAnalysis`` (engine frame); see the module docstring.
 
     ``n_modes`` is the number of distortional modes of the ``"solid_gbt"`` basis (0 to
@@ -576,6 +634,10 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     this analysis' mesh, with its ``initial_curvature`` or ``taper_rates``) and fills
     ``ModeBasis.load_geometric`` with the geometric stiffness of each one's stresses at zero
     section force (``SectionLoads.response``). ``mass_blocks`` are always filled.
+
+    ``geometric_tensor=True`` fills ``ModeBasis.geometric_tensor`` (2n, 2n, 2n), the
+    geometric stiffness of every unit state of ``[q'; q]`` (a ``ResourceWarning`` above
+    ``TENSOR_WARN_BYTES``); ``brazier=True`` fills ``ModeBasis.brazier`` (R17 section 3.9).
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
@@ -698,12 +760,21 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
             r = solver.response(load)
             S = np.array([np.real(st[3]) for st in r.stresses])
             load_geo[str(name)] = dyn.prestress_stiffness(analysis, Phi, S)[0]
+    tensor = brazier_terms = None
+    if geometric_tensor:
+        size = (2 * Phi.shape[1]) ** 3 * 8
+        if size > TENSOR_WARN_BYTES:
+            warnings.warn(f"the geometric tensor of {Phi.shape[1]} fields takes {size / 2 ** 20:.0f} MB",
+                          ResourceWarning, stacklevel=2)
+        tensor = dyn.geometric_tensor(analysis, Phi)
+    if brazier:
+        brazier_terms = dyn.brazier_terms(analysis, Phi)
     cut_on, limit = _frequency_limit(analysis, K, M)
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,
                      loads=vectors, damping=Kd, fields=np.asarray(Phi, dtype=np.float64),
                      stiffness_rate=K_x, mass_rate=M_x, load_rates=vector_rates, reach=reach,
                      geometric=geo, load_geometric=load_geo, mass_blocks=J, mass_blocks_rate=J_x,
-                     cut_on=cut_on, frequency_limit=limit)
+                     cut_on=cut_on, frequency_limit=limit, geometric_tensor=tensor, brazier=brazier_terms)
 
 
 #: relative excess of a basis' cut-on frequency over the section's above which the basis
