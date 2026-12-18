@@ -438,7 +438,7 @@ class SectionLoads:
     def _force_map_rate(self) -> npt.NDArray[np.float64]:
         """``d/dx`` of the force map along a tapered beam at fixed material point (per unit
         ``x``, on states ``z``): the area, ``Z`` and the strain operators follow the points
-        (``_taper_rates``)."""
+        (``_taper_rates``), and the material changes by its own rate (``C_x``)."""
         from anisotropic_section_model.solid.section_analysis import _taper_rates
 
         an = self.analysis
@@ -450,6 +450,10 @@ class SectionLoads:
             R = w_x * p.Z.T @ p.C + p.weight * Z_x.T @ p.C
             Fg[:, p.dofs] += R @ p.B + p.weight * p.Z.T @ p.C @ B_x
             Fd[:, p.dofs] += (R @ p.Nx + p.weight * p.Z.T @ p.C @ Nx_x) / L
+            if p.C_x is not None:                        # the material's own change
+                Rc = p.weight * p.Z.T @ p.C_x
+                Fg[:, p.dofs] += Rc @ p.B
+                Fd[:, p.dofs] += Rc @ p.Nx / L
         return np.hstack([(an.T.T @ Fg.T).T, (an.T.T @ Fd.T).T])
 
     @cached_property
