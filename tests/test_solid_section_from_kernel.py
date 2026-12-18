@@ -145,7 +145,7 @@ def test_a_laminate_of_another_thickness_is_refused():
 
 
 def test_stations_are_the_kernels_columns_across_the_wall(built):
-    """Each station is one column of wall elements: one run, each row of each ply once."""
+    """Each station is one column of wall elements: one run, each row of each ply once, every ply."""
     _, source, mesh = built
     assert mesh.stations is not None and len(mesh.stations) == len(mesh.elements)
     columns: dict = {}
@@ -159,7 +159,8 @@ def test_stations_are_the_kernels_columns_across_the_wall(built):
         rows = [(mesh.labels[e], mesh.plies[e][1], int(source.row[e])) for e in els]
         assert len(set(rows)) == len(rows)
         plies = sum(len(mesh.laminates[i].lcm_plies) for i in {mesh.plies[e][0] for e in els})
-        full += len(els) == plies
+        # a ply may take two rows of elements where a run of the skin ends inside the web's foot
+        full += len({mesh.plies[e] for e in els}) == plies
     assert full > 0.95 * len(columns)        # all but the trailing-edge tip's triangles
 
 
