@@ -104,8 +104,9 @@ solid = SolidSection.from_kernel_mesh(kernel_mesh, laminates, origin=cut.offset)
 kernel also meshes the cells' cores; give their material as `fill=` (one material, or a
 mapping by region name or kind). The mesh's area is the kernel's regions' to 1e-4;
 `SolidSection.from_cut`, ASM's own mesher of the same cut, moves cap edges under the
-webs and differs by 0.1 to 0.2 % in area and up to 1.4 % in stiffness. `from_cut` is
-still the one that gives ply-thickness velocities ([U7]).
+webs and differs by 0.1 to 0.2 % in area and up to 1.4 % in stiffness. The mesh
+carries the kernel's ply-thickness velocities, which keep the outer mould line where
+`from_cut` keeps the skin's mid-line ([U7]).
 
 ## Give a section to 1d-fem
 
