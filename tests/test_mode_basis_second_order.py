@@ -213,8 +213,6 @@ def test_section_contract_carries_the_tensor_and_brazier_in_b(box):
 
 
 def test_a_large_tensor_warns(box, monkeypatch):
-    import anisotropic_section_model.solid.mode_basis as mbm
-
-    monkeypatch.setattr(mbm, "TENSOR_WARN_BYTES", 1)
+    monkeypatch.setattr("anisotropic_section_model.solid.mode_basis.TENSOR_WARN_BYTES", 1)
     with pytest.warns(ResourceWarning):
         solid_mode_basis(box, "beam", geometric_tensor=True)
