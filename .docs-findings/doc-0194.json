@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0194",
+  "module": "src/anisotropic_section_model",
+  "domain": "documentation",
+  "subclass": "imbalanced_fanout",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "contains(directory)",
+      "result": {
+        "children": 17,
+        "min": 3,
+        "max": 15
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model, max_tokens=8000)",
+    "bundle_hash": "sha256:fb4f2fb1565d71418047c020f6cb008250a52fcd255e3af136d5e6a8f07f5371",
+    "tokens": 10338
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

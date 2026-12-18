@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0093",
+  "module": "src/anisotropic_section_model/external/becas.py",
+  "domain": "documentation",
+  "subclass": "generic_bucket",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "symbol_count(public top-level symbols, call components)",
+      "result": {
+        "symbols": 15,
+        "limit": 10,
+        "components": 6
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external/becas.py, max_tokens=8000)",
+    "bundle_hash": "sha256:f8c3bb8c0a449d10392e664f51198f313d0881dff56bb6ab45534d9748fb8aba",
+    "tokens": 2724,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

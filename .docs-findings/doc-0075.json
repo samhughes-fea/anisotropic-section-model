@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0075",
+  "module": "src/anisotropic_section_model/ply_failure.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R18_corners_and_jumps.md)",
+      "result": {
+        "doc": "docs/r/R18_corners_and_jumps.md",
+        "broken": [
+          {
+            "ref": "layup_sensitivity.material_derivative",
+            "line": 280
+          },
+          {
+            "ref": "solid.structured.graded",
+            "line": 349
+          },
+          {
+            "ref": "corner._fit_intensities",
+            "line": 357
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R18_corners_and_jumps.md#L280"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/ply_failure.py, max_tokens=8000)",
+    "bundle_hash": "sha256:47e57449a29a95c2f89f43bf8d1d0d0e5e3f8cfe267ddd7db124035173baac36",
+    "tokens": 3536,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

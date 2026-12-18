@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0106",
+  "module": "src/anisotropic_section_model/solid/mode_basis.py",
+  "domain": "documentation",
+  "subclass": "summary_unavailable",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "summary_source(nodes)",
+      "result": {
+        "nodes": [
+          "anisotropic_section_model.solid.mode_basis.ModeBasis.n"
+        ],
+        "summary_source": "inferred",
+        "minimum": "derived"
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/mode_basis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:c46ed64d583f91c36c8c125a3cd826420fbb1f50b8167d2ff60614bba2b8b87d",
+    "tokens": 4438,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

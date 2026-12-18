@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0131",
+  "module": "src/anisotropic_section_model/gbt.py",
+  "domain": "documentation",
+  "subclass": "test_mirror_missing",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "test_mirror(module)",
+      "result": {
+        "expected": "tests/anisotropic_section_model/test_gbt.py"
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/gbt.py, max_tokens=8000)",
+    "bundle_hash": "sha256:25b448511f5c0430d60d0f002ff332595ec666ddd6d34865bf0b251eef2607af",
+    "tokens": 4592,
+    "summary_source": "docstring"
+  },
+  "proposed_resolution": "test_fix",
+  "status": "open",
+  "severity": "low"
+}

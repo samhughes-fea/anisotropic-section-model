@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0065",
+  "module": "src/anisotropic_section_model/axes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/index.md)",
+      "result": {
+        "doc": "docs/r/index.md",
+        "broken": [
+          {
+            "ref": "thin_walled.ThinWalledSectionAnalysis",
+            "line": 14
+          },
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 15
+          },
+          {
+            "ref": "thin_walled.stress_recovery",
+            "line": 19
+          },
+          {
+            "ref": "thin_walled.layup_sensitivity",
+            "line": 20
+          },
+          {
+            "ref": "thin_walled.stress_derivative",
+            "line": 20
+          },
+          {
+            "ref": "solid.layup_sensitivity",
+            "line": 20
+          },
+          {
+            "ref": "thin_walled.taper",
+            "line": 21
+          },
+          {
+            "ref": "SectionAnalysis.geometric_terms",
+            "line": 23
+          },
+          {
+            "ref": "solid.SectionSpectrum",
+            "line": 25
+          },
+          {
+            "ref": "thin_walled.hygrothermal",
+            "line": 26
+          },
+          {
+            "ref": "solid.SectionLoads",
+            "line": 27
+          },
+          {
+            "ref": "solid.SectionLoad",
+            "line": 27
+          },
+          {
+            "ref": "solid.SolidSectionAnalysis.damping_matrix",
+            "line": 28
+          },
+          {
+            "ref": "ModeBasis.damping",
+            "line": 28
+          },
+          {
+            "ref": "beamdyn.stiffness_proportional_damping",
+            "line": 28
+          },
+          {
+            "ref": "solid.section_dynamics",
+            "line": 29
+          },
+          {
+            "ref": "ModeBasis.geometric",
+            "line": 29
+          },
+          {
+            "ref": "solid.corner",
+            "line": 30
+          },
+          {
+            "ref": "solid.jump",
+            "line": 30
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/index.md#L14"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/axes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:d7404e7616d9f3370533008186afc4b5dcef341cd3009d6b7ca0a237070d4c73",
+    "tokens": 5104,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

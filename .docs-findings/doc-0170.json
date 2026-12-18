@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0170",
+  "module": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+  "domain": "documentation",
+  "subclass": "test_mirror_missing",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "test_mirror(module)",
+      "result": {
+        "expected": "tests/anisotropic_section_model/thin_walled/test_initial_curvature.py"
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/initial_curvature.py, max_tokens=8000)",
+    "bundle_hash": "sha256:f0b8e2248e681a7ae5522a4e18afc37b442d3ae16e2ccd1904b8aa1f59b436e0",
+    "tokens": 2244,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "test_fix",
+  "status": "open",
+  "severity": "low"
+}

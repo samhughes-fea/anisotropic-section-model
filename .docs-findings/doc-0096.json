@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0096",
+  "module": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+  "domain": "documentation",
+  "subclass": "generic_bucket",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "symbol_count(public top-level symbols, call components)",
+      "result": {
+        "symbols": 13,
+        "limit": 10,
+        "components": 5
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/hygrothermal.py, max_tokens=8000)",
+    "bundle_hash": "sha256:c255089ce7b35f3ccd122aa0274b7ee5d50595b1546264b3bac95d1d709e3580",
+    "tokens": 4045,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

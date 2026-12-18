@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0061",
+  "module": "src/anisotropic_section_model/closed_form.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/d/D6_bug_log.md)",
+      "result": {
+        "doc": "docs/d/D6_bug_log.md",
+        "broken": [
+          {
+            "ref": "external.becas.write_becas",
+            "line": 26
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 243
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 284
+          },
+          {
+            "ref": "external.becas.write_becas",
+            "line": 318
+          },
+          {
+            "ref": "mesh.ties",
+            "line": 318
+          },
+          {
+            "ref": "mesh.ties",
+            "line": 327
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 334
+          },
+          {
+            "ref": "mode_basis._in_span",
+            "line": 433
+          },
+          {
+            "ref": "mode_basis._eigenspace",
+            "line": 435
+          },
+          {
+            "ref": "SectionMesh.ties",
+            "line": 483
+          },
+          {
+            "ref": "section_strength._to_material",
+            "line": 594
+          },
+          {
+            "ref": "PointStress.stress_material",
+            "line": 596
+          },
+          {
+            "ref": "SectionMesh.stations",
+            "line": 707
+          },
+          {
+            "ref": "cross_section_modes._refined",
+            "line": 815
+          },
+          {
+            "ref": "external.precomp.PrecompResult",
+            "line": 861
+          },
+          {
+            "ref": "precomp.properties",
+            "line": 864
+          },
+          {
+            "ref": "Path.read_text()",
+            "line": 880
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/d/D6_bug_log.md#L26"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/closed_form.py, max_tokens=8000)",
+    "bundle_hash": "sha256:02905b407c1a8df86c80c5579ac43981d519a63a8462601c95eefa03e1abd0da",
+    "tokens": 1495,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

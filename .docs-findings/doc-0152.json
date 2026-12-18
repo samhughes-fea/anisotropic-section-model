@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0152",
+  "module": "src/anisotropic_section_model/solid/mode_basis_derivative.py",
+  "domain": "documentation",
+  "subclass": "test_mirror_missing",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "test_mirror(module)",
+      "result": {
+        "expected": "tests/anisotropic_section_model/solid/test_mode_basis_derivative.py"
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/mode_basis_derivative.py, max_tokens=8000)",
+    "bundle_hash": "sha256:3743ddafa854ca1f5d3a4828002a350c70903b0b1114cb443845ff226e9baa82",
+    "tokens": 2652,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "test_fix",
+  "status": "open",
+  "severity": "low"
+}

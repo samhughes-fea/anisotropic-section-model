@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0089",
+  "module": "src/anisotropic_section_model/external/becas.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/v/V2_becas_same_mesh.md)",
+      "result": {
+        "doc": "docs/v/V2_becas_same_mesh.md",
+        "broken": [
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 3
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 48
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/v/V2_becas_same_mesh.md#L3"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external/becas.py, max_tokens=8000)",
+    "bundle_hash": "sha256:f8c3bb8c0a449d10392e664f51198f313d0881dff56bb6ab45534d9748fb8aba",
+    "tokens": 2724,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

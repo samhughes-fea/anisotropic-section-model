@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0196",
+  "module": "src/anisotropic_section_model/external",
+  "domain": "documentation",
+  "subclass": "orphan_directory",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "orphans().modules covering the directory",
+      "result": {
+        "modules": [
+          "anisotropic_section_model.external.anba4",
+          "anisotropic_section_model.external.becas",
+          "anisotropic_section_model.external.opensg",
+          "anisotropic_section_model.external.precomp",
+          "anisotropic_section_model.external.run_anba4",
+          "anisotropic_section_model.external.run_opensg"
+        ]
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external, max_tokens=8000)",
+    "bundle_hash": "sha256:16005247c08260bc0b791ae2415e09ba6a953b80cf8e87eaac3f4ef68d4569d3",
+    "tokens": 6564
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

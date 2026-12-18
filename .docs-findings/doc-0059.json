@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0059",
+  "module": "src/anisotropic_section_model/section_analysis.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/api/contract.md)",
+      "result": {
+        "doc": "docs/api/contract.md",
+        "broken": [
+          {
+            "ref": "ModeBasis.frequency_limit",
+            "line": 33
+          },
+          {
+            "ref": "solid.mode_basis.CUT_ON_TOL",
+            "line": 33
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/api/contract.md#L33"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/section_analysis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:e8d2196bd76ba8b714de0e4c400f859fab3ca1bdae3fe17fe55f851afacf677f",
+    "tokens": 6795,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

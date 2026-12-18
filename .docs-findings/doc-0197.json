@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0197",
+  "module": "src/anisotropic_section_model/external",
+  "domain": "documentation",
+  "subclass": "directory_cohesion",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "cohesion(src/anisotropic_section_model/external)",
+      "result": {
+        "cohesion": 0,
+        "threshold": 0.2,
+        "pairs": [
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/becas.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/precomp.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/run_anba4.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/precomp.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/run_anba4.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/opensg.py",
+            "b": "src/anisotropic_section_model/external/precomp.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/opensg.py",
+            "b": "src/anisotropic_section_model/external/run_anba4.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/opensg.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/precomp.py",
+            "b": "src/anisotropic_section_model/external/run_anba4.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/precomp.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/run_anba4.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          }
+        ]
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external, max_tokens=8000)",
+    "bundle_hash": "sha256:16005247c08260bc0b791ae2415e09ba6a953b80cf8e87eaac3f4ef68d4569d3",
+    "tokens": 6564
+  },
+  "proposed_resolution": "design_note",
+  "status": "open",
+  "severity": "low"
+}
