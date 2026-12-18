@@ -375,6 +375,16 @@ class SectionMesh:
                    plies, velocities, tie_points, stations)
 
     @classmethod
+    def from_kernel(cls, mesh, laminates, **options) -> "SectionMesh":
+        """The geometry kernel's own solid section mesh, bound to laminates
+        (``solid.from_kernel.section_mesh_from_kernel``; other keywords go to it). Build
+        the kernel mesh with ``split=solid.from_kernel.kernel_layer_split(cut, laminates)``
+        so each ply is a sub-layer."""
+        from anisotropic_section_model.solid.from_kernel import section_mesh_from_kernel
+
+        return section_mesh_from_kernel(mesh, laminates, **options)
+
+    @classmethod
     def from_gmsh(cls, path: str, groups: Mapping[object, Tuple[int, float, float]],
                   materials: Mapping[int, SolidMaterial]) -> "SectionMesh":
         """Read a Gmsh ``.msh`` (4.1 ASCII). ``groups`` maps each physical surface (its tag or

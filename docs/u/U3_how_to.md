@@ -83,6 +83,30 @@ The engine-level mesh builders take engine coordinates `(y, z)`, which are B's
 `SectionMesh.from_gmsh` reads a Gmsh mesh. On the box above the solid section's
 diagonal stiffness is within 0.7 % of the thin-walled one.
 
+### On the geometry kernel's own solid mesh
+
+The geometry kernel meshes a section's material itself (kernel 0.9.15 and later):
+layered elements on the regions that tile the section, each tagged with its layer key.
+ASM binds the laminates and builds no geometry of its own. The kernel places layers in
+metres and knows no plies, so the plies go to it as the split of each layer:
+
+```python
+from implicit_geometry_kernel.mesh import section_solid_mesh
+from anisotropic_section_model.solid.from_kernel import kernel_layer_split
+
+cut = geometry.section_at(1.0)
+kernel_mesh = section_solid_mesh(cut, order=2, regions="walls",
+                                 split=kernel_layer_split(cut, laminates))
+solid = SolidSection.from_kernel_mesh(kernel_mesh, laminates, origin=cut.offset)
+```
+
+`laminates` is keyed by wall label, as for `from_geometry`. With `regions="all"` the
+kernel also meshes the cells' cores; give their material as `fill=` (one material, or a
+mapping by region name or kind). The mesh's area is the kernel's regions' to 1e-4;
+`SolidSection.from_cut`, ASM's own mesher of the same cut, moves cap edges under the
+webs and differs by 0.1 to 0.2 % in area and up to 1.4 % in stiffness. `from_cut` is
+still the one that gives ply-thickness velocities and wall stations ([U7]).
+
 ## Give a section to 1d-fem
 
 1d-fem reads a `section_analysis.SectionAnalysis` in frame B (section contract v3,

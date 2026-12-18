@@ -28,6 +28,7 @@ class SolidSection:
     """A meshed beam section with its results in the public frame B (``axes``).
 
     ``mesh`` is a ``solid.SectionMesh``. Build one from a kernel cut with ``from_cut``,
+    from the kernel's own solid mesh with ``from_kernel_mesh``,
     from a thin-walled geometry with ``SectionMesh.from_thin_walled``, or from Gmsh with
     ``SectionMesh.from_gmsh``.
     """
@@ -64,6 +65,15 @@ class SolidSection:
         from .solid.from_geometry import section_mesh_from_cut
 
         return cls(section_mesh_from_cut(cut, laminates, **options), initial_curvature=initial_curvature)
+
+    @classmethod
+    def from_kernel_mesh(cls, mesh, laminates, initial_curvature=None, **options) -> "SolidSection":
+        """The geometry kernel's own solid section mesh
+        (``implicit_geometry_kernel.mesh.section_solid_mesh``), bound to laminates by
+        ``solid.from_kernel.section_mesh_from_kernel`` (other keywords go to it)."""
+        from .solid.from_kernel import section_mesh_from_kernel
+
+        return cls(section_mesh_from_kernel(mesh, laminates, **options), initial_curvature=initial_curvature)
 
     # ------------------------------------------------------------ stiffness
     def timoshenko_stiffness(self, reference=(0.0, 0.0)) -> np.ndarray:
