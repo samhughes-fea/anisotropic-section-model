@@ -27,6 +27,11 @@
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
+- **Kernel-meshed sections.** `SolidSection.from_kernel_mesh` reads the geometry
+  kernel's own solid mesh and carries the ply tags and the wall stations, so it gives
+  ply-angle derivatives and the 2D GBT hoop release. It does not yet carry
+  ply-thickness velocities; `SolidSection.from_cut` does, on its own geometry, until
+  the kernel's node records are read for them.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
