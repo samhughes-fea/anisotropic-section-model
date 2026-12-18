@@ -95,6 +95,11 @@ def _prestress(an):
     return mb.geometric, mb.load_geometric["spin"]
 
 
+def _second_order(an):
+    mb = solid_mode_basis(an, "spectral", 2, geometric_tensor=True, brazier=True)
+    return mb.geometric_tensor, mb.brazier[0], mb.brazier[1]
+
+
 def _spin(an):
     mb = solid_mode_basis(an, "spectral", 2)
     return mb.spin_softening(1.0, (0.0, 0.0, 1.0)), mb.gyroscopic(1.0, (0.0, 0.0, 1.0))
@@ -130,6 +135,7 @@ OUTPUTS: Dict[str, Callable] = {
     "section contract with a mode basis": lambda an: SectionAnalysis.from_solid(an, mode_basis="spectral",
                                                                                 mode_basis_modes=2).stiffness,
     "prestress geometric stiffness": _prestress,
+    "general prestress and Brazier terms": _second_order,
     "spin softening and Coriolis": _spin,
     "spectrum at a frequency": lambda an: [(m.lam, m.lam_rate) for m in
                                            SectionSpectrum(an, n_modes=2, omega=50.0).modes],

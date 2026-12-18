@@ -36,7 +36,22 @@ The section forces' share of ``sigma0`` is per unit section force (the Saint-Ven
 of ``SolidSectionAnalysis.point_stresses``); a load along the beam adds its own stresses at
 zero section force (``SectionLoads.response``, R15), such as the in-plane centrifugal load.
 
-Public names: ``prestress_stiffness``, ``mass_blocks``, ``spin_softening``, ``gyroscopic``.
+The general prestress of a beam is not a Saint-Venant state: under a mode-basis model the
+prebuckling state ``[q0'; q0]`` holds warping, distortion and decaying fields too. Its
+stresses are linear in the amplitudes, ``sigma0 = sum_i E_i sigma_i`` with ``sigma_i`` the
+stresses of the unit state ``i`` of ``[q'; q]`` (``mode_stresses``), so ``K_sigma`` is a
+third-order tensor on the basis (``geometric_tensor``, (2n, 2n, 2n), P2c of the response-mode
+plan): ``K_sigma(E) = sum_i E_i T[i]``.
+
+Brazier flattening is not in ``K_sigma``: it is the change of the bending strain's lever arm
+when the section moves in its plane under a finite curvature (R11 section 3.4). For a field
+``k`` with in-plane motion ``(d_y, d_z)`` the lever arm changes by ``g_k = (d_z, -d_y)``, and
+``brazier_terms`` gives ``T = int g sigma dA`` (the stresses of the unit states) and
+``Q = int E_x g g dA`` over the basis' non-rigid fields, as ``CrossSectionModes.brazier_tensor``
+gives them for the GBT modes.
+
+Public names: ``prestress_stiffness``, ``mass_blocks``, ``spin_softening``, ``gyroscopic``,
+``mode_stresses``, ``geometric_tensor``, ``brazier_terms``.
 """
 
 from __future__ import annotations
@@ -50,7 +65,7 @@ import scipy.sparse as sp
 from anisotropic_section_model.solid.section_analysis import _operators
 
 __all__ = ["prestress_stiffness", "prestress_operators", "mass_blocks", "spin_softening", "gyroscopic",
-           "spin_operators"]
+           "spin_operators", "mode_stresses", "geometric_tensor", "brazier_terms"]
 
 _XX, _YY, _ZZ, _YZ, _XZ, _XY = range(6)
 #: Voigt index of the stress component ``sigma_ij`` (i, j in x, y, z)
@@ -111,6 +126,55 @@ def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike
         K = np.einsum("pia,pib->ab", Lr, Y, optimize=True)
         out[s] = 0.5 * (K + K.T)
     return out
+
+
+def mode_stresses(analysis, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:
+    """Stresses (m, 6, 2n) of the ``2n`` unit states of ``[q'; q]`` of the fields at the
+    analysis' quadrature points: ``sigma = C (N_x Phi q' + B Phi q)`` in section axes, Voigt
+    ``[xx, yy, zz, yz, xz, xy]``. ``fields`` (n_full, n) as for ``prestress_stiffness``. The
+    point operators are the analysis' own (curved, twisted and tapered sections included)."""
+    Phi = np.asarray(fields, dtype=np.float64)
+    if Phi.ndim != 2 or Phi.shape[0] != analysis.n_full:
+        raise ValueError(f"fields must be (n_full, n) with n_full = {analysis.n_full}, got {Phi.shape}")
+    out = np.empty((len(analysis._points), 6, 2 * Phi.shape[1]))
+    for k, p in enumerate(analysis._points):
+        Pe = Phi[p.dofs]
+        out[k] = np.real(p.C @ np.hstack([p.Nx @ Pe, p.B @ Pe]))
+    return out
+
+
+def geometric_tensor(analysis, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:
+    """``T`` (2n, 2n, 2n): the geometric stiffness of the fields under each unit state of
+    ``[q'; q]``. A prebuckling state ``E = [q0'; q0]`` adds ``1/2 [q'; q]^T (sum_i E_i T[i])
+    [q'; q]`` to the energy per unit length; each ``T[i]`` is symmetric
+    (``prestress_stiffness`` of ``mode_stresses``)."""
+    return prestress_stiffness(analysis, fields, mode_stresses(analysis, fields)).copy()
+
+
+def brazier_terms(analysis, fields: npt.ArrayLike, skip: int = 6
+                  ) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Brazier terms ``(T, Q)`` of the fields after the first ``skip`` (the plane-section
+    motions): ``T`` (m, 2, 2n) ``= int g_k sigma_xx dA`` with ``sigma_xx`` of the unit states
+    of ``[q'; q]`` (``mode_stresses``), ``Q`` (m, m, 2, 2) ``= int E_x g_k g_l dA``, where
+    ``g_k = (d_z, -d_y)`` is the change of the bending lever arm by field ``k``'s in-plane
+    motion and ``E_x`` the axial modulus with the in-plane stresses free. The curvature
+    index is the engine's ``(kappa_y, kappa_z)``. Under a curvature ``kappa`` and
+    amplitudes ``a`` of those fields the energy per unit length gains
+    ``a_k kappa_c T[k, c] E + 1/2 Q[k, l, c, d] a_k a_l kappa_c kappa_d`` (R11 section 3.4)."""
+    Phi = np.asarray(fields, dtype=np.float64)
+    S = mode_stresses(analysis, Phi)
+    D = Phi[:, int(skip):]
+    m = D.shape[1]
+    T = np.zeros((m, 2, S.shape[2]))
+    Q = np.zeros((m, m, 2, 2))
+    Ex = analysis._axial_modulus
+    for k, p in enumerate(analysis._points):
+        d = p.dofs
+        g = np.stack([p.N @ D[d[2::3]], -(p.N @ D[d[1::3]])], axis=1)        # (m, 2)
+        w = float(np.real(p.weight))
+        T += w * np.einsum("kc,e->kce", g, S[k, _XX])
+        Q += w * Ex[p.element] * np.einsum("kc,ld->klcd", g, g)
+    return T, Q
 
 
 def prestress_operators(analysis, stresses: npt.ArrayLike) -> Dict[str, sp.csr_matrix]:

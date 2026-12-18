@@ -26,11 +26,13 @@ contract version. The fields, frames and versions are in
 .. autofunction:: anisotropic_section_model.solid.mode_basis.solid_mode_basis
 ```
 
-## Section dynamics (contracts 3.16 and 3.18, R17)
+## Section dynamics, general prestress and Brazier terms (contracts 3.16, 3.18 and 3.19, R17)
 
 The spectrum at a frequency and the cut-on frequencies are `SectionSpectrum(omega=)` and
 `SectionSpectrum.cut_on_frequencies`; a basis' frequency limit is
-`ModeBasis.frequency_limit` (`solid.mode_basis.CUT_ON_TOL`).
+`ModeBasis.frequency_limit` (`solid.mode_basis.CUT_ON_TOL`). The general geometric tensor and
+the Brazier terms of a basis are `ModeBasis.geometric_tensor` and `brazier`
+(`solid_mode_basis(geometric_tensor=, brazier=)`, `solid.mode_basis.TENSOR_WARN_BYTES`).
 
 ```{eval-rst}
 .. automodule:: anisotropic_section_model.solid.section_dynamics
