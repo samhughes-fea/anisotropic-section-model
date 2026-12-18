@@ -264,6 +264,8 @@ it is analytic along the beam), and $\hat{\boldsymbol\phi}'$ solves the station'
 differentiated along $x$, bordered by that normalisation. So
 $\mathbf g \simeq \hat{\boldsymbol\phi}(x)\exp\int(\lambda + \texttt{lam\_shift} + \texttt{transport})\,dx$
 (`SpectralMode.local_rate`), with an error of second order in the taper.
+A material that changes along the beam (plies turning, a graded stiffness) enters the
+same operators' rates as the taper does (R18 §3.8).
 
 Check (`test_first_order_matches_the_tapered_body`, slow): a carbon block
 ($0.3 \times 0.1$ m, plies at 30°) tapering at $r' = s\,(0.15\,y, -0.3\,z)$, solved along

@@ -360,7 +360,7 @@ class _Operators:
     def rates(self) -> Dict[str, sp.csr_matrix]:
         """On a tapered section, the rates along the beam at fixed material point of ``xx``,
         ``xs``, ``ss`` and ``M`` (the station's material stiffness, ``B`` before the drift,
-        as ``SolidSectionAnalysis._taper_matrices``)."""
+        as ``SolidSectionAnalysis._taper_matrices``, with the material's own rate ``C0_x``)."""
         from anisotropic_section_model.solid.section_analysis import _taper_rates
 
         an = self.analysis
@@ -385,6 +385,11 @@ class _Operators:
                 blk["xs"] += w_x * Nx.T @ CB + w * (Nx_x.T @ CB + CN.T @ B_x)
                 blk["ss"] += w_x * B.T @ CB + w * (B_x.T @ CB + CB.T @ B_x)
                 blk["M"] += w_x * rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+                if p.C0_x is not None:                   # the material's own change
+                    CrB, CrN = p.C0_x @ B, p.C0_x @ Nx
+                    blk["xx"] += w * Nx.T @ CrN
+                    blk["xs"] += w * Nx.T @ CrB
+                    blk["ss"] += w * B.T @ CrB
             r, c = np.meshgrid(d, d, indexing="ij")
             rows.append(r.ravel())
             cols.append(c.ravel())

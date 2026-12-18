@@ -159,6 +159,9 @@ def point_rates(an, dC: Dict[int, npt.NDArray[np.float64]], V: Optional[npt.NDAr
     (n_nodes, 2) is the velocity's own rate along a tapered beam (``d taper_rates``); held
     (zero) when ``None``.
     """
+    if getattr(an, "has_material_rates", False):
+        raise NotImplementedError("layup derivatives of a section whose material changes along the beam "
+                                  "(angle_rates, stiffness_rates) are not built yet (R18 section 3.8)")
     mesh = an.mesh
     dCd = dCd or {}
     k = getattr(an, "_rates", None)

@@ -179,10 +179,10 @@ spectra, with the dropped side built from the other's mesh (`solid.jump`, R18 se
 B2b part 2 adds the steady energy release rate of a delaminating dropped ply, the ply-end
 corner's intensities and a web end (R18 sections 3.6 and 3.7). The jump stays exact and
 dense, so its cost grows as the cube of the nodes: a local body closed by the slowest modes
-was tried for blade-size meshes and was slower (R18 section 3.5). Next is B2c, layup changes along
-the span (a stiffness rate beside the node velocities) and turning points of the tapered
-spectrum. A
-blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
+was tried for blade-size meshes and was slower (R18 section 3.5). B2c part 1 carries layup
+changes along the span (steered plies, graded materials) as a rate of each point's stiffness
+beside the node velocities, through every tapered output (R18 section 3.8). Next is B2c
+part 2, turning points of the tapered spectrum. A blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
 mesher does not have yet.
 
 ## Later
