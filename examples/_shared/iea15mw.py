@@ -16,7 +16,7 @@ import numpy as np
 
 from implicit_geometry_kernel import BladeGeometry
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
-from implicit_geometry_kernel.mesh.shell.fields import assign_sub_partitions
+from implicit_geometry_kernel.mesh import assign_sub_partitions
 from implicit_geometry_kernel.structure import SubPartition
 from shell_fem import (
     Airfoil,
