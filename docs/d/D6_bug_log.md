@@ -530,7 +530,7 @@ cross. Superseded by the conforming mesh (SM-013).
 
 ### SM-017
 
-**Status:** Fixed 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324), #325).
+**Status:** Fixed 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324), #325). [#323](https://github.com/samhughes-fea/anisotropic-section-model/issues/323) reported the same defect on thin composite and high-contrast sections and was closed with it.
 
 **Symptom.** `SectionSpectrum` on a straight section returned a central space of 17 to 42
 dimensions instead of 12 on thin composite walls and high-stiffness-contrast meshes, and

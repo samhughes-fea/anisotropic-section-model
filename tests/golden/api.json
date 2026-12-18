@@ -350,6 +350,14 @@
   },
   "signature": "(sectors: 'Sequence[CornerSector]', per_sector: 'int' = 4, closed: 'Optional[bool]' = None, origin: 'Tuple[float, float]' = (0.0, 0.0))"
  },
+ "anisotropic_section_model.solid.CoupledModes": {
+  "kind": "class",
+  "members": {
+   "amplitudes": "(self, a0: 'npt.ArrayLike', x: 'float', x0: 'float' = 0.0, steps: 'int' = 64) -> 'npt.NDArray[np.complex128]'",
+   "branches": "(self, x: 'float' = 0.0) -> 'npt.NDArray[np.complex128]'"
+  },
+  "signature": "(modes: 'Tuple[int, ...]', lam: 'npt.NDArray[np.complex128]', basis: 'npt.NDArray[np.complex128]', basis_rate: 'npt.NDArray[np.complex128]', lam_matrix: 'npt.NDArray[np.complex128]', generator: 'npt.NDArray[np.complex128]', generator_rate: 'npt.NDArray[np.complex128]') -> None"
+ },
  "anisotropic_section_model.solid.DelaminationRelease": {
   "kind": "class",
   "members": {},
@@ -452,7 +460,7 @@
    "eigenvalues": "",
    "n": ""
   },
-  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None, *, omega: 'float' = 0.0, spin: 'Optional[Tuple[float, Sequence[float]]]' = None, prestress: 'Optional[npt.ArrayLike]' = None) -> 'None'"
+  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None, *, omega: 'float' = 0.0, spin: 'Optional[Tuple[float, Sequence[float]]]' = None, prestress: 'Optional[npt.ArrayLike]' = None, turning: 'float' = 0.1) -> 'None'"
  },
  "anisotropic_section_model.solid.SolidMaterial": {
   "kind": "class",
@@ -510,7 +518,7 @@
   "members": {
    "local_rate": ""
   },
-  "signature": "(lam: 'complex', phi: 'npt.NDArray[np.complex128]', decay_length: 'float', wavelength: 'float', in_plane_fraction: 'float', wall_fraction: 'float', label: 'str', residual: 'float', lam_rate: 'complex' = 0j, lam_shift: 'complex' = 0j, transport: 'complex' = 0j, propagating: 'bool' = False) -> None"
+  "signature": "(lam: 'complex', phi: 'npt.NDArray[np.complex128]', decay_length: 'float', wavelength: 'float', in_plane_fraction: 'float', wall_fraction: 'float', label: 'str', residual: 'float', lam_rate: 'complex' = 0j, lam_shift: 'complex' = 0j, transport: 'complex' = 0j, propagating: 'bool' = False, coupled: 'Optional[int]' = None) -> None"
  },
  "anisotropic_section_model.solid.StationComparison": {
   "kind": "class",

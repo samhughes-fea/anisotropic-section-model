@@ -122,8 +122,10 @@ eigenvalue and its `-lambda` partner).
 
 - Straight, curved and twisted sections are exact (§6b). A tapered section has its frozen
   station's spectrum and each eigenvalue's rate along the beam (§6c), and the first order
-  in the taper (§6d); what is left is of second order. Turning points, where two
-  eigenvalues meet along the beam, and changes of layup between stations are not treated.
+  in the taper (§6d); what is left is of second order. Where two branches meet or nearly
+  meet along the beam (a turning point) the modes are carried together (§6f); a layup that
+  changes along the beam enters the same rates (R18 §3.8), a ply that stops is a jump
+  (R18 §3.5).
 - A mesh of disconnected parts (more rigid motions than four) is refused.
 - The classification is a label on the energy, not a decomposition: a mode that mixes
   distortion and warping gets the label of its larger share.
@@ -322,6 +324,80 @@ and 0.030. Narrowed along $y$ and deepened along $z$, each double root splits: t
 branches' rates ($0.358$ and $-0.770$; $0.886$ and $-1.418$) match the moved station's
 eigenvalues by a one-sided difference to 1e-3, where the simple formula gave $0.04$ and
 $-0.91$, and their transport, $10^{13}$ before, is NaN with the warning.
+
+## 6f. Turning points: modes carried together
+
+Two branches of a tapered section's spectrum can meet along the beam: two real roots merge
+into a complex pair (or the reverse) where the section passes a value at which the pencil
+is defective, or pass close by. A single mode's first order then fails before the meeting
+point: $\hat{\boldsymbol\phi}'$ holds the partner with a weight
+$\boldsymbol\psi_j^{\mathsf T}\mathbf Q_x\boldsymbol\phi_i / (D_j(\lambda_i - \lambda_j))$,
+so `lam_rate` and `transport` grow as the gap closes (at the square root of a defective
+point, `lam_rate` is infinite). The span of the meeting modes stays smooth through it, so
+the group is carried in a basis of that span, $\mathbf g \simeq \boldsymbol\Phi(x)\mathbf a(x)$,
+with $k \times k$ matrices in place of the scalars of §6d (B2c part 2 of the parity plan).
+
+**Grouping.** Mode $i$ (kept) is linked to mode $j$ (found, decaying, within
+`_TURNING_WINDOW` $= 0.25|\lambda_i|$) when it picks up more than `turning` (default
+`TURNING` $= 0.1$) of it within its own decay length,
+$|c_{ij}| / |\operatorname{Re}\lambda_i| > $ `turning`, with $c_{ij}$ the weight above for
+unit vectors. Linked modes form a group (`SectionSpectrum.coupled`, a `CoupledModes`;
+`SpectralMode.coupled` its index); a mode's own terms still stand at the station.
+
+**The station.** $\boldsymbol\Phi$ ($n \times k$) is a basis of the group's span with
+$\boldsymbol\Phi^{\mathsf T}\mathbf A\boldsymbol\Phi = \mathbf I$ (bilinear, as a single mode
+is normalised), and $\mathbf S$ (`lam_matrix`) the station's $\lambda$s in it:
+$\mathbf E\boldsymbol\Phi + \mathbf G\boldsymbol\Phi\mathbf S - \mathbf M\boldsymbol\Phi\mathbf S^2 = 0$,
+$\mathbf a' = \mathbf S\mathbf a$ on the prism. $\boldsymbol\Psi$ spans the modes at $-\lambda$.
+
+**Rates along the beam.** The pencil's rate at fixed material point gives
+$\boldsymbol\Phi'$ and $\mathbf S'$ (`basis_rate`, `generator_rate`):
+
+\begin{equation*}
+\mathbf E_x\boldsymbol\Phi + \mathbf G_x\boldsymbol\Phi\mathbf S - \mathbf M_x\boldsymbol\Phi\mathbf S^2
++ \mathbf E\boldsymbol\Phi' + \mathbf G(\boldsymbol\Phi'\mathbf S + \boldsymbol\Phi\mathbf S')
+- \mathbf M(\boldsymbol\Phi'\mathbf S^2 + \boldsymbol\Phi(\mathbf S'\mathbf S + \mathbf S\mathbf S')) = 0,
+\qquad \boldsymbol\Phi^{\mathsf T}\mathbf A\boldsymbol\Phi' = -\tfrac12\boldsymbol\Phi^{\mathsf T}\mathbf A_x\boldsymbol\Phi ,
+\end{equation*}
+
+one sparse system in $(\boldsymbol\Phi', \mathbf S')$. The gauge holds
+$\boldsymbol\Phi^{\mathsf T}\mathbf A\boldsymbol\Phi = \mathbf I$ and does not turn the basis
+within the span. The eigenvalues of $\mathbf S + x\mathbf S'$ (`CoupledModes.branches(x)`)
+are the frozen stations' roots to first order, through the meeting point, where
+$\lambda + x\lambda'$ of each mode is not.
+
+**First order.** The shift $\Delta\mathbf S$ is one Newton step from $\mathbf S$ toward the
+solvent of the tilted and drifted pencil projected on the spans (§6d's `lam_shift`). The
+transport $\mathbf T$ follows from the solvability of the first-order equation, projected
+by $\boldsymbol\Psi$:
+
+\begin{equation*}
+\boldsymbol\Psi^{\mathsf T}\bigl(\mathbf G\boldsymbol\Phi\mathbf T - \mathbf M\boldsymbol\Phi(\mathbf S\mathbf T + \mathbf T\mathbf S)\bigr)
+= -\boldsymbol\Psi^{\mathsf T}\bigl(\mathbf G\boldsymbol\Phi' - 2\mathbf M\boldsymbol\Phi'\mathbf S - \mathbf M\boldsymbol\Phi\mathbf S'
+- \mathbf C_{x,x}^{\mathsf T}\boldsymbol\Phi - \mathbf M_{x,x}\boldsymbol\Phi\mathbf S\bigr) .
+\end{equation*}
+
+So $\mathbf a' = (\mathbf S + \Delta\mathbf S + \mathbf T + (x - x_s)\mathbf S')\,\mathbf a$
+(`generator`, `generator_rate`, `CoupledModes.amplitudes`) with
+$\mathbf g \simeq (\boldsymbol\Phi + (x - x_s)\boldsymbol\Phi')\,\mathbf a$. For one mode
+($k = 1$) these are §6d's `lam_rate`, `lam_shift` and `transport` (to 1e-5: the shift is
+taken on the projected pencil). The generator's eigenvalues depend on the gauge; the field
+does not.
+
+Checks (`tests/test_turning_points.py`, worked example 63): a carbon block
+($0.3$ m wide, plies at 30°, $12 \times 6$ Q8) has two real roots that merge near a depth of
+199 mm into a complex pair ($-14.658 \pm 0.749i$ m$^{-1}$ at 200 mm). From a station at
+200 mm on a beam deepening at 0.1 m/m, the group's branches follow the frozen stations'
+roots from 195 to 205 mm within 0.03 m$^{-1}$ on both sides of the meeting point, where
+each mode's $\lambda + x\lambda'$ is off by up to 0.5; the frozen stations' two modes lie in
+the carried span within $5\times10^{-3}$ (0.03 in the station's span). On a body deepening
+at 25 mm/m from 195 mm, solved along its span (station meshes moved to each node, linear in
+$x$) and started with one of the two real modes, the first-order amplitudes at the station
+are within $5\times10^{-3}$ of the body's, five times closer than the branches alone.
+Near a meeting point the expansion's second-order terms are large (the parameter is the
+taper over the gap squared rather than over $|\lambda|$): on the steeper beam (0.1 m/m)
+the branches alone track the body better, and far from the station (0.1 m at 25 mm/m) the
+first-order amplitudes drift as fast as the branches'.
 
 ## 7. Verification
 
