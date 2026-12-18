@@ -16,7 +16,7 @@ sections. Not in the grid: the thin-walled engine (phase 3).
 from __future__ import annotations
 
 import dataclasses
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 import numpy as np
 import pytest
@@ -38,14 +38,18 @@ MESH = SectionMesh.rectangle(0.3, 0.1, 6, 3, CARBON, theta=30.0)
 HOT = HygrothermalState(delta_temperature=100.0)
 RATE = HygrothermalState(delta_temperature=20.0)
 
-#: initial rates (engine frame) and whether the section is tapered
-GEOMETRIES: Dict[str, Tuple[Tuple[float, float, float], bool]] = {
-    "straight": ((0.0, 0.0, 0.0), False),
-    "curved": ((0.0, -1.0, 0.5), False),
-    "twisted": ((0.8, 0.0, 0.0), False),
-    "curved and twisted": ((0.8, -1.0, 0.5), False),
-    "tapered": ((0.0, 0.0, 0.0), True),
-    "tapered, curved and twisted": ((0.8, -1.0, 0.5), True),
+#: initial rates (engine frame), whether the section is tapered, and how its material changes
+#: along the beam (R18 section 3.8: a steered ply angle or a graded stiffness)
+GEOMETRIES: Dict[str, Tuple[Tuple[float, float, float], bool, Optional[str]]] = {
+    "straight": ((0.0, 0.0, 0.0), False, None),
+    "curved": ((0.0, -1.0, 0.5), False, None),
+    "twisted": ((0.8, 0.0, 0.0), False, None),
+    "curved and twisted": ((0.8, -1.0, 0.5), False, None),
+    "tapered": ((0.0, 0.0, 0.0), True, None),
+    "tapered, curved and twisted": ((0.8, -1.0, 0.5), True, None),
+    "steered": ((0.0, 0.0, 0.0), False, "steered"),
+    "graded": ((0.0, 0.0, 0.0), False, "graded"),
+    "steered, graded, tapered, curved and twisted": ((0.8, -1.0, 0.5), True, "both"),
 }
 
 
@@ -53,10 +57,23 @@ def _rates():
     return 0.1 * np.column_stack([0.15 * MESH.nodes[:, 0], -0.3 * MESH.nodes[:, 1]])
 
 
+def _material_rates(kind: Optional[str]) -> dict:
+    """A ply angle turning 10 degrees/m, and the elements of the top row stiffening by 20 %/m."""
+    out: dict = {}
+    if kind in ("steered", "both"):
+        out["angle_rates"] = np.full(len(MESH.elements), 10.0)
+    if kind in ("graded", "both"):
+        top = MESH.nodes[:, 1].max()
+        out["stiffness_rates"] = np.array([0.2 * MESH.element_stiffness(e) if MESH.nodes[c][:, 1].max() >= top - 1e-12
+                                           else np.zeros((6, 6)) for e, c in enumerate(MESH.elements)])
+        out["loss_stiffness_rates"] = 0.01 * out["stiffness_rates"]
+    return out
+
+
 def _analysis(geometry: str) -> SolidSectionAnalysis:
-    k, tapered = GEOMETRIES[geometry]
+    k, tapered, material = GEOMETRIES[geometry]
     return SolidSectionAnalysis(MESH, initial_curvature=k if any(k) else None,
-                                taper_rates=_rates() if tapered else None)
+                                taper_rates=_rates() if tapered else None, **_material_rates(material))
 
 
 def _load_kw(an):
@@ -122,11 +139,12 @@ OUTPUTS: Dict[str, Callable] = {
 
 _CURVED = ("curved", "twisted", "curved and twisted", "tapered, curved and twisted")
 _TAPERED = ("tapered", "tapered, curved and twisted")
+_MATERIAL = ("steered", "graded", "steered, graded, tapered, curved and twisted")
 
 #: (output, geometry) -> why it is refused and where the work is planned
 EXCLUDED: Dict[Tuple[str, str], str] = {
     **{(o, g): "R5 section 3.10: GBT's kinematics over-stiffen a curved beam's distortion; the spectral "
-       "mode basis is the curved route" for g in _CURVED for o in ("GBT matrices", "section contract with GBT")},
+       "mode basis is the curved route" for g in _CURVED + _MATERIAL[2:] for o in ("GBT matrices", "section contract with GBT")},
 }
 
 
