@@ -37,7 +37,7 @@ def test_wall_axes_are_the_kernels_laminate_frame():
     builds."""
     kernel = pytest.importorskip("implicit_geometry_kernel")
     from implicit_geometry_kernel.mesh import shell_mesh
-    from implicit_geometry_kernel.mesh.shell.frames import reference_frames
+    from implicit_geometry_kernel.mesh import reference_frames
     from laminate_binding import by_kind
 
     from anisotropic_section_model.thin_walled import WallLaminate
