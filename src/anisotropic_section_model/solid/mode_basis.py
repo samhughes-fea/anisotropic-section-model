@@ -360,7 +360,7 @@ class _Operators:
     def rates(self) -> Dict[str, sp.csr_matrix]:
         """On a tapered section, the rates along the beam at fixed material point of ``xx``,
         ``xs``, ``ss`` and ``M`` (the station's material stiffness, ``B`` before the drift,
-        as ``SolidSectionAnalysis._taper_matrices``)."""
+        as ``SolidSectionAnalysis._taper_matrices``, with the material's own rate ``C0_x``)."""
         from anisotropic_section_model.solid.section_analysis import _taper_rates
 
         an = self.analysis
@@ -385,6 +385,11 @@ class _Operators:
                 blk["xs"] += w_x * Nx.T @ CB + w * (Nx_x.T @ CB + CN.T @ B_x)
                 blk["ss"] += w_x * B.T @ CB + w * (B_x.T @ CB + CB.T @ B_x)
                 blk["M"] += w_x * rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+                if p.C0_x is not None:                   # the material's own change
+                    CrB, CrN = p.C0_x @ B, p.C0_x @ Nx
+                    blk["xx"] += w * Nx.T @ CrN
+                    blk["xs"] += w * Nx.T @ CrB
+                    blk["ss"] += w * B.T @ CrB
             r, c = np.meshgrid(d, d, indexing="ij")
             rows.append(r.ravel())
             cols.append(c.ravel())
@@ -752,7 +757,8 @@ def _eigenspace(spec, lam: complex, k: int) -> npt.NDArray[np.complex128]:
     # 1e-9 off. A real eigenvalue is iterated in real arithmetic, so its vectors are real
     # and a conjugate adds nothing new (with an imaginary shift the near-singular solve's
     # round-off, ~1e-7 with a random phase, made a conjugate look like a new vector).
-    real = abs(mu.imag) <= 1e-12 * abs(mu)
+    # a complex pencil (the Coriolis term of a spinning section) has no real eigenvectors
+    real = abs(mu.imag) <= 1e-12 * abs(mu) and not np.iscomplexobj(E.data)
     if real:
         sigma: complex = mu.real * (1.0 + 1e-9)
         dtype: type = np.float64

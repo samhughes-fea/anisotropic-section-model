@@ -18,8 +18,9 @@ warping and distortion fields too. This document derives them (parity plan B1, g
 A beam code also needs to know where its section model stops. At a frequency the section's
 own deformations travel along the beam as waves once the frequency passes their cut-on;
 a basis without them is then wrong however fine the mesh along the span. Sections 3.6 and
-3.7 give the section's spectrum at a frequency and the frequency limit of a basis (part 2).
-The rotating spectrum with whirl checks (part 3) follows in a later revision.
+3.7 give the section's spectrum at a frequency and the frequency limit of a basis (part 2);
+section 3.8 the spectrum of a spinning, prestressed section, whose cut-ons split into
+forward and backward whirl (part 3).
 
 ## 2. Definitions and assumptions
 
@@ -195,6 +196,56 @@ The decay of the kept modes at $\omega$, which sets how fine the span mesh must 
 an end, is $\lambda(\omega)$ from section 3.6: the beam code reads it from
 `SectionSpectrum(omega=)` at the frequencies it runs.
 
+### 3.8 The spinning, prestressed section
+
+In the turning frame, at the frequency $\omega$, the stationary energy of section 3.6
+gains the three terms of section 3.1 on the full nodal field: the prestress
+$\tfrac12\int\boldsymbol\sigma_0 : (\nabla\mathbf g)^\mathsf T\nabla\mathbf g\,dA$, the spin
+softening $\tfrac12\mathbf g^\mathsf T\mathbf K_\mathrm{soft}\mathbf g$ and the Coriolis
+term $i\omega\,\mathbf g^\mathsf T\mathbf G_c\mathbf g$, with
+$\mathbf K_\mathrm{soft} = \Omega^2\mathbf M_s\otimes(\mathbf a\mathbf a^\mathsf T - \mathbf I)$
+and $\mathbf G_c = 2\Omega\,\mathbf M_s\otimes[\mathbf a\times]$ ($\mathbf M_s$ the nodal
+mass of one component, (R17.3) before the fields). The prestress energy is quadratic in
+$[\mathbf g';\mathbf g]$; split as $\tfrac12\mathbf g'^\mathsf T\mathbf X_{xx}\mathbf g'
++ \mathbf g'^\mathsf T\mathbf X_{xs}\mathbf g + \tfrac12\mathbf g^\mathsf T\mathbf X_{ss}\mathbf g$
+it shifts R13's three matrices, and $\mathbf g = \boldsymbol\phi e^{\lambda x}$ gives
+
+\begin{equation*}
+\Big(\mathbf E + \mathbf X_{ss} + \mathbf K_\mathrm{soft} + i\omega\mathbf G_c - \omega^2\mathbf M_\rho
++ \lambda(\mathbf G + \mathbf X_{xs}^\mathsf T - \mathbf X_{xs}) - \lambda^2(\mathbf M + \mathbf X_{xx})\Big)\boldsymbol\phi = \mathbf 0 .
+\tag{R17.6}
+\end{equation*}
+
+$\mathbf G_c$ is skew and $i\mathbf G_c$ Hermitian, so the pencil is complex. Its
+transpose reverses the spin: $\mathbf Q_\Omega(\lambda)^\mathsf T = \mathbf Q_{-\Omega}(-\lambda)$.
+The $\pm\lambda$ pairing of the static spectrum is lost; the left eigenvectors are those
+of the transposed pencil, found by inverse iteration, and the first-order terms of a
+tapered station (R13 section 6c) use them. With prestress or spin some rigid motions are
+no longer free, so the eigenvalues left at zero are the motions they leave free (a shaft's
+rotation about its own spin axis, section 3.4).
+
+The cut-ons are the $\omega$ at which $\lambda = 0$ solves (R17.6),
+
+\begin{equation*}
+\left(\mathbf K + i\omega\mathbf G_c - \omega^2\mathbf M_\rho\right)\boldsymbol\phi = \mathbf 0,
+\qquad \mathbf K = \mathbf E + \mathbf X_{ss} + \mathbf K_\mathrm{soft},
+\tag{R17.7}
+\end{equation*}
+
+a gyroscopic eigenproblem with real $\omega$ for a stable spin. Each pair of equal
+cut-ons of the still section (ovalisation $\cos n\theta$, $\sin n\theta$) splits into a
+backward and a forward whirl. For a thin ring of radius $R$ spinning about its own axis
+with its hoop tension $\rho A\Omega^2R^2$, a Ritz solution on the inextensional mode gives,
+with $b_n = 2n\Omega/(n^2+1)$ and $\omega_{0n}$ the still ring's cut-on,
+
+\begin{equation*}
+\omega_{n\mp} = \sqrt{b_n^2 + \omega_{0n}^2 + \Omega^2\frac{(n^2-1)^2 - (n^2+1)}{n^2+1}} \mp b_n ,
+\end{equation*}
+
+whose half gap $b_n$ is Bryan's split {cite:p}`bryan1890`. A rigid translation normal to the
+axis whirls at $\omega = \Omega$ (a Jordan pair). On a beam that carries an axial force
+$N$ alone, the bending wave solves $EI k^4 + N k^2 = m\omega^2$.
+
 ## 4. Algorithm
 
 1. At each quadrature point, the gradient operators $\mathbf L_c$ of section 3.2 from the
@@ -214,6 +265,15 @@ an end, is $\lambda(\omega)$ from section 3.6: the beam code reads it from
 6. Cut-ons: (R17.5) by shift-and-invert Lanczos just below zero (dense for small meshes);
    zeros are those at round-off ($10^{-12}$) of the mesh's largest $\omega^2$. The basis'
    own from a dense symmetric eigenproblem, and the limit by comparing the two in order.
+7. Spinning or prestressed: $\mathbf X_{xx}, \mathbf X_{xs}, \mathbf X_{ss}$ from the points'
+   stresses with the gradient operators of step 1 on the identity (`prestress_operators`),
+   $\mathbf K_\mathrm{soft}$ and $\mathbf G_c$ from the nodal mass (`spin_operators`); then
+   step 5 on the complex pencil (R17.6), and left vectors by inverse iteration on its
+   transpose. Cut-ons (R17.7) by shift-and-invert Arnoldi on the linearisation
+   $\begin{bmatrix}\mathbf 0 & \mathbf I\\ \mathbf K & i\mathbf G_c\end{bmatrix}\mathbf z = \omega\begin{bmatrix}\mathbf I & \\ & \mathbf M_\rho\end{bmatrix}\mathbf z$,
+   keeping real $\omega > 0$ ($|\mathrm{Im}\,\omega| \le 10^{-3}|\omega|$, which keeps the
+   rigid whirl's Jordan pair). On a tapered station the spin terms carry the mass rate;
+   the prestress is the station's (frozen).
 
 ## 5. Implementation
 
@@ -225,6 +285,7 @@ an end, is $\lambda(\omega)$ from section 3.6: the beam code reads it from
 | Inputs | `solid_mode_basis(geometric=, prestress_loads=)`, `SectionAnalysis.from_solid(mode_basis_geometric=, prestress_loads=)` |
 | (R17.4) | `SectionSpectrum(omega=)`, `SpectralMode.propagating` |
 | (R17.5) | `SectionSpectrum.cut_on_frequencies`; `ModeBasis.cut_on`, `frequency_limit`, `basis_cut_on`, `CUT_ON_TOL` |
+| (R17.6), (R17.7) | `SectionSpectrum(spin=, prestress=)`, `cut_on_frequencies`; `solid.section_dynamics.prestress_operators`, `spin_operators` |
 | Contract | `mode_basis.geometric`, `load_geometric`, `mass_blocks`, `mass_blocks_rate` (contract 3.16, B); `mode_basis.cut_on`, `frequency_limit` (3.18) |
 
 ## 6. Limits
@@ -236,19 +297,25 @@ an end, is $\lambda(\omega)$ from section 3.6: the beam code reads it from
    which the beam code supplies at each point.
 3. **The exact identities of section 3.4 hold on a straight section.** On a curved or
    twisted one the same operator is used, checked by its continuity at the straight limit
-   and, in part 3, against a spinning ring.
+   and by the residuals of a curved section's spinning spectrum.
 4. **No steady deformation (A1).** Centrifugal untwisting and the change of the operators
    under the steady load are left out.
 5. **Frequency limits are those of the section.** `frequency_limit` says when the section
    model breaks down; how many elements along the span a run needs at a frequency is the
    beam code's check (from $\lambda(\omega)$). On a tapered section both are the station's.
-6. **Not yet here:** the rotating spectrum with the Coriolis coupling (part 3). Layup
-   derivatives of these terms come with B3.
+6. **The spinning spectrum is the section's.** `SectionSpectrum(spin=, prestress=)` takes
+   the steady stresses as given (a `LoadResponse`'s stresses, or any per-point array); the
+   axial force along a blade and its stresses at each station are the beam code's. The
+   spin and prestress are not part of the section contract: 1d-fem builds its own from
+   `mass_blocks` and `geometric`. On a tapered section the prestress is frozen at the
+   station. The shell check against a spinning, prestressed box waits for shell-fem's
+   prestressed and rotating modal solve (its roadmap, reference case R8).
+7. **Not yet here:** layup derivatives of these terms come with B3.
 
 ## 7. Verification
 
-`tests/test_section_dynamics.py`, `tests/test_section_dynamics_spectrum.py` and worked
-examples 53 and 54:
+`tests/test_section_dynamics.py`, `tests/test_section_dynamics_spectrum.py`,
+`tests/test_section_dynamics_rotating.py` and worked examples 53 to 55:
 
 | Result | Check | Test |
 |---|---|---|
@@ -264,9 +331,14 @@ examples 53 and 54:
 | Section 3.6, tapered | $\lambda'$ at $\omega$ matches the moved stations, straight and curved-twisted | `test_tapered_rate_at_a_frequency_matches_the_moved_stations` |
 | Section 3.7 | each basis' cut-ons bound the section's in order; the limit is the first missed; a richer basis reaches higher; the contract and curved/tapered sections carry them | `test_basis_cut_ons_bound_the_sections`, `test_a_richer_basis_reaches_higher`, `test_limits_survive_the_contract`, `test_limits_on_curved_and_tapered_sections` |
 | Example 54 | thick tube antiplane cut-ons against the Bessel roots to $1.5\times10^{-5}$; bending waves against Timoshenko's dispersion (0.03 % at 2 % of the cut-on, 1.3 % just below it); frequency limits of beam, GBT and spectral bases on a thin tube | `examples/54_section_waves` |
+| Section 3.8 | a thin ring spinning about its own axis with its hoop stress: whirl cut-ons $n = 2, 3$ against the inextensional ring (0.2 %) and Bryan's split (0.5 %) at $\Omega$ = 20 and 100 rad/s; the rigid whirl at $\Omega$ | `test_spinning_ring_whirls_as_the_inextensional_ring`, `test_rigid_translation_whirls_at_the_spin_rate` |
+| (R17.6) | tension-stiffened bending waves to $10^{-3}$; `prestress_operators` on the fields equals `prestress_stiffness`; the spectrum at $-\Omega$ is that at $\Omega$ with $\lambda \to -\lambda$; without spin or prestress nothing changes | `test_axial_tension_stiffens_the_bending_wave`, `test_prestress_operator_is_the_basis_geometric_stiffness`, `test_coriolis_breaks_the_pairing`, `test_without_spin_or_prestress_nothing_changes` |
+| Section 3.8, curved and tapered | a tapered station's $\lambda'$ with spin matches the moved stations, straight and curved; a curved spinning spectrum's residuals at round-off | `test_tapered_rate_with_spin_matches_the_moved_stations`, `test_curved_and_twisted_spinning_spectrum` |
+| Example 55 | Campbell diagram of the spinning thin ring up to 150 rad/s against the inextensional ring (worst 2e-4), Bryan's split (1.3e-3), rigid whirl, tension-stiffened waves | `examples/55_spinning_sections` |
 | Example 53 | a 12 m strip built from the mode basis: flap Southwell coefficient 1.1936 against a rotating Euler-Bernoulli beam's 1.1933 {cite:p}`hodges1981`; lag the flap less 1 | `examples/53_rotating_section` |
 
 ## 8. References
 
-{cite:t}`hodges1981` for the rotating cantilever and its Southwell coefficients. Full
+{cite:t}`hodges1981` for the rotating cantilever and its Southwell coefficients;
+{cite:t}`bryan1890` for the whirl of a spinning ring. Full
 entries are in the [bibliography](R0_notation.md#bibliography).

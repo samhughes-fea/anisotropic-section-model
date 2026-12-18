@@ -149,7 +149,7 @@ class _Point:
     """
 
     __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G",
-                 "k", "Rk", "q_weight", "C0", "Cd", "Tb")
+                 "k", "Rk", "q_weight", "C0", "Cd", "Tb", "C_x", "C0_x", "Cd_x")
 
     def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
@@ -164,6 +164,13 @@ class _Point:
         self.Cd: Optional[npt.NDArray[np.float64]] = None
         #: the stress rotation (bond matrix) of a taper's fibre tilt, or None: ``C = Tb C0 Tb^T``
         self.Tb: Optional[npt.NDArray[np.float64]] = None
+        #: the material's own rate along the beam at fixed material point, ``dC/dx`` in section
+        #: axes (a ply angle that turns, a material that grades; ``stiffness_rates``), before
+        #: (``C0_x``) and after (``C_x``) the taper's fibre tilt, or None; ``Cd_x`` the loss
+        #: stiffness's (tilted), or None
+        self.C_x: Optional[npt.NDArray[np.float64]] = None
+        self.C0_x: Optional[npt.NDArray[np.float64]] = None
+        self.Cd_x: Optional[npt.NDArray[np.float64]] = None
         self.sqrt_g = 1.0
         self.q_weight = q.weight
         self.k = rates
@@ -258,6 +265,10 @@ def _taper_point(p: "_Point", rates_el: npt.NDArray[np.float64]) -> None:
     p.Tb = _tilt_bond(rate / p.sqrt_g)
     if p.Cd is not None:
         p.Cd = _tilt(p.Cd, rate / p.sqrt_g)
+    if p.C0_x is not None:
+        p.C_x = _tilt(p.C0_x, rate / p.sqrt_g)
+    if p.Cd_x is not None:
+        p.Cd_x = _tilt(p.Cd_x, rate / p.sqrt_g)
     drift = rate[0] * p.dN[0] + rate[1] * p.dN[1]
     Rt = np.zeros_like(p.B)
     Rt[_XX, 0::3] = drift
@@ -270,8 +281,15 @@ def _untapered(p: "_Point") -> "_Point":
     """A copy of a tapered section's point as its prismatic station's: the material stiffness
     before the fibre tilt and ``B`` before the drift (the other operators are the station's)."""
     q = copy.copy(p)
-    q.C, q.B, q.Tb, q.rate, q.G = p.C0, p.B0, None, None, None
+    q.C, q.B, q.Tb, q.rate, q.G, q.C_x = p.C0, p.B0, None, None, None, p.C0_x
     return q
+
+
+def _material_rate(p: "_Point", untilted: bool = False):
+    """``dC/dx`` of the point's material along the beam at fixed material point (section
+    axes; ``untilted``: before the taper's fibre tilt, as ``C0``), or None when the material
+    does not change along the beam (``SolidSectionAnalysis(stiffness_rates=)``)."""
+    return p.C0_x if untilted else p.C_x
 
 
 def _taper_rates(p: "_Point"):
@@ -501,6 +519,20 @@ class SolidSectionAnalysis:
         (``_tapered_solution_2``, R9 section 3.6). The 6 x 6, centres, stresses and the
         unit-force states carry it; the Benscoter data, the spectrum's rates and the load
         corrections of a tapered section stay first order.
+    angle_rates : array (n_elements,) or (n_elements, 2), optional
+        How fast each element's ply angle ``theta`` (and its tilt, the second column) turns
+        along the beam at fixed material point [degrees/m]: a steered ply. The stiffness, the
+        loss stiffness and the free strains turn with it.
+    stiffness_rates : array (n_elements, 6, 6), optional
+        ``dC/dx`` of every element's material along the beam at fixed material point [Pa/m],
+        in section axes as ``SectionMesh.element_stiffness``, on top of what ``angle_rates``
+        turn: a material that grades. ``loss_stiffness_rates`` are its loss stiffness's (for
+        ``damping_matrix``). Its free strains do not change.
+
+        With either, the material's change enters the operators' rates beside the nodes'
+        (R18 section 3.8), at first order, with or without ``taper_rates`` (zero node rates
+        if left out), so every output that carries a taper carries it. Not with
+        ``taper_order=2``.
 
     Attributes
     ----------
@@ -515,7 +547,9 @@ class SolidSectionAnalysis:
 
     def __init__(self, mesh: SectionMesh, initial_curvature: Optional[Sequence[float]] = None,
                  taper_rates: Optional[npt.ArrayLike] = None, *,
-                 taper_accelerations: Optional[npt.ArrayLike] = None, taper_order: int = 1) -> None:
+                 taper_accelerations: Optional[npt.ArrayLike] = None, taper_order: int = 1,
+                 angle_rates: Optional[npt.ArrayLike] = None, stiffness_rates: Optional[npt.ArrayLike] = None,
+                 loss_stiffness_rates: Optional[npt.ArrayLike] = None) -> None:
         self.mesh = mesh
         self.taper_rates: Optional[npt.NDArray[np.float64]] = None
         if taper_order not in (1, 2):
@@ -538,6 +572,38 @@ class SolidSectionAnalysis:
                 self.taper_accelerations = Acc
                 if self.taper_rates is None:
                     self.taper_rates = np.zeros_like(Acc)
+        n_el = len(mesh.elements)
+        self.angle_rates: Optional[npt.NDArray[np.float64]] = None
+        if angle_rates is not None:
+            Ar = np.array(angle_rates, dtype=np.float64)
+            if Ar.ndim == 1:
+                Ar = np.column_stack([Ar, np.zeros_like(Ar)])
+            if Ar.shape != (n_el, 2):
+                raise ValueError(f"angle_rates must be (n_elements,) or (n_elements, 2) with n_elements = {n_el}, "
+                                 f"got {np.shape(angle_rates)}")
+            if np.any(Ar):
+                self.angle_rates = Ar
+        self.stiffness_rates: Optional[npt.NDArray[np.float64]] = None
+        self.loss_stiffness_rates: Optional[npt.NDArray[np.float64]] = None
+        for name, given in (("stiffness_rates", stiffness_rates), ("loss_stiffness_rates", loss_stiffness_rates)):
+            if given is None:
+                continue
+            S = np.array(given, dtype=np.float64)
+            if S.shape != (n_el, 6, 6):
+                raise ValueError(f"{name} must be (n_elements, 6, 6) = ({n_el}, 6, 6), got {S.shape}")
+            if not np.allclose(S, np.swapaxes(S, 1, 2), rtol=0.0, atol=1e-12 * max(np.abs(S).max(), 1e-300)):
+                raise ValueError(f"{name} must be symmetric")
+            if np.any(S):
+                setattr(self, name, 0.5 * (S + np.swapaxes(S, 1, 2)))
+        if self.has_material_rates:
+            if self.taper_order != 1:
+                raise NotImplementedError("angle_rates and stiffness_rates enter at first order: not with taper_order=2")
+            if self.taper_rates is None:
+                self.taper_rates = np.zeros_like(mesh.nodes, dtype=np.float64)
+        #: the material's own change over a step along the beam, added to each element's
+        #: stiffness (``_moved``: the section a step along a beam whose material grades)
+        self._stiffness_shift: Optional[npt.NDArray[np.float64]] = None
+        self._loss_shift: Optional[npt.NDArray[np.float64]] = None
         self.initial_curvature: Tuple[float, float, float] = (0.0, 0.0, 0.0)
         self._rates: Optional[Tuple[float, float, float]] = None
         if initial_curvature is not None:
@@ -587,18 +653,112 @@ class SolidSectionAnalysis:
         mesh = self.mesh
         C_el = [mesh.element_stiffness(e) for e in range(len(mesh.elements))]
         Cd_el = [mesh.element_loss_stiffness(e) for e in range(len(mesh.elements))] if mesh.has_damping else None
+        shift = self._stiffness_shift
+        if shift is not None:
+            C_el = [C + dC for C, dC in zip(C_el, shift)]
+        if Cd_el is not None and self._loss_shift is not None:
+            Cd_el = [C + dC for C, dC in zip(Cd_el, self._loss_shift)]
+        S, Sd = self._element_rates if self.has_material_rates else (None, None)
         out = []
         for q in mesh.quadrature_points():
             dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
-            pt = _Point(q, dofs, C_el[q.element], self._rates)
+            e = q.element
+            pt = _Point(q, dofs, C_el[e], self._rates)
             if Cd_el is not None:
-                pt.Cd = Cd_el[q.element]
+                pt.Cd = Cd_el[e]
                 if self._dtype is not np.float64:
-                    pt.C = pt.C0 = C_el[q.element] + 1j * Cd_el[q.element]
+                    pt.C = pt.C0 = C_el[e] + 1j * Cd_el[e]
+            if S is not None or Sd is not None:
+                Ce = np.zeros((6, 6)) if S is None else S[e]
+                if Sd is not None:
+                    pt.Cd_x = Sd[e]
+                    if self._dtype is not np.float64:
+                        Ce = Ce + 1j * Sd[e]
+                pt.C0_x = Ce
+                pt.C_x = Ce
             if self.taper_rates is not None:
                 _taper_point(pt, self.taper_rates[q.nodes])
             out.append(pt)
         return out
+
+    @property
+    def has_material_rates(self) -> bool:
+        """True when the material changes along the beam (``angle_rates``, ``stiffness_rates``
+        or ``loss_stiffness_rates``)."""
+        return any(r is not None for r in (self.angle_rates, self.stiffness_rates, self.loss_stiffness_rates))
+
+    @cached_property
+    def _element_rates(self) -> Tuple[Optional[npt.NDArray[np.float64]], Optional[npt.NDArray[np.float64]]]:
+        """``(dC/dx, dC''/dx)`` per element (n_elements, 6, 6), section axes: what
+        ``angle_rates`` turn (``layup_sensitivity.material_derivative``) plus
+        ``stiffness_rates`` and ``loss_stiffness_rates``; None where nothing changes."""
+        from anisotropic_section_model.solid.layup_sensitivity import material_derivative
+
+        mesh = self.mesh
+        n_el = len(mesh.elements)
+        S = None if self.stiffness_rates is None else self.stiffness_rates.copy()
+        Sd = None if self.loss_stiffness_rates is None else self.loss_stiffness_rates.copy()
+        Ar = self.angle_rates
+        if Ar is not None:
+            S = np.zeros((n_el, 6, 6)) if S is None else S
+            damped = mesh.has_damping
+            if damped and Sd is None:
+                Sd = np.zeros((n_el, 6, 6))
+            for e in range(n_el):
+                mat = mesh.materials[mesh.material_ids[e]]
+                tilt = 0.0 if mesh.tilt is None else mesh.tilt[e]
+                for k, kind in enumerate(("angle", "tilt")):
+                    if Ar[e, k] == 0.0:
+                        continue
+                    S[e] += Ar[e, k] * material_derivative(mat, mesh.theta[e], mesh.alpha[e], tilt, kind)
+                    if Sd is not None and getattr(mat, "damping", None) is not None:
+                        S_d = material_derivative(mat, mesh.theta[e], mesh.alpha[e], tilt, kind, loss=True)
+                        Sd[e] += Ar[e, k] * S_d
+        return S, Sd
+
+    def _moved(self, x: float, taper_rates: Optional[npt.NDArray[np.float64]] = None,
+                nodes: Optional[npt.NDArray[np.float64]] = None) -> "SolidSectionAnalysis":
+        """The station a distance ``x`` along the tapered beam, to first order: the nodes moved
+        by ``x`` times their rates (or to ``nodes``), the ply angles turned by ``x`` times
+        their ``angle_rates`` and each element's material changed by ``x`` times its
+        ``stiffness_rates``, solved with ``taper_rates`` (default this section's) and the
+        same curvature and material rates. Every rate taken by differencing moved
+        stations goes through here, so a material that grades along the beam moves with it."""
+        V = self.taper_rates if taper_rates is None else taper_rates
+        if nodes is None:
+            nodes = self.mesh.nodes if self.taper_rates is None else self.mesh.nodes + x * self.taper_rates
+        k = self.initial_curvature
+        mesh = replace(self.mesh, nodes=nodes)
+        Ar = self.angle_rates
+        if Ar is not None:
+            mesh = replace(mesh, theta=[t + x * r for t, r in zip(mesh.theta, Ar[:, 0])])
+            if np.any(Ar[:, 1]):
+                tilt = [0.0] * len(mesh.elements) if mesh.tilt is None else mesh.tilt
+                mesh = replace(mesh, tilt=[t + x * r for t, r in zip(tilt, Ar[:, 1])])
+        an = SolidSectionAnalysis(mesh, initial_curvature=k if any(k) else None, taper_rates=V,
+                                  angle_rates=Ar, stiffness_rates=self.stiffness_rates,
+                                  loss_stiffness_rates=self.loss_stiffness_rates)
+        for name, rate in (("_stiffness_shift", self.stiffness_rates), ("_loss_shift", self.loss_stiffness_rates)):
+            base = getattr(self, name)
+            if rate is not None or base is not None:
+                setattr(an, name, (0.0 if base is None else base) + (0.0 if rate is None else x * rate))
+        return an
+
+    def _rate_step(self, fraction: float = 1e-3) -> float:
+        """A step along the tapered beam over which the nodes move by ``fraction`` of the
+        section's size, or the materials change by ``fraction`` of their stiffness, whichever
+        comes first (central differences of moved stations, ``_moved``)."""
+        span = float(np.ptp(self.mesh.nodes, axis=0).max())
+        speed = 0.0
+        if self.taper_rates is not None:
+            speed = float(np.abs(self.taper_rates).max()) / span
+        if self.angle_rates is not None:                  # a degree turns C by about C / 57
+            speed = max(speed, float(np.abs(self.angle_rates).max()) * np.deg2rad(1.0))
+        for S in (self.stiffness_rates, self.loss_stiffness_rates):
+            if S is not None:
+                C = max(float(np.abs(self.mesh.element_stiffness(e)).max()) for e in range(len(self.mesh.elements)))
+                speed = max(speed, float(np.abs(S).max()) / C)
+        return fraction / max(speed, 1e-300)
 
     @classmethod
     def between(cls, start: SectionMesh, end: SectionMesh, distance: float,
@@ -616,8 +776,12 @@ class SolidSectionAnalysis:
     def _straight(self) -> "SolidSectionAnalysis":
         """The same mesh solved prismatic: its restrained warping and Benscoter data stand in
         for a tapered section's, as for ``SectionAnalysis.with_taper`` (curved and twisted as
-        the section is)."""
-        return SolidSectionAnalysis(self.mesh, initial_curvature=self.initial_curvature)
+        the section is), with the station's own material (a ``_moved`` station keeps its
+        graded stiffness)."""
+        k = self.initial_curvature
+        st = SolidSectionAnalysis(self.mesh, initial_curvature=k if any(k) else None)
+        st._stiffness_shift, st._loss_shift = self._stiffness_shift, self._loss_shift
+        return st
 
     @cached_property
     def _full_modes(self) -> npt.NDArray[np.float64]:
@@ -773,7 +937,8 @@ class SolidSectionAnalysis:
 
     def _taper_matrices(self, untilted: bool = False) -> Dict[str, Any]:
         """The prismatic operators of the station (``B``, not ``B~``) and their rates along a
-        tapered beam at fixed material point (``_taper_rates``), assembled as ``_matrices``.
+        tapered beam at fixed material point (``_taper_rates``, and the material's own rate
+        ``_material_rate``), assembled as ``_matrices``.
         ``untilted`` uses each point's material stiffness before the fibre tilt (``C0``): the
         rates of the station's own prismatic section (``SectionSpectrum`` of a taper)."""
         nf, T = self.n_full, self.T
@@ -806,6 +971,15 @@ class SolidSectionAnalysis:
                     blk["Mx_x"] += w * (Nx_x.T @ CN + CN.T @ Nx_x)
                     L_x[d] += w * Nx_x.T @ CZ
                 A_x += w_x * Z.T @ CZ + w * (Z_x.T @ CZ + CZ.T @ Z_x)
+                Cr = _material_rate(p, untilted)
+                if Cr is not None:                       # the material's own change
+                    CrB, CrN, CrZ = Cr @ B, Cr @ Nx, Cr @ Z
+                    blk["E_x"] += w * B.T @ CrB
+                    blk["Cx_x"] += w * B.T @ CrN
+                    blk["Mx_x"] += w * Nx.T @ CrN
+                    R_x[d] += w * B.T @ CrZ
+                    L_x[d] += w * Nx.T @ CrZ
+                    A_x += w * Z.T @ CrZ
             rr, cc = np.meshgrid(d, d, indexing="ij")
             rows.append(rr.ravel())
             cols.append(cc.ravel())
@@ -1047,7 +1221,10 @@ class SolidSectionAnalysis:
         principle): every operator and solve is the elastic one in complex arithmetic."""
         twin = SolidSectionAnalysis(self.mesh, initial_curvature=self.initial_curvature,
                                     taper_rates=self.taper_rates, taper_accelerations=self.taper_accelerations,
-                                    taper_order=self.taper_order)
+                                    taper_order=self.taper_order, angle_rates=self.angle_rates,
+                                    stiffness_rates=self.stiffness_rates,
+                                    loss_stiffness_rates=self.loss_stiffness_rates)
+        twin._stiffness_shift, twin._loss_shift = self._stiffness_shift, self._loss_shift
         twin._dtype = np.complex128
         twin._JET_STEP = self._JET_STEP
         return twin

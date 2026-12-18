@@ -36,6 +36,7 @@ requests.
 | [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
+| [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -529,7 +530,7 @@ cross. Superseded by the conforming mesh (SM-013).
 
 ### SM-017
 
-**Status:** Fixed 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324), #325).
+**Status:** Fixed 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324), #325). [#323](https://github.com/samhughes-fea/anisotropic-section-model/issues/323) reported the same defect on thin composite and high-contrast sections and was closed with it.
 
 **Symptom.** `SectionSpectrum` on a straight section returned a central space of 17 to 42
 dimensions instead of 12 on thin composite walls and high-stiffness-contrast meshes, and
@@ -619,6 +620,30 @@ residual stays at 3e-9 of its right-hand side. Refining each column's solve, or 
 saddle's rows and columns, does not help.
 
 **Fix.** Not yet. Example 59 leaves this combination out and measures it.
+
+### SM-021
+
+**Status:** Fixed (#355), found 2026-12-18 ([#371](https://github.com/samhughes-fea/anisotropic-section-model/issues/371)).
+
+**Symptom.** Worked example 54 fails in CI on main at 26ab89f and on #355's merged head:
+`SectionSpectrum(rect, n_modes=8, omega=...).modes` raises `RuntimeError: Factor is exactly
+singular`.
+
+**Evidence.** Examples shard 3, job 155202922267 (main) and 155233186024 (#355): the trace
+ends in `spla.splu` called from `SectionSpectrum._refine`. The same example passed on
+b17fab0 (#338) and earlier heads of #355.
+
+**Root cause.** The Newton refinement of each eigenpair (R17 section 3.6, #338) factors
+`Q(mu)` at its current estimate. When an estimate is exact to round-off, SuperLU meets a
+zero pivot and raises instead of returning a factor; which eigenvalue lands there depends on
+the mesh's operators to the last bit, so a change elsewhere (#366) exposed it.
+
+**Fix.** The refinement stops at an exactly singular factorisation: the estimate is already
+exact.
+
+**Verification.** `test_refinement_stops_at_an_exactly_singular_pencil` forces the singular
+factorisation inside the refinement and fails before the fix; example 54 passes its 15
+checks after it.
 
 ## GBT and restrained torsion (GB)
 

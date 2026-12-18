@@ -163,8 +163,11 @@ unit section force and per named load such as the centrifugal one, and the mass 
 displacement direction, from which a beam code forms the spin softening and Coriolis
 matrices for any rotor axis (R17, contract 3.16). Part 2 adds the section's spectrum at a
 frequency, its cut-on frequencies and the frequency limit of a basis (R17 sections 3.6 and
-3.7, contract 3.18). Next in B1: the rotating spectrum with the Coriolis coupling,
-checked on a spinning ring's whirl and a prestressed box against shell-fem (part 3).
+3.7, contract 3.18). Part 3 adds the spectrum of a spinning, prestressed section with the
+Coriolis coupling and its forward and backward whirl, checked on a spinning ring against
+ring theory and Bryan's split (R17 section 3.8, no contract change). The check against a
+prestressed, spinning shell box waits for shell-fem's prestressed modal solve (shell-fem
+roadmap R8, its #140).
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).
 
@@ -176,10 +179,11 @@ spectra, with the dropped side built from the other's mesh (`solid.jump`, R18 se
 B2b part 2 adds the steady energy release rate of a delaminating dropped ply, the ply-end
 corner's intensities and a web end (R18 sections 3.6 and 3.7). The jump stays exact and
 dense, so its cost grows as the cube of the nodes: a local body closed by the slowest modes
-was tried for blade-size meshes and was slower (R18 section 3.5). Next is B2c, layup changes along
-the span (a stiffness rate beside the node velocities) and turning points of the tapered
-spectrum. A
-blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
+was tried for blade-size meshes and was slower (R18 section 3.5). B2c part 1 carries layup
+changes along the span (steered plies, graded materials) as a rate of each point's stiffness
+beside the node velocities, through every tapered output (R18 section 3.8). B2c part 2
+carries the modes of a turning point, where two branches of a tapered spectrum meet, as a
+group with matrix rates and transport (R13 section 6f), which completes B2. A blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
 mesher does not have yet.
 
 ## Later

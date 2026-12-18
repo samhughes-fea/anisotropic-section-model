@@ -180,6 +180,23 @@ def hygrothermal_gradient(analysis: "SolidSectionAnalysis", load: SolidHygrother
     )
 
 
+def _material_eigenstress_rate(an, load: SolidHygrothermalLoad):
+    """``d tau / dx`` (n_points, 6) of the eigenstress of ``load`` at each point from the
+    material's own change along the beam (``angle_rates``, ``stiffness_rates``): the
+    stiffness changes and a steered ply's free strain turns, at fixed node positions."""
+    from anisotropic_section_model.solid.hygrothermal import _coords, _tilted, free_strain_at, point_state_function
+
+    h = an._rate_step()
+    mesh = an.mesh
+    at, coords = point_state_function(load, mesh), _coords(mesh)
+    out = []
+    for sgn in (1.0, -1.0):
+        moved = an._moved(sgn * h, nodes=mesh.nodes)
+        e0 = np.array([free_strain_at(moved.mesh, at, p.element, p.y, p.z, coords) for p in an._points])
+        out.append(_tilted(moved, e0.reshape(-1, 6))[1])
+    return (out[0] - out[1]) / (2.0 * h)
+
+
 def _gradient_tapered(an, load: SolidHygrothermalLoad, rate: SolidHygrothermalLoad) -> HygrothermalGradientResponse:
     """``hygrothermal_gradient`` on a tapered section, to first order in the taper (R14
     section 3g). The load and its rate follow the material, so at fixed material point the
@@ -209,12 +226,16 @@ def _gradient_tapered(an, load: SolidHygrothermalLoad, rate: SolidHygrothermalLo
     g, gd, gdd = an.T @ z0[:n], an.T @ z0[n:] / L, an.T @ z1[n:] / L ** 2
     force_rate = sl._force_map @ z1 / L + sl._force_map_rate @ z0 - (fz0x + fz1)
     stresses = [(p.element, p.y, p.z, p.C @ eps - t) for p, eps, t in zip(an._points, sl._strains(z0), tau0)]
+    tau0_x = _material_eigenstress_rate(an, load) if an.has_material_rates else np.zeros_like(tau0)
     rates = []
-    for p, t in zip(an._points, tau1):
+    for p, t, eps, t0x in zip(an._points, tau1, sl._strains(z0), tau0_x):
         _, B_x, Nx_x, _ = _taper_rates(p)
         d = p.dofs
         eps_x = p.B @ gd[d] + p.Nx @ gdd[d] + B_x @ g[d] + Nx_x @ gd[d]
-        rates.append(p.C @ eps_x - t)
+        sig_x = p.C @ eps_x - t
+        if p.C_x is not None:                            # the material's own change
+            sig_x = sig_x + p.C_x @ eps - t0x
+        rates.append(sig_x)
     disp = g - an._full_modes @ (sl._rigid_fit @ z0[:n])
     del z2, e10
     return HygrothermalGradientResponse(
