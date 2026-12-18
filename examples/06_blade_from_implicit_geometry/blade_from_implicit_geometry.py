@@ -84,7 +84,7 @@ def kernel_blade(geo, lams, zs, curved=True, exclude=(), thickness_tol=0.01):
 
 def routes(lams):
     """The example 20 section from the cut and from the kernel's curved and flat shell meshes."""
-    geo = BladeGeometry(prismatic(), "2D-F-LC-0R", SKIN_T, CAP_T, WEB_T, web_positions=WEBS_AT, pitch_axis=0.3)
+    geo = BladeGeometry(prismatic(), "2D-F-LC-0R", SKIN_T, CAP_T, WEB_T, web_positions=WEBS_AT, pitch_axis=0.3, trailing_edge="pinch")
     zs = np.linspace(0.0, LENGTH, 13)
     # an open segment, as beam_section_properties assumes: the tip closure is left out
     curved = kernel_blade(geo, lams, zs, exclude=("tip_closure",))
@@ -111,7 +111,7 @@ def tapered(lams):
                 Station(10.0, 1.0, Airfoil.naca4("0018"), twist=0.0, pitch_axis=0.3)]
     cap_t = lambda z: 0.012 - 0.0005 * z  # noqa: E731  12 mm at the root to 7 mm at the tip
     geo = BladeGeometry(stations, "2D-F-LE-0R", SKIN_T, cap_t, 0.004, web_offsets=(0.3, 0.75),
-                        pitch_axis=0.3)
+                        pitch_axis=0.3, trailing_edge="pinch")
     carbon = create_default_library().get("T300/5208")
     cap = lambda z: Laminate.from_angles(carbon, [0] * 16, cap_t(z) / 16)  # noqa: E731
     stations_z = np.linspace(0.0, 10.0, 11)
@@ -131,7 +131,7 @@ def tapered(lams):
         # station's cap for a like-for-like check of the mesh
         z_owner = zs[max(i, 1) - 1]
         owned = BladeGeometry(stations, "2D-F-LE-0R", SKIN_T, float(cap_t(z_owner)), 0.004,
-                              web_offsets=(0.3, 0.75), pitch_axis=0.3)
+                              web_offsets=(0.3, 0.75), pitch_axis=0.3, trailing_edge="pinch")
         direct = ThinWalledSection.from_geometry(owned.section_at(float(z)), by_kind(lams, cap=cap(z_owner)))
         meshed = ThinWalledSection.from_blade_mesh(blade, z=float(z))
         for name, sec in (("geometry", direct), ("mesh", meshed)):
@@ -150,7 +150,7 @@ def tapered(lams):
 def gallery(lams):
     out = {}
     for key in GALLERY:
-        cut = BladeGeometry(prismatic(), f"{key}-LC-0R", SKIN_T, CAP_T, 0.004, pitch_axis=0.3).section_at(0.0)
+        cut = BladeGeometry(prismatic(), f"{key}-LC-0R", SKIN_T, CAP_T, 0.004, pitch_axis=0.3, trailing_edge="pinch").section_at(0.0)
         sec = ThinWalledSection.from_geometry(cut, lams)
         out[key] = {"walls": [{"kind": w.kind, "xy": np.round(w.xy, 5).tolist()} for w in cut.walls],
                     "cells": [np.round(c.points[:, :2], 5).tolist() for c in cut.cells], "GJ": sec.GJ, "EA": sec.EA,

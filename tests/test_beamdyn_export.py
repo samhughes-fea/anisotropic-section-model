@@ -42,7 +42,7 @@ def _geometry(twist=0.0, offset=(0.0, 0.0), chord=(1.0, 1.0), layout="2D-CN-LC-0
     stations = [Station(0.0, chord[0], AIRFOIL, twist=twist, pitch_axis=0.3, offset=offset),
                 Station(LENGTH, chord[1], AIRFOIL, twist=twist, pitch_axis=0.3, offset=offset)]
     return BladeGeometry(stations, layout, 0.003, pitch_axis=0.3, spar_cap_thickness=0.008,
-                         shear_web_thickness=0.002, web_positions=(0.18, 0.48))
+                         shear_web_thickness=0.002, web_positions=(0.18, 0.48), trailing_edge="pinch")
 
 
 def _box(material, width=0.6, height=0.3, plies=4, t=0.25e-3):
@@ -171,7 +171,7 @@ def test_sweep_along_a_tapered_blade(laminates, materials):
     geo = BladeGeometry([Station(0.0, 2.0, AIRFOIL, twist=10.0, pitch_axis=0.3),
                          Station(LENGTH, 1.0, AIRFOIL, twist=0.0, pitch_axis=0.3, offset=(0.0, -0.5))],
                         "2D-F-LC-0R", 0.003, pitch_axis=0.3, spar_cap_thickness=lambda z: 0.012 - 0.0002 * z,
-                        shear_web_thickness=0.002, web_positions=(0.18, 0.48))
+                        shear_web_thickness=0.002, web_positions=(0.18, 0.48), trailing_edge="pinch")
 
     def lams(z):  # the caps thin with the span: 24 plies to 16
         n = int(round((0.012 - 0.0002 * z) / 0.5e-3))
