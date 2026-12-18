@@ -70,10 +70,10 @@ class SolidSection:
     def from_kernel_mesh(cls, mesh, laminates, initial_curvature=None, **options) -> "SolidSection":
         """The geometry kernel's own solid section mesh
         (``implicit_geometry_kernel.mesh.section_solid_mesh``), bound to laminates by
-        ``solid.from_kernel.section_mesh_from_kernel`` (other keywords go to it)."""
-        from .solid.from_kernel import section_mesh_from_kernel
+        ``solid.SectionMesh.from_kernel`` (other keywords go to it)."""
+        from .solid.mesh import SectionMesh
 
-        return cls(section_mesh_from_kernel(mesh, laminates, **options), initial_curvature=initial_curvature)
+        return cls(SectionMesh.from_kernel(mesh, laminates, **options), initial_curvature=initial_curvature)
 
     # ------------------------------------------------------------ stiffness
     def timoshenko_stiffness(self, reference=(0.0, 0.0)) -> np.ndarray:

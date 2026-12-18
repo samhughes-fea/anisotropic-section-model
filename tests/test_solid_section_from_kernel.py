@@ -20,7 +20,7 @@ from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
 from anisotropic_section_model import SolidSection  # noqa: E402
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut  # noqa: E402
-from anisotropic_section_model.solid.from_kernel import kernel_layer_split, section_mesh_from_kernel  # noqa: E402
+from anisotropic_section_model.solid.from_kernel import kernel_layer_split  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
 from laminate_binding import by_kind  # noqa: E402
@@ -114,8 +114,8 @@ def test_fill_regions_take_the_fill_material():
     cut = cut_of("2A-F-LC-0R")
     source = kernel_mesh(cut, regions="all")
     with pytest.raises(ValueError, match="no fill material"):
-        section_mesh_from_kernel(source, LAMINATES)
-    mesh = section_mesh_from_kernel(source, LAMINATES, fill={"core": FOAM})
+        SectionMesh.from_kernel(source, LAMINATES)
+    mesh = SectionMesh.from_kernel(source, LAMINATES, fill={"core": FOAM})
     cores = [e for e, k in enumerate(source.region_kind) if k == "core"]
     assert cores and all(mesh.plies[e] is None and mesh.materials[mesh.material_ids[e]] is FOAM for e in cores)
     hollow = SectionMesh.from_kernel(kernel_mesh(cut), LAMINATES)
@@ -131,11 +131,11 @@ def test_a_mesh_that_was_not_split_by_plies_is_refused():
     cut = cut_of("0A-LC-0R")
     plain = section_solid_mesh(cut, element_size=H, order=2, regions="walls")
     with pytest.raises(ValueError, match="sub-layer"):
-        section_mesh_from_kernel(plain, LAMINATES)
+        SectionMesh.from_kernel(plain, LAMINATES)
     linear = section_solid_mesh(cut, element_size=H, order=1, regions="walls", split=kernel_layer_split(cut, LAMINATES))
     if "T3" in linear.kinds:
         with pytest.raises(ValueError, match="T3"):
-            section_mesh_from_kernel(linear, LAMINATES)
+            SectionMesh.from_kernel(linear, LAMINATES)
 
 
 def test_a_laminate_of_another_thickness_is_refused():

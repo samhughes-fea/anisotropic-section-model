@@ -5,8 +5,8 @@ The geometry kernel meshes a section's material itself
 (``implicit_geometry_kernel.mesh.section_solid_mesh``): layered ``Q8`` and ``T6``
 elements on the regions that tile the section, every layer interface a mesh line, each
 element tagged with the key of the layer it is in, its sub-layer and its wall
-directions. ``section_mesh_from_kernel`` binds that mesh to laminates and gives a
-``SectionMesh``; it builds no geometry of its own. The kernel is read by duck typing,
+directions. ``SectionMesh.from_kernel`` binds that mesh to laminates; it builds no geometry of
+its own. The kernel is read by duck typing,
 so this module imports nothing of it.
 
 Two steps, because the kernel places layers in metres and knows no plies:
@@ -14,7 +14,7 @@ Two steps, because the kernel places layers in metres and knows no plies:
 1. ``kernel_layer_split(cut, laminates)`` gives ``{layer key: ply thicknesses}`` for the
    kernel's ``split`` argument, so each ply of a wall's laminate becomes a sub-layer of
    that wall's layer, with its interfaces on mesh lines.
-2. ``section_mesh_from_kernel(mesh, laminates)`` gives each element the material and
+2. ``SectionMesh.from_kernel(mesh, laminates)`` gives each element the material and
    angle of the ply its sub-layer is.
 
 Conventions, the same as ``solid.from_geometry``: plies are listed from the inside of
@@ -33,11 +33,10 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
-from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
 from anisotropic_section_model.thin_walled.laminate import material_lookup
 
-__all__ = ["kernel_layer_split", "section_mesh_from_kernel"]
+__all__ = ["kernel_layer_split", "kernel_mesh_fields"]
 
 
 def _kind_of(key: str) -> str:
@@ -87,16 +86,16 @@ def kernel_layer_split(cut, laminates: Any, library: Optional[Mapping[int, Any]]
     return out
 
 
-def section_mesh_from_kernel(
+def kernel_mesh_fields(
     mesh,
     laminates: Any,
     library: Optional[Mapping[int, Any]] = None,
     materials: Optional[Mapping[object, SolidMaterial]] = None,
     fill: Optional[Any] = None,
     origin: Sequence[float] = (0.0, 0.0),
-    section_id: Optional[int] = None,
-) -> SectionMesh:
-    """A ``SectionMesh`` on the geometry kernel's solid section mesh.
+) -> Dict[str, Any]:
+    """The fields of a ``SectionMesh`` on the geometry kernel's solid section mesh
+    (``SectionMesh.from_kernel`` builds the mesh from them).
 
     Parameters
     ----------
@@ -117,16 +116,16 @@ def section_mesh_from_kernel(
     origin : (float, float)
         The point of the kernel's plane the section's coordinates are measured from
         (``cut.offset`` for the pitch-axis point).
-    section_id : int, optional
 
     Returns
     -------
-    SectionMesh
-        With ``plies`` (each wall element's ``(laminate_id, ply)``; ``None`` on a fill
-        element) and the extra attributes ``labels`` (each element's layer key, or its
+    dict
+        ``nodes``, ``elements``, ``kinds``, ``material_ids``, ``theta``, ``alpha``,
+        ``materials``, ``plies`` (each wall element's ``(laminate_id, ply)``; ``None`` on a fill
+        element), ``labels`` (each element's layer key, or its
         region on a fill element), ``regions`` (each element's kernel region) and
-        ``laminates`` (``{laminate_id: WallLaminate}``). ``velocities`` and ``stations``
-        are ``None``: ply-thickness derivatives and the GBT hoop release still need
+        ``laminates`` (``{laminate_id: WallLaminate}``). The mesh has no ``velocities`` or
+        ``stations``: ply-thickness derivatives and the GBT hoop release still need
         ``section_mesh_from_cut``.
 
     Raises
@@ -142,7 +141,7 @@ def section_mesh_from_kernel(
     n_el = len(mesh.elements)
     kinds = [str(k) for k in mesh.kinds]
     if "T3" in kinds:
-        raise ValueError("section_mesh_from_kernel: the mesh has linear triangles (T3), which the section "
+        raise ValueError("SectionMesh.from_kernel: the mesh has linear triangles (T3), which the section "
                          "solver does not have; build the kernel mesh with order=2")
     layer = [str(x) for x in mesh.layer]
     region = [str(x) for x in mesh.region]
@@ -217,9 +216,6 @@ def section_mesh_from_kernel(
             plies.append(None)
         elements.append(conn)
 
-    out = SectionMesh(nodes, elements, kinds, mids, thetas, alphas, mats, section_id, plies=plies, tie_points=[])
-    # extra attributes of geometry meshes only, not SectionMesh fields
-    out.labels = labels  # type: ignore[attr-defined]
-    out.regions = region  # type: ignore[attr-defined]
-    out.laminates = dict(sorted(lam_by_id.items()))  # type: ignore[attr-defined]
-    return out
+    return {"nodes": nodes, "elements": elements, "kinds": kinds, "material_ids": mids, "theta": thetas,
+            "alpha": alphas, "materials": mats, "plies": plies, "labels": labels, "regions": region,
+            "laminates": dict(sorted(lam_by_id.items()))}
