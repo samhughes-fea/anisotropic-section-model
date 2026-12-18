@@ -173,8 +173,10 @@ singular fields at free edges and ply corners (`solid.corner`, R18), with intens
 the stress averaged over a distance for strength. B2b part 1 solves ply drops, web ends and
 core ramps as jumps between two section meshes by matching the two sides' full decaying
 spectra, with the dropped side built from the other's mesh (`solid.jump`, R18 section 3.5).
-Next are B2b part 2 (interface stiffness of blade-size meshes, the ply-end intensity, the
-delamination energy release rate, a web end against shell-fem) and B2c, layup changes along
+B2b part 2 adds the steady energy release rate of a delaminating dropped ply, the ply-end
+corner's intensities and a web end (R18 sections 3.6 and 3.7). The jump stays exact and
+dense, so its cost grows as the cube of the nodes: a local body closed by the slowest modes
+was tried for blade-size meshes and was slower (R18 section 3.5). Next is B2c, layup changes along
 the span (a stiffness rate beside the node velocities) and turning points of the tapered
 spectrum. A
 blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section

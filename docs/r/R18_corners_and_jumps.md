@@ -12,9 +12,10 @@ and angles at the point, the intensity of each singular term for a given load, a
 stress averaged over a distance.
 
 It is package B2 of the parity plan (roadmap P7 with gap G12). Sections 3.1 to 3.4
-(corners and free edges) are B2a. Section 3.5 is B2b: a jump between two section meshes at
+(corners and free edges) are B2a. Section 3.5 is B2b part 1: a jump between two section meshes at
 one station (a ply drop, a web end, a core ramp), solved by matching the two sides' decaying
-spectra. Layup changes along the span (B2c) will follow in section 3.6.
+spectra. Sections 3.6 and 3.7 (B2b part 2) give the energy released by a delaminating dropped ply
+and the ply-end corner. Layup changes along the span (B2c) will follow in section 3.8.
 
 ## 2. Definitions and assumptions
 
@@ -197,10 +198,63 @@ length on a side is the distance beyond which the envelope
 $\sum_k |a_k|\,e^{-|\operatorname{Re}\lambda_k|\,|x|}$ of the normalised modes falls below a
 fraction of the decaying displacement at the jump.
 
-The ply end is itself a corner in the plane through the span and the wall normal (section
-3.1 applies there with the materials turned into that plane): the decaying field holds it as
-well as the section mesh resolves it. Its intensity and the energy released if the dropped
-ply delaminates come with the second part of B2b.
+Every decaying mode of each side comes from a dense eigensolution of size $2n$, and an
+exact jump couples the whole interface, so the cost grows as $n^3$: a few seconds for a
+coupon, about a minute at 600 nodes, an hour or more for a blade cut of a few thousand
+nodes. A local 3D body of the two prisms closed at its ends by each side's slowest modes
+(a sparse alternative) was built and checked to about $10^{-3}$ of the peak stress, but it
+was slower than the dense solve at every size tried (290 s against 49 s at 633 nodes) and
+less exact, so it was left out (Sam, 2026-12-17).
+
+The ply end is itself a corner in the plane through the span and the wall normal: the
+decaying field holds it as well as the section mesh resolves it, and section 3.7 gives its
+exponents and intensities.
+
+### 3.6 Energy released by a delaminating dropped ply
+
+A dropped ply that delaminates from the plies it covered carries no load where it has come
+off. Let the delamination run from the drop back to $x = -a$. Far from both its ends the
+section is the intact section before the tip and the section without the dropped ply
+between the tip and the drop. Under fixed section forces $\mathbf F$ the complementary
+energy per unit length is $\tfrac12\mathbf F^{\mathsf T}\mathbf S\mathbf F$, with
+$\mathbf S$ the section flexibility. Once $a$ is longer than the decay lengths of the end
+effects at the tip and at the drop, growing the delamination by $\mathrm da$ moves the tip's
+end effect unchanged and turns a length $\mathrm da$ of intact section into detached
+section, so
+
+$$
+G\,b = \tfrac12\,\mathbf F^{\mathsf T}\,(\mathbf S_{\text{detached}} - \mathbf S_{\text{intact}})\,\mathbf F,
+\tag{R18.9}
+$$
+
+with $b$ the delamination's front: the length of the boundary between the dropped ply's
+elements and the rest of the section (`interface_length`). The detached section is the side
+after the jump, `drop_mesh(removed=...)`. (R18.9) is the steady state: a short delamination
+releases less, since the ply end's corner is weaker than a crack's ($\lambda > 1/2$ in
+section 3.7 holds a stress $r^{\lambda - 1}$ milder than $r^{-1/2}$), and $G(a)$ rises to
+(R18.9) over about a decay length.
+
+### 3.7 The ply-end corner
+
+At the line where a dropped ply ends, on the face it shared with the ply below, the field in
+the plane through the span $x$ and the wall normal $\mathbf n$ is that of a corner
+(section 3.1), uniform along the ply end. Take corner axes
+$X = \mathbf e_x \times \mathbf n$ along the ply end, $Y = \mathbf e_x$ the span and
+$Z = \mathbf n$, angles $\varphi$ from $+x$ toward $+\mathbf n$: the continuing ply fills
+$\pi < \varphi < 2\pi$, the dropped ply $\pi/2 < \varphi < \pi$, and the wedge
+$0 < \varphi < \pi/2$ beyond the drop is the resin pocket or, for a surface drop, empty
+(a 270° corner with free faces at $\varphi = 0$ and $\pi/2$). Each sector's stiffness is the
+ply's, turned into corner axes. (R18.4) gives the exponents.
+
+The intensities come from the fit (R18.5) to the jump's own field: the total displacement
+(the Saint-Venant state's beam motion, from the strains $\boldsymbol\psi(x) = \mathbf P_0
+\mathbf F(x)$ integrated, plus its warping, plus the decaying field, plus the side after's
+rigid motion $\mathbf c$) at the section nodes on the line through the ply end along
+$\mathbf n$, at stations $x$ either side at the same distances from the ply end as those
+nodes. The section mesh's grading toward the ply end thus grades the fit points in both
+directions. For one isotropic material the roots are Williams' 270° corner (0.5445, 0.9085
+in plane, 2/3 antiplane); for a 0° ply dropped over a $-45°$ ply of graphite-epoxy,
+$\lambda_1 = 0.518$, close to a crack's square root.
 
 ## 4. Algorithm
 
@@ -226,6 +280,14 @@ ply delaminates come with the second part of B2b.
    aside as the Saint-Venant cluster (refused unless the 12th is under 0.05 times the 13th)
    and the other $n - 6$ of each sign kept, with their eigenvectors normalised. `solve(F)`:
    (R18.8) by least squares, the traction rows scaled to the displacement rows.
+7. `delamination_release(analysis, elements, F)`: the two flexibilities, (R18.9), the
+   front from `interface_length` (a quadratic edge measured through its mid-side node).
+8. `ply_end_field(response, node)`: the continuing and dropped elements at the node (an
+   element continues if the side after has it with the same nodes, material and angle; a
+   changed one is the pocket), $\mathbf n$ from the continuing elements' centre to the
+   dropped ones', the sectors of section 3.7, and the fit within $R$ (default 4 times the
+   longest element edge at the node) at the line's distances plus `samples` evenly spaced
+   ones a side.
 
 ## 5. Implementation
 
@@ -238,7 +300,10 @@ toward an edge, so a coupon mesh can be refined at its corners.
 
 `solid/jump.py`: `drop_mesh`, `SectionJump` (`eigenvalues`, `solve`) and `JumpResponse`
 (`a_before`, `a_after`, `rigid`, `residual`, `decaying_displacement`, `point_stresses`,
-`decay_length`).
+`exposures`, `decay_length`); `delamination_release` and `DelaminationRelease` (`rate`,
+`width`, `per_length`, the two flexibilities); `interface_length`; `ply_end_field` and
+`PlyEndField` (`spectrum`, `frame`, `intensities`, `modes`, `residual`,
+`singular_stress`). The fit is the one `CornerField` uses (`corner._fit_intensities`).
 
 ## 6. Limits
 
@@ -258,21 +323,27 @@ toward an edge, so a coupon mesh can be refined at its corners.
    (possible at special angles) give $r^\lambda\log r$ terms that the fit does not hold; the
    residual shows them.
 6. **Jumps: sizes.** Every decaying mode comes from a dense eigensolution of size $6\times$
-   the side's nodes, so `SectionJump` suits coupons and meshes up to a few hundred nodes. The
-   interface stiffness of blade-size meshes without the full spectrum (a matrix Riccati
-   solve), the ply-end corner intensity and the energy release rate of a delaminating dropped
-   ply are the second part of B2b.
-7. **Jumps: kinds of section.** Both sides straight and prismatic, conforming meshes (no
+   the side's nodes, so the cost grows as the cube of the nodes: seconds for coupons, about a
+   minute at 600 nodes, an hour or more for a blade cut of a few thousand nodes (section
+   3.5). For a blade, mesh a strip of the wall around the drop.
+7. **Delamination: steady state.** (R18.9) is the release rate of a delamination longer than
+   the decay lengths; a shorter one releases less. Mixed-mode partition is not given, and
+   the delamination's faces are assumed not to touch (no contact).
+8. **Ply ends: one material a side.** The elements of the continuing and of the dropped ply
+   at the node must each be one material and angle, the ply end square to the wall, and the
+   line through the node along $\mathbf n$ must have section nodes (graded toward the ply
+   end for a converged $K$). Logarithmic terms at repeated roots (limit 5) apply here too.
+9. **Jumps: kinds of section.** Both sides straight and prismatic, conforming meshes (no
    tied nodes), sharing the nodes of the continuing material. A drop is a step at one
    station; the kernel's layered 3D solid ramps a dropped ply over a shell bay instead (a
    meshing idealisation), and the cover plies' step down after a drop is a taper (B2c). The
    kernel meshes each station on its own, so its two cuts at a drop share no nodes; build
    the side after with `drop_mesh`.
-8. **Not yet:** layup changes along the span (B2c).
+10. **Not yet:** layup changes along the span (B2c).
 
 ## 7. Verification
 
-`tests/test_corner.py`, `tests/test_jump.py` and worked examples 56 and 57:
+`tests/test_corner.py`, `tests/test_jump.py` and worked examples 56, 57 and 58:
 
 | Result | Check | Test |
 |---|---|---|
@@ -288,6 +359,11 @@ toward an edge, so a coupon mesh can be refined at its corners.
 | (R18.8) | next to the jump the axial resultants of the stress are the section forces at $x$ to $10^{-8}$ | `test_the_decaying_field_carries_no_section_force` |
 | (R18.8) | a $[0/45/-45/0]$ strip whose top ply stops: the stress at $\pm 0.2$, 1 and 5 mm from the drop against a 3D body of the two prisms (graded linear elements along $x$), within $2\times10^{-3}$ of the peak, where the Saint-Venant state alone is off by up to 90 % | `test_the_jump_matches_a_3d_body_of_the_two_prisms`, example 57 |
 | (R18.8) | an internal drop (resin pocket) solves exactly | `test_an_internal_drop_with_a_resin_pocket_solves` |
+| (R18.8) | a 40 x 20 mm aluminium box whose web stops, in torsion: stresses next to the web end over 20 times the Saint-Venant ones, the open channel's end effect reaching more than twice as far, the Saint-Venant state recovered three decay lengths on | `test_a_web_end_in_torsion`, example 58 |
+| (R18.9) | the front of the freed plies | `test_interface_length_is_the_front_of_the_freed_plies` |
+| (R18.9) | both outer 0° plies of a $[0/45/-45/0]$ strip drop and delaminate over $a$ in a 3D body (linear elements along $x$): $G(a)$ by finite difference of the compliance is below 0.95 of (R18.9) at 0.5 mm and within $2\times10^{-3}$ of it at 32 mm | `test_delamination_release_is_where_a_growing_delamination_in_a_3d_body_goes`, example 58 |
+| (R18.4), section 3.7 | ply end of one isotropic material: Williams' 270° roots to $2\times10^{-5}$ | `test_ply_end_of_one_isotropic_material_is_williams_re_entrant_corner` |
+| (R18.5), section 3.7 | 0° ply dropped over $-45°$: $\lambda_1 = 0.518$; $K_1$ within 2 % between graded meshes | `test_ply_end_intensity_converges_on_graded_meshes`, example 58 |
 
 ## 8. References
 

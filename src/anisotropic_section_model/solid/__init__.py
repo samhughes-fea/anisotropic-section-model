@@ -12,7 +12,16 @@ from anisotropic_section_model.solid.compare import (
 )
 from anisotropic_section_model.solid.corner import (CornerField, CornerMode, CornerSector, CornerSpectrum,
                                                     corner_field, corner_sectors, corner_spectrum)
-from anisotropic_section_model.solid.jump import JumpResponse, SectionJump, drop_mesh
+from anisotropic_section_model.solid.jump import (
+    DelaminationRelease,
+    JumpResponse,
+    PlyEndField,
+    SectionJump,
+    delamination_release,
+    drop_mesh,
+    interface_length,
+    ply_end_field,
+)
 from anisotropic_section_model.solid.material import (GeneralSolidMaterial, SolidMaterial, bond_matrix, material_axes,
                                                       material_from_card)
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
@@ -34,6 +43,11 @@ __all__ = [
     "corner_sectors",
     "corner_spectrum",
     "JumpResponse",
+    "DelaminationRelease",
+    "PlyEndField",
+    "delamination_release",
+    "interface_length",
+    "ply_end_field",
     "SectionJump",
     "drop_mesh",
     "SolidMaterial",
