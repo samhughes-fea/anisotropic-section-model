@@ -176,3 +176,59 @@ def test_the_gbt_modes_release_the_hoop_force_on_the_kernel_mesh():
     point = next(iter(modes.analysis._points))
     assert np.all(np.isfinite(modes.strain_map(point, 2)))
     assert not np.allclose(modes.strain_map(point, 2), held.strain_map(point, 2))
+
+
+# ---------------------------------------------------------------------- ply-thickness velocities
+def _per_ply(mesh) -> bool:
+    import inspect
+
+    return "sublayer" in inspect.signature(mesh.thickness_velocities).parameters
+
+
+def test_ply_thickness_derivatives_follow_the_kernels_velocities():
+    """``velocities`` are the kernel's own, per ply: the exact thickness derivatives are those
+    of the mesh moved along them, and a ply gains mass at the rate of its own length."""
+    import dataclasses
+
+    from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
+    from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
+    from test_solid_layup_sensitivity import _check, _exact, _values
+
+    cut = cut_of("2A-F-LC-0R")
+    source = kernel_mesh(cut)
+    if not _per_ply(source):
+        pytest.skip("this geometry kernel gives thickness velocities per layer only (per ply from 0.9.16)")
+    mesh = SectionMesh.from_kernel(source, LAMINATES, origin=cut.offset)
+    assert set(mesh.velocities) == {tag for tag in mesh.plies if tag is not None}
+    an = SolidSectionAnalysis(mesh)
+    areas = np.asarray(source.element_areas())
+    h = 1e-6
+    for lid, lam_ in mesh.laminates.items():
+        for ply in (0, len(lam_.lcm_plies) - 1):
+            d = solid_section_derivative(an, LayupParameter(lid, ply, "thickness"), benscoter=True, geometric=True)
+            V = mesh.velocities[(lid, ply)]
+            plus, minus = (_values(SolidSectionAnalysis(dataclasses.replace(mesh, nodes=mesh.nodes + s * V)))
+                           for s in (h, -h))
+            _check(_exact(d), plus, minus, h, 2e-5)
+            own = sum(areas[e] for e, tag in enumerate(mesh.plies) if tag == (lid, ply))
+            p = lam_.lcm_plies[ply]
+            length = own / p.thickness
+            assert d.mass["m"] == pytest.approx(p.material.density * length, rel=0.02)  # the walls' curvature
+
+
+def test_a_thicker_skin_ply_grows_inward_from_the_outer_mould_line():
+    """The kernel's convention: the outline of the section does not move with a skin ply."""
+    cut = cut_of("0A-LC-0R")
+    source = kernel_mesh(cut)
+    if not _per_ply(source):
+        pytest.skip("this geometry kernel gives thickness velocities per layer only (per ply from 0.9.16)")
+    mesh = SectionMesh.from_kernel(source, LAMINATES, origin=cut.offset)
+    from scipy.spatial import ConvexHull
+
+    hull = ConvexHull(mesh.nodes).vertices  # a NACA 0024 is convex: these lie on the outer mould line
+    assert len(hull) > 20
+    for tag, V in mesh.velocities.items():
+        # at the pinched trailing edge the rows close onto the tip: a node a rounding
+        # error inside the outline there can be a hull vertex, and moves by that depth's share
+        assert np.abs(V[hull]).max() < 1e-7
+        assert np.abs(V).max() > 0.5

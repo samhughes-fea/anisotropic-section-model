@@ -73,6 +73,7 @@ release.
 | FD-059 | Sections on the geometry kernel's own solid mesh: `SectionMesh.from_kernel`, `SolidSection.from_kernel_mesh`, `solid.from_kernel.kernel_layer_split`; ASM binds laminates and builds no geometry | [U3](../u/U3_how_to.md) | `test_solid_section_from_kernel.py` | #363 | next |
 | FD-066 | Gradual layup changes (B2c part 1, G12): sections whose material changes along the beam, `SolidSectionAnalysis(angle_rates=, stiffness_rates=, loss_stiffness_rates=)`, `has_material_rates`; per-point stiffness rates `C0_x`, `C_x`, `Cd_x` for B3 | [R18](../r/R18_corners_and_jumps.md) §3.8 | `test_material_rates.py`, `test_coverage_grid.py`, example 62 | #365 | next |
 | FD-067 | Turning points of a tapered spectrum (B2c part 2, G12): modes whose branches meet along the beam carried as a group, `SectionSpectrum(turning=)`, `SectionSpectrum.coupled`, `CoupledModes` (`branches`, `amplitudes`, `basis_rate`, `lam_matrix`, `generator`, `generator_rate`), `SpectralMode.coupled` | [R13](../r/R13_section_spectrum.md) §6f | `test_turning_points.py`, example 63 | #369 | next |
+| FD-068 | Ply-thickness derivatives on kernel-meshed sections: `SectionMesh.from_kernel` fills `velocities` from the kernel's per-sub-layer thickness velocities (`solid.from_kernel.kernel_thickness_velocities`); the outer mould line stays | [U7](../u/U7_limitations.md) | `test_solid_section_from_kernel.py` | #363 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

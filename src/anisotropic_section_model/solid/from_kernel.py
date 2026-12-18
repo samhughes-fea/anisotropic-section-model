@@ -27,6 +27,7 @@ the kernel's plane less ``origin``.
 
 from __future__ import annotations
 
+import inspect
 from types import SimpleNamespace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -36,7 +37,7 @@ from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMate
 from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
 from anisotropic_section_model.thin_walled.laminate import material_lookup
 
-__all__ = ["kernel_layer_split", "kernel_mesh_fields"]
+__all__ = ["kernel_layer_split", "kernel_mesh_fields", "kernel_thickness_velocities"]
 
 
 def _kind_of(key: str) -> str:
@@ -123,6 +124,48 @@ def _stations(mesh, wall: np.ndarray, region: List[str], region_kind: List[str],
     return out
 
 
+def kernel_thickness_velocities(mesh, laminate_ids: Mapping[str, int], n_sub: Mapping[str, int]
+                                ) -> Optional[Dict[Tuple[int, int], np.ndarray]]:
+    """``d nodes / d t`` of every ply of every laminate of a kernel mesh
+    (``SectionMesh.velocities``), from the kernel's own ``thickness_velocities``.
+
+    The convention is the kernel's: a skin or a cap keeps its outer mould line and a ply
+    that thickens pushes the plies inside it inward; a web grows about its mid-line. (A
+    mesh from ``section_mesh_from_cut`` keeps the wall's mid-line instead, so the two
+    meshes' thickness derivatives differ.) A laminate bound to several layer keys moves
+    with all of them: its plies' velocities are the sums over those keys.
+
+    Parameters
+    ----------
+    mesh : SectionSolidMesh
+        The kernel's mesh.
+    laminate_ids : mapping
+        ``{layer key: laminate_id}``.
+    n_sub : mapping
+        ``{layer key: number of sub-layers}`` (the laminate's plies).
+
+    Returns
+    -------
+    dict or None
+        ``{(laminate_id, ply): (N, 2) array}``; ``None`` when the mesh has no
+        ``thickness_velocities`` or no node records, or when a layer has several plies
+        and the kernel is older than the one that gives velocities per sub-layer (0.9.16).
+    """
+    fn = getattr(mesh, "thickness_velocities", None)
+    if fn is None or len(getattr(mesh, "node_run", ())) != len(mesh.nodes):
+        return None
+    per_sub = "sublayer" in inspect.signature(fn).parameters
+    if not per_sub and any(n > 1 for n in n_sub.values()):
+        return None
+    out: Dict[Tuple[int, int], np.ndarray] = {}
+    for key in sorted(laminate_ids):
+        for j in range(n_sub[key]):
+            V = np.asarray(fn(key, sublayer=j) if per_sub else fn(key), float)[:, :2]
+            at = (int(laminate_ids[key]), j)
+            out[at] = out[at] + V if at in out else V
+    return out
+
+
 def kernel_mesh_fields(
     mesh,
     laminates: Any,
@@ -163,8 +206,8 @@ def kernel_mesh_fields(
         region on a fill element), ``regions`` (each element's kernel region) and
         ``laminates`` (``{laminate_id: WallLaminate}``) and ``stations`` (each wall element's
         column across the wall, from the kernel's node names; ``None`` on a fill element).
-        The mesh has no ``velocities``: ply-thickness derivatives still need
-        ``section_mesh_from_cut``.
+        ``velocities`` (``{(laminate_id, ply): d nodes / d t}``, see
+        ``kernel_thickness_velocities``) is ``None`` when the kernel mesh cannot give them.
 
     Raises
     ------
@@ -255,6 +298,7 @@ def kernel_mesh_fields(
         elements.append(conn)
 
     return {"nodes": nodes, "elements": elements, "stations": _stations(mesh, wall, region, region_kind, nodes),
+            "velocities": kernel_thickness_velocities(mesh, {k: lam_ids[id(v)] for k, v in lam_of.items()}, n_sub),
              "kinds": kinds, "material_ids": mids, "theta": thetas,
             "alpha": alphas, "materials": mats, "plies": plies, "labels": labels, "regions": region,
             "laminates": dict(sorted(lam_by_id.items()))}
