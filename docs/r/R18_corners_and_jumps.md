@@ -17,8 +17,8 @@ one station (a ply drop, a web end, a core ramp), solved by matching the two sid
 spectra. Sections 3.6 and 3.7 (B2b part 2) give the energy released by a delaminating dropped ply
 and the ply-end corner. Section 3.8 (B2c part 1) is the gradual change: plies whose angle
 turns along the span and materials that grade along it, carried by the tapered operator as
-a rate of each point's stiffness. Turning points of a tapered spectrum (B2c part 2) will
-follow.
+a rate of each point's stiffness. Turning points of a tapered spectrum, where two branches
+meet along the beam (B2c part 2), are R13 section 6f.
 
 ## 2. Definitions and assumptions
 
@@ -401,8 +401,8 @@ deg/m: one column for the ply angle or two for angle and tilt), `stiffness_rates
     thin-walled engine has no material rates yet (phase 3).
 11. **Material rates: no layup derivatives yet.** Derivatives of a section with material
     rates (B3) are refused; the per-point rates are kept for them.
-12. **Not yet:** turning points of a tapered spectrum, where two branches meet (B2c
-    part 2).
+12. **Turning points** of a tapered spectrum, where two branches meet along the beam, are
+    carried as groups of modes (R13 section 6f).
 
 ## 7. Verification
 
