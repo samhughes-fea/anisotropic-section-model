@@ -241,3 +241,24 @@ def test_limits_on_curved_and_tapered_sections(block, geometry):
     assert mb.frequency_limit is not None and mb.frequency_limit > 0.0
     exact = SectionSpectrum(an).cut_on_frequencies(3)
     np.testing.assert_allclose(mb.cut_on[:3], exact, rtol=1e-8)
+
+
+def test_refinement_stops_at_an_exactly_singular_pencil(rect, monkeypatch):
+    """SM-021: when Newton's step lands on an eigenvalue so exactly that ``Q(lambda)`` cannot
+    be factored, the eigenvalue is already exact; the spectrum keeps it instead of raising."""
+    import sys
+    import types
+
+    import scipy.sparse.linalg as spla
+
+    from anisotropic_section_model.solid import spectrum as module
+
+    def splu(A, *args, **kwargs):
+        if sys._getframe(1).f_code.co_name == "_refine":
+            raise RuntimeError("Factor is exactly singular")
+        return spla.splu(A, *args, **kwargs)
+
+    monkeypatch.setattr(module, "spla", types.SimpleNamespace(**{**vars(spla), "splu": splu}))
+    spec = SectionSpectrum(rect, n_modes=6, omega=50.0)
+    assert len(spec.modes) > 0
+    assert all(np.isfinite(m.lam) for m in spec.modes)

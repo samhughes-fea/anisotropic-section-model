@@ -651,7 +651,10 @@ class SectionSpectrum:
             m = complex(mu[i])
             phi = Z[:n, i] / np.linalg.norm(Z[:n, i])
             for _ in range(4):
-                lu = spla.splu((E + m * G - m ** 2 * M).astype(np.complex128).tocsc())
+                try:
+                    lu = spla.splu((E + m * G - m ** 2 * M).astype(np.complex128).tocsc())
+                except RuntimeError:                # Q(m) exactly singular: m is already exact
+                    break
                 u = lu.solve(np.asarray((G - 2.0 * m * M) @ phi, dtype=np.complex128))
                 step = complex(np.vdot(phi, phi) / np.vdot(phi, u))
                 m -= step
