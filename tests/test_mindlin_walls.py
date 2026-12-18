@@ -12,7 +12,6 @@ from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall,
                                                    WallLaminate)
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes, ring_shear_stiffness
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
-from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_gbt_section_derivative
 
 GLASS = card_from_constants(E1=39e9, E2=8.6e9, G12=3.8e9, nu12=0.28, G13=3.8e9, G23=3.0e9, rho=1900.0)
 FOAM = card_from_constants(E1=105e6, E2=105e6, G12=40e6, nu12=0.31, G13=40e6, G23=40e6, rho=100.0)
@@ -106,12 +105,10 @@ def test_beam_matrices_do_not_change():
     assert not np.allclose(kir.gbt_stiffness, mind.gbt_stiffness)
 
 
-def test_unknown_theory_and_layup_derivative_raise():
+def test_unknown_theory_raises():
     an = ThinWalledSectionAnalysis(channel(), {1: sandwich(5e-3)})
     with pytest.raises(ValueError, match="wall_theory"):
         CrossSectionModes(an, wall_theory="reissner")
-    with pytest.raises(NotImplementedError, match="Mindlin"):
-        _engine_gbt_section_derivative(CrossSectionModes(an, wall_theory="mindlin"), None, 1)
 
 
 @pytest.mark.parametrize("tc, kirchhoff_over", [(10e-3, 0.3), (40e-3, 1.4)])

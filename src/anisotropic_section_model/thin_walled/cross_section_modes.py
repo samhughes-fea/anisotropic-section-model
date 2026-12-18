@@ -165,8 +165,10 @@ class CrossSectionModes:
         self.n_sub = analysis.n_sub
         self._laws = {lid: gbt_wall_stiffness(lam).matrix for lid, lam in analysis.laminates.items()}
         # transverse shear stiffness of the ring bending (gamma_sn), from an LCM section model
+        self._shear_model = None
         if wall_theory == "mindlin":
             model = FSDTModel("equilibrium") if shear_model is None else shear_model
+            self._shear_model = model
             self._shear = {lid: ring_shear_stiffness(lam, model) for lid, lam in analysis.laminates.items()}
         else:
             self._shear = {lid: 0.0 for lid in analysis.laminates}
@@ -246,6 +248,34 @@ class CrossSectionModes:
             out["v"][base:base + 2] = Lv * t
             out["u"][base + 3] = Lv
             out["u_s"][base + 3] = (-1.0 if side == 0 else 1.0) / le
+            for key, sh in (("w", H), ("w_s", dH), ("w_ss", d2H), ("th", th), ("th_s", th_s), ("gam", gam)):
+                out[key][base:base + 2] += sh[2 * side] * n
+                out[key][base + 2] += sh[2 * side + 1]
+        return out
+
+    def _field_rates(self, e: Dict, xi: float, dphi: float) -> Dict[str, np.ndarray]:
+        """Rates of the rows of ``_fields`` for a change ``dphi`` of the element's ``phi = 6 D / S``
+        (Mindlin walls; the rows of ``u``, ``u_s`` and ``v`` do not depend on it).
+
+        ``A = M(phi)^-1`` gives ``A' = -A M' A`` with ``M'`` the ``phi`` entries of ``M``, and
+        ``gamma = -phi a_3`` gives ``gamma' = -(phi' A_3 + phi A_3')``."""
+        out = {k: np.zeros(8) for k in ("u", "u_s", "v", "w", "w_s", "w_ss", "th", "th_s", "gam")}
+        if self.wall_theory == "kirchhoff" or dphi == 0.0:
+            return out
+        n, le = e["n"], e["le"]
+        s = xi * le
+        A = e["cubic"]
+        dMm = np.zeros((4, 4))
+        dMm[1, 3] = dMm[3, 3] = dphi
+        dA = -A @ dMm @ A
+        lid = e["wall"].laminate_id
+        phi = 6.0 * self._laws[lid][3, 3] / self._shear[lid]
+        H = np.array([1.0, s, s**2, s**3]) @ dA
+        dH = np.array([0.0, 1.0, 2 * s, 3 * s**2]) @ dA
+        d2H = np.array([0.0, 0.0, 2.0, 6 * s]) @ dA
+        gam = -(dphi * A[3] + phi * dA[3])
+        th, th_s = dH - gam, d2H
+        for side, base in ((0, 0), (1, 4)):
             for key, sh in (("w", H), ("w_s", dH), ("w_ss", d2H), ("th", th), ("th_s", th_s), ("gam", gam)):
                 out[key][base:base + 2] += sh[2 * side] * n
                 out[key][base + 2] += sh[2 * side + 1]

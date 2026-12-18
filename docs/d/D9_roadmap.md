@@ -33,13 +33,14 @@ measurement of where the thin-walled engine is good enough
    Done for the cross-section modes (`gbt_wall_theory="mindlin"`, R5 §3.5, with the
    sandwich shear stiffness from laminate-constitutive-model): a sandwich ring within 4 %.
    Left: the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
-   up to 80 % stiff) and the layup derivatives of Mindlin modes.
+   up to 80 % stiff). The layup derivatives of Mindlin modes are in (B3.5, R8 §3.19).
 4. Thin-walled: pretwist and curvature solved in the section. Done:
    `ThinWalledSectionAnalysis(initial_curvature=)` (R12 section 8), with a ring that lets the
    walls move in the section plane, within 4 % of the solid section on homogeneous walls and
    with its torsional softening of twisted closed cells and von Kármán's factor. Left: a
-   Mindlin ring for sandwich walls, ply-level terms of `±45°` stacks, and the wall strains,
-   GBT matrices and layup derivatives of a curved thin-walled section.
+   Mindlin ring for sandwich walls, ply-level terms of `±45°` stacks, and the wall strains
+   and GBT matrices of a curved thin-walled section. Its layup derivatives are in (B3.5,
+   R8 §3.17).
 5. Thermal and hygral section loads and residual ply stresses, last. Done for thin-walled
    sections: `ThinWalledSection.hygrothermal` (R14), free beam strains, thermal section forces
    and residual wall and ply stresses, within 0.03 % of a shell box. Done for 2D-meshed
@@ -50,8 +51,8 @@ measurement of where the thin-walled engine is good enough
    and load vectors on a mode basis (R14 section 3c). The section contract carries them from
    3.7 (`SectionAnalysis.hygrothermal`, D10). Curved and twisted sections are in (R14
    section 3d), and so are loads varying along the beam on 2D sections (R14 section 3e).
-   Next: 1d-fem's loads along the span, tapered sections, then layup derivatives of the
-   thermal results.
+   Tapered 2D sections and the layup derivatives of the thermal results on both engines
+   followed (B3, R8 §3.11 and §3.18). Next: 1d-fem's loads along the span.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
 strains `[q', q]`, so no mode is slaved or split to fit the beam. The contract fields are
@@ -104,7 +105,12 @@ prestress-load geometric stiffness and a tapered spectrum's first-order terms, s
 derivative grid refuses no cell. B3.4 puts them in the contract (3.17):
 `section_analysis_derivative` carries the mode basis' and named thermal loads' derivatives
 on every geometry, for 1d-fem's F6; worked example 59 checks it on a tapered blade cut
-and found SM-020. Next in B3: the thin-walled engine.
+and found SM-020. B3.5 gives the thin-walled engine's outputs their derivatives from its
+own operators: curved and twisted sections through the ring model's tangent solve, the free
+beam and a check's superposed thermal ply stresses, and GBT modes with Mindlin walls (with
+laminate-constitutive-model's `transverse_shear_derivatives`), R8 sections 3.17 to 3.19.
+The rest of the thin engine's catch-up (its own curved wall strains, GBT and thermal terms,
+and their derivatives) is phase 3's T4.
 
 ```{mermaid}
 flowchart TB

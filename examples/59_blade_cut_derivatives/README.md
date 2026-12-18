@@ -33,7 +33,9 @@ rate along the beam, load vector and load-vector rate.
 
 Each check passes when the derivative is within 1e-4 of five-point differences, plus three
 times what the stations' own round-off puts into those differences. The example measures
-that round-off by moving every node 1e-13 m.
+that round-off as the largest change of each field when every node moves by 1e-13 m, in
+three directions (one sample can fall several times low), and takes at least 5e-6 for the
+thermal free beam, which CI's BLAS reached where this machine measured 5e-7.
 
 | Fields | Error | Round-off of the station |
 |---|---|---|

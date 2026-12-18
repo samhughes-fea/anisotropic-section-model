@@ -462,6 +462,83 @@ forces (R8.18), mapped as `SectionAnalysis.hygrothermal`. `solid_section_derivat
 `SectionAnalysis.from_solid`'s `mode_basis` and `hygrothermal` arguments so that the two
 describe the same basis and loads; `section_analysis_derivative` refuses a mismatch.
 
+### 3.17 Curved and twisted thin-walled sections
+
+A thin-walled section solved with `initial_curvature` has the stiffness
+$\mathbf{K} = \mathbf{K}_s + \mathbf{F}_k^{-1} - \mathbf{F}_0^{-1}$: the straight section's
+plus the change of the ring model ([R12](R12_initial_curvature.md) section 8) from zero rates
+to $k$. The ring model's flexibility solves the same Sylvester system as the meshed
+section, $\mathbf{S}\mathbf{X} - \mathbf{N}_1\mathbf{X}\mathbf{T}_k - \mathbf{N}_2\mathbf{X}\mathbf{T}_k^2 = \mathbf{J}$,
+with every operator linear in the walls' full $\mathbf{ABD}$ and the constraints (the rigid
+warping against $\int t\,\mathbf{N}_x^\top\mathbf{N}_x$ and the ring's mean motion over the
+wall area) linear in the wall thickness. So
+
+\begin{equation*}
+\mathbf{S}\mathbf{X}' - \mathbf{N}_1\mathbf{X}'\mathbf{T}_k - \mathbf{N}_2\mathbf{X}'\mathbf{T}_k^2
+= -(\mathbf{S}'\mathbf{X} - \mathbf{N}_1'\mathbf{X}\mathbf{T}_k - \mathbf{N}_2'\mathbf{X}\mathbf{T}_k^2),
+\qquad
+\mathbf{F}' = \int(\boldsymbol\Phi'^\top\mathbf{K}\boldsymbol\Phi + \boldsymbol\Phi^\top\mathbf{K}\boldsymbol\Phi'
++ \boldsymbol\Phi^\top\mathbf{ABD}'\boldsymbol\Phi),
+\tag{R8.23}
+\end{equation*}
+
+on the same Schur solver, with $\mathbf{S}'$ carrying the constraints' rates against the
+solution's multipliers: on a curved or twisted beam the rigid warping is not free of energy,
+so the constraints' gauge reaches the stiffness (holding it gives errors of 1e-4 under a
+thickness). The constraint is assembled unorthonormalised, $\mathbf{D} = \mathbf{M}_2\mathbf{R}\mathbf{V}/s$ with
+the base section's singular vectors held: the same span, so the same solution, and linear
+in the thickness. Then $\mathbf{K}' = \mathbf{K}_s' - \mathbf{F}_k^{-1}\mathbf{F}_k'\mathbf{F}_k^{-1}
++ \mathbf{F}_0^{-1}\mathbf{F}_0'\mathbf{F}_0^{-1}$, the flexibility's derivative is
+$-\mathbf{F}\mathbf{K}'\mathbf{F}$, and the mass with the metric $1 - yk_3 + zk_2$ is a sum of
+the walls' mass moments $\int\rho\,n^j$, $j \le 3$, whose rates follow the interfaces.
+The straight section's own constraint moves with the thickness the same way, which its free
+beam's shear strains see (section 3.18).
+
+### 3.18 Thin-walled thermal loads
+
+The thin-walled free beam (R14) is one saddle solve with the walls' condensed free resultants
+$\mathbf{h}_c = \mathbf{h}_k - \mathbf{ABD}_{kr}\mathbf{ABD}_{rr}^{-1}\mathbf{h}_r$ on the right.
+Its tangent is
+
+\begin{equation*}
+\mathcal{K}\mathbf{X}' = \mathbf{b}' - \mathcal{K}'\mathbf{X},\qquad
+\mathbf{h}_c' = \mathbf{h}_k' - \mathbf{ABD}_{kr}'\mathbf{a} - \mathbf{ABD}_{kr}\mathbf{ABD}_{rr}^{-1}(\mathbf{h}_r' - \mathbf{ABD}_{rr}'\mathbf{a}),
+\quad \mathbf{a} = \mathbf{ABD}_{rr}^{-1}\mathbf{h}_r,
+\tag{R8.24}
+\end{equation*}
+
+with $\mathbf{h}'$ laminate-constitutive-model's `free_resultant_derivatives` (the load held
+at the wall's mid-line point) and $\mathcal{K}'$ (R8.5) plus the warping constraint's rate
+against the multipliers $\boldsymbol\lambda = \mathbf{D}^\top(\mathbf{b}_w - \mathbf{E}\mathbf{w} - \mathbf{R}\boldsymbol\psi)$.
+The forces follow as $\mathbf{F}_T' = \mathbf{K}'\boldsymbol\psi_T + \mathbf{K}\boldsymbol\psi_T'$.
+A check's superposed thermal ply stresses take $\boldsymbol\psi_T'$ and the warping's rate in
+(R8.9), the free resultants' rates in the mid-surface strains ((R8.10) with
+$\mathbf{ABD}\,\mathbf{e} - \mathbf{h}$), and the free strain's polynomials through the plies,
+a closed form of the plies' angles and interfaces with no solve inside, by their five-point
+difference on the changed stack (exact to round-off, as (R8.18)); the stresses net of the
+free strain and the interlaminar integrals then follow as (R8.11).
+
+### 3.19 Mindlin walls in GBT
+
+With `wall_theory="mindlin"` each frame element interpolates $w$ and $\theta$ exactly for
+$\phi = 6D/S$, with $D$ the ring-bending entry of the GBT law and $S$ the ring's transverse
+shear stiffness (laminate-constitutive-model's `transverse_shear_matrix`). So the mode
+fields move with the layup at fixed frame DOFs as well:
+$\mathbf{A} = \mathbf{M}(\phi)^{-1}$ gives
+
+\begin{equation*}
+\mathbf{A}' = -\mathbf{A}\,\mathbf{M}'\mathbf{A},\qquad
+\gamma' = -(\phi'\mathbf{A}_3 + \phi\mathbf{A}_3'),\qquad
+\phi' = 6\left(\frac{D'}{S} - \frac{D S'}{S^2}\right),
+\tag{R8.25}
+\end{equation*}
+
+with $S'$ from laminate-constitutive-model's `transverse_shear_derivatives` (its R12.15–R12.16).
+These field rates enter $\mathbf{C}'$ and $\mathbf{B}'$ of (R8.7), with the shear energy
+$S\gamma^2$ and its rate, and the GBT stiffness, mass and geometric tensors by the product
+rule. The admissible space (inextensible, no membrane shear) and the rigid modes do not
+depend on $\phi$.
+
 ## 4. Algorithm
 
 1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the
@@ -472,7 +549,9 @@ describe the same basis and loads; `section_analysis_derivative` refuses a misma
    assemble the matrices' derivatives and solve the tangents (R8.16). With loss factors,
    repeat step 2 on the complex twin for the damping matrix (R8.17). A thermal load's free
    beam takes one more tangent solve (R8.18). Mode bases, the spectrum, lateral loads and
-   end zones differentiate their own solves the same way (R8.19)–(R8.22).
+   end zones differentiate their own solves the same way (R8.19)–(R8.22). The thin-walled
+   engine's curved and twisted sections take the ring model's tangent (R8.23), its free beam
+   (R8.24) and Mindlin GBT walls their field rates (R8.25).
 3. For the stresses, rerun the recovery of R7 for the unit forces with (R8.9)–(R8.11)
    alongside, giving $\mathbf{S}_i'$.
 4. For exposures, evaluate the criteria and their stress gradients once per force set and
@@ -494,6 +573,10 @@ and `SectionStrength.load_influence_derivative`, `derivative(loads=)` (R8.18).
 hygrothermal=)` and `SectionDerivative.mode_basis`, `hygrothermal`, passed on by
 `section_analysis_derivative` (section 3.16). `thin_walled.stress_derivative.wall_point_stress_derivative`
 (R8.9)–(R8.11) and `solid.layup_sensitivity.point_stress_derivative`.
+`thin_walled.initial_curvature.curved_stiffness_derivative` (R8.23),
+`thin_walled.hygrothermal_derivative.hygrothermal_derivative`, `section_derivative(hygrothermal=)`
+and `wall_point_stress_derivative(state_field=)` (R8.24), `CrossSectionModes._field_rates`
+with `gbt_section_derivative` (R8.25).
 `SectionStrength.influence_derivative`, `stress_derivative`, `gradients`, `derivative`,
 `derivatives` (R8.12); `SectionStrengthDerivative.critical` and `CriticalDerivative` (R8.13).
 
@@ -518,7 +601,14 @@ hygrothermal=)` and `SectionDerivative.mode_basis`, `hygrothermal`, passed on by
   no mesh supplies yet.
 - The second-order taper's derivative is that of its differenced operator rates at a held
   step (section 3.9).
-- A thin-walled check's superposed loads have no derivative yet (B3.5 of the parity plan).
+- A thin-walled section solved with `initial_curvature` has no wall strains, Benscoter,
+  second-order or thermal terms (the section's own refusals), so neither have their
+  derivatives. A taper coupling given only as numbers (a `[Section_Taper]` row without its
+  `[Section_Taper_Laminate]` split) does not say which walls carry it, so it has no layup
+  derivative: `section_analysis_derivative` raises `ValueError`.
+- The ring shear stiffness's derivative covers laminate-constitutive-model's `FSDTModel`
+  (fixed or equilibrium factor) and `CLPTModel`; a Mindlin GBT with another `shear_model`
+  raises its `NotImplementedError`.
 - The solid-GBT basis keeps an axial warping field nearly dependent on the others (1e-5 of
   its size on the grid's box). Its span turns fast with the ply, so the basis is exact to
   first order but far from linear: differences of rebuilt bases need steps of 0.05° of angle
@@ -565,7 +655,15 @@ field in B, the same way (the warping inertia's solve round-off is $3\times10^{-
 over the step); `tests/test_section_analysis_derivative_solid.py` checks the frame map and
 the refusals. Worked example 59 checks the same fields on a tapered blade cut, prebent
 and pretwisted, against rebuilt stations: the mode basis to 4e-5, the 6 × 6 and the thermal
-free beam to 1e-4 plus the stations' measured round-off. `tests/test_hygrothermal_derivative.py`:
+free beam to 1e-4 plus the stations' measured round-off. `tests/test_thin_walled_derivatives.py` checks the thin-walled engine against five-point
+differences of rebuilt sections on a box with two laminates: the 6 × 6, flexibility and mass
+on straight, curved, twisted and curved-and-twisted sections (1e-6; the curved angle needs a
+0.02° step, the flexibility being far from linear), the free beam of a uniform and a linear
+temperature field with either wall law (1e-8) and the contract field that carries it, the
+superposed thermal ply stresses of a check (in-plane 1e-7, interlaminar 1e-5) and its
+exposure derivatives, and the GBT stiffness, mass and geometric tensors with Kirchhoff and
+Mindlin walls on a foam-cored flange (1e-6, after aligning the rebuilt modes to the base
+basis). `tests/test_hygrothermal_derivative.py`:
 Tsai–Wu exposure derivatives with a superposed thermal load against differences of the
 rebuilt check, to 1e-5.
 
