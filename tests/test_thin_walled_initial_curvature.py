@@ -154,8 +154,7 @@ def test_contract_field_and_refusals():
         SectionAnalysis.from_thin_walled(an, gbt_modes=2)
     with pytest.raises(NotImplementedError, match="cross-section modes"):
         CrossSectionModes(an)
-    with pytest.raises(NotImplementedError, match="layup derivatives"):
-        section_derivative(an, LayupParameter(1, 0, "thickness"))
+    assert np.isfinite(section_derivative(an, LayupParameter(1, 0, "thickness")).stiffness).all()
     with pytest.raises(NotImplementedError, match="wall_strains"):
         an.wall_strains(np.ones(6))
     with pytest.raises(NotImplementedError, match="hoop"):

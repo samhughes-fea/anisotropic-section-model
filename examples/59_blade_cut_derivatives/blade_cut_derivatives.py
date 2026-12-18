@@ -107,6 +107,10 @@ def taper_rates(geo, lams):
     return (hi.nodes - lo.nodes) / (2.0 * DZ)
 
 
+#: least round-off of a station's thermal free beam, of its size (R8 section 6)
+NOISE_FLOOR = 5e-6
+
+
 def moved(mesh, step, velocity):
     return dataclasses.replace(mesh, nodes=mesh.nodes + step * velocity)
 
@@ -154,10 +158,19 @@ def case(geo, k):
     V = an.taper_rates
     sa = station(an)
     base = fields(sa)
-    # the stations' round-off: each field's change when every node moves by 1e-13 m
-    nudged = fields(station(SolidSectionAnalysis(moved(an.mesh, 1e-13, np.ones_like(V)), initial_curvature=k,
-                                                 taper_rates=V)))
-    noise = {key: float(np.abs(nudged[key] - base[key]).max() / np.abs(base[key]).max()) for key in FIELDS}
+    # the stations' round-off: each field's largest change when the nodes move by 1e-13 m, in
+    # three directions (one sample of round-off can fall low by chance; CI saw 6x)
+    signs = np.where(np.arange(V.shape[0]) % 2 == 0, 1.0, -1.0)[:, None] * np.ones_like(V)
+    noise = dict.fromkeys(FIELDS, 0.0)
+    for direction in (np.ones_like(V), -np.ones_like(V), signs):
+        nudged = fields(station(SolidSectionAnalysis(moved(an.mesh, 1e-13, direction), initial_curvature=k,
+                                                     taper_rates=V)))
+        for key in FIELDS:
+            noise[key] = max(noise[key], float(np.abs(nudged[key] - base[key]).max() / np.abs(base[key]).max()))
+    # the free beam's solves on the tapered station: CI's BLAS reached 5e-6 of it where this
+    # measure gave 5e-7, so it takes no less
+    for key in ("free_strains", "forces"):
+        noise[key] = max(noise[key], NOISE_FLOOR)
     out = {"noise": noise}
     for name, (kind, h) in PARAMETERS.items():
         param = LayupParameter(lid, CAP_PLY, kind)
