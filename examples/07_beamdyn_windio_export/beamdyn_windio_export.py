@@ -142,7 +142,7 @@ def prismatic_check(lib, driver, version, work):
     stations = [Station(z, 1.0, Airfoil.naca4("0024"), twist=12.0, pitch_axis=0.3, offset=(0.05, -0.03))
                 for z in (0.0, LENGTH)]
     geo = BladeGeometry(stations, "2D-CN-LC-0R", 0.003, pitch_axis=0.3, spar_cap_thickness=0.008,
-                        shear_web_thickness=0.002, web_positions=(0.18, 0.48))
+                        shear_web_thickness=0.002, web_positions=(0.18, 0.48), trailing_edge="pinch")
     blade = BeamDynBlade.from_geometry(geo, laminates(lib, cap_angle=20.0), z=np.linspace(0.0, LENGTH, 5))
     primary = blade.write(work / "prismatic.dat", quadrature=1, version=version)
     cut = geo.section_at(LENGTH / 2)
@@ -177,7 +177,7 @@ def tapered_blade(lib):
     cap_t = lambda z: 0.012 - 0.00025 * z  # noqa: E731 - 12 mm to 7 mm
     geo = BladeGeometry(stations, "2D-CN-LC-0R", 0.003, pitch_axis=0.3, spar_cap_thickness=cap_t,
                         shear_web_thickness=0.002, web_positions=(0.18, 0.48),
-                        offset=([0.0, 10.0, LENGTH], [[0.0, 0.0], [0.0, -0.1], [0.0, -0.4]]))
+                        offset=([0.0, 10.0, LENGTH], [[0.0, 0.0], [0.0, -0.1], [0.0, -0.4]]), trailing_edge="pinch")
 
     def lams(z):
         return laminates(lib, cap_angle=15.0, cap_plies=int(round(cap_t(z) / 0.5e-3)))

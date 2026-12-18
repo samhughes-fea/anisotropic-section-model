@@ -91,7 +91,7 @@ def blade() -> BladeGeometry:
     af = Airfoil.naca4("0024")
     return BladeGeometry([Station(0.0, 1.2, af, twist=8.0, pitch_axis=0.3),
                           Station(2.0, 0.8, af, twist=2.0, pitch_axis=0.3)],
-                         "2D-F-LC-0R", 0.003, 0.008, 0.002, web_positions=(0.18, 0.48), pitch_axis=0.3)
+                         "2D-F-LC-0R", 0.003, 0.008, 0.002, web_positions=(0.18, 0.48), pitch_axis=0.3, trailing_edge="pinch")
 
 
 def cut(geo, lams, z):

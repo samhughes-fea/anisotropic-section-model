@@ -197,7 +197,7 @@ def blade_section(lib, rear_web, caps):
     stations = [Station(0.0, CHORD, airfoil, pitch_axis=PITCH_AXIS), Station(LENGTH, CHORD, airfoil, pitch_axis=PITCH_AXIS)]
     geo = BladeGeometry(stations, "2D-F-LC-0R", lams["skin"].thickness, spar_cap_thickness=lams["cap"].thickness,
                         shear_web_thickness=lams["web"].thickness, web_positions=(FRONT_WEB, rear_web),
-                        pitch_axis=PITCH_AXIS)
+                        pitch_axis=PITCH_AXIS, trailing_edge="pinch")
     return ThinWalledSection.from_geometry(geo.section_at(0.5 * LENGTH), lams)
 
 

@@ -45,9 +45,11 @@
 
 ### Changed
 
+- Tests and examples ask for the pinched trailing edge by name: implicit-geometry-kernel 0.9.15 makes `trailing_edge="medial"` the default of `BladeGeometry`, and the section models do not take the medial bond yet (#356), so every `BladeGeometry(...)` in the tests and examples passes `trailing_edge="pinch"`, the same section on 0.9.14 and 0.9.15. No result changes.
 - CI's examples job runs as four parallel shards (`EXAMPLES_SHARD` of `EXAMPLES_SHARDS`, set by the shared tests workflow): `examples/run_all.py` runs only its share, balanced by a rough run time per example (`RUN_TIMES`), and takes `--shard I/N`. Every example still runs once; in one job they took 17 to 26 minutes against the 30-minute limit. Without the variables it runs every example as before (#295) (#296).
 - The shared workflows are re-pinned to guidelines 5c48c62, which runs the examples job as four parallel shards (`examples-shards: 4`) and brings Dependabot's action bumps (#295) (#313).
 - Temperature-dependent stiffness is now out of scope, with nonlinear material, damage, fatigue and oblique sections (decision 0009, `SCOPE.md`, R14) (#270).
+- Geometry kernel pin moved to v0.9.15, which makes `trailing_edge="medial"` the default of `BladeGeometry` and deprecates the renamed and internal names of its API freeze (gone in 0.9.16) (#357).
 - Geometry kernel pin moved to v0.9.14, which removes `section_normal_at` and `cut_layer_assignment` (nothing here calls them) (#269).
 - The geometry kernel is pinned at its v0.9.13 release (`requirements/geometry.txt`; was v0.9.12). 0.9.13 adds the section jet's regions and wall-gauge rates and deprecates `section_normal_at` and `cut_layer_assignment` (removed in 0.9.14), which this package does not call. The floor is unchanged (#267).
 - The layered-cut tests and the `from_layered_cut` and `segment_laminates` docs take a cut's layers from the geometry kernel's section jet (`blade.probe(field, s).layer_assignment(extents)` on `jet.cut`) instead of `cut_layer_assignment`, which the kernel deprecated in 0.9.13 and removes in 0.9.14. The tests no longer skip when that function is missing. No change to the API or to any number (#265).
