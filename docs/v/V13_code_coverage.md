@@ -25,7 +25,7 @@ repeat one already made.
 | Quantity | PreComp ([V8](V8_precomp_same_section.md)) | OpenSG shell walls ([V10](V10_opensg.md)) | ASM's solid section |
 |---|---|---|---|
 | EA, EI, GJ | four tubes | nine sections, within 0.21 % | within 1.7 % at 4 mm walls (V10) |
-| GA | – | within 0.5 %, but 0.7 % on a two-cell box (TW-004) and 1.1 % on a sandwich box | within 3.7 % (V10) |
+| GA | – | within 0.5 %, but 0.7 % on a two-cell box (rigid section) and 1.1 % on a sandwich box | within 3.7 % (V10) |
 | Wall strains | – | nine sections | – |
 
 ## Differences found, and whose they are
@@ -36,7 +36,7 @@ repeat one already made.
 | OpenSG gives no free shear strain under a temperature change | OpenSG's Timoshenko model; the axial, bending and twist strains agree |
 | OpenSG's tapered segments leave out a thin box's loss of torsional stiffness | OpenSG's segment law; the 3D solids agree with ASM ([V11](V11_solid_beams_3d.md)) |
 | BECAS's mass matrix differs by up to 1.8e-4, and its stresses by up to 4e-4, on curved 8-node elements | BECAS places points slightly off there; moving ASM's points the same way closes the gap ([V2](V2_becas_same_mesh.md)) |
-| ASM's thin-walled section gives an inner web 10 % too much of a shear force | **ASM, open**: [D6](../d/D6_bug_log.md) TW-004. The solid section is right |
+| ASM's thin-walled section gives an inner web 10 % too much of a shear force | Thin-walled theory's rigid section, not an error in the code: ASM gives the textbook shear flows ([R2](../r/R2_coupled_thin_walled.md) section 6). The solid section has the effect |
 | ASM's taper on a thin carbon box is 3 % off, and its second order far worse | ASM's expansion; documented limit (R9 section 6) |
 
 ## Not used

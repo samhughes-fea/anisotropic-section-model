@@ -322,6 +322,14 @@ reports its results in B by (R0.6).
 - **Thin walls.** A2 leaves out the walls' own transverse shear; it would add boundary
   layers about $t/3$ wide at free edges and junctions. Use the solid section ([R3](R3_solid_section.md))
   for thick walls and through-thickness effects.
+- **Rigid section (A1).** Where the bending moment grows along the beam, under a shear force, so
+  does the section's in-plane Poisson bending, by an amount that differs between walls at
+  different distances. Its growth is a shear strain $\partial_x u_s$ in the walls, which A1 leaves
+  out, as textbook shear flow does {cite:p}`megson2017`. It changes how a shear force is shared
+  between the webs of a multi-cell section, and does not fall with the wall thickness: on an
+  aluminium box of two cells the inner web's shear stress is 10 % higher than the solid section's
+  and $GA_z$ 0.7 % higher ([V10](../v/V10_opensg.md)). It vanishes with Poisson's ratio. Nothing is
+  added to correct it; the solid section ([R3](R3_solid_section.md)) carries the effect.
 - **Straight walls.** Curved walls are represented by several straight ones.
 - **The hoop option.** `"free"` is the Saint-Venant answer and matches the solid section,
   which solves the in-plane deformation exactly. `"restrained"` is stiffer for walls with
@@ -334,7 +342,8 @@ reports its results in B by (R0.6).
 
 `tests/test_thin_walled_section_analysis.py` and `tests/test_thin_walled_laminate.py`:
 EA, EI and GJ of a polygonal tube and a two-thickness box against exact line integrals
-and Bredt (1e-10); the tube's shear stiffness $G\pi R t$; an I-beam's GJ and EΓ; a
+and Bredt (1e-10); a two-cell box's web shear stresses against a separate textbook shear flow
+solution (2e-4 with 4 mm walls, falling as the square of the thickness); the tube's shear stiffness $G\pi R t$; an I-beam's GJ and EΓ; a
 channel's shear centre; a CUS tube's extension–twist coupling $2A_e A_{16}^*$; invariance
 under translation and rotation of the geometry; no couplings for a mirror-symmetric
 section and layup; the wall resultants integrating back to the section forces; one

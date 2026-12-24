@@ -194,9 +194,6 @@ still to run. C2
 
 ## Later
 
-- **Thin-walled web shear (TW-004, #377).** Give the straight thin-walled section the in-plane
-  term its ring model already has.
-
 - **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box
   closed form (R9.5) have no check of their own ([V](../v/index.md)).
 - **Typing.** Raise `thin_walled`, then `solid`, then the top-level modules to typing level

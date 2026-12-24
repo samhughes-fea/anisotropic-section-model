@@ -185,7 +185,8 @@ def test_thin_walled_section_matches_opensg_shell_walls(name, tmp_path):
     r = walls.compare_case(name, WALLS[name], solid=False)
     EA, EIy, EIz, GAy, GAz, GJ = np.abs(r["thin_opensg"])
     assert max(EA, EIy, EIz, GJ) < 2.5e-3
-    # a Kirchhoff wall leaves out the sandwich core's shear; TW-004 (#377) is the inner web's
+    # a Kirchhoff wall leaves out the sandwich core's shear; the two-cell box's
+    # webs share a shear force as a rigid section does (R2 section 6)
     assert max(GAy, GAz) < {"box_sandwich": 1.2e-2, "two_cell": 8e-3}.get(name, 5e-3)
     assert r["thin_opensg_coupling"] < (4e-3 if name == "box_sandwich" else 1e-3)
 
