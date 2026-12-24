@@ -28,9 +28,7 @@ signature) is reported: the two bases then do not continue each other (a mode th
 the kept set between the two stations, say), and the element mesh should be refined or the
 number of modes changed.
 
-Public API
-----------
-align_mode_basis, mode_basis_signature
+The public functions are ``align_mode_basis`` and ``mode_basis_signature``.
 """
 
 from __future__ import annotations
