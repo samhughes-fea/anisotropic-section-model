@@ -7,7 +7,9 @@ VABS publish for their validation sections.
 
 `benchmarks/vabs_becas` rebuilds each published section: the BECAS user guide's squares
 (isotropic, two-material, orthotropic at 0°, 22.5° and 90°) and cylinders, the aluminium
-tube of Chen et al. and the multi-layer composite pipe of Yu et al. On BECAS's own
+tube of Chen et al., Yu et al.'s multi-layer composite pipe and CUS box beam, and Yu et
+al.'s pretwisted composite strip, solved on the twisted section and compared with VABS's
+classical model to first order in the twist On BECAS's own
 $10\times10$ bilinear mesh the squares must reproduce every published term to the digits
 printed: the row reports the error beyond that rounding. The other cases run on quadratic
 meshes and are compared term by term, couplings included. The aluminium tube's published
@@ -23,7 +25,8 @@ its checks are listed second.
 ## What it shows
 
 ASM reproduces BECAS's published squares on BECAS's mesh to the printed digits, and the
-composite pipe's extension–twist and shear–bending couplings with VABS's signs and within
-1 %. The published BECAS values carry their coarse mesh's error: converged, ASM's shear and
+composite pipe's and the CUS box's extension–twist and shear–bending couplings with VABS's
+signs and within 1 % (the box within 0.4 % once its corners are mitred, as VABS meshes them).
+On the pretwisted strip the extension–twist coupling the twist creates agrees to 0.13 %. The published BECAS values carry their coarse mesh's error: converged, ASM's shear and
 torsion terms are about 0.85 % below them and equal to Saint-Venant's series
 ([benchmark README](https://github.com/samhughes-fea/anisotropic-section-model/blob/main/benchmarks/vabs_becas/README.md)).

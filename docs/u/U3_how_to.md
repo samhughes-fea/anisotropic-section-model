@@ -83,6 +83,31 @@ The engine-level mesh builders take engine coordinates `(y, z)`, which are B's
 `SectionMesh.from_gmsh` reads a Gmsh mesh. On the box above the solid section's
 diagonal stiffness is within 0.7 % of the thin-walled one.
 
+### On the geometry kernel's own solid mesh
+
+The geometry kernel meshes a section's material itself (kernel 0.9.15 and later):
+layered elements on the regions that tile the section, each tagged with its layer key.
+ASM binds the laminates and builds no geometry of its own. The kernel places layers in
+metres and knows no plies, so the plies go to it as the split of each layer:
+
+```python
+from implicit_geometry_kernel.mesh import section_solid_mesh
+from anisotropic_section_model.solid.from_kernel import kernel_layer_split
+
+cut = geometry.section_at(1.0)
+kernel_mesh = section_solid_mesh(cut, order=2, regions="walls",
+                                 split=kernel_layer_split(cut, laminates))
+solid = SolidSection.from_kernel_mesh(kernel_mesh, laminates, origin=cut.offset)
+```
+
+`laminates` is keyed by wall label, as for `from_geometry`. With `regions="all"` the
+kernel also meshes the cells' cores; give their material as `fill=` (one material, or a
+mapping by region name or kind). The mesh's area is the kernel's regions' to 1e-4;
+`SolidSection.from_cut`, ASM's own mesher of the same cut, moves cap edges under the
+webs and differs by 0.1 to 0.2 % in area and up to 1.4 % in stiffness. The mesh
+carries the kernel's ply-thickness velocities, which keep the outer mould line where
+`from_cut` keeps the skin's mid-line ([U7]).
+
 ## Give a section to 1d-fem
 
 1d-fem reads a `section_analysis.SectionAnalysis` in frame B (section contract v3,
@@ -177,6 +202,17 @@ blade.write("blade_BeamDyn.dat", damping=[3e-3] * 6)   # primary and blade files
 blade.write("blade_BeamDyn.dat", version=4)            # the format OpenFAST 3 and 4 read
 blade.write_windio("blade.yaml")                       # needs the windio extra
 BeamDynBlade.read("blade_BeamDyn.dat"), BeamDynBlade.from_windio("blade.yaml")
+```
+
+With ply loss factors on the material cards (laminate-constitutive-model's
+`DampingProperties` on `MaterialCard.damping`), a section meshed in 2D has a damping
+matrix, and BeamDyn's stiffness-proportional coefficients follow from the stations'
+loss stiffness at the frequency of the mode to match [R16]:
+
+```python
+sa = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh))      # sa.damping: loss stiffness in B
+blade = BeamDynBlade(eta, K, M, key_points, twist, loss_stiffness=D)   # D: (n, 6, 6), BeamDyn frame
+blade.write("blade_BeamDyn.dat", damping=blade.stiffness_proportional_damping(0.7))  # matched at 0.7 Hz
 ```
 
 Twist is in degrees, positive towards feather, the same number BeamDyn and windIO

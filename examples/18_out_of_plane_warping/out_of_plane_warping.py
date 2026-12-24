@@ -82,7 +82,7 @@ def blade_section(lib):
     airfoil = Airfoil.naca4("0024")
     stations = [Station(0.0, CHORD, airfoil, pitch_axis=0.3), Station(LENGTH, CHORD, airfoil, pitch_axis=0.3)]
     geo = BladeGeometry(stations, "2D-F-LC-0R", lams["skin"].thickness, spar_cap_thickness=lams["cap"].thickness,
-                        shear_web_thickness=lams["web"].thickness, web_positions=WEBS, pitch_axis=0.3)
+                        shear_web_thickness=lams["web"].thickness, web_positions=WEBS, pitch_axis=0.3, trailing_edge="pinch")
     return ThinWalledSection.from_geometry(geo.section_at(0.5 * LENGTH), lams)
 
 

@@ -14,7 +14,7 @@ from typing import Callable, Dict
 
 from anisotropic_section_model.solid import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
-from anisotropic_section_model.solid.structured import arc_patch, rectangle_patch, structured_mesh
+from anisotropic_section_model.solid.structured import Patch, arc_patch, rectangle_patch, structured_mesh
 
 from reference import MATERIALS
 
@@ -91,7 +91,64 @@ def pipe(n: int = 1, kind: str = "Q8", sign: float = None):
     return structured_mesh([top, right, bottom, left], {1: material("pipe")}, kind)
 
 
+# ---------------------------------------------------------------- VABS: Yu et al. CUS box beam
+# Outer 0.953 x 0.530 in, wall 0.030 in of six 0.005 in plies, every ply at the same angle in
+# its wall's own axes with the wall direction running clockwise round the box (as in the
+# PreVABS input of the example, which closes its outer profile tl -> tr -> br -> bl), so the
+# box is circumferentially uniform (CUS): extension-twist and shear-bending couplings.
+# The corners are mitred: each corner square is split along its diagonal between the two
+# walls that meet there, as VABS's and ANBA4's meshes of the box are. Giving the whole corner
+# to the top and bottom walls instead lowers every term by 0.6 to 3 % (``corners="flanges"``).
+BOX_WIDTH, BOX_HEIGHT, BOX_WALL = 0.953, 0.530, 0.030
+
+
+def box_layup_sign() -> float:
+    """``theta`` here = sign * the published ply angle of -15 deg (fixed by the couplings' signs)."""
+    return 1.0
+
+
+def box_cus(n: int = 1, kind: str = "Q8", sign: float = None, corners: str = "mitred"):
+    sg = box_layup_sign() if sign is None else sign
+    W, H, t = BOX_WIDTH, BOX_HEIGHT, BOX_WALL
+    nw, nh, nt = 24 * n, 12 * n, 6 * n
+    data = lambda u, v: (1, sg * -15.0)
+
+    def top(y0, b, nu):           # s = +y, n = +z (outward)
+        return Patch(lambda u, v: (y0 + u * b, H / 2 - t + v * t), nu, nt, data)
+
+    def bottom(y0, b, nu):        # s = -y, n = -z
+        return Patch(lambda u, v: (y0 + b - u * b, -H / 2 + t - v * t), nu, nt, data)
+
+    patches = []
+    for wall in (top, bottom):
+        patches += [wall(-W / 2, t, nt), wall(-W / 2 + t, W - 2 * t, nw), wall(W / 2 - t, t, nt)]
+    hh = H - 2 * t
+    patches.append(Patch(lambda u, v: (W / 2 - t + v * t, H / 2 - t - u * hh), nh, nt, data))    # s = -z
+    patches.append(Patch(lambda u, v: (-W / 2 + t - v * t, -H / 2 + t + u * hh), nh, nt, data))  # s = +z
+    mesh = structured_mesh(patches, {1: material("box")}, kind)
+    if corners == "mitred":
+        # an element of a corner square belongs to the wall it is nearer: the side walls if its
+        # centroid is nearer the box's sides than its top or bottom (ties go to top and bottom)
+        for e, conn in enumerate(mesh.elements):
+            y, z = mesh.nodes[conn[:3 if mesh.kinds[e] == "T6" else 4]].mean(axis=0)
+            if W / 2 - abs(y) < H / 2 - abs(z) - 1e-12 * W:
+                mesh.alpha[e] = -90.0 if y > 0 else 90.0
+    elif corners != "flanges":
+        raise ValueError(f"corners must be 'mitred' or 'flanges', not {corners!r}")
+    return mesh
+
+
 CASES: Dict[str, Callable] = {
     "S1": s1, "S2": s2, "S3_0": s3(0.0), "S3_22.5": s3(22.5), "S3_90": s3(90.0),
-    "C1": c1, "C2": c2, "tube": tube, "pipe": pipe,
+    "C1": c1, "C2": c2, "tube": tube, "pipe": pipe, "box_cus": box_cus,
 }
+
+
+# ---------------------------------------------------------------- VABS: Yu et al. pretwisted strip
+# Width 2 in along y, thickness 0.2 in, one ply at -15 deg, initial twist 0.1 / in about the
+# beam axis. Solved with ``initial_curvature`` (``run.pretwist``).
+STRIP_WIDTH, STRIP_THICKNESS, STRIP_TWIST = 2.0, 0.2, 0.1
+
+
+def strip(n: int = 1, kind: str = "Q8"):
+    return SectionMesh.rectangle(STRIP_WIDTH, STRIP_THICKNESS, 40 * n, 4 * n, material("strip"), theta=-15.0)

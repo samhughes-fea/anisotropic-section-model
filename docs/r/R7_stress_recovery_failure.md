@@ -193,6 +193,49 @@ M_Z \leftarrow M_Z + X_r F_Y - Y_r F_X,
 
 and then mapped to $\mathbf{F}$ in A by the permutation and signs of (R0.6).
 
+### 3.10 Superposed stresses
+
+A beam station carries more than its section forces: a temperature, moisture or residual
+(cure) state, and loads along the span (pressure, weight, centrifugal force). Each is
+linear in its amplitude, so the state at a point is one superposition (gap G13):
+
+\begin{equation*}
+\boldsymbol\sigma_i = \mathbf{S}_i\,\mathbf{F} + \sum_k a_k\,\mathbf{T}_{ik},
+\tag{R7.11}
+\end{equation*}
+
+where $\mathbf{F}$ is the section force the beam carries and $\mathbf{T}_{ik}$ the ply
+stress of load $k$ at unit amplitude and zero section force, one more column block of the
+influence matrix:
+
+- **Thermal, moisture and residual loads** (R14), both engines: the free beam's residual
+  state, $\mathbf{T}_{ik} = \mathbf{C}(\boldsymbol\varepsilon - \boldsymbol\varepsilon_T)$ with
+  $\boldsymbol\varepsilon$ the free beam's strain ($\boldsymbol\psi_T$ and its warping), in
+  ply axes; on thin walls the ply and interlaminar stresses of (R7.4)–(R7.6) net of each
+  ply's free strain. The beam law is $\mathbf{F} = \mathbf{K}(\boldsymbol\psi - a\boldsymbol\psi_T)$
+  (contract 3.7), so $\mathbf{F}$ in (R7.11) is that force, not $\mathbf{K}\boldsymbol\psi$.
+- **Distributed loads** (R15), 2D sections: the load-dependent solution at zero section
+  force, which carries what the Saint-Venant state of (R7.1) leaves out, the stress a
+  pressure puts through a wall and the $V'$ part of the interlaminar stresses (A1).
+
+A beam whose nodes carry the amplitudes $\mathbf{q}$ of a mode basis $\boldsymbol\Phi$
+(contract 3.5) gives its state as $\mathbf{z} = [\mathbf{q}'; \mathbf{q}]$, not as forces:
+
+\begin{equation*}
+\boldsymbol\sigma_i = \mathbf{C}\,\big[\mathbf{N}_x\boldsymbol\Phi \;\; \mathbf{B}\boldsymbol\Phi\big]_i\,\mathbf{z}
+ - \sum_k a_k\,\mathbf{C}\,\boldsymbol\varepsilon_{T,ik},
+\tag{R7.12}
+\end{equation*}
+
+with the section's own operators (the curved ones on a curved or twisted section, whose
+amplitudes are in the turning frame). The amplitudes already hold the free beam's
+deformation, so only the eigenstress $-\mathbf{C}\boldsymbol\varepsilon_T$ is added, and they
+hold a distributed load's response to the basis' extent, so none is added for it.
+
+The exposures are the criteria of (R7.11) or (R7.12), and their gradient with respect to an
+amplitude is $\partial f_i/\partial a_k = \mathbf{T}_{ik}\cdot\partial f_i/\partial\boldsymbol\sigma$
+(and $\partial f_i/\partial\mathbf{z}$ likewise), for a beam solver's adjoint.
+
 ## 4. Algorithm
 
 1. For each wall and each of `points_per_wall` points $s$ along it, and for each unit
@@ -202,8 +245,13 @@ and then mapped to $\mathbf{F}$ in A by the permutation and signs of (R0.6).
    at `points_per_ply` heights per ply.
 2. For a meshed section, evaluate (R7.7) at every quadrature point for each unit force.
 3. Stack the results into the influence matrices (R7.8); drop plies with no strength.
-4. Per load case: map the forces (R7.10), form $\boldsymbol\sigma_i$, call the criteria of
-   laminate-constitutive-model, take the envelope and the critical point.
+4. For each superposed load, recover its state at zero section force at the same points
+   (step 1 with the free beam's strains and each ply's free strain, or the 2D residual or
+   load-dependent stresses) as one more block (R7.11); for a mode basis, evaluate
+   $\mathbf{C}[\mathbf{N}_x\boldsymbol\Phi\;\mathbf{B}\boldsymbol\Phi]$ at every quadrature point (R7.12).
+5. Per load case: map the forces (R7.10), form $\boldsymbol\sigma_i$ (R7.8), (R7.11) or
+   (R7.12), call the criteria of laminate-constitutive-model, take the envelope and the
+   critical point.
 
 ## 5. Implementation
 
@@ -212,12 +260,20 @@ and then mapped to $\mathbf{F}$ in A by the permutation and signs of (R0.6).
 `SaintVenantRecovery` (R7.1). `solid.SolidSectionAnalysis.point_stresses` (R7.7).
 `SectionStrength.from_thin_walled`, `from_solid` (R7.8), `evaluate`, `stresses`;
 `section_strength.to_analysis_forces` (R7.10); `SectionStrengthResult.critical`.
+Superposed loads: `from_thin_walled(loads=)`, `from_solid(loads=, mode_basis=)`,
+`load_influence` and `eigenstress` (R7.11, R7.12), `mode_influence` (R7.12, from
+`ModeBasis.fields`), `evaluate`, `stresses` and `gradients` with `loads=` and `modes=`.
 `ply_failure`: `material_strength` and its defaults (LCM's `MaterialStrength`; `PlyStrength` deprecated), `exposures`, `max_stress`, `tsai_wu`,
 `hashin`, `puck`, which call laminate-constitutive-model's `laminate_ply_exposure` (R7.9).
 
 ## 6. Limits
 
-- A1: a distributed load adds a $V'$ part to the interlaminar stresses that is left out.
+- A1: a distributed load adds a $V'$ part to the interlaminar stresses. It is left out of
+  (R7.8) and comes in through a distributed-load block (R7.11) on 2D sections; the
+  thin-walled engine has no load-dependent solutions yet (phase 3), so its checks still
+  leave it out.
+- Layup derivatives (R8) are of the Saint-Venant block only; the superposed blocks have none
+  yet (B3).
 - A2: free-edge and wall-junction stress concentrations are not resolved; the meshed
   section gives the 3D state at the junctions within its mesh resolution.
 - The $s$ rates are numerical (a three-point fit inside one wall element); at an element
@@ -246,6 +302,16 @@ section by every criterion. It also checks the 2D section's interface stresses
 a strip with $\nu = 0$, as the width mean with $\nu = 0.3$, and against the thin-walled
 interlaminar stresses through a blade's spar cap and skin (within 9 % where the shear is over a
 fifth of its peak).
+
+`tests/test_strength_superposed.py` (R7.11, R7.12): the thermal block plus the forces
+equal each engine's own recovery of both together to round-off, thin-walled and 2D, and
+scale with the load; a cured cross-ply laminate under tension against classical
+laminate theory with the residual stress, on a thin-walled box (1e-6) and on a strip
+meshed through its plies (2e-3, the free edges' share); Lamé's tube under internal pressure
+with an axial force and heat; the beam mode basis fitted to each Saint-Venant state
+reproduces its stresses (1e-7), and the free beam's state with its eigenstress is stress
+free; the exposure gradient with respect to a load's amplitude against a central
+difference.
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 

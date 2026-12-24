@@ -30,7 +30,7 @@ wall_point_stress_derivative.
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -62,18 +62,53 @@ def _full_strains(kept: Array, hoop: str) -> Tuple[Array, List[int]]:
     return e, _unknowns(kept.shape[0], hoop)
 
 
-def _mid_surface(K: Array, dK: Optional[Array], kept: Array, dkept: Array, hoop: str) -> Tuple[Array, Array]:
-    """Mid-surface strains (6,) and their derivative."""
+def _mid_surface(K: Array, dK: Optional[Array], kept: Array, dkept: Array, hoop: str,
+                 h: Optional[Array] = None, dh: Optional[Array] = None) -> Tuple[Array, Array]:
+    """Mid-surface strains (6,) and their derivative; with the wall's free resultants ``h``
+    (and ``dh``) the released resultants of ``ABD e - h`` are zero."""
     e, unknown = _full_strains(kept, hoop)
     de, _ = _full_strains(dkept, hoop)
     known = [i for i in range(6) if i not in unknown]
     Kuu, Kuk = K[np.ix_(unknown, unknown)], K[np.ix_(unknown, known)]
-    e[unknown] = -np.linalg.solve(Kuu, Kuk @ e[known])
-    rhs = Kuk @ de[known]
+    e[unknown] = np.linalg.solve(Kuu, (0.0 if h is None else h[unknown]) - Kuk @ e[known])
+    rhs = Kuk @ de[known] - (0.0 if dh is None else dh[unknown])
     if dK is not None:
         rhs = rhs + dK[np.ix_(unknown, unknown)] @ e[unknown] + dK[np.ix_(unknown, known)] @ e[known]
     de[unknown] = -np.linalg.solve(Kuu, rhs)
     return e, de
+
+
+#: five-point step of the free strain's closed form: degrees for an angle, a fraction of the
+#: ply's thickness for a thickness
+_FREE_STEP = {"angle": 1e-2, "thickness": 1e-3}
+
+
+def _with_ply(lam: WallLaminate, k: int, kind: str, h: float) -> WallLaminate:
+    from laminate_constitutive_model.laminate_mechanics import Ply
+
+    plies = list(lam.lcm_plies)
+    p = plies[k]
+    plies[k] = Ply(p.material, p.thickness + (h if kind == "thickness" else 0.0),
+                   p.angle + (h if kind == "angle" else 0.0))
+    return WallLaminate(plies, lam.shear_correction, lam.offset)
+
+
+def _free_polys(lam: WallLaminate, state, ply: Optional[int], kind: Optional[str], degree: int):
+    """``ply_free_strain_polys`` and its derivative. The polynomials are a closed form of
+    the plies' angles and interfaces (LCM's expansion, no solve inside), so the derivative
+    is their five-point difference on the changed stack, exact to round-off (as R8.18)."""
+    from anisotropic_section_model.thin_walled.hygrothermal import ply_free_strain_polys
+
+    f = ply_free_strain_polys(lam, state, degree)
+    if ply is None or kind is None:
+        return f, [np.zeros_like(c) for c in f]
+    h = _FREE_STEP[kind] * (lam.lcm_plies[ply].thickness if kind == "thickness" else 1.0)
+    vals = [ply_free_strain_polys(_with_ply(lam, ply, kind, m * h), state, degree) for m in (-2, -1, 1, 2)]
+    q = max(c.shape[1] for v in vals + [f] for c in v)
+    pad = lambda c: np.pad(c, ((0, 0), (0, q - c.shape[1])))  # noqa: E731
+    f = [pad(c) for c in f]
+    df = [(pad(a) - 8.0 * pad(b) + 8.0 * pad(c) - pad(d)) / (12.0 * h) for a, b, c, d in zip(*vals)]
+    return f, df
 
 
 def _dT(theta: float) -> Array:
@@ -110,12 +145,22 @@ class _Layup:
             k = ply
             self.dz = np.array([(1.0 if j > k else 0.0) - 0.5 for j in range(n + 1)])
 
-    def polys(self, e6: Array, de6: Array) -> Tuple[List[Array], List[Array]]:
-        """Per ply: ``sigma_wall(n) = c0 + c1 n`` coefficients (3, 2) and their derivative."""
+    def polys(self, e6: Array, de6: Array, free=None, dfree=None) -> Tuple[List[Array], List[Array]]:
+        """Per ply: ``sigma_wall(n) = Q_bar (e0 + n e1 - f(n))`` coefficients (3, q) and their
+        derivative, with ``f`` the ply's free strain in powers of ``n`` (``free``, per ply
+        (3, q); ``dfree`` its derivative), if any."""
         c, dc = [], []
-        for Qb, dQb in zip(self.Qb, self.dQb):
-            c.append(np.column_stack([Qb @ e6[:3], Qb @ e6[3:]]))
-            dc.append(np.column_stack([Qb @ de6[:3] + dQb @ e6[:3], Qb @ de6[3:] + dQb @ e6[3:]]))
+        for k, (Qb, dQb) in enumerate(zip(self.Qb, self.dQb)):
+            ck = np.column_stack([Qb @ e6[:3], Qb @ e6[3:]])
+            dck = np.column_stack([Qb @ de6[:3] + dQb @ e6[:3], Qb @ de6[3:] + dQb @ e6[3:]])
+            if free is not None:
+                f, df = np.asarray(free[k], dtype=np.float64), np.asarray(dfree[k], dtype=np.float64)
+                q = max(2, f.shape[1])
+                ck = np.pad(ck, ((0, 0), (0, q - 2))) - np.pad(Qb @ f, ((0, 0), (0, q - f.shape[1])))
+                dck = (np.pad(dck, ((0, 0), (0, q - 2)))
+                       - np.pad(Qb @ df + dQb @ f, ((0, 0), (0, q - f.shape[1]))))
+            c.append(ck)
+            dc.append(dck)
         return c, dc
 
     def cumulative(self, polys: List[Array], dpolys: List[Array]) -> Tuple[List[Array], List[Array]]:
@@ -141,13 +186,29 @@ def _value(n: float, dn: float, I: Array, dI: Array) -> Tuple[float, float]:
 
 
 def _through_thickness(lay: _Layup, e, ex, es, exs, ess, de, dex, des, dexs, dess,
-                       points_per_ply: int) -> Tuple[Array, Array, Array, Array]:
+                       points_per_ply: int, free=None) -> Tuple[Array, Array, Array, Array]:
     """Ply-axis stresses ``[s11, s22, s33, t23, t13, t12]`` (rows bottom to top), their
-    derivative, and the ply index and height of each row, as ``stress_recovery.through_thickness``."""
+    derivative, and the ply index and height of each row, as ``stress_recovery.through_thickness``.
+
+    ``free``, if given, is ``(f, df, f_s, df_s, f_ss, df_ss)``: per ply the free strain's
+    coefficients in powers of ``n`` and their ``s`` rates (``through_thickness``'s ``free``,
+    ``free_rate_s``, ``free_rate_ss``), each with its derivative."""
     z, dz = lay.z, lay.dz
     nply = len(lay.T)
-    (sx, dsx), (ss_, dss), (sxs, dsxs), (sss, dsss) = (lay.polys(r, dr) for r, dr in
-                                                       ((ex, dex), (es, des), (exs, dexs), (ess, dess)))
+    f0: Any = None
+    df0: Any = None
+    fs0: Any = None
+    dfs0: Any = None
+    fss0: Any = None
+    dfss0: Any = None
+    if free is not None:
+        f0, df0, fs0, dfs0, fss0, dfss0 = free
+    (sx, dsx), (sxs, dsxs) = (lay.polys(r, dr) for r, dr in ((ex, dex), (exs, dexs)))
+    ss_, dss = lay.polys(es, des, fs0, dfs0)
+    sss, dsss = lay.polys(ess, dess, fss0, dfss0)
+    q = max(c.shape[1] for c in sx + ss_ + sss)
+    sx, dsx, sxs, dsxs, ss_, dss, sss, dsss = ([np.pad(c, ((0, 0), (0, q - c.shape[1]))) for c in cs]
+                                               for cs in (sx, dsx, sxs, dsxs, ss_, dss, sss, dsss))
     fx = [sx[k][0] + ss_[k][2] for k in range(nply)]
     dfx = [dsx[k][0] + dss[k][2] for k in range(nply)]
     fs = [sx[k][2] + ss_[k][1] for k in range(nply)]
@@ -169,6 +230,10 @@ def _through_thickness(lay: _Layup, e, ex, es, exs, ess, de, dex, des, dexs, des
             dn = dz[k] + xi * (dz[k + 1] - dz[k])
             eps = e[:3] + n * e[3:]
             deps = de[:3] + n * de[3:] + dn * e[3:]
+            if f0 is not None:
+                fk = np.asarray(f0[k], dtype=np.float64)
+                eps = eps - P.polyval(n, fk.T)
+                deps = deps - P.polyval(n, np.asarray(df0[k], dtype=np.float64).T) - P.polyval(n, P.polyder(fk, axis=1).T) * dn
             sp = Q @ (T @ eps)
             dsp = Q @ (dT @ eps + T @ deps)
             t_xn, dt_xn = _value(n, dn, txn[k], dtxn[k])
@@ -189,7 +254,7 @@ def _through_thickness(lay: _Layup, e, ex, es, exs, ess, de, dex, des, dexs, des
 
 def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, element_span: Tuple[float, float],
                                  hoop: str = "free", points_per_ply: int = 3, ply: Optional[int] = None,
-                                 kind: Optional[str] = None) -> Tuple[Array, Array, Array, Array]:
+                                 kind: Optional[str] = None, state_field=None) -> Tuple[Array, Array, Array, Array]:
     """Ply-axis stresses at one wall point and their derivative for one layup parameter.
 
     Parameters
@@ -204,6 +269,11 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
     ply, kind : int and ``"angle"`` / ``"thickness"``, optional
         The parameter when it is a ply of this wall's own laminate (per degree, per metre);
         ``None`` when the laminate itself does not change (only ``dkept`` moves).
+    state_field : callable ``s -> state``, optional
+        A thermal, moisture or residual state along the wall, as ``wall_point_stress``
+        takes it (``kept`` then holds the free beam's strains): the stresses are net of the
+        free strains, whose resultants have LCM's ``free_resultant_derivatives`` and whose
+        polynomials through the plies are differentiated by ``_free_polys``.
 
     Returns
     -------
@@ -223,11 +293,36 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
     pts = _s_stencil(s, *element_span)
     V = np.vander(pts - s, 3, increasing=True)
     Ci = np.linalg.inv(V)
+    states: List[Any] = [None] * len(pts) if state_field is None else [state_field(si) for si in pts]
+    hs: List[Any] = [None] * len(pts)
+    dhs: List[Any] = [None] * len(pts)
+    frees = None
+    if state_field is not None:
+        from laminate_constitutive_model.laminate_derivatives import free_resultant_derivatives
+
+        from anisotropic_section_model.thin_walled.hygrothermal import (_ENGINE, state_degree,
+                                                                         wall_free_resultants)
+
+        deg = max(state_degree(st) for st in states)
+        polys = [_free_polys(laminate, st, ply, kind, deg) for st in states]
+        q = max(c.shape[1] for f, _ in polys for c in f)
+        pad = lambda c: np.pad(c, ((0, 0), (0, q - c.shape[1])))  # noqa: E731
+        F = np.array([[pad(c) for c in f] for f, _ in polys])
+        dF = np.array([[pad(c) for c in df] for _, df in polys])
+        cF, cdF = np.tensordot(Ci, F, axes=(1, 0)), np.tensordot(Ci, dF, axes=(1, 0))
+        frees = (list(cF[0]), list(cdF[0]), list(cF[1]), list(cdF[1]), list(2.0 * cF[2]), list(2.0 * cdF[2]))
+        for i, st in enumerate(states):
+            hs[i] = wall_free_resultants(laminate, st)
+            dhs[i] = np.zeros(6)
+            if kind is not None and ply is not None and not st.is_null:
+                d_angle, d_thick = free_resultant_derivatives(laminate.laminate, st, engine=_ENGINE)
+                dhs[i] = np.asarray((d_angle if kind == "angle" else d_thick)[ply], dtype=np.float64)
     e_, de_, ex_, dex_ = [], [], [], []
-    for si in pts:
+    for si, h, dh in zip(pts, hs, dhs):
         k0, k1 = kept(si)
         dk0, dk1 = dkept(si)
-        a, da = _mid_surface(K, dK, np.asarray(k0, dtype=np.float64), np.asarray(dk0, dtype=np.float64), hoop)
+        a, da = _mid_surface(K, dK, np.asarray(k0, dtype=np.float64), np.asarray(dk0, dtype=np.float64), hoop,
+                             h, dh)
         b, db = _mid_surface(K, dK, np.asarray(k1, dtype=np.float64), np.asarray(dk1, dtype=np.float64), hoop)
         e_.append(a)
         de_.append(da)
@@ -236,4 +331,4 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
     c_e, dc_e = Ci @ np.array(e_), Ci @ np.array(de_)
     c_x, dc_x = Ci @ np.array(ex_), Ci @ np.array(dex_)
     return _through_thickness(lay, c_e[0], c_x[0], c_e[1], c_x[1], 2.0 * c_e[2],
-                              dc_e[0], dc_x[0], dc_e[1], dc_x[1], 2.0 * dc_e[2], points_per_ply)
+                              dc_e[0], dc_x[0], dc_e[1], dc_x[1], 2.0 * dc_e[2], points_per_ply, frees)

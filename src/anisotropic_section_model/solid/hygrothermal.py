@@ -23,6 +23,12 @@ and cure stresses a beam never sees, including the interlaminar stresses at free
 and ply drops. Under section forces ``F`` the 3D state is that of ``F`` plus that of the
 free beam.
 
+On a curved or twisted section the free beam is constant in the turning frame and solves
+the same system on the curved operators. On a tapered section the eigenstress changes
+along the beam as the section and its fibres move, and the free beam is solved to first
+order in the taper as a distributed load (``SectionLoads``' tapered solve); its response
+then carries ``warping_rate``, and its end zone uses the tapered station's own modes.
+
 The thin-walled model (``thin_walled.hygrothermal``) solves the same problem with walls
 whose hoop resultants are released; this one resolves the plies through the thickness.
 R14 holds both.
@@ -248,7 +254,7 @@ def free_strain_at(mesh, at: Callable[[int, float, float], PointState], e: int, 
     if dT == 0.0 and dC == 0.0 and eig is None:
         return np.zeros(6)
     mat = mesh.materials[mesh.material_ids[e]]
-    return mat.free_strain_in_section(dT, dC, mesh.theta[e], mesh.alpha[e], eig)
+    return mat.free_strain_in_section(dT, dC, mesh.theta[e], mesh.alpha[e], eig, mesh.tilt_of(e))
 
 
 def _coords(mesh) -> Optional[PlyCoordinates]:
@@ -276,6 +282,10 @@ class SolidHygrothermalResponse:
     eigenstress_points : ndarray (n_points, 6)
         ``tau_T = C eps_T`` at the same points: the load in the weak form, for solutions
         that add end effects or vary along the beam.
+    warping_rate : ndarray (n_full,) or None
+        On a tapered section, ``g'``: the free beam's state is then the whole displacement
+        ``warping`` and its rate, ``eps = B g + N_x g'`` (``Z psi_T`` is inside ``g``).
+        None on a section with no taper, where ``eps = Z psi_T + B g``.
     """
 
     analysis: "SolidSectionAnalysis" = field(repr=False)
@@ -285,31 +295,63 @@ class SolidHygrothermalResponse:
     warping: Array = field(repr=False)
     free_strain_points: Array = field(repr=False)
     eigenstress_points: Array = field(repr=False)
+    warping_rate: Optional[Array] = field(default=None, repr=False)
 
     def free_strain_at(self, element: int, y: float, z: float) -> Array:
-        """``eps_T`` (6,) at ``(y, z)`` of ``element``, section axes."""
+        """``eps_T`` (6,) at ``(y, z)`` of ``element``, section axes (before a taper's fibre
+        tilt, which ``SolidSectionAnalysis.stress_at`` applies at the point)."""
         an = self.analysis
         return free_strain_at(an.mesh, point_state_function(self.load, an.mesh), element, y, z, _coords(an.mesh))
 
 
 def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad):
     """``(eps_T, tau_T)``, each (n_points, 6), at the quadrature points of ``analysis`` in
-    the order of its points (``SolidSectionAnalysis.point_stresses``), section axes."""
+    the order of its points (``SolidSectionAnalysis.point_stresses``), section axes. On a
+    tapered section the material's free strain turns with the fibre tilt, as its stiffness
+    does: ``eps_T = Tb^-T eps_T0`` and ``tau_T = Tb C0 eps_T0``."""
     mesh = analysis.mesh
     at = point_state_function(load, mesh)
     coords = _coords(mesh)
+    eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords) for p in analysis._points])
+    return _tilted(analysis, eps0.reshape(-1, 6))
+
+
+def _tilted(analysis: "SolidSectionAnalysis", eps0: Array) -> Tuple[Array, Array]:
+    """``(eps_T, tau_T)`` at the points of ``analysis`` from the free strains ``eps0`` before
+    the fibre tilt of a taper (point by point, in the analysis' order)."""
     pts = analysis._points
     eps = np.zeros((len(pts), 6))
     tau = np.zeros((len(pts), 6))
     for k, p in enumerate(pts):
-        eps[k] = free_strain_at(mesh, at, p.element, p.y, p.z, coords)
-        if eps[k].any():
-            tau[k] = p.C @ eps[k]
+        if not eps0[k].any():
+            continue
+        if p.Tb is None:
+            eps[k] = eps0[k]
+            tau[k] = p.C @ eps0[k]
+        else:
+            eps[k] = np.linalg.solve(p.Tb.T, eps0[k])
+            tau[k] = p.Tb @ (p.C0 @ eps0[k])
     return eps, tau
+
+
+def _loads(analysis: "SolidSectionAnalysis", tau: Array) -> Tuple[Array, Array, Array]:
+    """``(r_x, r_s, f_Z)``: ``int N_x^T tau``, ``int B^T tau`` (each (n_full,)) and
+    ``int Z^T tau`` (6,) over the points of ``analysis``."""
+    rx = np.zeros(analysis.n_full)
+    rs = np.zeros(analysis.n_full)
+    fz = np.zeros(6)
+    for p, t in zip(analysis._points, tau):
+        if t.any():
+            np.add.at(rx, p.dofs, p.weight * (p.Nx.T @ t))
+            np.add.at(rs, p.dofs, p.weight * (p.B.T @ t))
+            fz += p.weight * (p.Z.T @ t)
+    return rx, rs, fz
 
 
 def solve(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
     """Free beam strains, thermal section forces and warping of ``analysis`` under ``load``."""
+    if analysis.taper_rates is not None:
+        return _solve_tapered(analysis, load)
     eps, tau = eigenstresses(analysis, load)
     rw = np.zeros(analysis.n_full)
     f0 = np.zeros(6)
@@ -331,6 +373,69 @@ def solve(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> Soli
                                      np.asarray(analysis.T @ X[:nd], dtype=np.float64), eps, tau)
 
 
+def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad):
+    """On a tapered section: the free strains before the tilt ``eps0``, the tilted
+    ``(eps_T, tau_T)``, ``_loads`` at the station and the rates ``(r_x', r_s', F_tau')`` along
+    the beam at fixed material point (central differences on the station mesh moved at its node
+    rates; the free strain follows the material)."""
+    mesh = analysis.mesh
+    at = point_state_function(load, mesh)
+    coords = _coords(mesh)
+    eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords)
+                     for p in analysis._points]).reshape(-1, 6)
+    eps, tau = _tilted(analysis, eps0)
+    here = _loads(analysis, tau)
+    h = analysis._rate_step()
+    moved = []
+    for sgn in (1.0, -1.0):
+        an = analysis._moved(sgn * h)
+        e0 = eps0
+        if analysis.angle_rates is not None:             # a steered ply's free strain turns with it
+            e0 = np.array([free_strain_at(an.mesh, at, p.element, p.y, p.z, coords)
+                           for p in analysis._points]).reshape(-1, 6)
+        moved.append(_loads(an, _tilted(an, e0)[1]))
+    rx1, rs1, fz1 = ((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))
+    return eps0, eps, tau, here, (rx1, rs1, fz1)
+
+
+def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
+    """The free beam at the station of a tapered beam, to first order in the taper (R14
+    section 3f). The temperature and moisture follow the material along the beam. The
+    eigenstress is a distributed load ``f = r_s - r_x'`` on the beam equation, with
+    ``r_s = int B^T tau``, ``r_x = int N_x^T tau`` changing along the beam as the section
+    and its fibres move; it is solved as ``SectionLoads`` solves a load on a tapered beam,
+    with the section force ``int Z^T (C eps - tau)`` zero at the station."""
+    from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
+
+    eps0, eps, tau, (rx0, rs0, fz), (rx1, rs1, _) = _tapered_load(analysis, load)
+    loads = SectionLoads(analysis)
+    station = loads._station
+    tau_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, eps0)])
+    fz0 = _loads(station, tau_station)[2]
+    f = SectionLoad((rs0 - rx1).reshape(-1, 3), rs1.reshape(-1, 3))
+    z0, dz0 = loads._tapered_solve(f, targets=(fz0, fz))
+    n, L = loads._spectrum.n, loads._spectrum.length
+    g = np.asarray(analysis.T @ z0[:n], dtype=np.float64)
+    gd = np.asarray(analysis.T @ z0[n:], dtype=np.float64) / L
+    psi = _beam_strains(analysis, loads._rigid_fit, z0[:n], z0[n:] / L)
+    forces = analysis.stiffness @ psi
+    return SolidHygrothermalResponse(analysis, load, psi, np.asarray(forces, dtype=np.float64), g, eps, tau,
+                                     warping_rate=gd)
+
+
+def _beam_strains(analysis: "SolidSectionAnalysis", rigid_fit: Array, g: Array, gd: Array) -> Array:
+    """The beam strains ``psi`` (6,) of a state ``(g, g')`` (free coordinates): those of its
+    rigid fit ``c = rigid_fit g`` and ``c' = rigid_fit g'`` (the gauge of the zeroth-order
+    system, so a prismatic section's ``psi`` is the one ``solve`` gives). A rigid motion
+    that changes along the beam strains the section as ``Z psi`` does, so ``psi`` is the
+    least-squares fit of ``Z psi`` to its strains at the points (exact to round-off)."""
+    R = analysis._full_modes
+    u, ud = R @ (rigid_fit @ g), R @ (rigid_fit @ gd)
+    Zs = np.vstack([p.Z for p in analysis._points])
+    eps = np.concatenate([p.B @ u[p.dofs] + p.Nx @ ud[p.dofs] for p in analysis._points])
+    return np.asarray(np.linalg.lstsq(Zs, eps, rcond=None)[0], dtype=np.float64)
+
+
 # ---------------------------------------------------------------------------------------- #
 # The decaying part: the end zone of a free end (P5b)
 # ---------------------------------------------------------------------------------------- #
@@ -346,6 +451,59 @@ def eigenstress_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLo
             np.add.at(rx, p.dofs, p.weight * (p.Nx.T @ t))
             np.add.at(rs, p.dofs, p.weight * (p.B.T @ t))
     return rx, rs
+
+
+
+def _tapered_station_modes(analysis, modes, spec, side: str) -> list:
+    """The decaying modes of a tapered station's own pencil (fibre tilt in ``C``, drift in
+    ``B~``), from the frozen station's ``(lambda, phi)``: Newton on
+    ``Q(mu) x = (E + mu G - mu^2 M) x = 0`` with ``w^H x = 1``, started at
+    ``lambda + lam_shift`` (``-`` that at an end: the tapered pencil keeps its ``+-mu``
+    pairs, ``Q(-mu)^T = Q(mu)``). The end conditions are met with the tapered points'
+    tractions, so the modes must be those of the same operators (R14 section 3h)."""
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spla
+
+    from anisotropic_section_model.solid.mode_basis import _Operators
+
+    T = analysis.T
+    full = _Operators(analysis).full
+    E = (T.T @ full["ss"] @ T).tocsc()
+    Cx = (T.T @ full["xs"] @ T).tocsc()
+    M = (T.T @ full["xx"] @ T).tocsc()
+    G = (Cx.T - Cx).tocsc()
+    TtT = spla.splu((T.T @ T).tocsc())
+    scale = float(abs(E).sum(axis=1).max())
+    sign = 1.0 if side == "start" else -1.0
+    shifts = {complex(m.lam): (m.lam_shift if np.isfinite(m.lam_shift) else 0.0) for m in spec.modes}
+    out = []
+    for lam, phi in modes:
+        lam = complex(lam)
+        base = lam if side == "start" else -lam
+        shift = next((v for k, v in shifts.items() if abs(k - base) <= 1e-9 * abs(base)), 0.0)
+        mu = lam + sign * complex(shift)
+        b = np.asarray(T.T @ np.asarray(phi, dtype=np.complex128).reshape(-1))
+        x = TtT.solve(b.real) + 1j * TtT.solve(b.imag)
+        real = abs(mu.imag) <= 1e-12 * abs(mu)
+        if real:
+            x = x * np.exp(-1j * np.angle(x[np.argmax(np.abs(x))]))
+            x, mu = np.real(x), mu.real
+        x = x / np.linalg.norm(x)
+        w = x.conj()
+        for _ in range(12):
+            Q = E + mu * G - mu ** 2 * M
+            r = Q @ x
+            if np.linalg.norm(r) <= 1e-12 * scale * np.linalg.norm(x):
+                break
+            d = (G - 2.0 * mu * M) @ x
+            J = sp.bmat([[Q, sp.csc_matrix(d.reshape(-1, 1))], [sp.csc_matrix(w.reshape(1, -1)), None]], format="csc")
+            step = spla.splu(J).solve(-np.concatenate([r, [w @ x - 1.0]]))
+            x = x + step[:-1]
+            mu = mu + step[-1]
+        else:
+            raise RuntimeError(f"the tapered station's mode near lambda = {lam:.6g} did not converge")
+        out.append((complex(mu), np.asarray(T @ x, dtype=np.complex128)))
+    return out
 
 
 class HygrothermalEndZone:
@@ -371,10 +529,19 @@ class HygrothermalEndZone:
     (``traction_residual``, ``displacement_residual``; R14 section 3c). Conjugate partners of
     the kept modes are added, so the response is real.
 
+    On a tapered section the end is the station's: its free beam (``solve``, first order in
+    the taper) and its tractions (fibre tilt in ``C``, drift in ``B~``). The modes are then
+    those of the tapered station's own pencil, found by Newton from the frozen station's
+    (``SectionSpectrum``, started at ``lambda + lam_shift``), so the end condition is met as
+    on a prismatic section; the frozen station's modes would leave an error of first order
+    in the taper at the end. Along the zone the modes stay frozen (``e^{mu_j x}``), so the
+    error grows as the taper times the distance from the end (R14 section 3h).
+
     Parameters
     ----------
     analysis : SolidSectionAnalysis
-        A straight prismatic section.
+        The section: straight, curved or twisted (the curved spectrum's modes, R14
+        section 3d), and tapered (R14 section 3h).
     load : SolidHygrothermalLoad
         As ``SolidSectionAnalysis.hygrothermal``.
     n_modes : int, optional
@@ -388,7 +555,8 @@ class HygrothermalEndZone:
     modes : sequence of (complex, array), optional
         ``(lambda, phi)`` pairs (``phi`` full nodal, ``(n_nodes, 3)`` or ``(3 n_nodes,)``)
         decaying into the beam, to use instead of a ``SectionSpectrum`` (for example the
-        whole spectrum of a small mesh, from a dense solve).
+        whole spectrum of a small mesh, from a dense solve). On a tapered section they must
+        be the tapered station's own (they are used as given).
 
     Attributes
     ----------
@@ -408,8 +576,6 @@ class HygrothermalEndZone:
 
     def __init__(self, analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad, n_modes: int = 12,
                  end: str = "free", side: str = "start", modes=None) -> None:
-        if getattr(analysis, "taper_rates", None) is not None or getattr(analysis, "_rates", None) is not None:
-            raise NotImplementedError("the end zone of a curved, twisted or tapered section is not available yet")
         if end not in ("free", "clamped"):
             raise ValueError(f"end must be 'free' or 'clamped', got {end!r}")
         if side not in ("start", "end"):
@@ -420,14 +586,31 @@ class HygrothermalEndZone:
         sign = -1.0 if side == "start" else 1.0
         self.response = solve(analysis, load)
         if modes is None:
-            from anisotropic_section_model.solid.mode_basis import _eigenvector
+            from anisotropic_section_model.solid.mode_basis import _SAME, _eigenspace
             from anisotropic_section_model.solid.spectrum import SectionSpectrum
 
             spec = SectionSpectrum(analysis, n_modes=n_modes)
             if side == "start":
-                modes = [(m.lam, m.phi) for m in spec.modes]
+                modes = [(mode.lam, mode.phi) for mode in spec.modes]
             else:
-                modes = [(-m.lam, analysis.T @ _eigenvector(spec, -m.lam)) for m in spec.modes]
+                # the partners at -lambda: the whole eigenspace, one vector for each mode
+                # that shares lambda (SM-011)
+                modes = []
+                done: list = []
+                for mode in spec.modes:
+                    # the conjugate of a complex eigenvalue already done comes in below with
+                    # the conjugate vectors; iterating at it again would add each vector twice
+                    if any(abs(mode.lam - d) <= _SAME * abs(d) or abs(mode.lam - d.conjugate()) <= _SAME * abs(d)
+                           for d in done):
+                        continue
+                    done.append(mode.lam)
+                    k = sum(1 for o in spec.modes if abs(o.lam - mode.lam) <= _SAME * abs(mode.lam))
+                    V = analysis.T @ _eigenspace(spec, -mode.lam, k)
+                    modes += [(-mode.lam, V[:, i]) for i in range(k)]
+            if getattr(analysis, "taper_rates", None) is not None:
+                modes = _tapered_station_modes(analysis, modes, spec, side)
+        from anisotropic_section_model.solid.mode_basis import _SAME, _in_span
+
         lams: list = []
         phis: list = []
         for lam, phi in modes:
@@ -436,7 +619,10 @@ class HygrothermalEndZone:
                 raise ValueError("the modes must decay into the beam: Re lambda < 0 at its start, > 0 at its end")
             phi = np.asarray(phi, dtype=np.complex128).reshape(-1)
             for lj, pj in ((lam, phi), (lam.conjugate(), phi.conj())):
-                if any(abs(lj - l) <= 1e-9 * abs(l) for l in lams):
+                # a mode already used (or the conjugate of a real mode) is skipped; another
+                # mode with the same eigenvalue is not (SM-011)
+                same = [p for l, p in zip(lams, phis) if abs(lj - l) <= _SAME * abs(l)]
+                if _in_span(pj, same):
                     continue
                 lams.append(lj)
                 phis.append(pj)

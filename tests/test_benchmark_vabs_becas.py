@@ -109,3 +109,45 @@ def test_vabs_pipe_layup_sign_is_not_free():
     K = a.stiffness[np.ix_(VABS_FROM_ASM, VABS_FROM_ASM)]
     for name in ("K14", "K25", "K36"):
         assert np.sign(term(K, name)) == -np.sign(PUBLISHED["pipe"]["terms"][name]), name
+
+
+def test_vabs_cus_box():
+    """Yu et al.'s CUS box (VABS, as the PreVABS example prints it): every term, the
+    extension-twist K14 and shear-bending K25, K36 included, within 0.5 % with mitred corners."""
+    a = SolidSectionAnalysis(CASES["box_cus"](1, "Q8"))
+    K = a.stiffness[np.ix_(VABS_FROM_ASM, VABS_FROM_ASM)]
+    for name, ref in PUBLISHED["box_cus"]["terms"].items():
+        assert np.sign(term(K, name)) == np.sign(ref), name
+        assert _rel(term(K, name), ref) < 5e-3, name
+
+
+def test_box_corners_are_mitred_in_vabs():
+    """Giving each corner square to the top and bottom walls instead of splitting it on its
+    diagonal lowers the box's terms by 0.6 to 3 %: VABS's box has mitred corners."""
+    a = SolidSectionAnalysis(CASES["box_cus"](1, "Q8", corners="flanges"))
+    K = a.stiffness[np.ix_(VABS_FROM_ASM, VABS_FROM_ASM)]
+    lows = [term(K, n) / r - 1.0 for n, r in PUBLISHED["box_cus"]["terms"].items()]
+    assert max(lows) < -5e-3 and min(lows) > -4e-2
+
+
+def test_vabs_box_layup_sign_is_not_free():
+    a = SolidSectionAnalysis(CASES["box_cus"](1, "Q8", sign=-1.0))
+    K = a.stiffness[np.ix_(VABS_FROM_ASM, VABS_FROM_ASM)]
+    for name in ("K14", "K25", "K36"):
+        assert np.sign(term(K, name)) == -np.sign(PUBLISHED["box_cus"]["terms"][name]), name
+
+
+def test_vabs_pretwisted_strip():
+    """Yu et al. 2005's pretwisted strip, VABS's classical model to first order in the twist:
+    the zeroth-order terms within 1e-4 on a coarse mesh and the twist's extension-twist coupling S12 within
+    0.2 % (the published S13 of 25 is not reproduced; ``README.md``)."""
+    from run import pretwist
+    from reference import PRETWIST
+
+    r = pretwist("strip", levels=(1,))
+    got = {row["term"]: row["first_order"] for row in r["rows"]}
+    for name, ref in PRETWIST["strip"]["terms"].items():
+        if name == "S13":
+            continue
+        tol = 2e-3 if name == "S12" else 1e-4
+        assert _rel(got[name], ref) < tol, name

@@ -27,6 +27,16 @@
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
+- **Kernel-meshed sections.** `SolidSection.from_kernel_mesh` reads the geometry
+  kernel's own solid mesh and carries the ply tags, the wall stations and the
+  ply-thickness velocities, so it gives ply-angle and ply-thickness derivatives and the
+  2D GBT hoop release. The velocities are the kernel's and follow its convention: a
+  skin or a cap keeps its **outer mould line** and a ply that thickens pushes the plies
+  inside it inward; a web grows about its mid-line. `SolidSection.from_cut` keeps the
+  skin's mid-line instead (the outer face moves out by half the change), so the two
+  give different thickness derivatives of the same section: each is the exact derivative
+  of its own family of sections. Per-ply velocities need geometry kernel 0.9.16; on
+  0.9.15 a kernel mesh whose walls have several plies carries none.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
@@ -61,8 +71,9 @@
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
   thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
   `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
-  GBT matrices and layup derivatives of a curved section, and the wall strains of a curved
-  thin-walled section, are not available yet.
+  GBT matrices of a curved section and the wall strains of a curved thin-walled section are
+  not available yet. Both engines' curved sections have their layup derivatives (R8
+  sections 3.9 and 3.17).
 - **Thermal and moisture loads.** Thin-walled and 2D-meshed sections
   (`ThinWalledSection.hygrothermal`, `SolidSection.hygrothermal`,
   [R14](../r/R14_hygrothermal_sections.md)), on straight sections (not with
@@ -71,7 +82,8 @@
   section is rigid in its plane, so walls whose free expansion the section cannot follow
   rigidly (antisymmetric angle-ply webs, with thermal twisting moments) distort it near a
   clamp or rib, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
-  The contract does not carry the thermal forces yet, and they have no layup derivatives.
+  The contract carries each named load's free beam (3.7) and its layup derivatives (3.17,
+  R8 sections 3.11 and 3.18).
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).

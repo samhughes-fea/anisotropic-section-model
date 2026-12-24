@@ -43,7 +43,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from anisotropic_section_model.solid.material import SolidMaterial
+from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
 from anisotropic_section_model.thin_walled.laminate import material_lookup
@@ -477,13 +477,13 @@ def section_mesh_from_cut(
     elements, kinds, mids, thetas, alphas, labels, plies = [], [], [], [], [], [], []
     station_of: List[Optional[int]] = []                      # wall station of each element
     mat_ids: Dict[int, int] = {}
-    mats: Dict[int, SolidMaterial] = {}
+    mats: Dict[int, AnySolidMaterial] = {}
 
     def material_id(ply):
         key = id(ply.material)
         if key not in mat_ids:
             mat_ids[key] = len(mat_ids) + 1
-            mats[mat_ids[key]] = material_lookup(materials, ply.material) or SolidMaterial.from_material_card(ply.material)
+            mats[mat_ids[key]] = material_lookup(materials, ply.material) or material_from_card(ply.material)
         return mat_ids[key]
 
     def rows_of(lam):
@@ -807,6 +807,13 @@ def write_section_mesh_2d(path: str, meshes: Mapping[int, SectionMesh]) -> None:
     lines_tp = ["[Section_Tie_Point]", "[section_id] [node_id] [element_id] [xi] [eta]"]
     lines_s = ["[Section_Element_Station]", "[section_id] [element_id] [station]"]
     for sid, mesh in meshes.items():
+        if mesh.tilt is not None and any(mesh.tilt):
+            raise ValueError(f"section {sid}: section_mesh_2d.txt has no column for a ply's tilt "
+                             "(SectionMesh.tilt); solve the mesh directly")
+        general = sorted(m for m, mat in mesh.materials.items() if not isinstance(mat, SolidMaterial))
+        if general:
+            raise ValueError(f"section {sid}: materials {general} are general anisotropic (GeneralSolidMaterial), "
+                             "and section_mesh_2d.txt's [Solid_Material] block holds orthotropic constants only")
         velocities = getattr(mesh, "velocities", None)
         if velocities is not None:
             n_before = len(lines_v)
@@ -831,6 +838,7 @@ def write_section_mesh_2d(path: str, meshes: Mapping[int, SectionMesh]) -> None:
         for e, (conn, kind, m, th, al) in enumerate(zip(mesh.elements, mesh.kinds, mesh.material_ids, mesh.theta,
                                                        mesh.alpha), start=1):
             mat = mesh.materials[m]
+            assert isinstance(mat, SolidMaterial)         # refused above otherwise
             key = id(mat)
             if key not in mat_rows:
                 mat_rows[key] = (len(mat_rows) + 1, mat)

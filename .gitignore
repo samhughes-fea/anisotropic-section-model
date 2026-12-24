@@ -21,3 +21,5 @@ examples/07_beamdyn_windio_export/data/reference/
 
 # Sphinx build
 docs/_build/
+benchmarks/anba4_same_mesh/_work/
+benchmarks/opensg_same_mesh/_work/

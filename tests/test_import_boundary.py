@@ -7,7 +7,8 @@ material cards (``Ply``, ``MaterialCard``), ``Laminate``, ``integrate_abd`` and 
 for the wall law, ``ElasticProperties3D`` and ``rotate_stiffness_3d`` for the solid
 engine's 3D ply stiffness, ``HygrothermalEngine`` and ``HygrothermalState`` for the free
 strains of a thermal and moisture load, ``ThroughThicknessProfile`` and ``PlyProfile`` for
-free strains given ply by ply with eigenstrains, and for ply failure the strengths and the array exposures. LCM laminates and materials otherwise plug in by duck typing
+free strains given ply by ply with eigenstrains, ``free_resultant_derivatives`` and
+``transverse_shear_derivatives`` for the thin-walled engine's layup derivatives, and for ply failure the strengths and the array exposures. LCM laminates and materials otherwise plug in by duck typing
 (``WallLaminate.from_laminate``, ``SolidMaterial.from_material_card``). It does not import
 the geometry kernel (``ThinWalledSection.from_geometry`` reads a cut by duck typing) or
 the shell FE (``shell_fem``), which it meets only in tests and examples. The tools in
@@ -23,11 +24,15 @@ ALLOWED = {
     "laminate_constitutive_model.laminate_mechanics": {"Laminate", "Ply", "shear_transformation",
                                                        "strain_transformation"},
     "laminate_constitutive_model.laminate_kinematics": {"FSDTModel", "integrate_abd"},
+    "laminate_constitutive_model.laminate_damping": {"DampingProperties"},
+    "laminate_constitutive_model.laminate_derivatives": {"free_resultant_derivatives",
+                                                        "transverse_shear_derivatives"},
     "laminate_constitutive_model.laminate_hygrothermal": {"HygrothermalEngine", "HygrothermalProperties",
                                                           "HygrothermalState"},
     "laminate_constitutive_model.laminate_hygrothermal_profile": {"PlyProfile", "ThroughThicknessProfile"},
     "laminate_constitutive_model.laminate_materials": {"MaterialCard"},
-    "laminate_constitutive_model.laminate_materials_3d": {"ElasticProperties3D", "StrengthProperties3D",
+    "laminate_constitutive_model.laminate_materials_3d": {"AnisotropicProperties3D", "ElasticProperties3D",
+                                                          "StrengthProperties3D",
                                                           "bond_matrix_3d", "ply_axes_3d",
                                                           "rotate_stiffness_to_axes"},
     "laminate_constitutive_model.laminate_ply_exposure": {

@@ -19,6 +19,8 @@ back.
 | [V6](V6_strength_derivatives.md) | Strength and layup derivatives | Exposures at the strengths, linearity, derivatives against finite differences, ply stresses against a shell model | R7, R8 | `test_ply_failure.py`, `test_strength_checks.py`, `test_strength_layup_derivative.py`, `test_solid_layup_sensitivity.py`, examples 14, 15 and 44 |
 | [V7](V7_examples.md) | The worked examples | Each example's checks, count and margin | all | `test_examples.py`, CI's `examples` job |
 | [V8](V8_precomp_same_section.md) | PreComp on the same section | The thin-walled section against PreComp (through WISDEM) on four tubes, after PreComp's outer perimeter and per-ply hoop condensation | R2 | `test_benchmark_precomp_same_section.py`, `benchmarks/precomp_same_section` |
+| [V9](V9_anba4_same_mesh.md) | ANBA4 on the same mesh | The solid section against ANBA4 run on identical triangle meshes, 10 cases: 6 × 6, mass matrix, centres and cell-mean stresses; converged meshes | R3, R7 | `test_benchmark_anba4_same_mesh.py`, `benchmarks/anba4_same_mesh` |
+| [V10](V10_opensg.md) | OpenSG on the same mesh and on 3D segments | The solid section against OpenSG on the same Q4 meshes (6 x 6, mass); tapered and pretwisted segments against OpenSG's 3D segments | R3, R9 | `test_benchmark_opensg.py`, `benchmarks/opensg_same_mesh` |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -52,9 +54,10 @@ licence holders, as BECAS's does, is kept only with the local installation.
 
 | Code | What it is | Licence | Documentation | Used in |
 |---|---|---|---|---|
-| OpenSG | Multiscale constitutive modelling by the mechanics of structure genome: beam, plate and 3D solid properties with ply stresses; an open alternative to BECAS and VABS {cite:p}`bagla2025opensg` | Apache-2.0 | [manual](https://wenbinyugroup.github.io/OpenSG/index.html), [source](https://github.com/wenbinyugroup/OpenSG) | planned ([D9](../d/D9_roadmap.md#later)) |
+| OpenSG | Multiscale constitutive modelling by the mechanics of structure genome: beam, plate and 3D solid properties with ply stresses; an open alternative to BECAS and VABS {cite:p}`bagla2025opensg` | Apache-2.0 | [manual](https://wenbinyugroup.github.io/OpenSG/index.html), [source](https://github.com/wenbinyugroup/OpenSG) | [V10](V10_opensg.md) |
 | VABS | Variational asymptotic beam sectional analysis {cite:p}`yu2002` | proprietary | [vabs-doc](https://github.com/wenbinyugroup/vabs-doc), the most complete VABS documentation (Sphinx sources) | [V3](V3_published_becas_vabs.md) |
 | BECAS | Cross-section analysis of anisotropic, inhomogeneous sections of any geometry {cite:p}`blasques2012manual` | licensed (DTU agreement) | user's manual, cited, readable only with a BECAS licence | [V2](V2_becas_same_mesh.md), [V3](V3_published_becas_vabs.md) |
+| ANBA4 | Anisotropic beam section analysis by generalised eigenvectors {cite:p}`morandini2010` | open source | [source](https://github.com/ANBA4/anba4) | [V9](V9_anba4_same_mesh.md) |
 | PreComp | Thin-wall blade section properties {cite:p}`bir2006` | free (NREL) | user's guide | [V8](V8_precomp_same_section.md) |
 
 OpenSG's report derives its beam models (shell cross-sections, tapered beams, panel
@@ -74,4 +77,6 @@ V5_beams_beamdyn
 V6_strength_derivatives
 V7_examples
 V8_precomp_same_section
+V9_anba4_same_mesh
+V10_opensg
 ```

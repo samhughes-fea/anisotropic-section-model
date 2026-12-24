@@ -43,7 +43,8 @@ The geometry kernel is an optional dependency (Python 3.11 or later):
 Only the cut object is used here, so this module imports nothing from it.
 
 Layer extents. Where a layup tool places plies as the kernel's layer extents,
-``cut_layer_assignment(cut, geo, extents)`` gives each mid-surface segment its own
+the kernel section jet's ``layer_assignment(extents)`` (``blade.probe(field, s)``) gives
+each mid-surface segment of ``jet.cut`` its own
 layer keys and thicknesses; ``segment_laminates`` (and
 ``ThinWalledSection.from_layered_cut``) then take one laminate per segment from a
 ``laminate_for(keys, thicknesses, z)`` callable, as a ply book gives it.
@@ -147,8 +148,8 @@ def _resolve(lam: Any, key: str, library: Optional[Mapping[int, WallLaminate]]) 
 def segment_laminates(cut, layers, laminate_for, thickness_tol: Optional[float] = 0.01):
     """One laminate per segment of ``cut.mid_surface()``, from the segment's own layer keys.
 
-    ``layers`` is the kernel's ``cut_layer_assignment(cut, geo, extents)`` for this cut
-    (``implicit_geometry_kernel.blade``): per mid-surface segment, the layer keys and
+    ``layers`` is the kernel section jet's ``layer_assignment(extents)`` for this cut
+    (``cut = jet.cut``, ``jet = implicit_geometry_kernel.blade.probe(field, s)``): per mid-surface segment, the layer keys and
     thicknesses of the extents that reach it, innermost first. A segment no extent
     reaches keeps its wall labels and wall thicknesses (a capped skin: cap, then skin).
     ``laminate_for(keys, thicknesses, z)`` is called once per distinct set of

@@ -16,7 +16,7 @@ import numpy as np
 
 from implicit_geometry_kernel import BladeGeometry
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
-from implicit_geometry_kernel.mesh.shell.fields import assign_sub_partitions
+from implicit_geometry_kernel.mesh import assign_sub_partitions
 from implicit_geometry_kernel.structure import SubPartition
 from shell_fem import (
     Airfoil,
@@ -174,10 +174,10 @@ def build_segment(st, length, n_span, h_perimeter, element="quad8_curved", tip_c
     if webs:
         web_lams = [laminate(lam) for _, lam in webs]
         geo = BladeGeometry(stations, "2D-F-LC-0R", t_skin, 0.0, [w.thickness for w in web_lams],
-                            web_positions=tuple(x for x, _ in webs), pitch_axis=pa)
+                            web_positions=tuple(x for x, _ in webs), pitch_axis=pa, trailing_edge="pinch")
     else:
         web_lams = []
-        geo = BladeGeometry(stations, "0A-LC-0R", t_skin, pitch_axis=pa)
+        geo = BladeGeometry(stations, "0A-LC-0R", t_skin, pitch_axis=pa, trailing_edge="pinch")
 
     xs = np.linspace(0.0, 1.0, 2001)
     perimeter = sum(np.sum(np.hypot(np.diff(xs), np.diff(af.surface(side, xs)))) for side in ("upper", "lower"))

@@ -3,12 +3,14 @@
 
 A parameter is one ply of one laminate (``thin_walled.layup_sensitivity.LayupParameter``):
 the elements the mesh tags with that ply (``SectionMesh.plies``) turn with its angle, and
-the nodes move with its thickness as ``SectionMesh.velocities`` says (each stack stays
+the nodes move with its thickness as ``SectionMesh.velocities`` says. ``TiltParameter``
+turns the same elements' ply plane out of the wall plane (``SectionMesh.tilt``): a 2D mesh
+has it, a thin wall does not, so it is a parameter of this module only (each stack stays
 centred on its wall's mid-line, as for thin-walled sections, so the two derivatives agree).
 
 Every step is differentiated exactly, with no finite differences:
 
-1. **Material** (angle). ``C = T C_m T^T`` with ``T`` the bond matrix of the material axes
+1. **Material** (angle or tilt). ``C = T C_m T^T`` with ``T`` the bond matrix of the material axes
    ``R``; ``T`` is bilinear in ``R``, so ``dT = T(dR, R) + T(R, dR)`` with ``dR`` the
    derivative of the axes, and ``dC = dT C_m T^T + T C_m dT^T``.
 2. **Geometry** (thickness). With the node velocity ``V`` each quadrature point moves by
@@ -35,110 +37,104 @@ Every step is differentiated exactly, with no finite differences:
    ``int rho omega^2`` by the product rule.
 6. **Second-order terms** (``geometric=True``) and the axial quadrature ``[y, z, w E_x]``
    are products of the stresses, ``w``, ``y``, ``z`` and ``E_x``.
+7. **Curved, twisted and tapered sections** (``initial_curvature``, ``taper_rates``, either
+   taper order). Steps 2 and 3 run on the points and solves of that geometry:
+   ``operator_derivative`` differentiates its points and matrices and the tangents of its
+   solves (R8 section 3.9). A tapered section's restrained warping is its prismatic
+   station's, so its Benscoter derivative is the station's with the tapered 6 x 6's.
 
 Public API
 ----------
-material_derivative, solid_section_derivative.
+TiltParameter, material_derivative, solid_section_derivative, point_stress_derivative.
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass
+from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 import numpy.typing as npt
 import scipy.sparse as sp
 
-from anisotropic_section_model.solid.elements import quadrature, shape
+from anisotropic_section_model.solid.elements import shape
 from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
-from anisotropic_section_model.solid.material import _PAIRS, material_axes
-from anisotropic_section_model.solid.section_analysis import _operators
+from anisotropic_section_model.solid.material import material_axes
+from anisotropic_section_model.solid.operator_derivative import (STILL, PointRate, _bond_pair, constraint_rate,
+                                                                 curved_solution_rate,
+                                                                 matrices_rate, point_rates, taper_jets_rate,
+                                                                 tapered_solution_2_rate, tapered_solution_rate)
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, SectionDerivative,
                                                                      _wall_axial_derivative, derivative_to_b)
 
-__all__ = ["material_derivative", "solid_section_derivative", "point_stress_derivative"]
+__all__ = ["TiltParameter", "material_derivative", "solid_section_derivative", "point_stress_derivative"]
+
+
+@dataclass(frozen=True)
+class TiltParameter:
+    """The tilt (per degree) of ply ``ply`` (0-based, bottom first) of laminate ``laminate_id``:
+    its elements' ply plane turning about the wall direction (``SectionMesh.tilt``). Used as a
+    ``LayupParameter`` by this module's functions and ``SectionStrength`` on a 2D mesh."""
+
+    laminate_id: int
+    ply: int
+    kind: str = "tilt"
+
+    def __post_init__(self) -> None:
+        if self.kind != "tilt":
+            raise ValueError(f"TiltParameter.kind is 'tilt', got {self.kind!r}")
+
+    @property
+    def label(self) -> str:
+        return f"L{self.laminate_id}.p{self.ply + 1}.tilt"
+
+
+_TURNS = ("angle", "tilt")                              # kinds that turn the material axes
 
 _MASS_KEYS = ("m", "my", "mz", "yy", "zz", "yz")
 
 
-def _bond_pair(R: np.ndarray, dR: np.ndarray) -> np.ndarray:
-    """``T(R, dR) + T(dR, R)``: the derivative of ``bond_matrix`` along ``dR``."""
-    T = np.zeros((6, 6))
-    for I, (i, j) in enumerate(_PAIRS):
-        for J, (k, m) in enumerate(_PAIRS):
-            v = R[i, k] * dR[j, m] + dR[i, k] * R[j, m]
-            if k != m:
-                v += R[i, m] * dR[j, k] + dR[i, m] * R[j, k]
-            T[I, J] = v
-    return T
-
-
-def _axes_rate(theta_deg: float, alpha_deg: float) -> np.ndarray:
-    """``d material_axes / d theta`` (3, 3, per degree)."""
-    th, al = np.deg2rad(theta_deg), np.deg2rad(alpha_deg)
+def _axes_rate(theta_deg: float, alpha_deg: float, tilt_deg: float = 0.0, kind: str = "angle") -> np.ndarray:
+    """``d material_axes / d theta`` or ``/ d phi`` (``kind`` ``"angle"`` or ``"tilt"``; 3, 3, per degree)."""
+    th, al, ph = np.deg2rad(theta_deg), np.deg2rad(alpha_deg), np.deg2rad(tilt_deg)
     x = np.array([1.0, 0.0, 0.0])
     s = np.array([0.0, np.cos(al), np.sin(al)])
-    de1 = -np.sin(th) * x + np.cos(th) * s
-    de2 = -np.cos(th) * x - np.sin(th) * s
-    return np.deg2rad(1.0) * np.column_stack([de1, de2, np.zeros(3)])
+    n = np.array([0.0, -np.sin(al), np.cos(al)])
+    d1 = np.cos(ph) * x + np.sin(ph) * n
+    if kind == "angle":
+        de1 = -np.sin(th) * d1 + np.cos(th) * s
+        de2 = -np.cos(th) * d1 - np.sin(th) * s
+        de3 = np.zeros(3)
+    elif kind == "tilt":
+        dd1 = -np.sin(ph) * x + np.cos(ph) * n
+        de1, de2, de3 = np.cos(th) * dd1, -np.sin(th) * dd1, np.cross(dd1, s)
+    else:
+        raise ValueError(f"kind must be 'angle' or 'tilt', got {kind!r}")
+    return np.deg2rad(1.0) * np.column_stack([de1, de2, de3])
 
 
-def material_derivative(material, theta_deg: float, alpha_deg: float) -> npt.NDArray[np.float64]:
-    """``d C / d theta`` (6, 6, per degree) of ``SolidMaterial.stiffness_in_section``."""
-    R = material_axes(theta_deg, alpha_deg)
-    T, dT = bond_matrix_3d(R), _bond_pair(R, _axes_rate(theta_deg, alpha_deg))
-    Cm = material.stiffness()
+def material_derivative(material, theta_deg: float, alpha_deg: float, tilt_deg: float = 0.0,
+                        kind: str = "angle", loss: bool = False) -> npt.NDArray[np.float64]:
+    """``d C / d theta`` (``kind="angle"``) or ``d C / d phi`` (``kind="tilt"``), (6, 6, per
+    degree), of the material's ``stiffness_in_section(theta, alpha, phi)``; with ``loss``, of
+    its ``loss_stiffness_in_section`` (the loss stiffness turns with ``C``)."""
+    R = material_axes(theta_deg, alpha_deg, tilt_deg)
+    T, dT = bond_matrix_3d(R), _bond_pair(R, _axes_rate(theta_deg, alpha_deg, tilt_deg, kind))
+    Cm = material.loss_stiffness() if loss else material.stiffness()
     dC = dT @ Cm @ T.T + T @ Cm @ dT.T
     return 0.5 * (dC + dC.T)
 
 
 # ---------------------------------------------------------------------- the design change
-class _Rate:
-    """The derivative of one quadrature point's data: ``dw``, ``dy``, ``dz``, ``dZ``, ``dB``
-    (``None`` when the point does not move) and ``dC`` (``None`` when its stiffness does not
-    change)."""
-
-    __slots__ = ("dw", "dy", "dz", "dZ", "dB", "dC")
-
-    def __init__(self, dw=0.0, dy=0.0, dz=0.0, dZ=None, dB=None, dC=None):
-        self.dw, self.dy, self.dz, self.dZ, self.dB, self.dC = dw, dy, dz, dZ, dB, dC
-
-    @property
-    def moves(self) -> bool:
-        return self.dB is not None
+#: the derivative of one point's data (``operator_derivative.PointRate``)
+_Rate = PointRate
+_STILL = STILL
 
 
-_STILL = _Rate()
-
-
-def _point_rates(an, dC: Dict[int, np.ndarray], V: Optional[np.ndarray]) -> List[_Rate]:
-    """``_Rate`` of every point of ``an._points`` (step 2 of the module docstring)."""
-    mesh = an.mesh
-    if V is None:
-        return [_Rate(dC=dC[p.element]) if p.element in dC else _STILL for p in an._points]
-    out = []
-    points = iter(an._points)
-    for e, (conn, kind) in enumerate(zip(mesh.elements, mesh.kinds)):
-        X, Ve = mesh.nodes[conn], V[conn]
-        moving = bool(np.any(Ve))
-        for xi, w in zip(*quadrature(kind)):
-            p = next(points)
-            if p.element != e:
-                raise RuntimeError("the quadrature points are not in element order")
-            if not moving:
-                out.append(_Rate(dC=dC.get(e)))
-                continue
-            N, dNn = shape(kind, *xi)
-            J, dJ = dNn @ X, dNn @ Ve
-            JidJ = np.linalg.solve(J, dJ)
-            G = np.linalg.solve(J, dNn)
-            dG = -JidJ @ G
-            dy, dz = N @ Ve
-            Z0, dB, _ = _operators(0.0, 0.0, N, dG)
-            dZ = _operators(dy, dz, N, dG)[0] - Z0
-            out.append(_Rate(p.weight * float(np.trace(JidJ)), float(dy), float(dz), dZ, dB, dC.get(e)))
-    return out
+def _point_rates(an, dC: Dict[int, np.ndarray], V: Optional[np.ndarray], velocity_rates=None) -> List[PointRate]:
+    """``PointRate`` of every point of ``an._points`` on any geometry (``operator_derivative.point_rates``)."""
+    return point_rates(an, dC, V, velocity_rates=velocity_rates)
 
 
 def _tie_rate(an, V: np.ndarray) -> Optional[sp.csr_matrix]:
@@ -237,9 +233,9 @@ def _assemble(an, rates: List[_Rate]) -> Dict[str, Any]:
     reduction (``full``) for the point rates ``rates``."""
     nf = an.n_full
     rr, cc, ev, cv = [], [], [], []
-    R = np.zeros((nf, 6))
-    L = np.zeros((nf, 6))
-    A = np.zeros((6, 6))
+    R = np.zeros((nf, 6), dtype=an._dtype)
+    L = np.zeros((nf, 6), dtype=an._dtype)
+    A = np.zeros((6, 6), dtype=an._dtype)
     for p, q in zip(an._points, rates):
         if q is _STILL or (q.dC is None and not q.moves):
             continue
@@ -288,8 +284,8 @@ def _full_matrices(an):
     if cache is None:
         nf = an.n_full
         rr, cc, ev, cv = [], [], [], []
-        R = np.zeros((nf, 6))
-        L = np.zeros((nf, 6))
+        R = np.zeros((nf, 6), dtype=an._dtype)
+        L = np.zeros((nf, 6), dtype=an._dtype)
         for p in an._points:
             d, w = p.dofs, p.weight
             CB, CZ = p.C @ p.B, p.C @ p.Z
@@ -330,6 +326,8 @@ def _dphi(an, p, q: _Rate, sol, dsol) -> np.ndarray:
     out = an._phi(p, dP0, dW0f, dW1f)
     if q.moves:
         out = out + q.dZ @ P0 + q.dB @ W0f[p.dofs]
+        if q.dNx is not None:
+            out = out + q.dNx @ W1f[p.dofs]
     return out
 
 
@@ -362,7 +360,8 @@ def _zero(param, an, benscoter, geometric, moves=False) -> SectionDerivative:
     return SectionDerivative(param, z6, z6.copy(), {k: 0.0 for k in _MASS_KEYS}, z6.copy(),
                              np.zeros((8, 8)) if benscoter else None, 0.0,
                              np.zeros((7, 6)) if geometric else None, np.zeros(n), 0.0,
-                             axial_positions=np.zeros((n, 2)) if moves else None)
+                             axial_positions=np.zeros((n, 2)) if moves else None,
+                             damping=z6.copy() if an.has_damping else None)
 
 
 def _axial_modulus_derivative(C: np.ndarray, dC: np.ndarray) -> float:
@@ -400,8 +399,9 @@ def _mass_rate(an, rates: List[_Rate]) -> Dict[str, float]:
     return t
 
 
-def _parameter_rates(an, param: LayupParameter):
-    """The point rates and tie-matrix rate of ``param``, or ``None`` when it tags no element."""
+def _parameter_rates(an, param: LayupParameter, loss: bool = False):
+    """The point rates and tie-matrix rate of ``param``, or ``None`` when it tags no element.
+    With ``loss`` (``an`` the loss twin) the material rate is complex, ``dC + i dC''``."""
     mesh = an.mesh
     if mesh.plies is None:
         raise ValueError(f"section {mesh.section_id}: the 2D mesh has no ply tags (SectionMesh.plies, "
@@ -414,13 +414,26 @@ def _parameter_rates(an, param: LayupParameter):
         dC: Dict[int, np.ndarray] = {}
         V = _velocity(mesh, param)
         return dC, V, _point_rates(an, dC, V), _tie_rate(an, V)
-    dC = {e: material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e], mesh.alpha[e]) for e in elems}
+    if param.kind not in _TURNS:
+        raise ValueError(f"a 2D section takes a ply's angle, tilt or thickness, not {param.kind!r}")
+    dC = {e: material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e], mesh.alpha[e],
+                                 mesh.tilt_of(e), param.kind) for e in elems}
+    if loss:
+        dC = {e: dC[e] + 1j * material_derivative(mesh.materials[mesh.material_ids[e]], mesh.theta[e],
+                                                  mesh.alpha[e], mesh.tilt_of(e), param.kind, loss=True)
+              for e in elems}
     return dC, None, _point_rates(an, dC, None), None
 
 
-def _fields_rate(an, rates: List[_Rate], dT):
+def _fields_rate(an, rates: List[_Rate], dT, dC: Optional[Dict[int, np.ndarray]] = None,
+                 V: Optional[np.ndarray] = None):
     """``d E``, ``d R`` ... (``_reduce``) and the Saint-Venant fields ``(P0, W0, W1)`` (full
-    DOFs) with their derivative: the two solves of step 3."""
+    DOFs) with their derivative: the two solves of step 3 on a straight section, the
+    tangents of ``operator_derivative`` on a curved, twisted or tapered one (``dC`` and ``V``,
+    the parameter's material and node rates, rebuild the moved stations of a second-order
+    taper)."""
+    if getattr(an, "_rates", None) is not None or getattr(an, "taper_rates", None) is not None:
+        return _general_fields_rate(an, rates, dT, dC or {}, V)
     m = an._matrices
     dm = _reduce(an, _assemble(an, rates), dT)
     nd = an.n_dof
@@ -433,7 +446,7 @@ def _fields_rate(an, rates: List[_Rate], dT):
     W0, W1 = W0f[free_dofs], W1f[free_dofs]
 
     def dS_times(W, P):
-        out = np.zeros((n_tot, W.shape[1]))
+        out = np.zeros((n_tot, W.shape[1]), dtype=an._dtype)
         out[:nd] = dm["E"] @ W + dm["R"] @ P
         out[nd:nd + 6] = dm["R"].T @ W + dm["A"] @ P
         return out
@@ -441,7 +454,7 @@ def _fields_rate(an, rates: List[_Rate], dT):
     dX1 = lu.solve(-dS_times(W1, P1))
     dW1, dP1 = dX1[:nd], dX1[nd:nd + 6]
     Cx, L, dCx, dL = m["Cx"], m["L"], dm["Cx"], dm["L"]
-    drhs = np.zeros((n_tot, 6))
+    drhs = np.zeros((n_tot, 6), dtype=an._dtype)
     drhs[:nd] = -(dCx - dCx.T) @ W1 - (Cx - Cx.T) @ dW1 + dL @ P1 + L @ dP1
     drhs[nd:nd + 6] = -dL.T @ W1 - L.T @ dW1
     dX0 = lu.solve(drhs - dS_times(W0, P0))
@@ -450,6 +463,34 @@ def _fields_rate(an, rates: List[_Rate], dT):
     if dT is not None:
         dW0f, dW1f = dW0f + dT @ W0, dW1f + dT @ W1
     return dm, (P0, W0f, W1f), (dP0, dW0f, dW1f)
+
+
+def _general_fields_rate(an, rates: List[_Rate], dT, dC: Dict[int, np.ndarray], V: Optional[np.ndarray]):
+    """``_fields_rate`` of a curved, twisted or tapered section: the matrix rates
+    (``operator_derivative.matrices_rate``) through the tangent of the section's own solve."""
+    m = an._matrices
+    D = an._independent(m["D_modes"])
+    dm = matrices_rate(an, rates, dT)
+    dD, dDx = constraint_rate(an, rates, V, dT)
+    if getattr(an, "taper_rates", None) is not None and an.taper_order == 2:
+        def rates_of(a, x):
+            if a is an:
+                return rates, dT, V
+            return point_rates(a, dC, V), (_tie_rate(a, V) if V is not None else None), V
+
+        G, P, W1, P1 = tapered_solution_2_rate(an, D, taper_jets_rate(an, rates_of))
+    elif getattr(an, "taper_rates", None) is not None:
+        G, P, W1, P1 = tapered_solution_rate(an, D, dm, dD, dDx)
+    else:
+        G, P, W1, P1 = curved_solution_rate(an, D, dm, dD)
+    T = an.T
+    z = np.zeros_like(G.v)
+    dW0f, dW1f = T @ (G.d if G.d is not None else z), T @ (W1.d if W1.d is not None else z)
+    if dT is not None:
+        dW0f, dW1f = dW0f + dT @ G.v, dW1f + dT @ W1.v
+    sol = an._solution
+    dP0 = P.d if P.d is not None else np.zeros((6, 6), dtype=an._dtype)
+    return dm, (sol["P0"], sol["W0"], sol["W1"]), (dP0, dW0f, dW1f)
 
 
 def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64]:
@@ -465,8 +506,8 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
     got = _parameter_rates(an, param)
     if got is None:
         return np.zeros((n, 6, 6))
-    dC, _, rates, dT = got
-    _, fields, dfields = _fields_rate(an, rates, dT)
+    dC, V, rates, dT = got
+    _, fields, dfields = _fields_rate(an, rates, dT, dC, V)
     P0, W0f, W1f = fields
     out = np.empty((n, 6, 6))
     for i, (p, q) in enumerate(zip(an._points, rates)):
@@ -477,19 +518,25 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
         dsig = p.C @ deps
         if q.dC is not None:
             dsig = dsig + q.dC @ eps
-        T = bond_matrix_3d(material_axes(mesh.theta[e], mesh.alpha[e]))
+        R = mesh.element_axes(e)
+        T = bond_matrix_3d(R)
         s_mat = np.linalg.solve(T, sig)
-        if e in dC and param.kind == "angle":
-            R = material_axes(mesh.theta[e], mesh.alpha[e])
-            dsig = dsig - _bond_pair(R, _axes_rate(mesh.theta[e], mesh.alpha[e])) @ s_mat
+        if e in dC and param.kind in _TURNS:
+            dR = _axes_rate(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e), param.kind)
+            dsig = dsig - _bond_pair(R, dR) @ s_mat
         out[i] = np.linalg.solve(T, dsig)
     return out
 
 
 def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
                              geometric: bool = False, taper=None,
-                             laminates: Optional[Dict[int, Any]] = None) -> SectionDerivative:
-    """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle or ply-thickness ``param``.
+                             laminates: Optional[Dict[int, Any]] = None, *,
+                             mode_basis: Optional[str] = None, mode_basis_modes: int = 0,
+                             hygrothermal: Optional[Mapping[str, Any]] = None,
+                             mode_basis_geometric: bool = False,
+                             prestress_loads: Optional[Mapping[str, Any]] = None) -> SectionDerivative:
+    """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle, ply-thickness or ply-tilt
+    (``TiltParameter``) ``param``.
 
     The fields are those of ``thin_walled.layup_sensitivity.SectionDerivative`` (frame B,
     about the origin). A thickness also gives ``axial_positions``, the
@@ -508,8 +555,38 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
     (``SectionTaper.parts``, a thin-walled taper such as ``section_taper_from_geometry``
     gives) needs it: ``section_analysis_derivative`` then adds ``d.wall_axial`` times the
     laminate's share, exactly as for a thin-walled section. Without ``laminates`` it is 0.
+
+    ``mode_basis``, ``mode_basis_modes``, ``hygrothermal``, ``mode_basis_geometric`` and
+    ``prestress_loads`` are ``SectionAnalysis.from_solid``'s: with them the derivative also
+    carries ``mode_basis`` (``solid.mode_basis_derivative.mode_basis_derivative`` of that
+    basis, its named loads' vectors included) and ``hygrothermal`` (per name, the
+    derivatives of the free beam strains and forces, ``hygrothermal_derivative``), which
+    ``section_analysis_derivative`` passes on (contract v3.17). Every geometry is exact:
+    straight, curved, twisted and tapered, to first or second order.
     """
-    return derivative_to_b(_engine_solid_section_derivative(an, param, benscoter, geometric, taper, laminates))
+    from dataclasses import replace
+
+    d = _engine_solid_section_derivative(an, param, benscoter, geometric, taper, laminates)
+    if mode_basis is not None:
+        from anisotropic_section_model.solid.mode_basis_derivative import mode_basis_derivative
+
+        d = replace(d, mode_basis=mode_basis_derivative(an, param, mode_basis, int(mode_basis_modes),
+                                                        loads=dict(hygrothermal) if hygrothermal else None,
+                                                        geometric=mode_basis_geometric,
+                                                        prestress_loads=prestress_loads))
+    elif mode_basis_geometric or prestress_loads:
+        raise ValueError("mode_basis_geometric and prestress_loads need a mode_basis")
+    if hygrothermal:
+        from anisotropic_section_model.section_analysis import SectionHygrothermal
+        from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative
+
+        out = {}
+        for name, load in hygrothermal.items():
+            h = hygrothermal_derivative(an, load, param)
+            out[str(name)] = SectionHygrothermal(np.array(h.free_strains, dtype=np.float64),
+                                                 np.array(h.forces, dtype=np.float64))
+        d = replace(d, hygrothermal=out)
+    return derivative_to_b(d)
 
 
 def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool = False, geometric: bool = False,
@@ -517,15 +594,8 @@ def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool 
     """``solid_section_derivative`` in the engine frame (the solver's own)."""
     from dataclasses import replace
 
-    if getattr(an, "_rates", None) is not None:
-        raise NotImplementedError("layup derivatives of a section solved with initial_curvature are not "
-                                  "available yet")
-    if getattr(an, "taper_rates", None) is not None:
-        raise NotImplementedError("layup derivatives of a section solved with taper_rates are not available "
-                                  "yet: use the prismatic mesh with SectionAnalysis.with_taper")
-
     d = _solid_section_derivative(an, param, benscoter, geometric)
-    if laminates is not None and param.laminate_id in laminates:
+    if laminates is not None and param.laminate_id in laminates and param.kind != "tilt":
         d = replace(d, wall_axial=_wall_axial_derivative(laminates[param.laminate_id], param))
     if taper is None:
         return d
@@ -542,17 +612,11 @@ def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geomet
         return _zero(param, an, benscoter, geometric, moves=thickness)
     dC, V, rates, dT = got
 
-    dm, fields, dfields = _fields_rate(an, rates, dT)
+    dm, fields, dfields = _fields_rate(an, rates, dT, dC, V)
     P0, W0f, W1f = fields
 
     phi = an._phi
-    dF = np.zeros((6, 6))
-    for p, q in zip(an._points, rates):
-        dF += _energy_rate(p, q, phi(p, P0, W0f, W1f), _dphi(an, p, q, fields, dfields))
-    dF = 0.5 * (dF + dF.T)
-    K = an._stiffness
-    dK = -K @ dF @ K
-    dK = 0.5 * (dK + dK.T)
+    dF, dK = _stiffness_rate(an, rates, fields, dfields)
 
     dEx = {e: _axial_modulus_derivative(mesh.element_stiffness(e), dC[e]) for e in dC}
     Ex = an._axial_modulus
@@ -561,7 +625,7 @@ def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geomet
 
     dH = None
     if geometric:
-        dH = np.zeros((7, 6))
+        dH = np.zeros((7, 6), dtype=an._dtype)
         for p, q in zip(an._points, rates):
             Phi = phi(p, P0, W0f, W1f)
             ds = p.C @ _dphi(an, p, q, fields, dfields)
@@ -570,13 +634,48 @@ def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geomet
             dH += _geometric_rows_rate(p, q, p.C @ Phi, ds)
 
     dK8, dI = None, 0.0
-    if benscoter:
+    if benscoter and getattr(an, "taper_rates", None) is not None:
+        # the prismatic station's restrained warping with the tapered 6 x 6 (``_benscoter``)
+        st = an._straight
+        _, Vs, rs, dTs = _parameter_rates(st, param)
+        dms, fs, dfs = _fields_rate(st, rs, dTs, dC, Vs)
+        dK8, dI = _benscoter_derivative(st, rs, dEx, dms, dTs, Vs, fs, dfs, _stiffness_rate(st, rs, fs, dfs)[1])
+        dK8[:6, :6] = dK
+    elif benscoter:
         dK8, dI = _benscoter_derivative(an, rates, dEx, dm, dT, V, fields, dfields, dK)
     dmass = _mass_rate(an, rates)
     from anisotropic_section_model.thin_walled.layup_sensitivity import _mass_matrix
 
     return SectionDerivative(param, dF, dK, dmass, _mass_matrix(dmass), dK8, dI, dH, dw, 0.0,
-                             axial_positions=dpos)
+                             axial_positions=dpos, damping=_damping_rate(an, param))
+
+
+def _damping_rate(an, param: LayupParameter) -> Optional[npt.NDArray[np.float64]]:
+    """``d damping_matrix`` (6, 6): ``Im dK`` of the loss twin (complex moduli ``C + i C''``,
+    ``_loss_twin``), the elastic derivative taken in complex arithmetic with the material rate
+    ``dC + i dC''`` (R8.17); ``None`` on an undamped section."""
+    if not an.has_damping:
+        return None
+    tw = an._loss_twin
+    got = _parameter_rates(tw, param, loss=True)
+    if got is None:
+        return np.zeros((6, 6))
+    dC, V, rates, dT = got
+    _, fields, dfields = _fields_rate(tw, rates, dT, dC, V)
+    dD = np.asarray(_stiffness_rate(tw, rates, fields, dfields)[1]).imag
+    return 0.5 * (dD + dD.T)
+
+
+def _stiffness_rate(an, rates, fields, dfields):
+    """``(d flexibility, d stiffness)`` from the fields and their derivatives (step 3)."""
+    P0, W0f, W1f = fields
+    dF = np.zeros((6, 6), dtype=an._dtype)
+    for p, q in zip(an._points, rates):
+        dF += _energy_rate(p, q, an._phi(p, P0, W0f, W1f), _dphi(an, p, q, fields, dfields))
+    dF = 0.5 * (dF + dF.T)
+    K = an._stiffness
+    dK = -K @ dF @ K
+    return dF, 0.5 * (dK + dK.T)
 
 
 def _constraint_rate(an, rates, V, dT) -> np.ndarray:
@@ -614,12 +713,21 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
     # constraint moves with the nodes: D^T d omega = -dD^T omega
     omega_full, c = an._torsion_warping
     omega = omega_full[free_dofs]
-    rhs = np.zeros(n4)
-    rhs[:nd] = -dm["R"][:, 5] - dm["E"] @ omega
+    # the multipliers: zero on a straight section, whose rigid warping is strain-free; on a
+    # curved one the frame's turning strains it, so the constraint carries a load
+    rhs0 = np.zeros(n4)
+    rhs0[:nd] = -m["R"][:, 5]
+    lam = lu.solve(rhs0)[nd:]
+    dD4 = None
     if V is not None:
         Dm = m["D_modes"][:, :4]
         Q = np.linalg.lstsq(Dm, D4, rcond=None)[0]             # D4 = Dm Q
-        rhs[nd:] = -Q.T @ (_constraint_rate(an, rates, V, dT) @ omega)
+        dD4 = (_constraint_rate(an, rates, V, dT).T @ Q)
+    rhs = np.zeros(n4)
+    rhs[:nd] = -dm["R"][:, 5] - dm["E"] @ omega
+    if dD4 is not None:
+        rhs[:nd] -= dD4 @ lam
+        rhs[nd:] = -dD4.T @ omega
     domega_full = an.T @ lu.solve(rhs)[:nd]
     if dT is not None:
         domega_full = domega_full + dT @ omega
@@ -652,6 +760,11 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
     g = an._relaxed_gradient
     rhs = np.zeros(n4)
     rhs[:nd] = -(dm["Cx"] @ om_t[free_dofs]) - m["Cx"] @ dom_t[free_dofs] - dm["E"] @ g[free_dofs]
+    if dD4 is not None:
+        rhs0 = np.zeros(n4)
+        rhs0[:nd] = -(m["Cx"] @ om_t[free_dofs])
+        rhs[:nd] -= dD4 @ lu.solve(rhs0)[nd:]
+        rhs[nd:] = -dD4.T @ g[free_dofs]
     dg = an.T @ lu.solve(rhs)[:nd]
     if dT is not None:
         dg = dg + dT @ g[free_dofs]
@@ -669,6 +782,8 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
         if q.moves:
             dGp[:, 6] += q.dB @ om_t[p.dofs]
             dGp[:, 7] += q.dB @ g[p.dofs]
+            if q.dNx is not None:
+                dGp[:, 7] += q.dNx @ om_t[p.dofs]
         # K[:6, 6] takes all of B omega (GB-006); K[6:, 6:] the primary part
         Gf, dGf = Gp.copy(), dGp.copy()
         Gf[:, 6] = p.B @ om_t[p.dofs]

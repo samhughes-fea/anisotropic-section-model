@@ -19,7 +19,16 @@ BECAS*, Risø-R-1785, DTU, 2011/2012, section 4.2, cases S1, S2, S3, C1, C2). Th
 are from Chen, Yu and Capellaro, "A critical assessment of computer tools for calculating
 composite wind turbine blade properties", *Wind Energy* 13 (2010) 497-516 (the circular
 tube), and from Yu, Hodges and Ho, "Variational asymptotic beam sectional analysis - an
-updated version", *Int. J. Eng. Sci.* 59 (2012) 40-64 (the multi-layer composite pipe).
+updated version", *Int. J. Eng. Sci.* 59 (2012) 40-64 (the multi-layer composite pipe and the
+CUS box beam), and from Yu, Liao, Hodges and Volovoi, "Theory of initially twisted, composite,
+thin-walled beams", *Thin-Walled Structures* 43 (2005) 1296-1311 (the pretwisted strip, the
+VABS column of its table 1).
+
+The box's input and values were taken from the PreVABS documentation and repository's example
+``ex_box`` (``box_cus.xml`` and its README), which cite Yu et al. 2012 and print a current VABS
+run beside the paper's values; the two agree to 0.05 %. The strip's values were read from the
+paper (the VABS column of table 1; its ply angle, printed as −15°, is confirmed by the sign of the
+bending–torsion term S23).
 
 The input data and values were taken as transcribed, with these sources cited, in GXBeam's
 test suite (``test/section.jl`` at byuflowlab/GXBeam.jl commit
@@ -38,6 +47,9 @@ VABS_FROM_ASM = [0, 3, 4, 5, 1, 2]       # ASM -> VABS [N, V2, V3, T, M2, M3]
 
 GXBEAM = "byuflowlab/GXBeam.jl test/section.jl @ 8541187"
 BECAS_UG = "BECAS user guide (Blasques 2012, Risø-R-1785), section 4.2"
+PREVABS = "PreVABS documentation and repository, example ex_box (wenbinyugroup/prevabs)"
+YU2005 = "Yu, Liao, Hodges and Volovoi, Thin-Walled Structures 43 (2005) 1296-1311, table 1"
+YU2005_PDF = "the paper's PDF on dhodges.gatech.edu (twistedbeamTWS.pdf)"
 
 #: materials: (E1, E2, E3, G12, G13, G23, nu12, nu13, nu23, rho)
 MATERIALS = {
@@ -50,6 +62,10 @@ MATERIALS = {
     "aluminium": (73e9, 73e9, 73e9, 73e9 / 2.66, 73e9 / 2.66, 73e9 / 2.66, 0.33, 0.33, 0.33, 2800.0),
     # Yu et al. 2012 pipe: psi; lengths in inches
     "pipe": (20.59e6, 1.42e6, 1.42e6, 0.87e6, 0.87e6, 0.87e6, 0.42, 0.42, 0.42, 1.0),
+    # Yu et al. 2012 CUS box (as the PreVABS example's input): psi; lengths in inches
+    "box": (20.59e6, 1.42e6, 1.42e6, 0.87e6, 0.87e6, 0.696e6, 0.30, 0.30, 0.34, 1.0),
+    # Yu, Liao, Hodges and Volovoi 2005 pretwisted strip: psi; lengths in inches
+    "strip": (25e6, 10e6, 10e6, 5e6, 5e6, 2e6, 0.25, 0.25, 0.25, 1.0),
 }
 
 #: case -> {"tool", "order", "source", "terms": {"Kij": value}, optional "centres", "mass", "alternatives"}
@@ -93,4 +109,22 @@ PUBLISHED = {
                                               "K14": 9.82878e4, "K25": -8.18782e3, "K36": -5.18541e4,
                                               "K44": 6.86973e5, "K55": 1.88236e6, "K66": 5.38972e6},
                  }),
+    "box_cus": dict(tool="VABS", order="vabs", source="Yu, Hodges and Ho, Int. J. Eng. Sci. 2012",
+                    via=PREVABS,
+                    terms={"K11": 1.437e6, "K22": 9.027e4, "K33": 3.943e4, "K14": 1.074e5, "K25": -5.201e4,
+                           "K36": -5.635e4, "K44": 1.679e4, "K55": 6.621e4, "K66": 1.725e5},
+                    alternatives={
+                        "PreVABS docs, current VABS": {"K11": 1.437e6, "K22": 9.026e4, "K33": 3.941e4,
+                                                       "K14": 1.074e5, "K25": -5.201e4, "K36": -5.635e4,
+                                                       "K44": 1.679e4, "K55": 6.621e4, "K66": 1.725e5},
+                    }),
+}
+
+#: VABS's classical stiffness of an initially twisted section, to first order in the twist, in
+#: VABS's classical order ``[F1, M1, M2, M3]`` (extension, twist, the two bending moments).
+#: ``twist`` is k1 [1/in] about the beam axis.
+PRETWIST = {
+    "strip": dict(tool="VABS", order="vabs classical", twist=0.1, source=YU2005, via=YU2005_PDF,
+                  terms={"S11": 0.85985931e7, "S12": 0.27792311e6, "S22": 0.27868182e5, "S13": 0.24939907e2,
+                         "S23": 0.70870494e4, "S33": 0.30464257e5, "S44": 0.28661977e7}),
 }

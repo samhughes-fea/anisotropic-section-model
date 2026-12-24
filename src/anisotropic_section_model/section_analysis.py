@@ -22,7 +22,7 @@ axis ``x``, section ``(y, z)`` = B's ``(Y, X)``, a reflection of B). The builder
 convert their results once (``docs/d/D10_package_boundary.md`` lists the map of every field); the
 maps are signed permutations, so the conversion is exact. A beam code whose elements use
 another frame (1d-fem) converts each section once itself, after the station modifiers
-(``with_pretwist``, ``with_taper``); those refuse a section whose ``frame`` is not ``"B"``,
+(``with_pretwist``, ``with_curvature``, ``with_taper``); those refuse a section whose ``frame`` is not ``"B"``,
 so a section is never converted twice.
 
 Section-provider contract
@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 7)
+SECTION_API_VERSION: Tuple[int, int] = (3, 18)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -182,12 +182,16 @@ _FIELD_MAPS = {
     "axial_positions": lambda P, b: _swap_points(P, 2),
     "gbt_stiffness": lambda A, b: None if A is None else _mat(A, _gbt_map(np.shape(A)[0]), None, b),
     "gbt_mass": lambda A, b: None if A is None else _mat(A, _blockdiag(_D6, np.eye(np.shape(A)[0] - 6)), None, b),
+    "gbt_stiffness_rate": lambda A, b: None if A is None else _mat(A, _gbt_map(np.shape(A)[0]), None, b),
+    "gbt_mass_rate": lambda A, b: None if A is None else _mat(A, _blockdiag(_D6, np.eye(np.shape(A)[0] - 6)), None, b),
     "gbt_geometric": _gbt_geometric,
     "gbt_brazier": _gbt_brazier,
     "beam_strains": lambda P, b: None if P is None else tuple(_mat(x, _T6, None, b) for x in P),
     "warping_fields": lambda W, b: None if W is None else tuple(_mat(x, np.eye(np.shape(x)[0]), _T6, b) for x in W),
-    "mode_basis": lambda mb, b: None if mb is None else mb.mapped(_q(_D6, b), B_FRAME if b else ENGINE_FRAME),
+    "mode_basis": lambda mb, b: None if mb is None else mb.mapped(_q(_D6, b), B_FRAME if b else ENGINE_FRAME,
+                                                                force_map=_q(_T6, b)),
     "hygrothermal": lambda h, b: None if h is None else {k: v._mapped(_q(_T6, b)) for k, v in h.items()},
+    "damping": lambda A, b: None if A is None else _mat(A, _T6, None, b),
 }
 
 
@@ -220,6 +224,20 @@ def _rectangle_points(E: float, A: float, I_y: float, I_z: float) -> Optional[np
     x, w = np.polynomial.legendre.leggauss(3)
     return np.array([[0.5 * b * yi, 0.5 * h * zi, E * 0.25 * b * h * wy * wz]
                      for yi, wy in zip(x, w) for zi, wz in zip(x, w)])
+
+
+def _rectangle_5x5(points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """5 x 5 Gauss points ``[y, z, E dA]`` of the rectangle a 3 x 3 set of ``_rectangle_points``
+    describes (that rule is exact for its area and inertias, so the extents are the rectangle's)."""
+    y, z, w = points.T
+    wsum = float(w.sum())
+    b = float(np.sqrt(max(12.0 * float(w @ (y * y)) / wsum, 0.0))) if wsum else 0.0
+    h = float(np.sqrt(max(12.0 * float(w @ (z * z)) / wsum, 0.0))) if wsum else 0.0
+    if b == 0.0 or h == 0.0:
+        return points
+    x, gw = np.polynomial.legendre.leggauss(5)
+    return np.array([[0.5 * b * yi, 0.5 * h * zi, wsum * 0.25 * wy * wz]
+                     for yi, wy in zip(x, gw) for zi, wz in zip(x, gw)])
 
 
 @dataclass(frozen=True)
@@ -346,7 +364,8 @@ class SectionAnalysis:
         section (``CrossSectionModes.shape_moments``), in the solvers' own coordinates, used
         only to align the bases of neighbouring sections (``gbt_alignment``).
     tapered : bool
-        The section carries a taper coupling (``with_taper``).
+        The section carries a taper coupling (``with_taper``), which refuses it (a second call
+        would add the coupling again).
     taper_parts : dict or None
         The taper's split by laminate (``SectionTaper.parts``: rows of ``section_taper.txt``),
         when it has one.
@@ -359,7 +378,8 @@ class SectionAnalysis:
         rate about ``+Z``) when the section was solved for them
         (``solid.SolidSectionAnalysis(initial_curvature=)``). Its stiffness, mass and
         stresses are then those of the curved and twisted beam, and ``with_pretwist``
-        refuses it. ``None`` for a straight section (contract v3.3).
+        (with ``k_Z`` set) and ``with_curvature`` (with ``k_X`` or ``k_Y`` set) refuse it.
+        ``None`` for a straight section (contract v3.3).
     taper_solved : bool
         The section was solved on a tapered beam (``solid.SolidSectionAnalysis(taper_rates=)``):
         its 6 x 6 already carries the taper, so ``with_taper`` refuses it (contract v3.4).
@@ -371,7 +391,11 @@ class SectionAnalysis:
         2D sections only, built on request (``from_solid(mode_basis=)``); ``None``
         otherwise (contract v3.5). On a curved or twisted section the amplitudes are in the
         turning frame, the frame's turning is in the stiffness and ``mode_basis.rates`` are
-        the rates in B, the ``initial_curvature`` (contract v3.6).
+        the rates in B, the ``initial_curvature`` (contract v3.6). On a section solved with
+        ``taper_rates`` it also carries ``stiffness_rate``, ``mass_rate`` and
+        ``load_rates``, the rates along the beam at fixed material point about this
+        station, and ``reach``, the length over which they stay a small change (contract
+        v3.13; ``None`` on a prismatic section).
     hygrothermal : dict of str to anisotropic_section_model.section_analysis.SectionHygrothermal, or None
         Named thermal, moisture or residual loads of the section: each one's free beam
         strains ``psi_T`` and forces ``F_T = stiffness @ psi_T`` (``SectionHygrothermal``;
@@ -383,12 +407,39 @@ class SectionAnalysis:
         scale a name by a spanwise amplitude. Not on curved, twisted or tapered sections yet,
         and ``with_pretwist`` and ``with_taper`` refuse a section that carries it
         (contract v3.7).
+    damping : ndarray or None
+        Section loss stiffness (6, 6) on ``axes.STRAINS`` / ``axes.FORCES``, about the
+        origin like ``stiffness`` (R16): under a harmonic beam strain ``psi`` the section
+        forces are ``(stiffness + i damping) @ psi``. A beam code builds its element damping
+        matrix from it as it builds the stiffness from ``stiffness``; for viscous
+        stiffness-proportional damping at circular frequency ``omega`` it is
+        ``damping / omega``. Filled by ``from_solid`` when a material of the mesh carries
+        loss factors (``SolidMaterial.damping``, from LCM's ``MaterialCard.damping``), with
+        ``mode_basis.damping`` the same on ``[q', q]``; ``None`` otherwise (undamped, or
+        from another builder). ``with_pretwist`` and ``with_taper`` refuse a section that
+        carries it; a section solved with ``initial_curvature`` or ``taper_rates`` has it
+        exactly (contract v3.9).
     section_constants : dict or None
         Geometric constants of an isotropic section about its centroid (the origin), keys
         and units in ``SECTION_CONSTANTS``: ``A``, ``I_XX = int Y^2 dA``,
         ``I_YY = int X^2 dA``, the polar moment ``I_p``, the Saint-Venant torsion constant
         ``J_t`` and the warping constant ``Gamma``. ``None`` for composite sections, which
         have stiffness-weighted constants only.
+    curvature : tuple of float or None
+        ``(k_X, k_Y)`` [1/m] in B that ``with_curvature`` added (its Winkler correction is
+        in the stiffnesses, and ``tension_centre`` follows it); ``None`` if it was not applied
+        (contract v3.11). ``with_curvature`` refuses a section that carries it.
+    pretwist : float or None
+        The rate [rad/m] about ``+Z`` in B that ``with_pretwist`` added (its helical-fibre
+        coupling is in the stiffnesses); ``None`` if it was not applied (contract v3.14).
+        ``with_pretwist`` refuses a section that carries it.
+    gbt_stiffness_rate, gbt_mass_rate : ndarray or None
+        On a section solved with ``taper_rates`` (``taper_solved``), the rates along the beam
+        [per m] of ``gbt_stiffness`` and ``gbt_mass`` at fixed material point, in the same rows:
+        the GBT matrices are the tapered station's (its fibre tilt and drift in) on the
+        station's fields, and a GBT beam on ``K + (x - x_s) K_x`` meets the first-order
+        tapered equation (R5 section 3.9; contract v3.15). ``None`` otherwise. ``with_pretwist``
+        and ``with_curvature`` leave them unchanged.
     """
 
     stiffness: npt.NDArray[np.float64]
@@ -423,6 +474,11 @@ class SectionAnalysis:
     taper_solved: bool = False
     mode_basis: Optional["ModeBasis"] = None
     hygrothermal: Optional[Dict[str, SectionHygrothermal]] = None
+    damping: Optional[npt.NDArray[np.float64]] = None
+    curvature: Optional[Tuple[float, float]] = None
+    pretwist: Optional[float] = None
+    gbt_stiffness_rate: Optional[npt.NDArray[np.float64]] = None
+    gbt_mass_rate: Optional[npt.NDArray[np.float64]] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -787,7 +843,9 @@ class SectionAnalysis:
     def from_solid(cls, analysis, section_id: Optional[int] = None, gbt_modes: int = 0,
                    gbt_shear_modes: int = 0, gbt: bool = False, mode_basis: Optional[str] = None,
                    mode_basis_modes: int = 0,
-                   hygrothermal: Optional[Mapping[str, Any]] = None) -> "SectionAnalysis":
+                   hygrothermal: Optional[Mapping[str, Any]] = None, *,
+                   mode_basis_geometric: bool = False,
+                   prestress_loads: Optional[Mapping[str, Any]] = None) -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -802,9 +860,20 @@ class SectionAnalysis:
         distortional modes in the ``"solid_gbt"`` one or decaying modes in the
         ``"spectral"`` one.
 
+        ``mode_basis_geometric=True`` fills ``mode_basis.geometric`` (the geometric stiffness
+        per unit section force) and ``prestress_loads`` (name -> ``solid.SectionLoad``)
+        ``mode_basis.load_geometric``; ``mode_basis.mass_blocks`` is always there
+        (contract v3.16, R17). On a section with mass ``mode_basis.cut_on`` and
+        ``mode_basis.frequency_limit`` give the section's cut-on frequencies and the first
+        one the basis misses (contract v3.18, R17 section 3.7).
+
         ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
         fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a
         ``mode_basis``, ``mode_basis.loads`` with its load vectors (contract v3.7).
+
+        When a material of the mesh carries loss factors, ``damping`` is the section's loss
+        stiffness (``SolidSectionAnalysis.damping_matrix``) and ``mode_basis.damping`` the
+        basis' one (contract v3.9).
         """
         K_gbt = M_gbt = G_gbt = mom = brazier = None
         basis = None
@@ -813,15 +882,19 @@ class SectionAnalysis:
             from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 
             basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes),
-                                     loads=dict(hygrothermal) if hygrothermal else None)
+                                     loads=dict(hygrothermal) if hygrothermal else None,
+                                     geometric=mode_basis_geometric, prestress_loads=prestress_loads)
+        elif mode_basis_geometric or prestress_loads:
+            raise ValueError("mode_basis_geometric and prestress_loads need a mode_basis")
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
         taper_solved = getattr(analysis, "taper_rates", None) is not None
-        if (curved or taper_solved) and (gbt or gbt_modes or gbt_shear_modes):
+        K_rate = M_rate = None
+        if curved and (gbt or gbt_modes or gbt_shear_modes):
             raise NotImplementedError(
-                "GBT matrices of a section solved with initial_curvature or taper_rates are not checked yet; "
-                "build the GBT section without them")
+                "GBT matrices of a section solved with initial_curvature are refused: GBT's kinematics "
+                "over-stiffen a curved beam's distortion (R5 section 3.10); use mode_basis='spectral'")
         if gbt or gbt_modes or gbt_shear_modes:
             from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 
@@ -832,6 +905,9 @@ class SectionAnalysis:
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
             G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
             brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
+            if taper_solved:
+                K_rate = modes.stiffness_rate(gbt_modes, gbt_shear_modes)
+                M_rate = modes.mass_rate(gbt_modes, gbt_shear_modes)
         out = cls(
             np.array(analysis.stiffness, dtype=np.float64),
             np.array(analysis.classical_stiffness, dtype=np.float64),
@@ -853,11 +929,15 @@ class SectionAnalysis:
             gbt_sv_modes=int(n_sv),
             gbt_geometric=G_gbt,
             gbt_brazier=brazier,
+            gbt_stiffness_rate=K_rate,
+            gbt_mass_rate=M_rate,
             frame=ENGINE_FRAME,
             initial_curvature=rates if curved else None,
             taper_solved=taper_solved,
             mode_basis=basis,
             hygrothermal=hygro,
+            damping=np.array(analysis.damping_matrix, dtype=np.float64) if getattr(analysis, "has_damping", False)
+            else None,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
@@ -939,11 +1019,21 @@ class SectionAnalysis:
         along the beam is in the element geometry, not here. As for the Benscoter warping, the
         helical stretch of the warping and distortional fields is left out (``k`` times their
         axial strain: second order in ``k r`` for the slender blades it is meant for).
+
+        A section that already carries a pretwist (``pretwist``, from an earlier call) is
+        refused: a second call would add the coupling again, and the coupling is not linear in
+        the rate. Apply the total rate once to the uncorrected section.
         """
         if not rate:
             return self
         self._require_b("with_pretwist")
+        if self.pretwist is not None:
+            raise ValueError(
+                f"with_pretwist was already applied to this section (rate = {self.pretwist:g} rad/m); "
+                "applying it again would add the coupling twice. Apply the total rate once to the "
+                "uncorrected section")
         self._refuse_hygrothermal("with_pretwist")
+        self._refuse_damping("with_pretwist")
         if self.initial_curvature is not None and self.initial_curvature[2]:
             raise ValueError(
                 "this section was solved with its pretwist (initial_curvature k_Z = "
@@ -951,7 +1041,8 @@ class SectionAnalysis:
         if self.axial_points is None:
             raise ValueError("pretwist needs the section's axial_points (a section with area and inertias)")
         # the engine twist rate about x is -rate (engine x = Z, a reflection of B)
-        return _convert(_convert(self, False)._pretwist_engine(-float(rate)), True)
+        out = _convert(_convert(self, False)._pretwist_engine(-float(rate)), True)
+        return dataclasses.replace(out, pretwist=float(rate))
 
     def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
         y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
@@ -980,6 +1071,86 @@ class SectionAnalysis:
                 add(np.zeros((6, 6)), (0, 1, 2), 5)),
         )
 
+    def with_curvature(self, k_X: float, k_Y: float) -> "SectionAnalysis":
+        """This section on a beam curved at ``(k_X, k_Y)`` (1/m, about ``X`` and ``Y``, frame B):
+        the Winkler-Bach correction of its axial and bending stiffness added.
+
+        On a curved axis a fibre at ``(X, Y)`` has the length ``g = 1 + Y k_X - X k_Y`` per
+        length of the axis (the fibre strain is ``eps + Y kappa_X - X kappa_Y``), so the axial
+        and bending block of the stiffness becomes ``int E a a^T / g dA``::
+
+            D[i, j] += int E a_i a_j (1/g - 1) dA,   a = (1, Y, -X) for rows (eps, kappa_X, kappa_Y)
+
+        added to every stiffness carrying those strains (the 6 x 6, classical, Benscoter,
+        third-order and GBT ones, and the mode basis through its plane-section motions). To
+        first order it couples extension and bending by ``-k EI``; the rest is of order
+        ``(k h)^2``. The integrals use ``axial_points``; the 3 x 3 points of a
+        ``from_isotropic`` rectangle are rebuilt on 5 x 5, which ``1/g`` needs. Shear,
+        torsion, warping and mass are left as they are: ``solid.SolidSectionAnalysis
+        (initial_curvature=)`` solves the section on the curved beam and corrects them too
+        (R9 section 3.7, R12). A centre of curvature inside the section is refused, and so is
+        a section already solved with a curvature. Zero curvature returns this section.
+        """
+        if not k_X and not k_Y:
+            return self
+        self._require_b("with_curvature")
+        if self.curvature is not None:
+            raise ValueError(
+                f"with_curvature was already applied to this section (k_X, k_Y = {self.curvature[0]:g}, "
+                f"{self.curvature[1]:g} 1/m); applying it again would add the correction twice. Apply the "
+                "total curvature once to the uncorrected section")
+        self._refuse_hygrothermal("with_curvature")
+        self._refuse_damping("with_curvature")
+        if self.initial_curvature is not None and (self.initial_curvature[0] or self.initial_curvature[1]):
+            raise ValueError(
+                "this section was solved with its curvature (initial_curvature k_X, k_Y = "
+                f"{self.initial_curvature[0]:g}, {self.initial_curvature[1]:g} 1/m); "
+                "with_curvature would count it twice")
+        if self.axial_points is None:
+            raise ValueError("curvature needs the section's axial_points (a section with area and inertias)")
+        # engine (y, z) = (Y, X) and its curvatures about y, z are (-k_Y, -k_X)
+        out = _convert(_convert(self, False)._curvature_engine(-float(k_Y), -float(k_X)), True)
+        return dataclasses.replace(out, curvature=(float(k_X), float(k_Y)))
+
+    def _curvature_engine(self, k_y: float, k_z: float) -> "SectionAnalysis":
+        P = np.asarray(self.axial_points, dtype=np.float64)
+        if self.source == "isotropic" and P.shape == (9, 3):
+            P = _rectangle_5x5(P)
+        y, z, wE = P.T
+        g = 1.0 + z * k_y - y * k_z
+        if np.any(g <= 0.0):
+            raise ValueError(
+                "the curvature puts the centre of curvature inside the section "
+                "(fibre length 1 + Y k_X - X k_Y <= 0 at a section point)")
+        a = np.stack([np.ones_like(y), z, -y])                 # rows eps_x, kappa_y, kappa_z
+        dD = (a * (wE * (1.0 / g - 1.0))) @ a.T
+        dD = 0.5 * (dD + dD.T)
+
+        def add(K):
+            if K is None:
+                return None
+            K = np.array(K, dtype=np.float64, copy=True)
+            K[:3, :3] += dD
+            return K
+
+        C = add(self.classical_stiffness)
+        # the tension centre moves with the axial-bending block (the shear centre does not:
+        # the shear and torsion rows are unchanged); the same rule as ``from_matrices``
+        Fc = np.linalg.inv(C)
+        A = np.array([[-Fc[1, 2], Fc[1, 1]], [-Fc[2, 2], Fc[2, 1]]])
+        yc, zc = np.linalg.solve(A, -Fc[1:3, 0])
+        return dataclasses.replace(
+            self,
+            stiffness=add(self.stiffness),
+            classical_stiffness=C,
+            tension_centre=(float(yc), float(zc)),
+            benscoter_stiffness=add(self.benscoter_stiffness),
+            third_order_stiffness=add(self.third_order_stiffness),
+            gbt_stiffness=add(self.gbt_stiffness),
+            mode_basis=None if self.mode_basis is None else self.mode_basis.with_beam_stiffness_added(
+                add(np.zeros((6, 6)))),
+        )
+
     def with_taper(self, taper) -> "SectionAnalysis":
         """This section in a tapered beam: the Resal coupling of ``taper`` added.
 
@@ -987,13 +1158,19 @@ class SectionAnalysis:
         (``taper.matrix()``, coupling the axial and bending strains with the shear strains)
         goes into every stiffness that carries the shear strains: the 6 x 6 and the leading
         blocks of the Benscoter, third-order and GBT ones. The classical (shear-rigid) stiffness
-        is unchanged: the coupling acts through the shear strains only.
+        is unchanged: the coupling acts through the shear strains only. A section that already
+        carries a taper coupling (``tapered``) is refused: a second call would add it again.
         """
         dK = np.asarray(taper.matrix(), dtype=np.float64)
         if not np.any(dK):
             return self
         self._require_b("with_taper")
+        if self.tapered:
+            raise ValueError(
+                "with_taper was already applied to this section (tapered); applying it again would add "
+                "the coupling twice. Apply one taper to the uncorrected section")
         self._refuse_hygrothermal("with_taper")
+        self._refuse_damping("with_taper")
         if self.taper_solved:
             raise ValueError("this section was solved on its tapered beam (taper_solved); with_taper would "
                              "count the taper twice")
@@ -1011,8 +1188,8 @@ class SectionAnalysis:
             benscoter_stiffness=add(self.benscoter_stiffness),
             third_order_stiffness=add(self.third_order_stiffness),
             gbt_stiffness=add(self.gbt_stiffness),
-            mode_basis=None if self.mode_basis is None else self.mode_basis.mapped(_D6.T, ENGINE_FRAME)
-            .with_beam_stiffness_added(_T6.T @ dK @ _T6).mapped(_D6, B_FRAME),
+            mode_basis=None if self.mode_basis is None else self.mode_basis.mapped(_D6.T, ENGINE_FRAME, force_map=_T6.T)
+            .with_beam_stiffness_added(_T6.T @ dK @ _T6).mapped(_D6, B_FRAME, force_map=_T6),
             tapered=True,
             taper_parts=getattr(taper, "parts", None),
         )
@@ -1022,6 +1199,12 @@ class SectionAnalysis:
             raise NotImplementedError(
                 f"{what} on a section that carries hygrothermal loads: the free beam strains would change "
                 "with the coupling and are not derived yet; add the loads to a section without it")
+
+    def _refuse_damping(self, what: str) -> None:
+        if self.damping is not None:
+            raise NotImplementedError(
+                f"{what} on a section that carries a damping matrix: the coupling's loss part is not derived; "
+                "solve the section with initial_curvature or taper_rates instead, which carries it exactly")
 
     def _require_b(self, what: str) -> None:
         if self.frame != B_FRAME:
@@ -1089,6 +1272,33 @@ class SectionAnalysis:
         if self.frame == B_FRAME:
             return _D6 @ M @ _D6.T
         return M
+
+    def mass_blocks(self) -> npt.NDArray[np.float64]:
+        """The rigid-section mass per length split by displacement direction, ``J`` (3, 3, 6, 6)
+        on ``axes.DISPLACEMENTS``, about the origin: ``J[k, l] = int rho P_k^T P_l dA`` with
+        ``P_k`` (1, 6) the ``k`` component of the rigid motion's displacement at a point
+        (``k, l`` over ``X, Y, Z`` in B). ``sum_k J[k, k] = mass_matrix()``.
+        ``solid.section_dynamics.spin_softening`` and ``gyroscopic`` form the rotating
+        frame's spin softening and Coriolis matrices from it for any rotor axis (R17)."""
+        mp = self._engine_mass()
+        if not mp:
+            raise ValueError("this SectionAnalysis has no mass properties")
+        m = mp["m"]
+        my, mz = m * mp["y_m"], m * mp["z_m"]
+        Iyy, Izz, Iyz = mp["I_yy"], mp["I_zz"], mp["I_yz"]   # int rho z^2, int rho y^2, int rho y z
+        # engine rigid motion: u_x = u + z th_y - y th_z, u_y = v - z th_x, u_z = w + y th_x;
+        # each component's row is a combination of the moments 1, y, z, so J_kl is
+        # sum_ab P_k[a] P_l[b] int rho f_a f_b over the basis f = (1, y, z)
+        P = np.zeros((3, 3, 6))                      # P[k, a, :]: coefficient of f_a in u_k
+        P[0, 0, 0], P[0, 2, 4], P[0, 1, 5] = 1.0, 1.0, -1.0
+        P[1, 0, 1], P[1, 2, 3] = 1.0, -1.0
+        P[2, 0, 2], P[2, 1, 3] = 1.0, 1.0
+        F = np.array([[m, my, mz], [my, Izz, Iyz], [mz, Iyz, Iyy]])   # int rho f_a f_b
+        J = np.einsum("kai,ab,lbj->klij", P, F, P)
+        if self.frame == B_FRAME:
+            D3 = _D6[:3, :3]
+            return np.einsum("ka,lb,ij,abjm,nm->klin", D3, D3, _D6, J, _D6)
+        return J
 
     def stress_resultants(self, strain: npt.ArrayLike) -> npt.NDArray[np.float64]:
         """``F = stiffness @ strain`` (``axes.STRAINS`` to ``axes.FORCES``)."""

@@ -232,7 +232,110 @@ twisted, a curved and a curved and twisted anisotropic block (`test_mode_basis_c
 The `"solid_gbt"` basis is built from the GBT fields of the curved section as before; its
 projected matrices are exact for its span. The section contract carries a curved basis
 from 3.6 (D10), with `ModeBasis.rates` in B; a beam on it runs on a straight parametric
-axis and must not turn its fields again. Tapered sections are still refused.
+axis and must not turn its fields again.
+
+### 3.8 Mode bases of tapered sections (A2)
+
+On a section solved with `taper_rates` ([R9](R9_pretwist_taper.md) section 3.5) the material
+points move along the beam, `r(x) = r_s + (x - x_s) r'`. The basis keeps the station's
+fields $\boldsymbol\Phi$ (built on the prismatic station, `_straight`): nodal values that
+follow the material points, so $\mathbf U(x) = \boldsymbol\Phi\,\mathbf q(x)$ is the
+material description and $\mathbf q'$ is the derivative at fixed material point. Its
+`stiffness` and `mass` are the tapered station's operators projected on them: the fibre
+tilt in $\mathbf C$ and the drift in $\tilde{\mathbf B} = \mathbf B - \mathbf R_t$, as
+`SolidSectionAnalysis` solves the section. The rates of the operators along the beam at
+fixed material point (`_taper_rates`: the area, $\mathbf Z$, the in-plane gradient and a
+curved beam's metric move with the points; the station's untilted $\mathbf C$) give
+
+$$
+\mathbf K_x = \begin{bmatrix}\boldsymbol\Phi^{\mathsf T}\mathbf K_{xx,x}\boldsymbol\Phi &
+\boldsymbol\Phi^{\mathsf T}\mathbf K_{xs,x}\boldsymbol\Phi \\ \cdot &
+\boldsymbol\Phi^{\mathsf T}\mathbf K_{ss,x}\boldsymbol\Phi\end{bmatrix},\qquad
+\mathbf M_x = \boldsymbol\Phi^{\mathsf T}\mathbf M_{,x}\boldsymbol\Phi
+\tag{R5.11}
+$$
+
+(`stiffness_rate`, `mass_rate`). The energy of a beam on
+$\mathbf K(x) = \mathbf K + (x - x_s)\mathbf K_x$ has the Euler equation of the
+first-order tapered section (R13 section 6d) on the basis' span: the local rates
+$\mathbf E_x, \mathbf G_x, \mathbf M_x$, and, from the derivative of $x$ in
+$\partial/\partial\mathbf q'$, the coefficient gradients $-\mathbf C_{x,x}^{\mathsf T}\mathbf g
+- \mathbf M_{x,x}\mathbf g'$. `reach` $= |\mathbf K|_2 / |\mathbf K_x|_2$ is the length over
+which the change stays small. Load vectors carry their rates (`load_rates`, R14 section
+3f).
+
+The first six fields are the plane-section motions at the station. Away from it a rigid
+rotation held by constant $\mathbf q$ is not rigid: the points it rotates about have moved,
+and the drift strains it. The rates carry that, so the two must be used together: the
+frozen station (the rates left out) is a leading-order model. The tapered station's matrices
+on their own are not a beam either: the drift breaks the 12-fold central root at 0, and the
+roots of the frozen pencil $\mathbf K$ move from $\lambda$ by 0.2 to 0.3 of `lam_shift`
+(the Jordan chains are sensitive); only with $\mathbf K_x$ does a beam meet R13's first order.
+
+Checks (`tests/test_mode_basis_tapered.py`):
+
+- a nearly prismatic taper gives the prismatic basis (straight and curved; the `"beam"`,
+  `"spectral"` and `"solid_gbt"` kinds);
+- $\mathbf K_x$ and $\mathbf M_x$ are the central differences of the station basis' matrices
+  with its fields carried on the moved meshes, to first order (the gap, the rate of the
+  tilt and drift, falls with the taper: $4\times10^{-4}$ at a 10 % growth rate) and to
+  $10^{-8}$ for the mass;
+- on the `"spectral"` basis, which holds both members of each $\pm\lambda$ pair, the
+  projected pencil's first-order perturbations are the section's: `lam_rate` from
+  $\mathbf K_x$ ($10^{-3}$, $10^{-7}$ at a 1 % rate) and `lam_shift` from the tilt and drift in
+  $\mathbf K$ ($10^{-5}$);
+- load vectors and their rates; the contract in frame B (3.13).
+
+### 3.9 GBT modes of tapered sections (A2)
+
+`SolidCrossSectionModes` on a section solved with `taper_rates` works as §3.8 does: the
+warping $\boldsymbol\Omega$, the Poisson field $\mathbf S$ and the distortional pairs
+$(\mathbf d_k, \mathbf u_k)$ are the prismatic station's (built on `_straight`), as nodal
+values that follow the material points. `stiffness`, `mass`, `geometric_tensor` and
+`brazier_tensor` integrate them over the tapered station's points: the fibre tilt in
+$\mathbf C$ and the drift in $\tilde{\mathbf B}$, with the slaved strains ($\sigma_{nn} = 0$
+and each wall station's hoop force zero) condensed on the tapered stiffness.
+
+`stiffness_rate` and `mass_rate` are their rates along the beam at fixed material point: the
+same integrals with each point's $\mathbf Z$, $\mathbf B$ (before the drift), $\mathbf N_x$,
+weight and position moved by $ih$ along their rates (`_taper_rates`) and the station's
+untilted $\mathbf C$, so $\mathbf K_x = \operatorname{Im}\mathbf K(ih)/h$ is exact (complex
+step, no cancellation). The slaved strains move with the section, so their rates are in.
+A GBT beam on $\mathbf K + (x - x_s)\mathbf K_x$ then meets the first-order tapered equation
+on the GBT span, as the mode basis does (§3.8), and the same caution holds: the station's
+matrices and their rates go together.
+
+Checks (`tests/test_gbt_tapered.py`): a nearly prismatic taper gives the prismatic matrices
+and no rate; $\mathbf K_x$ is the central difference of the GBT matrices with the station's
+fields carried on the moved meshes ($2.7\times10^{-4}$ at a 10 % growth rate,
+$5.5\times10^{-5}$ at 2 %: the rate of the tilt and drift, second order) and $\mathbf M_x$
+to $10^{-8}$; the contract carries both in frame B (3.15). Curved sections still refuse GBT
+matrices.
+
+### 3.10 Curved and twisted sections: GBT is refused, the spectral basis is the route
+
+On a section solved with `initial_curvature` the GBT matrices could be built the same way,
+with the curved operators (the frame's turning in $\mathbf B$, the metric in the weights),
+and `gbt_decay_rates(..., initial_curvature=)` gives the decay rates of a GBT beam whose
+beam strains turn with the frame ($\mathbf u' + \mathbf k\times\mathbf u + \mathbf e_1\times
+\boldsymbol\theta$, $\boldsymbol\theta' + \mathbf k\times\boldsymbol\theta$). Against the
+exact curved spectrum (R13) they fail. A 0.4 × 0.2 m aluminium box bent to $R = 10$ m
+moves its slowest exact distortion root from $-0.57 \pm 0.56i$ to $-0.60 \pm 0.54i$ per
+metre; GBT's (4 modes) moves to $-1.07 \pm 0.69i$, 78 % off where it was within 0.2 % on the
+straight box. The error grows about as $50 k^2$ against the exact $3 k^2$ (in m$^2$).
+
+The cause is GBT's kinematics, not the operators. On a curved beam an in-plane
+displacement changes the fibres' length: a distortion $\mathbf d_k a_k$ strains the fibres
+axially in proportion to $\mathbf k$ and $a_k$. The exact solution relaxes it with an axial
+displacement that varies along the beam. GBT's axial fields ride on $a_k'$ (the Vlasov
+companion $\mathbf u_k$) and on the warping amplitudes, never on $a_k$ itself, so a
+distortion that decays slowly keeps its fibre strain and the beam over-stiffens.
+
+Sam chose on 2026-12-16 to keep the refusal: `SolidCrossSectionModes`' matrices and
+`SectionAnalysis.from_solid(gbt_modes=)` raise on a curved or twisted section. The mode
+bases are the curved route (§3.7): their fields carry the axial motion as amplitudes of
+their own, and the `"spectral"` kind reproduces the curved spectrum's kept roots.
+`tests/test_beam_decay_rates.py` records the box above.
 
 ## 4. Algorithm
 
@@ -260,12 +363,15 @@ forces at section points, and loads along walls.
 modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `CrossSectionModes(wall_theory="mindlin", shear_model=...)` and
 `ring_shear_stiffness` (§3.5). `solid.mode_basis` (`ModeBasis`, `solid_mode_basis`,
-`SectionAnalysis.from_solid(mode_basis=)`) (§3.6).
+`SectionAnalysis.from_solid(mode_basis=)`) (§3.6). `SolidCrossSectionModes.stiffness_rate`,
+`mass_rate` (§3.9).
 
 ## 6. Limits
 
-- Prismatic, linear static. A tapered beam is handled one cut at a time, and the beam
-  itself is 1d-fem's.
+- Linear static. A tapered beam is handled one station at a time, to first order in the
+  taper through the matrices' rates (§3.8, §3.9), and the beam itself is 1d-fem's. Solid
+  GBT matrices of curved and twisted sections are refused: GBT's kinematics over-stiffen a
+  curved beam's distortion (§3.10); use a mode basis there.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
   between twist and distortion is approximate, while the energy is exact.

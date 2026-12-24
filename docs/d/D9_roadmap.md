@@ -33,13 +33,14 @@ measurement of where the thin-walled engine is good enough
    Done for the cross-section modes (`gbt_wall_theory="mindlin"`, R5 §3.5, with the
    sandwich shear stiffness from laminate-constitutive-model): a sandwich ring within 4 %.
    Left: the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
-   up to 80 % stiff) and the layup derivatives of Mindlin modes.
+   up to 80 % stiff). The layup derivatives of Mindlin modes are in (B3.5, R8 §3.19).
 4. Thin-walled: pretwist and curvature solved in the section. Done:
    `ThinWalledSectionAnalysis(initial_curvature=)` (R12 section 8), with a ring that lets the
    walls move in the section plane, within 4 % of the solid section on homogeneous walls and
    with its torsional softening of twisted closed cells and von Kármán's factor. Left: a
-   Mindlin ring for sandwich walls, ply-level terms of `±45°` stacks, and the wall strains,
-   GBT matrices and layup derivatives of a curved thin-walled section.
+   Mindlin ring for sandwich walls, ply-level terms of `±45°` stacks, and the wall strains
+   and GBT matrices of a curved thin-walled section. Its layup derivatives are in (B3.5,
+   R8 §3.17).
 5. Thermal and hygral section loads and residual ply stresses, last. Done for thin-walled
    sections: `ThinWalledSection.hygrothermal` (R14), free beam strains, thermal section forces
    and residual wall and ply stresses, within 0.03 % of a shell box. Done for 2D-meshed
@@ -48,9 +49,10 @@ measurement of where the thin-walled engine is good enough
    expansion tensor with shear terms, per-ply profiles through the thickness and
    eigenstrains (R14 section 3b). The decaying part is in too: end zones from the spectrum
    and load vectors on a mode basis (R14 section 3c). The section contract carries them from
-   3.7 (`SectionAnalysis.hygrothermal`, D10). Next: 1d-fem's loads along the span, loads
-   varying along the beam, curved, twisted and tapered sections, then layup derivatives of
-   the thermal results.
+   3.7 (`SectionAnalysis.hygrothermal`, D10). Curved and twisted sections are in (R14
+   section 3d), and so are loads varying along the beam on 2D sections (R14 section 3e).
+   Tapered 2D sections and the layup derivatives of the thermal results on both engines
+   followed (B3, R8 §3.11 and §3.18). Next: 1d-fem's loads along the span.
 
 The generalised section model: a basis of section fields that a 1d-fem element carries with
 strains `[q', q]`, so no mode is slaved or split to fit the beam. The contract fields are
@@ -75,8 +77,40 @@ together (R12 section 6a); P6b gives the exact spectrum of curved and twisted se
 (R13 section 6b); P6c the loads on them (R15 section 6a); P6d the mode bases of curved and
 twisted sections (R5 section 3.7, contract 3.6); P6e the spectrum of tapered sections, the
 frozen station with each eigenvalue's rate along the beam (R13 section 6c), then its first
-order in the taper (fibre tilt, drift and the amplitude's transport, R13 section 6d); loads on
-tapered sections and the thin-walled engine on the same operator come next.
+order in the taper (fibre tilt, drift and the amplitude's transport, R13 section 6d); P6f
+the loads on tapered sections, to first order (R15 section 6b). The parity plan's A2
+finishes P6 without refusals: thermal loads on curved and twisted sections (R14 section
+3d) first, then the free beam on tapered sections (R14 section 3f; their end zone waits
+for a cleaner reference), mode bases with their rates along the beam (R5 section 3.8, contract
+3.13), GBT modes of tapered sections (R5 section 3.9, contract 3.15), Benscoter stresses on tapered
+sections (R4 section 5), and a
+coverage test over the grid (`tests/test_coverage_grid.py`: every output of the solid
+engine on straight, curved, twisted and tapered sections and their combinations, failing on
+any refusal it does not list). Thermal loads varying along curved and tapered beams (R14
+section 3g) and the tapered end zone (R14 section 3h, the tapered station's own modes)
+followed. Its list holds one exclusion: solid GBT matrices of curved sections, which Sam chose to keep refused
+because GBT's kinematics over-stiffen a curved beam (R5 section 3.10). Layup derivatives on
+curved and tapered sections are B3; the thin-walled engine on the same operator is phase 3.
+
+Phase 2 (B1 dynamics, B2 drops and free edges, B3 derivatives) started 2026-12-16. B3's
+first part takes the solid engine's layup derivatives from one derivative of its operator
+(`solid.operator_derivative`, R8 section 3.9): the 6 x 6, mass, Benscoter, second-order
+terms and ply stresses now have exact derivatives on curved, twisted and tapered sections
+(first and second order), checked by a derivative grid in `tests/test_coverage_grid.py`.
+The damping matrix (every geometry), the thermal free beam and superposed thermal exposures
+(untapered sections) followed (R8 sections 3.10 and 3.11). B3.3's first part added the
+beam and spectral mode bases, the spectrum, lateral loads on every geometry, tapered thermal
+loads and end zones (R8 sections 3.12 to 3.15), and its second part the solid-GBT basis,
+prestress-load geometric stiffness and a tapered spectrum's first-order terms, so the
+derivative grid refuses no cell. B3.4 puts them in the contract (3.17):
+`section_analysis_derivative` carries the mode basis' and named thermal loads' derivatives
+on every geometry, for 1d-fem's F6; worked example 59 checks it on a tapered blade cut
+and found SM-020. B3.5 gives the thin-walled engine's outputs their derivatives from its
+own operators: curved and twisted sections through the ring model's tangent solve, the free
+beam and a check's superposed thermal ply stresses, and GBT modes with Mindlin walls (with
+laminate-constitutive-model's `transverse_shear_derivatives`), R8 sections 3.17 to 3.19.
+The rest of the thin engine's catch-up (its own curved wall strains, GBT and thermal terms,
+and their derivatives) is phase 3's T4.
 
 ```{mermaid}
 flowchart TB
@@ -108,12 +142,52 @@ per radian of turn: example 40 has the polygon within 1 % there.
 
 The GBT signature curve and the corotational GBT element's local modes are 1d-fem's.
 
+The parity plan's A1 is done in the solid engine: general anisotropic materials (21
+constants, laminate-constitutive-model's `AnisotropicProperties3D`), a third orientation
+angle (the ply's tilt out of the wall plane, R3.1) and fibres on the helical skin of a
+twisted section (R12 section 6). Exact fibre angles of a blade cut wait on the geometry
+kernel (its fibre-angle item, KG6), until then `section_mesh_from_cut` leaves the tilt at
+zero; the VABS same-mesh check is C2, and the thin engine's version is phase 3 (T4).
+
+The parity plan's A5 is done in the solid engine: the taper solved to second order
+(`taper_order=2`, R9 section 3.6), with the nodes' accelerations from the geometry kernel's
+second span rates (`RunRates.shape_second`, kernel plan CR10c). It is opt-in: it pays on
+layered and sandwich walls (8.5 % of the taper's effect down to 3e-4 on a soft core), while
+on a thin box in torsion the first order is already within 0.5 % of a 3D body. Reading the
+kernel's rates into a blade cut's mesh nodes waits on a mesher that keeps each node's run
+and arc parameter; until then the caller maps them.
+
+Phase 2 of the parity plan has started. B1 (section dynamics, gap G15, roadmap P8) part 1
+is in the solid engine: the geometric stiffness of a mode basis under any prestress, per
+unit section force and per named load such as the centrifugal one, and the mass split by
+displacement direction, from which a beam code forms the spin softening and Coriolis
+matrices for any rotor axis (R17, contract 3.16). Part 2 adds the section's spectrum at a
+frequency, its cut-on frequencies and the frequency limit of a basis (R17 sections 3.6 and
+3.7, contract 3.18). Part 3 adds the spectrum of a spinning, prestressed section with the
+Coriolis coupling and its forward and backward whirl, checked on a spinning ring against
+ring theory and Bryan's split (R17 section 3.8, no contract change). The check against a
+prestressed, spinning shell box waits for shell-fem's prestressed modal solve (shell-fem
+roadmap R8, its #140).
+1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
+geometric tensor builds on the same operator (`prestress_stiffness`).
+
+The parity plan's B2 (P7 with gap G12) is under way in the solid engine. B2a is done:
+singular fields at free edges and ply corners (`solid.corner`, R18), with intensities and
+the stress averaged over a distance for strength. B2b part 1 solves ply drops, web ends and
+core ramps as jumps between two section meshes by matching the two sides' full decaying
+spectra, with the dropped side built from the other's mesh (`solid.jump`, R18 section 3.5).
+B2b part 2 adds the steady energy release rate of a delaminating dropped ply, the ply-end
+corner's intensities and a web end (R18 sections 3.6 and 3.7). The jump stays exact and
+dense, so its cost grows as the cube of the nodes: a local body closed by the slowest modes
+was tried for blade-size meshes and was slower (R18 section 3.5). B2c part 1 carries layup
+changes along the span (steered plies, graded materials) as a rate of each point's stiffness
+beside the node velocities, through every tapered output (R18 section 3.8). B2c part 2
+carries the modes of a turning point, where two branches of a tapered spectrum meet, as a
+group with matrix rates and transport (R13 section 6f), which completes B2. A blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
+mesher does not have yet.
+
 ## Later
 
-- **OpenSG on the same section.** An adapter for OpenSG, the open-source alternative to
-  BECAS and VABS (owner, 2026-12-15), and a V page that compares the solid and thin-walled
-  sections with it on public synthetic sections, as V2 does for BECAS
-  ([external section codes](../v/index.md#external-section-codes)).
 - **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box
   closed form (R9.5) have no check of their own ([V](../v/index.md)).
 - **Typing.** Raise `thin_walled`, then `solid`, then the top-level modules to typing level

@@ -39,3 +39,27 @@ about $10^{-10}$, on the MH-104-style section. The one larger difference against
 shipped with a BECAS example, S1 at $8\times10^{-6}$, comes from that output having been made
 with a different shear modulus from the one now in its material file; BECAS rerun on the same
 input agrees to $10^{-11}$ (the benchmark's README gives the evidence).
+
+## Stresses and Tsai-Wu
+
+`benchmarks/becas_same_mesh/stresses.py` (parity check C1) compares what is recovered from the
+solution: the 3D stresses at the element centres, in section and in material axes, and BECAS's
+Tsai-Wu failure index, for a general load on the built composite cases and on a composite blade
+cut meshed by `solid.from_geometry.section_mesh_from_cut`. The adapter writes `FAILMAT.in`
+(`write_failmat`) and the driver reads BECAS's element-centre values (`run_becas(loads=)`).
+BECAS's Tsai-Wu index is the failure function $a + b$ itself, so it is run at the load and at twice
+the load: the two indices give $a$ and $b$ per element and the exposure $f$ with
+$f^2 - bf - a = 0$, which is what ASM reports from laminate-constitutive-model. The strengths are
+generic values for the benchmark; the numbers BECAS returned are stored in
+`becas_stress_reference.json`.
+
+On the straight-walled boxes ASM and BECAS agree to round-off ($10^{-10}$). On curved `Q8`
+elements of an orthotropic material turned by its fibre-plane angle they agree to $6\times10^{-6}$
+(layered cylinder) to $5\times10^{-4}$ (MH-104-style section), with the $6\times6$ still at
+$10^{-11}$ and the in-plane strains at $10^{-9}$: only the strains that carry the derivative along
+the beam differ. The gap does not move with the moduli scaled by $10^{-9}$ or with every ply angle
+$\theta$ zero, and it shrinks as the mesh is refined (MH-104: $5.0$, $2.1$, $0.7\times10^{-4}$ at
+one, two and four times the mesh), so it is a difference between two consistent curved-element
+discretisations, not a defect. The gates are round-off on the boxes and about twice the recorded
+gap on the curved cases; the table and the refinement data are in the benchmark's
+[STRESS_RESULTS.md](https://github.com/samhughes-fea/anisotropic-section-model/blob/main/benchmarks/becas_same_mesh/STRESS_RESULTS.md).

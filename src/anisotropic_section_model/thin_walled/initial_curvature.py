@@ -59,12 +59,12 @@ does not see. R12 section 8 measures both.
 
 Public API
 ----------
-RING_ELEMENTS, curved_stiffness.
+RING_ELEMENTS, curved_stiffness, curved_stiffness_derivative.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Dict, List, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -75,7 +75,7 @@ from anisotropic_section_model.solid.section_analysis import T_RATE, _rate_map, 
 if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
-__all__ = ["RING_ELEMENTS", "curved_stiffness"]
+__all__ = ["RING_ELEMENTS", "curved_stiffness", "curved_stiffness_derivative"]
 
 #: ring frame elements per wall element of the warping mesh
 RING_ELEMENTS = 2
@@ -94,6 +94,12 @@ def _hermite(xi: float, le: float) -> Tuple[npt.NDArray[np.float64], npt.NDArray
 
 
 _Point = Tuple[npt.NDArray[np.int64], npt.NDArray[np.float64], npt.NDArray[np.float64], float, npt.NDArray[np.float64]]
+
+
+def _shape_matrix(rows, cols, vals, n: int) -> sp.csr_matrix:
+    if not rows:
+        return sp.csr_matrix((n, n))
+    return sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
 
 
 class _Model:
@@ -126,6 +132,10 @@ class _Model:
         self.nr = nr = 3 * len(coords)
         self.m = m = nd + nr + 6
         G = np.zeros((nr, 3))
+        #: per laminate, its walls' share of ``G`` per unit wall thickness (``G`` is linear in it)
+        self.G_unit: Dict[int, npt.NDArray[np.float64]] = {}
+        #: the laminate id of each point
+        self.laminate_of: List[int] = []
         abd = {lid: analysis.laminates[lid].ABD() for lid in {w.laminate_id for w in sec.walls}}
         self.points: List[_Point] = []
         for w, i0, i1, s0, le in elements:
@@ -139,13 +149,15 @@ class _Model:
                 Rg[3 * j + 1, 3 * j:3 * j + 2] = n
                 Rg[3 * j + 2, 3 * j + 2] = 1.0
             ring = np.r_[3 * i0:3 * i0 + 3, 3 * i1:3 * i1 + 3]
+            Gu = self.G_unit.setdefault(w.laminate_id, np.zeros((nr, 3)))
             for i in (i0, i1):
                 p = coords[i]
-                wt = 0.5 * le * thick
-                G[3 * i, 0] += wt
-                G[3 * i + 1, 1] += wt
-                G[3 * i, 2] -= wt * p[1]
-                G[3 * i + 1, 2] += wt * p[0]
+                wt = 0.5 * le
+                for Gm, f in ((G, thick), (Gu, 1.0)):
+                    Gm[3 * i, 0] += f * wt
+                    Gm[3 * i + 1, 1] += f * wt
+                    Gm[3 * i, 2] -= f * wt * p[1]
+                    Gm[3 * i + 1, 2] += f * wt * p[0]
             for xg, wg in zip(*_GAUSS):
                 xi = 0.5 * (xg + 1.0)
                 g = analysis.point_at(w.wall_id, s0 + xi * le)
@@ -196,18 +208,46 @@ class _Model:
                 op0 = np.hstack([B, R0 @ Rg, Z / sg])
                 op1 = np.hstack([Nx, R1 @ Rg, Y]) / sg
                 self.points.append((idx, op0, op1, 0.5 * wg * le * sg, K6))
+                self.laminate_of.append(w.laminate_id)
         self.G = G
-        self.D = analysis._matrices["D"]
+        # The warping constraint: the rigid warping modes against ``int t N_x^T N_x``, as the
+        # section's own ``D`` (same span, so the same solution) but not orthonormalised, so
+        # that it is linear in the wall thickness: on a curved or twisted beam the rigid
+        # warping is not free of energy and the constraint's gauge reaches the stiffness.
+        lid_of = {w.wall_id: w.laminate_id for w in sec.walls}
+        M2: Dict[int, npt.NDArray[np.float64]] = {}
+        for g in analysis._gauss_points:
+            Mg = M2.setdefault(lid_of[g.wall_id], np.zeros((nd, nd)))
+            np.add.at(Mg, np.ix_(g.dofs, g.dofs), g.weight * np.outer(g.Nx_local[0], g.Nx_local[0]))
+        modes = analysis._rigid_modes
+        thick_of = {lid: analysis.laminates[lid].thickness for lid in M2}
+        D = sum(thick_of[lid] * Mg for lid, Mg in M2.items()) @ modes
+        _, sv, Vt = np.linalg.svd(D, full_matrices=False)
+        V = Vt[sv > 1e-12 * sv[0]].T / sv[0]
+        self.D = D @ V
+        #: per laminate, its walls' share of ``D`` per unit wall thickness
+        self.D_unit = {lid: Mg @ modes @ V for lid, Mg in M2.items()}
 
-    def flexibility(self, Tk: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-        """Flexibility (6, 6) for the force-rate map ``Tk``."""
-        nd, nr, m = self.nd, self.nr, self.m
+    @property
+    def size(self) -> int:
+        """Rows of the saddle system: ``[w, u, psi]``, the warping and ring constraints."""
+        return self.m + self.D.shape[1] + 3
+
+    def _operators(self, laws: Optional[Dict[int, npt.NDArray[np.float64]]] = None
+                   ) -> Tuple[sp.csr_matrix, sp.csr_matrix, sp.csr_matrix]:
+        """``(S0, N, N2)`` of the points, each with its own ``K`` or, with ``laws``, the
+        laminate's law in ``laws`` (points of other laminates left out): all are linear in ``K``."""
+        n = self.size
         rows: List[npt.NDArray[np.int64]] = []
         cols: List[npt.NDArray[np.int64]] = []
         v0: List[npt.NDArray[np.float64]] = []
         v1: List[npt.NDArray[np.float64]] = []
         v2: List[npt.NDArray[np.float64]] = []
-        for idx, a, b, wt, K in self.points:
+        for (idx, a, b, wt, K), lid in zip(self.points, self.laminate_of):
+            if laws is not None:
+                if lid not in laws:
+                    continue
+                K = laws[lid]
             r, c = np.meshgrid(idx, idx, indexing="ij")
             rows.append(r.ravel())
             cols.append(c.ravel())
@@ -215,27 +255,68 @@ class _Model:
             v0.append((wt * a.T @ Ka).ravel())
             v1.append((wt * a.T @ Kb).ravel())
             v2.append((wt * b.T @ Kb).ravel())
-        D, G = self.D, self.G
-        nc = D.shape[1]
-        n = m + nc + 3
-        rr, cc = np.concatenate(rows), np.concatenate(cols)
-        S0 = sp.csr_matrix((np.concatenate(v0), (rr, cc)), shape=(n, n))
-        N = sp.csr_matrix((np.concatenate(v1), (rr, cc)), shape=(n, n))
-        N2 = sp.csr_matrix((np.concatenate(v2), (rr, cc)), shape=(n, n))
+        return _shape_matrix(rows, cols, v0, n), _shape_matrix(rows, cols, v1, n), _shape_matrix(rows, cols, v2, n)
+
+    def _constraints(self, G: npt.NDArray[np.float64], D: Optional[npt.NDArray[np.float64]]) -> sp.csr_matrix:
+        nd, nr, m, n = self.nd, self.nr, self.m, self.size
+        nc = self.D.shape[1]
         Cd = np.zeros((n, n))
-        Cd[:nd, m:m + nc] = D
+        if D is not None:
+            Cd[:nd, m:m + nc] = D
         Cd[nd:nd + nr, m + nc:] = G
         C = sp.csr_matrix(Cd)
-        S = (S0 + C + C.T).tocsc()
-        J = np.zeros((n, 6))
-        J[nd + nr:m] = np.eye(6)
-        X = _solve_rate_system(S, (N.T - N).tocsr(), N2, Tk, J)[:m]
+        return (C + C.T).tocsr()
+
+    def _solution(self, Tk: npt.NDArray[np.float64]):
+        S0, N, N2 = self._operators()
+        S = (S0 + self._constraints(self.G, self.D)).tocsc()
+        N1 = (N.T - N).tocsr()
+        J = np.zeros((self.size, 6))
+        J[self.nd + self.nr:self.m] = np.eye(6)
+        return S, N1, N2, _solve_rate_system(S, N1, N2, Tk, J)
+
+    def _flex(self, X: npt.NDArray[np.float64], Tk: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         flex = np.zeros((6, 6))
         for idx, a, b, wt, K in self.points:
             Xg = X[idx]
             Phi = a @ Xg + b @ Xg @ Tk
             flex += wt * Phi.T @ K @ Phi
         return 0.5 * (flex + flex.T)
+
+    def flexibility(self, Tk: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """Flexibility (6, 6) for the force-rate map ``Tk``."""
+        return self._flex(self._solution(Tk)[3], Tk)
+
+    def flexibility_derivative(self, Tk: npt.NDArray[np.float64], laminate_id: int,
+                               dK: npt.NDArray[np.float64], dthick: float
+                               ) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """The flexibility and its derivative for a change ``dK`` of laminate ``laminate_id``'s
+        ``ABD`` and ``dthick`` of its thickness (the ring constraint's weight).
+
+        The solution's tangent solves the same system, ``S dX - N1 dX Tk - N2 dX Tk^2 =
+        -(dS X - dN1 X Tk - dN2 X Tk^2)``, every operator linear in the laws and ``dS``
+        carrying the constraint's ``dG`` against the solution's multipliers; then
+        ``dF = int (dPhi^T K Phi + Phi^T K dPhi + Phi^T dK Phi)``.
+        """
+        S, N1, N2, X = self._solution(Tk)
+        dS0, dN, dN2 = self._operators({laminate_id: dK})
+        dG = dthick * self.G_unit.get(laminate_id, np.zeros_like(self.G))
+        dD = dthick * self.D_unit.get(laminate_id, np.zeros_like(self.D))
+        dS = dS0 + self._constraints(dG, dD)
+        dN1 = (dN.T - dN).tocsr()
+        rhs = -(dS @ X - dN1 @ X @ Tk - dN2 @ X @ (Tk @ Tk))
+        dX = _solve_rate_system(S, N1, N2, Tk, rhs)
+        F = self._flex(X, Tk)
+        dF = np.zeros((6, 6))
+        for (idx, a, b, wt, K), lid in zip(self.points, self.laminate_of):
+            Xg, dXg = X[idx], dX[idx]
+            Phi = a @ Xg + b @ Xg @ Tk
+            dPhi = a @ dXg + b @ dXg @ Tk
+            KPhi = K @ Phi
+            dF += wt * (dPhi.T @ KPhi + KPhi.T @ dPhi)
+            if lid == laminate_id:
+                dF += wt * Phi.T @ dK @ Phi
+        return F, 0.5 * (dF + dF.T)
 
 
 def curved_stiffness(analysis: "ThinWalledSectionAnalysis", rates: Tuple[float, float, float],
@@ -246,3 +327,17 @@ def curved_stiffness(analysis: "ThinWalledSectionAnalysis", rates: Tuple[float, 
     K0 = np.linalg.inv(_Model(analysis, (0.0, 0.0, 0.0)).flexibility(T_RATE))
     K = straight + (K1 - K0)
     return 0.5 * (K + K.T)
+
+
+def curved_stiffness_derivative(analysis: "ThinWalledSectionAnalysis", rates: Tuple[float, float, float],
+                                laminate_id: int, dK: npt.NDArray[np.float64], dthick: float
+                                ) -> npt.NDArray[np.float64]:
+    """``d curved_stiffness - d straight`` for a change ``dK`` of laminate ``laminate_id``'s
+    ``ABD`` and ``dthick`` of its thickness: ``d inv(F) = -inv(F) dF inv(F)`` of the ring
+    model at ``rates`` less that at zero rates."""
+    out = np.zeros((6, 6))
+    for r, Tk, sign in ((rates, _rate_map(rates), 1.0), ((0.0, 0.0, 0.0), T_RATE, -1.0)):
+        F, dF = _Model(analysis, r).flexibility_derivative(Tk, laminate_id, dK, dthick)
+        K = np.linalg.inv(F)
+        out -= sign * K @ dF @ K
+    return 0.5 * (out + out.T)

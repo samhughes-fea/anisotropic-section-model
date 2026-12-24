@@ -85,11 +85,16 @@ oscillates with wavelength `2 pi / |Im lambda|` as it decays.
    `G -> G / L`, `M -> M / L^2`.
 2. Linearise (R13.3) to the pencil `A z = mu B_ z`, `z = (phi, mu phi)`, with
    `A = [[0, I], [E, G]]` and `B_ = [[I, 0], [0, M]]`.
-3. Build the central space `V` (12 columns) as the generalised null space of the pencil,
-   level by level: start from the rigid motions `(phi, 0)`; at each level, keep the
-   combinations `w` of the current basis for which `M w_2 - G w_1` is orthogonal to the
-   rigid motions, and solve `E phi = M w_2 - G w_1` (one factorisation of `E` with its null
-   vectors fixed) to add `(phi, w_1)`. Stop when the basis stops growing.
+3. Build the central space `V` (12 columns) from the section's own Saint-Venant solution:
+   with `R` the six rigid motions, `W` the warping per unit section force (R3) and
+   `y = [u, theta, F]`, the central solutions are `g = [R, W] y` with `y' = A y`, so `V`
+   spans the states `([R, W], L [R, W] A)` (R13 section 6b). For a straight section `A` is
+   the generator at zero rates: nilpotent, `A^4 = 0`, its chains those of (R13.4). `V` is
+   checked to have 12 independent columns and to reproduce the flexibility (R13.4) to
+   1e-6; otherwise the spectrum raises (SM-017). (Until SM-017 the straight space was grown
+   chain by chain from the rigid motions, solving `E phi = M w_2 - G w_1` with a rank
+   tolerance; on thin composite walls and stiffness contrasts that over-counted the space,
+   17 to 42 columns, and no decaying mode came out.)
 4. The left central space is `Y = S_ V`, with `S_ = [[G, -M], [I, 0]]`, which maps a
    right eigenvector at `-mu` to a left one at `mu` (section 3).
 5. Shift and invert: the eigenvalues `nu` of `P (A - sigma B_)^{-1} B_ P`, with the
@@ -117,13 +122,16 @@ eigenvalue and its `-lambda` partner).
 
 - Straight, curved and twisted sections are exact (§6b). A tapered section has its frozen
   station's spectrum and each eigenvalue's rate along the beam (§6c), and the first order
-  in the taper (§6d); what is left is of second order. Turning points, where two
-  eigenvalues meet along the beam, and changes of layup between stations are not treated.
+  in the taper (§6d); what is left is of second order. Where two branches meet or nearly
+  meet along the beam (a turning point) the modes are carried together (§6f); a layup that
+  changes along the beam enters the same rates (R18 §3.8), a ply that stops is a jump
+  (R18 §3.5).
 - A mesh of disconnected parts (more rigid motions than four) is refused.
 - The classification is a label on the energy, not a decomposition: a mode that mixes
   distortion and warping gets the label of its larger share.
 - Wall-level end effects decay within a wall thickness; resolving them needs several
-  elements through each ply.
+  elements through each ply. The singular fields at free edges and ply corners are
+  [R18](R18_corners_and_jumps.md)'s.
 
 ## 6a. Beam bases against the spectrum
 
@@ -258,6 +266,8 @@ it is analytic along the beam), and $\hat{\boldsymbol\phi}'$ solves the station'
 differentiated along $x$, bordered by that normalisation. So
 $\mathbf g \simeq \hat{\boldsymbol\phi}(x)\exp\int(\lambda + \texttt{lam\_shift} + \texttt{transport})\,dx$
 (`SpectralMode.local_rate`), with an error of second order in the taper.
+A material that changes along the beam (plies turning, a graded stiffness) enters the
+same operators' rates as the taper does (R18 §3.8).
 
 Check (`test_first_order_matches_the_tapered_body`, slow): a carbon block
 ($0.3 \times 0.1$ m, plies at 30°) tapering at $r' = s\,(0.15\,y, -0.3\,z)$, solved along
@@ -276,6 +286,118 @@ of the first order; the tilt and drift shift little. A complex (oscillating) mod
 0.035 + 0.003i at $s = 0.5$ against the body's 0.038 + 0.002i. Worked example 52 follows
 the mode along the span at three taper scales: over 0.22 m the first order keeps the
 amplitude within 0.3 % where the station's $\lambda$ alone is 3 to 13 % off.
+
+## 6e. Repeated eigenvalues on a tapered section
+
+§6c and §6d assume a simple $\lambda$. On a symmetric section decaying modes come in
+pairs (or more) with one $\lambda$, and then $\boldsymbol\psi$ is any vector of the
+eigenspace at $-\lambda$ and the bordered solve for $\hat{\boldsymbol\phi}'$ is singular
+(the pencil keeps another null vector): the simple formulas give arbitrary numbers
+(D6 SM-012). With the eigenspaces $\boldsymbol\Phi$ ($n \times k$) at $\lambda$ and
+$\boldsymbol\Psi$ at $-\lambda$, and $\mathbf D = \boldsymbol\Psi^{\mathsf T}\mathbf Q_\lambda\boldsymbol\Phi$
+($k \times k$, invertible unless $\lambda$ is defective), degenerate perturbation gives:
+
+- `lam_rate`: the eigenvalues of $-\mathbf D^{-1}\boldsymbol\Psi^{\mathsf T}\mathbf Q_x\boldsymbol\Phi$,
+  the rates of the $k$ branches; the modes are turned to its eigenvectors;
+- `lam_shift`: the diagonal of $-\mathbf D^{-1}\boldsymbol\Psi^{\mathsf T}\Delta\mathbf Q\boldsymbol\Phi$
+  in that basis (its eigenvectors if the rates are all equal);
+- `transport`: when the taper keeps the eigenvalue repeated (equal rates and shifts, as
+  when it keeps the section's symmetry), the amplitudes obey a $k \times k$ first-order
+  system: with the dual vectors $\tilde{\boldsymbol\Psi}^{\mathsf T}\mathbf Q_\lambda\boldsymbol\Phi = \mathbf I$,
+  each $\hat{\boldsymbol\phi}_j'$ solves the pencil bordered by all $k$ modes, with
+  no part along the others ($\tilde{\boldsymbol\psi}_i^{\mathsf T}\mathbf Q_\lambda\hat{\boldsymbol\phi}_j' = 0$)
+  and $\hat{\boldsymbol\phi}_j$'s own normalisation; the system's matrix is turned diagonal
+  and its diagonal is each mode's transport.
+
+Where a mode's own first order does not exist, its terms are NaN with a `RuntimeWarning`,
+never a silent number: a defective $\lambda$; shifts that couple the branches; a taper that
+splits the eigenvalue (the branches cross at the station, so their amplitudes exchange at
+second order and the transport is NaN, while `lam_rate` and `lam_shift` hold); a transport
+system that does not turn diagonal; or a mode with $\hat{\boldsymbol\phi}^{\mathsf T}\mathbf A\hat{\boldsymbol\phi}$
+near zero, where the bilinear normalisation fails.
+
+Checks (`tests/test_section_spectrum_tapered.py`): a carbon square (4 x 4 Q8, fibres
+along the beam) has double real roots at $-13.75$ and $-17.73$ m$^{-1}$. Scaled uniformly,
+every mode, the double ones too, has $\lambda' = -\lambda s'$ to 1e-8 and one transport
+(0.025 m$^{-1}$ at $s' = 0.05$) to 1e-6; before, the two modes of a double root had 0.015
+and 0.030. Narrowed along $y$ and deepened along $z$, each double root splits: the
+branches' rates ($0.358$ and $-0.770$; $0.886$ and $-1.418$) match the moved station's
+eigenvalues by a one-sided difference to 1e-3, where the simple formula gave $0.04$ and
+$-0.91$, and their transport, $10^{13}$ before, is NaN with the warning.
+
+## 6f. Turning points: modes carried together
+
+Two branches of a tapered section's spectrum can meet along the beam: two real roots merge
+into a complex pair (or the reverse) where the section passes a value at which the pencil
+is defective, or pass close by. A single mode's first order then fails before the meeting
+point: $\hat{\boldsymbol\phi}'$ holds the partner with a weight
+$\boldsymbol\psi_j^{\mathsf T}\mathbf Q_x\boldsymbol\phi_i / (D_j(\lambda_i - \lambda_j))$,
+so `lam_rate` and `transport` grow as the gap closes (at the square root of a defective
+point, `lam_rate` is infinite). The span of the meeting modes stays smooth through it, so
+the group is carried in a basis of that span, $\mathbf g \simeq \boldsymbol\Phi(x)\mathbf a(x)$,
+with $k \times k$ matrices in place of the scalars of §6d (B2c part 2 of the parity plan).
+
+**Grouping.** Mode $i$ (kept) is linked to mode $j$ (found, decaying, within
+`_TURNING_WINDOW` $= 0.25|\lambda_i|$) when it picks up more than `turning` (default
+`TURNING` $= 0.1$) of it within its own decay length,
+$|c_{ij}| / |\operatorname{Re}\lambda_i| > $ `turning`, with $c_{ij}$ the weight above for
+unit vectors. Linked modes form a group (`SectionSpectrum.coupled`, a `CoupledModes`;
+`SpectralMode.coupled` its index); a mode's own terms still stand at the station.
+
+**The station.** $\boldsymbol\Phi$ ($n \times k$) is a basis of the group's span with
+$\boldsymbol\Phi^{\mathsf T}\mathbf A\boldsymbol\Phi = \mathbf I$ (bilinear, as a single mode
+is normalised), and $\mathbf S$ (`lam_matrix`) the station's $\lambda$s in it:
+$\mathbf E\boldsymbol\Phi + \mathbf G\boldsymbol\Phi\mathbf S - \mathbf M\boldsymbol\Phi\mathbf S^2 = 0$,
+$\mathbf a' = \mathbf S\mathbf a$ on the prism. $\boldsymbol\Psi$ spans the modes at $-\lambda$.
+
+**Rates along the beam.** The pencil's rate at fixed material point gives
+$\boldsymbol\Phi'$ and $\mathbf S'$ (`basis_rate`, `generator_rate`):
+
+\begin{equation*}
+\mathbf E_x\boldsymbol\Phi + \mathbf G_x\boldsymbol\Phi\mathbf S - \mathbf M_x\boldsymbol\Phi\mathbf S^2
++ \mathbf E\boldsymbol\Phi' + \mathbf G(\boldsymbol\Phi'\mathbf S + \boldsymbol\Phi\mathbf S')
+- \mathbf M(\boldsymbol\Phi'\mathbf S^2 + \boldsymbol\Phi(\mathbf S'\mathbf S + \mathbf S\mathbf S')) = 0,
+\qquad \boldsymbol\Phi^{\mathsf T}\mathbf A\boldsymbol\Phi' = -\tfrac12\boldsymbol\Phi^{\mathsf T}\mathbf A_x\boldsymbol\Phi ,
+\end{equation*}
+
+one sparse system in $(\boldsymbol\Phi', \mathbf S')$. The gauge holds
+$\boldsymbol\Phi^{\mathsf T}\mathbf A\boldsymbol\Phi = \mathbf I$ and does not turn the basis
+within the span. The eigenvalues of $\mathbf S + x\mathbf S'$ (`CoupledModes.branches(x)`)
+are the frozen stations' roots to first order, through the meeting point, where
+$\lambda + x\lambda'$ of each mode is not.
+
+**First order.** The shift $\Delta\mathbf S$ is one Newton step from $\mathbf S$ toward the
+solvent of the tilted and drifted pencil projected on the spans (§6d's `lam_shift`). The
+transport $\mathbf T$ follows from the solvability of the first-order equation, projected
+by $\boldsymbol\Psi$:
+
+\begin{equation*}
+\boldsymbol\Psi^{\mathsf T}\bigl(\mathbf G\boldsymbol\Phi\mathbf T - \mathbf M\boldsymbol\Phi(\mathbf S\mathbf T + \mathbf T\mathbf S)\bigr)
+= -\boldsymbol\Psi^{\mathsf T}\bigl(\mathbf G\boldsymbol\Phi' - 2\mathbf M\boldsymbol\Phi'\mathbf S - \mathbf M\boldsymbol\Phi\mathbf S'
+- \mathbf C_{x,x}^{\mathsf T}\boldsymbol\Phi - \mathbf M_{x,x}\boldsymbol\Phi\mathbf S\bigr) .
+\end{equation*}
+
+So $\mathbf a' = (\mathbf S + \Delta\mathbf S + \mathbf T + (x - x_s)\mathbf S')\,\mathbf a$
+(`generator`, `generator_rate`, `CoupledModes.amplitudes`) with
+$\mathbf g \simeq (\boldsymbol\Phi + (x - x_s)\boldsymbol\Phi')\,\mathbf a$. For one mode
+($k = 1$) these are §6d's `lam_rate`, `lam_shift` and `transport` (to 1e-5: the shift is
+taken on the projected pencil). The generator's eigenvalues depend on the gauge; the field
+does not.
+
+Checks (`tests/test_turning_points.py`, worked example 63): a carbon block
+($0.3$ m wide, plies at 30°, $12 \times 6$ Q8) has two real roots that merge near a depth of
+199 mm into a complex pair ($-14.658 \pm 0.749i$ m$^{-1}$ at 200 mm). From a station at
+200 mm on a beam deepening at 0.1 m/m, the group's branches follow the frozen stations'
+roots from 195 to 205 mm within 0.03 m$^{-1}$ on both sides of the meeting point, where
+each mode's $\lambda + x\lambda'$ is off by up to 0.5; the frozen stations' two modes lie in
+the carried span within $5\times10^{-3}$ (0.03 in the station's span). On a body deepening
+at 25 mm/m from 195 mm, solved along its span (station meshes moved to each node, linear in
+$x$) and started with one of the two real modes, the first-order amplitudes at the station
+are within $5\times10^{-3}$ of the body's, five times closer than the branches alone.
+Near a meeting point the expansion's second-order terms are large (the parameter is the
+taper over the gap squared rather than over $|\lambda|$): on the steeper beam (0.1 m/m)
+the branches alone track the body better, and far from the station (0.1 m at 25 mm/m) the
+first-order amplitudes drift as fast as the branches'.
 
 ## 7. Verification
 

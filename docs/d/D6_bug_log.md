@@ -14,7 +14,10 @@ requests.
 | ID | Area | Summary | Status | PR | Release |
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
+| [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
+| [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
@@ -23,12 +26,24 @@ requests.
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
 | [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
+| [SM-011](#sm-011) | solid engine | `HygrothermalEndZone` and the spectral mode basis drop modes that share an eigenvalue | Fixed | #299 | next |
+| [SM-012](#sm-012) | solid engine | The tapered spectrum's first-order terms are wrong at a repeated eigenvalue | Fixed | #300 | next |
+| [SM-013](#sm-013) | solid mesh | Tied junction nodes sit up to 41 mm off the master point their weights interpolate, so `SectionLoads` refuses blade meshes | Open | – | – |
+| [SM-014](#sm-014) | solid mesh | `SectionMesh.from_thin_walled` ties nodes across real gaps (stack-change wedges, a skin end facing a thinner stack) | Open | – | – |
+| [SM-015](#sm-015) | solid mesh | `SectionMesh.from_thin_walled` ties step-face nodes that join nothing | Open | – | – |
+| [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
+| [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
+| [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
+| [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
+| [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
+| [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
+| [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | next |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
@@ -59,6 +74,25 @@ $D_{46} = -z_{sc}\,kGA$, $D_{56} = y_{sc}\,kGA$ and $D_{66} = GJ_t + kGA\,(y_{sc
 **Verification.** On a thin-walled channel the block matches the thin-walled model's to
 $10^{-9}$, and `from_matrices` recovers the centre (`tests/test_isotropic_sections.py`).
 
+### SA-002
+
+**Status:** Fixed (#311, #312).
+
+**Symptom.** `with_taper(t).with_taper(t)` held twice the taper's 6 x 6, and
+`with_pretwist(k1).with_pretwist(k2)` held the coupling of $k_1 + k_2$ plus
+$2 k_1 k_2 \int E r^4\,dA$ in the twist stiffness, with no error. Found by the 12 Dec 2026
+review of #241, where `with_curvature` had the same gap.
+
+**Root cause.** The modifiers add to the stiffnesses of the section they are given and
+nothing on the result said a modifier had been applied (`tapered` was set but not checked).
+
+**Fix.** New optional field `pretwist` (contract 3.14) records the rate `with_pretwist`
+applied; `with_pretwist` refuses a section that carries it and `with_taper` a section that is
+`tapered`, as `with_curvature` refuses one that carries `curvature`.
+
+**Verification.** `tests/test_station_modifiers_applied_once.py`: the field is set and kept
+through the other modifiers, second calls are refused, and one call of each still composes.
+
 ## Thin-walled engine (TW)
 
 ### TW-001
@@ -73,6 +107,43 @@ plane (ribs, a tip closure) and named each wall after its longest element set, w
 layer label.
 
 **Fix.** In-plane elements are skipped; walls take the kernel's region names.
+
+### TW-003
+
+**Status:** Fixed 2026-12-16 ([#305](https://github.com/samhughes-fea/anisotropic-section-model/issues/305), [#306](https://github.com/samhughes-fea/anisotropic-section-model/pull/306)); found by the 2026-12-12 review of #249.
+
+**Symptom.** A `ThroughThicknessProfile` whose eigenstrain has `33`, `23` or `13` parts gave
+the same thin-walled result as one without them, and said nothing.
+
+**Root cause.** LCM's in-plane free-strain polynomial keeps rows `11`, `22`, `12` (turned to
+the wall axes): a wall is a plane-stress laminate, where the through-thickness parts strain
+the ply freely and change no in-plane stress. Leaving them out is right for that model, but
+it was silent.
+
+**Fix.** The thin-walled engine warns (`RuntimeWarning`) when a profile carries them, naming
+the solid engine (a section meshed through its plies) as the model that keeps them; R14
+section 3b says so.
+
+**Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
+the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
+before the fix.
+### TW-002
+
+**Status:** Fixed 2026-12-16 ([#303](https://github.com/samhughes-fea/anisotropic-section-model/issues/303), [#304](https://github.com/samhughes-fea/anisotropic-section-model/pull/304)); found by the 2026-12-12 review of #243.
+
+**Symptom.** `ThinWalledSection.from_section_jet` accepted a jet probed with
+`plane="normal"` and returned it as a section in frame B.
+
+**Root cause.** The kernel's normal-plane jet has its points in the plane's own
+rotation-minimising basis, measured from the axis point (kernel decision 0044); only the
+`"z"` plane's points are blade-frame `x, y`. The reader checked the jet's version, not its
+plane, so on a prebent or swept blade the section's axes and origin were wrong.
+
+**Fix.** A jet whose `plane` is not `"z"` is refused with a message naming the plane. The
+test module no longer skips when the kernel lacks `probe` (the pinned kernel has it).
+
+**Verification.** `tests/test_section_from_jet.py::test_a_jet_on_the_normal_plane_is_refused`
+fails before the fix.
 
 ## Solid engine and meshes (SM)
 
@@ -324,6 +395,256 @@ nodes at this station) and the thin-walled model's energy shear stiffness at thi
 Expected: the two models agree to the order of t/b, as at the other stations, or the
 difference is explained.
 
+### SM-010
+
+**Status:** Fixed 2026-12-15 ([#275](https://github.com/samhughes-fea/anisotropic-section-model/pull/275)).
+
+**Symptom.** On a curved, twisted or tapered `SolidSectionAnalysis`, `stress_at(element, xi,
+eta)` at a quadrature point gave a different 3D state from `point_stresses` at the same
+point (by up to 1e8 Pa on a curved strip under unit-order forces).
+
+**Evidence.** `tests/test_hygrothermal_curved.py::test_stress_at_a_quadrature_point_is_point_stresses`,
+on a curved strip with and without taper rates.
+
+**Root cause.** `stress_at` built its point without the curvature rates and without the
+taper's tilt and drift, so it used the straight prismatic strain operators while the
+displacement field came from the curved or tapered solve. It now builds the point as the
+analysis's own points are built.
+
+### SM-011
+
+**Status:** Fixed 2026-12-16 ([#297](https://github.com/samhughes-fea/anisotropic-section-model/issues/297), [#299](https://github.com/samhughes-fea/anisotropic-section-model/pull/299)); found by the 2026-12-12 review of #253.
+
+**Symptom.** On a symmetric section, where decaying modes come in pairs that share an
+eigenvalue, `HygrothermalEndZone` used fewer modes than it was given: on an isotropic
+square meshed 3 x 3 with its whole spectrum (114 modes, 14 repeated pairs) it used 86, and
+missed the free and clamped end conditions by 52 % and 64 % instead of round-off; with
+`n_modes=12` it used 9. `solid_mode_basis(kind="spectral")` on an orthotropic square lost
+the repeated real roots (`lambda = -13.75`, `-17.73`, `-22.41` per metre, each double): its
+projected pencil was not singular at them.
+
+**Root cause.** Three places treated an eigenvalue as naming one mode. The end zone skipped
+a mode whose `lambda` it had already used; the partners at `-lambda` (`side="end"`, and the
+spectral basis) came from inverse iteration on one fixed starting vector, which returns
+the same vector for every mode of the eigenspace; and the spectral basis skipped a real
+repeated root as the conjugate of itself.
+
+**Fix.** A mode is skipped only if its vector lies in the span of the vectors already used
+at that eigenvalue (`mode_basis._in_span`). The partners are the whole eigenspace at
+`-lambda`, by block inverse iteration with one starting vector per mode sharing `lambda`
+(`mode_basis._eigenspace`), and only a complex root is skipped as a conjugate.
+
+**Verification.** The square's whole spectrum meets both end conditions at either end to
+round-off and the end zone keeps 12 independent modes out of 12
+(`tests/test_hygrothermal_end_zone.py::test_modes_that_share_an_eigenvalue_are_all_used`);
+the orthotropic square's spectral basis is singular at every kept root to the root's
+multiplicity (`tests/test_spectral_mode_basis.py::test_a_repeated_eigenvalue_keeps_every_partner`).
+Both fail before the fix. Sections without repeated eigenvalues give the same modes.
+
+### SM-012
+
+**Status:** Fixed 2026-12-16 ([#298](https://github.com/samhughes-fea/anisotropic-section-model/issues/298), [#300](https://github.com/samhughes-fea/anisotropic-section-model/pull/300)); found by the 2026-12-12 review of #252.
+
+**Symptom.** On a tapered section whose spectrum has a repeated eigenvalue, the
+`SpectralMode` first-order terms came out as arbitrary numbers. A carbon square (4 x 4,
+fibres along the beam) has double roots at -13.75 and -17.73 per metre: under a taper that
+splits them, `lam_rate` was 0.04 and -0.91 where the moved station gives 0.358 and -0.770,
+and `transport` was 2e13 and 4e12; scaled uniformly (similar sections, where every mode
+has one transport, 0.025), the two modes of a double root had 0.015 and 0.030.
+
+**Root cause.** `_first_order` assumes a simple eigenvalue. The left vector came from
+inverse iteration at `-lambda` on one fixed starting vector, so at a repeated eigenvalue it
+was one arbitrary vector of the left eigenspace; the bordered solve for `phi'` was singular,
+since the pencil keeps another null vector; and nothing guarded `phi^T A phi` near zero.
+
+**Fix.** The modes of a repeated eigenvalue are treated together by degenerate
+perturbation on the eigenspace (R13 section 6e): the rates are the eigenvalues of the
+reduced problem and the modes are turned to its eigenvectors, the transport solves the
+pencil bordered by every mode of the eigenspace. Where a mode's own first order does not
+exist (a defective eigenvalue, coupled shifts, a taper that splits the eigenvalue, for the
+transport, or a bilinear norm near zero) its terms are NaN with a `RuntimeWarning`.
+
+**Verification.** `tests/test_section_spectrum_tapered.py::test_a_repeated_eigenvalue_of_similar_sections_has_the_simple_modes_terms`
+and `::test_a_repeated_eigenvalue_split_by_the_taper`, both failing before the fix. Simple
+eigenvalues are unchanged (the other tapered-spectrum tests, the slow body check included).
+
+### SM-013
+
+**Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
+
+**Symptom.** On the IEA 15 MW blade cuts (ASM c29f60c, geometry kernel v0.9.12) a tied
+junction node does not sit at the point of the master element that its tie weights
+interpolate: up to 1 mm off at the root, 3.7 mm at the tip and 41 mm at max chord. The
+in-plane rigid rotation is then not a null vector of the in-plane stiffness, and
+`SectionLoads` refuses every blade mesh but the root's (residual 3.7e-7 against its 1e-8
+check at the tip). The same ties constrain the 6 x 6; that effect is not measured.
+
+**Evidence.** The 2026-12-12 review's addendum (2026-12-15), from the thesis section
+benchmark; `SectionMesh.ties` against the master elements' shape functions at the tie
+coordinates.
+
+**Root cause.** Not established. The tie model is to be deprecated for a conforming mesh
+(Sam, 2026-12-15): the geometry kernel's partition-conformal solid mesher (kernel decision
+0049). A conforming Q8 mesh of the same strip elements has no ties, and on it BECAS equals
+ASM to printed digits and OpenSG is within 0.06 %.
+
+### SM-014
+
+**Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
+
+**Symptom.** `SectionMesh.from_thin_walled` ties nodes across real gaps instead of closing
+them: stack-change wedges up to 1 mm wide at the IEA 15 MW root, and a skin end facing a
+thinner stack up to 46 mm away at 70 % span. Left open, the root wedges are slits that
+lower GJ by 2.2 % and GA_Y by 4 %.
+
+**Evidence.** As SM-013 (thesis section benchmark, fourth set).
+
+**Root cause.** The strip mesher joins walls by ties wherever stacks change, with no
+filler for the gap the change leaves. Superseded by the conforming mesh (SM-013).
+
+### SM-015
+
+**Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
+
+**Symptom.** `SectionMesh.from_thin_walled` ties nodes on the step faces of a stack change
+that join nothing, up to 13 per station on the IEA 15 MW cuts.
+
+**Evidence.** As SM-013.
+
+**Root cause.** As SM-014: the tie search does not check that a step face meets another
+element. Superseded by the conforming mesh (SM-013).
+
+### SM-016
+
+**Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
+
+**Symptom.** Where webs cross the spar caps and the skin, the strips of
+`SectionMesh.from_thin_walled` overlap and that area is counted twice: 1.5 % of the section
+area at max chord, 2.9 % at 70 % span (IEA 15 MW).
+
+**Evidence.** As SM-013. A Gmsh-fragmented conforming mesh of the same strips removes the
+overlap.
+
+**Root cause.** Each wall is meshed as its own strip, with no fragmenting where strips
+cross. Superseded by the conforming mesh (SM-013).
+
+### SM-017
+
+**Status:** Fixed 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324), #325). [#323](https://github.com/samhughes-fea/anisotropic-section-model/issues/323) reported the same defect on thin composite and high-contrast sections and was closed with it.
+
+**Symptom.** `SectionSpectrum` on a straight section returned a central space of 17 to 42
+dimensions instead of 12 on thin composite walls and high-stiffness-contrast meshes, and
+then no decaying mode, with no warning (every eigenvalue came back as the shift). A
+T300/5208 box 0.4 x 0.2 m with 1 mm walls meshed by `from_thin_walled` at four elements per
+wall: 29 dimensions ([45/-45]s) and 39 ([30]4), central flexibility off by 1 % and 87 %,
+0 modes. Also CUS and CAS composite boxes (17), full-layup blade sections with carbon and
+foam (17 to 29) and a three-cell aerofoil (26, flexibility 18 % off).
+
+**Root cause.** The straight central space was grown chain by chain from the rigid motions:
+each pass solved `E phi = M w_2 - G w_1` for every column of the basis again, kept the
+combinations whose right-hand side was orthogonal to the rigid motions by a rank tolerance
+(`1e-9 max|rhs|`), and stopped when the basis stopped growing. Round-off in the solve,
+amplified along the chains, left directions above the `1e-9` cut of the orthonormalisation,
+so each pass added one. Nothing compared the result with the known dimension or with the
+section's flexibility.
+
+**Fix.** The central space is read off the section's own Saint-Venant solution, as the
+curved and twisted branch already did: the states `[R, W] y` and `[R, W] A y` with the
+generator `A` at zero rates (nilpotent), 12 columns by construction (R13 section 4, step
+3). The spectrum raises if the 12 are not independent, if `central_flexibility` differs from
+the section's flexibility by more than 1e-6, or if no decaying eigenvalue is found.
+
+**Verification.** `tests/test_section_spectrum_central_space.py`: both boxes have 12
+dimensions, the flexibility to 1e-10, and the slowest roots of the dense pencil (the slow
+distortion pair to 1e-6); all fail before the fix. The other spectrum, end-zone,
+section-loads and mode-basis tests pass unchanged. On composite boxes meshed with
+`structured_mesh` (66 600 unknowns) the base, CUS and CAS layups give 12 dimensions and the
+flexibility to 1e-13.
+
+### SM-018
+
+**Status:** Fixed, found 2026-12-16 ([#332](https://github.com/samhughes-fea/anisotropic-section-model/issues/332)).
+
+**Symptom.** With one loss factor $\eta$ on every material, `damping_matrix` must be
+$\eta$ times `stiffness`. With `taper_order=2` it was off by $9\times10^{-6}$ of the
+largest stiffness term on a tapered box, and by $5\times10^{-4}$ on the box also curved and
+twisted: the size of the second-order taper terms.
+
+**Root cause.** `_loss_twin` built the complex-moduli twin without `taper_order` or
+`taper_accelerations`, so it was solved to first order. Two more defects were behind that one:
+`_taper_jets` built its moved stations real, which dropped their loss part, and
+`_RateSolver` cast its factors and its result to real.
+
+**Fix.** The twin takes the section's taper order, accelerations and jet step. The moved
+stations take the twin's dtype, and `_RateSolver` stays complex when its operator is
+complex. The two boxes now give $4\times10^{-14}$ and $3\times10^{-11}$, and
+`test_one_loss_factor_gives_eta_times_stiffness` covers the second-order taper.
+
+### SM-019
+
+**Status:** Fixed, found 2026-12-17 ([#343](https://github.com/samhughes-fea/anisotropic-section-model/issues/343)).
+
+**Symptom.** On a tilted ply, `SectionStrength.from_solid` gave a distributed load's
+`load_influence` in axes other than the force block's. On a rectangle at
+$\theta = 30^\circ$ with a $6^\circ$ tilt under a body force, it differed from the load's
+`SectionLoads` stresses in the tilted material axes. On the B3 derivative-grid box with a
+$5^\circ$ tilt the difference was 5.8 % of the largest stress. The superposed stresses then
+added blocks in two sets of axes, so the exposures of tilted plies were wrong.
+
+**Root cause.** `section_strength._to_material` turned stresses with
+`material_axes(theta, alpha)`. It predates the fibre tilt (A1, #272) and never took it.
+`PointStress.stress_material`, used by the force and thermal blocks, does include the tilt.
+The distributed-load, eigenstress and mode-basis blocks went through `_to_material`.
+
+**Fix.** `_to_material` uses `material_axes(theta, alpha, tilt)`.
+`test_distributed_load_and_eigenstress_blocks_on_tilted_plies` fails before the fix.
+Found while differentiating distributed loads (B3.3, #340).
+
+### SM-020
+
+**Status:** Open, found 2026-12-17 ([#348](https://github.com/samhughes-fea/anisotropic-section-model/issues/348)).
+
+**Symptom.** A blade cut from `section_mesh_from_cut` (a 2 m tapered NACA 0024 segment,
+734 nodes, worked example 59) solved with `initial_curvature=(0, -0.05, -0.052)` and its
+`taper_rates` changes its 6 × 6 by 2.8e-5 of the largest entry when every node moves by
+1e-13 m. With only some of the three it is quieter: tapered 2e-7; tapered and prebent 3e-7
+(its thermal forces 3e-5); tapered and pretwisted 6e-8; prebent and pretwisted without a
+taper 1e-8. Differences of rebuilt stations cannot check a derivative of that 6 × 6 below
+about 1e-3. The coverage grid's box, whose rates are large for its size, does not show it.
+
+**Root cause (suspected).** `_tapered_solution` chains two shifted solves of
+`_solve_rate_system` (`X0`, then `Xx` from `X0`). At the Schur shifts `±i|k|` of a small rate
+`k`, near the Saint-Venant cluster at 0, each solve is nearly singular, and the chain
+amplifies twice. Refining the whole chain brings the round-off to 4e-7, while each solve's
+residual stays at 3e-9 of its right-hand side. Refining each column's solve, or scaling the
+saddle's rows and columns, does not help.
+
+**Fix.** Not yet. Example 59 leaves this combination out and measures it.
+
+### SM-021
+
+**Status:** Fixed (#355), found 2026-12-18 ([#371](https://github.com/samhughes-fea/anisotropic-section-model/issues/371)).
+
+**Symptom.** Worked example 54 fails in CI on main at 26ab89f and on #355's merged head:
+`SectionSpectrum(rect, n_modes=8, omega=...).modes` raises `RuntimeError: Factor is exactly
+singular`.
+
+**Evidence.** Examples shard 3, job 155202922267 (main) and 155233186024 (#355): the trace
+ends in `spla.splu` called from `SectionSpectrum._refine`. The same example passed on
+b17fab0 (#338) and earlier heads of #355.
+
+**Root cause.** The Newton refinement of each eigenpair (R17 section 3.6, #338) factors
+`Q(mu)` at its current estimate. When an estimate is exact to round-off, SuperLU meets a
+zero pivot and raises instead of returning a factor; which eigenvalue lands there depends on
+the mesh's operators to the last bit, so a change elsewhere (#366) exposed it.
+
+**Fix.** The refinement stops at an exactly singular factorisation: the estimate is already
+exact.
+
+**Verification.** `test_refinement_stops_at_an_exactly_singular_pencil` forces the singular
+factorisation inside the refinement and fails before the fix; example 54 passes its 15
+checks after it.
+
 ## GBT and restrained torsion (GB)
 
 ### GB-001
@@ -472,6 +793,30 @@ stresses and every committed example number.
 **Verification.** `tests/test_solid_benscoter.py::test_no_twist_warping_shear_coupling_on_a_symmetric_section`
 on the I-section and the box: $K[:6, 6]$ below 1e-9 of $\sqrt{K_{ii} S}$ and $S$ as before.
 Both cases fail on 0.20.0. 1d-fem's I-beam test passes again.
+
+### GB-007
+
+**Status:** Fixed, found 2026-12-17 ([#345](https://github.com/samhughes-fea/anisotropic-section-model/issues/345)).
+
+**Symptom.** On a curved section the distortional modes of `SolidCrossSectionModes` (and so
+the `solid_gbt` mode basis) were off by 1.3e-5 to 3.1e-5 of the field and 1e-7 of the
+eigenvalue on the B3 derivative-grid box, and their layup derivatives disagreed with
+differences of rebuilt sections by 2e-4. On a symmetric section a distortional field could
+change sign from one run to the next.
+
+**Root cause.** The modes solve the in-plane problem on the complement of the rigid in-plane
+motions. `_modes` took the Ritz pairs of that problem in the span of `eigsh`'s unconstrained
+eigenvectors. On a straight section the rigid motions are in the in-plane stiffness's null
+space, so the Ritz pairs are exact; on a curved one they are not ($|KR|/|K| = 7\times10^{-5}$),
+and the span does not hold the constrained eigenvectors. Separately, `eigsh` started from a
+random vector, and each mode's sign is fixed by its largest entry, which a symmetric section
+holds twice with opposite signs.
+
+**Fix.** `cross_section_modes._refined` takes each Ritz pair to the constrained eigenpair by
+Newton on the bordered system (two steps; the residual falls from 7e-7 to 2e-15), and `eigsh`
+starts from a seeded vector. Straight sections change by round-off. The derivative grid's
+solid-GBT cells (`tests/test_coverage_grid.py`) fail before the fix. Found while
+differentiating the solid-GBT basis (B3.3, #344).
 
 ## Closed forms (CF)
 

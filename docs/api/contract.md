@@ -26,6 +26,17 @@ contract version. The fields, frames and versions are in
 .. autofunction:: anisotropic_section_model.solid.mode_basis.solid_mode_basis
 ```
 
+## Section dynamics (contracts 3.16 and 3.18, R17)
+
+The spectrum at a frequency and the cut-on frequencies are `SectionSpectrum(omega=)` and
+`SectionSpectrum.cut_on_frequencies`; a basis' frequency limit is
+`ModeBasis.frequency_limit` (`solid.mode_basis.CUT_ON_TOL`).
+
+```{eval-rst}
+.. automodule:: anisotropic_section_model.solid.section_dynamics
+   :members:
+```
+
 ## Thin-walled engine and layup parameters
 
 ```{eval-rst}

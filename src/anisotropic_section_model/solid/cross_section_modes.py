@@ -70,14 +70,20 @@ MAX_MODES = 12
 
 
 class SolidCrossSectionModes:
-    """GBT modes, stiffness and mass of a ``SolidSectionAnalysis`` (right-handed)."""
+    """GBT modes, stiffness and mass of a ``SolidSectionAnalysis`` (right-handed).
+
+    On a section solved with ``taper_rates`` the fields are its prismatic station's, which
+    follow the material points; the matrices are the tapered station's and
+    ``stiffness_rate`` and ``mass_rate`` their rates along the beam (R5 section 3.9).
+    """
 
     def __init__(self, analysis, max_modes: int = MAX_MODES) -> None:
-        if getattr(analysis, "taper_rates", None) is not None:
-            raise NotImplementedError("GBT modes of a section solved with taper_rates are not available yet; "
-                                      "build them on the prismatic mesh")
         self.analysis = analysis
         self.max_modes = int(max_modes)
+        #: a section solved with ``taper_rates``: the fields are its prismatic station's
+        self.tapered = getattr(analysis, "taper_rates", None) is not None
+        self._station: "SolidCrossSectionModes" = (SolidCrossSectionModes(analysis._straight, max_modes)
+                                                   if self.tapered else self)
 
     # ------------------------------------------------------------------ #
     # Assembled section operators (full nodal vectors, 3 per node: g_x, g_y, g_z)
@@ -151,7 +157,7 @@ class SolidCrossSectionModes:
 
     @property
     def n_sv_warping(self) -> int:
-        return self._warping.shape[1]
+        return self._station._warping.shape[1]
 
     @property
     def n_shear_modes(self) -> int:
@@ -188,7 +194,10 @@ class SolidCrossSectionModes:
         Rr = self._free(Rf)[yz]
         k = min(self.max_modes + 8, K.shape[0] - 2)
         scale = float(abs(K.diagonal()).max()) / float(abs(M.diagonal()).max())
-        lam, X = spla.eigsh(K.tocsc(), k=k, M=M.tocsc(), sigma=-1e-6 * scale, which="LM")
+        # a seeded start: the modes' signs (fixed by their largest entry, which a symmetric
+        # section may hold twice) then repeat from run to run
+        v0 = np.random.default_rng(0).standard_normal(K.shape[0])
+        lam, X = spla.eigsh(K.tocsc(), k=k, M=M.tocsc(), sigma=-1e-6 * scale, which="LM", v0=v0)
         # remove the rigid in-plane motions (M-orthogonal complement), then re-solve in the span
         Q = _orthonormal(Rr, M)
         X = X - Q @ (Q.T @ (M @ X))
@@ -197,6 +206,7 @@ class SolidCrossSectionModes:
         keep = lam > 1e-8 * max(lam.max(), 1e-300)
         lam, X = lam[keep], X @ Y[:, keep]
         lam, X = lam[:self.max_modes], X[:, :self.max_modes]
+        lam, X = _refined(K, M, Rr, lam, X)
         D = np.zeros((an.n_dof, X.shape[1]))
         D[yz] = X
         D = D / np.abs(D).max(axis=0)
@@ -250,18 +260,24 @@ class SolidCrossSectionModes:
 
     @property
     def n_modes(self) -> int:
-        return self._modes[1].shape[1]
+        return self._station._modes[1].shape[1]
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.float64]:
-        return self._modes[0].copy()
+        return self._station._modes[0].copy()
 
     def mode(self, k: int) -> Tuple[np.ndarray, np.ndarray]:
         """Full nodal in-plane field ``d_k`` and axial warping ``u_k`` (n_full each)."""
         T = self.analysis.T
-        return T @ self._modes[1][:, k], T @ self._modes[2][:, k]
+        modes = self._station._modes
+        return T @ modes[1][:, k], T @ modes[2][:, k]
 
     def _check(self, n_modes: int, n_shear: int) -> None:
+        k = getattr(self.analysis, "initial_curvature", None)
+        if k is not None and any(k):
+            raise NotImplementedError(
+                "GBT matrices of a section solved with initial_curvature are refused: GBT's kinematics "
+                "over-stiffen a curved beam's distortion (R5 section 3.10); use the spectral mode basis")
         if n_shear:
             raise ValueError("2D sections offer no extra shear-lag modes (gbt_shear_modes must be 0)")
         if not 0 <= n_modes <= self.n_modes:
@@ -272,10 +288,11 @@ class SolidCrossSectionModes:
     # ------------------------------------------------------------------ #
     def _fields(self, n_modes: int):
         T = self.analysis.T
-        Om = T @ self._warping
-        D = T @ self._modes[1][:, :n_modes]
-        U = T @ self._modes[2][:, :n_modes]
-        return Om, D, U, self._poisson
+        st = self._station
+        Om = T @ st._warping
+        D = T @ st._modes[1][:, :n_modes]
+        U = T @ st._modes[2][:, :n_modes]
+        return Om, D, U, st._poisson
 
     def strain_map(self, p, n_modes: int) -> npt.NDArray[np.float64]:
         """``H`` (6, 6 + 2p + 3m): 3D strains at section point ``p`` per GBT strain."""
@@ -308,15 +325,18 @@ class SolidCrossSectionModes:
         restrained, as ``kappa_ss`` is in the thin-walled wall law. Elements of no station
         (a mesh without ``stations``) keep the hoop strain restrained.
         """
+        return self._hoop_of(self.analysis._points)
+
+    def _hoop_of(self, points) -> Dict[int, Tuple[np.ndarray, np.ndarray]]:
         an = self.analysis
         stations = an.mesh.stations
         if stations is None:
             return {}
         T = an.T
-        Om, U = T @ self._warping, T @ self._modes[2]
+        Om, U = T @ self._station._warping, T @ self._station._modes[2]
         num: Dict[int, np.ndarray] = {}
         den: Dict[int, float] = {}
-        for p in an._points:
+        for p in points:
             st = stations[p.element]
             if st is None:
                 continue
@@ -326,7 +346,7 @@ class SolidCrossSectionModes:
             g = self._free_across(t[:, None], p.C, n)[:, 0]
             Ct = p.C @ t
             num[st] = num.get(st, 0.0) + p.weight * (h.T @ Ct)
-            den[st] = den.get(st, 0.0) + p.weight * float(g @ Ct)
+            den[st] = den.get(st, 0.0) + p.weight * (g @ Ct)
         P = Om.shape[1]
         out = {}
         for st, v in num.items():
@@ -334,16 +354,16 @@ class SolidCrossSectionModes:
             out[st] = (c[:P], c[P:])
         return out
 
-    def _H(self, p, Om, D, U, S):
+    def _H(self, p, Om, D, U, S, hoops=None):
         P, m = Om.shape[1], D.shape[1]
         oa = 6 + 2 * P
         d = p.dofs
-        H = np.zeros((6, oa + 3 * m))
+        H = np.zeros((6, oa + 3 * m), dtype=np.result_type(p.B, p.C))
         H[:, :6] = p.Z + p.B @ S[d]
         Hb = p.Nx @ Om[d]
         Ha = p.Nx @ U[d]
         st = None if self.analysis.mesh.stations is None else self.analysis.mesh.stations[p.element]
-        hoop = self._hoop.get(st) if st is not None else None
+        hoop = (self._hoop if hoops is None else hoops).get(st) if st is not None else None
         n, t = self._wall_strains(p.element)
         if hoop is not None:                    # N_ss = 0: the wall is free to stretch round
             Hb = self._free_across(Hb + np.outer(t, hoop[0]), p.C, n)
@@ -361,28 +381,34 @@ class SolidCrossSectionModes:
     def stiffness(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
         """Right-handed GBT section stiffness, square of size ``6 + 2p + 3m``."""
         self._check(n_modes, n_shear)
+        return self._stiffness(self.analysis._points, n_modes, None)
+
+    def _stiffness(self, points, n_modes: int, hoops) -> np.ndarray:
         Om, D, U, S = self._fields(n_modes)
         n = 6 + 2 * Om.shape[1] + 3 * n_modes
-        K = np.zeros((n, n))
-        for p in self.analysis._points:
-            H = self._H(p, Om, D, U, S)
-            K += p.weight * H.T @ p.C @ H
+        K: np.ndarray = np.zeros((n, n))
+        for p in points:
+            H = self._H(p, Om, D, U, S, hoops)
+            K = K + p.weight * H.T @ p.C @ H
         return 0.5 * (K + K.T)
 
     def mass(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
         """Section mass for ``[u, v, w, theta_x, theta_y, theta_z, b(p), a(m), a'(m)]``."""
         self._check(n_modes, n_shear)
+        return self._mass(self.analysis._points, n_modes)
+
+    def _mass(self, points, n_modes: int) -> np.ndarray:
         an = self.analysis
         Om, D, U, _ = self._fields(n_modes)
         P, m = Om.shape[1], n_modes
         n = 6 + P + 2 * m
-        M = np.zeros((n, n))
+        M: np.ndarray = np.zeros((n, n))
         mesh = an.mesh
-        for p in an._points:
+        for p in points:
             rho = mesh.materials[mesh.material_ids[p.element]].rho
             N, d = p.N, p.dofs
             y, z = p.y, p.z
-            Pi = np.zeros((3, n))
+            Pi = np.zeros((3, n), dtype=np.result_type(y, z))
             Pi[0, [0, 4, 5]] = [1.0, z, -y]
             Pi[1, [1, 3]] = [1.0, -z]
             Pi[2, [2, 3]] = [1.0, y]
@@ -390,8 +416,40 @@ class SolidCrossSectionModes:
             Pi[1, 6 + P:6 + P + m] = N @ D[d[1::3]]
             Pi[2, 6 + P:6 + P + m] = N @ D[d[2::3]]
             Pi[0, 6 + P + m:] = N @ U[d[0::3]]
-            M += p.weight * rho * Pi.T @ Pi
+            M = M + p.weight * rho * Pi.T @ Pi
         return 0.5 * (M + M.T)
+
+    # ------------------------------------------------------------------ #
+    # Rates along a tapered beam
+    # ------------------------------------------------------------------ #
+    @cached_property
+    def _rate_points(self) -> List["_RatePoint"]:
+        """The tapered section's points moved by ``i h`` along the beam (complex step): the
+        material stiffness before the tilt, ``B`` before the drift (as ``ModeBasis``' rates)."""
+        from anisotropic_section_model.solid.section_analysis import _taper_rates
+
+        if not self.tapered:
+            raise ValueError("rates along the beam need a section solved with taper_rates")
+        out = []
+        for p in self.analysis._points:
+            Z_x, B_x, Nx_x, w_x = _taper_rates(p)
+            out.append(_RatePoint(p, Z_x, B_x, Nx_x, w_x))
+        return out
+
+    def stiffness_rate(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
+        """``d/dx`` of ``stiffness`` along a tapered beam at fixed material point (the
+        station's fields carried by the points), so that a beam on ``K + (x - x_s) K_x``
+        meets the first-order tapered equation (R5 section 3.9). The slaved strains
+        (``sigma_nn = 0``, the hoop force of each wall station) move with the section."""
+        self._check(n_modes, n_shear)
+        pts = self._rate_points
+        K = self._stiffness(pts, n_modes, self._hoop_of(pts))
+        return np.ascontiguousarray(K.imag / _STEP)
+
+    def mass_rate(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
+        """``d/dx`` of ``mass`` along a tapered beam at fixed material point."""
+        self._check(n_modes, n_shear)
+        return np.ascontiguousarray(self._mass(self._rate_points, n_modes).imag / _STEP)
 
     def shape_moments(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
         """Moments of each field of the mass order, as ``CrossSectionModes.shape_moments``."""
@@ -467,6 +525,53 @@ class SolidCrossSectionModes:
             T += p.weight * np.einsum("kc,e->kce", gk, sig[0])
             Q += p.weight * Ex[p.element] * np.einsum("kc,ld->klcd", gk, gk)
         return T, Q
+
+
+#: complex step of the rates along the beam (exact derivative, no cancellation)
+_STEP = 1e-30
+
+
+class _RatePoint:
+    """A tapered section's point moved by ``i _STEP`` along the beam at fixed material point."""
+
+    __slots__ = ("element", "dofs", "N", "y", "z", "weight", "Z", "B", "Nx", "C")
+
+    def __init__(self, p, Z_x, B_x, Nx_x, w_x) -> None:
+        h = 1j * _STEP
+        self.element, self.dofs, self.N = p.element, p.dofs, p.N
+        self.y = p.y + h * float(p.rate[0])
+        self.z = p.z + h * float(p.rate[1])
+        self.weight = p.weight + h * w_x
+        self.Z = p.Z + h * Z_x
+        self.B = p.B0 + h * B_x
+        self.Nx = p.Nx + h * Nx_x
+        self.C = p.C0 if p.C0_x is None else p.C0 + h * p.C0_x
+
+
+def _refined(K, M, R, lam: np.ndarray, X: np.ndarray, steps: int = 2) -> Tuple[np.ndarray, np.ndarray]:
+    """The Ritz pairs ``(lam, X)`` of ``K x = lam M x`` on the ``M``-orthogonal complement of
+    ``R`` made exact by Newton on the bordered system ``K x - M R mu = lam M x``,
+    ``R^T M x = 0``, ``x^T M x = 1``. On a straight section ``R`` (the rigid in-plane motions)
+    is in the null space of ``K`` and the Ritz pairs are exact already; on a curved one it is
+    not, and the Ritz vectors of the unconstrained eigenvectors' span miss by 1e-5 (GB-007)."""
+    MR = np.asarray(M @ R)
+    RMR = R.T @ MR
+    lam, X = lam.copy(), X.copy()
+    n = X.shape[0]
+    for k in range(X.shape[1]):
+        x = X[:, k] - R @ np.linalg.solve(RMR, MR.T @ X[:, k])
+        x = x / np.sqrt(x @ (M @ x))
+        lk = float(lam[k])
+        mu = np.linalg.solve(RMR, R.T @ (K @ x))
+        for _ in range(steps):
+            Mx = np.asarray(M @ x)
+            r = np.concatenate([K @ x - lk * Mx - MR @ mu, MR.T @ x, [0.5 * (x @ Mx - 1.0)]])
+            J = sp.bmat([[K - lk * M, sp.csr_matrix(np.hstack([-Mx[:, None], -MR]))],
+                         [sp.csr_matrix(np.vstack([MR.T, Mx[None, :]])), None]], format="csc")
+            d = spla.spsolve(J, -np.concatenate([r[:n], r[n:]]))
+            x, lk, mu = x + d[:n], lk + float(d[n]), mu + d[n + 1:]
+        X[:, k], lam[k] = x, lk
+    return lam, X
 
 
 def _orthonormal(W: np.ndarray, A) -> np.ndarray:

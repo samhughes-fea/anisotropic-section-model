@@ -10,12 +10,13 @@
    "read": "(cls, path: 'PathLike') -> \"'BeamDynBlade'\"",
    "read_blade": "(cls, path: 'PathLike', key_points=None, twist=None) -> \"'BeamDynBlade'\"",
    "station_values": "(self) -> 'Dict[str, np.ndarray]'",
+   "stiffness_proportional_damping": "(self, frequency: 'float') -> 'np.ndarray'",
    "to_windio": "(self, structural_damping: 'Optional[Mapping[str, Sequence]]' = None) -> 'dict'",
    "write": "(self, path: 'PathLike', blade_file: 'Optional[PathLike]' = None, order_elem: 'Optional[int]' = None, quadrature: 'int' = 2, refine: 'int' = 1, damping: 'Optional[Sequence[float]]' = None, modal_damping: 'Optional[Sequence[float]]' = None, version: 'int' = 5, outputs: 'Sequence[str]' = ('RootFxr, RootFyr, RootFzr', 'RootMxr, RootMyr, RootMzr', 'TipTDxr, TipTDyr, TipTDzr', 'TipRDxr, TipRDyr, TipRDzr'), quasi_static_init: 'bool' = False) -> 'Path'",
    "write_blade": "(self, path: 'PathLike', damping: 'Optional[Sequence[float]]' = None, modal_damping: 'Optional[Sequence[float]]' = None, version: 'int' = 5) -> 'Path'",
    "write_windio": "(self, path: 'PathLike', **options) -> 'Path'"
   },
-  "signature": "(eta, stiffness, mass, key_points, twist=None, name: 'str' = '', sections: 'Optional[Sequence[ThinWalledSection]]' = None)"
+  "signature": "(eta, stiffness, mass, key_points, twist=None, name: 'str' = '', sections: 'Optional[Sequence[ThinWalledSection]]' = None, loss_stiffness=None)"
  },
  "anisotropic_section_model.BeamSolution": {
   "kind": "class",
@@ -144,18 +145,24 @@
  "anisotropic_section_model.SectionStrength": {
   "kind": "class",
   "members": {
-   "derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001) -> 'SectionStrengthDerivative'",
-   "derivatives": "(self, params: 'Sequence[Any]', forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001) -> 'List[SectionStrengthDerivative]'",
-   "evaluate": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam') -> 'SectionStrengthResult'",
-   "from_solid": "(cls, analysis, strengths: 'StrengthSpec', *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None) -> \"'SectionStrength'\"",
-   "from_thin_walled": "(cls, section, strengths: 'StrengthSpec' = None, points_per_wall: 'int' = 5, points_per_ply: 'int' = 3, walls: 'Optional[Sequence[int]]' = None, laminates: 'Optional[Mapping[int, object]]' = None, *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None) -> \"'SectionStrength'\"",
-   "gradients": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu')) -> 'Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]'",
+   "derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001, *, loads: 'Optional[Mapping[str, float]]' = None) -> 'SectionStrengthDerivative'",
+   "derivatives": "(self, params: 'Sequence[Any]', forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), tol: 'float' = 0.001, *, loads: 'Optional[Mapping[str, float]]' = None) -> 'List[SectionStrengthDerivative]'",
+   "eigenstress": "",
+   "evaluate": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', *, loads: 'Optional[Mapping[str, float]]' = None, modes: 'Optional[npt.ArrayLike]' = None) -> 'SectionStrengthResult'",
+   "from_solid": "(cls, analysis, strengths: 'StrengthSpec', *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None, loads: 'Optional[Mapping[str, Any]]' = None, mode_basis: 'Any' = None) -> \"'SectionStrength'\"",
+   "from_thin_walled": "(cls, section, strengths: 'StrengthSpec' = None, points_per_wall: 'int' = 5, points_per_ply: 'int' = 3, walls: 'Optional[Sequence[int]]' = None, laminates: 'Optional[Mapping[int, object]]' = None, *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None, loads: 'Optional[Mapping[str, Any]]' = None) -> \"'SectionStrength'\"",
+   "gradients": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), *, loads: 'Optional[Mapping[str, float]]' = None, modes: 'Optional[npt.ArrayLike]' = None) -> 'Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]'",
    "influence": "",
    "influence_derivative": "(self, param) -> 'Array'",
+   "load_influence": "",
+   "load_influence_derivative": "(self, param, names: 'Optional[Sequence[str]]' = None) -> 'Dict[str, Array]'",
+   "load_kinds": "",
+   "load_names": "",
+   "mode_influence": "",
    "n_points": "",
    "ply_strengths": "(section) -> 'Dict[Tuple[int, int], Strength]'",
-   "stress_derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam') -> 'Array'",
-   "stresses": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam') -> 'Array'"
+   "stress_derivative": "(self, param, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', *, loads: 'Optional[Mapping[str, float]]' = None) -> 'Array'",
+   "stresses": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', *, loads: 'Optional[Mapping[str, float]]' = None, modes: 'Optional[npt.ArrayLike]' = None) -> 'Array'"
   },
   "signature": "(influence: 'Array', strengths: 'Sequence[Strength]', wall, element, ply, position, n, names, kind: 'str', tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None)"
  },
@@ -174,7 +181,7 @@
    "critical": "(self, criterion: 'str' = 'exposure', where: 'Optional[np.ndarray]' = None) -> 'CriticalPoint'",
    "exposure": "(self, criterion: 'str' = 'exposure') -> 'Array'"
   },
-  "signature": "(check: \"'SectionStrength'\", forces: 'Array', stress: 'Array', exposures: 'Dict[str, np.ndarray]') -> None"
+  "signature": "(check: \"'SectionStrength'\", forces: 'Array', stress: 'Array', exposures: 'Dict[str, np.ndarray]', loads: 'Dict[str, float]' = <factory>, modes: 'Optional[Array]' = None) -> None"
  },
  "anisotropic_section_model.SolidSection": {
   "kind": "class",
@@ -182,6 +189,8 @@
    "EGamma": "",
    "GJ_free": "",
    "from_cut": "(cls, cut, laminates: 'Mapping[str, object]', initial_curvature=None, **options) -> \"'SolidSection'\"",
+   "from_kernel_mesh": "(cls, mesh, laminates, initial_curvature=None, **options) -> \"'SolidSection'\"",
+   "hygrothermal": "(self, load, reference=(0.0, 0.0))",
    "mass_matrix": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'",
    "point_stresses": "(self, forces) -> 'list'",
    "shear_centre": "",
@@ -189,7 +198,7 @@
    "tension_centre": "",
    "timoshenko_stiffness": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'"
   },
-  "signature": "(mesh, initial_curvature=None, taper_rates=None, *, node_rates=None) -> 'None'"
+  "signature": "(mesh, initial_curvature=None, taper_rates=None, *, node_rates=None, node_accelerations=None, taper_order: 'int' = 1) -> 'None'"
  },
  "anisotropic_section_model.ThinWalledSection": {
   "kind": "class",
@@ -211,6 +220,7 @@
    "from_blade_mesh": "(cls, blade, z: 'Optional[float]' = None, tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
    "from_geometry": "(cls, cut, laminates, thickness_tol: 'float' = 0.01, **options) -> \"'ThinWalledSection'\"",
    "from_layered_cut": "(cls, cut, layers, laminate_for, thickness_tol: 'Optional[float]' = 0.01, **options) -> \"'ThinWalledSection'\"",
+   "from_section_jet": "(cls, jet, laminates, thickness_tol: 'float' = 0.01, **options) -> \"'ThinWalledSection'\"",
    "from_segments": "(cls, segments: 'Sequence', tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
    "hygrothermal": "(self, load, reference=(0.0, 0.0))",
    "mass_matrix": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'",
@@ -305,18 +315,111 @@
   "kind": "str",
   "signature": ""
  },
+ "anisotropic_section_model.solid.CornerField": {
+  "kind": "class",
+  "members": {
+   "averaged_stress": "(self, distance: 'float', angle: 'float', sector: 'Optional[int]' = None) -> 'AveragedStress'",
+   "modes": "",
+   "singular_stress": "(self, r: 'float', phi: 'float', sector: 'Optional[int]' = None) -> 'npt.NDArray[np.float64]'"
+  },
+  "signature": "(analysis, node: 'int', displacement: 'npt.NDArray[np.float64]', radius: 'float', lam_max: 'float', per_sector: 'int', forces=None, hygrothermal=None)"
+ },
+ "anisotropic_section_model.solid.CornerMode": {
+  "kind": "class",
+  "members": {
+   "displacement": "(self, phi: 'npt.ArrayLike') -> 'npt.NDArray[np.complex128]'",
+   "exponent": "",
+   "singular": "",
+   "stress": "(self, phi: 'npt.ArrayLike', sector: 'Optional[int]' = None) -> 'npt.NDArray[np.complex128]'"
+  },
+  "signature": "(lam: 'complex', reference: 'Tuple[int, float]', _spectrum: \"'CornerSpectrum'\", _vector: 'npt.NDArray[np.complex128]') -> None"
+ },
+ "anisotropic_section_model.solid.CornerSector": {
+  "kind": "class",
+  "members": {
+   "from_material": "(cls, start: 'float', end: 'float', material, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0, label: 'object' = None) -> \"'CornerSector'\""
+  },
+  "signature": "(start: 'float', end: 'float', C: 'npt.NDArray[np.float64]', axes: 'npt.NDArray[np.float64]' = <factory>, label: 'object' = None) -> None"
+ },
+ "anisotropic_section_model.solid.CornerSpectrum": {
+  "kind": "class",
+  "members": {
+   "eigenvalues": "",
+   "sector_at": "(self, phi: 'float') -> 'int'",
+   "singular_modes": ""
+  },
+  "signature": "(sectors: 'Sequence[CornerSector]', per_sector: 'int' = 4, closed: 'Optional[bool]' = None, origin: 'Tuple[float, float]' = (0.0, 0.0))"
+ },
+ "anisotropic_section_model.solid.CoupledModes": {
+  "kind": "class",
+  "members": {
+   "amplitudes": "(self, a0: 'npt.ArrayLike', x: 'float', x0: 'float' = 0.0, steps: 'int' = 64) -> 'npt.NDArray[np.complex128]'",
+   "branches": "(self, x: 'float' = 0.0) -> 'npt.NDArray[np.complex128]'"
+  },
+  "signature": "(modes: 'Tuple[int, ...]', lam: 'npt.NDArray[np.complex128]', basis: 'npt.NDArray[np.complex128]', basis_rate: 'npt.NDArray[np.complex128]', lam_matrix: 'npt.NDArray[np.complex128]', generator: 'npt.NDArray[np.complex128]', generator_rate: 'npt.NDArray[np.complex128]') -> None"
+ },
+ "anisotropic_section_model.solid.DelaminationRelease": {
+  "kind": "class",
+  "members": {},
+  "signature": "(rate: 'float', width: 'float', per_length: 'float', flexibility_intact: 'npt.NDArray[np.float64]', flexibility_detached: 'npt.NDArray[np.float64]') -> None"
+ },
+ "anisotropic_section_model.solid.GeneralSolidMaterial": {
+  "kind": "class",
+  "members": {
+   "compliance": "(self) -> 'npt.NDArray[np.float64]'",
+   "elastic": "",
+   "free_strain_in_section": "(self, delta_temperature: 'float', delta_moisture: 'float' = 0.0, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, eigenstrain: 'Optional[npt.ArrayLike]' = None, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
+   "from_compliance": "(cls, S: 'npt.ArrayLike', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> \"'GeneralSolidMaterial'\"",
+   "from_elastic": "(cls, elastic, rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> \"'GeneralSolidMaterial'\"",
+   "from_material_card": "(cls, card) -> \"'GeneralSolidMaterial'\"",
+   "from_orthotropic": "(cls, material: 'SolidMaterial') -> \"'GeneralSolidMaterial'\"",
+   "loss_stiffness": "(self) -> 'npt.NDArray[np.float64]'",
+   "loss_stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
+   "stiffness": "(self) -> 'npt.NDArray[np.float64]'",
+   "stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'"
+  },
+  "signature": "(C: 'npt.NDArray[np.float64]', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> None"
+ },
+ "anisotropic_section_model.solid.JumpResponse": {
+  "kind": "class",
+  "members": {
+   "decay_length": "(self, side: 'str' = 'after', tol: 'float' = 0.001) -> 'float'",
+   "decaying_displacement": "(self, x: 'float', side: 'Optional[str]' = None) -> 'npt.NDArray[np.float64]'",
+   "exposures": "(self, x: 'float', strength, side: 'Optional[str]' = None, **kwargs) -> 'Dict[str, npt.NDArray]'",
+   "point_stresses": "(self, x: 'float', side: 'Optional[str]' = None)"
+  },
+  "signature": "(jump: \"'SectionJump'\", forces: 'npt.NDArray[np.float64]', a_before: 'npt.NDArray[np.complex128]', a_after: 'npt.NDArray[np.complex128]', rigid: 'npt.NDArray[np.float64]', residual: 'float', _fields: 'Tuple[Any, Any]' = (None, None)) -> None"
+ },
  "anisotropic_section_model.solid.LoadResponse": {
   "kind": "class",
   "members": {},
   "signature": "(resultant: 'npt.NDArray[np.float64]', force_rate: 'npt.NDArray[np.float64]', strain_offset: 'npt.NDArray[np.float64]', displacement: 'npt.NDArray[np.float64]', stresses: 'List[Tuple[int, float, float, npt.NDArray[np.float64]]]') -> None"
  },
+ "anisotropic_section_model.solid.PlyEndField": {
+  "kind": "class",
+  "members": {
+   "modes": "",
+   "singular_stress": "(self, r: 'float', phi: 'float', sector: 'Optional[int]' = None) -> 'npt.NDArray[np.float64]'"
+  },
+  "signature": "(spectrum: 'Any', frame: 'npt.NDArray[np.float64]', intensities: 'npt.NDArray[np.complex128]', residual: 'float', n_points: 'int', radius: 'float') -> None"
+ },
+ "anisotropic_section_model.solid.SectionJump": {
+  "kind": "class",
+  "members": {
+   "after": "",
+   "before": "",
+   "eigenvalues": "(self, side: 'str') -> 'npt.NDArray[np.complex128]'",
+   "solve": "(self, forces: 'npt.ArrayLike') -> 'JumpResponse'"
+  },
+  "signature": "(before, after, node_map: 'Optional[npt.ArrayLike]' = None, map_before: 'Optional[npt.ArrayLike]' = None)"
+ },
  "anisotropic_section_model.solid.SectionLoad": {
   "kind": "class",
   "members": {
-   "body_force": "(cls, mesh: 'SectionMesh', b: 'Field', rate: 'Optional[Field]' = None) -> \"'SectionLoad'\"",
-   "centrifugal": "(cls, mesh: 'SectionMesh', omega: 'float', axis: 'Sequence[float]', radius: 'float' = 0.0) -> \"'SectionLoad'\"",
-   "gravity": "(cls, mesh: 'SectionMesh', g: 'Sequence[float]') -> \"'SectionLoad'\"",
-   "pressure": "(cls, mesh: 'SectionMesh', p: 'Union[float, Callable[[float, float], float]]', where: 'Optional[Callable[[float, float], bool]]' = None) -> \"'SectionLoad'\"",
+   "body_force": "(cls, mesh: 'SectionMesh', b: 'Field', rate: 'Optional[Field]' = None, initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> \"'SectionLoad'\"",
+   "centrifugal": "(cls, mesh: 'SectionMesh', omega: 'float', axis: 'Sequence[float]', radius: 'float' = 0.0, initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> \"'SectionLoad'\"",
+   "gravity": "(cls, mesh: 'SectionMesh', g: 'Sequence[float]', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> \"'SectionLoad'\"",
+   "pressure": "(cls, mesh: 'SectionMesh', p: 'Union[float, Callable[[float, float], float]]', where: 'Optional[Callable[[float, float], bool]]' = None, initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> \"'SectionLoad'\"",
    "resultant": "(self, mesh: 'SectionMesh') -> 'npt.NDArray[np.float64]'"
   },
   "signature": "(force: 'npt.NDArray[np.float64]', rate: 'Any' = None) -> None"
@@ -331,39 +434,51 @@
  "anisotropic_section_model.solid.SectionMesh": {
   "kind": "class",
   "members": {
+   "element_axes": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
+   "element_loss_stiffness": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
    "element_stiffness": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
    "from_gmsh": "(cls, path: 'str', groups: 'Mapping[object, Tuple[int, float, float]]', materials: 'Mapping[int, SolidMaterial]') -> \"'SectionMesh'\"",
+   "from_kernel": "(cls, mesh, laminates, section_id: 'Optional[int]' = None, **options) -> \"'SectionMesh'\"",
    "from_thin_walled": "(cls, section, laminates: 'Mapping[int, Any]', elements_along: 'int' = 8, rows_per_ply: 'int' = 1, materials: 'Optional[Mapping[object, SolidMaterial]]' = None, junctions: 'str' = 'auto') -> \"'SectionMesh'\"",
+   "has_damping": "",
+   "helical_tilt": "(self, initial_curvature: 'Sequence[float]') -> 'List[float]'",
    "properties": "(self) -> 'Dict[str, float]'",
    "quadrature_points": "(self) -> 'Iterator[QuadraturePoint]'",
-   "rectangle": "(cls, b: 'float', h: 'float', n_y: 'int', n_z: 'int', material: 'SolidMaterial', centre: 'Tuple[float, float]' = (0.0, 0.0), theta: 'float' = 0.0, alpha: 'float' = 0.0) -> \"'SectionMesh'\""
+   "rectangle": "(cls, b: 'float', h: 'float', n_y: 'int', n_z: 'int', material: 'SolidMaterial', centre: 'Tuple[float, float]' = (0.0, 0.0), theta: 'float' = 0.0, alpha: 'float' = 0.0) -> \"'SectionMesh'\"",
+   "tilt_of": "(self, e: 'int') -> 'float'",
+   "with_helical_fibres": "(self, initial_curvature: 'Sequence[float]') -> \"'SectionMesh'\"",
+   "with_tilt": "(self, tilt: 'Optional[Sequence[float]]') -> \"'SectionMesh'\""
   },
-  "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, SolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None) -> None"
+  "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, AnySolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None, tilt: 'Optional[List[float]]' = None) -> None"
  },
  "anisotropic_section_model.solid.SectionSpectrum": {
   "kind": "class",
   "members": {
    "biorthogonality": "(self) -> 'npt.NDArray[np.complex128]'",
    "compare": "(self, rates: 'npt.ArrayLike') -> 'List[Tuple[complex, Optional[complex], float]]'",
+   "cut_on_frequencies": "(self, count: 'int' = 6) -> 'npt.NDArray[np.float64]'",
    "eigenvalues": "",
    "n": ""
   },
-  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None) -> 'None'"
+  "signature": "(analysis, n_modes: 'int' = 12, shift: 'Optional[complex]' = None, *, omega: 'float' = 0.0, spin: 'Optional[Tuple[float, Sequence[float]]]' = None, prestress: 'Optional[npt.ArrayLike]' = None, turning: 'float' = 0.1) -> 'None'"
  },
  "anisotropic_section_model.solid.SolidMaterial": {
   "kind": "class",
   "members": {
    "compliance": "(self) -> 'npt.NDArray[np.float64]'",
    "elastic": "",
-   "from_elastic": "(cls, elastic, rho: 'float' = 0.0) -> \"'SolidMaterial'\"",
+   "free_strain_in_section": "(self, delta_temperature: 'float', delta_moisture: 'float' = 0.0, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, eigenstrain: 'Optional[npt.ArrayLike]' = None, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
+   "from_elastic": "(cls, elastic, rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> \"'SolidMaterial'\"",
    "from_material_card": "(cls, card) -> \"'SolidMaterial'\"",
    "from_ply": "(cls, ply_material, nu23: 'Optional[float]' = None) -> \"'SolidMaterial'\"",
-   "isotropic": "(cls, E: 'float', nu: 'float', rho: 'float' = 0.0) -> \"'SolidMaterial'\"",
+   "isotropic": "(cls, E: 'float', nu: 'float', rho: 'float' = 0.0, alpha: 'float' = 0.0, beta: 'float' = 0.0) -> \"'SolidMaterial'\"",
+   "loss_stiffness": "(self) -> 'npt.NDArray[np.float64]'",
+   "loss_stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
    "stiffness": "(self) -> 'npt.NDArray[np.float64]'",
-   "stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
+   "stiffness_in_section": "(self, theta_deg: 'float' = 0.0, alpha_deg: 'float' = 0.0, tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'",
    "transversely_isotropic": "(cls, E1: 'float', E2: 'float', G12: 'float', nu12: 'float', G23: 'float', rho: 'float' = 0.0, nu23: 'Optional[float]' = None) -> \"'SolidMaterial'\""
   },
-  "signature": "(E1: 'float', E2: 'float', E3: 'float', G12: 'float', G13: 'float', G23: 'float', nu12: 'float', nu13: 'float', nu23: 'float', rho: 'float' = 0.0) -> None"
+  "signature": "(E1: 'float', E2: 'float', E3: 'float', G12: 'float', G13: 'float', G23: 'float', nu12: 'float', nu13: 'float', nu23: 'float', rho: 'float' = 0.0, hygrothermal: 'Optional[HygrothermalProperties]' = None, damping: 'Optional[DampingProperties]' = None) -> None"
  },
  "anisotropic_section_model.solid.SolidSectionAnalysis": {
   "kind": "class",
@@ -371,33 +486,39 @@
    "axial_points": "",
    "benscoter_geometric_terms": "",
    "benscoter_stiffness": "",
-   "between": "(cls, start: 'SectionMesh', end: 'SectionMesh', distance: 'float') -> \"'SolidSectionAnalysis'\"",
+   "between": "(cls, start: 'SectionMesh', end: 'SectionMesh', distance: 'float', taper_order: 'int' = 1) -> \"'SolidSectionAnalysis'\"",
    "classical_stiffness": "",
+   "damping_matrix": "",
    "flexibility": "",
-   "interface_stress": "(self, below: 'int', above: 'int', xi: 'float' = 0.0, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None) -> 'Tuple[float, float, np.ndarray]'",
-   "interface_stresses": "(self, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, xi: 'Sequence[float]' = (0.0,)) -> 'List[Tuple[int, int, float, float, np.ndarray]]'",
+   "has_damping": "",
+   "has_material_rates": "",
+   "hygrothermal": "(self, load)",
+   "interface_stress": "(self, below: 'int', above: 'int', xi: 'float' = 0.0, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, hygrothermal=None) -> 'Tuple[float, float, np.ndarray]'",
+   "interface_stresses": "(self, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, xi: 'Sequence[float]' = (0.0,), hygrothermal=None) -> 'List[Tuple[int, int, float, float, np.ndarray]]'",
    "nodal_warping": "(self, forces: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'",
    "ply_interfaces": "(self) -> 'List[Tuple[int, int]]'",
    "point_strains": "(self, forces: 'npt.ArrayLike') -> 'List[Tuple[int, float, float, npt.NDArray[np.float64]]]'",
-   "point_stresses": "(self, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None) -> 'List[PointStress]'",
+   "point_stresses": "(self, forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, hygrothermal=None) -> 'List[PointStress]'",
    "principal_angle": "",
    "principal_axes": "",
    "principal_moments": "",
    "shear_centre": "",
    "stiffness": "",
    "strain_response": "(self, forces: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'",
-   "stress_at": "(self, element: 'int', xi: 'float', eta: 'float', forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None) -> 'PointStress'",
+   "stress_at": "(self, element: 'int', xi: 'float', eta: 'float', forces: 'Optional[npt.ArrayLike]' = None, benscoter: 'Optional[npt.ArrayLike]' = None, hygrothermal=None) -> 'PointStress'",
    "tension_centre": "",
    "warping_constant": "",
    "warping_function": "(self) -> 'npt.NDArray[np.float64]'",
    "warping_inertia": ""
   },
-  "signature": "(mesh: 'SectionMesh', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None) -> 'None'"
+  "signature": "(mesh: 'SectionMesh', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None, *, taper_accelerations: 'Optional[npt.ArrayLike]' = None, taper_order: 'int' = 1, angle_rates: 'Optional[npt.ArrayLike]' = None, stiffness_rates: 'Optional[npt.ArrayLike]' = None, loss_stiffness_rates: 'Optional[npt.ArrayLike]' = None) -> 'None'"
  },
  "anisotropic_section_model.solid.SpectralMode": {
   "kind": "class",
-  "members": {},
-  "signature": "(lam: 'complex', phi: 'npt.NDArray[np.complex128]', decay_length: 'float', wavelength: 'float', in_plane_fraction: 'float', wall_fraction: 'float', label: 'str', residual: 'float') -> None"
+  "members": {
+   "local_rate": ""
+  },
+  "signature": "(lam: 'complex', phi: 'npt.NDArray[np.complex128]', decay_length: 'float', wavelength: 'float', in_plane_fraction: 'float', wall_fraction: 'float', label: 'str', residual: 'float', lam_rate: 'complex' = 0j, lam_shift: 'complex' = 0j, transport: 'complex' = 0j, propagating: 'bool' = False, coupled: 'Optional[int]' = None) -> None"
  },
  "anisotropic_section_model.solid.StationComparison": {
   "kind": "class",
@@ -433,13 +554,45 @@
   "kind": "function",
   "signature": "(stations: 'Iterable', laminates: 'Mapping[str, object]', published_by_role: 'Optional[Mapping[str, Mapping[str, Any]]]' = None, **kwargs) -> 'Tuple[StationComparison, ...]'"
  },
+ "anisotropic_section_model.solid.corner_field": {
+  "kind": "function",
+  "signature": "(analysis, node: 'int', forces: 'Optional[npt.ArrayLike]' = None, *, hygrothermal=None, displacement: 'Optional[npt.ArrayLike]' = None, radius: 'Optional[float]' = None, lam_max: 'float' = 2.0, per_sector: 'int' = 4) -> 'CornerField'"
+ },
+ "anisotropic_section_model.solid.corner_sectors": {
+  "kind": "function",
+  "signature": "(mesh, node: 'int') -> 'List[CornerSector]'"
+ },
+ "anisotropic_section_model.solid.corner_spectrum": {
+  "kind": "function",
+  "signature": "(sectors: 'Sequence[CornerSector]', per_sector: 'int' = 4, closed: 'Optional[bool]' = None, origin: 'Tuple[float, float]' = (0.0, 0.0)) -> 'CornerSpectrum'"
+ },
+ "anisotropic_section_model.solid.delamination_release": {
+  "kind": "function",
+  "signature": "(analysis, elements: 'Sequence[int]', forces: 'npt.ArrayLike', width: 'Optional[float]' = None) -> 'DelaminationRelease'"
+ },
+ "anisotropic_section_model.solid.drop_mesh": {
+  "kind": "function",
+  "signature": "(mesh: 'SectionMesh', removed: 'Sequence[int]' = (), pocket: 'Optional[Mapping[int, Tuple[int, float]]]' = None, materials: 'Optional[Mapping[int, Any]]' = None) -> 'Tuple[SectionMesh, npt.NDArray[np.int64]]'"
+ },
  "anisotropic_section_model.solid.gbt_decay_rates": {
   "kind": "function",
-  "signature": "(stiffness: 'npt.ArrayLike', n_modes: 'int', scale: 'float' = 1.0) -> 'npt.NDArray[np.complex128]'"
+  "signature": "(stiffness: 'npt.ArrayLike', n_modes: 'int', scale: 'float' = 1.0, initial_curvature: 'Optional[Sequence[float]]' = None) -> 'npt.NDArray[np.complex128]'"
+ },
+ "anisotropic_section_model.solid.gyroscopic": {
+  "kind": "function",
+  "signature": "(blocks: 'npt.ArrayLike', omega: 'float', axis: 'Sequence[float]') -> 'npt.NDArray[np.float64]'"
+ },
+ "anisotropic_section_model.solid.interface_length": {
+  "kind": "function",
+  "signature": "(mesh: 'SectionMesh', elements: 'Sequence[int]') -> 'float'"
  },
  "anisotropic_section_model.solid.material_axes": {
   "kind": "function",
-  "signature": "(theta_deg: 'float', alpha_deg: 'float') -> 'npt.NDArray[np.float64]'"
+  "signature": "(theta_deg: 'float', alpha_deg: 'float', tilt_deg: 'float' = 0.0) -> 'npt.NDArray[np.float64]'"
+ },
+ "anisotropic_section_model.solid.material_from_card": {
+  "kind": "function",
+  "signature": "(card) -> 'AnySolidMaterial'"
  },
  "anisotropic_section_model.solid.named_stiffness": {
   "kind": "function",
@@ -448,6 +601,14 @@
  "anisotropic_section_model.solid.parse_section_mesh_2d": {
   "kind": "function",
   "signature": "(path: 'str', materials: 'Mapping[int, SolidMaterial]') -> 'Dict[int, SectionMesh]'"
+ },
+ "anisotropic_section_model.solid.ply_end_field": {
+  "kind": "function",
+  "signature": "(response: 'JumpResponse', node: 'int', normal: 'Optional[Sequence[float]]' = None, radius: 'Optional[float]' = None, lam_max: 'float' = 2.0, per_sector: 'int' = 4, samples: 'int' = 8) -> 'PlyEndField'"
+ },
+ "anisotropic_section_model.solid.prestress_stiffness": {
+  "kind": "function",
+  "signature": "(analysis, fields: 'npt.ArrayLike', stresses: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'"
  },
  "anisotropic_section_model.solid.published_from_record": {
   "kind": "function",
@@ -459,7 +620,7 @@
  },
  "anisotropic_section_model.solid.solid_section_derivative": {
   "kind": "function",
-  "signature": "(an, param: 'LayupParameter', benscoter: 'bool' = False, geometric: 'bool' = False, taper=None, laminates: 'Optional[Dict[int, Any]]' = None) -> 'SectionDerivative'"
+  "signature": "(an, param: 'LayupParameter', benscoter: 'bool' = False, geometric: 'bool' = False, taper=None, laminates: 'Optional[Dict[int, Any]]' = None, *, mode_basis: 'Optional[str]' = None, mode_basis_modes: 'int' = 0, hygrothermal: 'Optional[Mapping[str, Any]]' = None, mode_basis_geometric: 'bool' = False, prestress_loads: 'Optional[Mapping[str, Any]]' = None) -> 'SectionDerivative'"
  },
  "anisotropic_section_model.solid.solid_section_taper": {
   "kind": "function",
@@ -468,6 +629,10 @@
  "anisotropic_section_model.solid.solid_taper_derivative": {
   "kind": "function",
   "signature": "(taper: 'SectionTaper', param) -> 'SectionTaper'"
+ },
+ "anisotropic_section_model.solid.spin_softening": {
+  "kind": "function",
+  "signature": "(blocks: 'npt.ArrayLike', omega: 'float', axis: 'Sequence[float]') -> 'npt.NDArray[np.float64]'"
  },
  "anisotropic_section_model.thin_walled.DEFAULT_SHEAR_CORRECTION": {
   "kind": "float",

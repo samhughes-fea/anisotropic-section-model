@@ -228,6 +228,43 @@ if (ROOT / "benchmarks" / "becas_same_mesh" / "becas_reference.json").exists():
               1e-6, "test_built_against_becas", unit="scaled")(lambda n=_name: _becas_built_against_stored(n))
 
 
+_STRESSES: Dict[str, object] = {}
+
+
+def _stress_bench():
+    if not _STRESSES:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "becas_same_mesh_stresses", ROOT / "benchmarks" / "becas_same_mesh" / "stresses.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _STRESSES["bench"] = mod
+        _STRESSES["stored"] = json.loads(mod.REFERENCE.read_text())
+    return _STRESSES["bench"]
+
+
+def _becas_stress_case(name, key):
+    bench = _stress_bench()
+    if name not in _STRESSES:
+        _STRESSES[name] = bench.compare(name, bench.run_one(name, {}, can_run=False), _STRESSES["stored"][name])
+    r = _STRESSES[name]
+    if not r["same_input"]:
+        raise ValueError("the stored BECAS numbers were made on other input")
+    return max(r["stress_global"], r["stress_material"]) if key == "stress" else max(r["index"], r["exposure"])
+
+
+if (ROOT / "benchmarks" / "becas_same_mesh" / "becas_stress_reference.json").exists():
+    for _name, _tol in _stress_bench().TOLERANCE.items():
+        _ts, _te = _tol["stress"], _tol["exposure"]
+        check("V2", f"{_name}: element-centre stresses, section and material axes, against BECAS on the same mesh",
+              "BECAS (stored by stresses.py --becas)", _ts, "test_same_mesh_stresses_and_exposures",
+              unit="of max")(lambda n=_name: _becas_stress_case(n, "stress"))
+        check("V2", f"{_name}: Tsai-Wu index and exposure against BECAS on the same mesh",
+              "BECAS (stored by stresses.py --becas)", _te, "test_same_mesh_stresses_and_exposures",
+              unit="of max")(lambda n=_name: _becas_stress_case(n, "exposure"))
+
+
 # --- V8 PreComp on the same section -----------------------------------------------------------
 
 def _precomp_bench():
@@ -250,6 +287,108 @@ if (ROOT / "benchmarks" / "precomp_same_section" / "precomp_reference.json").exi
         check("V8", f"{_name}: EA, EI and GJ against PreComp, after its outer perimeter and per-ply "
               "hoop condensation", "PreComp (stored by run.py --precomp)", 2e-3,
               "test_asm_against_recorded_precomp")(lambda n=_name: _precomp_against_stored(n))
+
+
+# --- V9 ANBA4 on the same mesh ----------------------------------------------------------------
+
+_ANBA4: Dict[str, object] = {}
+
+
+def _anba4_case(case):
+    if not _ANBA4:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "anba4_same_mesh_run", ROOT / "benchmarks" / "anba4_same_mesh" / "run.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _ANBA4["bench"] = mod
+        _ANBA4["stored"] = json.loads((ROOT / "benchmarks" / "anba4_same_mesh" / "anba4_reference.json").read_text())
+    bench, ref = _ANBA4["bench"], _ANBA4["stored"][case]
+    if case not in _ANBA4:
+        _ANBA4[case] = bench.asm(bench.mesh_for(case), ref["load"], ref["stress_cells"])
+    return bench, ref, _ANBA4[case]
+
+
+def _anba4_K(case):
+    bench, ref, A = _anba4_case(case)
+    return max(bench.scaled(A["K"], ref["K"]), bench.scaled(A["M"], ref["M"]))
+
+
+def _anba4_stress(case):
+    bench, ref, A = _anba4_case(case)
+    return max(bench.stress_error(A["global"], ref["global"]), bench.stress_error(A["local"], ref["local"]))
+
+
+if (ROOT / "benchmarks" / "anba4_same_mesh" / "anba4_reference.json").exists():
+    for _name in ("S1", "S2", "S3_22.5", "C2", "tube", "pipe", "layered_cylinder", "box_cus", "box_cas", "mh104"):
+        check("V9", f"{_name}: 6 × 6 and mass matrix against ANBA4 on the same mesh",
+              "ANBA4 (stored by run.py --anba4)", 1e-8, "test_asm_matches_anba4_on_the_same_mesh",
+              unit="scaled")(lambda n=_name: _anba4_K(n))
+        check("V9", f"{_name}: cell-mean stresses, section and material axes, against ANBA4",
+              "ANBA4 (stored by run.py --anba4)", 1e-8, "test_asm_matches_anba4_on_the_same_mesh",
+              unit="of max")(lambda n=_name: _anba4_stress(n))
+
+
+# --- V10 OpenSG on the same mesh and on tapered and pretwisted segments ---------------------
+
+_OPENSG_BENCH: list = []
+
+
+def _opensg_bench():
+    """The OpenSG benchmark's run.py, loaded once under its own name. Its folder leaves
+    sys.path again, so other benchmarks' ``run`` and ``cases`` modules still resolve."""
+    if not _OPENSG_BENCH:
+        import importlib.util
+        folder = str(ROOT / "benchmarks" / "opensg_same_mesh")
+        before = list(sys.path)
+        spec = importlib.util.spec_from_file_location("opensg_same_mesh_run", Path(folder) / "run.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        try:
+            sys.path.insert(0, folder)
+            spec.loader.exec_module(mod)
+        finally:
+            sys.path[:] = before
+        _OPENSG_BENCH.append((mod, json.loads((Path(folder) / "opensg_reference.json").read_text())))
+    return _OPENSG_BENCH[0]
+
+
+def _opensg_section(name):
+    from anisotropic_section_model.external import opensg as osg
+    bench, ref = _opensg_bench()
+    mesh = bench.SECTIONS[name]()
+    return bench.scaled(bench.section_stiffness(mesh), osg.to_engine(ref[name]["const_law"]))
+
+
+def _opensg_segment(name, what):
+    from anisotropic_section_model.external import opensg as osg
+    bench, ref = _opensg_bench()
+    seg = bench.SEGMENTS[name]()
+    A = bench.asm_segment(seg)["law"]
+    R = osg.to_engine_classical(ref[name]["const_law"])
+    if what == "coupling":
+        return abs(A[0, 3] / R[0, 3] - 1)
+    if what == "ea_gj":
+        return max(abs(A[i, i] / R[i, i] - 1) for i in (0, 3))
+    return float(np.abs(np.diag(A) / np.diag(R) - 1).max())
+
+
+if (ROOT / "benchmarks" / "opensg_same_mesh" / "opensg_reference.json").exists():
+    for _name in ("iso_rectangle", "carbon_rectangle_30", "layered_rectangle", "composite_box"):
+        check("V10", f"{_name}: 6 x 6 on the same Q4 mesh", "OpenSG (stored by run.py --opensg)", 1e-12,
+              "test_same_mesh_matches_opensg_to_round_off", unit="scaled")(lambda n=_name: _opensg_section(n))
+    for _name, _text in (("strip_taper_05", "depth slope 0.05"), ("strip_taper_10", "depth slope 0.1")):
+        check("V10", f"Tapered strip, {_text}: classical segment law, every diagonal term",
+              "OpenSG 3D segment (stored)", 5e-3, "test_tapered_strip_matches_opensg")(
+            lambda n=_name: _opensg_segment(n, "diag"))
+    for _name, _text in (("strip_twist_02", "0.2"), ("strip_twist_04", "0.4")):
+        check("V10", f"Pretwisted strip, {_text} rad per width: extension-twist coupling",
+              "OpenSG 3D segment (stored)", 1e-3, "test_pretwisted_strip_matches_opensg")(
+            lambda n=_name: _opensg_segment(n, "coupling"))
+        check("V10", f"Pretwisted strip, {_text} rad per width: EA and GJ",
+              "OpenSG 3D segment (stored)", 5e-3, "test_pretwisted_strip_matches_opensg")(
+            lambda n=_name: _opensg_segment(n, "ea_gj"))
 
 
 # --- V3 Published BECAS and VABS results -----------------------------------------------------
@@ -306,6 +445,31 @@ def _():
        "test_vabs_composite_pipe")
 def _():
     return max(v for k, v in _published("pipe", 2, "Q8")[2].items() if k in ("K14", "K25", "K36"))
+
+
+@check("V3", "CUS box, every term with the couplings K14, K25, K36, mitred corners (Q8)", "VABS, Yu et al. 2012",
+       5e-3, "test_vabs_cus_box")
+def _():
+    return max(_published("box_cus", 1, "Q8")[2].values())
+
+
+def _pretwist_errors():
+    _, reference, run = _vabs()
+    r = run.pretwist("strip", levels=(1,))
+    pub = reference.PRETWIST["strip"]["terms"]
+    return {row["term"]: abs(row["first_order"] / pub[row["term"]] - 1.0) for row in r["rows"]}
+
+
+@check("V3", "Pretwisted strip, terms that do not depend on the twist (first-order model, Q8)",
+       "VABS, Yu et al. 2005", 1e-4, "test_vabs_pretwisted_strip")
+def _():
+    return max(v for k, v in _pretwist_errors().items() if k not in ("S12", "S13"))
+
+
+@check("V3", "Pretwisted strip, extension-twist coupling S12 from the twist k1 = 0.1 / in",
+       "VABS, Yu et al. 2005", 2e-3, "test_vabs_pretwisted_strip")
+def _():
+    return _pretwist_errors()["S12"]
 
 
 # --- V5 Reference beams ----------------------------------------------------------------------
@@ -527,7 +691,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"
@@ -538,8 +702,8 @@ def main() -> int:
                 text += ("\nStored by `benchmarks/becas_same_mesh/run.py` where BECAS's meshes and outputs were "
                          "available (scaled difference $|\\Delta K_{ij}|/\\sqrt{K_{ii}K_{jj}}$ over all 36 terms):\n\n"
                          + becas_stored_table() + "\n")
-            (OUT / f"{key}.md").write_text(text)
-        (OUT / "V7.md").write_text(HEADER + examples_table(examples) + "\n")
+            (OUT / f"{key}.md").write_text(text, encoding="utf-8")
+        (OUT / "V7.md").write_text(HEADER + examples_table(examples) + "\n", encoding="utf-8")
         n = sum(len(v) for v in rows.values()) + sum(len(v) for v in ex_rows.values())
         print(f"wrote {OUT.relative_to(ROOT)}: {n} rows, {len(failed)} failed")
     return 1 if failed else 0

@@ -198,12 +198,26 @@ add $G t \oint r_t^2\,ds$ to $S$: 5.5 times the thin-walled $S$ on a thin box (G
 mesh with no wall stations (Gmsh, `structured_mesh`) keeps the whole strain, which is right
 for a thick solid section, whose through-thickness warping has no normal to hold it.
 
+On a section solved with `taper_rates` ([R9](R9_pretwist_taper.md) section 3.5) the
+Benscoter section is the prismatic station's restrained warping with the tapered
+$6\times6$ in its leading block, as `SectionAnalysis.with_taper` gives it. The stresses
+of Benscoter strains (`point_stresses(benscoter=)`, `stress_at`) follow it. The six beam
+strains give the tapered Saint-Venant state of the section forces $\mathbf K\boldsymbol\psi$.
+$d$ and $\varphi'$ give the station's warping strains at the same material point, before
+the fibre tilt and the warping drift. Both go through the point's own (tilted) material
+stiffness. With a material the tilt leaves alone, the warping stresses do the work of the
+station's block $\mathbf K_{8}[6{:},6{:}]$ to round-off (`tests/test_benscoter_stresses_tapered.py`).
+The restrained warping's own taper terms are left out, as in $\mathbf K_8$: it is a
+leading-order model in the taper.
+
 ## 6. Limits
 
 - A1: a single warping shape. Shear lag and distortion need more shapes (GBT, [R5]).
 - The beam check takes the twist as its only displacement. For coupled bending and twist
   along the span use `TimoshenkoBeam` ([R6]) or `GeneralizedBeam` ([R5]); for anything
   more, 1d-fem.
+- On a tapered section the restrained warping (its $\mathbf K_8$ blocks and their stresses)
+  is the prismatic station's: leading order in the taper (§5).
 - $\mathbf{K}_8$ leaves out the secondary (through-thickness) warping in $K_{8,77}$; $\mathbf{K}_7$ includes it.
 - On a mesh of thin walls without wall stations the solid section's $S$ includes the
   secondary warping's through-thickness shear (§5); mesh the walls with

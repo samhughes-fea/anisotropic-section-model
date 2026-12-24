@@ -47,6 +47,8 @@ docs/r/R14_hygrothermal_sections.md
 
 from __future__ import annotations
 
+import warnings
+
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Tuple, Union
 
@@ -173,6 +175,8 @@ def _check_plies(laminate: WallLaminate, state) -> None:
     if isinstance(state, ThroughThicknessProfile) and state.n_plies != len(laminate.lcm_plies):
         raise ValueError(f"the profile has {state.n_plies} plies but the wall's laminate has "
                          f"{len(laminate.lcm_plies)}")
+    if isinstance(state, ThroughThicknessProfile):
+        _warn_out_of_plane_eigenstrain(laminate, state, state.n_plies)
 
 
 def wall_free_resultants(laminate: WallLaminate, state: WallState) -> Array:
@@ -248,6 +252,20 @@ def ply_free_strain_polys(laminate: WallLaminate, state: WallState, degree: int 
             out.append(cn)
     q = max(degree + 1, max(c.shape[1] for c in out))
     return [np.column_stack([c, np.zeros((3, q - c.shape[1]))]) for c in out]
+
+
+def _warn_out_of_plane_eigenstrain(laminate: WallLaminate, state: ThroughThicknessProfile, n_ply: int) -> None:
+    """A wall is a plane-stress laminate: an eigenstrain's ``33``, ``23`` and ``13`` parts
+    strain the ply freely through its thickness and change no in-plane stress, so the
+    thin-walled engine leaves them out. Say so when a profile has them (a 2D section meshed
+    through the plies keeps them)."""
+    for k in range(n_ply):
+        E = np.atleast_2d(np.asarray(state.ply_polynomials(laminate.laminate, k)[2], dtype=np.float64))
+        if E.shape[-1] == 6 and np.any(E[:, 2:5] != 0.0):
+            warnings.warn("the thin-walled engine ignores the eigenstrain's through-thickness parts (33, 23, 13): "
+                          "a wall is a plane-stress laminate, so they change no in-plane stress; mesh the "
+                          "section through its plies (solid engine) to keep them", RuntimeWarning, stacklevel=4)
+            return
 
 
 def state_degree(state: WallState) -> int:

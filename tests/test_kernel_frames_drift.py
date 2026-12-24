@@ -37,7 +37,7 @@ def test_wall_axes_are_the_kernels_laminate_frame():
     builds."""
     kernel = pytest.importorskip("implicit_geometry_kernel")
     from implicit_geometry_kernel.mesh import shell_mesh
-    from implicit_geometry_kernel.mesh.shell.frames import reference_frames
+    from implicit_geometry_kernel.mesh import reference_frames
     from laminate_binding import by_kind
 
     from anisotropic_section_model.thin_walled import WallLaminate
@@ -49,7 +49,7 @@ def test_wall_axes_are_the_kernels_laminate_frame():
                    cap=WallLaminate([make_ply(glass, 0.5e-3)] * 16))
     stations = [kernel.Station(z, 1.0, kernel.Airfoil.naca4("0024"), twist=0.0, pitch_axis=0.3) for z in (0.0, 2.0)]
     geo = kernel.BladeGeometry(stations, "2D-F-LC-0R", 0.003, pitch_axis=0.3, spar_cap_thickness=0.008,
-                               shear_web_thickness=0.002, web_positions=(0.18, 0.48))
+                               shear_web_thickness=0.002, web_positions=(0.18, 0.48), trailing_edge="pinch")
     gs = thin_walled_from_cut(geo.section_at(0.5), lams, origin="blade")
     sec = gs.section
     # wall axes in the kernel's Cartesian order: engine (y, z) is kernel (x, y), x is kernel z
