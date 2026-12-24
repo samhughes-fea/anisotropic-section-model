@@ -89,7 +89,7 @@ def write_vabs(mesh: SectionMesh, path, initial_curvature: Optional[Sequence[flo
     lines += [f"{len(mesh.nodes)} {len(mesh.elements)} {len(materials)}", ""]
     lines += [f"{i} {_num(y)} {_num(z)}" for i, (y, z) in enumerate(mesh.nodes, 1)] + [""]
     for e, (conn, kind) in enumerate(zip(mesh.elements, mesh.kinds), 1):
-        lines.append(f"{e} " + " ".join(map(str, _slots(conn, kind))))
+        lines.append(f"{e} " + " ".join(map(str, _slots(list(conn), kind))))
     lines.append("")
     lines += [f"{e} {layer} {_num(float(a) % 360.0)}" for e, (layer, a) in enumerate(zip(layer_of, mesh.alpha), 1)]
     lines += [""] + [f"{i} {m} {_num(t)}" for (m, t), i in layers.items()] + [""]

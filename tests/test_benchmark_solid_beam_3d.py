@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model.external import solid_beam as sb
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
+from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
 
 BENCH = Path(__file__).resolve().parents[1] / "benchmarks" / "solid_beam_3d"
 _spec = importlib.util.spec_from_file_location("solid_beam_3d_run", BENCH / "run.py")
