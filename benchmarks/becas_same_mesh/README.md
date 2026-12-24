@@ -24,7 +24,7 @@ pytest tests/test_benchmark_becas_same_mesh.py
 
 When BECAS can be run, `run.py` calls it through ASM's adapter
 (`anisotropic_section_model.external.becas.run_becas`, with our driver `run_becas.m`) on every case and
-stores the resulting numbers (6 x 6, centres) in `becas_reference.json`. Only those numbers are
+stores the resulting numbers (6 x 6, mass matrix, centres) in `becas_reference.json`. Only those numbers are
 kept: BECAS's code, documents, example inputs and output files never enter this repository
 (`_work/`, where the generated input and BECAS's output go, is git-ignored). The file's `_provenance`
 says which BECAS and runtime made the numbers, when, with which command, and holds the SHA-256 of
@@ -44,8 +44,9 @@ to recover the exposure. Numbers are in `becas_stress_reference.json`, results i
 `STRESS_RESULTS.md`. BECAS reads element-centre values at the natural centre `(0, 0)`; its
 material order is `[11, 22, 12, 13, 23, 33]` with `1` the fibre, and `FAILMAT.in`'s strengths pair
 with material `1, 2, 3` (read from `BECAS_CalcStrainsElementCenter` and `BECAS_TsaiWu`).
-Straight walls agree to round-off; curved `Q8` elements of orthotropic plies differ by up to
-5e-4, a curved-element discretisation difference that shrinks with the mesh (`STRESS_RESULTS.md`).
+Straight walls agree to round-off. Curved `Q8` elements differ by up to 5e-4 because BECAS places the
+point slightly off there (next section); with ASM's strains taken at BECAS's point the gap falls
+to 2e-6 or less (`STRESS_RESULTS.md`).
 On Windows, `.gitignore`'s `**/BECAS*/` licence rule matches this folder (case folding): add
 regenerated numbers with `git add -f`. They are BECAS results only, never BECAS code.
 
@@ -84,6 +85,26 @@ The fibre and fibre-plane angle conventions in `anisotropic_section_model.extern
 The writer's angle conventions on curved walls (the airfoil's skin and caps follow the
 loft) are confirmed by the MH-104-style case: BECAS reproduces ASM's couplings there,
 signs included.
+
+## Where BECAS puts a point in a curved element
+
+BECAS 3.3's mass matrix agrees with ASM's to round-off on every mesh with straight elements. On the
+three with curved `Q8` elements (`layered_cylinder`, `mh104` and the pipe W3) its rotary terms differ by
+up to 1.8e-4. The cause is BECAS's: when it locates a point inside an 8-node element, the mid-side
+node's departure from a straight third edge gets half its weight. `becas_interpolation.py` moves
+ASM's own integration points by that offset, and the difference goes to 1.2e-12 or less on all three.
+The same offset accounts for the stress gap on curved elements, which was put down to
+discretisation until the mass matrix was compared. The 6 x 6 is not affected. The effect falls as
+the mesh is refined, because the elements get straighter.
+
+## BECAS's 3D functions
+
+BECAS 3.3 also ships functions for a one-element-thick solid slice (names starting `BECAS_3d`). On
+2026-12-24 they did not run as shipped: SHEFE v0.2, which they call, lacks a routine they need,
+and one of them no longer matches BECAS's own solver. The central step, given the stiffness of our
+own 8-node slice, returned BECAS's 2D 6 x 6 to 1e-11 on the squares S1 and S3_45. It assumes that both faces of
+the slice are the same, so it has no taper or twist, and repeats the 2D answer. It is therefore not
+used as a check. V11's whole beams and OpenSG's 3D segments are the solid checks.
 
 ## Data problems found in BECAS's example folders
 

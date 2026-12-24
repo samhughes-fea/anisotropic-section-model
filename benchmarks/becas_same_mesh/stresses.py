@@ -57,6 +57,7 @@ from anisotropic_section_model.external.becas import (  # noqa: E402
 from anisotropic_section_model.ply_failure import tsai_wu  # noqa: E402
 from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
 from becas_cases import BUILT  # noqa: E402
+from becas_interpolation import stress_offset  # noqa: E402
 from reference import BECAS_FROM_ASM  # noqa: E402
 import importlib.util  # noqa: E402
 
@@ -85,11 +86,11 @@ CENTRE = {"Q4": (0.0, 0.0), "Q8": (0.0, 0.0)}
 
 #: How close ASM's element-centre values come to BECAS's on each case (fraction of the largest).
 #: On straight elements the two codes solve the same discrete problem and agree to round-off.
-#: On curved ``Q8`` elements of an orthotropic material turned by the fibre-plane angle they
-#: do not: the 6 x 6 still agrees to 1e-11 and the in-plane strains to 1e-9, but the strains
-#: that carry ``d/dx`` along the beam (``gamma_xy``, ``gamma_xz``, ``eps_xx``) differ by up to
-#: 5e-4 on MH104, and the gap shrinks with the mesh (BECAS and ASM on MH104 refined, ``FINDINGS``),
-#: so it is a curved-element discretisation difference between two consistent formulations.
+#: On curved ``Q8`` elements they do not: the 6 x 6 still agrees to 1e-11 and the in-plane strains to
+#: 1e-9, but the strains that take the point's position times a curvature or the twist (``gamma_xy``,
+#: ``gamma_xz``, ``eps_xx``) differ by up to 5e-4 on MH104, because BECAS places the point slightly
+#: off (``becas_interpolation.py``). With ASM's strains taken at BECAS's point the gap closes
+#: (``TOLERANCE_AS_BECAS``).
 #: Each bound is about twice the recorded value.
 TOLERANCE: Dict[str, Dict[str, float]] = {
     "layered_cylinder": dict(stress=2e-5, exposure=2e-5),
@@ -97,6 +98,14 @@ TOLERANCE: Dict[str, Dict[str, float]] = {
     "box_cas": dict(stress=1e-9, exposure=1e-9),
     "mh104": dict(stress=1e-3, exposure=2.5e-3),
     "blade_cut": dict(stress=1.5e-4, exposure=1.5e-3),
+}
+#: The same with ASM's strains taken where BECAS puts the element centre
+TOLERANCE_AS_BECAS: Dict[str, Dict[str, float]] = {
+    "layered_cylinder": dict(stress=1e-7, exposure=1e-7),
+    "box_cus": dict(stress=1e-9, exposure=1e-9),
+    "box_cas": dict(stress=1e-9, exposure=1e-9),
+    "mh104": dict(stress=3e-6, exposure=3e-6),
+    "blade_cut": dict(stress=1e-6, exposure=1e-6),
 }
 #: BECAS 3.3 against ASM on MH104 refined (``n`` = 1, 2, 4; same load shape), over all elements,
 #: recorded on 2026-12-15 by a scratch copy of this script; the largest section-stress gap and
@@ -223,12 +232,14 @@ def terms_from_indices(f1, f2):
     return a, f1 - a
 
 
-def asm_centres(mesh, load) -> Dict[str, np.ndarray]:
+def asm_centres(mesh, load, as_becas: bool = False) -> Dict[str, np.ndarray]:
     """ASM at every element centre for the BECAS load ``load``: section-axes and material-axes
-    stresses in BECAS's order, and the Tsai-Wu ``a``, ``b`` and LCM's exposure."""
+    stresses in BECAS's order, and the Tsai-Wu ``a``, ``b`` and LCM's exposure. ``as_becas``
+    takes the strains where BECAS puts the element centre (``becas_interpolation``)."""
     t = time.perf_counter()
     an = SolidSectionAnalysis(mesh)
     f = engine_forces(load)
+    strains = np.linalg.solve(an.stiffness, f)
     st = strengths_for(mesh)
     perm, mperm = list(STRESS_FROM_ASM), list(MATERIAL_STRESS_FROM_ASM)
     n = len(mesh.elements)
@@ -236,10 +247,14 @@ def asm_centres(mesh, load) -> Dict[str, np.ndarray]:
     for e in range(n):
         xi, eta = CENTRE[mesh.kinds[e]]
         p = an.stress_at(e, xi, eta, forces=f)
-        glob[e], mat[e] = p.stress[perm], p.stress_material[mperm]
+        section, material = p.stress, p.stress_material
+        if as_becas:
+            ds, dm = stress_offset(mesh, e, xi, eta, strains)
+            section, material = section + ds, material + dm
+        glob[e], mat[e] = section[perm], material[mperm]
         s = st[mesh.material_ids[e]]
-        a[e], b[e] = (v[0] for v in tsai_wu_terms(p.stress_material, s))
-        lcm[e] = float(np.ravel(tsai_wu(p.stress_material, s))[0])
+        a[e], b[e] = (v[0] for v in tsai_wu_terms(material, s))
+        lcm[e] = float(np.ravel(tsai_wu(material, s))[0])
     return dict(global_=glob, material=mat, a=a, b=b, exposure=lcm, stiffness=an.stiffness,
                 seconds=time.perf_counter() - t)
 
@@ -329,6 +344,7 @@ def compare(case: str, info: Dict, ref: Dict) -> Dict:
     a_ref, b_ref = terms_from_indices(ref["failure_1"], ref["failure_2"])
     f_ref = exposure_from_terms(a_ref, b_ref)
     idx_asm = A["a"][cells] + A["b"][cells]
+    B = asm_centres(mesh, ref["load"], as_becas=True)
     w = ref["failure_max"]["element"]
     wa, wb = terms_from_indices(ref["failure_max"]["failure_1"], ref["failure_max"]["failure_2"])
     return dict(
@@ -340,6 +356,9 @@ def compare(case: str, info: Dict, ref: Dict) -> Dict:
         stress_material=float(np.abs(A["material"][cells] - M).max() / np.abs(M).max()),
         index=float(np.abs(idx_asm - np.asarray(ref["failure_1"])).max() / np.abs(ref["failure_1"]).max()),
         exposure=float(np.abs(A["exposure"][cells] - f_ref).max() / f_ref.max()),
+        stress_as_becas=max(float(np.abs(B["global_"][cells] - G).max() / np.abs(G).max()),
+                            float(np.abs(B["material"][cells] - M).max() / np.abs(M).max())),
+        exposure_as_becas=float(np.abs(B["exposure"][cells] - f_ref).max() / f_ref.max()),
         lcm_vs_formula=float(np.abs(A["exposure"] - exposure_from_terms(A["a"], A["b"])).max() / A["exposure"].max()),
         worst=dict(element=w, becas_exposure=float(exposure_from_terms(wa, wb)),
                    asm_exposure=float(A["exposure"][w]), asm_worst_element=int(np.argmax(A["exposure"])),
@@ -384,28 +403,32 @@ def report(out: Dict, prov: Dict) -> str:
                   f"{prov.get('recorded', '?')}.", ""]
     if not out:
         return "\n".join(lines + ["No BECAS reference stored yet: run `stresses.py --becas` where BECAS is installed.", ""])
-    lines += ["| case | elements | same input | stress, section axes | stress, material axes | index | exposure | worst element: BECAS / ASM exposure |",
-              "|---|---:|:-:|---:|---:|---:|---:|---|"]
+    lines += ["| case | elements | same input | stress, section axes | stress, material axes | index | exposure | stress, BECAS's points | exposure, BECAS's points | worst element: BECAS / ASM exposure |",
+              "|---|---:|:-:|---:|---:|---:|---:|---:|---:|---|"]
     for case, r in out.items():
         w = r["worst"]
         lines.append(f"| {case} | {r['elements']} | {'yes' if r['same_input'] else 'NO'} | {r['stress_global']:.1e} | "
                      f"{r['stress_material']:.1e} | {r['index']:.1e} | {r['exposure']:.1e} | "
+                     f"{r['stress_as_becas']:.1e} | {r['exposure_as_becas']:.1e} | "
                      f"{w['element']}: {w['becas_exposure']:.6f} / {w['asm_exposure']:.6f} |")
     f = FINDINGS["mh104_refined"]
     lines += ["", "## Straight and curved elements", "",
               ("The boxes' walls are straight and the two codes agree to round-off. On curved `Q8` elements "
-              "of an orthotropic material turned by its fibre-plane angle they do not, though the 6 x 6 still "
-              "agrees to 1e-11: the in-plane strains agree to 1e-9 and only the strains that carry the "
-              "derivative along the beam differ. The gap is not conditioning (it is unchanged with the moduli "
-              "scaled by 1e-9) and not the ply angle (unchanged with every `theta` zero), and it shrinks with "
-              "the mesh, so it is a difference between two consistent curved-element discretisations. MH104 "
+              "they do not, though the 6 x 6 still agrees to 1e-11: the in-plane strains agree to 1e-9 and "
+              "only the strains that take the point's position differ. The cause is where BECAS 3.3 puts the "
+              "point: on an element's third edge it gives the mid-side node's departure from the straight edge "
+              "half its weight (`becas_interpolation.py`). ASM's strains taken at BECAS's point give the "
+              "columns headed BECAS's points, and the same offset accounts for BECAS's mass matrix "
+              "(`RESULTS.md`). The gap falls as the mesh is refined, since the elements get straighter. MH104 "
               "refined, BECAS against ASM over all elements:"), "",
               "| n | elements | K | stress | strain xz | strain yz | strain zz | in-plane strain |",
               "|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for i, n in enumerate((1, 2, 4)):
         lines.append(f"| {n} | {f['elements'][i]} | {f['K'][i]:.1e} | {f['stress'][i]:.2e} | {f['strain_xz'][i]:.2e} | "
                      f"{f['strain_yz'][i]:.2e} | {f['strain_zz'][i]:.2e} | {f['strain_in_plane'][i]:.1e} |")
-    lines += ["", "Gates (`TOLERANCE`): round-off on the boxes, about twice the recorded gap on the curved cases."]
+    gates = ("Gates (`TOLERANCE`, `TOLERANCE_AS_BECAS`): round-off on the boxes, about twice the recorded gap on "
+             "the curved cases, and a few 1e-6 or better at BECAS's points.")
+    lines += ["", gates]
     return "\n".join(lines + [""])
 
 

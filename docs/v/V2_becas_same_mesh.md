@@ -54,12 +54,23 @@ generic values for the benchmark; the numbers BECAS returned are stored in
 `becas_stress_reference.json`.
 
 On the straight-walled boxes ASM and BECAS agree to round-off ($10^{-10}$). On curved `Q8`
-elements of an orthotropic material turned by its fibre-plane angle they agree to $6\times10^{-6}$
-(layered cylinder) to $5\times10^{-4}$ (MH-104-style section), with the $6\times6$ still at
-$10^{-11}$ and the in-plane strains at $10^{-9}$: only the strains that carry the derivative along
-the beam differ. The gap does not move with the moduli scaled by $10^{-9}$ or with every ply angle
-$\theta$ zero, and it shrinks as the mesh is refined (MH-104: $5.0$, $2.1$, $0.7\times10^{-4}$ at
-one, two and four times the mesh), so it is a difference between two consistent curved-element
-discretisations, not a defect. The gates are round-off on the boxes and about twice the recorded
-gap on the curved cases; the table and the refinement data are in the benchmark's
+elements they differ by $8\times10^{-6}$ (layered cylinder) to $4\times10^{-4}$ (MH-104-style section),
+with the $6\times6$ still at $10^{-11}$: only the strains that multiply the point's position by a
+curvature or the twist differ. The next section gives the cause, and with ASM's strains taken at
+BECAS's point the gap is $2\times10^{-6}$ or less. The gates are round-off on the boxes, about twice
+the recorded gap on the curved cases, and $3\times10^{-6}$ or tighter at BECAS's point. The table is in the benchmark's
 [STRESS_RESULTS.md](https://github.com/samhughes-fea/anisotropic-section-model/blob/main/benchmarks/becas_same_mesh/STRESS_RESULTS.md).
+
+## Mass matrix, and where BECAS puts a point in a curved element
+
+BECAS's $6\times6$ mass matrix agrees with ASM's to $10^{-11}$ on the 20 meshes whose elements are
+straight. On the three with curved elements, the layered cylinder, the MH-104-style section and
+the pipe W3, the rotary terms differ by $0.5$ to $1.8\times10^{-4}$. This is BECAS's: when it locates a point
+$(\xi,\eta)$ inside an 8-node element, the mid-side node of the third edge counts for half of what it
+should where it lies off the straight edge, so the point is placed
+
+$$\Delta\mathbf x = -\tfrac12 N_7(\xi,\eta)\left(\mathbf x_7 - \tfrac12(\mathbf x_3+\mathbf x_4)\right)$$
+
+away from its true position. ASM's own integration with its points moved by $\Delta\mathbf x$ gives BECAS's
+mass matrix to $1.2\times10^{-12}$ or better on all three. The same offset explains the stresses above.
+The stiffness does not use it, and the effect falls as the mesh is refined.

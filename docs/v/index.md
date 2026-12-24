@@ -11,7 +11,7 @@ back.
 
 | Key | Title | Checks | R | Tests |
 |---|---|---|---|---|
-| [V1](V1_closed_forms.md) | Closed forms | Rectangle J_t, channel EI and shear centre, Bredt GJ of a box; example 08's tubes, I-beams and rectangles | R1–R3 | `test_closed_form.py`, `test_thin_walled_section_analysis.py`, `test_isotropic_sections.py`, examples 08, 41 and 45 |
+| [V1](V1_closed_forms.md) | Closed forms | Rectangle J_t, channel EI and shear centre, Bredt GJ of a box; example 08's tubes, I-beams and rectangles; the web shear of a two-cell box | R1–R3 | `test_closed_form.py`, `test_thin_walled_section_analysis.py`, `test_isotropic_sections.py`, examples 08, 41 and 45 |
 | [V2](V2_becas_same_mesh.md) | BECAS on the same mesh | The solid section against BECAS run on identical meshes, 23 cases; the BECAS writer and reader | R3 | `test_benchmark_becas_same_mesh.py`, `benchmarks/becas_same_mesh` |
 | [V3](V3_published_becas_vabs.md) | Published BECAS and VABS results | Every published term, couplings included; converged comparisons | R3 | `test_benchmark_vabs_becas.py`, `benchmarks/vabs_becas`, example 11 |
 | [V4](V4_shell_models.md) | Shell models | Sections, restrained torsion, GBT, couplings and taper against shell models and the solid section | R2–R5, R9 | `test_beam_stiffness.py`, `test_torsion.py`, `test_coupled_torsion.py`, examples 01–06, 09, 10, 40, 42 |
@@ -20,7 +20,10 @@ back.
 | [V7](V7_examples.md) | The worked examples | Each example's checks, count and margin | all | `test_examples.py`, CI's `examples` job |
 | [V8](V8_precomp_same_section.md) | PreComp on the same section | The thin-walled section against PreComp (through WISDEM) on four tubes, after PreComp's outer perimeter and per-ply hoop condensation | R2 | `test_benchmark_precomp_same_section.py`, `benchmarks/precomp_same_section` |
 | [V9](V9_anba4_same_mesh.md) | ANBA4 on the same mesh | The solid section against ANBA4 run on identical triangle meshes, 10 cases: 6 × 6, mass matrix, centres and cell-mean stresses; converged meshes | R3, R7 | `test_benchmark_anba4_same_mesh.py`, `benchmarks/anba4_same_mesh` |
-| [V10](V10_opensg.md) | OpenSG on the same mesh and on 3D segments | The solid section against OpenSG on the same Q4 meshes (6 x 6, mass); tapered and pretwisted segments against OpenSG's 3D segments | R3, R9 | `test_benchmark_opensg.py`, `benchmarks/opensg_same_mesh` |
+| [V10](V10_opensg.md) | OpenSG on the same mesh, on 3D segments and on shell walls | The solid section against OpenSG on the same meshes (6 x 6, mass, stresses, thermal loads, failure); tapered and pretwisted segments; the thin-walled section against OpenSG's shell walls | R2, R3, R7, R9, R14 | `test_benchmark_opensg.py`, `benchmarks/opensg_same_mesh`, `benchmarks/opensg_same_walls` |
+| [V11](V11_solid_beams_3d.md) | Whole beams in 3D solid elements | Uniform, tapered and twisted beams against CalculiX, with one deck that Abaqus reads too | R3, R9, R12 | `test_benchmark_solid_beam_3d.py`, `benchmarks/solid_beam_3d` |
+| [V12](V12_vabs.md) | VABS | A published VABS 4.1 run; the same-mesh cases that wait for a licence | R3, R7, R12 | `test_benchmark_vabs_same_mesh.py`, `benchmarks/vabs_same_mesh` |
+| [V13](V13_code_coverage.md) | Every check against every code | What each code has checked, what differs and why, what is missing | all | – |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -55,10 +58,12 @@ licence holders, as BECAS's does, is kept only with the local installation.
 | Code | What it is | Licence | Documentation | Used in |
 |---|---|---|---|---|
 | OpenSG | Multiscale constitutive modelling by the mechanics of structure genome: beam, plate and 3D solid properties with ply stresses; an open alternative to BECAS and VABS {cite:p}`bagla2025opensg` | Apache-2.0 | [manual](https://wenbinyugroup.github.io/OpenSG/index.html), [source](https://github.com/wenbinyugroup/OpenSG) | [V10](V10_opensg.md) |
-| VABS | Variational asymptotic beam sectional analysis {cite:p}`yu2002` | proprietary | [vabs-doc](https://github.com/wenbinyugroup/vabs-doc), the most complete VABS documentation (Sphinx sources) | [V3](V3_published_becas_vabs.md) |
+| VABS | Variational asymptotic beam sectional analysis {cite:p}`yu2002` | proprietary | [vabs-doc](https://github.com/wenbinyugroup/vabs-doc), the most complete VABS documentation (Sphinx sources) | [V3](V3_published_becas_vabs.md), [V12](V12_vabs.md) |
 | BECAS | Cross-section analysis of anisotropic, inhomogeneous sections of any geometry {cite:p}`blasques2012manual` | licensed (DTU agreement) | user's manual, cited, readable only with a BECAS licence | [V2](V2_becas_same_mesh.md), [V3](V3_published_becas_vabs.md) |
 | ANBA4 | Anisotropic beam section analysis by generalised eigenvectors {cite:p}`morandini2010` | open source | [source](https://github.com/ANBA4/anba4) | [V9](V9_anba4_same_mesh.md) |
 | PreComp | Thin-wall blade section properties {cite:p}`bir2006` | free (NREL) | user's guide | [V8](V8_precomp_same_section.md) |
+| CalculiX | General finite elements; whole beams in 3D solids | GPL-2.0 | [site](http://www.calculix.de/) | [V11](V11_solid_beams_3d.md) |
+| Abaqus | General finite elements; whole beams in 3D solids | proprietary | with the installation | [V11](V11_solid_beams_3d.md) |
 
 OpenSG's report derives its beam models (shell cross-sections, tapered beams, panel
 buckling), verifies them against VABS, SwiftComp and direct numerical simulation, and
@@ -79,4 +84,7 @@ V7_examples
 V8_precomp_same_section
 V9_anba4_same_mesh
 V10_opensg
+V11_solid_beams_3d
+V12_vabs
+V13_code_coverage
 ```
