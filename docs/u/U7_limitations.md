@@ -28,10 +28,15 @@
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
 - **Kernel-meshed sections.** `SolidSection.from_kernel_mesh` reads the geometry
-  kernel's own solid mesh and carries the ply tags and the wall stations, so it gives
-  ply-angle derivatives and the 2D GBT hoop release. It does not yet carry
-  ply-thickness velocities; `SolidSection.from_cut` does, on its own geometry, until
-  the kernel's node records are read for them.
+  kernel's own solid mesh and carries the ply tags, the wall stations and the
+  ply-thickness velocities, so it gives ply-angle and ply-thickness derivatives and the
+  2D GBT hoop release. The velocities are the kernel's and follow its convention: a
+  skin or a cap keeps its **outer mould line** and a ply that thickens pushes the plies
+  inside it inward; a web grows about its mid-line. `SolidSection.from_cut` keeps the
+  skin's mid-line instead (the outer face moves out by half the change), so the two
+  give different thickness derivatives of the same section: each is the exact derivative
+  of its own family of sections. Per-ply velocities need geometry kernel 0.9.16; on
+  0.9.15 a kernel mesh whose walls have several plies carries none.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
