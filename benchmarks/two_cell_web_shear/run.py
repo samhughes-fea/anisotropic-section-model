@@ -117,10 +117,11 @@ def difference(row: Dict[str, List[float]], a: str, b: str) -> np.ndarray:
 def report(rows: List[Dict]) -> str:
     def pct(v):
         return " / ".join(f"{100 * x:+.2f}" for x in v)
+    head = ("| Poisson's ratio | wall [mm] | rigid thin-walled against textbook | rigid thin-walled against solid | "
+            "deformable thin-walled against solid |")
     lines = ["# Results: the webs of a two-cell box under a shear force", "",
              "Written by `run.py`. Mid-height shear stress of the left / inner / right web, relative differences in %.", "",
-             "| Poisson's ratio | wall [mm] | rigid thin-walled against textbook | rigid thin-walled against solid | "
-             "deformable thin-walled against solid |", "|---:|---:|---|---|---|"]
+             head, "|---:|---:|---|---|---|"]
     for r in rows:
         lines.append(f"| {r['nu']:g} | {1e3 * r['t']:g} | {' / '.join(f'{100 * x:+.3f}' for x in difference(r, 'rigid', 'textbook'))} | "
                      f"{pct(difference(r, 'rigid', 'solid'))} | {pct(difference(r, 'deformable', 'solid'))} |")
