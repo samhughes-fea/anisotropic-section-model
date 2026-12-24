@@ -28,6 +28,12 @@ sections with a closed form:
    ``1.5 zeta`` (Brazier 1927). The section's Brazier terms (``gbt_brazier_terms``), with
    its distortional modes free, give both at small zeta; at larger zeta they part from
    Brazier's series, which keeps higher-order terms.
+6. **The same terms on a mode basis.** A mode basis of the tube meshed in 2D
+   (``solid_mode_basis(brazier=True)``, the solid-GBT and the spectral kinds) gives
+   Brazier's ovalisation and stiffness drop the same way, with every non-rigid field free.
+   Its general geometric tensor (``geometric_tensor=True``, the geometric stiffness of
+   each unit state of ``[q'; q]``) holds the geometric stiffness per unit section force,
+   contracted with the amplitudes of the Saint-Venant states (R17 section 3.9).
 
 Buckling loads, which need a half-wavelength or a span, are 1d-fem's (the GBT signature
 curve, linear buckling, the corotational Brazier element).
@@ -259,10 +265,80 @@ def brazier_results(lib):
             "brazier moment": 2 * math.sqrt(2) / 9 * math.pi * E * R * t * t / math.sqrt(1 - nu * nu)}
 
 
+# ----------------------------------------------------------------------------- 6: mode basis
+def solid_tube(lib):
+    from anisotropic_section_model.solid import SectionMesh
+    from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
+
+    al = lib.get("Al-6061-T6")
+    th = np.linspace(0.0, 2 * np.pi, TUBE_N + 1)[:-1]
+    pts = {k + 1: (TUBE_R * math.cos(a), TUBE_R * math.sin(a)) for k, a in enumerate(th)}
+    walls = [MidlineWall(k + 1, k + 1, (k + 1) % TUBE_N + 1, 1) for k in range(TUBE_N)]
+    lam = WallLaminate(Laminate.from_angles(al, [0], T).plies)
+    return al, SolidSectionAnalysis(SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), {1: lam}))
+
+
+def mode_basis_results(lib):
+    from anisotropic_section_model.solid import section_dynamics as dyn
+    from anisotropic_section_model.solid.mode_basis import solid_mode_basis
+
+    al, an = solid_tube(lib)
+    E, nu = al.elastic.E1, al.elastic.v12
+    R, t = TUBE_R, T
+    k_ref = t / (R * R * math.sqrt(1 - nu * nu))
+    nodes = an.mesh.nodes
+    y, z = nodes[:, 0], nodes[:, 1]
+    r, ang = np.hypot(y, z), np.arctan2(z, y)
+    harm = np.column_stack([np.ones_like(ang), np.cos(2 * ang), np.sin(2 * ang)])
+    out = {}
+    for kind, n_modes in (("solid_gbt", 4), ("spectral", 8)):
+        mb = solid_mode_basis(an, kind, n_modes, brazier=True)
+        n, K = mb.n, mb.stiffness
+        Tb, Qb = mb.brazier
+        P = np.zeros((2 * n, n - 6))
+        P[np.arange(n + 6, 2 * n), np.arange(n - 6)] = 1.0
+        e0 = np.zeros(2 * n)
+        e0[4] = 1.0                                  # engine kappa_y = theta_y'
+        T0 = Tb[:, 0, :]
+
+        def amplitudes(kap):
+            H = P.T @ K @ P + kap * (T0 @ P + (T0 @ P).T) + kap * kap * Qb[:, :, 0, 0]
+            return -np.linalg.solve(H, kap * P.T @ K @ e0 + kap * kap * T0 @ e0)
+
+        def energy(a, kap):
+            e = kap * e0 + P @ a
+            return 0.5 * e @ K @ e + mb.brazier_energy([kap, 0.0], a, e)
+
+        def moment(kap):
+            a = amplitudes(kap)
+            h = 1e-6 * kap
+            return (energy(a, kap + h) - energy(a, kap - h)) / (2 * h), a
+
+        EI = moment(1e-3 * k_ref)[0] / (1e-3 * k_ref)
+        rows = []
+        for s in np.linspace(0.02, 0.6, 30):
+            M, a = moment(s * k_ref)
+            d = mb.fields[:, 6:] @ a
+            c, *_ = np.linalg.lstsq(harm, (d[1::3] * y + d[2::3] * z) / r, rcond=None)
+            rows.append({"kappa": s * k_ref, "zeta brazier": s * s, "ovalisation": math.hypot(c[1], c[2]) / R,
+                         "moment": M})
+        out[kind] = {"n": n, "EI": EI, "rows": rows}
+    # the general geometric tensor against the geometric stiffness per unit force (beam basis)
+    mb = solid_mode_basis(an, "beam", geometric=True, geometric_tensor=True)
+    sol = an._solution
+    S = np.array([np.real(p.C @ an._phi(p, sol["P0"], sol["W0"], sol["W1"])) for p in an._points])
+    A = dyn.mode_stresses(an, mb.fields)
+    m = A.shape[0]
+    Esv, *_ = np.linalg.lstsq(A.reshape(6 * m, -1), S.reshape(6 * m, 6), rcond=None)
+    G = np.einsum("if,iab->fab", Esv, mb.geometric_tensor)
+    out["tensor error"] = float(np.abs(G - mb.geometric).max() / np.abs(mb.geometric).max())
+    return out
+
+
 def solve():
     lib = create_default_library()
     return {"wagner": wagner_results(lib), "quartic": quartic_results(lib), "gbt": gbt_results(lib),
-            "brazier": brazier_results(lib)}
+            "brazier": brazier_results(lib), "mode basis": mode_basis_results(lib)}
 
 
 # ----------------------------------------------------------------------------- checks
@@ -312,6 +388,17 @@ def check(r) -> Checks:
         drop = 1 - x["moment"] / (b["EI"] * x["kappa"])
         c.close(f"tube, zeta {x['zeta brazier']:.4f}: stiffness drop against 1.5 zeta", drop, 1.5 * x["zeta brazier"],
                 0.03, "Brazier 1927, first order")
+    mb = r["mode basis"]
+    for kind in ("solid_gbt", "spectral"):
+        v = mb[kind]
+        for x in [x for x in v["rows"] if 0.002 <= x["zeta brazier"] <= 0.012]:
+            c.close(f"mode basis ({kind}), zeta {x['zeta brazier']:.4f}: ovalisation against Brazier",
+                    x["ovalisation"], x["zeta brazier"], 0.02, "Brazier 1927")
+            drop = 1 - x["moment"] / (v["EI"] * x["kappa"])
+            c.close(f"mode basis ({kind}), zeta {x['zeta brazier']:.4f}: stiffness drop against 1.5 zeta", drop,
+                    1.5 * x["zeta brazier"], 0.03, "Brazier 1927, first order")
+    c.close("mode basis: geometric tensor holds the geometric stiffness per unit force", mb["tensor error"], 0.0,
+            1e-8, "R17 section 3.9", scale=1.0)
     return c
 
 
@@ -343,6 +430,13 @@ def figures(r):
     ax.plot(zeta, stiff, "s-", color=SERIES[1], ms=4, label="M / (EI κ) (section terms)")
     ax.plot(zeta, 1 - 1.5 * zeta, ls="--", color=REFERENCE, lw=1, label="Brazier: 1 − 1.5 ζ")
     ax.axhline(1.0, ls=":", color=REFERENCE, lw=1, label="Brazier: ovalisation = ζ")
+    if "mode basis" in r:
+        v = r["mode basis"]["spectral"]
+        zm = np.array([x["zeta brazier"] for x in v["rows"]])
+        ax.plot(zm, [x["ovalisation"] / x["zeta brazier"] for x in v["rows"]], "^", mfc="none", color=SERIES[2],
+                ms=5, label="ovalisation / ζ (spectral mode basis, 2D tube)")
+        ax.plot(zm, [x["moment"] / (v["EI"] * x["kappa"]) for x in v["rows"]], "v", mfc="none", color=SERIES[3],
+                ms=5, label="M / (EI κ) (spectral mode basis, 2D tube)")
     ax.set_xlabel("ζ = (1 − ν²) κ² R⁴ / t²")
     ax.set_title("Brazier flattening of a long tube", loc="left")
     ax.legend(frameon=False, fontsize=8)
@@ -350,7 +444,8 @@ def figures(r):
                  x=0.0, ha="left", fontsize=11, fontweight="bold")
     fig.text(0.0, -0.04, f"Aluminium 6061-T6, walls {T * 1e3:g} mm. Left: cruciform {STRIP_B:g} m, I-beam {I_B:g} x {I_H:g} m, "
              f"box {BOX_B:g} x {BOX_H:g} m, tube R = {TUBE_R:g} m, solid rectangle {RECT_B:g} x {RECT_H:g} m. Right: the "
-             f"tube as {TUBE_N} walls with {N_MODES} cross-section modes, uniform curvature.",
+             f"tube as {TUBE_N} walls with {N_MODES} cross-section modes, and meshed in 2D with a spectral mode basis, "
+             f"uniform curvature.",
              fontsize=7.5, color=TEXT_SECONDARY)
     fig.tight_layout()
     save(fig, __file__, "second_order_terms.png")
@@ -370,6 +465,13 @@ def report(r):
     for x in b["rows"][::5]:
         print(f"Brazier zeta {x['zeta brazier']:.4f}: ovalisation / zeta {x['ovalisation'] / x['zeta brazier']:.4f}, "
               f"M / EI kappa {x['moment'] / (b['EI'] * x['kappa']):.4f} (Brazier first order {1 - 1.5 * x['zeta brazier']:.4f})")
+    mb = r["mode basis"]
+    for kind in ("solid_gbt", "spectral"):
+        v = mb[kind]
+        for x in v["rows"][::5]:
+            print(f"Mode basis {kind} ({v['n']} fields) zeta {x['zeta brazier']:.4f}: ovalisation / zeta "
+                  f"{x['ovalisation'] / x['zeta brazier']:.4f}, M / EI kappa {x['moment'] / (v['EI'] * x['kappa']):.4f}")
+    print(f"Geometric tensor against the per-force geometric stiffness: {mb['tensor error']:.2e}")
 
 
 def main(argv=None) -> int:
