@@ -328,8 +328,12 @@ reports its results in B by (R0.6).
   out, as textbook shear flow does {cite:p}`megson2017`. It changes how a shear force is shared
   between the webs of a multi-cell section, and does not fall with the wall thickness: on an
   aluminium box of two cells the inner web's shear stress is 10 % higher than the solid section's
-  and $GA_z$ 0.7 % higher ([V10](../v/V10_opensg.md)). It vanishes with Poisson's ratio. Nothing is
-  added to correct it; the solid section ([R3](R3_solid_section.md)) carries the effect.
+  and $GA_z$ 0.7 % higher than OpenSG's shell walls'. With Poisson's ratio zero the webs agree with
+  the solid section to 0.33 % at 4 mm walls and 0.18 % at 2 mm. The limit is A1's, not that of thin
+  walls: the same walls free to move in the section plane (the ring of
+  [R12](R12_initial_curvature.md) section 8, at zero rates) agree with the solid section to 0.7 % at
+  Poisson's ratio 0.3 ([V1](../v/V1_closed_forms.md)). No correction is applied; the solid section
+  ([R3](R3_solid_section.md)) carries the effect.
 - **Straight walls.** Curved walls are represented by several straight ones.
 - **The hoop option.** `"free"` is the Saint-Venant answer and matches the solid section,
   which solves the in-plane deformation exactly. `"restrained"` is stiffer for walls with
@@ -342,13 +346,14 @@ reports its results in B by (R0.6).
 
 `tests/test_thin_walled_section_analysis.py` and `tests/test_thin_walled_laminate.py`:
 EA, EI and GJ of a polygonal tube and a two-thickness box against exact line integrals
-and Bredt (1e-10); a two-cell box's web shear stresses against a separate textbook shear flow
-solution (2e-4 with 4 mm walls, falling as the square of the thickness); the tube's shear stiffness $G\pi R t$; an I-beam's GJ and EΓ; a
+and Bredt (1e-10); the tube's shear stiffness $G\pi R t$; an I-beam's GJ and EΓ; a
 channel's shear centre; a CUS tube's extension–twist coupling $2A_e A_{16}^*$; invariance
 under translation and rotation of the geometry; no couplings for a mirror-symmetric
 section and layup; the wall resultants integrating back to the section forces; one
 cubic element per wall being exact; and the condensed law equal to the inverse of the
-kept compliance and never stiffer.
+kept compliance and never stiffer. `tests/test_benchmark_two_cell_web_shear.py`: the webs of a
+two-cell box against textbook shear flow, solved separately (1.2e-4 at 4 mm walls), and what A1
+leaves out.
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 

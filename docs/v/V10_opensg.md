@@ -108,10 +108,9 @@ benchmark's
   but two sections. On the sandwich box the difference is 1.1 %, because a Kirchhoff wall leaves
   out the core's shear. On the two-cell box GA_z is 0.7 % high whatever the wall thickness, and
   the inner web's shear stress is 10 % high against both OpenSG and ASM's solid section. That is
-  the approximation of thin-walled theory, which keeps the section rigid in its own plane and so
-  leaves out the in-plane (Poisson) bending that a shear force builds up along the beam
-  ([R2](../r/R2_coupled_thin_walled.md) section 6). ASM's web stresses are the textbook shear
-  flows of this box to 0.02 %, and with Poisson's ratio zero they agree with the solid section to 0.4 %.
+  the assumption that the section is rigid in its own plane (R2, A1), which leaves out the in-plane
+  (Poisson) bending that a shear force builds up along the beam. [V1](V1_closed_forms.md) shows it
+  with textbook shear flow, Poisson's ratio zero and a section free to deform.
 
 Curvature is not checked here. OpenSG 2.4.0 takes no initial curvature or twist for a 2D
 section, and its 3D segments are solved in a straight frame. The curved section is checked

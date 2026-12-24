@@ -12,5 +12,5 @@ python benchmarks/opensg_same_walls/run.py --opensg   # rerun OpenSG (about half
 
 `opensg_walls_reference.json` holds only OpenSG's numbers, with their provenance and the SHA-256
 of each input. Results: [RESULTS.md](RESULTS.md); discussion: [V10](../../docs/v/V10_opensg.md).
-The two-cell box shows what thin-walled theory's rigid section leaves out: its webs share a shear
-force differently (R2 section 6, #377).
+The two-cell box shows what a section rigid in its own plane leaves out: its webs share a shear
+force differently (`benchmarks/two_cell_web_shear`).
