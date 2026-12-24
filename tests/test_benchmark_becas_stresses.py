@@ -99,6 +99,9 @@ def test_same_mesh_stresses_and_exposures(case):
     assert r["stress_material"] < tol["stress"]
     assert r["index"] < tol["exposure"]
     assert r["exposure"] < tol["exposure"]
+    at = S.TOLERANCE_AS_BECAS[case]              # with ASM's strains where BECAS puts the point
+    assert r["stress_as_becas"] < at["stress"]
+    assert r["exposure_as_becas"] < at["exposure"]
     w = r["worst"]
     assert w["asm_exposure"] == pytest.approx(w["becas_exposure"], rel=tol["exposure"])
 

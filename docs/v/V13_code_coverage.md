@@ -9,7 +9,7 @@ solve the same discrete problem, so they should agree to round-off.
 | Quantity | BECAS ([V2](V2_becas_same_mesh.md)) | ANBA4 ([V9](V9_anba4_same_mesh.md)) | OpenSG ([V10](V10_opensg.md)) | VABS ([V12](V12_vabs.md), [V3](V3_published_becas_vabs.md)) | 3D solids ([V11](V11_solid_beams_3d.md)) |
 |---|---|---|---|---|---|
 | 6 × 6 | same mesh, 23 cases | same mesh, 10 cases | same mesh, 14 cases | published run, published values | within 0.4 % |
-| Mass matrix | driver ready, not run yet | same mesh | same mesh | ready | – |
+| Mass matrix | same mesh, 23 cases | same mesh | same mesh | ready | – |
 | Stresses under each section force | general loads | general load | same mesh | published run | – |
 | Failure | Tsai–Wu | – | Tsai–Wu (Hoffman), Hashin, maximum stress | – | – |
 | Thermal strains and stresses | – | – | same mesh | – | – |
@@ -35,12 +35,18 @@ repeat one already made.
 | OpenSG's stresses under a shear force carry other section forces too (up to 110 % of the general load's on a two-material square) | OpenSG's recovery; its changelog describes it. With it taken off all three codes agree ([V10](V10_opensg.md)) |
 | OpenSG gives no free shear strain under a temperature change | OpenSG's Timoshenko model; the axial, bending and twist strains agree |
 | OpenSG's tapered segments leave out a thin box's loss of torsional stiffness | OpenSG's segment law; the 3D solids agree with ASM ([V11](V11_solid_beams_3d.md)) |
+| BECAS's mass matrix differs by up to 1.8e-4, and its stresses by up to 4e-4, on curved 8-node elements | BECAS places points slightly off there; moving ASM's points the same way closes the gap ([V2](V2_becas_same_mesh.md)) |
 | ASM's thin-walled section gives an inner web 10 % too much of a shear force | **ASM, open**: [D6](../d/D6_bug_log.md) TW-004. The solid section is right |
 | ASM's taper on a thin carbon box is 3 % off, and its second order far worse | ASM's expansion; documented limit (R9 section 6) |
+
+## Not used
+
+- BECAS's 3D solid slice (`BECAS_3d`). It assumes identical end faces, so it has no taper or
+  twist and repeats BECAS's 2D answer (tried on two squares, equal to 1e-11). Its shipped functions
+  also do not run with the SHEFE v0.2 they call
+  ([README](https://github.com/samhughes-fea/anisotropic-section-model/blob/main/benchmarks/becas_same_mesh/README.md)).
 
 ## Still to run
 
 - Abaqus on the 3D beams of V11 (the deck and reader are ready; CalculiX has solved them).
-- BECAS's mass matrix (`benchmarks/becas_same_mesh/run.py --becas` now records it), and its 3D
-  solid route (`BECAS_3d`).
 - VABS on the same meshes, with initial twist and curvature, once there is a licence.

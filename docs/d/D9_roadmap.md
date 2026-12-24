@@ -188,8 +188,8 @@ mesher does not have yet.
 
 The external checks C1 to C4 are run as one campaign ([V13](../v/V13_code_coverage.md), #376): C1
 (BECAS), C3 (OpenSG, now with stresses, thermal loads, failure and shell walls) and C4 (ANBA4) are
-done, and whole beams in CalculiX are added ([V11](../v/V11_solid_beams_3d.md)), with Abaqus and BECAS's mass
-matrix still to run. C2
+done, and whole beams in CalculiX are added ([V11](../v/V11_solid_beams_3d.md)), with Abaqus
+still to run. C2
 (VABS) has its adapter and a published run ([V12](../v/V12_vabs.md)) and waits for a licence.
 
 ## Later

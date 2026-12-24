@@ -228,6 +228,23 @@ if (ROOT / "benchmarks" / "becas_same_mesh" / "becas_reference.json").exists():
               1e-6, "test_built_against_becas", unit="scaled")(lambda n=_name: _becas_built_against_stored(n))
 
 
+def _becas_mass_against_stored(name):
+    from becas_interpolation import mass_properties
+
+    from anisotropic_section_model.axes import _mass_matrix_swapped
+
+    ref = json.loads((ROOT / "benchmarks" / "becas_same_mesh" / "becas_reference.json").read_text())[name]
+    M, R = _mass_matrix_swapped(mass_properties(_built(name))), np.asarray(ref["M"])
+    return float((np.abs(M - R) / np.sqrt(np.outer(np.diag(R), np.diag(R)))).max())
+
+
+if (ROOT / "benchmarks" / "becas_same_mesh" / "becas_reference.json").exists():
+    for _name in ("mh104", "box_cus", "box_cas", "layered_cylinder"):
+        check("V2", f"{_name}: mass matrix against BECAS on the same mesh, at BECAS's points",
+              "BECAS (stored by run.py --becas)", 1e-9, "test_built_mass_against_becas",
+              unit="scaled")(lambda n=_name: _becas_mass_against_stored(n))
+
+
 _STRESSES: Dict[str, object] = {}
 
 
@@ -737,14 +754,16 @@ def table(rows: List[Row]) -> str:
 
 def becas_stored_table() -> str:
     data = json.loads((ROOT / "benchmarks" / "becas_same_mesh" / "results.json").read_text())
-    lines = ["| Case | Mesh | Reference | Max scaled difference |", "|---|---|---|---|"]
+    lines = ["| Case | Mesh | Reference | 6 × 6 | Mass matrix | Mass matrix, at BECAS's points |", "|---|---|---|---|---|---|"]
     for case, v in data.items():
         comps = v.get("comparisons") or {}
         if not comps:
-            lines.append(f"| {case} | {v.get('source', '')} | none on the same mesh yet | — |")
+            lines.append(f"| {case} | {v.get('source', '')} | none on the same mesh yet | — | — | — |")
         for name, c in comps.items():
             ms = c.get("max_scaled")
-            lines.append(f"| {case} | {v.get('source', '')} | {name} | {fmt(ms) if ms is not None else 'see RESULTS.md'} |")
+            lines.append(f"| {case} | {v.get('source', '')} | {name} | {fmt(ms) if ms is not None else 'see RESULTS.md'} | "
+                         + " | ".join(fmt(c[k]) if c.get(k) is not None else "—"
+                                      for k in ("mass_max_scaled", "mass_as_becas_max_scaled")) + " |")
     return "\n".join(lines)
 
 
@@ -795,7 +814,7 @@ def main() -> int:
                          + table(ex_rows[key]) + "\n")
             if key == "V2":
                 text += ("\nStored by `benchmarks/becas_same_mesh/run.py` where BECAS's meshes and outputs were "
-                         "available (scaled difference $|\\Delta K_{ij}|/\\sqrt{K_{ii}K_{jj}}$ over all 36 terms):\n\n"
+                         "available (largest difference over all 36 terms, each scaled as $|\\Delta K_{ij}|/\\sqrt{K_{ii}K_{jj}}$):\n\n"
                          + becas_stored_table() + "\n")
             (OUT / f"{key}.md").write_text(text, encoding="utf-8")
         (OUT / "V7.md").write_text(HEADER + examples_table(examples) + "\n", encoding="utf-8")
