@@ -355,8 +355,9 @@ def check(r) -> Checks:
     h = BOX_H
     for top, bx in r["box"].items():
         for k in ("tension centre", "mass centre", "geometric centroid"):
+            # the closed form keeps the section rigid; walls that contract differently bend each other a little
             c.close(f"box, {top}: {k} X against the weighted wall centroid", bx["thin"][k][0],
-                    bx["closed"][k], 1e-9, "closed form", scale=h)
+                    bx["closed"][k], 1e-6 if k == "tension centre" else 1e-9, "closed form", scale=h)
         for k in CENTRES:
             c.close(f"box, {top}: {k} on the axis of symmetry, Y = 0", bx["thin"][k][1], 0.0, 1e-9, "symmetry", scale=h)
         for k in ("tension centre", "shear centre", "mass centre"):
@@ -417,8 +418,8 @@ def check(r) -> Checks:
             c.close(f"asymmetric box: {kind} principal angle", v["angle"], v["closed"]["angle"],
                     1e-9 if kind == "mass" else 1e-5, src, scale=1.0)
             for i in (0, 1):
-                c.close(f"asymmetric box: {kind} centre {'XY'[i]}", v["centre"][i], v["closed"]["centre"][i], 1e-9,
-                        src, scale=BOX_H)
+                c.close(f"asymmetric box: {kind} centre {'XY'[i]}", v["centre"][i], v["closed"]["centre"][i],
+                        1e-9 if kind == "mass" else 1e-6, src, scale=BOX_H)
         c.close("asymmetric box: SectionAnalysis.principal_angle = principal_axes_from_mass", pr["mass"]["method angle"],
                 pr["mass"]["angle"], 1e-12, "same moments", scale=1.0)
         d = math.degrees(abs(pr["mass"]["angle"] - pr["bending"]["angle"]))

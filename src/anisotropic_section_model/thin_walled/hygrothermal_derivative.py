@@ -50,8 +50,8 @@ class ThinHygrothermalDerivative:
         ``d psi_T``.
     forces : (6,)
         ``d F_T``, ``F_T = stiffness @ psi_T``.
-    warping : (n_dof,)
-        ``d`` of the free beam's warping at the wall nodes.
+    warping : (n_law_dof,)
+        ``d`` of the free beam's warping at the wall nodes (and of its movement in its plane).
     """
 
     free_strains: Array
@@ -62,6 +62,8 @@ class ThinHygrothermalDerivative:
 def _condensed_derivative(ABD: Array, dABD: Array, h: Array, dh: Array, hoop: str) -> Array:
     """``d h_c`` of ``h_c = h_k - ABD_kr ABD_rr^-1 h_r``."""
     rel = list(released_indices(hoop))
+    if not rel:
+        return np.array(dh, dtype=np.float64)
     Kkr, Krr = ABD[np.ix_(_KEPT, rel)], ABD[np.ix_(rel, rel)]
     dKkr, dKrr = dABD[np.ix_(_KEPT, rel)], dABD[np.ix_(rel, rel)]
     a = np.linalg.solve(Krr, h[rel])
@@ -83,7 +85,7 @@ def hygrothermal_derivative(an, load, param, d=None) -> ThinHygrothermalDerivati
 
     an._require_straight("hygrothermal")
     r = an.hygrothermal(load)
-    nd = an.n_dof
+    nd = an.n_law_dof
     S = an._system
     lam = an.laminates.get(param.laminate_id)
     if lam is None or not any(w.laminate_id == param.laminate_id for w in an.section.walls):
@@ -97,7 +99,7 @@ def hygrothermal_derivative(an, load, param, d=None) -> ThinHygrothermalDerivati
     k = int(param.ply)
     drhs = np.zeros(S.shape[0])
     rw = np.zeros(nd)
-    for g in an._gauss_points:
+    for g in (p.law for p in an._gauss_points):
         w = an.section.wall(g.wall_id)
         state = at(g.wall_id, g.position)
         if state.is_null:

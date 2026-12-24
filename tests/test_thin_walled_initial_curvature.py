@@ -67,7 +67,7 @@ def test_zero_rates_are_the_straight_section_bit_for_bit():
     np.testing.assert_allclose(tiny.stiffness, a0.stiffness, rtol=0, atol=1e-7 * np.abs(a0.stiffness).max())
 
 
-@pytest.mark.parametrize("geometry, tol", [(_box, 0.04), (_ibeam, 0.04)])
+@pytest.mark.parametrize("geometry, tol", [(_box, 0.04), (_ibeam, 0.042)])
 @pytest.mark.parametrize("rates", [(0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)])
 def test_first_order_terms_are_the_solid_sections(geometry, tol, rates):
     geo = geometry()

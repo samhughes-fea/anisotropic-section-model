@@ -54,6 +54,7 @@
 
 ### Changed
 
+- The standard thin-walled section now moves in its own plane (#381, decision 0010, R2 section 3.10): `ThinWalledSectionAnalysis(hoop="deformable")` and `ThinWalledSection(wall_bending="deformable")` are the defaults (were `"free"` and `"restrained"`), and the section rigid in its plane stays as those two options. **Stored thin-walled results move on purpose**: the rigid section's shear stiffness was up to 136 % too high and its web shear up to 79 % off on composite two-cell boxes, against 2.3 % and 1.8 % now, and against OpenSG's shell walls every stiffness is within 0.08 % on eight of nine sections. A single-celled section of symmetric walls barely changes. The movement is carried through stresses, free strains, restrained torsion, initial curvature and the layup derivatives. Code that passes `hoop="free"` keeps the rigid section, and GBT sections do too (#382).
 - Tests and examples ask for the pinched trailing edge by name: implicit-geometry-kernel 0.9.15 makes `trailing_edge="medial"` the default of `BladeGeometry`, and the section models do not take the medial bond yet (#356), so every `BladeGeometry(...)` in the tests and examples passes `trailing_edge="pinch"`, the same section on 0.9.14 and 0.9.15. No result changes.
 - CI's examples job runs as four parallel shards (`EXAMPLES_SHARD` of `EXAMPLES_SHARDS`, set by the shared tests workflow): `examples/run_all.py` runs only its share, balanced by a rough run time per example (`RUN_TIMES`), and takes `--shard I/N`. Every example still runs once; in one job they took 17 to 26 minutes against the 30-minute limit. Without the variables it runs every example as before (#295) (#296).
 - The shared workflows are re-pinned to guidelines 5c48c62, which runs the examples job as four parallel shards (`examples-shards: 4`) and brings Dependabot's action bumps (#295) (#313).
@@ -67,6 +68,7 @@
 
 ### Fixed
 
+- The thickness derivative of a linear thermal load's free shear strain (`hygrothermal_derivative`, `section_derivative(hygrothermal=)`) no longer depends on the signs LAPACK gives the warping constraint's basis; on some computers it was wrong by up to 27 % of the largest component (TW-004) (#382).
 - `SectionSpectrum(omega=)` no longer raises `Factor is exactly singular` when its Newton refinement lands exactly on an eigenvalue: the refinement stops there (SM-021, worked example 54 on main) (#371) (#355).
 - `SolidCrossSectionModes`' distortional modes (and so the `solid_gbt` mode basis) on a curved section were the Ritz pairs of the unconstrained eigenvectors' span, off the constrained eigenpairs by up to 3e-5 of the field; they are now refined by Newton on the bordered problem. The eigensolver is also seeded, so a mode's sign no longer changes from run to run on a symmetric section. Straight sections change by round-off. D6 GB-007 (#345) (#346).
 - `SectionStrength` turned the superposed stresses of distributed loads, eigenstresses and mode states into a tilted ply's material axes without the tilt, so their ply failure was evaluated in the wrong axes; `_to_material` now takes the element's tilt. D6 SM-019 (#343) (#341).

@@ -9,7 +9,8 @@ Steps at a point ``s`` of a wall:
 2. **Mid-surface strains.** The released resultants are zero: ``N_ss = 0``, and
    ``kappa_ss = 0`` (``hoop="restrained"``) or ``M_ss = 0`` (``hoop="free"``).
    Solving the released rows of the wall law ``[N; M] = ABD [eps; kappa]`` gives
-   all six ``[eps_xx, eps_ss, gamma_xs, kappa_xx, kappa_ss, kappa_xs]``.
+   all six ``[eps_xx, eps_ss, gamma_xs, kappa_xx, kappa_ss, kappa_xs]``. A section that
+   deforms in its plane (``hoop="deformable"``) gives all six itself.
 3. **Wall resultants** ``[N_xx, N_ss, N_xs, M_xx, M_ss, M_xs] = ABD e``.
 4. **Ply stresses.** Through the thickness ``eps(n) = eps0 + n kappa``. Each ply
    has ``sigma = Q_bar eps`` in wall axes ``[sigma_xx, sigma_ss, tau_xs]`` and
@@ -67,12 +68,12 @@ def mid_surface_strains(
     Parameters
     ----------
     laminate : WallLaminate
-    kept : array (4,) or (5,)
+    kept : array (4,), (5,) or (6,)
         ``[eps_xx, gamma_xs, kappa_xx, kappa_xs]`` (beam theories) or
         ``[eps_xx, gamma_xs, kappa_xx, kappa_ss, kappa_xs]`` (GBT, which carries
-        the hoop curvature itself).
-    hoop : {"restrained", "free"}
-        With four kept strains: ``kappa_ss = 0`` or ``M_ss = 0``. Ignored with five.
+        the hoop curvature itself), or all six of a deformable section, returned as they are.
+    hoop : {"restrained", "free", "deformable"}
+        With four kept strains: ``kappa_ss = 0`` or ``M_ss = 0``. Ignored with five or six.
     free_resultants : array (6,), optional
         The wall's free (hygrothermal) resultants ``h``: the wall law is then
         ``[N; M] = ABD e - h`` and the released resultants are still zero
@@ -80,9 +81,11 @@ def mid_surface_strains(
 
     Returns
     -------
-    ndarray (6,) in order ``FULL_WALL_STRAINS``; ``N_ss = 0`` always holds.
+    ndarray (6,) in order ``FULL_WALL_STRAINS``; ``N_ss = 0`` holds for four and five kept strains.
     """
     k = np.asarray(kept, dtype=np.float64)
+    if k.shape == (6,):
+        return k.copy()
     e = np.zeros(6)
     if k.shape == (5,):
         e[list(_KEPT)] = k
@@ -94,9 +97,9 @@ def mid_surface_strains(
         elif hoop == "free":
             unknown = [1, 4]
         else:
-            raise ValueError(f"hoop must be 'restrained' or 'free', got {hoop!r}")
+            raise ValueError(f"four kept strains need hoop 'restrained' or 'free', got {hoop!r}")
     else:
-        raise ValueError(f"kept strains must have 4 or 5 entries, got shape {k.shape}")
+        raise ValueError(f"kept strains must have 4, 5 or 6 entries, got shape {k.shape}")
     K = laminate.ABD()
     known = [i for i in range(6) if i not in unknown]
     rhs = -K[np.ix_(unknown, known)] @ e[known]
@@ -346,7 +349,7 @@ class SaintVenantRecovery:
         self.analysis = analysis
 
     def kept_field(self, wall_id: int, forces: npt.ArrayLike, hygrothermal=None) -> KeptField:
-        """Kept wall strains and their ``x`` rates along a wall, plus those of the free beam
+        """Wall strains (``law_strains_at``) and their ``x`` rates along a wall, plus those of the free beam
         of ``hygrothermal`` (a ``HygrothermalSectionResponse``) if given."""
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 
@@ -354,10 +357,10 @@ class SaintVenantRecovery:
         fx = T_RATE @ f
         an = self.analysis
         if hygrothermal is None:
-            return lambda s: (an.wall_strains_at(wall_id, s, f), an.wall_strains_at(wall_id, s, fx))
+            return lambda s: (an.law_strains_at(wall_id, s, f), an.law_strains_at(wall_id, s, fx))
         ht = hygrothermal
-        return lambda s: (an.wall_strains_at(wall_id, s, f) + ht.wall_strains_at(wall_id, s),
-                          an.wall_strains_at(wall_id, s, fx))
+        return lambda s: (an.law_strains_at(wall_id, s, f) + ht.law_strains_at(wall_id, s),
+                          an.law_strains_at(wall_id, s, fx))
 
     def element_span(self, wall_id: int, s: float) -> Tuple[float, float]:
         sec = self.analysis.section

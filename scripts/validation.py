@@ -454,11 +454,13 @@ def _walls(case, terms):
     return max(abs(_CAMPAIGN["walls", case][i]) for i in terms)
 
 
-for _name, _tol in (("tube", 5e-3), ("box", 5e-3), ("two_cell", 8e-3), ("channel", 5e-3), ("box_cus", 5e-3),
-                    ("box_cas", 5e-3), ("box_unsymmetric", 5e-3), ("channel_angle_ply", 5e-3), ("box_sandwich", 1.2e-2)):
-    check("V10", f"Thin-walled {_name}: EA, EI and GJ", "OpenSG shell walls (stored by run.py --opensg)", 2.5e-3,
+for _name in ("tube", "box", "two_cell", "channel", "box_cus", "box_cas", "box_unsymmetric", "channel_angle_ply",
+              "box_sandwich"):
+    # Kirchhoff walls leave out the sandwich core's shear
+    _tol, _tol_shear = (5e-2, 2.3e-2) if _name == "box_sandwich" else (4e-4, 1e-3)
+    check("V10", f"Thin-walled {_name}: EA, EI and GJ", "OpenSG shell walls (stored by run.py --opensg)", _tol,
           "test_thin_walled_section_matches_opensg_shell_walls")(lambda n=_name: _walls(n, (0, 1, 2, 5)))
-    check("V10", f"Thin-walled {_name}: GA", "OpenSG shell walls (stored by run.py --opensg)", _tol,
+    check("V10", f"Thin-walled {_name}: GA", "OpenSG shell walls (stored by run.py --opensg)", _tol_shear,
           "test_thin_walled_section_matches_opensg_shell_walls")(lambda n=_name: _walls(n, (3, 4)))
 
 
@@ -673,7 +675,7 @@ for _p in (LayupParameter(1, 0, "angle"), LayupParameter(2, 1, "angle"), LayupPa
 
 for _p in (LayupParameter(1, 0, "angle"), LayupParameter(1, 2, "thickness")):
     def _dS(param=_p):
-        h = 1e-4 if param.kind == "angle" else 1e-8
+        h = 1e-3 if param.kind == "angle" else 1e-8     # degrees: round-off grows below, truncation above
         build = lambda q=None, hh=0.0: SectionStrength.from_thin_walled(  # noqa: E731
             _coupled_box(q, hh), STRENGTH, points_per_wall=4, points_per_ply=3)
         d = build().influence_derivative(param)

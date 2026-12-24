@@ -129,7 +129,10 @@ def laminate_derivative(lam: WallLaminate, param: LayupParameter) -> Tuple[np.nd
 
 
 def wall_law_derivative(lam: WallLaminate, dABD: np.ndarray, hoop: str = "free") -> np.ndarray:
-    """``d wall_law(lam, hoop)`` (4, 4) for a change ``dABD`` of the laminate stiffness."""
+    """``d wall_law(lam, hoop)`` (4, 4; 6, 6 for ``"deformable"``) for a change ``dABD`` of the
+    laminate stiffness."""
+    if hoop == "deformable":
+        return 0.5 * (dABD + dABD.T)
     released = ("N_ss",) if hoop == "restrained" else ("N_ss", "M_ss")
     rel = [WALL_RESULTANTS.index(r) for r in released]
     kept = [i for i in range(6) if i not in rel]
@@ -209,11 +212,11 @@ class SectionDerivative:
 def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
     """The section matrices of ``an._matrices`` with the wall laws replaced by ``laws``
     (every matrix is linear in them; the warping constraint ``D`` is left out)."""
-    nd = an.n_dof
+    nd = an.n_law_dof
     out = {k: np.zeros(s) for k, s in (("E", (nd, nd)), ("C", (nd, nd)), ("R", (nd, 6)), ("L", (nd, 6)),
                                         ("Ly", (nd, 6)), ("A", (6, 6)), ("Q", (6, 6)))}
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
-    for g in an._gauss_points:
+    for g in (p.law for p in an._gauss_points):
         K = laws.get(lid_of[g.wall_id])
         if K is None:
             continue
@@ -233,25 +236,20 @@ def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
 def _constraint_derivative(an, laminate_id: int) -> np.ndarray:
     """``d D`` of the warping constraint per unit wall thickness of laminate ``laminate_id``.
 
-    ``D`` spans ``int t N_x^T N_x`` times the rigid warping modes (``_matrices``; orthonormal,
-    ``D = M2 R V / s`` with the kept singular vectors). Only its span constrains the warping,
-    so holding ``V`` and ``s`` gives the same tangent of the solution's primal part; the span
+    ``D`` spans ``int t U^T U`` (``U`` the displacement interpolation) times the rigid modes
+    (orthonormal, ``D = M2 R V / s`` with the kept singular vectors, whose ``V / s``
+    ``_matrices`` keeps as ``T``). Only its span constrains the warping, so holding ``V`` and
+    ``s`` gives the same tangent of the solution's primal part; the span
     moves with the walls' thickness, and the rigid warping it removes (``w = y`` with a
     shear ``gamma_xy``, ...) is not energy-free in the free strains of a load, so a
     thickness reaches the free beam's shear strains through it."""
-    nd = an.n_dof
+    nd = an.n_law_dof
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
     dM2 = np.zeros((nd, nd))
-    M2 = np.zeros((nd, nd))
-    for g in an._gauss_points:
-        Ng = g.weight * np.outer(g.Nx_local[0], g.Nx_local[0])
-        np.add.at(M2, np.ix_(g.dofs, g.dofs), g.thickness * Ng)
+    for g in (p.law for p in an._gauss_points):
         if lid_of[g.wall_id] == laminate_id:
-            np.add.at(dM2, np.ix_(g.dofs, g.dofs), Ng)
-    R = an._rigid_modes
-    _, sv, Vt = np.linalg.svd(M2 @ R, full_matrices=False)
-    keep = sv > 1e-12 * sv[0]
-    return dM2 @ R @ (Vt[keep].T / sv[keep])
+            np.add.at(dM2, np.ix_(g.dofs, g.dofs), g.weight * g.U_local.T @ g.U_local)
+    return dM2 @ an._law_rigid_modes @ an._matrices["T"]
 
 
 def _with_multipliers(an, W: np.ndarray, P: np.ndarray, top: np.ndarray) -> np.ndarray:
@@ -259,7 +257,7 @@ def _with_multipliers(an, W: np.ndarray, P: np.ndarray, top: np.ndarray) -> np.n
     ``P`` of a solve whose warping rows had the right-hand side ``top``: the constraint's
     multipliers ``lambda = D^T (top - E W - R P)`` (``D`` orthonormal), which ``dD`` meets."""
     m = an._matrices
-    nd = an.n_dof
+    nd = an.n_law_dof
     D = m["D"]
     X = np.zeros((an._system.shape[0],) + W.shape[1:])
     X[:nd], X[nd:nd + 6] = W, P
@@ -273,7 +271,7 @@ def _system_derivative(an, laminate_id: int, dlaw: np.ndarray, dmx: Optional[Dic
     ``dthick`` of its thickness (the warping constraint, ``_constraint_derivative``)."""
     if dmx is None:
         dmx = _assemble(an, {laminate_id: dlaw})
-    nd = an.n_dof
+    nd = an.n_law_dof
     dS = np.zeros_like(an._system)
     dS[:nd, :nd] = dmx["E"]
     dS[:nd, nd:nd + 6] = dmx["R"]
@@ -284,10 +282,6 @@ def _system_derivative(an, laminate_id: int, dlaw: np.ndarray, dmx: Optional[Dic
         dS[:nd, nd + 6:] = dD
         dS[nd + 6:, :nd] = dD.T
     return dS
-
-
-def _phi(g, P0, P1, W0, W1) -> np.ndarray:
-    return g.Z @ P0 + g.Y @ P1 + g.B_local @ W0[g.dofs] + g.Nx_local @ W1[g.dofs]
 
 
 def section_derivative(an, param: LayupParameter, benscoter: bool = False,
@@ -370,11 +364,13 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
                                  _wall_axial_derivative(lam, param) if lam is not None else 0.0)
     dABD, dm = laminate_derivative(lam, param)
     dlaw = wall_law_derivative(lam, dABD, an.hoop)
+    # the law of the warping points: the wall free of hoop resultants on a deformable section
+    dwall = wall_law_derivative(lam, dABD, "free") if an.deformable else dlaw
 
     m = an._matrices
     dmx = _assemble(an, {param.laminate_id: dlaw})
     S = an._system
-    nd = an.n_dof
+    nd = an.n_law_dof
     dS = _system_derivative(an, param.laminate_id, dlaw, dmx, float(param.kind == "thickness"))
     sol = an._solution
     W1, P1, W0, P0 = sol["W1"], sol["P1"], sol["W0"], sol["P0"]
@@ -395,9 +391,9 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
 
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
     dF = np.zeros((6, 6))
-    for g in an._gauss_points:
-        Phi = _phi(g, P0, P1, W0, W1)
-        dPhi = _phi(g, dP0, dP1, dW0, dW1)
+    for g in (p.law for p in an._gauss_points):
+        Phi = g.strains(P0, P1, W0, W1)
+        dPhi = g.strains(dP0, dP1, dW0, dW1)
         KdPhi = g.K @ dPhi
         dF += g.weight * (dPhi.T @ g.K @ Phi + Phi.T @ KdPhi)
         if lid_of[g.wall_id] == param.laminate_id:
@@ -407,7 +403,7 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
     dK = -Ks @ dF @ Ks
     dK = 0.5 * (dK + dK.T)
     if curved:
-        return _curved_derivative(an, param, lam, dABD, dK, dlaw)
+        return _curved_derivative(an, param, lam, dABD, dK, dwall)
     dmass = _mass_derivative(an, param.laminate_id, dm)
     dK8, dI = None, 0.0
     if benscoter:
@@ -421,14 +417,14 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
 
         rows = type(an)._geometric_rows
         dH = np.zeros((7, 6))
-        for g in an._gauss_points:
-            Phi = _phi(g, P0, P1, W0, W1)
-            dPhi = _phi(g, dP0, dP1, dW0, dW1)
+        for g in (p.law for p in an._gauss_points):
+            Phi = g.strains(P0, P1, W0, W1)
+            dPhi = g.strains(dP0, dP1, dW0, dW1)
             dH += rows(g, dPhi, dPhi @ T_RATE)
             if lid_of[g.wall_id] == param.laminate_id:
-                gd = SimpleNamespace(K=dlaw, position=g.position, normal=g.normal, weight=g.weight)
+                gd = SimpleNamespace(K=dlaw, kept=g.kept, position=g.position, normal=g.normal, weight=g.weight)
                 dH += rows(gd, Phi, Phi @ T_RATE)
-    dwE = np.array([g.weight * dlaw[0, 0] if lid_of[g.wall_id] == param.laminate_id else 0.0
+    dwE = np.array([g.weight * dwall[0, 0] if lid_of[g.wall_id] == param.laminate_id else 0.0
                     for g in an._gauss_points])
     return SectionDerivative(param, dF, dK, dmass, _mass_matrix(dmass), dK8, dI, dH, dwE,
                              _wall_axial_derivative(lam, param), warping_fields=(dW0, dW1),
@@ -440,14 +436,17 @@ def _curved_derivative(an, param: LayupParameter, lam: WallLaminate, dABD: np.nd
     """The derivative of a section solved with ``initial_curvature``: its stiffness is the
     straight one plus the ring model's change from zero rates (``curved_stiffness``), so
     ``dK`` is the straight ``dK`` plus that change's derivative
-    (``curved_stiffness_derivative``, the ring model's tangent solve); the flexibility is
+    (``curved_stiffness_derivative``, the ring model's tangent solve), or the ring model's own
+    derivative for a deformable section; the flexibility is
     its inverse and the mass carries the metric (``_curved_mass_derivative``). The section
     has no wall strains, Benscoter or second-order terms on a curved beam, nor their
     derivatives."""
     from anisotropic_section_model.thin_walled.initial_curvature import curved_stiffness_derivative
 
     dthick = float(param.kind == "thickness")
-    dK = dK_straight + curved_stiffness_derivative(an, an._rates, param.laminate_id, dABD, dthick)
+    dK = curved_stiffness_derivative(an, an._rates, param.laminate_id, dABD, dthick)
+    if not an.deformable:
+        dK = dK + dK_straight
     dK = 0.5 * (dK + dK.T)
     F = an._flexibility
     dF = -F @ dK @ F
@@ -508,71 +507,99 @@ def _wall_axial_derivative(lam: WallLaminate, param: LayupParameter) -> float:
     return float(wall_law_derivative(lam, dABD, "free")[0, 0])
 
 
+def _in_plane_response_derivative(an, laminate_id, dlaw, field, dfield, U):
+    """``d`` of ``an._in_plane_response(field)`` (``U``), whose field moves by ``dfield``."""
+    from anisotropic_section_model.thin_walled.section_analysis import _solve
+
+    if not an.deformable:
+        return np.zeros_like(U)
+    nd = an.n_dof
+    out = np.zeros_like(U)
+    for w, g in _wall_points(an):
+        law = g.law
+        f = law.K[:, law.kept] @ dfield(g)
+        if w.laminate_id == laminate_id:
+            f = f + dlaw @ an._field_strains(g, field(g), U)
+        out[law.dofs[4:]] -= g.weight * law.B_local[:, 4:].T @ f
+    S, _ = an._in_plane
+    out[nd:] = _solve(S, np.vstack([out[nd:], np.zeros((3, U.shape[1]))]))[:an.n_law_dof - nd]
+    return out
+
+
+def _wall_points(an):
+    """``(wall, point)`` of every Gauss point."""
+    walls = {w.wall_id: w for w in an.section.walls}
+    return [(walls[g.wall_id], g) for g in an._gauss_points]
+
+
 def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm0, sol, dsol, dKs):
     """``(d benscoter_stiffness, d warping_inertia)``, right-handed (module docstring, step 5)."""
     from anisotropic_section_model.thin_walled.section_analysis import _solve
 
-    nd = an.n_dof
+    nd, nl = an.n_dof, an.n_law_dof
     m = an._matrices
     omega, c = an._torsion_warping
-    # d omega: E omega = -R[:, 5] with the constant fixed; the constraint only sets the
-    # constant, which the rigid-part removal below takes out again, so it is not differentiated
-    M2 = np.zeros((nd, nd))
-    for g in an._gauss_points:
-        np.add.at(M2, np.ix_(g.dofs, g.dofs), g.weight * g.thickness * np.outer(g.Nx_local[0], g.Nx_local[0]))
-    D1 = M2 @ an._rigid_modes[:, :1]
-    S = np.zeros((nd + 1, nd + 1))
-    S[:nd, :nd] = m["E"]
-    S[:nd, nd:] = D1
-    S[nd:, :nd] = D1.T
-    x = np.concatenate([omega, _solve(S, np.concatenate([-m["R"][:, 5], [0.0]]))[nd:]])
-    rhs = np.zeros(nd + 1)
-    rhs[:nd] = -dmx["R"][:, 5] - dmx["E"] @ x[:nd]
-    domega = _solve(S, rhs)[:nd]
+    x = an._torsion_fields[1]
+    # d omega: E omega = -R[:, 5] with the constant (and the rigid motions in the plane) fixed; the
+    # constraint only sets those, which strain no wall or are taken out again below, so it is
+    # not differentiated
+    D1 = an._torsion_constraint
+    n = x.size
+    S = np.zeros((n, n))
+    S[:nl, :nl] = m["E"]
+    S[:nl, nl:] = D1
+    S[nl:, :nl] = D1.T
+    rhs = np.zeros(n)
+    rhs[:nl] = -dmx["R"][:, 5] - dmx["E"] @ x[:nl]
+    dx = _solve(S, rhs)
+    domega = dx[:nd]
 
-    lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
-    G3 = np.zeros((3, 3))
-    dG3 = np.zeros((3, 3))
+    # the rigid part of omega, removed in the axial energy; the in-plane response's own change
+    # does no work on the relaxed fields
+    points = _wall_points(an)
+    U3, Ut = an._axial_response
+    G3, dG3 = np.zeros((3, 3)), np.zeros((3, 3))
     db = np.zeros(3)
-    for g in an._gauss_points:
-        Kax = g.K[np.ix_([0, 2], [0, 2])]
-        y, z = g.position
-        Mg = np.array([[1.0, z, -y], [0.0, g.normal[1], -g.normal[0]]])
-        rn = y * g.normal[1] - z * g.normal[0]
-        ag = np.array([g.Nx_local[0] @ omega[g.dofs], -rn])
-        dag = np.array([g.Nx_local[0] @ domega[g.dofs], 0.0])
-        G3 += g.weight * Mg.T @ Kax @ Mg
-        db += g.weight * Mg.T @ Kax @ dag
-        if lid_of[g.wall_id] == laminate_id:
-            dKax = dlaw[np.ix_([0, 2], [0, 2])]
-            dG3 += g.weight * Mg.T @ dKax @ Mg
-            db += g.weight * Mg.T @ dKax @ ag
+    for w, g in points:
+        M = an._field_strains(g, an._rigid_axial_field(g), U3)
+        KM = g.law.K @ M
+        G3 += g.weight * M.T @ KM
+        db += g.weight * KM[g.law.kept[0]] * float(g.Nx_local[0] @ domega[g.dofs])
+        if w.laminate_id == laminate_id:
+            a = an._field_strains(g, an._torsion_axial_field(g), Ut)
+            dG3 += g.weight * M.T @ dlaw @ M
+            db += g.weight * (M.T @ dlaw @ a)[:, 0]
     dc = np.linalg.solve(G3, db - dG3 @ c)
 
+    def dfield(g):
+        """``d`` of ``an._benscoter_field(g)``: ``omega`` and ``d omega / ds`` in their places."""
+        t_y, t_z = g.normal[1], -g.normal[0]
+        y, z = g.position
+        out = np.zeros((4, 2))
+        out[1, 0] = float(g.B_local[1] @ domega[g.dofs]) - (dc[1] * t_z - dc[2] * t_y)
+        out[0, 1] = float(g.Nx_local[0] @ domega[g.dofs]) - (dc[0] + dc[1] * z - dc[2] * y)
+        return out
+
+    U = an._benscoter_response
+    dU = _in_plane_response_derivative(an, laminate_id, dlaw, an._benscoter_field, dfield, U)
+    if an.deformable:                                  # d carries the twist's own movement
+        dU[nd:, 0] = dx[nd:nl]
     P0, P1, W0, W1 = sol
     dP0, dP1, dW0, dW1 = dsol
     Ks = an._stiffness
     dK8 = np.zeros((8, 8))
     dI = 0.0
-    for g in an._gauss_points:
-        t_y, t_z = g.normal[1], -g.normal[0]
-        y, z = g.position
-        om = float(g.Nx_local[0] @ omega[g.dofs]) - (c[0] + c[1] * z - c[2] * y)
-        om_s = float(g.B_local[1] @ omega[g.dofs]) - (c[1] * t_z - c[2] * t_y)
-        dom = float(g.Nx_local[0] @ domega[g.dofs]) - (dc[0] + dc[1] * z - dc[2] * y)
-        dom_s = float(g.B_local[1] @ domega[g.dofs]) - (dc[1] * t_z - dc[2] * t_y)
-        Phi = _phi(g, P0, P1, W0, W1)
-        Gm = np.zeros((4, 8))
-        Gm[:, :6] = Phi @ Ks
-        Gm[1, 6], Gm[0, 7] = om_s, om
-        dGm = np.zeros((4, 8))
-        dGm[:, :6] = _phi(g, dP0, dP1, dW0, dW1) @ Ks + Phi @ dKs
-        dGm[1, 6], dGm[0, 7] = dom_s, dom
-        KdG = g.K @ dGm
-        dK8 += g.weight * (dGm.T @ g.K @ Gm + Gm.T @ KdG)
-        lam = an.laminates[lid_of[g.wall_id]]
-        dI += g.weight * 2.0 * lam.mass_per_area * om * dom
-        if lid_of[g.wall_id] == laminate_id:
+    for w, g in points:
+        law = g.law
+        own = w.laminate_id == laminate_id
+        Phi = law.strains(P0, P1, W0, W1)
+        Gm = np.hstack([Phi @ Ks, an._field_strains(g, an._benscoter_field(g), U)])
+        dGm = np.hstack([law.strains(dP0, dP1, dW0, dW1) @ Ks + Phi @ dKs, an._field_strains(g, dfield(g), dU)])
+        KdG = law.K @ dGm
+        dK8 += g.weight * (dGm.T @ law.K @ Gm + Gm.T @ KdG)
+        om, dom = an._benscoter_field(g)[0, 1], dfield(g)[0, 1]
+        dI += g.weight * 2.0 * an.laminates[w.laminate_id].mass_per_area * om * dom
+        if own:
             dK8 += g.weight * Gm.T @ dlaw @ Gm
             dI += g.weight * dm0 * om * om
     dK8 = 0.5 * (dK8 + dK8.T)

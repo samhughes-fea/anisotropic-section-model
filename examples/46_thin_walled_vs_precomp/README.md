@@ -57,8 +57,8 @@ PreComp's GJ is the outer-perimeter factor times ASM's to within 1e-3.
 | | EA [N] | EI flap [N m²] | EI edge [N m²] | GJ [N m²] | m [kg/m] | tension centre (y, z) [mm] | shear centre (y, z) [mm] |
 |---|---:|---:|---:|---:|---:|---|---|
 | PreComp | 1.974e9 | 7.051e7 | 1.933e8 | 5.27e6 | 47.78 | (55.5, 68.9) | (56.4, 69.0)* |
-| ASM thin-walled | 1.968e9 | 7.082e7 | 1.919e8 | 9.96e6 | 47.37 | (56.1, 68.1) | (−23.3, 91.8) |
-| ASM thin-walled, no webs | 1.933e9 | 7.041e7 | 1.887e8 | 6.46e6 | 41.75 | (57.0, 68.1) | (−264, 90.8) |
+| ASM thin-walled | 1.969e9 | 7.085e7 | 1.921e8 | 10.49e6 | 47.37 | (56.2, 68.1) | (−14.7, 91.8) |
+| ASM thin-walled, no webs, rigid in its plane | 1.933e9 | 7.041e7 | 1.887e8 | 6.46e6 | 41.75 | (57.0, 68.1) | (−264, 90.8) |
 | ASM solid | 1.969e9 | 7.084e7 | 1.927e8 | 10.26e6 | 47.40 | (56.4, 68.0) | (−17.5, 91.2) |
 
 \* PreComp's tension centre, under another name.
@@ -71,7 +71,7 @@ PreComp's GJ is the outer-perimeter factor times ASM's to within 1e-3.
 - **GJ is half.** PreComp's GJ is 51 % of the solid section's. There are two separate causes:
   - **No webs in torsion.** PreComp's torsion is that of the outer cell alone. On an
     aluminium copy of this section, PreComp's GJ is the same with or without the webs. Here
-    the webs add 54 % to ASM's GJ. The foam-cored panels make the outer cell soft, and the
+    the webs add 62 % to ASM's GJ. The foam-cored panels make the outer cell soft, and the
     webs close the stiff box between the caps.
   - **Per-ply hoop condensation.** PreComp condenses the hoop stress out of each ply on its
     own, Q̃66 = Q̄66 − Q̄26² / Q̄22. A ±45° skin therefore keeps only part of its shear
@@ -83,12 +83,13 @@ PreComp's GJ is the outer-perimeter factor times ASM's to within 1e-3.
   suction side. That offset is what couples bending to twist in a beam model built from
   PreComp's numbers.
 - **No transverse shear.** PreComp returns no GA. ASM's thin-walled engine gives GA flap
-  2.6e7 N and GA edge 1.0e8 N; the solid section gives 3.0e7 and 9.9e7. The sandwich panels'
-  core shear is what separates the two engines ([example 40](../40_thin_walled_range_of_use/)).
+  3.0e7 N and GA edge 9.9e7 N, as the solid section does. Kept rigid in its plane
+  (`hoop="free"`) it gives 2.6e7 and 1.0e8.
 
 **3. The skin angle.** At every angle from 0° to 60°, PreComp's GJ is ASM's GJ without webs
-times the Bredt ratio, to within 0.55 %. The ratio is 1 at 0°, 0.93 at ±30° and 0.80 at ±60°.
-At every angle ASM's webs add between 54 % and 97 % to GJ, which PreComp leaves out.
+(kept rigid in its plane, `hoop="free"`, as PreComp's theory is) times the Bredt ratio, to within
+0.55 %. The ratio is 1 at 0°, 0.93 at ±30° and 0.80 at ±60°.
+At every angle ASM's webs add between 62 % and 110 % to GJ, which PreComp leaves out.
 
 ## What to take from it
 

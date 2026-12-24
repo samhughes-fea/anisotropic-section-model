@@ -200,19 +200,19 @@ strains of (R12.3) through a Kirchhoff wall, so it is a theory, not a mesh of th
    and the wall curvatures the matching through-thickness terms (an order `(t/b)^2`
    smaller). `u` is the in-plane displacement of the wall mid-lines, `beta = du_n/ds`, and
    `sqrt(g)` divides the strains that carry `d/dx` and weights the area, as in R12.3.
-2. **Ring.** On a straight beam the walls' hoop strains are free (R5's wall law). Here the
-   mid-lines move in the section plane as a ring of frame elements, with each wall's full
-   `ABD`, `eps_ss = du_s/ds` and `kappa_ss = -d2u_n/ds2`. The ring carries the walls'
+2. **Ring.** The mid-lines move in the section plane as a ring of frame elements, with each
+   wall's full `ABD`, `eps_ss = du_s/ds` and `kappa_ss = -d2u_n/ds2`, as in the straight section
+   (R2 section 3.10). The ring carries the walls'
    Poisson contraction into (R12.6), and it lets the section distort under the pressure of
    its own turning stresses: von Kármán's ovalisation of a curved tube and the torsional
    softening of a twisted closed cell, where the shear flow on each twisted wall presses it
    by about `2 k1 q`. Its mean translation and rotation are held at zero.
 3. **Solution.** The warping, the ring and the beam strains solve (R12.5) with the
    operators of points 1 and 2 (Bartels–Stewart in the Schur basis of `T_k`).
-4. **Zero rates.** The ring changes the straight section slightly (hoop strains that do
-   not fit together, and the Poisson field of the strain rates). So that zero rates give
-   the straight section bit for bit, the stiffness is the straight section's plus this
-   model's change from zero rates to `k`.
+4. **Zero rates.** At zero rates this model is the standard straight section, whose
+   stiffness the curved one approaches as the rates go to zero. A section kept rigid in its
+   plane (`hoop="free"`) differs from it: there the stiffness is the straight section's plus
+   this model's change from zero rates to `k`, so that zero rates give the straight section.
 
 Measured against the solid section on the same walls (`tests/test_thin_walled_initial_curvature.py`
 and the scripts of the pull request). First-order terms are `(K(k) - K(-k)) / 2k`, scaled by
@@ -255,7 +255,7 @@ Limits of the thin-walled section, besides those of section 6:
   above has half the solid section's softening), as with the GBT modes before
   `wall_theory="mindlin"` (R5 §3.5).
 - Ply-level terms of laminated walls are not modelled (above).
-- Only `hoop="free"`. Wall strains, stresses, the Benscoter and third-order data, the GBT
+- Not `hoop="restrained"`. Wall strains, stresses, the Benscoter and third-order data, the GBT
   matrices and the layup derivatives of a curved thin-walled section are refused for now;
   the second-order terms and axial points stay the straight section's.
 

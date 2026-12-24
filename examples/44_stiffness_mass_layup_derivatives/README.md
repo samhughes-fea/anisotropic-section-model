@@ -75,7 +75,10 @@ all only because the section is already coupled.
 
 **Thin-walled against solid.** The derivatives agree as the sections do. Per mm of the
 0° ply: EA +0.21 and EI_YY +0.23 of their values on both; dEA, dEI_YY within 1 %, dEI_XX
-3 %, and dGJ 7 % (a small, negative rate: −3.0 MN m² per metre against −2.8).
+3 %, and the rate of the torque per twist with the beam free to bend, 1 / F_ZZ, within 1 %. The
+rate of the 6 × 6's own GJ term is what is left of two large, opposite effects, the ply's
+stiffness and its bending–twist coupling: −1.0 MN m² per metre on the thin walls, as OpenSG's
+shell walls give, and −2.8 on the solid, a gap of 5 % of the rate of 1 / F_ZZ.
 
 ## What it means
 
@@ -99,7 +102,7 @@ python examples/44_stiffness_mass_layup_derivatives/layup_derivatives.py --reuse
 - the 0° ply's thickness raising EA and EI_YY;
 - turning the 0° ply moving every diagonal term by under 1e-3 per degree and the coupling by
   over 1 %;
-- the two engines' rates for the 0° ply within 5 % (10 % for GJ).
+- the two engines' rates for the 0° ply within 5 % (torsion as 1 / F_ZZ).
 
 ## References
 

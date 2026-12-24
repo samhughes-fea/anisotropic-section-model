@@ -75,10 +75,10 @@ points: 476 per element row.
 ![Ply stresses of the section check against the shell at mid-span](figures/ply_stresses_vs_shell.png)
 
 At mid-span every in-plane ply stress (σ₁₁, σ₂₂, τ₁₂) in the caps, skins and webs agrees with
-the shell within 5 % RMS of its largest value (0.5 % for σ₁₁ in the caps).
+the shell within 5 % RMS of its largest value (0.4 % for σ₁₁ in the caps under the flapwise load).
 
 The left plot at the top compares the largest exposure in each element row. Away from the
-clamp and the tip rib (the unshaded band) the section check is within 2.1 % of the shell for
+clamp and the tip rib (the unshaded band) the section check is within 2.3 % of the shell for
 every criterion, and both pick the same critical part and criterion at every row: the aft web
 under the flapwise load, the trailing-edge skin under the edgewise load. Both name the root
 as the critical cut. Under the edgewise load the two middle −45° plies of the skin (one
@@ -137,15 +137,15 @@ equilibrium through each wall (R7), at the same interface:
 
 | interface (n from the wall mid-line) | flapwise, thin [kPa] | 2D-meshed | edgewise, thin [kPa] | 2D-meshed |
 |---|---:|---:|---:|---:|
-| cap / skin 0° (−1.5 mm) | 118.4 | 118.3 | 41.7 | 40.0 |
-| skin 0° / 45° (−1.0 mm) | 113.1 | 112.6 | 40.5 | 38.8 |
-| skin 45° / −45° (−0.5 mm) | 87.3 | 88.8 | 21.5 | 22.0 |
-| skin −45° / 45° (0.5 mm) | 38.7 | 36.5 | 20.6 | 18.8 |
-| skin 45° / 0° (1.0 mm) | 5.2 | 5.8 | 2.0 | 2.9 |
+| cap / skin 0° (−1.5 mm) | 120.3 | 118.2 | 39.5 | 40.0 |
+| skin 0° / 45° (−1.0 mm) | 114.9 | 112.5 | 38.1 | 38.8 |
+| skin 45° / −45° (−0.5 mm) | 89.0 | 88.8 | 21.6 | 22.0 |
+| skin −45° / 45° (0.5 mm) | 39.2 | 36.5 | 18.3 | 18.8 |
+| skin 45° / 0° (1.0 mm) | 5.3 | 5.8 | 3.0 | 2.9 |
 
-The two engines agree within 9 % wherever the shear is over a fifth of its peak, and within
-0.5 % at the most loaded interfaces, the cap's bond to the skin. The last interface,
-half a ply from the free surface, carries a few kPa, and there they differ by up to 45 %.
+The two engines agree within 7 % wherever the shear is over a fifth of its peak, and within
+2.1 % at the most loaded interfaces, the cap's bond to the skin. The last interface,
+half a ply from the free surface, carries a few kPa, and there they differ by up to 9 %.
 
 ![Interface shear on the layered strip, and through the blade's spar cap](figures/interlaminar.png)
 
