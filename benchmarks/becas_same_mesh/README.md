@@ -92,7 +92,7 @@ BECAS 3.3's mass matrix agrees with ASM's to round-off on every mesh with straig
 three with curved `Q8` elements (`layered_cylinder`, `mh104` and the pipe W3) its rotary terms differ by
 up to 1.8e-4. The cause is BECAS's: when it locates a point inside an 8-node element, the mid-side
 node's departure from a straight third edge gets half its weight. `becas_interpolation.py` moves
-ASM's own integration points by that offset, and the difference goes to 2e-13 on both built cases.
+ASM's own integration points by that offset, and the difference goes to 1.2e-12 or less on all three.
 The same offset accounts for the stress gap on curved elements, which was put down to
 discretisation until the mass matrix was compared. The 6 x 6 is not affected. The effect falls as
 the mesh is refined, because the elements get straighter.

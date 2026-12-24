@@ -72,5 +72,5 @@ should where it lies off the straight edge, so the point is placed
 $$\Delta\mathbf x = -\tfrac12 N_7(\xi,\eta)\left(\mathbf x_7 - \tfrac12(\mathbf x_3+\mathbf x_4)\right)$$
 
 away from its true position. ASM's own integration with its points moved by $\Delta\mathbf x$ gives BECAS's
-mass matrix to $2\times10^{-13}$ on the two built cases. The same offset explains the stresses above.
+mass matrix to $1.2\times10^{-12}$ or better on all three. The same offset explains the stresses above.
 The stiffness does not use it, and the effect falls as the mesh is refined.
