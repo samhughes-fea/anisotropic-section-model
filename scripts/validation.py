@@ -391,6 +391,101 @@ if (ROOT / "benchmarks" / "opensg_same_mesh" / "opensg_reference.json").exists()
             lambda n=_name: _opensg_segment(n, "ea_gj"))
 
 
+_CAMPAIGN: Dict[str, object] = {}
+
+
+def _module_at(name, *parts):
+    """A benchmark script loaded once under its own name, with sys.path left as it was."""
+    if name not in _CAMPAIGN:
+        import importlib.util
+        before = list(sys.path)
+        spec = importlib.util.spec_from_file_location(name, ROOT.joinpath("benchmarks", *parts))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        finally:
+            sys.path[:] = before
+        _CAMPAIGN[name] = mod
+    return _CAMPAIGN[name]
+
+
+def _recovery(case, what):
+    mod = _module_at("opensg_recovery", "opensg_same_mesh", "recovery.py")
+    if ("recovery", case) not in _CAMPAIGN:
+        anba = json.loads((mod.ANBA4 / "anba4_reference.json").read_text())
+        _CAMPAIGN["recovery", case] = mod.compare_case(case, json.loads(mod.REFERENCE.read_text())[case], anba[case])
+    r = _CAMPAIGN["recovery", case]
+    if what == "thermal":
+        return max(r["thermal_strain"], r["thermal_stress"])
+    return max(r[what].values())
+
+
+for _name in ("S2", "pipe", "box_cus", "box_cas", "mh104"):
+    for _what, _text in (("stress", "stresses under each section force, largest difference"),
+                         ("thermal", "free thermal strains and residual stresses"),
+                         ("exposure", "Tsai-Wu (Hoffman), Hashin and maximum-stress exposures")):
+        check("V10", f"{_name}: {_text}", "OpenSG on ANBA4's mesh (stored by recovery.py --opensg)", 1e-8,
+              "test_recovery_matches_opensg", unit="of max")(lambda n=_name, w=_what: _recovery(n, w))
+
+
+def _walls(case, terms):
+    mod = _module_at("opensg_same_walls_run", "opensg_same_walls", "run.py")
+    if ("walls", case) not in _CAMPAIGN:
+        ref = json.loads(mod.REFERENCE.read_text())[case]
+        _CAMPAIGN["walls", case] = mod.compare_case(case, ref, solid=False)["thin_opensg"]
+    return max(abs(_CAMPAIGN["walls", case][i]) for i in terms)
+
+
+for _name, _tol in (("tube", 5e-3), ("box", 5e-3), ("two_cell", 8e-3), ("channel", 5e-3), ("box_cus", 5e-3),
+                    ("box_cas", 5e-3), ("box_unsymmetric", 5e-3), ("channel_angle_ply", 5e-3), ("box_sandwich", 1.2e-2)):
+    check("V10", f"Thin-walled {_name}: EA, EI and GJ", "OpenSG shell walls (stored by run.py --opensg)", 2.5e-3,
+          "test_thin_walled_section_matches_opensg_shell_walls")(lambda n=_name: _walls(n, (0, 1, 2, 5)))
+    check("V10", f"Thin-walled {_name}: GA", "OpenSG shell walls (stored by run.py --opensg)", _tol,
+          "test_thin_walled_section_matches_opensg_shell_walls")(lambda n=_name: _walls(n, (3, 4)))
+
+
+# --- V11 Whole beams in 3D solid elements -----------------------------------------------------
+
+def _solid_beam(case, program):
+    mod = _module_at("solid_beam_3d_run", "solid_beam_3d", "run.py")
+    if ("solid", case) not in _CAMPAIGN:
+        _CAMPAIGN["solid", case] = mod.compare_case(case, json.loads(mod.REFERENCE.read_text()))
+    r = _CAMPAIGN["solid", case][program]
+    return max(*map(abs, r["solved"]), r["solved_coupling"])
+
+
+for _program, _title in (("calculix", "CalculiX"), ("abaqus", "Abaqus")):
+    if _program not in json.loads((ROOT / "benchmarks" / "solid_beam_3d" / "solid_beam_reference.json").read_text()):
+        continue
+    for _name, _text, _tol in (
+            ("layered_rectangle", "Uniform layered carbon rectangle: full 6 x 6", 5e-3),
+            ("composite_box", "Uniform carbon box, walls at 30 deg: full 6 x 6", 5e-3),
+            ("alu_box_taper", "Tapered aluminium box: slab energies, all pairs of section forces", 5e-3),
+            ("composite_box_taper", "Tapered carbon box: slab energies, all pairs of section forces", 3.5e-2),
+            ("strip_twist", "Twisted carbon strip: slab energies, all pairs of section forces", 5e-3)):
+        check("V11", _text, f"{_title}, C3D20R (stored by run.py --{_program})", _tol,
+              "test_sections_match_the_solid_beams")(lambda n=_name, p=_program: _solid_beam(n, p))
+
+
+# --- V12 VABS ---------------------------------------------------------------------------------
+
+def _vabs_public(terms):
+    mod = _module_at("vabs_same_mesh_run", "vabs_same_mesh", "run.py")
+    if "vabs" not in _CAMPAIGN:
+        _CAMPAIGN["vabs"] = mod.published()
+    return max(abs(_CAMPAIGN["vabs"][t]) for t in terms)
+
+
+for _text, _terms, _tol in (
+        ("EA, EI_y, EI_z, GA_y and GJ", ("EA", "EI_y", "EI_z", "GA_y", "GJ"), 1e-9),
+        ("GA_z (8-node against 9-node elements)", ("GA_z",), 1e-4),
+        ("Gauss-point stresses under N, M_y, M_z, V_y and T", tuple(f"stress {f}" for f in ("N", "M_y", "M_z", "V_y", "T")), 1e-9),
+        ("Gauss-point stresses under V_z (8-node against 9-node elements)", ("stress V_z",), 1e-2)):
+    check("V12", f"Isotropic rectangle, two cells: {_text}", "VABS 4.1, published with OpenSG's tests", _tol,
+          "test_published_vabs_run")(lambda t=_terms: _vabs_public(t))
+
+
 # --- V3 Published BECAS and VABS results -----------------------------------------------------
 
 def _vabs():
@@ -691,7 +786,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"

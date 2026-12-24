@@ -186,7 +186,16 @@ carries the modes of a turning point, where two branches of a tapered spectrum m
 group with matrix rates and transport (R13 section 6f), which completes B2. A blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
 mesher does not have yet.
 
+The external checks C1 to C4 are run as one campaign ([V13](../v/V13_code_coverage.md), #376): C1
+(BECAS), C3 (OpenSG, now with stresses, thermal loads, failure and shell walls) and C4 (ANBA4) are
+done, and whole beams in CalculiX are added ([V11](../v/V11_solid_beams_3d.md)), with Abaqus and BECAS's mass
+matrix still to run. C2
+(VABS) has its adapter and a published run ([V12](../v/V12_vabs.md)) and waits for a licence.
+
 ## Later
+
+- **Thin-walled web shear (TW-004, #377).** Give the straight thin-walled section the in-plane
+  term its ring model already has.
 
 - **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box
   closed form (R9.5) have no check of their own ([V](../v/index.md)).

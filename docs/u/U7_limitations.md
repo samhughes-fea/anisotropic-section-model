@@ -50,6 +50,10 @@
   | Sandwich walls with foam or balsa cores | 6 × 6 with any walls. Distortion modes: Kirchhoff walls overstate them, and so local and distortional buckling, by 12 % (5 mm balsa) to over four times (40 mm foam); Mindlin walls (`gbt_wall_theory="mindlin"`, [R5](../r/R5_gbt.md) §3.5) bring a sandwich ring within 4 %, but a box whose corners join two sandwich walls stays up to 80 % stiff in its lowest mode (the core in the corner is not modelled) |
   | Pretwist and curvature rates | k ≤ 0.03 1/m and k b² / t ≤ 0.2 for the widest flat wall |
 
+  On sections with several cells or webs the thin-walled engine splits a shear force between the
+  webs wrongly (10 % too much on the inner web of a two-cell box, 0.7 % on GA), however thin the
+  walls: [D6](../d/D6_bug_log.md) TW-004. Take web shear from the solid section.
+
   The thin-walled section is on the soft side for thick walls. Outside these limits use the
   solid section.
 - **The reference beams** `TimoshenkoBeam`, `RestrainedTorsionBeam` and

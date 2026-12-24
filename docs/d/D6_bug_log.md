@@ -17,6 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
+| [TW-004](#tw-004) | thin-walled | The straight thin-walled section gives the webs of a multi-cell section the wrong shares of a shear force (inner web 10 % high, GA 0.7 % high on a two-cell box) | Open | – | – |
 | [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
@@ -107,6 +108,23 @@ plane (ribs, a tip closure) and named each wall after its longest element set, w
 layer label.
 
 **Fix.** In-plane elements are skipped; walls take the kernel's region names.
+
+### TW-004
+
+**Status:** Open ([#377](https://github.com/samhughes-fea/anisotropic-section-model/issues/377)); found 2026-12-24 by the comparison with OpenSG's shell walls ([V10](../v/V10_opensg.md)).
+
+**Symptom.** On an aluminium two-cell box under a vertical shear force the inner web's shear
+stress is 10 % above OpenSG's shell walls and ASM's solid section, which agree with each other,
+the outer webs' are 3 % and 7 % below, and `GA_z` is 0.7 % high. The error does not fall with the
+wall thickness and is gone with Poisson's ratio zero. EA, EI and GJ are right, and so are
+single-cell boxes and channels.
+
+**Root cause.** The curvature that a shear force builds up along the beam bends the section in
+its own plane (Poisson), by an amount that differs between walls at different distances. Its
+growth along the beam is a shear strain `du_s/dx` in the walls. The straight section has no
+in-plane displacement, so it has no such term. The ring model of
+`thin_walled.initial_curvature` has it, and at zero rates gives this box's `GA_z` within 0.03 %,
+but `curved_stiffness` subtracts that part.
 
 ### TW-003
 
