@@ -1,4 +1,4 @@
-"""ASM's solid section against BECAS on the same meshes: the full 6 x 6 and both centres.
+"""ASM's solid section against BECAS on the same meshes: the full 6 x 6, the mass matrix and both centres.
 
     python benchmarks/becas_same_mesh/run.py            # ASM; BECAS too where it is available
     python benchmarks/becas_same_mesh/run.py --becas    # fail if BECAS cannot be run
@@ -35,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.append(str(HERE.parent / "vabs_becas"))
 
+from anisotropic_section_model.axes import _mass_matrix_swapped  # noqa: E402
 from anisotropic_section_model.solid import SolidSectionAnalysis  # noqa: E402
 
 from anisotropic_section_model.external.becas import (  # noqa: E402
@@ -170,7 +171,11 @@ def asm(mesh) -> Dict:
     t = time.perf_counter()
     a = SolidSectionAnalysis(mesh)
     p = BECAS_FROM_ASM
-    return dict(K=a.stiffness[np.ix_(p, p)].tolist(), shear_centre=list(a.shear_centre),
+    # BECAS needs a density: ``write_becas`` gives a material without one 1.0, so there is no
+    # mass to compare on such a mesh
+    dense = all(m.rho > 0.0 for m in mesh.materials.values())
+    return dict(K=a.stiffness[np.ix_(p, p)].tolist(),
+                M=_mass_matrix_swapped(a.mass_properties).tolist() if dense else None, shear_centre=list(a.shear_centre),
                 tension_centre=list(a.tension_centre), seconds=time.perf_counter() - t,
                 elements=len(mesh.elements), nodes=int(mesh.nodes.shape[0]), dof=a.n_dof,
                 kinds=sorted(set(mesh.kinds)))
@@ -189,6 +194,13 @@ def compare(K, R) -> Dict:
                 terms[f"K{i + 1}{j + 1}"] = dict(asm=K[i, j], ref=R[i, j], rel=K[i, j] / R[i, j] - 1.0)
     return dict(terms=terms, max_scaled=float(scaled.max()),
                 max_rel=float(max(abs(t["rel"]) for t in terms.values())))
+
+
+def mass_diff(M, R) -> float:
+    """The largest mass-matrix difference, scaled by the diagonal terms each entry couples."""
+    M, R = np.asarray(M, float), np.asarray(R, float)
+    d = np.sqrt(np.outer(np.diag(R), np.diag(R)))
+    return float((np.abs(M - R) / d).max())
 
 
 def centre_diff(a, b, size: float) -> float:
@@ -222,7 +234,7 @@ def run(require_becas: bool = False):
         refs = {}
         if case in stored:
             b = stored[case]
-            refs["BECAS, same mesh"] = dict(K=b["K"], shear_centre=b["shear_centre"],
+            refs["BECAS, same mesh"] = dict(K=b["K"], M=b.get("M"), shear_centre=b["shear_centre"],
                                             tension_centre=b["tension_centre"], runtime=b.get("runtime"))
         home = becas_home()
         shipped = (home / "examples" / SHIPPED_RESULTS[case] / "BECASresults.txt"
@@ -250,6 +262,8 @@ def run(require_becas: bool = False):
             c: Dict = {}
             if "K" in ref:
                 c.update(compare(A["K"], ref["K"]))
+                if ref.get("M") and A["M"]:
+                    c["mass_max_scaled"] = mass_diff(A["M"], ref["M"])
                 for which in ("shear_centre", "tension_centre"):
                     if ref.get(which) and None not in ref[which]:
                         c[which] = dict(asm=A[which], ref=list(ref[which]),
@@ -293,12 +307,12 @@ def report(out: Dict, ran: bool) -> str:
     if not any("BECAS, same mesh" in r["comparisons"] for r in out.values()):
         L += ["**BECAS has not been run on these meshes yet** (no MATLAB or Octave where this was "
               "generated). The comparisons below are against BECAS's published values and VABS.", ""]
-    L += ["## Summary", "", "| case | mesh | elements | reference | max scaled | max term % | shear centre / size | tension centre / size |",
-          "|---|---|---|---|---|---|---|---|"]
+    L += ["## Summary", "", "| case | mesh | elements | reference | max scaled | max term % | mass max scaled | shear centre / size | tension centre / size |",
+          "|---|---|---|---|---|---|---|---|---|"]
     for case, r in out.items():
         if not r["comparisons"]:
             L.append(f"| {case} | {r['source']} | {r['asm']['elements']} {'/'.join(r['asm']['kinds'])} | "
-                     "BECAS run pending | | | | |")
+                     "BECAS run pending | | | | | |")
         for name, c in r["comparisons"].items():
             terms = c.get("terms", {})
             mx = c.get("max_rel")
@@ -306,6 +320,7 @@ def report(out: Dict, ran: bool) -> str:
                 mx = max(abs(t["rel"]) for t in terms.values() if t["rel"] is not None)
             L.append(f"| {case} | {r['source']} | {r['asm']['elements']} {'/'.join(r['asm']['kinds'])} | {name} | "
                      f"{_fmt(c.get('max_scaled'), '.1e')} | {_fmt(None if mx is None else 100 * mx, '.3g')} | "
+                     f"{_fmt(c.get('mass_max_scaled'), '.1e')} | "
                      f"{_fmt(c.get('shear_centre', {}).get('diff_over_size'), '.1e')} | "
                      f"{_fmt(c.get('tension_centre', {}).get('diff_over_size'), '.1e')} |")
     for case, r in out.items():
