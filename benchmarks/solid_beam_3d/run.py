@@ -206,8 +206,9 @@ def write_results(rows: Dict, ref: Dict) -> None:
     for program, data in ref.items():
         p = data["_provenance"]
         lines.append(f"- {p['program']} {p['version']}, {p['element']}, recorded {p['recorded']} (`{p['command']}`)")
-    lines += ["", "Written by `run.py`. `couplings` is the largest off-diagonal difference over the square root of the "
-                  "diagonal terms it couples."]
+    note = ("Written by `run.py`. `couplings` is the largest off-diagonal difference over the square root of the "
+            "diagonal terms it couples.")
+    lines += ["", note]
     head = "| beam | program | ASM's stations | {} | couplings |"
     for uniform, title, labels in (
             (True, "Uniform beams: the 6 x 6 stiffness, ASM against the 3D model", ("EA", "EI_y", "EI_z", "GA_y", "GA_z", "GJ")),
