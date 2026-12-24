@@ -6,6 +6,8 @@
   match OpenSG's 3D segment within the measured bounds of ``RESULTS.md``. On the thin boxes
   only the prismatic stations are gated: their solved taper differs from OpenSG's segment
   law, which misses a tapered box's torsional compliance (#283).
+- Stresses, thermal loads and failure on ANBA4's straight ``T6`` meshes (``recovery.py``), and the
+  thin-walled section against OpenSG's shell walls (``benchmarks/opensg_same_walls``).
 - When ``OPENSG_PYTHON`` names a Python with OpenSG: a live run on one section.
 """
 
@@ -27,10 +29,10 @@ from anisotropic_section_model.external import opensg as osg  # noqa: E402
 from anisotropic_section_model.solid import SectionMesh  # noqa: E402
 
 
-def _load_run():
+def _load_run(name="opensg_same_mesh_run", path=BENCH / "run.py"):
     """The benchmark's run.py under a name of its own (other benchmarks have a run.py too)."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("opensg_same_mesh_run", BENCH / "run.py")
+    spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
@@ -38,6 +40,8 @@ def _load_run():
 
 
 bench = _load_run()
+recovery = _load_run("opensg_recovery", BENCH / "recovery.py")
+walls = _load_run("opensg_same_walls_run", BENCH.parent / "opensg_same_walls" / "run.py")
 
 REF = json.loads((BENCH / "opensg_reference.json").read_text())
 STRIPS = ["strip_taper_05", "strip_taper_10"]
@@ -153,6 +157,45 @@ def test_prismatic_stations_of_tapered_sections_match_opensg(name):
     _, a, R = _classical(name)
     assert np.all(np.abs(np.diag(a["untapered"]) / np.diag(R) - 1) < 6e-2)
     assert abs(a["untapered"][3, 3] / R[3, 3] - 1) < 1e-2
+
+
+# ------------------------------------------------------------------ stresses, thermal, failure
+RECOVERY = json.loads(recovery.REFERENCE.read_text())
+
+
+@pytest.mark.parametrize("name", recovery.CASES)
+def test_recovery_matches_opensg(name, tmp_path):
+    """Stresses under each section force, free thermal strains and residual stresses, and the
+    exposures of three criteria; OpenSG and ANBA4 agree with each other too."""
+    anba = json.loads((recovery.ANBA4 / "anba4_reference.json").read_text())
+    r = recovery.compare_case(name, RECOVERY[name], anba[name])
+    assert r["stiffness"] < 1e-9
+    assert max(r["stress"].values()) < 1e-8 and r["anba4_opensg"] < 1e-9
+    assert r["thermal_strain"] < 1e-9 and r["thermal_stress"] < 1e-8
+    assert max(r["exposure"].values()) < 1e-9
+
+
+# ------------------------------------------------------------------ thin-walled sections
+WALLS = json.loads(walls.REFERENCE.read_text())
+
+
+@pytest.mark.parametrize("name", list(walls.CASES))
+def test_thin_walled_section_matches_opensg_shell_walls(name, tmp_path):
+    assert osg.input_sha256(walls.write_input(name, tmp_path)) == WALLS[name]["input_sha256"], "rerun run.py --opensg"
+    r = walls.compare_case(name, WALLS[name], solid=False)
+    EA, EIy, EIz, GAy, GAz, GJ = np.abs(r["thin_opensg"])
+    assert max(EA, EIy, EIz, GJ) < 2.5e-3
+    # a Kirchhoff wall leaves out the sandwich core's shear; the two-cell box's
+    # webs share a shear force as a rigid section does (R2 section 6)
+    assert max(GAy, GAz) < {"box_sandwich": 1.2e-2, "two_cell": 8e-3}.get(name, 5e-3)
+    assert r["thin_opensg_coupling"] < (4e-3 if name == "box_sandwich" else 1e-3)
+
+
+def test_wall_writer_refuses_an_offset_laminate(tmp_path):
+    geo, lam = walls.CASES["box"][0]()
+    moved = {k: walls.WallLaminate(v.plies, offset=1e-3) for k, v in lam.items()}
+    with pytest.raises(ValueError, match="offset"):
+        osg.write_opensg_walls(geo, moved, tmp_path / "w.yaml")
 
 
 # ------------------------------------------------------------------ live OpenSG

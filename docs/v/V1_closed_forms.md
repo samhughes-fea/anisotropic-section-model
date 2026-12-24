@@ -46,3 +46,26 @@ round-off, because it contains them exactly. Where the closed form itself is an
 approximation (Bredt–Batho on a thick tube, Roark's series truncated) the error measured is
 the approximation's, and it shrinks as the wall gets thinner, as example 08's thickness
 sweep shows.
+
+## Web shear in a two-cell box, and the rigid section
+
+`benchmarks/two_cell_web_shear` solves an aluminium two-cell box under a vertical shear force by
+textbook shear flow, by ASM's thin-walled section, by the same thin walls free to move in the
+section plane, and by the solid section. Differences of the left / inner / right web's
+mid-height shear stress, in %:
+
+| Poisson's ratio | wall [mm] | rigid thin-walled against textbook | rigid thin-walled against solid | deformable thin-walled against solid |
+|---:|---:|---|---|---|
+| 0 | 4 | -0.012 / -0.011 / -0.009 | -0.11 / +0.33 / -0.25 | -0.11 / +0.33 / -0.25 |
+| 0 | 2 | -0.003 / -0.003 / -0.002 | -0.06 / +0.18 / -0.13 | -0.06 / +0.18 / -0.13 |
+| 0.15 | 4 | -0.012 / -0.011 / -0.009 | -2.00 / +5.44 / -4.22 | +0.03 / +0.53 / -0.06 |
+| 0.15 | 2 | -0.003 / -0.003 / -0.002 | -1.95 / +5.25 / -4.10 | +0.09 / +0.35 / +0.06 |
+| 0.3 | 4 | -0.012 / -0.011 / -0.009 | -3.41 / +9.73 / -7.07 | +0.13 / +0.69 / +0.09 |
+| 0.3 | 2 | -0.003 / -0.003 / -0.002 | -3.35 / +9.52 / -6.95 | +0.19 / +0.50 / +0.22 |
+
+ASM's thin-walled section gives textbook shear flow, so its 10 % on the inner web is not an error
+in the code. The gap goes with Poisson's ratio, and what is left at zero is the walls' thickness. At
+0.3 it stays as the walls get thinner, and it closes once the section may deform in its own plane.
+The cause is therefore the rigid section ([R2](../r/R2_coupled_thin_walled.md), A1), not thin walls
+as such. This has been checked on one isotropic section. The solid section is the one to use for
+web shear in a multi-cell section; no correction is applied.

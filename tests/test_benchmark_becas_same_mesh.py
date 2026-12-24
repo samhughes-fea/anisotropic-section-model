@@ -94,6 +94,32 @@ def test_built_against_becas(built, name):
         assert np.hypot(got[0] - want[0], got[1] - want[1]) / size < 1e-6
 
 
+@pytest.mark.parametrize("name", list(BUILT))
+def test_built_mass_against_becas(built, name):
+    M = _stored().get(name, {}).get("M")
+    if M is None:
+        pytest.skip("BECAS's mass matrix has not been recorded (benchmarks/becas_same_mesh/run.py --becas)")
+    from anisotropic_section_model.axes import _mass_matrix_swapped
+
+    from becas_interpolation import mass_properties as as_becas
+
+    mass = SolidSectionAnalysis(built[name]).mass_properties
+    # with ASM's points where BECAS puts them (they differ in curved elements only)
+    assert _scaled(_mass_matrix_swapped(as_becas(built[name])), M) < 1e-9
+    assert _scaled(_mass_matrix_swapped(mass), M) < (1e-9 if name.startswith("box") else 4e-4)
+
+
+@pytest.mark.parametrize("name", list(BUILT))
+def test_becas_points_move_in_curved_elements_only(built, name):
+    """The offset is zero on the straight-walled boxes, and leaves the mass itself alone."""
+    from becas_interpolation import mass_properties as as_becas
+
+    mine, moved = SolidSectionAnalysis(built[name]).mass_properties, as_becas(built[name])
+    assert moved["m"] == pytest.approx(mine["m"], rel=1e-12)
+    gap = abs(moved["I_p"] / mine["I_p"] - 1.0)
+    assert gap < 1e-12 if name.startswith("box") else gap > 1e-6
+
+
 _skip_without_becas = pytest.mark.skipif(becas_home() is None,
                                          reason="BECAS_HOME not set (BECAS is licensed, not in this repo)")
 

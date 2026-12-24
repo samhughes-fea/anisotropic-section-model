@@ -11,9 +11,11 @@ only code that imports it, and it hands the numbers back as JSON at full precisi
 
 Input written
 -------------
-One yaml per SG, ``msg: solid`` and ``n_model: 1`` (beam):
+One yaml per SG, ``n_model: 1`` (beam), ``msg: solid`` unless said otherwise:
 
 - ``write_opensg_section``: the section as a 2D SG, nodes ``(y, z)``.
+- ``write_opensg_walls``: a thin-walled section (``thin_walled.MidlineGeometry`` and its wall
+  laminates) as an SG of shell walls, ``msg: shell``.
 - ``write_opensg_segment``: a 3D segment extruded through a list of sections of the same
   topology at positions ``x`` along the beam, nodes ``(y, z, x)`` (OpenSG's beam axis is the
   third column), each ``Q4`` becoming an 8-node hexahedron between two neighbouring
@@ -27,6 +29,13 @@ OpenSG's Voigt order ``11 22 33 23 13 12`` with ``1`` the beam axis is ASM's ``x
 xz xy``. Elements: ``Q4`` (both codes integrate 2 x 2) and ``T6`` (ASM's node order is
 gmsh's; the quadratures differ, so a ``T6`` mesh agrees to discretisation, not round-off).
 ``Q8`` has no OpenSG counterpart and is refused, and so are tied meshes.
+
+``write_opensg_section(material_axes=True)`` writes the material constants themselves
+(``type: 1``) and each element's material axes (``orientation``) instead, so OpenSG turns
+them; thermal expansion (``cte``) and strengths, which OpenSG reads in material axes, need
+this form. Load cases (``loads``, ``delta_temperature``) go in a ``dehom`` block and
+strengths in each material's block, and ``run_opensg`` then returns OpenSG's local stresses,
+failure indices and strength ratios too.
 
 Laws read
 ---------
@@ -52,12 +61,14 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.solid import SectionMesh
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial
+from anisotropic_section_model.solid.material import material_axes as material_axes_of
+from anisotropic_section_model.thin_walled.laminate import ply_angle_rad
 
 #: OpenSG Timoshenko index ``i`` is ASM engine index ``TIMOSHENKO_TO_ENGINE[i]``.
 TIMOSHENKO_TO_ENGINE = (0, 3, 4, 5, 1, 2)
@@ -66,6 +77,9 @@ TIMOSHENKO_TO_ENGINE = (0, 3, 4, 5, 1, 2)
 CLASSICAL_TO_ENGINE = (0, 3, 1, 2)
 #: ASM engine indices of the classical strains ``[eps, kappa_y, kappa_z, phi]``.
 CLASSICAL_STRAINS = (0, 1, 2, 5)
+
+#: the strengths OpenSG's orthotropic criteria read (LCM's ``StrengthProperties3D`` names)
+STRENGTHS = ("Xt", "Yt", "Zt", "Xc", "Yc", "Zc", "S23", "S13", "S12")
 
 DRIVER = Path(__file__).with_name("run_opensg.py")
 
@@ -108,15 +122,154 @@ def _materials(mesh: SectionMesh, key: Dict[Tuple[int, float, float], int]) -> L
     return lines
 
 
-def write_opensg_section(mesh: SectionMesh, path, refined: int = 1) -> Path:
-    """Write ``mesh`` as an OpenSG 2D beam SG (``refined`` 1: Timoshenko, 0: classical)."""
+def _materials_own_axes(mesh: SectionMesh, thermal: bool, strengths: Optional[Mapping]) -> Tuple[List[str], List[int]]:
+    """Each material once, in its own axes, and each element's OpenSG material number."""
+    number = {m: i + 1 for i, m in enumerate(dict.fromkeys(mesh.material_ids))}
+    lines = ["materials:"]
+    for m, g in number.items():
+        mat = mesh.materials[m]
+        if not isinstance(mat, SolidMaterial):
+            raise ValueError(f"write_opensg_section: material {m} is not orthotropic; material_axes=True "
+                             "writes engineering constants")
+        eng = (mat.E1, mat.E2, mat.E3, mat.G12, mat.G13, mat.G23, mat.nu12, mat.nu13, mat.nu23)
+        lines += [f"  {g}:", "    type: 1", "    engineering: [" + ", ".join(map(_num, eng)) + "]",
+                  f"    density: {_num(max(mat.rho, 0.0))}"]
+        if thermal:
+            free = mat.free_strain_in_section(1.0)          # theta = alpha = 0: material axes
+            if np.any(np.abs(free[3:]) > 0.0):
+                raise ValueError(f"write_opensg_section: material {m} has shear expansion")
+            lines.append("    cte: [" + ", ".join(_num(v) for v in free[:3]) + "]")
+        if strengths is not None:
+            st = strengths[m]
+            lines.append("    strength: {" + ", ".join(f"{k}: {_num(getattr(st, k))}" for k in STRENGTHS) + "}")
+    return lines, [number[m] for m in mesh.material_ids]
+
+
+def _orientation(mesh: SectionMesh) -> List[str]:
+    """Each element's material axes 1, 2, 3 as OpenSG reads them, components ``(y, z, x)``."""
+    lines = ["orientation:"]
+    for t, a in zip(mesh.theta, mesh.alpha):
+        R = np.array(material_axes_of(float(t), float(a)), dtype=float).T      # rows: the axes 1, 2, 3
+        R[np.abs(R) < 1e-15] = 0.0
+        lines.append(" - [" + ", ".join(_num(R[i, j]) for i in range(3) for j in (1, 2, 0)) + "]")
+    return lines
+
+
+def write_opensg_section(mesh: SectionMesh, path, refined: int = 1, *, material_axes: bool = False,
+                         loads: Sequence[npt.ArrayLike] = (), delta_temperature: Optional[Sequence[float]] = None,
+                         strengths: Optional[Mapping] = None, criterion: str = "tsai_wu") -> Path:
+    """Write ``mesh`` as an OpenSG 2D beam SG (``refined`` 1: Timoshenko, 0: classical).
+
+    Parameters
+    ----------
+    material_axes
+        Write engineering constants and each element's material axes rather than stiffnesses
+        already turned to section axes. ``delta_temperature`` and ``strengths`` need it.
+    loads
+        Section forces in ASM's engine order ``[N, M_y, M_z, V_y, V_z, T]``, one per load case;
+        ``run_opensg`` then returns the stresses under each (``refined=1``).
+    delta_temperature
+        A uniform temperature change per load case; the materials' expansion coefficients are
+        written with it.
+    strengths
+        Per material id, an object with ``Xt Yt Zt Xc Yc Zc S23 S13 S12``
+        (laminate-constitutive-model's ``StrengthProperties3D``); ``run_opensg`` then returns
+        ``criterion`` (one of OpenSG's names) for each load case.
+    """
     _check(mesh)
-    key, gid = _groups(mesh)
+    if (delta_temperature is not None or strengths is not None) and not material_axes:
+        raise ValueError("write_opensg_section: temperature changes and strengths need material_axes=True")
+    if len(loads) and not refined:
+        raise ValueError("write_opensg_section: loads are the six section forces, which need refined=1")
+    if delta_temperature is not None and len(delta_temperature) != len(loads):
+        raise ValueError("write_opensg_section: one temperature change per load case")
+    if material_axes:
+        materials, gid = _materials_own_axes(mesh, delta_temperature is not None, strengths)
+        materials = _orientation(mesh) + materials
+    else:
+        key, gid = _groups(mesh)
+        materials = _materials(mesh, key)
     lines = ["msg: solid", "n_model: 1", f"refined: {int(refined)}", "nodes:"]
     lines += [f" - [{_num(y)} {_num(z)}]" for y, z in mesh.nodes]
     lines += ["cells:"] + [" - [" + " ".join(str(int(n)) for n in c) + "]" for c in mesh.elements]
     lines += ["mat_id: [" + ", ".join(map(str, gid)) + "]"]
-    lines += _materials(mesh, key)
+    lines += materials
+    if len(loads):
+        lines += ["dehom:", "  cases:"]
+        for k, f in enumerate(loads):
+            f = np.asarray(f, dtype=float)[list(TIMOSHENKO_TO_ENGINE)]
+            dT = "" if delta_temperature is None else f", dT: {_num(delta_temperature[k])}"
+            lines.append(f"  - {{case: {k + 1}, kind: force, values: [" + ", ".join(map(_num, f)) + f"]{dT}}}")
+        if strengths is not None:
+            lines += ["failure:", f"  criterion: {criterion}"]
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def write_opensg_walls(section, laminates: Mapping, path, refined: int = 1, *, elements_along: int = 4,
+                       loads: Sequence[npt.ArrayLike] = ()) -> Path:
+    """Write a thin-walled section as an OpenSG shell SG (``msg: shell``).
+
+    Each wall of the ``thin_walled.MidlineGeometry`` becomes ``elements_along`` three-node line
+    elements on its mid-surface (``reference: 0.5``), with the ``WallLaminate`` of its
+    ``laminate_id`` stacked along the wall's normal ``x cross s`` as ASM stacks it. OpenSG's
+    walls are Reissner-Mindlin shells, ASM's Kirchhoff. ``loads`` are as in
+    ``write_opensg_section``. A laminate with an ``offset`` is refused: OpenSG places every
+    wall at one ``reference``.
+    """
+    used = sorted({w.laminate_id for w in section.walls})
+    for lid in used:
+        if abs(float(getattr(laminates[lid], "offset", 0.0))) > 0.0:
+            raise ValueError(f"write_opensg_walls: laminate {lid} has an offset from its mid-line")
+    if len(loads) and not refined:
+        raise ValueError("write_opensg_walls: loads are the six section forces, which need refined=1")
+    n_node = {pid: i for i, pid in enumerate(sorted(section.points))}
+    nodes = [np.asarray(section.points[pid], dtype=float) for pid in sorted(section.points)]
+    cells, frames = [], []
+    sets: Dict[int, List[int]] = {lid: [] for lid in used}
+    for w in section.walls:
+        a, b = (np.asarray(p, dtype=float) for p in section.endpoints(w))
+        line = [n_node[w.start]]
+        for k in range(1, 2 * elements_along):
+            line.append(len(nodes))
+            nodes.append(a + (b - a) * k / (2 * elements_along))
+        line.append(n_node[w.end])
+        t, n = section.tangent(w), section.normal(w)
+        for k in range(elements_along):
+            cells.append((line[2 * k], line[2 * k + 2], line[2 * k + 1]))
+            frames.append((0.0, 0.0, 1.0, t[0], t[1], 0.0, n[0], n[1], 0.0))
+            sets[w.laminate_id].append(len(cells))
+    names: Dict[object, str] = {}
+    layups = {}
+    for lid in used:
+        layups[lid] = [(names.setdefault(p.material, f"m{len(names) + 1}"), p.thickness, float(np.degrees(ply_angle_rad(p))))
+                       for p in laminates[lid].lcm_plies]
+    lines = ["msg: shell", "n_model: 1", f"refined: {int(refined)}", "reference: 0.5", "nodes:"]
+    lines += [f"- [{_num(y)}, {_num(z)}, 0.0]" for y, z in nodes]
+    # numbered from 1 under ``elements``: OpenSG reads a file with ``cells`` as a solid mesh
+    lines += ["elements:"] + [f"- [{i + 1}, {j + 1}, {k + 1}]" for i, j, k in cells]
+    lines += ["orientation:"] + ["- [" + ", ".join(map(_num, f)) + "]" for f in frames]
+    lines += ["sets:", "  element:"]
+    for lid in used:
+        lines += [f"  - name: wall{lid}", f"    labels: [{', '.join(map(str, sets[lid]))}]"]
+    lines += ["sections:"]
+    for lid in used:
+        lines += ["- type: shell", f"  elementSet: wall{lid}", "  layup:"]
+        lines += [f"  - [{name}, {_num(t)}, {_num(angle)}]" for name, t, angle in layups[lid]]
+    lines += ["materials:"]
+    for ply_material, name in names.items():
+        m = SolidMaterial.from_ply(ply_material)
+        lines += [f"- name: {name}", f"  density: {_num(max(m.rho, 0.0))}", "  elastic:",
+                  f"    E: [{_num(m.E1)}, {_num(m.E2)}, {_num(m.E3)}]",
+                  f"    G: [{_num(m.G12)}, {_num(m.G13)}, {_num(m.G23)}]",
+                  f"    nu: [{_num(m.nu12)}, {_num(m.nu13)}, {_num(m.nu23)}]"]
+    if len(loads):
+        lines += ["dehom:", "  cases:"]
+        for k, f in enumerate(loads):
+            f = np.asarray(f, dtype=float)[list(TIMOSHENKO_TO_ENGINE)]
+            lines.append(f"  - {{case: {k + 1}, kind: force, values: [" + ", ".join(map(_num, f)) + "]}")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")
@@ -196,7 +349,16 @@ def opensg_python() -> Optional[str]:
 def run_opensg(yaml_path, out=None, python: Optional[str] = None, timeout: float = 3600.0) -> Dict[str, object]:
     """Run OpenSG on ``yaml_path`` through ``run_opensg.py`` and return what it wrote:
     ``version``, ``const_law`` (OpenSG's order), and for a beam SG ``mass``. The JSON goes to
-    ``out`` (default: the yaml's path with ``.json``)."""
+    ``out`` (default: the yaml's path with ``.json``).
+
+    With thermal expansion written, ``thermal`` holds the section forces of the restrained beam
+    and the free beam strains per unit temperature (OpenSG's order). With load cases written,
+    ``cases`` holds per case the integration points (``points``, ``element``, ``weight``),
+    their ``strain`` and ``stress`` in section axes (ASM's Voigt order ``[xx, yy, zz, yz, xz,
+    xy]``), and with strengths the per-point failure index ``fi`` and strength ratio ``sr``
+    (the load factor to failure). For a thin-walled section (``write_opensg_walls``) a case is
+    given on the walls instead: ``strain`` ``[e11, e22, 2e12, k11, k22, 2k12, 2g13, 2g23]`` and
+    ``resultant`` in the wall axes ``frame`` (rows ``x``, ``s``, ``n``)."""
     exe = python or opensg_python()
     if exe is None:
         raise RuntimeError("OpenSG not found: set OPENSG_PYTHON to a Python with `pip install opensg`")
@@ -215,6 +377,12 @@ def read_opensg(path) -> Dict[str, object]:
     for k in ("const_law", "mass"):
         if data.get(k) is not None:
             data[k] = np.asarray(data[k], dtype=float)
+    for k in ("resultants", "strains"):
+        if data.get("thermal"):
+            data["thermal"][k] = np.asarray(data["thermal"][k], dtype=float)
+    for case in data.get("cases", ()):
+        for k in case:
+            case[k] = np.asarray(case[k])
     return data
 
 
@@ -237,4 +405,11 @@ def to_engine_classical(K: npt.ArrayLike) -> npt.NDArray[np.float64]:
     for i in range(4):
         for j in range(4):
             out[p[i], p[j]] = K[i, j]
+    return out
+
+
+def to_engine_vector(v: npt.ArrayLike) -> npt.NDArray[np.float64]:
+    """An OpenSG Timoshenko-order vector (section forces or beam strains) in ASM's engine order."""
+    out = np.zeros(6)
+    out[list(TIMOSHENKO_TO_ENGINE)] = np.asarray(v, dtype=float)
     return out
