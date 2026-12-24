@@ -94,6 +94,16 @@ def test_built_against_becas(built, name):
         assert np.hypot(got[0] - want[0], got[1] - want[1]) / size < 1e-6
 
 
+@pytest.mark.parametrize("name", list(BUILT))
+def test_built_mass_against_becas(built, name):
+    M = _stored().get(name, {}).get("M")
+    if M is None:
+        pytest.skip("BECAS's mass matrix has not been recorded (benchmarks/becas_same_mesh/run.py --becas)")
+    from anisotropic_section_model.axes import _mass_matrix_swapped
+
+    assert _scaled(_mass_matrix_swapped(SolidSectionAnalysis(built[name]).mass_properties), M) < 1e-9
+
+
 _skip_without_becas = pytest.mark.skipif(becas_home() is None,
                                          reason="BECAS_HOME not set (BECAS is licensed, not in this repo)")
 

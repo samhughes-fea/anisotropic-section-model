@@ -25,3 +25,8 @@ benchmarks/anba4_same_mesh/_work/
 benchmarks/opensg_same_mesh/_work/
 benchmarks/opensg_same_walls/_work/
 benchmarks/solid_beam_3d/_work/
+benchmarks/vabs_same_mesh/_work/
+# VABS is licensed: its input and output files never enter the repository
+*.sg
+*.sg.*
+*.glb

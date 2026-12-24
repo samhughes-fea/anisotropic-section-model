@@ -13,4 +13,9 @@ version with the numbers (the shared standard's external-codes rule).
   macOS), run by our driver ``run_anba4.py`` in the interpreter named by ``ANBA4_PYTHON``.
 - :mod:`~anisotropic_section_model.external.opensg`: OpenSG (``pip install opensg`` in its own
   environment, named by ``OPENSG_PYTHON``; Apache-2.0), run by our driver ``run_opensg.py``.
+- :mod:`~anisotropic_section_model.external.vabs`: VABS (licensed; a local copy through
+  ``VABS_PATH``).
+- :mod:`~anisotropic_section_model.external.solid_beam`: whole beams in 3D solid elements in
+  CalculiX (``ccx`` on ``PATH`` or ``CCX_PATH``; GPL-2.0) and Abaqus (licensed;
+  ``ABAQUS_COMMAND``), from one input deck.
 """
