@@ -446,9 +446,10 @@ def check(r) -> Checks:
             c.true(f"{name} {where.replace('_', ' ')}: Mindlin walls close most of the mode-1 gap",
                    all(abs(errors(row)["mindlin_1"]) < 0.6 * errors(row)["mode_1"] for row in rows),
                    ref="Kirchhoff walls", value=max(abs(errors(row)["mindlin_1"]) for row in rows))
-    sym, uns = errors(r["unsymmetric"]["symmetric"]), errors(r["unsymmetric"]["unsymmetric"])
-    c.true("unsymmetric wall laminate: the GJ gap is larger than for the symmetric one",
-           abs(uns["GJ"]) > abs(sym["GJ"]), value=uns["GJ"])
+    uns = errors(r["unsymmetric"]["unsymmetric"])
+    worst = max(TERMS, key=lambda k: abs(uns[k]))
+    c.true("unsymmetric wall laminate: every term within 1 %", abs(uns[worst]) < 0.01, ref="solid section",
+           value=uns[worst])
     tb = r["tube"]
     for k in ("EA", "EI_flap", "GJ"):
         e = [abs(tb["thin"][str(n)][k] / tb["solid"][k] - 1) for n in TUBE_N]

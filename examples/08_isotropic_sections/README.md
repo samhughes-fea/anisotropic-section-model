@@ -75,7 +75,7 @@ and the open sections' corners overlap at the mid-line. Both shrink with the wal
   elements (Q8 and T6) and at h² with the bilinear Q4. Q8 is the default.
 - **Right:** thin-wall theory puts all the material on the mid-line. Against the exact
   annulus it is within 0.1 % up to t/R = 0.1 and 1.3 % at t/R = 0.4, then drifts off
-  as (t/R)²: GJ is 7 % high and EI 12 % low at t = R. The solid section stays exact at
+  as (t/R)²: GJ is 7 % high and EI 13 % low at t = R. The solid section stays exact at
   every thickness. This is the reason the package has both: thin-wall theory for blade
   and wing skins, and the solid section for thick roots, spar caps and bonded joints
   (examples 09 and 11).

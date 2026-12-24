@@ -87,9 +87,12 @@ def test_a_field_linear_over_the_section_is_stress_free(field):
             assert np.abs(p.stress_wall).max() < 1e-6 * E * ALPHA * 100.0
 
 
-def test_one_hot_wall_against_elementary_beam_theory():
+@pytest.mark.parametrize("hoop, tol", [("free", 1e-8), ("deformable", 5e-4)])
+def test_one_hot_wall_against_elementary_beam_theory(hoop, tol):
+    """Beam theory lets the hot wall widen freely; in a deformable section the other walls hold
+    it back a little (2.6e-4 of the stress resultant here)."""
     geo = _box()
-    an = ThinWalledSectionAnalysis(geo, _iso())
+    an = ThinWalledSectionAnalysis(geo, _iso(), hoop=hoop)
     dT = 60.0
     top = [w.wall_id for w in geo.walls if np.allclose([geo.points[w.start][1], geo.points[w.end][1]], DEPTH / 2)]
     r = an.hygrothermal({wid: HygrothermalState(delta_temperature=dT) for wid in top})
@@ -102,27 +105,30 @@ def test_one_hot_wall_against_elementary_beam_theory():
     rec = SaintVenantRecovery(an)
     st = rec.at(2, 0.05, np.zeros(6), hygrothermal=r)
     eps, ky = r.free_strains[0], r.free_strains[1]
-    np.testing.assert_allclose(st.resultants[0], E * T * (eps - DEPTH / 2 * ky), rtol=1e-8)
+    np.testing.assert_allclose(st.resultants[0], E * T * (eps - DEPTH / 2 * ky), rtol=tol)
     # and in the hot top wall, net of the free strain
     st = rec.at(top[1], 0.05, np.zeros(6), hygrothermal=r)
-    np.testing.assert_allclose(st.resultants[0], E * T * (eps + DEPTH / 2 * ky - ALPHA * dT), rtol=1e-8)
+    np.testing.assert_allclose(st.resultants[0], E * T * (eps + DEPTH / 2 * ky - ALPHA * dT), rtol=tol)
 
 
-def test_bimetal_strip_against_timoshenko_1925():
+@pytest.mark.parametrize("hoop", ["free", "deformable"])
+def test_bimetal_strip_against_timoshenko_1925(hoop):
     steel, alu = _isotropic_card(200e9, 0.3, 12e-6), _isotropic_card(70e9, 0.3, 23e-6)
     t1, t2, dT = 1e-3, 1.5e-3, 100.0
     lam = {1: WallLaminate([make_ply(steel, t1), make_ply(alu, t2)])}
     geo = MidlineGeometry({1: (-0.02, 0.0), 2: (0.0, 0.0), 3: (0.02, 0.0)},
                           [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1)])
-    an = ThinWalledSectionAnalysis(geo, lam)
+    an = ThinWalledSectionAnalysis(geo, lam, hoop=hoop)
     r = an.hygrothermal(HygrothermalState(delta_temperature=dT))
     m, n, h = t1 / t2, 200e9 / 70e9, t1 + t2
     kappa = 6 * (23e-6 - 12e-6) * dT * (1 + m) ** 2 / (h * (3 * (1 + m) ** 2 + (1 + m * n) * (m ** 2 + 1 / (m * n))))
     np.testing.assert_allclose(r.free_strains[1], kappa, rtol=1e-9)  # wall normal +z: kappa_y
-    # collinear walls: no shear stiffness, so only the classical thermal forces
-    assert np.isnan(r.forces[3]) and np.isnan(r.forces[4])
+    if hoop == "free":
+        # collinear walls of a rigid section: no shear stiffness, so only the classical thermal forces
+        assert np.isnan(r.forces[3]) and np.isnan(r.forces[4])
     c = [0, 1, 2, 5]
-    np.testing.assert_allclose(r.forces[c], an.classical_stiffness @ r.free_strains[c], rtol=1e-12)
+    np.testing.assert_allclose(r.forces[c], an.classical_stiffness @ r.free_strains[c], rtol=1e-12 if hoop == "free" else 1e-6,
+                               atol=1e-7 * np.abs(r.forces[0]))
     # free in both directions (the hoop is free): the plate bimetal, sigma = E / (1 - nu) (eps - alpha dT)
     eps0 = r.free_strains[0]
     st = SaintVenantRecovery(an).at(1, 0.01, np.zeros(6), hygrothermal=r)
@@ -149,19 +155,20 @@ def test_helical_box_twists_by_the_closed_form(angle):
     np.testing.assert_allclose(r.free_strains[1:5], 0.0, atol=1e-12)
 
 
-def test_residual_forces_are_self_equilibrated_and_add_to_mechanical_forces():
+@pytest.mark.parametrize("hoop", ["free", "deformable"])
+def test_residual_forces_are_self_equilibrated_and_add_to_mechanical_forces(hoop):
     card = create_default_library().get("E-glass/epoxy")
     carbon = create_default_library().get("T300/5208")
     lams = {1: WallLaminate([make_ply(card, 1e-3, a) for a in (0, 45, -45, 90)]),
             2: WallLaminate([make_ply(carbon, 1e-3, 0), make_ply(card, 1e-3, 30)])}
     geo = _box(per_side=3, laminate_of=lambda side: 2 if side == 2 else 1)
-    an = ThinWalledSectionAnalysis(geo, lams)
+    an = ThinWalledSectionAnalysis(geo, lams, hoop=hoop)
     load = lambda wid, p: HygrothermalState(delta_temperature=40.0 + 200.0 * p[1], temperature_gradient=-500.0)  # noqa: E731
     r = an.hygrothermal(load)
     # section forces of the free beam: zero (the wall forces' integral, by Gauss quadrature)
     total = np.zeros(6)
     from anisotropic_section_model.thin_walled.hygrothermal import condensed_free_resultants, wall_free_resultants
-    for g in an._gauss_points:
+    for g in (p.law for p in an._gauss_points):
         lam = an.laminates[geo.wall(g.wall_id).laminate_id]
         hc = condensed_free_resultants(lam, wall_free_resultants(lam, load(g.wall_id, g.position)), an.hoop)
         e = g.Z @ r.free_strains + g.B_local @ r.warping[g.dofs]

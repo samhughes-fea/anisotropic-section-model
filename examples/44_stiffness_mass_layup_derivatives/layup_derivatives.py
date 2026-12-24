@@ -133,6 +133,10 @@ def results():
             row["named fd"] = {k: float((plus["stiffness"][i, j] - minus["stiffness"][i, j]) / (2 * h))
                                for k, (i, j) in NAMES.items()}
             row["couplings"] = {k: float(d.stiffness[i, j]) for k, (i, j) in COUPLINGS.items()}
+            # the torque per twist with the beam free to bend and stretch, 1 / F_ZZ
+            F = np.linalg.inv(sa.stiffness)
+            row["free torsion"] = {"value": float(1 / F[5, 5]),
+                                   "rate": float((F @ d.stiffness @ F)[5, 5] / F[5, 5] ** 2)}
             row["dm"] = float(d.mass_matrix[0, 0])
             row["dm fd"] = float((plus["mass"][0, 0] - minus["mass"][0, 0]) / (2 * h))
             row["section"] = {k: float(sa.stiffness[i, j]) for k, (i, j) in NAMES.items()}
@@ -188,8 +192,8 @@ def check(r) -> Checks:
             for k in ("EA", "EI_XX", "EI_YY"):
                 c.close(f"thin-walled against solid, {a['parameter']}: d{k}", a["named"][k], b["named"][k], 0.05,
                         "solid section")
-            c.close(f"thin-walled against solid, {a['parameter']}: dGJ", a["named"]["GJ"], b["named"]["GJ"], 0.1,
-                    "solid section")
+            c.close(f"thin-walled against solid, {a['parameter']}: d(1 / F_ZZ)", a["free torsion"]["rate"],
+                    b["free torsion"]["rate"], 0.05, "solid section")
     return c
 
 

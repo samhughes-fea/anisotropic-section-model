@@ -37,6 +37,7 @@ requests.
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
+| [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -644,6 +645,21 @@ exact.
 **Verification.** `test_refinement_stops_at_an_exactly_singular_pencil` forces the singular
 factorisation inside the refinement and fails before the fix; example 54 passes its 15
 checks after it.
+
+### SM-022
+
+**Status:** Open, found 2026-12-24 ([#379](https://github.com/samhughes-fea/anisotropic-section-model/issues/379)).
+
+**Symptom.** On a two-cell box with ±45° carbon walls the mesh of `SectionMesh.from_thin_walled`
+is up to 26 % stiffer in shear than one whose elements meet at the joints. A blade-like
+section with unidirectional caps is not affected.
+
+**Evidence.** The composite study of #381, against a conforming mesh of the same walls and against
+OpenSG's shell walls.
+
+**Root cause.** The webs' feet are tied to the skins there. How the ties add the stiffness is not
+established; it may also explain SM-008. Use a conforming mesh as reference on sections with
+several cells.
 
 ## GBT and restrained torsion (GB)
 

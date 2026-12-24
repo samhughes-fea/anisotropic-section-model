@@ -278,12 +278,13 @@ def bredt_ratio(geometry, angle):
 
 
 def blade(with_precomp):
+    # without webs the section is the one Bredt's formula and PreComp describe: rigid in its plane
     geom, lams = blade_asm_geometry()
     thin = ThinWalledSectionAnalysis(geom, lams)
     mesh = SectionMesh.from_thin_walled(geom, lams, elements_along=1)
     out = {"thin": asm_terms(thin), "solid": asm_terms(SolidSectionAnalysis(mesh)), "elements": len(mesh.elements)}
     geom_nw, lams_nw = blade_asm_geometry(webs=False)
-    out["thin_no_webs"] = asm_terms(ThinWalledSectionAnalysis(geom_nw, lams_nw))
+    out["thin_no_webs"] = asm_terms(ThinWalledSectionAnalysis(geom_nw, lams_nw, hoop="free"))
     out["bredt_ratio"] = bredt_ratio(geom_nw, SKIN_ANGLE)
     out["outline"] = [[list(p) for p in geom.endpoints(w)] for w in geom.walls]
     if with_precomp:
@@ -297,7 +298,7 @@ def sweep(with_precomp):
         g, lams = blade_asm_geometry(angle)
         g_nw, lams_nw = blade_asm_geometry(angle, webs=False)
         row = {"angle": angle, "GJ thin": named_stiffness(ThinWalledSectionAnalysis(g, lams))["GJ"],
-               "GJ thin no webs": named_stiffness(ThinWalledSectionAnalysis(g_nw, lams_nw))["GJ"],
+               "GJ thin no webs": named_stiffness(ThinWalledSectionAnalysis(g_nw, lams_nw, hoop="free"))["GJ"],
                "bredt_ratio": bredt_ratio(g_nw, angle)}
         if with_precomp:
             row["GJ precomp"] = run_precomp(blade_precomp(angle)).GJ

@@ -50,10 +50,12 @@
   | Sandwich walls with foam or balsa cores | 6 × 6 with any walls. Distortion modes: Kirchhoff walls overstate them, and so local and distortional buckling, by 12 % (5 mm balsa) to over four times (40 mm foam); Mindlin walls (`gbt_wall_theory="mindlin"`, [R5](../r/R5_gbt.md) §3.5) bring a sandwich ring within 4 %, but a box whose corners join two sandwich walls stays up to 80 % stiff in its lowest mode (the core in the corner is not modelled) |
   | Pretwist and curvature rates | k ≤ 0.03 1/m and k b² / t ≤ 0.2 for the widest flat wall |
 
-  The thin-walled engine keeps the section rigid in its own plane (R2, assumption A1). On sections with several cells
-  this changes how a shear force is shared between the webs, however thin the walls: on a two-cell
-  aluminium box the inner web takes 10 % more than in the solid section, and GA is 0.7 % higher
-  ([R2](../r/R2_coupled_thin_walled.md) section 6). Take web shear from the solid section there.
+  The thin-walled section deforms in its own plane. The option that keeps it rigid
+  (`hoop="free"`, textbook shear flow) shares a shear force wrongly between the webs of a section with
+  several cells, however thin the walls: 10 % on the inner web of an aluminium two-cell box, and up
+  to 79 % with ±45° carbon walls, whose GA it also makes 136 % too high
+  ([V1](../v/V1_closed_forms.md)). GBT sections keep a rigid 6 × 6, because their distortion modes
+  carry the movement.
 
   The thin-walled section is on the soft side for thick walls. Outside these limits use the
   solid section.
@@ -84,9 +86,9 @@
   [R14](../r/R14_hygrothermal_sections.md)), on straight sections (not with
   `initial_curvature` or taper), with temperature-independent ply properties. Free-edge
   interlaminar stresses on a 2D mesh are singular: their peaks grow with the mesh. The
-  section is rigid in its plane, so walls whose free expansion the section cannot follow
-  rigidly (antisymmetric angle-ply webs, with thermal twisting moments) distort it near a
-  clamp or rib, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
+  results are those of a long free beam, whose section deforms with its walls. A clamp or rib
+  stops that movement, so walls with thermal twisting moments (antisymmetric angle-ply webs)
+  distort the section near it, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
   The contract carries each named load's free beam (3.7) and its layup derivatives (3.17,
   R8 sections 3.11 and 3.18).
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique

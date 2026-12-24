@@ -104,13 +104,13 @@ benchmark's
   which OpenSG, ANBA4 and ASM agree.
 - **Thermal and failure.** Free strains agree to 5e-11, residual stresses to 1e-9 and exposures to
   2e-10. OpenSG returns no free shear strains for a Timoshenko beam, so those are not compared.
-- **Shell walls.** EA, EI and GJ agree within 0.21 %, and the shear stiffness within 0.5 %, on all
-  but two sections. On the sandwich box the difference is 1.1 %, because a Kirchhoff wall leaves
-  out the core's shear. On the two-cell box GA_z is 0.7 % high whatever the wall thickness, and
-  the inner web's shear stress is 10 % high against both OpenSG and ASM's solid section. That is
-  the assumption that the section is rigid in its own plane (R2, A1), which leaves out the in-plane
-  (Poisson) bending that a shear force builds up along the beam. [V1](V1_closed_forms.md) shows it
-  with textbook shear flow, Poisson's ratio zero and a section free to deform.
+- **Shell walls.** ASM's standard thin-walled section, whose walls move in the section plane, has
+  every stiffness within 0.08 % of OpenSG's on all sections but the sandwich box. There GJ is
+  4.6 % high and the shear stiffness 2 %, because ASM's Kirchhoff walls leave out the core's shear,
+  which lets the walls bend round the section more easily. Against ASM's solid section that box's
+  GJ is 3.2 % high. The rigid option (`hoop="free"`) comes closer on this one box (GJ within
+  0.04 % of OpenSG), since a soft core nearly releases the walls' hoop bending, but it misses by
+  more on others ([V1](V1_closed_forms.md)).
 
 Curvature is not checked here. OpenSG 2.4.0 takes no initial curvature or twist for a 2D
 section, and its 3D segments are solved in a straight frame. The curved section is checked

@@ -28,7 +28,12 @@ def test_balanced_walls_keep_the_classical_warping(library, angles):
     c = s.classical
     scale = np.max(np.abs(c["omega"]))
     assert np.allclose(s.omega, c["omega"], atol=1e-9 * scale)
-    assert s.S_warping == pytest.approx(c["S_warping"], rel=1e-9)
+    # the plies +45 and -45 of the second layup are not symmetric about the mid-plane: the walls bend
+    # round as they shear, which the section's frame all but prevents (the classical value: wholly)
+    assert s.S_warping == pytest.approx(c["S_warping"], rel=1e-9 if angles == [0] else 2e-4)
+    rigid = ThinWalledSection.from_segments(
+        [(s.points[w.start], s.points[w.end], w.laminate) for w in s.walls], wall_bending="restrained")
+    assert rigid.S_warping == pytest.approx(rigid.classical["S_warping"], rel=1e-9)
     assert s.Ip == pytest.approx(c["Ip"], rel=1e-4)
     assert s.GJ_free == pytest.approx(s.GJ, rel=1e-5)
     K7 = s.vlasov_stiffness(s.shear_centre)

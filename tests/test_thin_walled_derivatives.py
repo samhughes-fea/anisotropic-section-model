@@ -114,7 +114,7 @@ def test_curved_derivative_in_frame_b_and_refusals():
 LOADS = {"uniform": HygrothermalState(delta_temperature=100.0), "linear": LinearSectionField(50.0, (300.0, -800.0))}
 
 
-@pytest.mark.parametrize("hoop", ["free", "restrained"])
+@pytest.mark.parametrize("hoop", ["deformable", "free", "restrained"])
 @pytest.mark.parametrize("parameter", sorted(PARAMETERS))
 @pytest.mark.parametrize("load", sorted(LOADS))
 def test_thermal_free_beam(load, parameter, hoop):
@@ -197,7 +197,7 @@ def _check(param=None, h=0.0, hoop="free"):
                                             loads=LOADS)
 
 
-@pytest.mark.parametrize("hoop", ["free", "restrained"])
+@pytest.mark.parametrize("hoop", ["deformable", "free", "restrained"])
 @pytest.mark.parametrize("parameter", sorted(PARAMETERS))
 def test_superposed_thermal_ply_stresses(parameter, hoop):
     """A thin-walled check's thermal load blocks (ply stresses of the free beam, interlaminar

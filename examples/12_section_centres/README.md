@@ -74,7 +74,8 @@ because the top flange is 4 mm thick in each.
 The other walls have E t = 138 and G t = 52 MN/m.
 
 - The tension centre follows the axial stiffness E t, and the mass centre follows ρ t. Both
-  match the weighted wall centroid exactly.
+  match the weighted wall centroid, the mass centre exactly and the tension centre within 3e-7 of
+  the depth: walls that contract differently bend each other a little.
 - The shear centre follows the shear stiffness G t. The unidirectional carbon flange is
   five times stiffer axially than the aluminium bottom flange, but half as stiff in shear.
   It pulls the tension centre 59 mm above the mid-depth and pushes the shear centre 64 mm

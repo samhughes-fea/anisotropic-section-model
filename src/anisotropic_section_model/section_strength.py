@@ -617,8 +617,8 @@ class SectionStrength:
                     f = np.zeros(6)
                     f[i] = 1.0
                     fx = T_RATE @ f
-                    field = (lambda ss, f=f, fx=fx: (analysis.wall_strains_at(wid, ss, f),
-                                                     analysis.wall_strains_at(wid, ss, fx)))
+                    field = (lambda ss, f=f, fx=fx: (analysis.law_strains_at(wid, ss, f),
+                                                     analysis.law_strains_at(wid, ss, fx)))
                     st = wall_point_stress(lam, field, wid, float(s), pos, span, analysis.hoop, points_per_ply)
                     cols.append(np.array([[p.stress_ply[0], p.stress_ply[1], p.sigma_nn, p.tau_23, p.tau_13,
                                            p.stress_ply[2]] for p in st.plies]))
@@ -629,7 +629,8 @@ class SectionStrength:
                     a, _ = geometry.endpoints(w)
                     t = geometry.tangent(w)
                     def load_field(ss, resp=resp):
-                        return resp.wall_strains_at(wid, ss), np.zeros(4)
+                        e = resp.law_strains_at(wid, ss)
+                        return e, np.zeros_like(e)
 
                     def state(si, resp=resp, a=a, t=t):
                         return resp.state_at(wid, a + si * t)
@@ -776,13 +777,13 @@ class SectionStrength:
             return point_stress_derivative(an_s, param)[keep]
         if self._recovery is None:
             raise NotImplementedError("influence_derivative needs a check built by from_thin_walled or from_solid")
-        from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_section_derivative, _phi
+        from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_section_derivative
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
         from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
 
         an, plan, ppp = self._recovery
         d = _engine_section_derivative(an, param)
-        nd = an.n_dof
+        nd = an.n_law_dof
         if d.warping_fields is None or d.beam_strains is None:  # a laminate the section does not use
             dW0 = dW1 = np.zeros((nd, 6))
             dP0 = dP1 = np.zeros((6, 6))
@@ -801,10 +802,10 @@ class SectionStrength:
                 f = np.zeros(6)
                 f[i] = 1.0
                 fx = T_RATE @ f
-                field = (lambda ss, f=f, fx=fx: (an.wall_strains_at(wid, ss, f), an.wall_strains_at(wid, ss, fx)))
+                field = (lambda ss, f=f, fx=fx: (an.law_strains_at(wid, ss, f), an.law_strains_at(wid, ss, fx)))
 
                 def dfield(ss, f=f, fx=fx):
-                    D = _phi(an.point_at(wid, ss), dP0, dP1, dW0, dW1)
+                    D = an.point_at(wid, ss).law.strains(dP0, dP1, dW0, dW1)
                     return D @ f, D @ fx
 
                 _, ds, _, _ = wall_point_stress_derivative(lam, field, dfield, s, span, an.hoop, ppp,
@@ -865,11 +866,13 @@ class SectionStrength:
             t = geometry.tangent(w)
 
             def field(ss, wid=wid):
-                return resp.wall_strains_at(wid, ss), np.zeros(4)
+                e = resp.law_strains_at(wid, ss)
+                return e, np.zeros_like(e)
 
             def dfield(ss, wid=wid):
-                g = an.point_at(wid, ss)
-                return g.Z @ dr.free_strains + g.B_local @ dr.warping[g.dofs], np.zeros(4)
+                g = an.point_at(wid, ss).law
+                e = g.Z @ dr.free_strains + g.B_local @ dr.warping[g.dofs]
+                return e, np.zeros_like(e)
 
             def state(si, wid=wid, a=a, t=t):
                 return resp.state_at(wid, a + si * t)

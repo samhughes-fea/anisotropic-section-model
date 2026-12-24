@@ -19,6 +19,7 @@ the suite-wide Tsai–Wu default is laminate-constitutive-model's
 | [0007](0007-documentation-site.md) | One documentation site, four manuals | 2026-12-04 |
 | [0008](0008-one-general-engine.md) | One general engine, with VAM-style corrections | 2026-12-05 |
 | [0009](0009-modelling-scope.md) | What ASM does not model | 2026-12-05 |
+| [0010](0010-deformable-thin-walled-section.md) | The standard thin-walled section deforms in its own plane | 2026-12-24 |
 
 ```{toctree}
 :hidden:
