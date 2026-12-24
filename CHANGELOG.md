@@ -68,6 +68,7 @@
 
 ### Fixed
 
+- The thickness derivative of a linear thermal load's free shear strain (`hygrothermal_derivative`, `section_derivative(hygrothermal=)`) no longer depends on the signs LAPACK gives the warping constraint's basis; on some computers it was wrong by up to 27 % of the largest component (TW-004) (#382).
 - `SectionSpectrum(omega=)` no longer raises `Factor is exactly singular` when its Newton refinement lands exactly on an eigenvalue: the refinement stops there (SM-021, worked example 54 on main) (#371) (#355).
 - `SolidCrossSectionModes`' distortional modes (and so the `solid_gbt` mode basis) on a curved section were the Ritz pairs of the unconstrained eigenvectors' span, off the constrained eigenpairs by up to 3e-5 of the field; they are now refined by Newton on the bordered problem. The eigensolver is also seeded, so a mode's sign no longer changes from run to run on a symmetric section. Straight sections change by round-off. D6 GB-007 (#345) (#346).
 - `SectionStrength` turned the superposed stresses of distributed loads, eigenstresses and mode states into a tilted ply's material axes without the tilt, so their ply failure was evaluated in the wrong axes; `_to_material` now takes the element's tilt. D6 SM-019 (#343) (#341).

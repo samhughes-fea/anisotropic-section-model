@@ -132,7 +132,7 @@ def test_bimetal_strip_against_timoshenko_1925(hoop):
     # free in both directions (the hoop is free): the plate bimetal, sigma = E / (1 - nu) (eps - alpha dT)
     eps0 = r.free_strains[0]
     st = SaintVenantRecovery(an).at(1, 0.01, np.zeros(6), hygrothermal=r)
-    np.testing.assert_allclose(st.resultants, 0.0, atol=1e-6)
+    np.testing.assert_allclose(st.resultants, 0.0, atol=1e-11 * 200e9 * t1 * 12e-6 * dT / (1 - 0.3))
     for p in st.plies:
         E_, a_ = (200e9, 12e-6) if p.ply == 0 else (70e9, 23e-6)
         sigma = E_ / (1 - 0.3) * (eps0 + kappa * p.n - a_ * dT)

@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | next |
 | [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
 | [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
@@ -128,6 +129,23 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+### TW-004
+
+**Status:** Fixed 2026-12-24 ([#382](https://github.com/samhughes-fea/anisotropic-section-model/pull/382)).
+
+**Symptom.** `hygrothermal_derivative` gave a wrong shear strain rate for a ply thickness under a
+load linear over the section (up to 27 % of the largest component), on Windows only. Every other
+component was right.
+
+**Root cause.** The rate of the warping constraint was built from a second singular value
+decomposition of a matrix summed in another order. A round-off difference can turn the sign of a
+singular vector, and the rate then belonged to another basis than the constraint itself.
+
+**Fix.** The section keeps the transformation of its constraint's basis, and the rate uses it.
+
+**Verification.** `tests/test_thin_walled_derivatives.py::test_thermal_derivative_whatever_the_signs_of_the_singular_vectors`
+turns the signs at random and fails before the fix with the numbers seen on Windows.
+
 ### TW-002
 
 **Status:** Fixed 2026-12-16 ([#303](https://github.com/samhughes-fea/anisotropic-section-model/issues/303), [#304](https://github.com/samhughes-fea/anisotropic-section-model/pull/304)); found by the 2026-12-12 review of #243.

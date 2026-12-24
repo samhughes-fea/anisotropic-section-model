@@ -236,25 +236,20 @@ def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
 def _constraint_derivative(an, laminate_id: int) -> np.ndarray:
     """``d D`` of the warping constraint per unit wall thickness of laminate ``laminate_id``.
 
-    ``D`` spans ``int t U^T U`` (``U`` the displacement interpolation) times the rigid modes (``_matrices``; orthonormal,
-    ``D = M2 R V / s`` with the kept singular vectors). Only its span constrains the warping,
-    so holding ``V`` and ``s`` gives the same tangent of the solution's primal part; the span
+    ``D`` spans ``int t U^T U`` (``U`` the displacement interpolation) times the rigid modes
+    (orthonormal, ``D = M2 R V / s`` with the kept singular vectors, whose ``V / s``
+    ``_matrices`` keeps as ``T``). Only its span constrains the warping, so holding ``V`` and
+    ``s`` gives the same tangent of the solution's primal part; the span
     moves with the walls' thickness, and the rigid warping it removes (``w = y`` with a
     shear ``gamma_xy``, ...) is not energy-free in the free strains of a load, so a
     thickness reaches the free beam's shear strains through it."""
     nd = an.n_law_dof
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
     dM2 = np.zeros((nd, nd))
-    M2 = np.zeros((nd, nd))
     for g in (p.law for p in an._gauss_points):
-        Ng = g.weight * g.U_local.T @ g.U_local
-        np.add.at(M2, np.ix_(g.dofs, g.dofs), g.thickness * Ng)
         if lid_of[g.wall_id] == laminate_id:
-            np.add.at(dM2, np.ix_(g.dofs, g.dofs), Ng)
-    R = an._law_rigid_modes
-    _, sv, Vt = np.linalg.svd(M2 @ R, full_matrices=False)
-    keep = sv > 1e-12 * sv[0]
-    return dM2 @ R @ (Vt[keep].T / sv[keep])
+            np.add.at(dM2, np.ix_(g.dofs, g.dofs), g.weight * g.U_local.T @ g.U_local)
+    return dM2 @ an._law_rigid_modes @ an._matrices["T"]
 
 
 def _with_multipliers(an, W: np.ndarray, P: np.ndarray, top: np.ndarray) -> np.ndarray:

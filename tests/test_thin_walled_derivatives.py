@@ -125,6 +125,22 @@ def test_thermal_free_beam(load, parameter, hoop):
     _close(d.forces, _five_point([r.forces for r in rebuilt], h), 1e-8)
 
 
+@pytest.mark.parametrize("hoop", ["deformable", "free", "restrained"])
+def test_thermal_derivative_whatever_the_signs_of_the_singular_vectors(hoop, monkeypatch):
+    """The warping constraint's derivative holds for any signs LAPACK gives its basis (TW-004)."""
+    svd, rng = np.linalg.svd, np.random.default_rng(0)
+
+    def turned(a, **kw):
+        U, s, Vt = svd(a, **kw)
+        sign = rng.choice([-1.0, 1.0], len(s))
+        return U * sign, s, Vt * sign[:, None]
+
+    monkeypatch.setattr(np.linalg, "svd", turned)
+    for parameter in ("flange thickness", "web thickness"):
+        for _ in range(3):
+            test_thermal_free_beam("linear", parameter, hoop)
+
+
 def test_thermal_contract_field():
     """``section_derivative(hygrothermal=)`` fills the field that ``section_analysis_derivative``
     passes on, in frame B, matching the station's own field."""

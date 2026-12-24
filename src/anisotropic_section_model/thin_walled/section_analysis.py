@@ -532,9 +532,12 @@ class ThinWalledSectionAnalysis:
             np.add.at(M2, ix, wt * g.thickness * g.U_local.T @ g.U_local)
         D = M2 @ self._law_rigid_modes
         # Collinear walls make the modes dependent (e.g. w = z vanishes on a strip at z = 0).
-        U, sv, _ = np.linalg.svd(D, full_matrices=False)
-        D = U[:, sv > 1e-12 * sv[0]]
-        return {"E": E, "C": C, "R": R, "L": Lm, "Ly": Ly, "A": A, "Q": Q, "D": D}
+        U, sv, Vt = np.linalg.svd(D, full_matrices=False)
+        keep = sv > 1e-12 * sv[0]
+        #: ``D = M2 modes T``: the layup derivative needs this very ``T``, since a second
+        #: decomposition may turn a singular vector's sign
+        return {"E": E, "C": C, "R": R, "L": Lm, "Ly": Ly, "A": A, "Q": Q, "D": U[:, keep],
+                "T": Vt[keep].T / sv[keep]}
 
     @cached_property
     def _system(self) -> npt.NDArray[np.float64]:
