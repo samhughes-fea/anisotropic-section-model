@@ -104,6 +104,7 @@ multiplies them by its own state at each of its Gauss points.
 | (R11.2) quartic | `axial_points` | both engines | the corotational elements' quartic (Wagner) term |
 | (R11.3) GBT | `gbt_geometric_terms` | `CrossSectionModes.geometric_tensor` (thin-walled and solid) | `LinearGBTBeamElement3D.linear_geometric_stiffness_matrix`: local, distortional and global buckling in one eigenproblem |
 | Brazier | `gbt_brazier_terms` | `CrossSectionModes.brazier_tensor` (thin-walled and solid) | `CorotationalGBTBeamElement3D`: Brazier flattening under large bending |
+| Brazier on a mode basis | `mode_basis.brazier` (contract 3.19) | `solid.section_dynamics.brazier_terms` ([R17](R17_section_dynamics.md) section 3.9) | the general mode element's corotational core (1d-fem E3) |
 
 ## 6. Limits
 
