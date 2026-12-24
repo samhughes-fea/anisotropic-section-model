@@ -212,6 +212,28 @@ def test_curved_stiffness_derivative_matches_differences():
 
 
 # ---------------------------------------------------------------------- its limits, and GBT
+@pytest.mark.parametrize("hoop", ["deformable", "free"])
+def test_a_wall_far_shorter_than_it_is_thick_keeps_its_through_thickness_stress(hoop):
+    """TW-005: a corner cut off by a 0.04 mm wall. Its ``sigma_nn``, two ``s`` rates of the wall
+    strains, was all round-off: on a blade section, far above the in-plane stresses."""
+    lams = {lid: WallLaminate([make_ply(CARBON, 10 * t, a) for a, t in plies]) for lid, plies in PLIES.items()}
+    pts = {1: (0.0, 0.0), 2: (3.0, 0.0), 3: (3.0, 1.0), 4: (0.0, 1.0), 5: (3.0 - 4e-5, 1.0)}
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 5, 1), MidlineWall(4, 5, 4, 1),
+             MidlineWall(5, 4, 1, 2)]
+    cut = ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), lams, hoop=hoop)
+    whole = ThinWalledSectionAnalysis(MidlineGeometry({k: pts[k] for k in (1, 2, 3, 4)}, [
+        MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1), MidlineWall(5, 4, 1, 2)]),
+        lams, hoop=hoop)
+    assert _relative(cut.stiffness, whole.stiffness) < 1e-6
+    short, corner = (SaintVenantRecovery(an).at(3, 2e-5, FORCES).plies for an in (cut, whole))
+    largest = max(np.abs(p.stress_wall).max() for p in corner)
+    for a, b in zip(short, corner):
+        np.testing.assert_allclose(a.stress_wall, b.stress_wall, atol=1e-3 * largest)
+        assert a.tau_xn == pytest.approx(b.tau_xn, abs=1e-3 * largest)
+        assert a.tau_sn == pytest.approx(b.tau_sn, abs=1e-3 * largest)
+        assert a.sigma_nn == pytest.approx(b.sigma_nn, abs=1e-3 * largest)
+
+
 def test_walls_in_separate_pieces_are_refused():
     geo = MidlineGeometry({1: (0.0, 0.0), 2: (0.1, 0.0), 3: (0.0, 0.1), 4: (0.1, 0.1)},
                           [MidlineWall(1, 1, 2, 1), MidlineWall(2, 3, 4, 1)])

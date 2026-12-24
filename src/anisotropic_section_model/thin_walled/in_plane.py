@@ -21,7 +21,7 @@ warping element is.
 
 Public API
 ----------
-RING_DOFS, ring_shapes, ring_rotation.
+RING_DOFS, ring_shapes, ring_rotation, ring_rigid.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from typing import NamedTuple, Tuple
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["RING_DOFS", "RingShapes", "ring_shapes", "ring_rotation"]
+__all__ = ["RING_DOFS", "RingShapes", "ring_shapes", "ring_rotation", "ring_rigid"]
 
 Array = npt.NDArray[np.float64]
 
@@ -76,3 +76,13 @@ def ring_rotation(t: npt.ArrayLike, n: npt.ArrayLike) -> Tuple[Array, Array]:
         R[j, j:j + 2] = t
         R[j + 1, j:j + 2] = n
     return R, np.column_stack([t, n])
+
+
+def ring_rigid(r: npt.ArrayLike) -> Array:
+    """(9, 3): the element's global unknowns when it moves as a rigid body with ``(u_y, u_z, theta)``
+    of its first end; ``r = (y, z)`` runs from the first end to the second."""
+    y, z = np.asarray(r, dtype=np.float64)
+    out = np.zeros((RING_DOFS, 3))
+    out[:3] = out[3:6] = np.eye(3)
+    out[3:5, 2] = -z, y
+    return out

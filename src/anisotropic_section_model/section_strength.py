@@ -871,7 +871,7 @@ class SectionStrength:
 
             def dfield(ss, wid=wid):
                 g = an.point_at(wid, ss).law
-                e = g.Z @ dr.free_strains + g.B_local @ dr.warping[g.dofs]
+                e = g.Z @ dr.free_strains + g.warping_strains(dr.warping[g.dofs])
                 return e, np.zeros_like(e)
 
             def state(si, wid=wid, a=a, t=t):

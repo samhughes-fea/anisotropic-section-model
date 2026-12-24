@@ -326,7 +326,7 @@ class HygrothermalSectionResponse:
         """Wall strains of the free beam at distance ``s`` along a wall as the section's wall law
         takes them (``ThinWalledSectionAnalysis.law_strains_at``)."""
         g = self.analysis.point_at(wall_id, s).law
-        return np.asarray(g.Z @ self.free_strains + g.B_local @ self.warping[g.dofs], dtype=np.float64)
+        return np.asarray(g.Z @ self.free_strains + g.warping_strains(self.warping[g.dofs]), dtype=np.float64)
 
     def residual_wall_forces_at(self, wall_id: int, s: float) -> Array:
         """Kept wall forces (4,) of the free beam, ``K e - h_c``, order ``[N_xx, N_xs, M_xx, M_xs]``.
