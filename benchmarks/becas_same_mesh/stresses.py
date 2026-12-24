@@ -426,8 +426,9 @@ def report(out: Dict, prov: Dict) -> str:
     for i, n in enumerate((1, 2, 4)):
         lines.append(f"| {n} | {f['elements'][i]} | {f['K'][i]:.1e} | {f['stress'][i]:.2e} | {f['strain_xz'][i]:.2e} | "
                      f"{f['strain_yz'][i]:.2e} | {f['strain_zz'][i]:.2e} | {f['strain_in_plane'][i]:.1e} |")
-    lines += ["", "Gates (`TOLERANCE`, `TOLERANCE_AS_BECAS`): round-off on the boxes, about twice the recorded gap on "
-              "the curved cases, and a few 1e-6 or better at BECAS's points."]
+    gates = ("Gates (`TOLERANCE`, `TOLERANCE_AS_BECAS`): round-off on the boxes, about twice the recorded gap on "
+             "the curved cases, and a few 1e-6 or better at BECAS's points.")
+    lines += ["", gates]
     return "\n".join(lines + [""])
 
 

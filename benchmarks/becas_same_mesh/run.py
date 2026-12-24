@@ -314,8 +314,9 @@ def report(out: Dict, ran: bool) -> str:
     if not any("BECAS, same mesh" in r["comparisons"] for r in out.values()):
         L += ["**BECAS has not been run on these meshes yet** (no MATLAB or Octave where this was "
               "generated). The comparisons below are against BECAS's published values and VABS.", ""]
-    L += ["## Summary", "", "| case | mesh | elements | reference | max scaled | max term % | mass max scaled | mass, BECAS's points | "
-          "shear centre / size | tension centre / size |",
+    head = ("| case | mesh | elements | reference | max scaled | max term % | mass max scaled | mass, BECAS's points | "
+            "shear centre / size | tension centre / size |")
+    L += ["## Summary", "", head,
           "|---|---|---|---|---|---|---|---|---|---|"]
     for case, r in out.items():
         if not r["comparisons"]:
