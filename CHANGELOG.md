@@ -68,7 +68,7 @@
 
 ### Fixed
 
-- A deformable thin-walled section no longer keeps its matrices dense: a detailed blade section (81 walls, 2916 unknowns) holds 14 MB instead of 263 MB, and the rigid one 6 MB instead of 34 MB. Results are the same to round-off (bug log TW-006) (#PRN).
+- A deformable thin-walled section no longer keeps its matrices dense: a detailed blade section (81 walls, 2916 unknowns) holds 14 MB instead of 263 MB, and the rigid one 6 MB instead of 34 MB. Results are the same to round-off (bug log TW-006) (#386).
 - The through-thickness stress `sigma_nn` and `tau_sn` of a deformable thin-walled section were round-off in walls far shorter than they are thick (3 × 10¹¹ Pa in a 0.04 mm wall of a blade section, now 8 Pa). Wall strains are evaluated without the wall's rigid movement, and their rates along the wall come from the element's own polynomial instead of a narrow stencil (bug log TW-005) (#384).
 - The thickness derivative of a linear thermal load's free shear strain (`hygrothermal_derivative`, `section_derivative(hygrothermal=)`) no longer depends on the signs LAPACK gives the warping constraint's basis; on some computers it was wrong by up to 27 % of the largest component (TW-004) (#382).
 - `SectionSpectrum(omega=)` no longer raises `Factor is exactly singular` when its Newton refinement lands exactly on an eigenvalue: the refinement stops there (SM-021, worked example 54 on main) (#371) (#355).
