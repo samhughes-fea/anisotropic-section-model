@@ -385,6 +385,16 @@ counts as what it is. The slip is one more unknown per foot, added to the node's
 shear stiffness $k\,d$ and no other. Nothing is fitted, and both $d$ and the slip vanish with the
 wall thickness.
 
+**A web that leans** stands to one side of its section point: its line leaves the wall under it
+at the face, a distance $a\cot\theta$ along that wall for a face at height $a$. Its shear flow
+enters the wall there, so that is where its end is tied: the wall under it has a node at the foot
+of the normal through the web's end, the web's end shares that node's unknowns (the warping and
+the frame's), and $\mathbf v$ in (R2.12) runs from that node to the end, along the normal. Tied at
+the section point instead, the flow would cross the length $a\cot\theta$ of the wall on the wrong
+side of the web: $GA$ moves by 0.2 % for each millimetre under a 70 mm cap, 5 % at 37°. The node is
+an element end of the wall under it, since a flow that enters inside a cubic element is poorly
+carried (2.8 % with one element, 0.8 % with four).
+
 **What it changes** (2D solid sections with the webs standing on the caps' faces as
 reference; a 1.4 m by 0.66 m box, carbon caps laid inside their reference line, $\pm45°$ glass webs;
 solid over thin-walled, flapwise shear and torsion):
@@ -395,7 +405,8 @@ solid over thin-walled, flapwise shear and torsion):
 | 70 mm caps, 4 mm webs | 1.233 | 0.993 | 1.187 | 0.992 |
 | 70 mm caps, 20 mm webs | 1.154 | 0.988 | 1.101 | 0.991 |
 | 120 mm caps, 20 mm webs | 1.355 | 0.966 | 1.225 | 0.973 |
-| 70 mm caps, 20 mm webs leaning 37° | 1.229 | 1.057 | 1.132 | 1.001 |
+| 70 mm caps, 20 mm webs leaning 37° | 1.229 | 1.004 | 1.132 | 1.001 |
+| 120 mm caps, 20 mm webs leaning 37° | 1.465 | 0.990 | 1.269 | 0.987 |
 | 34 mm sandwich panels, 4 mm webs | 0.914 | 0.994 | 0.944 | 0.996 |
 
 Axial and bending stiffness are within 0.1 % of the solid's in every row with `faces` (up to
@@ -543,10 +554,8 @@ walls until they are checked ([D9](../d/D9_roadmap.md)).
   Third, the thickness does not change (`strain` has no $\varepsilon_{nn}$).
 - **Walls in separate pieces** have nothing to hold them in place in the section plane, so a
   deformable section refuses them. A rigid one takes them.
-- **Junctions.** A web that leans takes its foot rigidly along its own line through the wall it
-  stands on, which leaves out that wall's own shear over the lean: 6 % too soft in $GA$ for a 20 mm
-  web leaning 37° under 70 mm caps, where an upright one is within 1.2 %. Three or more walls with
-  no two that carry on stay at their section point.
+- **Junctions.** Three or more walls with no two that carry on stay at their section point, and
+  so does a joint that would leave a wall less than a fifth of its length.
 - **Straight walls.** Curved walls are represented by several straight ones.
 - **The rigid section's hoop options.** `"free"` lets every wall bend round on its own and
   `"restrained"` not at all. The section decides between them itself when it is deformable: in a

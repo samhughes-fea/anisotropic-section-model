@@ -73,11 +73,15 @@ class WallEnd(NamedTuple):
     material. ``shear``: shear flow per slip [N/m^2] of the buried part, ``None`` if rigid.
     ``rise``: at a corner, the height [m] of the walls' joint above this wall's reference line,
     along its normal: the joint is where the mid-planes meet, and the wall's end hangs from it
-    along its own normal, as every point of a Kirchhoff wall does."""
+    along its own normal, as every point of a Kirchhoff wall does. ``host`` and ``lean``: a wall that
+    ends on a face stands a distance ``lean`` [m] along wall ``host`` from the section point, where
+    the normal of ``host`` through its foot meets the reference line; 0 for a wall square to the face."""
 
     clear: Any = 0.0
     shear: Any = None
     rise: Any = 0.0
+    host: Any = None
+    lean: Any = 0.0
 
 
 class _Stack:
@@ -156,7 +160,9 @@ def _joint(out: Array, normal: Array, stacks: List[_Stack]) -> List[WallEnd]:
                 arm = arm + (face - stacks[i].centre) * np.sign(sine) / len(on)
             else:
                 width = stacks[k].thickness / abs(float(out[k] @ normal[on[0]]))
-                ends[k] = WallEnd(float(clear), float(_foot_shear([stacks[i] for i in on], arm, width)))
+                host = a if float(out[k] @ out[a]) >= float(out[k] @ out[b]) else b
+                ends[k] = WallEnd(float(clear), float(_foot_shear([stacks[i] for i in on], arm, width)),
+                                  0.0, host, float(clear) * float(out[k] @ out[host]))
         return ends
     if m > 2 or abs(float(out[a][0] * out[b][1] - out[a][1] * out[b][0])) < MIN_SINE:
         return ends
@@ -177,7 +183,7 @@ def _ends(section, stacks: Mapping[int, _Stack], skip: Optional[set] = None) -> 
         out = np.array([section.tangent(w) * (1.0 if w.start == pid else -1.0) for w in walls])
         nrm = np.array([section.normal(w) for w in walls])
         for w, end in zip(walls, _joint(out, nrm, [stacks[w.laminate_id] for w in walls])):
-            found[(w.wall_id, pid)] = end
+            found[(w.wall_id, pid)] = end if end.host is None else end._replace(host=walls[end.host].wall_id)
     return {w.wall_id: (found.get((w.wall_id, w.start), WallEnd()), found.get((w.wall_id, w.end), WallEnd()))
             for w in section.walls}
 
