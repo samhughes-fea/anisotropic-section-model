@@ -369,3 +369,39 @@ def test_a_fold_at_the_end_of_an_open_run_is_refused():
     lam = WallLaminate([Ply(CFRP, 0.0, 1e-3) for _ in range(12)])
     with pytest.raises(ValueError, match=r"walls \[1, 2\].*thicker than the turn"):
         SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), {1: lam}, elements_along=2)
+
+
+def _stepped_box(panels_first):
+    """A box of 18 mm panels that carry on into 72 mm caps, with two sandwich webs on the caps."""
+    from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
+    cap = card_from_constants(114e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
+    panel = card_from_constants(25e9, 12e9, 6e9, 0.4, 4e9, 4e9, 1900.0)
+    face = card_from_constants(12e9, 12e9, 10e9, 0.45, 4e9, 4.2e9, 1900.0)
+    core = card_from_constants(80e6, 80e6, 80e6 / 2.6, 0.3, 80e6 / 2.6, 80e6 / 2.6, 100.0)
+    a, h, yc, yw = 1.0, 0.33, 0.25, 0.15
+    points = {1: (-a, -h), 2: (-yc, -h), 3: (-yw, -h), 4: (yw, -h), 5: (yc, -h), 6: (a, -h),
+              7: (a, h), 8: (yc, h), 9: (yw, h), 10: (-yw, h), 11: (-yc, h), 12: (-a, h)}
+    panels = [(1, 2, 1), (5, 6, 1), (7, 8, 1), (11, 12, 1)]
+    caps = [(2, 3, 2), (3, 4, 2), (4, 5, 2), (8, 9, 2), (9, 10, 2), (10, 11, 2)]
+    webs = [(3, 10, 3), (4, 9, 3)]
+    walls = (panels + caps if panels_first else caps + panels) + webs
+    laminates = {1: WallLaminate([make_ply(panel, 0.018, 0.0)], offset=0.009),
+                 2: WallLaminate([make_ply(cap, 0.072, 0.0)], offset=0.036),
+                 3: WallLaminate([make_ply(face, 0.0009, 0.0), make_ply(core, 0.02, 0.0), make_ply(face, 0.0009, 0.0)])}
+    return MidlineGeometry(points, [MidlineWall(i + 1, *w) for i, w in enumerate(walls)]), laminates
+
+
+def test_a_thin_wall_listed_first_does_not_hold_the_end_of_the_thicker_wall_it_carries_on_into():
+    """SM-023 (#391): with the panel as master, the cap's end face beyond the panel was pinned
+    to the panel's corner, and the section was 30 % too stiff in flapwise shear with 6
+    elements along a wall and 43 % with 12. The thicker wall is the master whichever is listed
+    first, so the listing order and the mesh size no longer matter."""
+    def compliance(panels_first, along, rows):
+        mesh = SectionMesh.from_thin_walled(*_stepped_box(panels_first), elements_along=along, rows_per_ply=rows)
+        assert mesh.ties
+        from anisotropic_section_model.solid import SolidSectionAnalysis
+        return np.diag(np.linalg.inv(SolidSectionAnalysis(mesh).stiffness))
+
+    coarse = compliance(True, 6, 1)
+    np.testing.assert_allclose(coarse, compliance(False, 6, 1), rtol=2e-3)
+    np.testing.assert_allclose(coarse, compliance(True, 12, 2), rtol=1e-2)

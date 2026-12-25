@@ -41,7 +41,7 @@ requests.
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
-| [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Open | – | – |
+| [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #PRNUM | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -1066,7 +1066,7 @@ annotations.
 
 ### SM-023
 
-**Status:** Open, found 2026-12-25 ([#391](https://github.com/samhughes-fea/anisotropic-section-model/issues/391)).
+**Status:** Fixed in #PRNUM, found 2026-12-25 ([#391](https://github.com/samhughes-fea/anisotropic-section-model/issues/391)).
 
 **Symptom.** A box of 18 mm panels that carry on into 72 mm caps, the panels listed first, with
 two sandwich webs on the caps: the mesh of `SectionMesh.from_thin_walled` is 30 % too stiff in
@@ -1080,5 +1080,10 @@ checking `junctions="faces"` (#388) on the section of SM-008.
 and clamps a slave node outside the master's strip into its nearest element. With the thinner
 wall as master, the thicker wall's end face beyond it is tied to the thinner wall's corner.
 
-**Fix proposed.** The thickest wall at a joint is the master: within 0.3 % of the grid at
-both mesh sizes.
+**Fix.** Where two walls in line with different thicknesses are tied, the thicker one is the
+master whichever is listed first (`_thicker_first`): the thinner wall's end edge lies on the
+thicker one's, so every tied node is on its master. The box is within 0.7 % of the grid with 6
+elements along a wall. `junctions="tie"` keeps the listing order, as documented.
+
+**Regression test.** `tests/test_solid_section_mesh.py::test_a_thin_wall_listed_first_does_not_hold_the_end_of_the_thicker_wall_it_carries_on_into`
+(the listing order and the mesh size no longer matter; 37 % apart before).
