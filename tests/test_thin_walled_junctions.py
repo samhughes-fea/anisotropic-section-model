@@ -84,6 +84,35 @@ def test_shear_and_torsion_under_thick_caps_follow_the_solid_section(cap, web, t
     np.testing.assert_allclose(faces, solid, rtol=tol)
 
 
+@pytest.mark.parametrize("lean", [0.08, 0.25])
+def test_a_web_that_leans_follows_the_solid_section(lean):
+    """Its shear flow enters the cap under its foot, not at the section point: carried there
+    along its own line, a 20 mm web leaning 37 degrees under 70 mm caps was 6 % too soft."""
+    section, laminates = _box(lean), {1: _cap(0.07), 2: _web(20e-3)}
+    solid = _diagonal(_solid(section, laminates).stiffness)
+    an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    np.testing.assert_allclose(_diagonal(an.stiffness), solid, rtol=0.02)
+    # the cap has a node under each foot, so its own elements do not matter
+    fine = ThinWalledSectionAnalysis(section, laminates, junctions="faces", n_sub=4)
+    np.testing.assert_allclose(_diagonal(fine.stiffness), _diagonal(an.stiffness), rtol=2e-3)
+
+
+def test_a_leaning_web_does_not_depend_on_where_the_cap_has_its_reference_line():
+    """The same box drawn with the caps' reference lines on their outer faces and through their
+    middles: the webs' section points move along the webs' lines, the material does not."""
+    t, lean = 0.07, 0.25
+    middle = WallLaminate([make_ply(CARBON, t, 0)])
+    outer = ThinWalledSectionAnalysis(_box(lean), {1: _cap(t), 2: _web(20e-3)}, junctions="faces")
+    shift = 0.5 * t * lean / H
+    points = {1: (-A, -H + t / 2), 2: (-YW - lean + shift, -H + t / 2), 3: (YW - lean + shift, -H + t / 2),
+              4: (A, -H + t / 2), 5: (A, H - t / 2), 6: (YW + lean - shift, H - t / 2),
+              7: (-YW + lean - shift, H - t / 2), 8: (-A, H - t / 2)}
+    inner = ThinWalledSectionAnalysis(MidlineGeometry(points, _box().walls), {1: middle, 2: _web(20e-3)},
+                                      junctions="faces")
+    np.testing.assert_allclose(_diagonal(inner.stiffness), _diagonal(outer.stiffness), rtol=2e-3)
+    assert inner.mass_properties["m"] == pytest.approx(outer.mass_properties["m"], rel=1e-9)
+
+
 def test_walls_that_run_to_the_section_points_are_too_soft_in_shear_under_thick_caps():
     section, laminates = _box(), {1: _cap(0.07), 2: _web(4e-3)}
     solid = _diagonal(_solid(section, laminates).stiffness)

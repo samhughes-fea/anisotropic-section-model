@@ -395,18 +395,21 @@ class ThinWalledSectionAnalysis:
         sec = self.section
         point_dof: Dict[int, int] = {pid: i for i, pid in enumerate(sorted(sec.points))}
         n = len(point_dof)
-        n_nodes = 3 * self.n_sub + 1
+        self._set_breaks()
         self._wall_dofs: Dict[int, List[int]] = {}
         self._wall_node_s: Dict[int, npt.NDArray[np.float64]] = {}
         for w in sec.walls:
+            ends = self._breaks[w.wall_id]
             wd = [point_dof[w.start]]
-            for _ in range(n_nodes - 2):
+            for _ in range(3 * (len(ends) - 1) - 1):
                 wd.append(n)
                 n += 1
             wd.append(point_dof[w.end])
-            s0, s1 = self.wall_span(w.wall_id)
             self._wall_dofs[w.wall_id] = wd
-            self._wall_node_s[w.wall_id] = np.linspace(s0, s1, n_nodes)
+            self._wall_node_s[w.wall_id] = np.concatenate(
+                [np.linspace(a, b, 4)[:-1] for a, b in zip(ends[:-1], ends[1:])] + [ends[-1:]])
+        for (wall_id, e), (host, i) in self._stands.items():     # a wall that leans ends on the node under it
+            self._wall_dofs[wall_id][-e] = self._wall_dofs[host][3 * i]
         self.n_dof = n
         self.point_dof = point_dof
         self._in_plane_dofs: Dict[int, List[npt.NDArray[np.int64]]] = {}
@@ -429,18 +432,54 @@ class ThinWalledSectionAnalysis:
         first, last = self._ends[wall_id]
         return float(first.clear), self.section.length(w) - float(last.clear)
 
+    def _set_breaks(self) -> None:
+        """The ends of each wall's elements, ``n_sub`` equal ones on its own material, and one more
+        where a wall that leans stands on it: its shear flow enters there, at the foot of the
+        normal through its end (``WallEnd.lean``), so the wall under it has a node there."""
+        sec = self.section
+        self._breaks: Dict[int, npt.NDArray[np.float64]] = {}
+        #: ``{(wall id, end): (the wall under it, the index of its node there)}``
+        self._stands: Dict[Tuple[int, int], Tuple[int, int]] = {}
+        for w in sec.walls:
+            s0, s1 = self.wall_span(w.wall_id)
+            self._breaks[w.wall_id] = np.linspace(s0, s1, self.n_sub + 1)
+        feet: List[Tuple[int, int, int, float, float]] = []
+        for w in sec.walls:
+            for e, end in enumerate(self._ends[w.wall_id]):
+                if end.host is None:
+                    continue
+                host = sec.wall(end.host)
+                pid = w.end if e else w.start
+                s = float(end.lean) if host.start == pid else sec.length(host) - float(end.lean)
+                s0, s1 = self.wall_span(host.wall_id)
+                gap = 0.02 * (s1 - s0) / self.n_sub
+                if s0 + gap < s < s1 - gap:
+                    feet.append((w.wall_id, e, host.wall_id, s, gap))
+        for _, _, under, s, gap in feet:
+            ends = self._breaks[under]
+            if np.min(np.abs(ends - s)) > gap:
+                self._breaks[under] = np.sort(np.append(ends, s))
+        for wall_id, e, under, s, _ in feet:
+            self._stands[(wall_id, e)] = (under, int(np.argmin(np.abs(self._breaks[under] - s))))
+
     def _build_in_plane_dofs(self, first: int) -> int:
         """Number the in-plane unknowns from ``first``: ``(u_y, u_z, theta)`` of the section points
         and of the nodes between a wall's elements, then each element's three bubbles."""
         sec = self.section
         self._check_connected()
         n = first + 3 * len(self.point_dof)
+        frame_nodes: Dict[int, List[int]] = {}
         for w in sec.walls:
             nodes = [first + 3 * self.point_dof[w.start]]
-            for _ in range(self.n_sub - 1):
+            for _ in range(len(self._breaks[w.wall_id]) - 2):
                 nodes.append(n)
                 n += 3
             nodes.append(first + 3 * self.point_dof[w.end])
+            frame_nodes[w.wall_id] = nodes
+        for (wall_id, e), (host, i) in self._stands.items():
+            frame_nodes[wall_id][-e] = frame_nodes[host][i]
+        for w in sec.walls:
+            nodes = frame_nodes[w.wall_id]
             elements = []
             for i, j in zip(nodes[:-1], nodes[1:]):
                 elements.append(np.r_[i:i + 3, j:j + 3, n:n + 3].astype(np.int64))
@@ -479,18 +518,19 @@ class ThinWalledSectionAnalysis:
         a, _ = sec.endpoints(w)
         t = sec.tangent(w)
         nrm = sec.normal(w)
-        s0, s1 = self.wall_span(w.wall_id)
-        le = (s1 - s0) / self.n_sub
+        ends = self._breaks[w.wall_id]
+        s0, s1, last = ends[0], ends[-1], len(ends) - 2
+        le = ends[k + 1] - ends[k]
         dof = self._wall_dofs[w.wall_id][3 * k: 3 * k + 4]
         Nsh, dN = _cubic_lagrange(xg)
         dNs = dN * 2.0 / le
-        s = s0 + le * (k + 0.5 * (1.0 + xg))
+        s = ends[k] + 0.5 * le * (1.0 + xg)
         p = a + s * t
         y, z = p
         h = y * t[1] - z * t[0]
         rn = y * nrm[1] - z * nrm[0]
         # (local node, v) of the element's ends that hang off a joint: v runs from the joint to the node
-        offs = [(j, v) for j, v, at in ((0, self._arm(w, 0), k == 0), (3, self._arm(w, 1), k == self.n_sub - 1))
+        offs = [(j, v) for j, v, at in ((0, self._arm(w, 0), k == 0), (3, self._arm(w, 1), k == last))
                 if at and np.any(v)]
         shear = np.array([0.0, 0.0, 0.0, t[0], t[1], h])
         Z = np.zeros((4, 6))
@@ -522,7 +562,7 @@ class ThinWalledSectionAnalysis:
 
         ring = ring_shapes(0.5 * (1.0 + xg), le)
         R, V = ring_rotation(t, nrm)
-        slips = [(j, self._slip_dofs[(w.wall_id, e)]) for j, e, at in ((0, 0, k == 0), (3, 1, k == self.n_sub - 1))
+        slips = [(j, self._slip_dofs[(w.wall_id, e)]) for j, e, at in ((0, 0, k == 0), (3, 1, k == last))
                  if at and (w.wall_id, e) in self._slip_dofs]
         ne = 4 + RING_DOFS + len(slips)
         kept = list(KEPT_ROWS)
@@ -560,17 +600,23 @@ class ThinWalledSectionAnalysis:
         """From the joint that end ``e`` of wall ``w`` hangs from to the wall's first or last node: along
         the wall from its section point, or at a corner along its normal from where the mid-planes meet."""
         end = self._ends[w.wall_id][e]
+        if (w.wall_id, e) in self._stands:        # from the node under it on the wall it stands on
+            host, i = self._stands[(w.wall_id, e)]
+            under = self.section.wall(host)
+            p = self.section.endpoints(under)[0] + self._breaks[host][i] * self.section.tangent(under)
+            a, b = self.section.endpoints(w)
+            return (b - float(end.clear) * self.section.tangent(w) if e else a + float(end.clear) * self.section.tangent(w)) - p
         if end.rise:
             return -float(end.rise) * self.section.normal(w)
         return (1.0 if e == 0 else -1.0) * float(end.clear) * self.section.tangent(w)
 
     def _frame_node(self, w, j: int) -> npt.NDArray[np.float64]:
         """Position of frame node ``j`` (0 to ``n_sub``) of wall ``w``: the joint at its ends."""
-        s0, s1 = self.wall_span(w.wall_id)
-        p = self.section.endpoints(w)[0] + (s0 + j * (s1 - s0) / self.n_sub) * self.section.tangent(w)
+        ends = self._breaks[w.wall_id]
+        p = self.section.endpoints(w)[0] + ends[j] * self.section.tangent(w)
         if j == 0:
             return p - self._arm(w, 0)
-        return p - self._arm(w, 1) if j == self.n_sub else p
+        return p - self._arm(w, 1) if j == len(ends) - 1 else p
 
     @cached_property
     def _foot_points(self) -> List[_GaussPoint]:
@@ -613,20 +659,20 @@ class ThinWalledSectionAnalysis:
     def _gauss_points(self) -> List[_GaussPoint]:
         out: List[_GaussPoint] = []
         for w in self.section.walls:
-            for k in range(self.n_sub):
+            for k in range(len(self._breaks[w.wall_id]) - 1):
                 for xg, wg in zip(_GAUSS_X, _GAUSS_W):
                     out.append(self._point(w, k, xg, wg))
         return out
 
     def element_ends(self, wall_id: int) -> npt.NDArray[np.float64]:
-        """Distances along wall ``wall_id`` of its wall elements' end nodes (``n_sub + 1``)."""
+        """Distances along wall ``wall_id`` of its wall elements' end nodes: ``n_sub + 1``, and one
+        more under each wall that leans on it (``junctions="faces"``)."""
         return np.asarray(self._wall_node_s[wall_id][::3], dtype=np.float64)
 
     def gauss_s(self, wall_id: int) -> npt.NDArray[np.float64]:
         """Distances along wall ``wall_id`` of the section's Gauss points, element by element."""
-        s0, s1 = self.wall_span(wall_id)
-        le = (s1 - s0) / self.n_sub
-        return np.concatenate([s0 + le * (k + 0.5 * (1.0 + _GAUSS_X)) for k in range(self.n_sub)])
+        ends = self._breaks[wall_id]
+        return np.concatenate([a + 0.5 * (b - a) * (1.0 + _GAUSS_X) for a, b in zip(ends[:-1], ends[1:])])
 
     def point_at(self, wall_id: int, s: float) -> _GaussPoint:
         """Strain operators at distance ``s`` along wall ``wall_id`` (zero weight), within its
@@ -636,9 +682,14 @@ class ThinWalledSectionAnalysis:
         s0, s1 = self.wall_span(wall_id)
         if not s0 - 1e-12 * L <= s <= s1 + 1e-12 * L:
             raise ValueError(f"s = {s} is outside wall {wall_id} (its material runs from {s0} to {s1})")
-        le = (s1 - s0) / self.n_sub
-        k = min(max(int((s - s0) / le), 0), self.n_sub - 1)
-        return self._point(w, k, 2.0 * ((s - s0) / le - k) - 1.0)
+        k, xi = self._element_at(wall_id, s)
+        return self._point(w, k, xi)
+
+    def _element_at(self, wall_id: int, s: float) -> Tuple[int, float]:
+        """The element of wall ``wall_id`` that holds distance ``s``, and its natural coordinate there."""
+        ends = self._breaks[wall_id]
+        k = int(np.clip(np.searchsorted(ends, s, side="right") - 1, 0, len(ends) - 2))
+        return k, float(2.0 * (s - ends[k]) / (ends[k + 1] - ends[k]) - 1.0)
 
     @cached_property
     def _rigid_modes(self) -> npt.NDArray[np.float64]:
@@ -1022,10 +1073,7 @@ class ThinWalledSectionAnalysis:
         w = self.section.wall(wall_id)
         a, _ = self.section.endpoints(w)
         t = self.section.tangent(w)
-        s0, s1 = self.wall_span(wall_id)
-        le = (s1 - s0) / self.n_sub
-        k = min(max(int((s - s0) / le), 0), self.n_sub - 1)
-        xi = 2.0 * ((s - s0) / le - k) - 1.0
+        k, xi = self._element_at(wall_id, s)
         Nsh, _ = _cubic_lagrange(xi)
         y, z = a + s * t
         return float(Nsh @ omega[self._wall_dofs[wall_id][3 * k:3 * k + 4]] - (c[0] + c[1] * z - c[2] * y))
@@ -1284,7 +1332,6 @@ class ThinWalledSectionAnalysis:
                     third = False
         # the shear flow of a wall also crosses the part between its section point and its own material
         for w in self.section.walls:
-            t = self.section.tangent(w)
             a, b = self.section.endpoints(w)
             span = self.wall_span(w.wall_id)
             for e, (s, d, p) in enumerate(((span[0], span[0], a), (span[1], self.section.length(w) - span[1], b))):
@@ -1292,8 +1339,9 @@ class ThinWalledSectionAnalysis:
                     continue
                 g = self.point_at(w.wall_id, s).law
                 q = (g.K @ g.strains(sol["P0"], sol["P1"], sol["W0"], sol["W1"]))[g.kept[1]]
-                y, z = p + 0.5 * (g.position - p)
-                H[4:] += d * np.outer([t[0], t[1], y * t[0] + z * t[1]], q)
+                v = (-1.0 if e else 1.0) * self._arm(w, e)     # from where the end hangs to it, the way the flow runs
+                y, z = g.position - (-0.5 if e else 0.5) * v
+                H[4:] += np.outer([v[0], v[1], y * v[0] + z * v[1]], q)
         return {"H": H, "benscoter": Xb if benscoter else None, "third_order": Xt if third else None}
 
     @property
