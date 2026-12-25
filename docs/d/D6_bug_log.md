@@ -455,12 +455,15 @@ nodes at this station) and the thin-walled model's energy shear stiffness at thi
 Expected: the two models agree to the order of t/b, as at the other stations, or the
 difference is explained.
 
-**Update 2026-12-25 (#387).** Not the ties (SM-022). The spar caps are thick against the depth of the
-section there, and the solid's webs carry their shear only between the caps' inner faces,
-while the thin-walled webs run the whole way to the caps' reference line. With the caps thinned
-in both models the difference nearly goes away; with the ties gone it is larger, because the tied webs
-overlapped the caps. So the solid is right and the thin-walled section's webs are too long.
-Open until the thin-walled section ends its webs at the caps' faces.
+**Update 2026-12-25 (#387).** Not the ties (SM-022), and not the caps' eccentricity. The mid-lines
+stay on the skin's mid-surface and a cap enters as an offset in its laminate's A, B and D, by design
+(geometry kernel decision 0004), and that gives the bending stiffnesses to 0.1 % on a generic box with
+70 mm caps. The offset does not reach the webs: their laminate shears over the whole height
+between the skins' mid-surfaces, while the solid's webs shear only between the caps' inner
+faces. On that box the solid's flapwise shear stiffness is 1 % above the thin-walled one with 4 mm
+caps, 5 % with 20 mm and 23 % with 70 mm. With the ties gone the difference is larger,
+because the tied webs overlapped the caps. Open: the part of a web inside a cap is still to be
+put into the web's constitutive law, with the geometry left as it is.
 
 ### SM-010
 
