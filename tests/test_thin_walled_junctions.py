@@ -1,0 +1,187 @@
+"""Walls that end at each other's faces in the thin-walled section (``junctions="faces"``, #228).
+
+The mid-lines stay at the section points. Each wall counts only its own material, and the part
+of a web inside the wall it stands on carries the web's shear flow with that wall's transverse
+shear (``thin_walled.junctions``; R2 section 3.11). Checked against the 2D solid section, whose
+webs stand on the caps' faces.
+"""
+import numpy as np
+import pytest
+
+from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
+from anisotropic_section_model.thin_walled.junctions import WallEnd, wall_ends
+from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
+
+CARBON = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
+GLASS = card_from_constants(40e9, 10e9, 4e9, 0.28, 4e9, 3.5e9, 1900.0)
+FOAM = card_from_constants(80e6, 80e6, 80e6 / 2.6, 0.3, 80e6 / 2.6, 80e6 / 2.6, 100.0)
+A, H, YW = 0.7, 0.33, 0.3                      # half width, half height, webs' position [m]
+WEBS = (7, 8)
+
+
+def _box(lean=0.0):
+    """Two caps over the full width (walls counter-clockwise, normals inward) and two webs."""
+    points = {1: (-A, -H), 2: (-YW - lean, -H), 3: (YW - lean, -H), 4: (A, -H),
+              5: (A, H), 6: (YW + lean, H), 7: (-YW + lean, H), 8: (-A, H)}
+    pairs = [(1, 2, 1), (2, 3, 1), (3, 4, 1), (5, 6, 1), (6, 7, 1), (7, 8, 1), (2, 7, 2), (3, 6, 2)]
+    return MidlineGeometry(points, [MidlineWall(i + 1, *p) for i, p in enumerate(pairs)])
+
+
+def _cap(t):
+    """A cap laid inside its reference line (the skin's side), as a cap on a skin is."""
+    return WallLaminate([make_ply(CARBON, t, 0)], offset=0.5 * t)
+
+
+def _web(t):
+    return WallLaminate([make_ply(GLASS, t / 4, a) for a in (45, -45, -45, 45)])
+
+
+def _sandwich():
+    return WallLaminate([make_ply(GLASS, 2e-3, 45), make_ply(FOAM, 30e-3, 0), make_ply(GLASS, 2e-3, 45)])
+
+
+def _diagonal(K):
+    """Stiffnesses with the other section forces zero."""
+    return 1.0 / np.diag(np.linalg.inv(K))
+
+
+def _solid(section, laminates):
+    return SolidSectionAnalysis(SectionMesh.from_thin_walled(section, laminates, elements_along=6, rows_per_ply=1))
+
+
+def test_a_web_ends_at_the_face_of_the_cap_it_stands_on():
+    t, lean = 0.07, 0.25
+    section = _box(lean)
+    ends = wall_ends(section, {1: _cap(t), 2: _web(4e-3)})
+    sine = 2 * H / np.hypot(2 * H, 2 * lean)
+    for wid in WEBS:
+        for end in ends[wid]:
+            assert end.clear == pytest.approx(t / sine, rel=1e-12)
+            assert end.shear > 0.0
+    for wid in range(1, 7):                                   # the caps carry on through the joints
+        assert ends[wid][0].clear == ends[wid][1].clear == 0.0
+        assert ends[wid][0].shear is None
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.25])
+def test_the_mass_is_that_of_the_solid_section(lean):
+    section, laminates = _box(lean), {1: _cap(0.07), 2: _web(20e-3)}
+    solid = _solid(section, laminates).mass_properties
+    faces = ThinWalledSectionAnalysis(section, laminates, junctions="faces").mass_properties
+    points = ThinWalledSectionAnalysis(section, laminates).mass_properties
+    for key in ("m", "I_yy", "I_zz"):
+        assert faces[key] == pytest.approx(solid[key], rel=1e-4)
+    assert points["m"] > 1.03 * solid["m"]                    # the webs' feet counted twice
+
+
+@pytest.mark.parametrize("cap, web, tol", [(0.07, 4e-3, 0.01), (0.07, 20e-3, 0.01), (0.02, 4e-3, 0.01),
+                                           (0.12, 20e-3, 0.025)])
+def test_shear_and_torsion_under_thick_caps_follow_the_solid_section(cap, web, tol):
+    section, laminates = _box(), {1: _cap(cap), 2: _web(web)}
+    solid = _diagonal(_solid(section, laminates).stiffness)
+    faces = _diagonal(ThinWalledSectionAnalysis(section, laminates, junctions="faces").stiffness)
+    np.testing.assert_allclose(faces, solid, rtol=tol)
+
+
+def test_walls_that_run_to_the_section_points_are_too_soft_in_shear_under_thick_caps():
+    section, laminates = _box(), {1: _cap(0.07), 2: _web(4e-3)}
+    solid = _diagonal(_solid(section, laminates).stiffness)
+    points = _diagonal(ThinWalledSectionAnalysis(section, laminates).stiffness)
+    assert solid[4] / points[4] > 1.2 and solid[5] / points[5] > 1.15
+    np.testing.assert_allclose(points[:3], solid[:3], rtol=2e-3)     # the caps' offset carries these
+
+
+def test_a_web_on_a_sandwich_panel_slips_with_the_core():
+    """A rigid foot would be 10 % too stiff: the core lets the foot slip."""
+    section, laminates = _box(), {1: _sandwich(), 2: _web(4e-3)}
+    solid = _diagonal(_solid(section, laminates).stiffness)
+    an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    np.testing.assert_allclose(_diagonal(an.stiffness), solid, rtol=0.04)
+    an_rigid = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    an_rigid._ends = {w: tuple(WallEnd(e.clear) for e in ends) for w, ends in an._ends.items()}
+    an_rigid._build_dofs()
+    assert solid[4] / _diagonal(an_rigid.stiffness)[4] < 0.92
+
+
+def test_thin_walls_do_not_see_their_junctions():
+    section = _box()
+    for scale, least in ((1.0, 2e-3), (0.1, 2e-4)):
+        laminates = {1: _cap(0.02 * scale), 2: _web(4e-3 * scale)}
+        faces = _diagonal(ThinWalledSectionAnalysis(section, laminates, junctions="faces").stiffness)
+        points = _diagonal(ThinWalledSectionAnalysis(section, laminates).stiffness)
+        change = np.abs(faces / points - 1.0).max()
+        assert change > least
+        assert change < 0.06 * scale
+
+
+def test_reference_lines_on_the_mid_planes_leave_a_box_as_it_is():
+    points = {1: (-0.2, -0.1), 2: (0.2, -0.1), 3: (0.2, 0.1), 4: (-0.2, 0.1)}
+    section = MidlineGeometry(points, [MidlineWall(i + 1, i + 1, i % 4 + 2 if i < 3 else 1, 1) for i in range(4)])
+    laminates = {1: _web(8e-3)}
+    a = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    b = ThinWalledSectionAnalysis(section, laminates)
+    np.testing.assert_allclose(a.stiffness, b.stiffness, rtol=1e-12, atol=1e-6)
+    assert a.mass_properties == b.mass_properties
+
+
+def test_walls_given_by_their_outer_faces_end_where_their_mid_planes_meet():
+    """A box drawn by its outer faces: each wall loses half the other's thickness at a corner."""
+    b, h, t = 0.4, 0.2, 0.02
+    points = {1: (0.0, 0.0), 2: (b, 0.0), 3: (b, h), 4: (0.0, h)}
+    section = MidlineGeometry(points, [MidlineWall(i + 1, i + 1, i + 2 if i < 3 else 1, 1) for i in range(4)])
+    laminates = {1: WallLaminate([make_ply(GLASS, t, 0)], offset=0.5 * t)}       # the walls lie inside
+    an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    for ends in an._ends.values():
+        assert ends[0].clear == pytest.approx(0.5 * t) and ends[1].clear == pytest.approx(0.5 * t)
+    area = b * h - (b - 2 * t) * (h - 2 * t)
+    assert an.mass_properties["m"] == pytest.approx(1900.0 * area, rel=1e-12)
+    # the same box drawn by its mid-lines
+    mid = {1: (0.5 * t, 0.5 * t), 2: (b - 0.5 * t, 0.5 * t), 3: (b - 0.5 * t, h - 0.5 * t), 4: (0.5 * t, h - 0.5 * t)}
+    ref = ThinWalledSectionAnalysis(MidlineGeometry(mid, section.walls), {1: WallLaminate([make_ply(GLASS, t, 0)])})
+    np.testing.assert_allclose(_diagonal(an.stiffness), _diagonal(ref.stiffness), rtol=1e-9)
+
+
+def test_more_elements_along_a_wall_change_nothing():
+    section, laminates = _box(0.25), {1: _cap(0.07), 2: _web(20e-3)}
+    one = ThinWalledSectionAnalysis(section, laminates, junctions="faces").stiffness
+    three = ThinWalledSectionAnalysis(section, laminates, junctions="faces", n_sub=3).stiffness
+    np.testing.assert_allclose(three, one, rtol=1e-9, atol=1e-9 * np.abs(one).max())
+
+
+def test_the_shear_flow_adds_up_to_the_shear_forces():
+    section, laminates = _box(0.25), {1: _cap(0.07), 2: _web(20e-3)}
+    an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    terms = an.geometric_terms
+    np.testing.assert_allclose(terms[4:6, 3:5], np.eye(2), atol=1e-9)
+    np.testing.assert_allclose(terms[0, 0], 1.0, rtol=1e-12)
+
+
+def test_stresses_are_recovered_on_a_walls_own_material():
+    from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery
+
+    section, laminates = _box(), {1: _cap(0.07), 2: _web(4e-3)}
+    an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    assert an.wall_span(7) == pytest.approx((0.07, 2 * H - 0.07))
+    states = SaintVenantRecovery(an).along(7, [0, 0, 0, 0, 1e5, 0], n_points=5)
+    assert states[0].position[1] == pytest.approx(-H + 0.07)
+    # two webs carry nearly all the shear force over the height between the caps' mid-planes
+    flow = np.array([s.resultants[2] for s in states])
+    assert np.all(np.abs(flow) > 0.45 * 1e5 / (2 * H)) and np.all(np.abs(flow) < 0.55 * 1e5 / (2 * H - 0.07))
+    with pytest.raises(ValueError, match="outside wall"):
+        an.point_at(7, 0.01)
+
+
+def test_what_is_not_built_yet_says_so():
+    from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_derivative
+
+    section, laminates = _box(), {1: _cap(0.07), 2: _web(4e-3)}
+    with pytest.raises(NotImplementedError, match="deformable"):
+        ThinWalledSectionAnalysis(section, laminates, hoop="free", junctions="faces")
+    with pytest.raises(NotImplementedError, match="initial_curvature"):
+        ThinWalledSectionAnalysis(section, laminates, junctions="faces", initial_curvature=(0.0, 0.0, 0.1))
+    with pytest.raises(ValueError, match="junctions"):
+        ThinWalledSectionAnalysis(section, laminates, junctions="mitre")
+    an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    with pytest.raises(NotImplementedError, match="faces"):
+        section_derivative(an, LayupParameter(2, 0, "thickness"))

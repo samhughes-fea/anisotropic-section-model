@@ -349,6 +349,9 @@ def _derivative_to_engine(d: SectionDerivative) -> SectionDerivative:
 def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool) -> SectionDerivative:
     from anisotropic_section_model.thin_walled.section_analysis import _solve
 
+    if getattr(an, "junctions", "points") != "points":
+        raise NotImplementedError('layup derivatives of a section with junctions="faces" are not built yet: a ply '
+                                  "thickness also moves the faces its walls end at")
     curved = getattr(an, "_rates", None) is not None
     if curved and benscoter:
         raise ValueError("no Benscoter terms for a section solved with initial_curvature yet")

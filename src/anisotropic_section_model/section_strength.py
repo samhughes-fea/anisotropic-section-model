@@ -599,7 +599,6 @@ class SectionStrength:
         for wid in wall_ids:
             w = geometry.wall(wid)
             lam = analysis.laminates[w.laminate_id]
-            L = geometry.length(w)
             ends = analysis.element_ends(wid)
             ply_strength = []
             for k, ply in enumerate(lam.plies):
@@ -607,7 +606,8 @@ class SectionStrength:
                 ply_strength.append(lookup(key))
             if all(st is None for st in ply_strength):
                 continue
-            s_values = [0.5 * L] if npw == 1 else np.linspace(0.0, L, npw)
+            span = analysis.wall_span(wid)
+            s_values = [0.5 * sum(span)] if npw == 1 else np.linspace(span[0], span[1], npw)
             for s in s_values:
                 j = int(np.clip(np.searchsorted(ends, s, side="right") - 1, 0, len(ends) - 2))
                 span = (float(ends[j]), float(ends[j + 1]))
