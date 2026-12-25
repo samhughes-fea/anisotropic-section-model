@@ -40,7 +40,7 @@ requests.
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
-| [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #PRNUM | next |
+| [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -455,7 +455,7 @@ nodes at this station) and the thin-walled model's energy shear stiffness at thi
 Expected: the two models agree to the order of t/b, as at the other stations, or the
 difference is explained.
 
-**Update 2026-12-25 (#PRNUM).** Not the ties (SM-022). The spar caps are thick against the depth of the
+**Update 2026-12-25 (#387).** Not the ties (SM-022). The spar caps are thick against the depth of the
 section there, and the solid's webs carry their shear only between the caps' inner faces,
 while the thin-walled webs run the whole way to the caps' reference line. With the caps thinned
 in both models the difference nearly goes away; with the ties gone it is larger, because the tied webs
@@ -595,7 +595,7 @@ overlap.
 **Root cause.** Each wall is meshed as its own strip, with no fragmenting where strips
 cross. Superseded by the conforming mesh (SM-013).
 
-Since #PRNUM a web at a T-junction ends on the face it meets (SM-022), so it no longer overlaps
+Since #387 a web at a T-junction ends on the face it meets (SM-022), so it no longer overlaps
 the cap; other crossings still do.
 
 ### SM-017
@@ -717,7 +717,7 @@ checks after it.
 
 ### SM-022
 
-**Status:** Fixed (#PRNUM), found 2026-12-24 ([#379](https://github.com/samhughes-fea/anisotropic-section-model/issues/379)).
+**Status:** Fixed (#387), found 2026-12-24 ([#379](https://github.com/samhughes-fea/anisotropic-section-model/issues/379)).
 
 **Symptom.** On a two-cell box with ±45° carbon walls the mesh of `SectionMesh.from_thin_walled`
 is up to 26 % stiffer in shear than one whose elements meet at the joints, at any wall thickness.
