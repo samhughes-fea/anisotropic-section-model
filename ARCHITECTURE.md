@@ -24,6 +24,11 @@ The package has two section engines and a layer of public classes over them.
 - **Solid engine** (`solid`): a 2D finite-element mesh of the section
   ([R3](docs/r/R3_solid_section.md)). The same quantities by the Giavotto/BECAS method,
   with its own layup derivatives and taper.
+  Its solver and everything built on it (spectrum, mode bases, loads, dynamics, derivatives)
+  know the section only through the quadrature points, the element stiffnesses and what the
+  mesh says of its unknowns and size (`solid.node_map.NodeMap`, `SectionMesh.node_map`). A
+  section discretised with other unknowns than three per node brings its own map. Solid GBT
+  and jumps between sections still read a 2D mesh.
 - **Public layer**: `ThinWalledSection` and `SolidSection` build a section from walls,
   meshes or geometry cuts; `SectionAnalysis` is the station record 1d-fem reads (the
   section contract, [D10](docs/d/D10_package_boundary.md)); `SectionStrength` and `ply_failure`
@@ -48,7 +53,7 @@ graph TD
         TX[stress_recovery, cross_section_modes,<br/>layup_sensitivity, stress_derivative, taper, fields]
     end
     subgraph solid
-        SM[material, elements, mesh]
+        SM[material, elements, node_map, mesh]
         SSA[section_analysis]
         SX[layup_sensitivity, taper, cross_section_modes, compare]
     end

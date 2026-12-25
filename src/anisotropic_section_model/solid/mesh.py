@@ -37,6 +37,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
+from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
 from anisotropic_section_model.thin_walled.laminate import material_lookup
 
 
@@ -137,6 +138,75 @@ class SectionMesh:
                 y, z = N @ X
                 yield QuadraturePoint(e, float(y), float(z), float(w * np.linalg.det(J)), N,
                                       np.linalg.solve(J, dNn), conn)
+
+    # ------------------------------------------------------------------ what the solver reads
+    # ``SolidSectionAnalysis`` and what is built on it know the section only through the
+    # quadrature points, the element stiffnesses and the members below.
+    def node_map(self) -> NodeMap:
+        """The section's unknowns and the nodal field they make: three per free node, a tied
+        node following its masters (``ties``)."""
+        used = np.zeros(self.nodes.shape[0], dtype=bool)
+        for conn in self.elements:
+            used[conn] = True
+        for row in self.ties.values():
+            for m, _ in row:
+                if m in self.ties:
+                    raise ValueError(f"tied node {m} is itself a master of another tie")
+                used[m] = True
+        return nodal_map(used, self.ties)
+
+    @property
+    def translation(self) -> npt.NDArray[np.float64]:
+        """The nodal values (n_nodes,) that interpolate to a field equal to one."""
+        return np.ones(self.nodes.shape[0])
+
+    @property
+    def size(self) -> float:
+        """The larger extent of the section [m]."""
+        return float(np.ptp(self.nodes, axis=0).max())
+
+    def size_rate(self, velocities: npt.NDArray[np.float64]) -> float:
+        """The rate of ``size`` when the nodes move at ``velocities`` (n_nodes, 2)."""
+        j = int(np.argmax(np.ptp(self.nodes, axis=0)))
+        x = self.nodes[:, j]
+        return float(velocities[int(np.argmax(x)), j] - velocities[int(np.argmin(x)), j])
+
+    def n_parts(self) -> int:
+        """Connected parts of the mesh, elements joined by shared nodes and by ties."""
+        parent = list(range(self.nodes.shape[0]))
+
+        def root(i: int) -> int:
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+
+        def join(a: int, b: int) -> None:
+            ra, rb = root(int(a)), root(int(b))
+            if ra != rb:
+                parent[ra] = rb
+
+        used: set[int] = set()
+        for conn in self.elements:
+            used.update(int(v) for v in conn)
+            for v in conn[1:]:
+                join(conn[0], v)
+        for node, row in self.ties.items():
+            for m, _ in row:
+                join(node, m)
+        return len({root(i) for i in used})
+
+    def density(self, e: int) -> float:
+        """Mass density of element ``e``."""
+        return self.materials[self.material_ids[e]].rho
+
+    def axial_modulus(self, e: int) -> float:
+        """Axial modulus of element ``e``: ``C_xx`` with the in-plane stresses ``sigma_yy,
+        sigma_zz, tau_yz`` free and the shear strains ``gamma_xz, gamma_xy`` held, as the axial
+        ``K_xx`` of the thin-walled wall law (``N_ss`` free, ``gamma_xs`` held)."""
+        C = self.element_stiffness(e)
+        ip = [1, 2, 3]
+        return float(C[0, 0] - C[0, ip] @ np.linalg.solve(C[np.ix_(ip, ip)], C[ip, 0]))
 
     def tilt_of(self, e: int) -> float:
         """The tilt of element ``e`` (degrees, 0 when the mesh has none)."""

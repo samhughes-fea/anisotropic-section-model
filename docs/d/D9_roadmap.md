@@ -115,6 +115,11 @@ laminate-constitutive-model's `transverse_shear_derivatives`), R8 sections 3.17 
 The rest of the thin engine's catch-up (its own curved wall strains, GBT and thermal terms,
 and their derivatives) is phase 3's T4.
 
+Phase 3 (the thin-walled engine to parity with the solid one, T1 to T4) started 2026-12-25:
+shear-deformable walls, opt-in, on the solid engine's own operators. Its first step (T1.1)
+puts what the solver knows of a section's unknowns behind one interface
+(`solid.node_map.NodeMap`), with every solid result unchanged; the walls themselves are next.
+
 ```{mermaid}
 flowchart TB
     IN["Section mesh and ply laws, one station"]
