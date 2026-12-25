@@ -41,7 +41,7 @@ requests.
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
-| [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #PRNUM | next |
+| [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -1066,7 +1066,7 @@ annotations.
 
 ### SM-023
 
-**Status:** Fixed in #PRNUM, found 2026-12-25 ([#391](https://github.com/samhughes-fea/anisotropic-section-model/issues/391)).
+**Status:** Fixed in #394, found 2026-12-25 ([#391](https://github.com/samhughes-fea/anisotropic-section-model/issues/391)).
 
 **Symptom.** A box of 18 mm panels that carry on into 72 mm caps, the panels listed first, with
 two sandwich webs on the caps: the mesh of `SectionMesh.from_thin_walled` is 30 % too stiff in
