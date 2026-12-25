@@ -427,6 +427,12 @@ the fields are continuous along the beam and a kink of the surface between two e
 lost. The neighbours' modes are turned to the middle section's by orthogonal Procrustes on
 the nodal displacements (the stations share their points and walls).
 
+**Cuts of a blade.** The five stations need the same points and walls, which blade cuts do not
+have. `thin_walled.matched_walls.matched_sections` keeps the middle cut's walls, or draws fewer,
+and reads the other cuts on them: each point at the same fraction of arc between the web feet,
+corners and cap edges that both cuts have. A web that starts between two cuts is drawn on the cut that lacks it
+when the middle one has it, and left out when it does not, so a web starts at an element's end.
+
 **The beam strains' share.** The first term of (R5.14) is a Resal coupling by the wall's tilt out
 of its own plane only. `section_taper` also counts the fibres of a wall whose points slide along it, such
 as the webs of a box that tapers in depth; a wall that slides along itself is the same surface.

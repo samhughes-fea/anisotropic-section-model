@@ -28,6 +28,10 @@ Distortion of a thin-walled section that changes along the beam ([R5](../r/R5_gb
 
 .. autoclass:: anisotropic_section_model.thin_walled.gbt_taper.TaperedCrossSectionModes
    :members:
+
+.. autofunction:: anisotropic_section_model.thin_walled.matched_walls.matched_sections
+
+.. autoclass:: anisotropic_section_model.thin_walled.from_geometry.GeometrySection
 ```
 
 Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
