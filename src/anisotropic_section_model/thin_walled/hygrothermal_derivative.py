@@ -86,7 +86,7 @@ def hygrothermal_derivative(an, load, param, d=None) -> ThinHygrothermalDerivati
     an._require_straight("hygrothermal")
     r = an.hygrothermal(load)
     nd = an.n_law_dof
-    S = an._system
+    S = an._system.toarray()
     lam = an.laminates.get(param.laminate_id)
     if lam is None or not any(w.laminate_id == param.laminate_id for w in an.section.walls):
         z = np.zeros(6)

@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #PRN | next |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | next |
 | [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | next |
 | [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
@@ -130,6 +131,23 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+### TW-006
+
+**Status:** Fixed 2026-12-24 ([#385](https://github.com/samhughes-fea/anisotropic-section-model/issues/385), [#PRN](https://github.com/samhughes-fea/anisotropic-section-model/pull/PRN)).
+
+**Symptom.** A beam model of a blade with one detailed section per element ran out of memory on a
+16 GB computer once the standard section became the deformable one. A section of 81 walls held
+263 MB, where the rigid section held 34 MB.
+
+**Root cause.** `ThinWalledSectionAnalysis` kept its matrices dense, although a wall element couples
+only its own nodes. The deformable section has three times the unknowns, so nine times the memory.
+
+**Fix.** The matrices are assembled and kept sparse. That section now holds 14 MB, and the rigid one 6 MB.
+Results are the same to round-off.
+
+**Verification.** `tests/test_deformable_section.py::test_a_section_of_thousands_of_unknowns_keeps_little_memory`
+fails before the fix.
+
 ### TW-005
 
 **Status:** Fixed 2026-12-24 ([#383](https://github.com/samhughes-fea/anisotropic-section-model/issues/383), [#384](https://github.com/samhughes-fea/anisotropic-section-model/pull/384)).

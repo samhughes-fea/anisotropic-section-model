@@ -272,7 +272,7 @@ def _system_derivative(an, laminate_id: int, dlaw: np.ndarray, dmx: Optional[Dic
     if dmx is None:
         dmx = _assemble(an, {laminate_id: dlaw})
     nd = an.n_law_dof
-    dS = np.zeros_like(an._system)
+    dS = np.zeros(an._system.shape)
     dS[:nd, :nd] = dmx["E"]
     dS[:nd, nd:nd + 6] = dmx["R"]
     dS[nd:nd + 6, :nd] = dmx["R"].T
@@ -534,7 +534,7 @@ def _wall_points(an):
 
 def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm0, sol, dsol, dKs):
     """``(d benscoter_stiffness, d warping_inertia)``, right-handed (module docstring, step 5)."""
-    from anisotropic_section_model.thin_walled.section_analysis import _solve
+    from anisotropic_section_model.thin_walled.section_analysis import _bordered, _solve
 
     nd, nl = an.n_dof, an.n_law_dof
     m = an._matrices
@@ -545,13 +545,9 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm0, sol, dsol, dKs):
     # not differentiated
     D1 = an._torsion_constraint
     n = x.size
-    S = np.zeros((n, n))
-    S[:nl, :nl] = m["E"]
-    S[:nl, nl:] = D1
-    S[nl:, :nl] = D1.T
     rhs = np.zeros(n)
     rhs[:nl] = -dmx["R"][:, 5] - dmx["E"] @ x[:nl]
-    dx = _solve(S, rhs)
+    dx = _solve(_bordered(m["E"], D1), rhs)
     domega = dx[:nd]
 
     # the rigid part of omega, removed in the axial energy; the in-plane response's own change
@@ -768,7 +764,7 @@ def _warping_derivative(modes, lid: int, dlaw_r: np.ndarray, d: SectionDerivativ
     if n_shear:
         full, _, mu = modes._warping_basis
         Xs, mus = full[:, n_sv:], mu[n_sv:]
-        E = an._matrices["E"]
+        E = an._matrices["E"].toarray()
         dE = _assemble(an, {lid: dlaw_r})["E"]
         Qp = np.hstack([Q, Om[:, :n_sv]])
         dQp = np.hstack([np.zeros_like(Q), out[:, :n_sv]])

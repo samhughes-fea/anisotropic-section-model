@@ -440,7 +440,7 @@ class CrossSectionModes:
         """
         an = self.analysis
         A = self._axial_warping_stiffness
-        E = an._matrices["E"]
+        E = an._matrices["E"].toarray()
         R = an._rigid_modes
         sol = an._solution
 
