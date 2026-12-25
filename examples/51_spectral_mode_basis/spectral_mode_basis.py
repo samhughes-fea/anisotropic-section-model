@@ -69,6 +69,9 @@ def roots(mb, length: float) -> np.ndarray:
     return mu[np.isfinite(mu)] / length
 
 
+ROOT_TOL = 1e-4  # relative distance of a beam root from an exact mode
+
+
 def condensed_classical(mb) -> np.ndarray:
     n, K = mb.n, mb.stiffness
     fix = [0, 4, 5, 3]
@@ -127,10 +130,13 @@ def check(r) -> Checks:
         c.close(f"{name}: condensed classical stiffness, spectral basis (worst)",
                 max(sp[k]["classical"] for k in sp), 0.0, 1e-9, "SolidSectionAnalysis", scale=1.0)
         c.close(f"{name}: 6 kept modes, the beam's roots against the six slowest exact modes (worst)",
-                max(sp["6"]["nearest"]), 0.0, 1e-4, "SectionSpectrum", scale=1.0)
+                max(sp["6"]["nearest"]), 0.0, ROOT_TOL, "SectionSpectrum", scale=1.0)
+        # A mode both bases hold is found only to the dense solver's round-off near the
+        # twelvefold root at zero (about 1e-5 of |lambda| for the I-section's slow
+        # warping mode), so "closer" is judged above the 1e-4 root tolerance used above.
         c.true(f"{name}: with 6 kept modes every exact mode is closer than with the solid GBT basis (4 modes), "
-               "which misses one by over 1 %",
-               all(a <= b for a, b in zip(sp["6"]["nearest"], v["solid_gbt"]["nearest"]))
+               "within the 1e-4 root tolerance, and GBT misses one by over 1 %",
+               all(a <= max(b, ROOT_TOL) for a, b in zip(sp["6"]["nearest"], v["solid_gbt"]["nearest"]))
                and max(v["solid_gbt"]["nearest"]) > 1e-2)
     return c
 
