@@ -146,8 +146,8 @@ def conforming_mesh(geo: MidlineGeometry, laminates: Dict[int, WallLaminate], t:
     """The box in 8-node elements that share their nodes at the joints: a grid of the plane, fine
     towards the joints, without its holes. The flanges run through at the joints.
 
-    ``SectionMesh.from_thin_walled`` ties the feet of the webs to the flanges instead, which is too
-    stiff where the walls' shear bends the flanges (#379)."""
+    Independent of ``SectionMesh.from_thin_walled``, whose ``junctions="butt"`` makes the same joints;
+    its default turns the plies round the corners, which is another section (D6 SM-022)."""
     def graded(a, b):
         return a + (b - a) * (1.0 - np.cos(np.linspace(0.0, np.pi, along + 1)[:-1])) / 2.0
 

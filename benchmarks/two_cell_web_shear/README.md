@@ -12,7 +12,7 @@ pytest tests/test_benchmark_two_cell_web_shear.py
 
 - The rigid section (`hoop="free"`) gives the textbook shear flow, solved separately here, to
   0.012 %.
-- With Poisson's ratio zero it agrees with the solid section to 0.33 % at 4 mm walls and 0.18 % at
+- With Poisson's ratio zero it agrees with the solid section to 0.12 % at 4 mm walls and 0.07 % at
   2 mm, so the rest is the walls' thickness. With Poisson's ratio 0.3 the 10 % stays as the walls
   get thinner.
 - The standard section, whose walls move in the section plane (`hoop="deformable"`), agrees with

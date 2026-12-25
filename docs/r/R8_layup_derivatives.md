@@ -147,8 +147,9 @@ $\mathbf{C}$, so the product rule gives their derivatives, and (R8.5)–(R8.6) a
 area integrals. Nodes tied to a master element keep their natural coordinates only if the
 master moves with them; otherwise $\boldsymbol\xi' = \mathbf{J}^{-\top}(\mathbf{v}_{\text{node}} - \mathbf{N}\mathbf{V}_{\text{master}})$.
 
-At a butt joint the master strip's end edge reaches the other wall's outer face, where one
-of its nodes can land on the other wall's corner node. `SectionMesh.from_thin_walled` keeps
+`SectionMesh.from_thin_walled` shares the nodes of a web's foot with the face it stands on, and
+the lines of nodes under it move with both walls' plies, so most of its meshes have no ties.
+Where walls are still tied, a node of the master strip can land on a node of the other wall's end. The mesher keeps
 the two apart and ties the other wall's node into the master strip, as it does for any
 thickness that moves them apart. Where the tied node sits on a node or edge two master
 elements share (a ply interface), it passes into one element or the other as the thickness

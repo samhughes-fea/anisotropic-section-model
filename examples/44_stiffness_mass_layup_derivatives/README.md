@@ -60,11 +60,10 @@ up to 0.3 % in the stiffness and 0.9 % in the second-order terms until bug log S
 ([#155](https://github.com/samhughes-fea/anisotropic-section-model/issues/155)) was fixed:
 the web's end-edge node on its own mid-line landed on the flange's outer corner node, the
 two were merged, and the derivative moved the merged node at the mean of the two walls'
-rates while the rebuilt mesh split them. The mesh now keeps such nodes apart and ties the
-other wall's node into the master strip, as the rebuilt mesh does, and where the tied node
-sits on a ply interface the tie's rate is the mean of its two one-sided rates. The mass
-rate is now ρ times the flange's meshed length (0.404 m, as the flange runs on under the
-webs' butt ends) for the derivative as for the rebuilt section.
+rates while the rebuilt mesh split them. The webs now stand on the flange's face and share its
+nodes (SM-022), which move with both walls' plies. The flange runs on under the webs' ends and
+the webs shorten as it thickens, so its mass rate is ρ times its mid-line length, as on the
+thin walls.
 
 **Closed forms.** A ply thickness adds ρ per metre of wall to the mass: 1600 × 0.4 = 640
 kg/m² for a ply of either flange or of the two webs, on the thin-walled section exactly.
@@ -78,7 +77,7 @@ all only because the section is already coupled.
 3 %, and the rate of the torque per twist with the beam free to bend, 1 / F_ZZ, within 1 %. The
 rate of the 6 × 6's own GJ term is what is left of two large, opposite effects, the ply's
 stiffness and its bending–twist coupling: −1.0 MN m² per metre on the thin walls, as OpenSG's
-shell walls give, and −2.8 on the solid, a gap of 5 % of the rate of 1 / F_ZZ.
+shell walls give, and −1.7 on the solid, a gap of 2 % of the rate of 1 / F_ZZ.
 
 ## What it means
 

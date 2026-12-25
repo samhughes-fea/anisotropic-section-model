@@ -176,9 +176,23 @@ and normal directions.
 
 - **Mesh convergence.** The result converges with the mesh; quadratic elements with a few
   rows per ply are needed for interlaminar stresses, and [V3](../v/V3_published_becas_vabs.md) gives the rates.
-- **Ties.** A tied junction (`junctions="tie"`) pins the part of an end edge outside the
-  master strip, which stiffens corners: distortional modes and long 3D extrusions come
-  out too stiff. Mitred junctions conform and have no ties.
+- **Ties.** `from_thin_walled(junctions="tie")` ties each later wall's end into the middle of
+  the strip it meets. The strips overlap there, and the part of an end edge outside the
+  master strip is pinned, so the joint is too stiff: distortional modes, long 3D extrusions
+  and, on sections of several cells with a high in-plane Poisson's ratio, the shear stiffness,
+  by an amount that does not fall with the wall thickness (D6 SM-022). The default mitres
+  corners and stands webs on the face they meet, with shared nodes. It ties only a wall that
+  ends against a thicker one, joints of four or more walls and joints with no room for this.
+- **How the plies turn a corner is part of the section.** A wall that strains by
+  $\varepsilon_{ss}$ along and $\varepsilon_{nn}$ through its thickness, with plies that turn
+  with it round a mitred corner of turn $\theta$, changes the angle between the two walls by
+  $(\varepsilon_{nn} - \varepsilon_{ss})\sin\theta$ with no stress, whatever its thickness:
+  each side is a uniform strain, and the two agree on the bisector after that rotation. (It is
+  the mechanism of spring-in, driven by Poisson strains.) With ±45° plies the two strains are
+  far apart, and the rotation bends the walls of a multi-cell section enough to raise the shear
+  stiffness of a two-cell box by about 20 %. Where flat walls are butted (`junctions="butt"`),
+  the solid section is within a few percent of the thin-walled one, whose walls meet at a fixed
+  angle.
 - **Saint-Venant level.** Free warping, as R2; restrained warping is [R4].
 
 ## 7. Verification

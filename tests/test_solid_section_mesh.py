@@ -114,22 +114,16 @@ def test_thin_walled_section_as_a_2d_mesh():
     sec, lams = _i_section()
     m = SectionMesh.from_thin_walled(sec, lams, elements_along=6)
     p = m.properties()
-    # each strip is its wall's mid-line length times its thickness, so the junctions count
-    # twice, exactly as in the mid-line model
-    A_mid = 0.15 * 2 * 8e-3 + 0.3 * 4e-3
-    assert p["A"] == pytest.approx(A_mid, rel=1e-10)
+    # the web runs between the flanges' faces, so no part of the junctions counts twice (SM-022)
+    assert p["A"] == pytest.approx(0.15 * 2 * 8e-3 + (0.3 - 8e-3) * 4e-3, rel=1e-10)
     assert p["S_y"] == pytest.approx(0.0, abs=1e-12) and p["S_z"] == pytest.approx(0.0, abs=1e-12)
-    # one row of elements per ply, each with its own ply angle; the flange walls lie along y, the web along z
-    assert len(m.elements) == 4 * 6 * 8 + 6 * 4
+    # one row of elements per ply, each with its own ply angle; the flange walls lie along y, the web along z,
+    # and each flange has a column of elements under each of the web's four plies
+    assert len(m.elements) == 4 * 6 * 8 + 2 * 4 * 8 + 6 * 4
     web = [e for e, a in enumerate(m.alpha) if abs(a - 90.0) < 1e-9]
     assert len(web) == 6 * 4 and sorted({m.theta[e] for e in web}) == [-45.0, 45.0]
-    # walls share the nodes at the section points that move together; a node that coincides
-    # with another only for these thicknesses (the web's mid-line node on the flange's) is
-    # tied to it instead (SM-003, #155)
-    n_unique = len(np.unique(np.round(m.nodes, 12), axis=0))
-    doubles = [n for n, row in m.ties.items() if any(np.allclose(m.nodes[n], m.nodes[mm], atol=1e-12)
-                                                     and c == pytest.approx(1.0) for mm, c in row)]
-    assert m.nodes.shape[0] - n_unique == len(doubles) == 2
+    # the walls share their nodes: no two coincide, and none is tied
+    assert m.nodes.shape[0] == len(np.unique(np.round(m.nodes, 12), axis=0)) and not m.ties
 
 
 GMSH = """$MeshFormat
@@ -203,7 +197,7 @@ def test_inverted_elements_are_refused():
 
 def test_wall_junctions_are_tied():
     sec, lams = _i_section()
-    m = SectionMesh.from_thin_walled(sec, lams, elements_along=6)
+    m = SectionMesh.from_thin_walled(sec, lams, elements_along=6, junctions="tie")
     # the web (listed last) meets the flanges at points 2 and 5: its end-edge nodes are tied
     # into the flange strips, the one on the flange's mid-line node too, as it does not move
     # with it when a ply thickness changes (SM-003, #155)
@@ -236,18 +230,13 @@ def _two_cell_box():
     return MidlineGeometry(pts, walls), lams
 
 
-@pytest.mark.parametrize("make, n_ties", [(_i_section, 18), (_l_section, 9), (_two_cell_box, 18)])
-def test_auto_junctions_never_pin_a_tied_node(make, n_ties):
-    """With ``junctions="auto"`` every tied node lies inside its master strip, so the tie
-    reproduces its position: T-junctions are embedded, two-wall corners are mitred, and a
-    corner that cannot be mitred (different thicknesses) is a butt joint whose master wall
-    runs on over the other wall's end."""
+@pytest.mark.parametrize("make", [_i_section, _l_section, _two_cell_box])
+def test_auto_junctions_need_no_ties(make):
+    """With ``junctions="auto"`` webs stand on the flange's face, two-wall corners are mitred, and
+    at a corner that cannot be mitred (different thicknesses) the first wall runs on and the
+    other stands on it."""
     sec, lams = make()
-    m = SectionMesh.from_thin_walled(sec, lams, elements_along=6)
-    assert len(m.ties) == n_ties
-    for n, row in m.ties.items():
-        assert sum(c for _, c in row) == pytest.approx(1.0)
-        np.testing.assert_allclose(sum(c * m.nodes[mm] for mm, c in row), m.nodes[n], atol=1e-12)
+    assert not SectionMesh.from_thin_walled(sec, lams, elements_along=6).ties
 
 
 def test_tie_junctions_pin_corner_nodes():
@@ -284,7 +273,8 @@ def test_laminate_offset_moves_the_strip():
         flanges = mesh.nodes[np.abs(mesh.nodes[:, 0]) > 0.01]
         assert np.abs(flanges[:, 1]).max() == pytest.approx(outer, abs=1e-12)
         assert np.abs(flanges[:, 1]).min() == pytest.approx(inner, abs=1e-12)
-    assert m.properties()["A"] == pytest.approx(m0.properties()["A"], rel=1e-10)
+        # the web runs between the flanges' inner faces
+        assert mesh.properties()["A"] == pytest.approx(0.15 * 2 * 8e-3 + 2 * inner * 4e-3, rel=1e-10)
 
 
 # ------------------------------------------------------------------ a stack thicker than its turn (SM-004, #187)

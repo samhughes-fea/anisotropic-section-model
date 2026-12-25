@@ -123,22 +123,33 @@ def test_ply_thickness_derivatives_match_the_rebuilt_section():
         _check(_exact(d), plus, minus, h, 1e-5)
 
 
-@pytest.mark.parametrize("make, lid, ply", [(lambda: _box(True), 2, 1), (_two_cell, 2, 1), (_two_cell, 1, 0)])
-def test_ply_thickness_derivatives_through_tied_junctions(make, lid, ply):
-    """Butt-jointed corners and T-junctions: the tie weights move with the nodes. The sections
+def _i_beam():
+    """Two flanges and a web: only T-junctions, whose tied nodes all lie inside the flanges."""
+    pts = {1: (-0.1, -0.05), 2: (0.0, -0.05), 3: (0.1, -0.05), 4: (-0.1, 0.05), 5: (0.0, 0.05), 6: (0.1, 0.05)}
+    walls = [MidlineWall(i + 1, *w) for i, w in enumerate([(1, 2, 1), (2, 3, 1), (4, 5, 1), (5, 6, 1), (2, 5, 2)])]
+    return MidlineGeometry(pts, walls), _two_cell()[1]
+
+
+@pytest.mark.parametrize("make, lid, ply, junctions", [
+    (lambda: _box(True), 2, 1, "auto"), (_two_cell, 2, 1, "auto"), (_two_cell, 1, 0, "auto"),
+    (_i_beam, 2, 1, "tie"), (_i_beam, 1, 0, "tie")])
+def test_ply_thickness_derivatives_through_junctions(make, lid, ply, junctions):
+    """Butt-jointed corners and T-junctions, with shared nodes and tied: the nodes under a web
+    move with its plies, and the tie weights move with the nodes. The sections
     rebuilt with the ply changed keep the mesh's nodes (SM-003, #155: a T-junction's mid-line
     nodes used to merge, and split when rebuilt)."""
     sec, lams = make()
-    m = SectionMesh.from_thin_walled(sec, lams, elements_along=3)
-    assert m.ties
+    m = SectionMesh.from_thin_walled(sec, lams, elements_along=3, junctions=junctions)
+    assert bool(m.ties) == (junctions == "tie")
     an = SolidSectionAnalysis(m)
     d = solid_section_derivative(an, LayupParameter(lid, ply, "thickness"), benscoter=True, geometric=True)
-    h = 1e-6
-    rebuilt = [SectionMesh.from_thin_walled(sec, _changed(lams, lid, ply, d_thickness=s), elements_along=3)
-               for s in (h, -h)]
+    # the open I-beam's geometric terms are small, so their differences need a longer step
+    h, rtol = (1e-5, 1e-4) if junctions == "tie" else (1e-6, 2e-5)
+    rebuilt = [SectionMesh.from_thin_walled(sec, _changed(lams, lid, ply, d_thickness=s), elements_along=3,
+                                            junctions=junctions) for s in (h, -h)]
     assert all(r.nodes.shape == m.nodes.shape for r in rebuilt)
     plus, minus = (_values(SolidSectionAnalysis(r)) for r in rebuilt)
-    _check(_exact(d), plus, minus, h, 2e-5)
+    _check(_exact(d), plus, minus, h, rtol)
 
 
 

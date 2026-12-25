@@ -97,11 +97,13 @@ needs a model of that restraint: GBT (examples 04 and 05) or a local shell or so
 
 `SectionStrength.from_solid` does the same on a section meshed in 2D
 (`SolidSectionAnalysis`), with the 3D stresses at every quadrature point in ply axes. At
-mid-span, more than 5 cm from the wall junctions, its critical exposure is within 4 % of the
-thin-walled one in both cases (1 % edgewise), by the same criterion. The solid strips follow
-each wall's laminate, cap stacks offset inward included. Where a web meets a cap its strip
-overlaps the 11 mm stack, which the mid-line model does not see: the solid section is a
-little stiffer in flapwise bending, and its critical exposure 3 % higher at the junctions.
+mid-span, more than 5 cm from the wall junctions and the sharp trailing edge, its critical
+exposure is within 2 % of the thin-walled one in both cases, by the same criterion. The solid
+strips follow each wall's laminate, cap stacks offset inward included, and the webs stand on
+the caps' inner faces. At the joints' edges the solid section has a stress concentration that
+the thin walls do not see, and its critical exposure is there: 0.52 against 0.37 flapwise, 0.34
+against 0.28 edgewise. It grows as the mesh is refined, so read it as a place to look at in
+detail.
 
 ## Interlaminar stresses at ply interfaces
 
