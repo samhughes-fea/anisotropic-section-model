@@ -465,7 +465,7 @@ caps, 5 % with 20 mm and 23 % with 70 mm. With the ties gone the difference is l
 because the tied webs overlapped the caps. Open: the part of a web inside a cap is still to be
 put into the web's constitutive law, with the geometry left as it is.
 
-**Update 2026-12-25 (junctions).** `ThinWalledSectionAnalysis(junctions="faces")` does that
+**Update 2026-12-25 (#388).** `ThinWalledSectionAnalysis(junctions="faces")` does that
 ([R2](../r/R2_coupled_thin_walled.md) section 3.11): on generic boxes with caps up to 120 mm the
 flapwise shear stiffness is within 3.4 % of the solid's. It is an option, so this stays open until
 it is the default, and until the rest of this section's difference is explained: with it the
