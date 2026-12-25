@@ -70,8 +70,8 @@ class TaperedCrossSectionModes:
 
     Parameters
     ----------
-    stations : sequence of five CrossSectionModes
-        The section at ``x - 2 step``, ``x - step``, ``x``, ``x + step`` and ``x + 2 step``,
+    stations : sequence
+        Five ``CrossSectionModes``: the section at ``x - 2 step``, ``x - step``, ``x``, ``x + step`` and ``x + 2 step``,
         in one fixed pair of section axes (a section that moves sideways or turns along the
         beam does so in its points). All have the same points, walls and ``n_sub``, each point
         being the same material point; the laminates may differ. At a beam's end repeat the

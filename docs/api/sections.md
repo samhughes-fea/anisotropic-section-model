@@ -21,6 +21,8 @@ the public frame B [U4].
 Distortion of a thin-walled section that changes along the beam ([R5](../r/R5_gbt.md) section 3.12):
 
 ```{eval-rst}
+.. autoclass:: anisotropic_section_model.thin_walled.cross_section_modes.CrossSectionModes
+
 .. autoclass:: anisotropic_section_model.thin_walled.gbt_taper.TaperedCrossSectionModes
    :members:
 ```
