@@ -29,6 +29,22 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.20 (next): continuing a mode basis from station to station
+
+P2c of the response-mode plan, part 2; theory in [R5](../r/R5_gbt.md) section 3.11. Every
+`mode_basis` carries one more optional field, and the contract gains a pair function:
+
+- `moments` (n, 63): each field's signature, the moments of its displacement (engine
+  components `x, y, z`) against the monomials of degree up to 5 in the section coordinates
+  scaled to its bounding box. Rows follow the amplitudes; the columns stay in the engine
+  components in either frame.
+- `mode_basis_alignment.align_mode_basis(reference, section)`: takes two `SectionAnalysis`
+  objects carrying a `mode_basis` (or two `ModeBasis` objects) in the same frame with the
+  same number of fields, and returns `section` with its non-rigid fields turned to continue
+  `reference`'s, and `{"R", "transform", "match"}` (`q_new = transform q`). The first six
+  fields stay. 1d-fem walks its elements and calls it per pair, as for `align_gbt_pair`.
+  A `match` below `MIN_MATCH` is logged.
+
 ### v3.19 (next): general prestress and Brazier terms of the mode basis
 
 P2c of the response-mode plan, part 1; theory in [R17](../r/R17_section_dynamics.md)
@@ -486,6 +502,8 @@ A matrix on strains maps as `T K T^T`; a vector as `T v`.
 - `with_taper(taper)`: adds `taper.matrix()`, in B (below).
 - `gbt_alignment.align_gbt_pair`, `mass_transform`: take two B sections. The turn acts on
   the GBT amplitudes only, which v3 does not re-sign.
+- `mode_basis_alignment.align_mode_basis` (3.20): takes two sections in the same frame.
+  The turn acts on the non-rigid amplitudes only, which no frame change re-signs.
 
 **Derivatives.**
 
@@ -544,7 +562,8 @@ Functions in the contract: `SectionAnalysis.from_isotropic`, `from_matrices`,
 `thin_walled.layup_sensitivity.section_analysis_derivative` (the station's derivative as a
 `SectionAnalysisDerivative` of plain engine-frame arrays: `stiffness` with its taper,
 `classical_stiffness`, `mass_matrix`, Benscoter, second-order, axial points, GBT);
-`gbt_alignment.align_gbt_pair` and `mass_transform` (1d-fem walks its elements);
+`gbt_alignment.align_gbt_pair` and `mass_transform`, and
+`mode_basis_alignment.align_mode_basis` (1d-fem walks its elements);
 `thin_walled.layup_sensitivity.section_derivative` and
 `solid.layup_sensitivity.solid_section_derivative` (with `taper=`), and the taper builders
 `thin_walled.taper.section_taper` and `solid.taper.solid_section_taper`.

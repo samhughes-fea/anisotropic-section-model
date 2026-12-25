@@ -337,6 +337,35 @@ bases are the curved route (§3.7): their fields carry the axial motion as ampli
 their own, and the `"spectral"` kind reproduces the curved spectrum's kept roots.
 `tests/test_beam_decay_rates.py` records the box above.
 
+### 3.11 Mode bases continued from station to station (P2c)
+
+A beam on a basis shares the amplitudes $\mathbf q$ between neighbouring elements, so on a
+beam whose section changes (a tapered blade, one station per element) the $k$-th field of
+one station must continue the $k$-th field of the next. Each station builds its own basis,
+and between two close stations a field can change sign, two can swap places where their
+decay rates cross, and a complex pair can turn within its plane. The first six fields, the
+plane-section motions, are continuous already. The others are turned by the orthogonal
+$\mathbf R$ that best maps the station's signatures $\mathbf S$ (one row per non-rigid
+field) onto the neighbour's $\mathbf S_\mathrm{ref}$,
+
+$$
+\mathbf R = \operatorname{polar}\!\left(\mathbf S_\mathrm{ref}\mathbf S^\mathsf T + \epsilon\,\mathbf I\right),
+\qquad
+\mathbf q_\mathrm{new} = \begin{bmatrix}\mathbf I_6 & \\ & \mathbf R\end{bmatrix}\mathbf q
+\tag{R5.12}
+$$
+
+(orthogonal Procrustes, regularised towards the identity), as `align_gbt_pair` does for the
+GBT modes. A signature row is the field's moments, $\int u_c\,m_j(Y, Z)\,dA$ for the
+displacement components $c$ and the monomials $m_j$ of degree up to 5 in the coordinates
+scaled to the section's bounding box (`ModeBasis.moments`, (n, 63)). They continue along a
+smoothly changing beam and need no common mesh. A rotation changes the basis, not its
+span: every matrix of the basis follows (`ModeBasis.rotated`), so each station's own model
+is unchanged and only the meaning of the shared amplitudes is made the same at a node. The
+worst cosine between a turned row and the neighbour's is reported; below `MIN_MATCH` (0.9)
+the two bases do not continue each other (a mode that leaves the kept set between the two
+stations, say), and the elements or the number of modes should change.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -364,7 +393,8 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `CrossSectionModes(wall_theory="mindlin", shear_model=...)` and
 `ring_shear_stiffness` (§3.5). `solid.mode_basis` (`ModeBasis`, `solid_mode_basis`,
 `SectionAnalysis.from_solid(mode_basis=)`) (§3.6). `SolidCrossSectionModes.stiffness_rate`,
-`mass_rate` (§3.9).
+`mass_rate` (§3.9). `mode_basis_alignment.align_mode_basis`, `mode_basis_signature`,
+`ModeBasis.rotated`, `moments` and `solid.mode_basis.mode_moments` (§3.11).
 
 ## 6. Limits
 
@@ -406,6 +436,12 @@ checks that every kept $\lambda$, $-\lambda$ and their conjugates are roots of t
 equation, that they are the section's spectrum, and the labels and partners;
 [example 51](../../examples/51_spectral_mode_basis/) matches the beam's roots with the exact
 spectrum on an I-section and two boxes (1e-5 with six modes kept).
+`tests/test_mode_basis_alignment.py` checks §3.11: a turned basis keeps every energy,
+displacement, Brazier and support term; alignment undoes any orthogonal scramble of the
+non-rigid fields to $10^{-6}$ (from the moments; the rigid couplings pin a beam basis
+only); and on two neighbouring boxes 3 % apart, with one basis scrambled, every aligned
+field continues the other's node by node (cosine above 0.99), in the engine frame and
+through the section contract in B.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 

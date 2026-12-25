@@ -119,12 +119,10 @@ class _Station:
         # the central space: V = V_raw C, V_raw = [Phi; L Phi A], Phi = [rigid, W0]
         _, fields, dfields = _fields_rate(st, rates, dT, dC, V)
         self.fields, self.dfields = fields, dfields
-        free = st._free_nodes
-        rows = (3 * free[:, None] + np.arange(3)[None, :]).ravel()
-        self.free_rows = rows
-        Phi = np.hstack([st._full_modes[rows], st._solution["W0_free"]])
+        free = st.node_map.restrict
+        Phi = np.hstack([free(st._full_modes), st._solution["W0_free"]])
         self.dmodes = _plane_rate(V, st.n_full)
-        dPhi = np.hstack([self.dmodes[rows], np.real(dfields[1])[rows]])
+        dPhi = np.hstack([free(self.dmodes), free(np.real(dfields[1]))])
         Ag = s._generator
         dP0 = np.real(dfields[0])
         dAg = np.zeros_like(Ag)
@@ -143,9 +141,7 @@ class _Station:
         # base L, so a minimum norm over them weighs g' by (L / L_0)^2, whose rate is dH
         dL = 0.0
         if V is not None:
-            nodes = st.mesh.nodes
-            j = int(np.argmax(np.ptp(nodes, axis=0)))
-            dL = float(V[int(np.argmax(nodes[:, j])), j] - V[int(np.argmin(nodes[:, j])), j])
+            dL = st.mesh.size_rate(V)
         self.dH = (2.0 * dL / L) * (Vc[n:].T @ Vc[n:])
         Vg, Vd, dVg, dVd = Vc[:n], Vc[n:], dV[:n], dV[n:]
         self.Y = s._left_central
@@ -317,10 +313,9 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
         dunit = _dphi(an, p, q, fields, dfields)
         psi += np.real((q.dw or 0.0) * unit.T @ sig + p.weight * (dunit.T @ sig + unit.T @ dsig))
     # the displacement less its mass-weighted rigid fit (SectionLoads._rigid_fit)
-    rows = S.free_rows
     D = an._matrices["D_modes"]
     dD, _ = constraint_rate(an, rates, V, dT)
-    Rr, dRr = an._full_modes[rows], S.dmodes[rows]
+    Rr, dRr = an.node_map.restrict(an._full_modes), an.node_map.restrict(S.dmodes)
     X = np.linalg.inv(D.T @ Rr)
     dX = -X @ (dD.T @ Rr + D.T @ dRr) @ X
     c_ = X @ (D.T @ z0[:n])

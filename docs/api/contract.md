@@ -26,6 +26,15 @@ contract version. The fields, frames and versions are in
 .. autofunction:: anisotropic_section_model.solid.mode_basis.solid_mode_basis
 ```
 
+## Continuing a mode basis along the beam (contract 3.20, R5 section 3.11)
+
+```{eval-rst}
+.. automodule:: anisotropic_section_model.mode_basis_alignment
+   :members:
+
+.. autofunction:: anisotropic_section_model.solid.mode_basis.mode_moments
+```
+
 ## Section dynamics, general prestress and Brazier terms (contracts 3.16, 3.18 and 3.19, R17)
 
 The spectrum at a frequency and the cut-on frequencies are `SectionSpectrum(omega=)` and

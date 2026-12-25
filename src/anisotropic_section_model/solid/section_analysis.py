@@ -615,35 +615,14 @@ class SolidSectionAnalysis:
         self.section_id = mesh.section_id
         #: complex for the twin solved with complex moduli ``C + i C''`` (``_loss_twin``)
         self._dtype: Any = np.float64
-        n = mesh.nodes.shape[0]
-        used = np.zeros(n, dtype=bool)
-        for conn in mesh.elements:
-            used[conn] = True
-        for row in mesh.ties.values():
-            for m, _ in row:
-                if m in mesh.ties:
-                    raise ValueError(f"tied node {m} is itself a master of another tie")
-                used[m] = True
-        free = [i for i in range(n) if used[i] and i not in mesh.ties]
-        self._free_index = {node: k for k, node in enumerate(free)}
-        self._free_nodes = np.array(free, dtype=np.int64)
-        self.n_dof = 3 * len(free)
-        self.n_full = 3 * n
-        rows, cols, vals = [], [], []
-        for node in range(n):
-            if node in mesh.ties:
-                pairs = [(self._free_index[m], w) for m, w in mesh.ties[node]]
-            elif used[node]:
-                pairs = [(self._free_index[node], 1.0)]
-            else:
-                continue
-            for k, w in pairs:
-                for c in range(3):
-                    rows.append(3 * node + c)
-                    cols.append(3 * k + c)
-                    vals.append(w)
+        #: the free unknowns and the full nodal field they make
+        self.node_map = mesh.node_map()
+        self._free_index = self.node_map.index
+        self._free_nodes = np.array(list(self._free_index), dtype=np.int64)
+        self.n_dof = self.node_map.n_free
+        self.n_full = self.node_map.n_full
         #: full nodal warping = T @ free warping
-        self.T = sp.csr_matrix((vals, (rows, cols)), shape=(self.n_full, self.n_dof))
+        self.T = self.node_map.T
 
     # ------------------------------------------------------------------ #
     # Discretisation
@@ -748,7 +727,7 @@ class SolidSectionAnalysis:
         """A step along the tapered beam over which the nodes move by ``fraction`` of the
         section's size, or the materials change by ``fraction`` of their stiffness, whichever
         comes first (central differences of moved stations, ``_moved``)."""
-        span = float(np.ptp(self.mesh.nodes, axis=0).max())
+        span = self.mesh.size
         speed = 0.0
         if self.taper_rates is not None:
             speed = float(np.abs(self.taper_rates).max()) / span
@@ -788,9 +767,10 @@ class SolidSectionAnalysis:
         """Nodal warping (n_full, 6) of the rigid motions (see the module docstring)."""
         y, z = self.mesh.nodes[:, 0], self.mesh.nodes[:, 1]
         M = np.zeros((self.n_full, 6))
-        M[0::3, 0] = 1.0
-        M[1::3, 1] = 1.0
-        M[2::3, 2] = 1.0
+        one = self.mesh.translation
+        M[0::3, 0] = one
+        M[1::3, 1] = one
+        M[2::3, 2] = one
         M[1::3, 3], M[2::3, 3] = -z, y
         M[0::3, 4] = z
         M[0::3, 5] = -y
@@ -1086,7 +1066,7 @@ class SolidSectionAnalysis:
         V = self.taper_rates
         assert V is not None
         Acc = self.taper_accelerations if self.taper_accelerations is not None else np.zeros_like(V)
-        size = float(np.ptp(self.mesh.nodes, axis=0).max())
+        size = self.mesh.size
         speed = max(float(np.abs(V).max()), float(np.sqrt(np.abs(Acc).max() * size)))
         h = self._JET_STEP * size / speed
         vals: Dict[int, Dict[str, Any]] = {}
@@ -1293,15 +1273,8 @@ class SolidSectionAnalysis:
     # ------------------------------------------------------------------ #
     @cached_property
     def _axial_modulus(self) -> List[float]:
-        """Axial modulus ``E_x`` per element: ``C_xx`` with the in-plane stresses
-        ``sigma_yy, sigma_zz, tau_yz`` free and the shear strains ``gamma_xz, gamma_xy`` held,
-        as the axial ``K_xx`` of the thin-walled wall law (``N_ss`` free, ``gamma_xs`` held)."""
-        out = []
-        for e in range(len(self.mesh.elements)):
-            C = self.mesh.element_stiffness(e)
-            ip = [_YY, _ZZ, _YZ]
-            out.append(float(C[0, 0] - C[0, ip] @ np.linalg.solve(C[np.ix_(ip, ip)], C[ip, 0])))
-        return out
+        """Axial modulus ``E_x`` per element (``SectionMesh.axial_modulus``)."""
+        return [self.mesh.axial_modulus(e) for e in range(len(self.mesh.elements))]
 
     @cached_property
     def _torsion_warping(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
@@ -1332,7 +1305,7 @@ class SolidSectionAnalysis:
         centre and orthogonal to extension and bending in the axial stiffness."""
         omega, c = self._torsion_warping
         y, z = self.mesh.nodes[:, 0], self.mesh.nodes[:, 1]
-        return omega[0::3] - (c[0] + c[1] * z - c[2] * y)
+        return omega[0::3] - (c[0] * self.mesh.translation + c[1] * z - c[2] * y)
 
     @property
     def warping_constant(self) -> float:
@@ -1359,8 +1332,7 @@ class SolidSectionAnalysis:
             return self._straight._relaxed_gradient
         m = self._matrices
         nd = self.n_dof
-        free_dofs = (3 * self._free_nodes[:, None] + np.arange(3)[None, :]).ravel()
-        om_free = self._omega_tilde[free_dofs]
+        om_free = self.node_map.restrict(self._omega_tilde)
         # only the strain-free fields are fixed (g_x = y, z would hold the shear strains)
         D = self._independent(m["D_modes"][:, :4])
         lu = self._saddle(D, with_psi=False)
@@ -1443,7 +1415,7 @@ class SolidSectionAnalysis:
             cross += p.weight * CG[:, :6].T @ (p.B @ self._omega_tilde[p.dofs])
             X += self._geometric_rows(p, CG[:, 6:])
             om = p.N @ self._omega_tilde[p.dofs[0::3]]
-            inertia += p.weight * mesh.materials[mesh.material_ids[p.element]].rho * om * om
+            inertia += p.weight * mesh.density(p.element) * om * om
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = self._stiffness
         K8[:6, 6] = K8[6, :6] = cross
@@ -1695,7 +1667,7 @@ class SolidSectionAnalysis:
         mesh = self.mesh
         t = dict(m=0.0, my=0.0, mz=0.0, yy=0.0, zz=0.0, yz=0.0)
         for p in self._points:
-            w = p.weight * mesh.materials[mesh.material_ids[p.element]].rho
+            w = p.weight * mesh.density(p.element)
             t["m"] += w
             t["my"] += w * p.y
             t["mz"] += w * p.z

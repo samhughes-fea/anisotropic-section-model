@@ -383,10 +383,8 @@ class SectionSpectrum:
             analysis = analysis._straight
         self.analysis = analysis
         self.n_modes = int(n_modes)
-        nodes = analysis.mesh.nodes
-        span = nodes.max(axis=0) - nodes.min(axis=0)
         #: the length [m] that nondimensionalises lambda (the larger extent of the section)
-        self.length = float(max(span.max(), 1e-300))
+        self.length = float(max(analysis.mesh.size, 1e-300))
         self.shift = None if shift is None else complex(shift)
         #: ``(Omega, unit axis)`` of the spinning frame, or ``None``
         self.spin: Optional[Tuple[float, npt.NDArray[np.float64]]] = None
@@ -530,7 +528,7 @@ class SectionSpectrum:
 
     @cached_property
     def _kernel_parts(self) -> None:
-        if _n_parts(self.analysis.mesh) > 1:
+        if self.analysis.mesh.n_parts() > 1:
             raise ValueError("the mesh is in more than one part (walls that share no nodes and no ties); "
                              "each part moves rigidly on its own, which a section's spectrum cannot hold")
 
@@ -538,13 +536,10 @@ class SectionSpectrum:
     def _kernel(self) -> npt.NDArray[np.float64]:
         """The four rigid null vectors of ``E`` (three translations and the in-plane rotation)."""
         an = self.analysis
-        if _n_parts(an.mesh) > 1:
+        if an.mesh.n_parts() > 1:
             raise ValueError("the mesh is in more than one part (walls that share no nodes and no ties); "
                              "each part moves rigidly on its own, which a section's spectrum cannot hold")
-        free = an._free_nodes
-        full = an._full_modes[:, :4]
-        rows = (3 * free[:, None] + np.arange(3)[None, :]).ravel()
-        K = full[rows]
+        K = an.node_map.restrict(an._full_modes[:, :4])
         Q, _ = np.linalg.qr(K)
         E = self._ops[0]
         scale = abs(E).sum(axis=1).max()
@@ -609,9 +604,7 @@ class SectionSpectrum:
         else:
             _ = self._kernel_parts        # curved or twisted: E's null space is not the plane rigid motions
         A = self._generator
-        free = an._free_nodes
-        rows = (3 * free[:, None] + np.arange(3)[None, :]).ravel()
-        Phi = np.hstack([an._full_modes[rows], an._solution["W0_free"]])
+        Phi = np.hstack([an.node_map.restrict(an._full_modes), an._solution["W0_free"]])
         V = np.vstack([Phi, self.length * Phi @ A])
         # the warping per unit force is many decades below the rigid motions
         V = self._orth(V / np.linalg.norm(V, axis=0))
@@ -1367,32 +1360,6 @@ def _tensor(v: npt.ArrayLike, engineering: bool) -> npt.NDArray[np.complex128]:
     return np.array([[v[_XX], f * v[_XY], f * v[_XZ]],
                      [f * v[_XY], v[_YY], f * v[_YZ]],
                      [f * v[_XZ], f * v[_YZ], v[_ZZ]]])
-
-
-def _n_parts(mesh) -> int:
-    """Connected parts of a mesh, elements joined by shared nodes and by ties."""
-    parent = list(range(mesh.nodes.shape[0]))
-
-    def root(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    def join(a: int, b: int) -> None:
-        ra, rb = root(int(a)), root(int(b))
-        if ra != rb:
-            parent[ra] = rb
-
-    used: set[int] = set()
-    for conn in mesh.elements:
-        used.update(int(v) for v in conn)
-        for v in conn[1:]:
-            join(conn[0], v)
-    for node, row in mesh.ties.items():
-        for m, _ in row:
-            join(node, m)
-    return len({root(i) for i in used})
 
 
 def _cut_on(analysis, count: int) -> npt.NDArray[np.float64]:
