@@ -62,10 +62,10 @@ width; mode 1: lowest distortion frequency):
 | t/D | EA | EI flap | EI edge | GA flap | GA edge | GJ | SC/W | mode 1 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1/80 | 0.00 | −0.01 | −0.01 | −0.58 | −0.19 | −0.38 | 0.00 | −2.8 |
-| 1/40 | 0.00 | −0.04 | −0.03 | −0.84 | −0.29 | −0.52 | 0.00 | −2.3 |
-| 1/20 | 0.00 | −0.15 | −0.10 | −1.50 | −0.54 | −0.82 | 0.00 | −2.3 |
-| 1/10 | 0.01 | −0.61 | −0.42 | −3.09 | −1.19 | −1.35 | 0.00 | −2.6 |
-| 1/5 | 0.02 | −2.38 | −1.69 | −6.91 | −2.91 | −2.01 | 0.00 | −2.9 |
+| 1/40 | 0.00 | −0.04 | −0.03 | −0.85 | −0.29 | −0.52 | 0.00 | −2.3 |
+| 1/20 | 0.00 | −0.15 | −0.10 | −1.51 | −0.54 | −0.82 | 0.00 | −2.3 |
+| 1/10 | 0.01 | −0.61 | −0.42 | −3.12 | −1.20 | −1.33 | 0.00 | −2.6 |
+| 1/5 | 0.02 | −2.38 | −1.69 | −7.06 | −2.93 | −1.92 | 0.00 | −2.9 |
 
 EA and EI stay within 1 % up to t/D = 1/10; the flapwise shear stiffness is the first term
 to leave 1 %, at about t/D = 1/30. The thin-walled section is always the softer: it lumps
@@ -76,14 +76,14 @@ distortion frequency is within 3 % at every thickness.
 
 | Core | EA | EI flap | EI edge | GA flap | GA edge | GJ | SC/W | mode 1 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| foam 5 mm | 0.00 | −0.19 | −0.13 | −1.17 | −0.87 | −0.81 | 0.13 | **64** |
-| foam 10 mm | 0.00 | −0.53 | −0.35 | −1.80 | −1.23 | −0.86 | 0.19 | **128** |
-| foam 20 mm | 0.00 | −1.67 | −1.12 | −3.47 | −2.10 | −0.79 | 0.34 | **229** |
-| foam 40 mm | 0.00 | −5.49 | −3.82 | −7.01 | −3.38 | 0.14 | 0.59 | **336** |
-| balsa 5 mm | 0.00 | −0.20 | −0.13 | −1.44 | −1.07 | −1.03 | 0.16 | **12** |
-| balsa 10 mm | −0.01 | −0.54 | −0.36 | −2.42 | −1.70 | −1.35 | 0.25 | **25** |
-| balsa 20 mm | −0.02 | −1.69 | −1.15 | −5.11 | −3.36 | −1.92 | 0.49 | **44** |
-| balsa 40 mm | −0.04 | −5.55 | −3.91 | −12.0 | −7.31 | −2.42 | 1.07 | **54** |
+| foam 5 mm | 0.00 | −0.19 | −0.12 | −1.18 | −0.87 | −0.80 | 0.13 | **64** |
+| foam 10 mm | 0.00 | −0.53 | −0.35 | −1.83 | −1.24 | −0.86 | 0.19 | **128** |
+| foam 20 mm | 0.00 | −1.67 | −1.12 | −3.55 | −2.11 | −0.79 | 0.34 | **229** |
+| foam 40 mm | 0.00 | −5.49 | −3.82 | −7.28 | −3.41 | 0.14 | 0.59 | **336** |
+| balsa 5 mm | 0.00 | −0.20 | −0.13 | −1.45 | −1.07 | −1.03 | 0.16 | **12** |
+| balsa 10 mm | −0.01 | −0.54 | −0.36 | −2.45 | −1.70 | −1.35 | 0.25 | **25** |
+| balsa 20 mm | −0.01 | −1.69 | −1.15 | −5.19 | −3.36 | −1.91 | 0.49 | **44** |
+| balsa 40 mm | −0.04 | −5.55 | −3.91 | −12.2 | −7.33 | −2.42 | 1.07 | **54** |
 
 The 6 × 6 of a sandwich box behaves much like that of a monolithic box of the same total
 thickness: the gaps grow mainly with the wall's thickness (a 20 mm core makes a 24 mm wall,
@@ -122,11 +122,10 @@ sandwich panels usually end on monolithic caps or bond lines; check sections whe
 panels meet against the solid section.
 
 **Laminate symmetry.** With the symmetric 4 mm wall the thin-walled box is within 0.7 % on
-every term. With the unsymmetric [0/45/−45/0] the shear stiffness and GJ are 4.0 to 4.5 %
-lower than the solid's, ten times the symmetric gap, at the same thickness. The likely
-source is the wall's membrane–bending coupling B: the thin-walled engine releases the hoop
-resultants N_ss and M_ss (`thin_walled.wall_stiffness`), and an unsymmetric wall couples
-them to its shear flow. It is not traced yet.
+every term, and so is the one with the unsymmetric [0/45/−45/0] wall. That wall's membrane–bending
+coupling B makes it curl round the section under shear flow, which its neighbours hold back. The
+standard section solves for this movement. The rigid option `hoop="free"` lets each wall curl on
+its own and gives a shear stiffness and GJ 4.0 to 4.5 % too low.
 
 **Tube drawn as a polygon**, thin-walled minus solid, in %:
 
@@ -171,7 +170,7 @@ distortion modes when **all** of these hold:
 | Wall thickness over box depth, monolithic or sandwich (EA, EI) | ≤ 1/10 |
 | Wall thickness over box depth, for GA and GJ | ≤ 1/30 |
 | Curved walls | ≥ 5 walls per radian of turn |
-| Wall laminates | symmetric, or check the unsymmetric walls against the solid section |
+| Wall laminates | symmetric or unsymmetric (within 1 % on a 4 mm box) |
 | Sandwich walls with a foam or balsa core | 6 × 6 with any walls; distortion modes with Mindlin walls where no corner joins two sandwich walls (within 4 % on the ring); **not** where cored walls meet at a corner |
 | Pretwist and curvature rates | k ≤ 0.03 1/m, and k b² / t ≤ 0.2 for the widest flat wall |
 
@@ -190,7 +189,7 @@ should agree:
 - at t/D = 1/80, every thin-walled term within 1 % and the shear centre within 0.1 % of
   the width;
 - the GJ gap grows with the wall thickness; Kirchhoff walls make distortion stiffer as a
-  core thickens; the unsymmetric laminate's GJ gap is larger than the symmetric one's;
+  core thickens; the unsymmetric laminate is within 1 % on every term;
 - the tube: the polygon's error falls at h² from 16 to 32 walls, and 128 walls are within
   0.1 % of the solid on the true arc;
 - at the smallest pretwist, `with_pretwist` within 1 % of the solid section;

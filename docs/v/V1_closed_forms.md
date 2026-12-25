@@ -50,22 +50,53 @@ sweep shows.
 ## Web shear in a two-cell box, and the rigid section
 
 `benchmarks/two_cell_web_shear` solves an aluminium two-cell box under a vertical shear force by
-textbook shear flow, by ASM's thin-walled section, by the same thin walls free to move in the
-section plane, and by the solid section. Differences of the left / inner / right web's
-mid-height shear stress, in %:
+textbook shear flow, by ASM's thin-walled section kept rigid in its own plane (`hoop="free"`), by
+its standard thin-walled section, which deforms, and by the solid section. Differences of the
+left / inner / right web's mid-height shear stress, in %:
 
 | Poisson's ratio | wall [mm] | rigid thin-walled against textbook | rigid thin-walled against solid | deformable thin-walled against solid |
 |---:|---:|---|---|---|
-| 0 | 4 | -0.012 / -0.011 / -0.009 | -0.11 / +0.33 / -0.25 | -0.11 / +0.33 / -0.25 |
-| 0 | 2 | -0.003 / -0.003 / -0.002 | -0.06 / +0.18 / -0.13 | -0.06 / +0.18 / -0.13 |
-| 0.15 | 4 | -0.012 / -0.011 / -0.009 | -2.00 / +5.44 / -4.22 | +0.03 / +0.53 / -0.06 |
-| 0.15 | 2 | -0.003 / -0.003 / -0.002 | -1.95 / +5.25 / -4.10 | +0.09 / +0.35 / +0.06 |
-| 0.3 | 4 | -0.012 / -0.011 / -0.009 | -3.41 / +9.73 / -7.07 | +0.13 / +0.69 / +0.09 |
-| 0.3 | 2 | -0.003 / -0.003 / -0.002 | -3.35 / +9.52 / -6.95 | +0.19 / +0.50 / +0.22 |
+| 0 | 4 | -0.012 / -0.011 / -0.009 | -0.12 / +0.10 / -0.04 | -0.12 / +0.10 / -0.04 |
+| 0 | 2 | -0.003 / -0.003 / -0.002 | -0.07 / +0.07 / -0.03 | -0.07 / +0.07 / -0.03 |
+| 0.15 | 4 | -0.012 / -0.011 / -0.009 | -2.03 / +5.23 / -4.06 | -0.15 / +0.19 / -0.10 |
+| 0.15 | 2 | -0.003 / -0.003 / -0.002 | -1.97 / +5.16 / -4.03 | -0.08 / +0.12 / -0.07 |
+| 0.3 | 4 | -0.012 / -0.011 / -0.009 | -3.45 / +9.54 / -6.94 | -0.17 / +0.26 / -0.14 |
+| 0.3 | 2 | -0.003 / -0.003 / -0.002 | -3.38 / +9.44 / -6.89 | -0.09 / +0.16 / -0.09 |
 
-ASM's thin-walled section gives textbook shear flow, so its 10 % on the inner web is not an error
-in the code. The gap goes with Poisson's ratio, and what is left at zero is the walls' thickness. At
-0.3 it stays as the walls get thinner, and it closes once the section may deform in its own plane.
-The cause is therefore the rigid section ([R2](../r/R2_coupled_thin_walled.md), A1), not thin walls
-as such. This has been checked on one isotropic section. The solid section is the one to use for
-web shear in a multi-cell section; no correction is applied.
+The rigid section gives textbook shear flow, so its 10 % on the inner web is not an error in the
+code. The gap goes with Poisson's ratio and stays as the walls get thinner: it is the assumption
+that the section is rigid ([R2](../r/R2_coupled_thin_walled.md), A1). Without it the errors are
+under 0.3 % at every Poisson's ratio and fall with the thickness, so what is left is the walls'
+thickness.
+
+Composite walls on the same box, against a solid mesh whose elements meet at the joints. Errors in
+% of the shear stiffnesses `1 / F[V, V]` and, under a vertical force, of the worst web's shear flow
+as a share of the largest:
+
+| walls | wall [mm] | GA_y rigid | GA_y deformable | GA_z rigid | GA_z deformable | web shear rigid | web shear deformable |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| aluminium | 4 | -0.5 | -0.5 | -0.2 | -0.9 | 9.0 | 0.3 |
+| aluminium | 2 | -0.3 | -0.3 | +0.3 | -0.4 | 9.0 | 0.2 |
+| carbon 0 | 4 | -0.5 | -0.5 | -0.9 | -0.9 | 1.0 | 0.2 |
+| carbon 0 | 2 | -0.3 | -0.3 | -0.5 | -0.5 | 0.9 | 0.1 |
+| carbon 0/90 | 4 | -0.5 | -0.5 | -0.8 | -0.8 | 0.3 | 0.2 |
+| carbon 0/90 | 2 | -0.2 | -0.2 | -0.4 | -0.4 | 0.3 | 0.1 |
+| carbon quasi-isotropic | 4 | +0.1 | +0.1 | +1.5 | +0.8 | 9.1 | 0.1 |
+| carbon quasi-isotropic | 2 | +0.1 | +0.1 | +1.1 | +0.4 | 9.1 | 0.1 |
+| glass triax 0/+-45 | 4 | -0.3 | -0.3 | +1.9 | -0.4 | 15.3 | 0.3 |
+| glass triax 0/+-45 | 2 | -0.1 | -0.1 | +2.1 | -0.2 | 15.2 | 0.2 |
+| carbon +-30 | 4 | +0.4 | +0.4 | +36.4 | +0.9 | 50.5 | 0.4 |
+| carbon +-30 | 2 | +0.2 | +0.2 | +35.8 | +0.4 | 50.7 | 0.2 |
+| carbon +-45 | 4 | +0.6 | +0.6 | +136.2 | -0.7 | 79.2 | 1.8 |
+| carbon +-45 | 2 | +0.3 | +0.3 | +136.0 | -0.7 | 79.5 | 1.2 |
+| carbon 0 flanges, +-45 webs | 4 | -1.0 | -1.0 | -1.4 | -1.5 | 2.7 | 0.9 |
+| carbon 0 flanges, +-45 webs | 2 | -0.5 | -0.5 | -0.7 | -0.8 | 2.3 | 0.4 |
+| quasi-isotropic flanges, +-45 webs | 4 | -0.3 | -0.3 | +3.7 | +1.6 | 15.3 | 0.3 |
+| quasi-isotropic flanges, +-45 webs | 2 | -0.1 | -0.1 | +2.8 | +0.8 | 15.2 | 0.2 |
+| carbon 20 all round, +-45 inner web | 4 | +2345.2 | -2.2 | +0.9 | -0.1 | 6.5 | 0.1 |
+| carbon 20 all round, +-45 inner web | 2 | +9483.1 | -1.2 | +0.8 | -0.2 | 6.0 | 0.5 |
+
+In the last rows the 20° plies couple the flanges' stretching with their shear, and only the walls'
+bending round the section holds the movement that follows, so the rigid section's error grows as
+they get thinner. No correction factor is applied to either model. Except for the single-ply walls, each laminate is one
+layer with its in-plane stiffness, so that the solid mesh has no ply interfaces at the joints.

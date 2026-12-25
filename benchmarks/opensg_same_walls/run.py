@@ -5,7 +5,7 @@
 
 Both codes model a section by the mid-lines of its walls and each wall's laminate. OpenSG's walls
 are Reissner-Mindlin shells that bend and shear in the section plane; ASM's thin-walled section
-has Kirchhoff walls whose hoop resultants are released (``hoop="free"``). They are independent
+has Kirchhoff walls that bend and stretch in the section plane too (``hoop="deformable"``). They are independent
 formulations of one mechanical model, so they should agree far better with each other than either
 does with a 2D mesh of the walls, which adds the corners and the thickness. All three are
 compared: ``ThinWalledSectionAnalysis``, OpenSG's ``msg: shell`` and ``SolidSectionAnalysis`` on

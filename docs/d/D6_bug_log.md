@@ -16,6 +16,9 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | next |
+| [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | next |
+| [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | next |
 | [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
 | [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
@@ -37,6 +40,7 @@ requests.
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
+| [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -127,6 +131,62 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+### TW-006
+
+**Status:** Fixed 2026-12-24 ([#385](https://github.com/samhughes-fea/anisotropic-section-model/issues/385), [#386](https://github.com/samhughes-fea/anisotropic-section-model/pull/386)).
+
+**Symptom.** A beam model of a blade with one detailed section per element ran out of memory on a
+16 GB computer once the standard section became the deformable one. A section of 81 walls held
+263 MB, where the rigid section held 34 MB.
+
+**Root cause.** `ThinWalledSectionAnalysis` kept its matrices dense, although a wall element couples
+only its own nodes. The deformable section has three times the unknowns, so nine times the memory.
+
+**Fix.** The matrices are assembled and kept sparse. That section now holds 14 MB, and the rigid one 6 MB.
+Results are the same to round-off.
+
+**Verification.** `tests/test_deformable_section.py::test_a_section_of_thousands_of_unknowns_keeps_little_memory`
+fails before the fix.
+
+### TW-005
+
+**Status:** Fixed 2026-12-24 ([#383](https://github.com/samhughes-fea/anisotropic-section-model/issues/383), [#384](https://github.com/samhughes-fea/anisotropic-section-model/pull/384)).
+
+**Symptom.** In a wall 0.04 mm long and 31 mm thick on a blade section, `SaintVenantRecovery` of the
+deformable section gave a through-thickness stress `sigma_nn` of 3 × 10¹¹ Pa, and a ply check
+there an exposure in the thousands. `tau_sn` in that wall was wrong too. Stiffness and in-plane stresses
+were right.
+
+**Root cause.** `kappa_ss` was evaluated from the wall ends' absolute movement in the plane, so the
+round-off of the rigid part was divided by the square of the wall's length. The `s` rates then came
+from a stencil 0.001 of the wall wide, and the second rate divided that round-off by the square of
+the step.
+
+**Fix.** The rigid movement of the wall's first end is taken off before the strains are evaluated
+(`_GaussPoint.warping_strains`), and the `s` rates are those of the polynomial through points over
+the whole wall element, which is exact for the element's fields (`stress_recovery._field_rates`).
+On the blade section `sigma_nn` in that wall is now 8 Pa.
+
+**Verification.** `tests/test_deformable_section.py::test_a_wall_far_shorter_than_it_is_thick_keeps_its_through_thickness_stress`
+fails before the fix.
+
+### TW-004
+
+**Status:** Fixed 2026-12-24 ([#382](https://github.com/samhughes-fea/anisotropic-section-model/pull/382)).
+
+**Symptom.** `hygrothermal_derivative` gave a wrong shear strain rate for a ply thickness under a
+load linear over the section (up to 27 % of the largest component), on Windows only. Every other
+component was right.
+
+**Root cause.** The rate of the warping constraint was built from a second singular value
+decomposition of a matrix summed in another order. A round-off difference can turn the sign of a
+singular vector, and the rate then belonged to another basis than the constraint itself.
+
+**Fix.** The section keeps the transformation of its constraint's basis, and the rate uses it.
+
+**Verification.** `tests/test_thin_walled_derivatives.py::test_thermal_derivative_whatever_the_signs_of_the_singular_vectors`
+turns the signs at random and fails before the fix with the numbers seen on Windows.
+
 ### TW-002
 
 **Status:** Fixed 2026-12-16 ([#303](https://github.com/samhughes-fea/anisotropic-section-model/issues/303), [#304](https://github.com/samhughes-fea/anisotropic-section-model/pull/304)); found by the 2026-12-12 review of #243.
@@ -395,6 +455,16 @@ nodes at this station) and the thin-walled model's energy shear stiffness at thi
 Expected: the two models agree to the order of t/b, as at the other stations, or the
 difference is explained.
 
+**Update 2026-12-25 (#387).** Not the ties (SM-022), and not the caps' eccentricity. The mid-lines
+stay on the skin's mid-surface and a cap enters as an offset in its laminate's A, B and D, by design
+(geometry kernel decision 0004), and that gives the bending stiffnesses to 0.1 % on a generic box with
+70 mm caps. The offset does not reach the webs: their laminate shears over the whole height
+between the skins' mid-surfaces, while the solid's webs shear only between the caps' inner
+faces. On that box the solid's flapwise shear stiffness is 1 % above the thin-walled one with 4 mm
+caps, 5 % with 20 mm and 23 % with 70 mm. With the ties gone the difference is larger,
+because the tied webs overlapped the caps. Open: the part of a web inside a cap is still to be
+put into the web's constitutive law, with the geometry left as it is.
+
 ### SM-010
 
 **Status:** Fixed 2026-12-15 ([#275](https://github.com/samhughes-fea/anisotropic-section-model/pull/275)).
@@ -528,6 +598,9 @@ overlap.
 **Root cause.** Each wall is meshed as its own strip, with no fragmenting where strips
 cross. Superseded by the conforming mesh (SM-013).
 
+Since #387 a web at a T-junction ends on the face it meets (SM-022), so it no longer overlaps
+the cap; other crossings still do.
+
 ### SM-017
 
 **Status:** Fixed 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324), #325). [#323](https://github.com/samhughes-fea/anisotropic-section-model/issues/323) reported the same defect on thin composite and high-contrast sections and was closed with it.
@@ -644,6 +717,42 @@ exact.
 **Verification.** `test_refinement_stops_at_an_exactly_singular_pencil` forces the singular
 factorisation inside the refinement and fails before the fix; example 54 passes its 15
 checks after it.
+
+### SM-022
+
+**Status:** Fixed (#387), found 2026-12-24 ([#379](https://github.com/samhughes-fea/anisotropic-section-model/issues/379)).
+
+**Symptom.** On a two-cell box with ±45° carbon walls the mesh of `SectionMesh.from_thin_walled`
+is up to 26 % stiffer in shear than one whose elements meet at the joints, at any wall thickness.
+A blade-like section with unidirectional caps is not affected. The web listed first gives
+5 % more than the web listed last.
+
+**Evidence.** The composite study of #381, against a conforming mesh of the same walls and against
+OpenSG's shell walls.
+
+**Root cause.** Two things, of which only the first is an error.
+
+1. *The ties.* A web's strip ran to the flange's mid-line and was tied there, so half a flange
+   thickness of web lay inside the flange, and the web held the flange at its middle instead of at
+   its face. The relative movement of the webs is resisted only by the flanges' bending, so the
+   small angle this puts into the flange at the joint moves the shear stiffness by an amount
+   that does not depend on the thickness: 6 % here, and 11 % with the web listed first.
+2. *The corners.* The rest is the box's own. `from_thin_walled` mitres the corners, so
+   the plies turn with the wall, as in a wrapped box; the reference mesh runs the flanges through
+   and butts the webs. Plies that turn change the angle of the corner by
+   $(\varepsilon_{nn} - \varepsilon_{ss})\sin\theta$ at any thickness
+   ([R3 section 6](../r/R3_solid_section.md)). Giving the walls the same Poisson strain along and
+   through them makes the two meshes agree within 0.2 %.
+
+**Fix.** Webs, and walls at a corner that cannot be mitred, end on the face of the wall they
+meet, which has a node at each of theirs: conforming, with no overlap.
+`junctions="butt"` butts the corners too; it is the mesh to compare with the thin-walled
+section, which has no turning plies. What is still tied is a wall that ends against a
+thicker one under a web, joints of four or more walls, and joints with no room for this.
+
+**Verification.** `tests/test_wall_feet.py`: the shear stiffnesses are those of an independent
+tensor-grid mesh within 1 %, with 4 mm and with 30 mm flanges; the order of the walls no
+longer matters; the corner's angle in closed form.
 
 ## GBT and restrained torsion (GB)
 

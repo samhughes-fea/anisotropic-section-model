@@ -53,7 +53,9 @@ as $\mathbf{e}_k' = \boldsymbol\Phi(s)\,\mathbf{F}'$.
 ### 3.2 The released strains
 
 The analysis condensed the wall law with the released resultants zero (R2.2):
-$N_{ss} = 0$, and $M_{ss} = 0$ (`hoop="free"`) or $\kappa_{ss} = 0$ (`"restrained"`).
+$N_{ss} = 0$, and $M_{ss} = 0$ (`hoop="free"`) or $\kappa_{ss} = 0$ (`"restrained"`). A section that
+deforms in its own plane (`"deformable"`, the default, [R2](R2_coupled_thin_walled.md) §3.10) gives
+all six strains itself.
 Partition $\mathbf{e}$ into the known strains $\mathbf{e}_k$ and the unknown $\mathbf{e}_u$
 ($\varepsilon_{ss}$, and $\kappa_{ss}$ when free). The released rows of $\mathbf{A}\mathbf{e}$
 vanish, so

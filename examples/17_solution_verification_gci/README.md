@@ -103,6 +103,7 @@ The full table, for every term and coupling, is printed by the script.
 | +30° carbon tube | GJ | 1.99, 1.99 | 8.8e-4 | |
 | +30° carbon tube | EA–GJ | 2.00, 2.00 | 5.0e-4 | |
 | Two-cell ellipse | GJ | 2.00, 2.00 | 2.2e-4 | |
+| Two-cell ellipse | GA_X | 2.08, 2.02 | 1.6e-4 | |
 | Two-cell ellipse | EA–GJ | 2.00, 2.00 | 1.3e-4 | |
 
 - **Straight walls are exact.** Splitting a box's straight walls into more segments changes
@@ -111,8 +112,11 @@ The full table, for every term and coupling, is printed by the script.
   refinement cannot reduce.
 - **Curved walls converge at h².** A polygon inscribed in a curve misses its length and
   enclosed area by O(h²), and every term, coupling and cell inherits that order. The two
-  windows agree to 0.005 in p, so the GCI is reliable, and on the Al tube it bounds the true
+  windows agree to 0.005 in p (0.06 for the ellipse's GA_X), so the GCI is reliable, and on the Al tube it bounds the true
   error on every term.
+- **The ellipse bends in its own plane.** Its skin is unbalanced and thin, so a flapwise shear
+  force moves the walls in the section plane. GA_X (1 / F_XX) is 2.1 MN here; a section kept
+  rigid in its plane gives over 80 MN. OpenSG's shell walls agree with the first within 1 %.
 - The extrapolated tube lands on the thin-ring formulas within 4e-5. The remainder is
   O((t/R)²), the wall's own bending through the thickness, which the thin-ring formulas leave
   out; it is a modelling difference, not a discretisation one.
@@ -126,7 +130,7 @@ The full table, for every term and coupling, is printed by the script.
 the boxes' GJ order within 0.05 of 4/3, every diagonal term's order in both windows, the
 GCI on the finest mesh below 1e-3 for every term and coupling, and the GCI falling with
 refinement; the thin-walled boxes' independence of segment count, the tubes' and ellipse's
-order within 0.05 of 2 in both windows, the Al tube's extrapolated values on the thin ring
+order within 0.05 of 2 in the fine window (0.15 in the coarse one), the Al tube's extrapolated values on the thin ring
 with its GCI bounding the true error, and every thin-walled GCI below 1e-3.
 
 ## Running it

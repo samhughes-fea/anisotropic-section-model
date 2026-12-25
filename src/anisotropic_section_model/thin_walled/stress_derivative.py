@@ -48,6 +48,8 @@ _DEG = np.pi / 180.0
 
 
 def _unknowns(kept_size: int, hoop: str) -> List[int]:
+    if kept_size == 6:
+        return []
     if kept_size == 5:
         return [1]
     return [1] if hoop == "restrained" else [1, 4]
@@ -55,7 +57,9 @@ def _unknowns(kept_size: int, hoop: str) -> List[int]:
 
 def _full_strains(kept: Array, hoop: str) -> Tuple[Array, List[int]]:
     e = np.zeros(6)
-    if kept.shape == (5,):
+    if kept.shape == (6,):
+        e[:] = kept
+    elif kept.shape == (5,):
         e[list(_KEPT)] = kept
     else:
         e[[0, 2, 3, 5]] = kept
@@ -68,6 +72,8 @@ def _mid_surface(K: Array, dK: Optional[Array], kept: Array, dkept: Array, hoop:
     (and ``dh``) the released resultants of ``ABD e - h`` are zero."""
     e, unknown = _full_strains(kept, hoop)
     de, _ = _full_strains(dkept, hoop)
+    if not unknown:       # a deformable section gives all six
+        return e, de
     known = [i for i in range(6) if i not in unknown]
     Kuu, Kuk = K[np.ix_(unknown, unknown)], K[np.ix_(unknown, known)]
     e[unknown] = np.linalg.solve(Kuu, (0.0 if h is None else h[unknown]) - Kuk @ e[known])

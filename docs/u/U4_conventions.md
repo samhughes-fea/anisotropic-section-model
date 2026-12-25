@@ -65,7 +65,8 @@ its sign, so its twist has the opposite sign to windIO's and to
 
 | Where | Parameter | Default | Meaning |
 |---|---|---|---|
-| `ThinWalledSection` | `wall_bending` | `"restrained"` | walls stretch and shear with no curvature of their own; `"free"` lets each wall bend freely (too soft for unsymmetric walls) |
+| `ThinWalledSection` | `wall_bending` | `"deformable"` | the section moves in its own plane as a frame of its walls; `"restrained"` and `"free"` keep it rigid in its plane, with no hoop curvature of the walls or with each wall bending round freely (too soft for unsymmetric walls) |
+| `ThinWalledSectionAnalysis` | `hoop` | `"deformable"` | the same three options |
 | `ThinWalledSection.from_segments`, `from_blade_mesh` | `tol` | 1e-9 | points closer than this are one point |
 | `ThinWalledSection.from_geometry` | `thickness_tol` | 0.01 | relative mismatch allowed between a laminate and the cut's wall thickness |
 | matrix methods | `reference` | `(0, 0)` | about the origin |
@@ -81,7 +82,7 @@ its sign, so its twist has the opposite sign to windIO's and to
 | `GeneralizedBeam` | `n_elements`, `warping`, `distortional_modes`, `extensible` | 40, `"full"`, all, `False` | shear lag on; every distortional mode; inextensible walls |
 | `SectionAnalysis.from_isotropic` | `kappa` | 5/6 | shear correction factor |
 | `SectionAnalysis.from_matrices` | `frame`, `rtol` | `"public"`, 1e-8 | the table's frame; symmetry tolerance |
-| `SectionMesh.from_thin_walled` | `junctions` | `"auto"` | mitre where two walls meet cleanly, tie elsewhere |
+| `SectionMesh.from_thin_walled` | `junctions` | `"auto"` | mitre where two walls meet cleanly, stand a web on the face it meets; `"butt"` for corners that are not wrapped |
 | `BeamDynBlade.write` | `version`, `quadrature`, `refine` | 5, 2, 1 | OpenFAST 5; trapezoidal quadrature |
 
 ## Errors

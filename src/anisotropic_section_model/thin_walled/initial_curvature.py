@@ -8,16 +8,15 @@ checks against the 2D solid section are in ``docs/r/R12_initial_curvature.md`` (
 
 Ring
 ----
-On a straight beam the walls' hoop strains are free (``N_ss = M_ss = 0``, the wall law of
-``wall_law``). On a twisted or curved beam they are not: the shear flow on a twisted wall and
-the axial stress on a curved one push the walls across their plane, and the section
-distorts against the walls' hoop bending (Karman's ovalisation of a curved tube; the
-torsional softening of a twisted closed cell). So here the walls' mid-lines also move in the
-section plane, as a ring of frame elements (``RING_ELEMENTS`` per wall element; axial ``u_s``
-linear, normal ``u_n`` cubic, nodes ``(u_y, u_z, theta)``), and each wall takes its full
-6 x 6 ``ABD`` with ``eps_ss = du_s/ds`` and ``kappa_ss = -d2u_n/ds2``. The ring's rigid
-motions are the beam's own, so its mean translation and rotation over the wall area are
-held at zero, as the rigid modes of the warping.
+On a twisted or curved beam the shear flow on a twisted wall and the axial stress on a curved
+one push the walls across their plane, and the section distorts against the walls' hoop
+bending (Karman's ovalisation of a curved tube; the torsional softening of a twisted closed
+cell). So the walls' mid-lines move in the section plane, as a ring of the straight section's
+frame elements (``thin_walled.in_plane``; axial ``u_s`` cubic, normal ``u_n`` quartic,
+``RING_ELEMENTS`` per wall element), and each wall takes its full 6 x 6 ``ABD`` with
+``eps_ss = du_s/ds`` and ``kappa_ss = -d2u_n/ds2``. The ring's rigid motions are the beam's
+own, so its mean translation and rotation over the wall area are held at zero, as the rigid
+modes of the warping.
 
 Wall strains
 ------------
@@ -48,10 +47,10 @@ with ``S`` the saddle matrix of ``[w, u, psi]`` for the operators ``Op0 = [B, R,
 ``N = int Op0^T K Op1`` and ``N2 = int Op1^T K Op1`` for ``Op1 = [N_x, R_x, Y]``. The
 flexibility is ``int (Op0 X + Op1 X T_k)^T K (Op0 X + Op1 X T_k)``.
 
-The ring also changes the straight section a little (its hoop strains are no longer free
-where the walls' Poisson contractions do not fit together, and ``du_s/dx`` acts through
-``M' = V``). So that zero rates give the straight section bit for bit, the stiffness is the
-straight one plus the change of this model from zero rates to ``k`` (``curved_stiffness``).
+At zero rates this model is the straight section of ``hoop="deformable"``, so there the
+stiffness is this model's own. The rigid options have no ring on a straight beam; for them the
+stiffness is the straight one plus the change of this model from zero rates to ``k``
+(``curved_stiffness``), so zero rates give the straight section bit for bit.
 
 Not modelled: the transverse shear of the ring walls (sandwich walls distort more than the
 Kirchhoff ring lets them) and ply-level terms of laminated walls that the wall law (``ABD``)
@@ -71,6 +70,7 @@ import numpy.typing as npt
 import scipy.sparse as sp
 
 from anisotropic_section_model.solid.section_analysis import T_RATE, _rate_map, _solve_rate_system
+from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
 
 if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
@@ -79,18 +79,8 @@ __all__ = ["RING_ELEMENTS", "curved_stiffness", "curved_stiffness_derivative"]
 
 #: ring frame elements per wall element of the warping mesh
 RING_ELEMENTS = 2
-_GAUSS = np.polynomial.legendre.leggauss(4)
+_GAUSS = np.polynomial.legendre.leggauss(5)
 _KEPT = [0, 2, 3, 5]      # the straight section's wall strains in the 6-strain order
-
-
-def _hermite(xi: float, le: float) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-    """Cubic Hermite values, first and second derivatives on ``[0, le]`` at ``s = xi le``."""
-    H = np.array([1 - 3 * xi**2 + 2 * xi**3, le * (xi - 2 * xi**2 + xi**3), 3 * xi**2 - 2 * xi**3,
-                  le * (-xi**2 + xi**3)])
-    dH = np.array([(-6 * xi + 6 * xi**2) / le, 1 - 4 * xi + 3 * xi**2, (6 * xi - 6 * xi**2) / le,
-                   -2 * xi + 3 * xi**2])
-    d2H = np.array([(-6 + 12 * xi) / le**2, (-4 + 6 * xi) / le, (6 - 12 * xi) / le**2, (-2 + 6 * xi) / le])
-    return H, dH, d2H
 
 
 _Point = Tuple[npt.NDArray[np.int64], npt.NDArray[np.float64], npt.NDArray[np.float64], float, npt.NDArray[np.float64]]
@@ -129,7 +119,9 @@ class _Model:
             for i in range(n_el):
                 elements.append((w, ids[i], ids[i + 1], i * le, le))
         self.nd = nd
-        self.nr = nr = 3 * len(coords)
+        n_nodes = len(coords)
+        #: the frame's unknowns: ``(u_y, u_z, theta)`` per node, then three bubbles per element
+        self.nr = nr = 3 * n_nodes + 3 * len(elements)
         self.m = m = nd + nr + 6
         G = np.zeros((nr, 3))
         #: per laminate, its walls' share of ``G`` per unit wall thickness (``G`` is linear in it)
@@ -138,26 +130,15 @@ class _Model:
         self.laminate_of: List[int] = []
         abd = {lid: analysis.laminates[lid].ABD() for lid in {w.laminate_id for w in sec.walls}}
         self.points: List[_Point] = []
-        for w, i0, i1, s0, le in elements:
+        for e, (w, i0, i1, s0, le) in enumerate(elements):
             t = sec.tangent(w)
             n = np.array([-t[1], t[0]])
             K6 = abd[w.laminate_id]
             thick = analysis.laminates[w.laminate_id].thickness
-            Rg = np.zeros((6, 6))          # local [u_s, u_n, theta] x 2 from global [u_y, u_z, theta] x 2
-            for j in range(2):
-                Rg[3 * j, 3 * j:3 * j + 2] = t
-                Rg[3 * j + 1, 3 * j:3 * j + 2] = n
-                Rg[3 * j + 2, 3 * j + 2] = 1.0
-            ring = np.r_[3 * i0:3 * i0 + 3, 3 * i1:3 * i1 + 3]
+            Rg, V = ring_rotation(t, n)
+            b0 = 3 * n_nodes + 3 * e
+            ring = np.r_[3 * i0:3 * i0 + 3, 3 * i1:3 * i1 + 3, b0:b0 + 3]
             Gu = self.G_unit.setdefault(w.laminate_id, np.zeros((nr, 3)))
-            for i in (i0, i1):
-                p = coords[i]
-                wt = 0.5 * le
-                for Gm, f in ((G, thick), (Gu, 1.0)):
-                    Gm[3 * i, 0] += f * wt
-                    Gm[3 * i + 1, 1] += f * wt
-                    Gm[3 * i, 2] -= f * wt * p[1]
-                    Gm[3 * i + 1, 2] += f * wt * p[0]
             for xg, wg in zip(*_GAUSS):
                 xi = 0.5 * (xg + 1.0)
                 g = analysis.point_at(w.wall_id, s0 + xi * le)
@@ -168,24 +149,20 @@ class _Model:
                     raise ValueError(
                         f"the wall point ({y:.4g}, {z:.4g}) is past the centre of curvature "
                         f"(1 - y k3 + z k2 = {sg:.3g}): the initial curvature is too large for the section")
-                H, dH, d2H = _hermite(xi, le)
-                us = np.array([1.0 - xi, 0.0, 0.0, xi, 0.0, 0.0])
-                un = np.zeros(6)
-                un[[1, 2, 4, 5]] = H
-                beta = np.zeros(6)
-                beta[[1, 2, 4, 5]] = dH
-                ess = np.array([-1.0, 0.0, 0.0, 1.0, 0.0, 0.0]) / le
-                kss = np.zeros(6)
-                kss[[1, 2, 4, 5]] = -d2H
+                us, un, beta, ess, kss = ring_shapes(xi, le)
+                disp = V @ np.vstack([us, un]) @ Rg          # (u_y, u_z)
+                rigid = 0.5 * wg * le * np.vstack([disp, y * disp[1] - z * disp[0]]).T
+                np.add.at(G, ring, thick * rigid)
+                np.add.at(Gu, ring, rigid)
                 cy, cn = k2 * t[1] - k3 * t[0], k2 * n[1] - k3 * n[0]   # k2 (.)_z - k3 (.)_y
-                R0 = np.zeros((6, 6))
+                R0 = np.zeros((6, RING_DOFS))
                 R0[0] = cy * us + cn * un
                 R0[1] = ess
                 R0[2] = k1 * (rn * ess + rt * beta - un)
                 R0[3] = -cy * beta
                 R0[4] = kss
                 R0[5] = k1 * (ess + rn * kss)
-                R1 = np.zeros((6, 6))
+                R1 = np.zeros((6, RING_DOFS))
                 R1[2] = us
                 R1[5] = -2.0 * beta
                 Z = np.zeros((6, 6))
@@ -322,8 +299,11 @@ class _Model:
 def curved_stiffness(analysis: "ThinWalledSectionAnalysis", rates: Tuple[float, float, float],
                      straight: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """Stiffness (6, 6) at the engine rates ``rates``: ``straight`` plus the change of the
-    ring model from zero rates to ``rates`` (module docstring)."""
+    ring model from zero rates to ``rates`` (module docstring), or the ring model itself when
+    the section is deformable, whose straight stiffness it gives at zero rates."""
     K1 = np.linalg.inv(_Model(analysis, rates).flexibility(_rate_map(rates)))
+    if analysis.deformable:
+        return 0.5 * (K1 + K1.T)
     K0 = np.linalg.inv(_Model(analysis, (0.0, 0.0, 0.0)).flexibility(T_RATE))
     K = straight + (K1 - K0)
     return 0.5 * (K + K.T)
@@ -334,9 +314,13 @@ def curved_stiffness_derivative(analysis: "ThinWalledSectionAnalysis", rates: Tu
                                 ) -> npt.NDArray[np.float64]:
     """``d curved_stiffness - d straight`` for a change ``dK`` of laminate ``laminate_id``'s
     ``ABD`` and ``dthick`` of its thickness: ``d inv(F) = -inv(F) dF inv(F)`` of the ring
-    model at ``rates`` less that at zero rates."""
+    model at ``rates`` less that at zero rates (``d curved_stiffness`` itself for a deformable
+    section, which has no straight part)."""
     out = np.zeros((6, 6))
-    for r, Tk, sign in ((rates, _rate_map(rates), 1.0), ((0.0, 0.0, 0.0), T_RATE, -1.0)):
+    parts = [(rates, _rate_map(rates), 1.0)]
+    if not analysis.deformable:
+        parts.append(((0.0, 0.0, 0.0), T_RATE, -1.0))
+    for r, Tk, sign in parts:
         F, dF = _Model(analysis, r).flexibility_derivative(Tk, laminate_id, dK, dthick)
         K = np.linalg.inv(F)
         out -= sign * K @ dF @ K

@@ -33,10 +33,10 @@ def test_the_thin_walled_section_gives_textbook_shear_flow(rows):
 
 
 def test_without_poisson_it_agrees_with_the_solid_section(rows):
-    """And the small rest is the walls' thickness: it halves with it."""
+    """And the small rest, about 0.1 %, falls with the walls' thickness."""
     thick, thin = run.THICKNESSES
-    assert _gap(rows[0.0, thick], "rigid") < 4e-3
-    assert _gap(rows[0.0, thin], "rigid") < 0.6 * _gap(rows[0.0, thick], "rigid")
+    assert _gap(rows[0.0, thick], "rigid") < 2e-3
+    assert _gap(rows[0.0, thin], "rigid") < 0.7 * _gap(rows[0.0, thick], "rigid")
 
 
 def test_with_poisson_the_gap_is_the_rigid_sections(rows):

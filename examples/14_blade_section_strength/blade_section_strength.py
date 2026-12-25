@@ -228,12 +228,14 @@ def solve(lib):
         out["cases"][name] = cmp
 
     # the same section meshed in 2D: critical exposure at mid-span, everywhere and away from
-    # the wall junctions (where the strips of the solid mesh overlap)
+    # the wall junctions: the webs' feet, and the sharp trailing edge, where one skin stands on the
+    # other (the solid section has the joints' stress concentrations, the thin walls do not)
     a = sec.analysis
     smesh = SectionMesh.from_thin_walled(a.section, a.laminates, elements_along=2)
     solid = SectionStrength.from_solid(SolidSectionAnalysis(smesh), SectionStrength.ply_strengths(sec))
     junctions = np.array([p for p in range(len(sec.points))
-                          if sum(int(sec.start[k] == p) + int(sec.end[k] == p) for k in range(len(sec.walls))) > 2])
+                          if sum(int(sec.start[k] == p) + int(sec.end[k] == p) for k in range(len(sec.walls))) > 2
+                          or p == int(np.argmax(sec.points[:, 1]))])
     jp = sec.points[junctions]
 
     def away(c):

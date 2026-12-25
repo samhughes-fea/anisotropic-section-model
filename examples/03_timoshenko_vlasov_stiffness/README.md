@@ -215,8 +215,8 @@ thin-wall and published values against the shell.
 - `beam_section_properties` defaults to no end ribs, as before. Use `end_ribs=0.2`
   with Quad4 or curved Quad8; flat Quad8 on a faceted curved section (a tube) deforms
   in its plane under torsion and the ribs then read GJ 5% high.
-- Thin-wall theory now takes each wall's membrane stiffness with the wall not bending
-  (`wall_bending="restrained"`): the walls of a beam section stretch and shear but only
+- With `wall_bending="restrained"` thin-wall theory takes each wall's membrane stiffness with the
+  wall not bending: the walls of a beam section stretch and shear but only
   curve to second order. The earlier behaviour, each wall also free to bend
   (`"free"`), was too soft for unsymmetric walls (a sandwich panel with one heavy face,
   a cap on one side of a core): GJ 16% and edgewise GA 31% low at r = 44.3 m. The two

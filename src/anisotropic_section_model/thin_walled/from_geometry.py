@@ -97,8 +97,8 @@ class GeometrySection:
     origin: Tuple[float, float]
     z: float
 
-    def analysis(self, hoop: str = "free", n_sub: int = 1):
-        """``ThinWalledSectionAnalysis`` of the section (``hoop="free"`` matches the 2D and shell models)."""
+    def analysis(self, hoop: str = "deformable", n_sub: int = 1):
+        """``ThinWalledSectionAnalysis`` of the section (``hoop`` as there: a deformable section by default)."""
         from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
         return ThinWalledSectionAnalysis(self.section, self.laminates, hoop=hoop, n_sub=n_sub)

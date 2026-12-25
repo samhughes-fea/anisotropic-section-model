@@ -32,7 +32,10 @@ measurement of where the thin-walled engine is good enough
    why: Kirchhoff walls overstate a cored box's distortion modes by 12 % to over four times.
    Done for the cross-section modes (`gbt_wall_theory="mindlin"`, R5 §3.5, with the
    sandwich shear stiffness from laminate-constitutive-model): a sandwich ring within 4 %.
-   Left: the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
+   Done for the 6 × 6: the standard section moves in its own plane
+   ([0010](../decisions/0010-deformable-thin-walled-section.md), R2 section 3.10), its walls still
+   Kirchhoff plates, so a sandwich section's shear stiffness is still too high.
+   Left: that core shear, and the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
    up to 80 % stiff). The layup derivatives of Mindlin modes are in (B3.5, R8 §3.19).
 4. Thin-walled: pretwist and curvature solved in the section. Done:
    `ThinWalledSectionAnalysis(initial_curvature=)` (R12 section 8), with a ring that lets the

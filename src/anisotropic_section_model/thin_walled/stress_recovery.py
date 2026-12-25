@@ -9,7 +9,8 @@ Steps at a point ``s`` of a wall:
 2. **Mid-surface strains.** The released resultants are zero: ``N_ss = 0``, and
    ``kappa_ss = 0`` (``hoop="restrained"``) or ``M_ss = 0`` (``hoop="free"``).
    Solving the released rows of the wall law ``[N; M] = ABD [eps; kappa]`` gives
-   all six ``[eps_xx, eps_ss, gamma_xs, kappa_xx, kappa_ss, kappa_xs]``.
+   all six ``[eps_xx, eps_ss, gamma_xs, kappa_xx, kappa_ss, kappa_xs]``. A section that
+   deforms in its plane (``hoop="deformable"``) gives all six itself.
 3. **Wall resultants** ``[N_xx, N_ss, N_xs, M_xx, M_ss, M_xs] = ABD e``.
 4. **Ply stresses.** Through the thickness ``eps(n) = eps0 + n kappa``. Each ply
    has ``sigma = Q_bar eps`` in wall axes ``[sigma_xx, sigma_ss, tau_xs]`` and
@@ -67,12 +68,12 @@ def mid_surface_strains(
     Parameters
     ----------
     laminate : WallLaminate
-    kept : array (4,) or (5,)
+    kept : array (4,), (5,) or (6,)
         ``[eps_xx, gamma_xs, kappa_xx, kappa_xs]`` (beam theories) or
         ``[eps_xx, gamma_xs, kappa_xx, kappa_ss, kappa_xs]`` (GBT, which carries
-        the hoop curvature itself).
-    hoop : {"restrained", "free"}
-        With four kept strains: ``kappa_ss = 0`` or ``M_ss = 0``. Ignored with five.
+        the hoop curvature itself), or all six of a deformable section, returned as they are.
+    hoop : {"restrained", "free", "deformable"}
+        With four kept strains: ``kappa_ss = 0`` or ``M_ss = 0``. Ignored with five or six.
     free_resultants : array (6,), optional
         The wall's free (hygrothermal) resultants ``h``: the wall law is then
         ``[N; M] = ABD e - h`` and the released resultants are still zero
@@ -80,9 +81,11 @@ def mid_surface_strains(
 
     Returns
     -------
-    ndarray (6,) in order ``FULL_WALL_STRAINS``; ``N_ss = 0`` always holds.
+    ndarray (6,) in order ``FULL_WALL_STRAINS``; ``N_ss = 0`` holds for four and five kept strains.
     """
     k = np.asarray(kept, dtype=np.float64)
+    if k.shape == (6,):
+        return k.copy()
     e = np.zeros(6)
     if k.shape == (5,):
         e[list(_KEPT)] = k
@@ -94,9 +97,9 @@ def mid_surface_strains(
         elif hoop == "free":
             unknown = [1, 4]
         else:
-            raise ValueError(f"hoop must be 'restrained' or 'free', got {hoop!r}")
+            raise ValueError(f"four kept strains need hoop 'restrained' or 'free', got {hoop!r}")
     else:
-        raise ValueError(f"kept strains must have 4 or 5 entries, got shape {k.shape}")
+        raise ValueError(f"kept strains must have 4, 5 or 6 entries, got shape {k.shape}")
     K = laminate.ABD()
     known = [i for i in range(6) if i not in unknown]
     rhs = -K[np.ix_(unknown, known)] @ e[known]
@@ -286,6 +289,27 @@ def _s_stencil(s: float, lo: float, hi: float) -> Array:
     return np.array([s - h, s, s + h])
 
 
+#: points of ``_field_rates`` in a wall element: exact for the element's polynomial strains (degree 5)
+_FIT_POINTS = 0.5 * (1.0 - np.cos(np.pi * (np.arange(6) + 0.5) / 6))
+
+
+def _field_rates(field: KeptField, s: float, lo: float, hi: float) -> Tuple[Array, Array, Array, Array, Array]:
+    """``(v, v', v'', x, x')`` at ``s`` of a kept-strain field ``v`` and its ``x`` rate, ``' = d/ds``.
+
+    The field is a polynomial inside the wall element ``[lo, hi]``, so its rates are those of the
+    polynomial through points spread over the whole element. A stencil a small fraction of the
+    element wide divides the field's round-off by the square of that step, which on a wall far
+    shorter than it is thick leaves nothing of ``sigma_nn``.
+    """
+    span = hi - lo
+    vals = [field(lo + p * span) for p in _FIT_POINTS]
+    x0 = (s - lo) / span
+    Ci = np.linalg.inv(np.vander(_FIT_POINTS - x0, len(_FIT_POINTS), increasing=True))
+    c_v, c_x = (Ci[:3] @ np.array([np.asarray(v[k], dtype=np.float64) for v in vals]) for k in (0, 1))
+    v, x = (np.asarray(q, dtype=np.float64) for q in field(s))
+    return v, c_v[1] / span, 2.0 * c_v[2] / span**2, x, c_x[1] / span
+
+
 def wall_point_stress(
     laminate: WallLaminate,
     field: KeptField,
@@ -300,7 +324,7 @@ def wall_point_stress(
     """Recover the state at ``s`` from a kept-strain field along the wall.
 
     ``element_span`` is the interval of the wall element holding ``s`` (the field
-    is smooth inside it); the ``s`` rates are taken on a three-point stencil there.
+    is a polynomial inside it); the ``s`` rates are those of that polynomial (``_field_rates``).
     ``state_field(s)`` is the wall's state along the wall (a ``HygrothermalState`` or a
     ``ThroughThicknessProfile``), if any: the
     resultants and ply stresses are then net of the free strains, and the kept
@@ -309,19 +333,17 @@ def wall_point_stress(
     from anisotropic_section_model.thin_walled.hygrothermal import ply_free_strain_polys, state_degree, wall_free_resultants
 
     pts = _s_stencil(s, *element_span)
-    vals = [field(si) for si in pts]
     states = [None] * len(pts) if state_field is None else [state_field(si) for si in pts]
-    hs = [np.zeros(6) if st is None else wall_free_resultants(laminate, st) for st in states]
-    e = [mid_surface_strains(laminate, v[0], hoop, h) for v, h in zip(vals, hs)]
-    ex = [mid_surface_strains(laminate, v[1], hoop, np.zeros(6)) for v in vals]
-    # quadratic through the stencil: value, d/ds, d2/ds2 at s
-    V = np.vander(pts - s, 3, increasing=True)
-    Ci = np.linalg.inv(V)
-    E, EX = np.array(e), np.array(ex)
-    c_e, c_x = Ci @ E, Ci @ EX
-    e0, es, ess = c_e[0], c_e[1], 2.0 * c_e[2]
-    ex0, exs = c_x[0], c_x[1]
-    c_h = Ci @ np.array(hs)
+    hs = np.array([np.zeros(6) if st is None else wall_free_resultants(laminate, st) for st in states])
+    # quadratic through the stencil: value, d/ds, d2/ds2 at s of the free resultants
+    Ci = np.linalg.inv(np.vander(pts - s, 3, increasing=True))
+    c_h = Ci @ hs
+    # the six strains are linear in the kept strains and the free resultants, so are their rates
+    v, vs, vss, x, xs = _field_rates(field, s, *element_span)
+    e0 = mid_surface_strains(laminate, v, hoop, c_h[0])
+    es = mid_surface_strains(laminate, vs, hoop, c_h[1])
+    ess = mid_surface_strains(laminate, vss, hoop, 2.0 * c_h[2])
+    ex0, exs = (mid_surface_strains(laminate, r, hoop, np.zeros(6)) for r in (x, xs))
     K = laminate.ABD()
     R, Rx, Rs = K @ e0 - c_h[0], K @ ex0, K @ es - c_h[1]
     Q = np.array([Rx[3] + Rs[5], Rx[5] + Rs[4]])
@@ -346,7 +368,7 @@ class SaintVenantRecovery:
         self.analysis = analysis
 
     def kept_field(self, wall_id: int, forces: npt.ArrayLike, hygrothermal=None) -> KeptField:
-        """Kept wall strains and their ``x`` rates along a wall, plus those of the free beam
+        """Wall strains (``law_strains_at``) and their ``x`` rates along a wall, plus those of the free beam
         of ``hygrothermal`` (a ``HygrothermalSectionResponse``) if given."""
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 
@@ -354,10 +376,10 @@ class SaintVenantRecovery:
         fx = T_RATE @ f
         an = self.analysis
         if hygrothermal is None:
-            return lambda s: (an.wall_strains_at(wall_id, s, f), an.wall_strains_at(wall_id, s, fx))
+            return lambda s: (an.law_strains_at(wall_id, s, f), an.law_strains_at(wall_id, s, fx))
         ht = hygrothermal
-        return lambda s: (an.wall_strains_at(wall_id, s, f) + ht.wall_strains_at(wall_id, s),
-                          an.wall_strains_at(wall_id, s, fx))
+        return lambda s: (an.law_strains_at(wall_id, s, f) + ht.law_strains_at(wall_id, s),
+                          an.law_strains_at(wall_id, s, fx))
 
     def element_span(self, wall_id: int, s: float) -> Tuple[float, float]:
         sec = self.analysis.section

@@ -184,11 +184,12 @@ def test_thin_walled_section_matches_opensg_shell_walls(name, tmp_path):
     assert osg.input_sha256(walls.write_input(name, tmp_path)) == WALLS[name]["input_sha256"], "rerun run.py --opensg"
     r = walls.compare_case(name, WALLS[name], solid=False)
     EA, EIy, EIz, GAy, GAz, GJ = np.abs(r["thin_opensg"])
-    assert max(EA, EIy, EIz, GJ) < 2.5e-3
-    # a Kirchhoff wall leaves out the sandwich core's shear; the two-cell box's
-    # webs share a shear force as a rigid section does (R2 section 6)
-    assert max(GAy, GAz) < {"box_sandwich": 1.2e-2, "two_cell": 8e-3}.get(name, 5e-3)
-    assert r["thin_opensg_coupling"] < (4e-3 if name == "box_sandwich" else 1e-3)
+    # a Kirchhoff wall leaves out the sandwich core's shear (V10)
+    sandwich = name == "box_sandwich"
+    assert max(EA, EIy, EIz) < (4.5e-3 if sandwich else 4e-4)
+    assert max(GAy, GAz) < (2.3e-2 if sandwich else 1e-3)
+    assert GJ < (5e-2 if sandwich else 4e-4)
+    assert r["thin_opensg_coupling"] < (1e-2 if sandwich else 2e-4)
 
 
 def test_wall_writer_refuses_an_offset_laminate(tmp_path):

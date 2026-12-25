@@ -182,18 +182,23 @@ def test_unsymmetric_walls_of_a_closed_box_need_the_hoop_restrained():
     """R14 section 6: with ``B != 0`` the free hoop option lets each wall curl round under its
     own free expansion, which a closed section holds. The 2D mesh agrees with
     ``hoop="restrained"`` (twist within 4 %, stretch 0.3 %), and the free option's twist is
-    five times larger."""
+    five times larger. The standard section, whose walls hold each other, equals the restrained
+    one here."""
     lam = _lam((0, 45, 90, -30))
     assert np.abs(lam.ABD()[:3, 3:]).max() > 0.0
     geo = _box()
     prof = ThroughThicknessProfile.per_ply(temperature=[[-100.0, 10.0]] * 4)
     free = ThinWalledSectionAnalysis(geo, {1: lam}, hoop="free").hygrothermal(prof)
+    moving = ThinWalledSectionAnalysis(geo, {1: lam}).hygrothermal(prof)
     held = ThinWalledSectionAnalysis(geo, {1: lam}, hoop="restrained").hygrothermal(prof)
     solid = SolidSectionAnalysis(SectionMesh.from_thin_walled(geo, {1: lam}, elements_along=16, rows_per_ply=2))
     r = solid.hygrothermal(prof)
     assert held.free_strains[5] == pytest.approx(r.free_strains[5], rel=4e-2)
     assert held.free_strains[2] == pytest.approx(r.free_strains[2], rel=3e-3)
     assert free.free_strains[5] > 4.0 * r.free_strains[5] > 0.0
+    np.testing.assert_allclose(moving.free_strains, held.free_strains, rtol=0.0, atol=1e-9 * np.abs(held.free_strains).max())
+
+
 def test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains():
     """A wall is plane stress: an eigenstrain's 33, 23 and 13 parts change no in-plane stress,
     so the thin-walled engine leaves them out, with a warning, and its result is that of the

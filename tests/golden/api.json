@@ -239,7 +239,7 @@
    "wall_warping_resultant": "(self, bimoment: 'float') -> 'Tuple[np.ndarray, np.ndarray]'",
    "warping_stress_resultant": "(self, bimoment: 'float') -> 'np.ndarray'"
   },
-  "signature": "(points, walls: 'Sequence', wall_bending: 'str' = 'restrained')"
+  "signature": "(points, walls: 'Sequence', wall_bending: 'str' = 'deformable')"
  },
  "anisotropic_section_model.TimoshenkoBeam": {
   "kind": "class",
@@ -731,6 +731,7 @@
    "gauss_s": "(self, wall_id: 'int') -> 'npt.NDArray[np.float64]'",
    "geometric_terms": "",
    "hygrothermal": "(self, load) -> \"'HygrothermalSectionResponse'\"",
+   "law_strains_at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'",
    "omega_at": "(self, wall_id: 'int', s: 'float') -> 'float'",
    "point_at": "(self, wall_id: 'int', s: 'float') -> '_GaussPoint'",
    "point_warping": "(self) -> 'Dict[int, float]'",
@@ -751,7 +752,7 @@
    "warping_constant": "",
    "warping_inertia": ""
   },
-  "signature": "(section: 'MidlineGeometry', laminates: 'Mapping[int, WallLaminate]', hoop: 'str' = 'free', n_sub: 'int' = 1, initial_curvature: 'Optional[Tuple[float, float, float]]' = None) -> 'None'"
+  "signature": "(section: 'MidlineGeometry', laminates: 'Mapping[int, WallLaminate]', hoop: 'str' = 'deformable', n_sub: 'int' = 1, initial_curvature: 'Optional[Tuple[float, float, float]]' = None) -> 'None'"
  },
  "anisotropic_section_model.thin_walled.WALL_RESULTANTS": {
   "kind": "tuple",
