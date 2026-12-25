@@ -105,7 +105,6 @@ import scipy.sparse.linalg as spla
 from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
 from anisotropic_section_model.stage_log import stage
-from anisotropic_section_model.solid.elements import shape
 from anisotropic_section_model.solid.material import material_axes
 from anisotropic_section_model.solid.mesh import SectionMesh, _middle
 from anisotropic_section_model.thin_walled.section_analysis import CLASSICAL, GEOMETRIC_TERMS, T_RATE
@@ -474,7 +473,7 @@ class _NaturalPoint:
     def __init__(self, mesh: SectionMesh, e: int, xi: float, eta: float):
         conn = mesh.elements[e]
         X = mesh.nodes[conn]
-        N, dNn = shape(mesh.kinds[e], xi, eta)
+        N, dNn = mesh.element_shape(e, xi, eta)
         J = dNn @ X
         if np.linalg.det(J) <= 0.0:
             raise ValueError(f"({xi}, {eta}) is outside element {e} or the element is degenerate there")
@@ -612,6 +611,10 @@ class SolidSectionAnalysis:
             if kX or kY or kZ:
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
+        for given, what in ((self._rates, "an initially curved or twisted section"),
+                            (self.taper_rates, "a tapered section")):
+            if given is not None:
+                mesh.require(what)
         self.section_id = mesh.section_id
         #: complex for the twin solved with complex moduli ``C + i C''`` (``_loss_twin``)
         self._dtype: Any = np.float64
@@ -1230,6 +1233,7 @@ class SolidSectionAnalysis:
         """
         if not self.has_damping:
             return np.zeros((6, 6))
+        self.mesh.require("the damping matrix")
         return self._damping.copy()
 
     def strain_response(self, forces: npt.ArrayLike) -> npt.NDArray[np.float64]:
@@ -1550,6 +1554,7 @@ class SolidSectionAnalysis:
         """
         from anisotropic_section_model.solid.hygrothermal import solve
 
+        self.mesh.require("the thermal and moisture response")
         return solve(self, load)
 
     # ------------------------------------------------------------------ #

@@ -26,6 +26,7 @@ from anisotropic_section_model.solid.material import (GeneralSolidMaterial, Soli
                                                       material_from_card)
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+from anisotropic_section_model.solid.wall_mesh import WallMesh
 from anisotropic_section_model.solid.section_dynamics import gyroscopic, prestress_stiffness, spin_softening
 from anisotropic_section_model.solid.section_loads import LoadResponse, SectionLoad, SectionLoads
 from anisotropic_section_model.solid.spectrum import (CoupledModes, SectionSpectrum, SpectralMode,
@@ -74,6 +75,7 @@ __all__ = [
     "benscoter_decay_rates",
     "gbt_decay_rates",
     "SolidSectionAnalysis",
+    "WallMesh",
     "gyroscopic",
     "prestress_stiffness",
     "spin_softening",

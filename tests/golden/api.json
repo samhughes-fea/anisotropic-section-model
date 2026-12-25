@@ -434,18 +434,29 @@
  "anisotropic_section_model.solid.SectionMesh": {
   "kind": "class",
   "members": {
+   "axial_modulus": "(self, e: 'int') -> 'float'",
+   "density": "(self, e: 'int') -> 'float'",
    "element_axes": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
    "element_loss_stiffness": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
+   "element_nodes": "(self, e: 'int') -> 'int'",
+   "element_quadrature": "(self, e: 'int')",
+   "element_shape": "(self, e: 'int', xi: 'float', eta: 'float')",
    "element_stiffness": "(self, e: 'int') -> 'npt.NDArray[np.float64]'",
    "from_gmsh": "(cls, path: 'str', groups: 'Mapping[object, Tuple[int, float, float]]', materials: 'Mapping[int, SolidMaterial]') -> \"'SectionMesh'\"",
    "from_kernel": "(cls, mesh, laminates, section_id: 'Optional[int]' = None, **options) -> \"'SectionMesh'\"",
    "from_thin_walled": "(cls, section, laminates: 'Mapping[int, Any]', elements_along: 'int' = 8, rows_per_ply: 'int' = 1, materials: 'Optional[Mapping[object, SolidMaterial]]' = None, junctions: 'str' = 'auto') -> \"'SectionMesh'\"",
    "has_damping": "",
    "helical_tilt": "(self, initial_curvature: 'Sequence[float]') -> 'List[float]'",
+   "n_parts": "(self) -> 'int'",
+   "node_map": "(self) -> 'NodeMap'",
    "properties": "(self) -> 'Dict[str, float]'",
    "quadrature_points": "(self) -> 'Iterator[QuadraturePoint]'",
    "rectangle": "(cls, b: 'float', h: 'float', n_y: 'int', n_z: 'int', material: 'SolidMaterial', centre: 'Tuple[float, float]' = (0.0, 0.0), theta: 'float' = 0.0, alpha: 'float' = 0.0) -> \"'SectionMesh'\"",
+   "require": "(self, what: 'str') -> 'None'",
+   "size": "",
+   "size_rate": "(self, velocities: 'npt.NDArray[np.float64]') -> 'float'",
    "tilt_of": "(self, e: 'int') -> 'float'",
+   "translation": "",
    "with_helical_fibres": "(self, initial_curvature: 'Sequence[float]') -> \"'SectionMesh'\"",
    "with_tilt": "(self, tilt: 'Optional[Sequence[float]]') -> \"'SectionMesh'\""
   },
@@ -533,6 +544,23 @@
    "as_dict": "(self) -> 'Dict[str, Union[str, float]]'"
   },
   "signature": "(name: 'str', solid: 'float', thin_walled: 'float', difference_from_thin_walled: 'float', relative_to_thin_walled: 'Union[float, str]', published: 'Union[float, str]', difference_from_published: 'Union[float, str]', relative_to_published: 'Union[float, str]') -> None"
+ },
+ "anisotropic_section_model.solid.WallMesh": {
+  "kind": "class",
+  "members": {
+   "axial_modulus": "(self, e: 'int') -> 'float'",
+   "element_loss_stiffness": "(self, e: 'int') -> 'Array'",
+   "element_nodes": "(self, e: 'int') -> 'int'",
+   "element_quadrature": "(self, e: 'int') -> 'Tuple[Array, Array]'",
+   "element_shape": "(self, e: 'int', xi: 'float', eta: 'float') -> 'Tuple[Array, Array]'",
+   "element_stiffness": "(self, e: 'int') -> 'Array'",
+   "from_thin_walled": "(cls, section, laminates: 'Mapping[int, Any]', elements_along: 'int' = 1, order: 'int' = 4, materials: 'Optional[Mapping[object, SolidMaterial]]' = None) -> \"'WallMesh'\"",
+   "node_map": "(self) -> 'NodeMap'",
+   "require": "(self, what: 'str') -> 'None'",
+   "size": "",
+   "translation": ""
+  },
+  "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, AnySolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None, tilt: 'Optional[List[float]]' = None, heights: 'List[Tuple[float, float]]' = <factory>, joints: 'npt.NDArray[np.int64]' = <factory>, shear_scale: 'Dict[int, Array]' = <factory>) -> None"
  },
  "anisotropic_section_model.solid.benscoter_decay_rates": {
   "kind": "function",

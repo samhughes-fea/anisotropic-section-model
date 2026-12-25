@@ -453,6 +453,7 @@ class ModeBasis:
 # ---------------------------------------------------------------------- #
 class _Operators:
     def __init__(self, analysis) -> None:
+        analysis.mesh.require("a mode basis")
         self.analysis = analysis
         self.tapered = getattr(analysis, "taper_rates", None) is not None
 

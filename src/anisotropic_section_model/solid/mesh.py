@@ -110,8 +110,8 @@ class SectionMesh:
                 raise ValueError("SectionMesh.stations needs one entry per element")
             self.stations = [None if t is None else int(t) for t in self.stations]
         for e, (conn, kind) in enumerate(zip(self.elements, self.kinds)):
-            if conn.size != n_nodes(kind):
-                raise ValueError(f"element {e}: {kind} needs {n_nodes(kind)} nodes, got {conn.size}")
+            if conn.size != self.element_nodes(e):
+                raise ValueError(f"element {e}: {kind} needs {self.element_nodes(e)} nodes, got {conn.size}")
             if conn.min() < 0 or conn.max() >= self.nodes.shape[0]:
                 raise ValueError(f"element {e} refers to a node that does not exist")
         missing = set(self.material_ids) - set(self.materials)
@@ -121,19 +121,31 @@ class SectionMesh:
 
     # ------------------------------------------------------------------ integration
     def _check_jacobians(self) -> None:
-        for e, (conn, kind) in enumerate(zip(self.elements, self.kinds)):
+        for e, conn in enumerate(self.elements):
             X = self.nodes[conn]
-            for p in quadrature(kind)[0]:
-                _, dN = shape(kind, *p)
+            for p in self.element_quadrature(e)[0]:
+                _, dN = self.element_shape(e, *p)
                 if np.linalg.det(dN @ X) <= 0.0:
                     raise ValueError(f"element {e} is inverted or degenerate (order its corners counter-clockwise)")
 
+    def element_nodes(self, e: int) -> int:
+        """Nodes that element ``e`` must have."""
+        return n_nodes(self.kinds[e])
+
+    def element_shape(self, e: int, xi: float, eta: float):
+        """Shape functions (n,) of element ``e`` and their natural derivatives (2, n)."""
+        return shape(self.kinds[e], xi, eta)
+
+    def element_quadrature(self, e: int):
+        """Natural coordinates and weights of element ``e``'s quadrature points."""
+        return quadrature(self.kinds[e])
+
     def quadrature_points(self) -> Iterator[QuadraturePoint]:
-        for e, (conn, kind) in enumerate(zip(self.elements, self.kinds)):
+        for e, conn in enumerate(self.elements):
             X = self.nodes[conn]
-            pts, wts = quadrature(kind)
+            pts, wts = self.element_quadrature(e)
             for p, w in zip(pts, wts):
-                N, dNn = shape(kind, *p)
+                N, dNn = self.element_shape(e, *p)
                 J = dNn @ X
                 y, z = N @ X
                 yield QuadraturePoint(e, float(y), float(z), float(w * np.linalg.det(J)), N,
@@ -191,10 +203,19 @@ class SectionMesh:
             used.update(int(v) for v in conn)
             for v in conn[1:]:
                 join(conn[0], v)
+        for a, b in self._links():
+            join(a, b)
+        return len({root(i) for i in used})
+
+    def _links(self) -> Iterator[Tuple[int, int]]:
+        """Pairs of nodes that move together without sharing an element."""
         for node, row in self.ties.items():
             for m, _ in row:
-                join(node, m)
-        return len({root(i) for i in used})
+                yield node, m
+
+    def require(self, what: str) -> None:
+        """Raise ``NotImplementedError`` when this kind of mesh does not give ``what`` (a 2D
+        mesh gives everything)."""
 
     def density(self, e: int) -> float:
         """Mass density of element ``e``."""

@@ -54,7 +54,8 @@ enters.
 - **Shell walls** (`benchmarks/opensg_same_walls`). OpenSG also takes a section as the mid-lines of
   its walls with a laminate on each (`msg: shell`), which is the model of ASM's thin-walled
   section ([R2](../r/R2_coupled_thin_walled.md)). OpenSG's walls are Reissner–Mindlin shells that
-  bend in the section plane; ASM's are Kirchhoff with the hoop resultants released. Nine
+  bend in the section plane; ASM's standard walls are Kirchhoff, and its opt-in shear-deformable
+  walls (`solid.WallMesh`, R2 section 3.11) are the same model as OpenSG's. Nine
   sections, open, closed and two-cell, isotropic, coupled, unsymmetric and sandwich, are compared
   with each other and with the 2D mesh of the same walls.
 
@@ -108,7 +109,10 @@ benchmark's
   every stiffness within 0.08 % of OpenSG's on all sections but the sandwich box. There GJ is
   4.6 % high and the shear stiffness 2 %, because ASM's Kirchhoff walls leave out the core's shear,
   which lets the walls bend round the section more easily. Against ASM's solid section that box's
-  GJ is 3.2 % high. The rigid option (`hoop="free"`) comes closer on this one box (GJ within
+  GJ is 3.2 % high. ASM's shear-deformable walls have every stiffness of all nine sections within
+  0.06 % of OpenSG's, and within 0.3 % on the sandwich box. On the two channels both shell-wall
+  models are 2 to 4 % soft in torsion about the shear centre against the solid sections (R2
+  section 6). The rigid option (`hoop="free"`) comes closer on this one box (GJ within
   0.04 % of OpenSG), since a soft core nearly releases the walls' hoop bending, but it misses by
   more on others ([V1](V1_closed_forms.md)).
 

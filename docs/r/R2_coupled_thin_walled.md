@@ -332,6 +332,69 @@ removes extension and bending from $\omega$, the section relaxes in its plane:
 $\int\mathbf{B}_u^\top\mathbf{K}_L\mathbf{e}\,ds = \mathbf{0}$ for every movement. These are the 2D section's
 definitions ([R3](R3_solid_section.md)).
 
+### 3.11 Shear-deformable walls on the 2D section's operators
+
+Kirchhoff walls bend with a second derivative, $\kappa_{xx} = -\partial_x^2 u_n$. The section's
+solutions that decay along the beam ([R13](R13_section_spectrum.md)) then need second
+derivatives along $x$, which the operators of the 2D section ([R3](R3_solid_section.md)) do not
+have. Give each wall normal its own turn instead (Reissner–Mindlin walls, dropping A2
+{cite:p}`reissner1945,mindlin1951`): a point at height $\zeta$ on the normal of a wall moves by
+
+\begin{equation*}
+\mathbf{g}(s, \zeta) = \mathbf{u}(s) + \zeta\,\mathbf{b}(s),
+\qquad
+\mathbf{b} = \beta_x\,\mathbf{e}_x + \beta_s\,\mathbf{t},
+\tag{R2.18}
+\end{equation*}
+
+with $\mathbf{u}$ the three displacements of the reference line and $\mathbf{b}$ the turn of the
+normal, which has no part along $\mathbf{n}$. With $N_j(s)$ the shape functions along the wall,
+
+\begin{equation*}
+\mathbf{g} = \sum_j N_j\,\mathbf{u}_j + (\zeta N_j)\,\mathbf{b}_j,
+\qquad
+\mathbf{r} = \sum_j N_j\,\mathbf{r}_j + (\zeta N_j)\,\mathbf{n}_j .
+\tag{R2.19}
+\end{equation*}
+
+So a wall node is two nodes of a 2D element, its position and its normal, with the shape
+functions $N_j$ and $\zeta N_j$, and the 3D strains at any point of the wall are those of
+(R3.5): $\boldsymbol\varepsilon = \mathbf{Z}\boldsymbol\psi + \mathbf{B}\mathbf{g} + \mathbf{N}_x\mathbf{g}'$,
+first derivatives only. Nothing else of R3 changes: the warping equation, the two solves, the
+flexibility, the centres, the restrained warping of [R4](R4_restrained_torsion.md) and the mass.
+Each ply is integrated through its own thickness, so the laminate's coupling between stretching
+and bending, its offset and its rotary inertia need no ABD matrix.
+
+**Unknowns.** At a wall node: $\mathbf{u}$, the rotation $\omega_x$ about the beam axis
+($\beta_s = \mp\omega_x$) and $\beta_x$. At a section point where walls meet at an angle the
+walls share $\mathbf{u}$ and one rotation vector, $\mathbf{b} = \boldsymbol\omega \times \mathbf{n}$, so
+the corner stays rigid. A rotation about a wall's own normal strains nothing in that wall: where
+all the walls at a point run in one line, the point has $\beta_x$ and no third rotation.
+
+**Ply law.** A ply's 3D stiffness in wall axes, with $\sigma_{nn} = 0$:
+
+\begin{equation*}
+\bar{\mathbf{C}} = \mathbf{C} - \frac{\mathbf{C}_{\cdot n}\,\mathbf{C}_{n\cdot}}{C_{nn}},
+\qquad
+\boldsymbol\gamma_k \to \mathbf{G}\,\boldsymbol\gamma_k ,
+\quad
+\mathbf{G} = \mathbf{P}^{-1/2}\left(\mathbf{P}^{1/2}\,\mathbf{H}\,\mathbf{P}^{1/2}\right)^{1/2}\mathbf{P}^{-1/2},
+\quad
+\mathbf{P} = \sum_k t_k\,\bar{\mathbf{C}}^{\gamma}_k .
+\tag{R2.20}
+\end{equation*}
+
+$\boldsymbol\gamma = (\gamma_{sn}, \gamma_{xn})$ are the transverse shear strains, uniform through a wall
+by (R2.18), and $\bar{\mathbf{C}}^{\gamma}_k$ their block of ply $k$. The factor $\mathbf{G}$ makes the
+laminate's transverse shear stiffness $\sum_k t_k\,\mathbf{G}^\top\bar{\mathbf{C}}^{\gamma}_k\mathbf{G}$ equal to
+$\mathbf{H}$, that of laminate-constitutive-model's first-order theory with shear stresses in
+equilibrium through the stack. In one ply $\mathbf{G} = \sqrt{5/6}$; in a sandwich $\mathbf{H}$ is
+close to the core's.
+
+**Elements.** Lagrange elements of order 4 along each wall, with their nodes closer together
+towards the ends, $2$ Gauss points through each ply and $5$ along. One element per wall changes a
+closed box's stiffnesses by less than 1e-4 against four.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -368,6 +431,14 @@ section; `wall_strains_at` the four of (R2.5) for either.
 `ThinWalledSection` builds the analysis from its walls (`section.analysis`) and
 reports its results in B by (R0.6).
 
+Shear-deformable walls (3.11) are opt-in: `solid.WallMesh.from_thin_walled(geometry, laminates)`
+is a mesh for `solid.SolidSectionAnalysis`, which gives the 6 x 6, the centres, the mass, the
+restrained warping, the 3D stresses at any point of a ply and the section contract
+(`SectionAnalysis.from_solid`), on straight sections. `solid.node_map.NodeMap` holds how the
+walls' unknowns make the nodal field. Curved, twisted and tapered sections, thermal loads, the
+spectrum, mode bases, GBT, damping and layup derivatives raise `NotImplementedError` for these
+walls until they are checked ([D9](../d/D9_roadmap.md)).
+
 ## 6. Limits
 
 - **Thin walls.** A2 leaves out the walls' own transverse shear; it would add boundary
@@ -382,6 +453,19 @@ reports its results in B by (R0.6).
 - **Sandwich walls.** Kirchhoff walls leave out the core's shear, in the plane as along the
   beam, so a sandwich section is too stiff in shear with either model (35 to 70 % on a two-cell
   box with 20 mm foam cores). Use the solid section ([R3](R3_solid_section.md)).
+- **Shear-deformable walls (3.11)** take the core's shear: on a box with 20 mm foam cores every
+  stiffness is within 0.3 % of OpenSG's shell walls, where Kirchhoff walls are 4.6 % stiff in
+  torsion. Three things to know. On an *open* section they lose torsional stiffness: a wall's
+  twisting moment falls to zero at each of its ends, over about a thickness. At a free edge that
+  is right (a solid strip has $1 - 0.63\,t/b$, and these walls give it to 2e-4). At a corner it
+  is not: the normal of one wall is free to turn along the beam against the wall it meets,
+  which a solid corner does not allow. Each wall end costs about $0.32\,t$ of contour: an
+  aluminium channel is 1.8 % soft in torsion about its shear centre and a 30/−30/−30/30 one
+  4 %, where the solid sections are within 0.1 and 1.1 % of Kirchhoff walls. OpenSG's shell walls
+  lose the same (within 0.7 %). Closed cells carry torque in their walls' planes and lose
+  nothing. Second, the ply stresses in the wall's plane are laminate theory's, but the
+  transverse shear stresses are uniform through each ply: right in resultant, not in shape.
+  Third, the thickness does not change (`strain` has no $\varepsilon_{nn}$).
 - **Walls in separate pieces** have nothing to hold them in place in the section plane, so a
   deformable section refuses them. A rigid one takes them.
 - **Straight walls.** Curved walls are represented by several straight ones.
@@ -408,8 +492,16 @@ leaves out. `tests/test_deformable_section.py`: one element per wall being exact
 the wall faces free, composite boxes, a strip and an unsymmetric box against solid sections, and
 the layup derivatives.
 
+`tests/test_wall_mesh.py` and `tests/test_benchmark_opensg.py` (shear-deformable walls, 3.11): a
+strip in torsion against the exact rectangle, closed boxes against Kirchhoff walls (stiffness,
+centres, mass, restrained warping), a sandwich box against the solid section, OpenSG's nine
+shell-wall sections ([V10](../v/V10_opensg.md)), ply stresses against laminate theory, stress
+resultants against the section forces, a turned section, a wall cut in two, the loss of
+torsional stiffness at an open section's corners, and the refusals.
+
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 
 ## 8. References
 
-{cite:t}`giavotto1983`; {cite:t}`blasques2012`; {cite:t}`jones1999`; {cite:t}`wang2015`.
+{cite:t}`giavotto1983`; {cite:t}`blasques2012`; {cite:t}`jones1999`; {cite:t}`wang2015`;
+{cite:t}`reissner1945`; {cite:t}`mindlin1951`.
