@@ -144,10 +144,10 @@ def results():
         out["engines"][engine] = rows
     # the walls each laminate is in: the mass closed form
     lengths = {"1": WIDTH, "2": 2 * DEPTH, "3": WIDTH}
-    thick = {lid: sum(t for _, t in plies) for lid, plies in LAYUPS.items()}
     out["wall length"] = lengths
-    # in the 2D mesh each flange runs on under the webs' butt ends: half a web thickness at each corner
-    out["flange length, meshed"] = {"1": WIDTH + thick[2], "3": WIDTH + thick[2]}
+    # in the 2D mesh each flange runs on under the webs, half a web thickness at each corner, and the webs end
+    # on its face, so a thicker flange shortens both webs by half its growth: the two cancel
+    out["flange length, meshed"] = {"1": WIDTH, "3": WIDTH}
     return out
 
 

@@ -40,7 +40,7 @@ requests.
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
-| [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Open | – | – |
+| [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -455,6 +455,16 @@ nodes at this station) and the thin-walled model's energy shear stiffness at thi
 Expected: the two models agree to the order of t/b, as at the other stations, or the
 difference is explained.
 
+**Update 2026-12-25 (#387).** Not the ties (SM-022), and not the caps' eccentricity. The mid-lines
+stay on the skin's mid-surface and a cap enters as an offset in its laminate's A, B and D, by design
+(geometry kernel decision 0004), and that gives the bending stiffnesses to 0.1 % on a generic box with
+70 mm caps. The offset does not reach the webs: their laminate shears over the whole height
+between the skins' mid-surfaces, while the solid's webs shear only between the caps' inner
+faces. On that box the solid's flapwise shear stiffness is 1 % above the thin-walled one with 4 mm
+caps, 5 % with 20 mm and 23 % with 70 mm. With the ties gone the difference is larger,
+because the tied webs overlapped the caps. Open: the part of a web inside a cap is still to be
+put into the web's constitutive law, with the geometry left as it is.
+
 ### SM-010
 
 **Status:** Fixed 2026-12-15 ([#275](https://github.com/samhughes-fea/anisotropic-section-model/pull/275)).
@@ -588,6 +598,9 @@ overlap.
 **Root cause.** Each wall is meshed as its own strip, with no fragmenting where strips
 cross. Superseded by the conforming mesh (SM-013).
 
+Since #387 a web at a T-junction ends on the face it meets (SM-022), so it no longer overlaps
+the cap; other crossings still do.
+
 ### SM-017
 
 **Status:** Fixed 2026-12-16 ([#324](https://github.com/samhughes-fea/anisotropic-section-model/issues/324), #325). [#323](https://github.com/samhughes-fea/anisotropic-section-model/issues/323) reported the same defect on thin composite and high-contrast sections and was closed with it.
@@ -707,18 +720,39 @@ checks after it.
 
 ### SM-022
 
-**Status:** Open, found 2026-12-24 ([#379](https://github.com/samhughes-fea/anisotropic-section-model/issues/379)).
+**Status:** Fixed (#387), found 2026-12-24 ([#379](https://github.com/samhughes-fea/anisotropic-section-model/issues/379)).
 
 **Symptom.** On a two-cell box with ±45° carbon walls the mesh of `SectionMesh.from_thin_walled`
-is up to 26 % stiffer in shear than one whose elements meet at the joints. A blade-like
-section with unidirectional caps is not affected.
+is up to 26 % stiffer in shear than one whose elements meet at the joints, at any wall thickness.
+A blade-like section with unidirectional caps is not affected. The web listed first gives
+5 % more than the web listed last.
 
 **Evidence.** The composite study of #381, against a conforming mesh of the same walls and against
 OpenSG's shell walls.
 
-**Root cause.** The webs' feet are tied to the skins there. How the ties add the stiffness is not
-established; it may also explain SM-008. Use a conforming mesh as reference on sections with
-several cells.
+**Root cause.** Two things, of which only the first is an error.
+
+1. *The ties.* A web's strip ran to the flange's mid-line and was tied there, so half a flange
+   thickness of web lay inside the flange, and the web held the flange at its middle instead of at
+   its face. The relative movement of the webs is resisted only by the flanges' bending, so the
+   small angle this puts into the flange at the joint moves the shear stiffness by an amount
+   that does not depend on the thickness: 6 % here, and 11 % with the web listed first.
+2. *The corners.* The rest is the box's own. `from_thin_walled` mitres the corners, so
+   the plies turn with the wall, as in a wrapped box; the reference mesh runs the flanges through
+   and butts the webs. Plies that turn change the angle of the corner by
+   $(\varepsilon_{nn} - \varepsilon_{ss})\sin\theta$ at any thickness
+   ([R3 section 6](../r/R3_solid_section.md)). Giving the walls the same Poisson strain along and
+   through them makes the two meshes agree within 0.2 %.
+
+**Fix.** Webs, and walls at a corner that cannot be mitred, end on the face of the wall they
+meet, which has a node at each of theirs: conforming, with no overlap.
+`junctions="butt"` butts the corners too; it is the mesh to compare with the thin-walled
+section, which has no turning plies. What is still tied is a wall that ends against a
+thicker one under a web, joints of four or more walls, and joints with no room for this.
+
+**Verification.** `tests/test_wall_feet.py`: the shear stiffnesses are those of an independent
+tensor-grid mesh within 1 %, with 4 mm and with 30 mm flanges; the order of the walls no
+longer matters; the corner's angle in closed form.
 
 ## GBT and restrained torsion (GB)
 

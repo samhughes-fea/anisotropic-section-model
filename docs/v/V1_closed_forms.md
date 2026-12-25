@@ -56,17 +56,17 @@ left / inner / right web's mid-height shear stress, in %:
 
 | Poisson's ratio | wall [mm] | rigid thin-walled against textbook | rigid thin-walled against solid | deformable thin-walled against solid |
 |---:|---:|---|---|---|
-| 0 | 4 | -0.012 / -0.011 / -0.009 | -0.11 / +0.33 / -0.25 | -0.11 / +0.33 / -0.25 |
-| 0 | 2 | -0.003 / -0.003 / -0.002 | -0.06 / +0.18 / -0.13 | -0.06 / +0.18 / -0.13 |
-| 0.15 | 4 | -0.012 / -0.011 / -0.009 | -2.00 / +5.44 / -4.22 | -0.12 / +0.38 / -0.27 |
-| 0.15 | 2 | -0.003 / -0.003 / -0.002 | -1.95 / +5.25 / -4.10 | -0.06 / +0.21 / -0.14 |
-| 0.3 | 4 | -0.012 / -0.011 / -0.009 | -3.41 / +9.73 / -7.07 | -0.13 / +0.43 / -0.28 |
-| 0.3 | 2 | -0.003 / -0.003 / -0.002 | -3.35 / +9.52 / -6.95 | -0.07 / +0.23 / -0.15 |
+| 0 | 4 | -0.012 / -0.011 / -0.009 | -0.12 / +0.10 / -0.04 | -0.12 / +0.10 / -0.04 |
+| 0 | 2 | -0.003 / -0.003 / -0.002 | -0.07 / +0.07 / -0.03 | -0.07 / +0.07 / -0.03 |
+| 0.15 | 4 | -0.012 / -0.011 / -0.009 | -2.03 / +5.23 / -4.06 | -0.15 / +0.19 / -0.10 |
+| 0.15 | 2 | -0.003 / -0.003 / -0.002 | -1.97 / +5.16 / -4.03 | -0.08 / +0.12 / -0.07 |
+| 0.3 | 4 | -0.012 / -0.011 / -0.009 | -3.45 / +9.54 / -6.94 | -0.17 / +0.26 / -0.14 |
+| 0.3 | 2 | -0.003 / -0.003 / -0.002 | -3.38 / +9.44 / -6.89 | -0.09 / +0.16 / -0.09 |
 
 The rigid section gives textbook shear flow, so its 10 % on the inner web is not an error in the
 code. The gap goes with Poisson's ratio and stays as the walls get thinner: it is the assumption
-that the section is rigid ([R2](../r/R2_coupled_thin_walled.md), A1). Without it the errors are the
-same at every Poisson's ratio and halve with the thickness, so what is left is the walls'
+that the section is rigid ([R2](../r/R2_coupled_thin_walled.md), A1). Without it the errors are
+under 0.3 % at every Poisson's ratio and fall with the thickness, so what is left is the walls'
 thickness.
 
 Composite walls on the same box, against a solid mesh whose elements meet at the joints. Errors in

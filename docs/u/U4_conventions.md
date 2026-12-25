@@ -82,7 +82,7 @@ its sign, so its twist has the opposite sign to windIO's and to
 | `GeneralizedBeam` | `n_elements`, `warping`, `distortional_modes`, `extensible` | 40, `"full"`, all, `False` | shear lag on; every distortional mode; inextensible walls |
 | `SectionAnalysis.from_isotropic` | `kappa` | 5/6 | shear correction factor |
 | `SectionAnalysis.from_matrices` | `frame`, `rtol` | `"public"`, 1e-8 | the table's frame; symmetry tolerance |
-| `SectionMesh.from_thin_walled` | `junctions` | `"auto"` | mitre where two walls meet cleanly, tie elsewhere |
+| `SectionMesh.from_thin_walled` | `junctions` | `"auto"` | mitre where two walls meet cleanly, stand a web on the face it meets; `"butt"` for corners that are not wrapped |
 | `BeamDynBlade.write` | `version`, `quadrature`, `refine` | 5, 2, 1 | OpenFAST 5; trapezoidal quadrature |
 
 ## Errors

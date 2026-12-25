@@ -63,18 +63,19 @@ point itself the derivative stays exact unless the mode switches there.
 The four parameters are the thickness of each flange's 0° ply, the angle of the top
 flange's 30° ply and the angle of a web +45° ply. Each derivative at its criterion's most
 exposed point agrees with the central difference of rebuilt sections, at that same point,
-to 2e-9 on the thin-walled section and 2e-5 on the meshed one, whose sparse solves need a
-larger step.
+to 4e-8 on the thin-walled section and 2e-5 on the meshed one, whose sparse solves need a
+larger step (a ply angle that hardly moves the exposure is checked against 1 % of the exposure
+per degree, as its difference is round-off).
 
 - A thicker 0° ply in either flange lowers every criterion's critical exposure, in both
   section models.
-- Turning the top flange's 30° ply further off axis raises the maximum-stress and Tsai-Wu
-  exposures, whose critical ply is that 30° ply.
-- The two models agree on where Tsai-Wu peaks (the top flange's 30° ply) but not on every
-  critical point: on the meshed box, with its mitred corners, maximum stress and Hashin
-  peak in the trailing web. There Hashin and Puck are flagged `near_tie` because a
-  neighbouring quadrature point comes within 1e-3 of the peak; the derivative at the
-  point itself still matches.
+- Turning the top flange's 30° ply further off axis raises the thin-walled section's Tsai-Wu
+  exposure, whose critical ply is that 30° ply.
+- The two models do not agree on where the criteria peak. The meshed box has butted corners,
+  the webs standing on the flanges, and every criterion peaks at the edge of a joint, where the
+  stress has a concentration that the thin walls do not see and that grows as the mesh is
+  refined. Read those exposures as a place to look at in detail, not as a strength; the
+  derivatives at the points are exact either way.
 
 ## Checks
 
