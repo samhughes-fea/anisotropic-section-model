@@ -72,9 +72,11 @@ class NodeMap:
         return np.asarray(self.left @ full)
 
 
-def nodal_map(n_nodes: int, used: npt.NDArray[np.bool_], ties: Dict[int, List[Tuple[int, float]]]) -> NodeMap:
-    """The map of a 2D mesh: three unknowns per free node. A tied node (``ties``) takes the
+def nodal_map(used: npt.NDArray[np.bool_], ties: Dict[int, List[Tuple[int, float]]]) -> NodeMap:
+    """The map of a 2D mesh: three unknowns per free node, ``used`` marking the nodes that
+    elements or ties stand on. A tied node (``ties``) takes the
     weighted sum of its masters' and an unused one stays at zero."""
+    n_nodes = int(used.size)
     free: Sequence[int] = [i for i in range(n_nodes) if used[i] and i not in ties]
     index = {node: k for k, node in enumerate(free)}
     rows, cols, vals = [], [], []

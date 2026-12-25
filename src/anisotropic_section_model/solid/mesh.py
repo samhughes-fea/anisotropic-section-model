@@ -153,7 +153,7 @@ class SectionMesh:
                 if m in self.ties:
                     raise ValueError(f"tied node {m} is itself a master of another tie")
                 used[m] = True
-        return nodal_map(self.nodes.shape[0], used, self.ties)
+        return nodal_map(used, self.ties)
 
     @property
     def translation(self) -> npt.NDArray[np.float64]:
