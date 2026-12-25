@@ -139,7 +139,7 @@ def _tapered(mesh: SectionMesh, taper_rates: npt.ArrayLike,
     V = np.asarray(taper_rates, dtype=np.float64)
     if V.shape != mesh.nodes.shape:
         raise ValueError(f"taper_rates must be {mesh.nodes.shape}, got {V.shape}")
-    span = float(np.ptp(mesh.nodes, axis=0).max())
+    span = mesh.size
     h = 1e-3 * span / max(float(np.abs(V).max()), 1e-300)
     here = build(mesh, V)
     up = build(dataclasses.replace(mesh, nodes=mesh.nodes + h * V), V)
@@ -283,7 +283,7 @@ class SectionLoad:
         if taper_rates is not None:
             return _tapered(mesh, taper_rates, lambda m, V: cls.gravity(m, g, initial_curvature))
         gv = np.asarray(g, dtype=np.float64)
-        rho = [mesh.materials[m].rho for m in mesh.material_ids]
+        rho = [mesh.density(e) for e in range(len(mesh.elements))]
         return cls._volume(mesh, lambda e, y, z: rho[e] * gv, initial_curvature=initial_curvature)
 
     @classmethod
@@ -299,7 +299,7 @@ class SectionLoad:
                             lambda m, V: cls.centrifugal(m, omega, axis, radius, initial_curvature))
         a = np.asarray(axis, dtype=np.float64)
         a = a / np.linalg.norm(a)
-        rho = [mesh.materials[m].rho for m in mesh.material_ids]
+        rho = [mesh.density(e) for e in range(len(mesh.elements))]
         w2 = float(omega) ** 2
         ex = np.array([1.0, 0.0, 0.0])
 
@@ -315,7 +315,9 @@ class SectionLoad:
         so that beam equilibrium reads ``F' = T_RATE F - resultant``."""
         y, z = mesh.nodes[:, 0], mesh.nodes[:, 1]
         fx, fy, fz = self.force.T
-        return np.array([fx.sum(), (z * fx).sum(), -(y * fx).sum(), fy.sum(), fz.sum(), (y * fz - z * fy).sum()])
+        one = mesh.translation
+        return np.array([(one * fx).sum(), (z * fx).sum(), -(y * fx).sum(), (one * fy).sum(), (one * fz).sum(),
+                         (y * fz - z * fy).sum()])
 
 
 @dataclass
@@ -479,8 +481,7 @@ class SectionLoads:
         mass-weighted fit ``SolidSectionAnalysis`` uses (unit density)."""
         an = self.analysis
         D = an._matrices["D_modes"]
-        free = an._free_nodes
-        R = an._full_modes[(3 * free[:, None] + np.arange(3)[None, :]).ravel()]
+        R = an.node_map.restrict(an._full_modes)
         return np.linalg.pinv(D.T @ R, rcond=1e-12) @ D.T
 
     # ------------------------------------------------------------------ #

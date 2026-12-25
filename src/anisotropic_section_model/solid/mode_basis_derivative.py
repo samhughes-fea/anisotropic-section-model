@@ -172,7 +172,7 @@ def _assembled(an, rates, metric_kind: str):
         rows.append(r.ravel())
         cols.append(c.ravel())
         NN = np.kron(np.outer(p.N, p.N), np.eye(3))
-        rho = float(mesh.materials[mesh.material_ids[p.element]].rho)
+        rho = float(mesh.density(p.element))
         dw = q.dw or 0.0
         vm.append((dw * rho * NN).ravel())
         va.append((dw * NN).ravel())
@@ -211,7 +211,7 @@ def _taper_assembled(an, rates):
         r, c = np.meshgrid(p.dofs, p.dofs, indexing="ij")
         rows.append(r.ravel())
         cols.append(c.ravel())
-        rho = float(mesh.materials[mesh.material_ids[p.element]].rho)
+        rho = float(mesh.density(p.element))
         vm.append((q.taper[3] * rho * np.kron(np.outer(p.N, p.N), np.eye(3))).ravel())
     rr = np.concatenate(rows) if rows else np.zeros(0, dtype=np.int64)
     cc = np.concatenate(cols) if cols else np.zeros(0, dtype=np.int64)
@@ -281,7 +281,7 @@ def _load_rate(an, load, param, rates, V, dC, dCd):
     Vt = getattr(an, "taper_rates", None)
     if Vt is None:
         return here, None
-    span = float(np.ptp(mesh.nodes, axis=0).max())
+    span = mesh.size
     h = 1e-3 * span / max(float(np.abs(Vt).max()), 1e-300)
     moved = []
     for sgn in (1.0, -1.0):
@@ -674,10 +674,9 @@ def _companions_rate(st, rates, dT, V, Fx, dFx):
     Kxs, dKxs = red(ops.full["xs"], dX["xs"])
     G, dG = red(G0, dX["metric"])
     nd = st.n_dof
-    j = np.arange(nd)
-    yz = j[j % 3 != 0]
-    fr = (3 * st._free_nodes[:, None] + np.arange(3)[None, :]).ravel()
-    Pf, dPf = ops.plane[fr][:, [1, 2, 3]], _plane_rate(V, st.n_full)[fr][:, [1, 2, 3]]
+    yz = st.node_map.in_plane
+    free = st.node_map.restrict
+    Pf, dPf = free(ops.plane)[:, [1, 2, 3]], free(_plane_rate(V, st.n_full))[:, [1, 2, 3]]
     Rr, dRr = Pf[yz], dPf[yz]
     K, dK = Kss[yz][:, yz], dKss[yz][:, yz]
     Gy, dGy = G[yz][:, yz], dG[yz][:, yz]
@@ -685,7 +684,7 @@ def _companions_rate(st, rates, dT, V, Fx, dFx):
     dC = np.asarray(dGy @ Rr + Gy @ dRr)
     S = sp.bmat([[K, sp.csr_matrix(C)], [sp.csr_matrix(C.T), None]], format="csc")
     lu = spla.splu(S)
-    Ff, dFf = Fx[fr], dFx[fr]
+    Ff, dFf = free(Fx), free(dFx)
     rhs = -np.asarray(Kxs.T @ Ff)[yz]
     drhs = -np.asarray(dKxs.T @ Ff + Kxs.T @ dFf)[yz]
     n3 = C.shape[1]

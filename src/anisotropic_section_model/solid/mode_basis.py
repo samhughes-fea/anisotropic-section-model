@@ -433,7 +433,7 @@ class _Operators:
             d = pts[0].dofs
             nd = d.size
             blk = {k: np.zeros((nd, nd)) for k in keys}
-            rho = float(mesh.materials[mesh.material_ids[pts[0].element]].rho)
+            rho = float(mesh.density(pts[0].element))
             for p in pts:
                 _, B_x, Nx_x, w_x = _taper_rates(p)
                 w, C, B, Nx = p.weight, p.C0, p.B0, p.Nx
@@ -471,7 +471,7 @@ class _Operators:
             d = pts[0].dofs
             nd = d.size
             blk = {k: np.zeros((nd, nd)) for k in keys}
-            rho = float(mesh.materials[mesh.material_ids[pts[0].element]].rho)
+            rho = float(mesh.density(pts[0].element))
             for p in pts:
                 w, C, B, Nx = p.weight, p.C, p.B, p.Nx
                 blk["xx"] += w * Nx.T @ C @ Nx
@@ -501,15 +501,8 @@ class _Operators:
 
     @cached_property
     def plane(self) -> npt.NDArray[np.float64]:
-        y, z = self.analysis.mesh.nodes[:, 0], self.analysis.mesh.nodes[:, 1]
-        P = np.zeros((self.analysis.n_full, 6))
-        P[0::3, 0] = 1.0
-        P[1::3, 1] = 1.0
-        P[2::3, 2] = 1.0
-        P[1::3, 3], P[2::3, 3] = -z, y
-        P[0::3, 4] = z
-        P[0::3, 5] = -y
-        return P
+        """The six rigid motions of the section, on the full nodal vector."""
+        return self.analysis._full_modes
 
 
 def _station(analysis):
@@ -557,19 +550,17 @@ def _companions(ops: _Operators, Fx: np.ndarray) -> np.ndarray:
     T = an.T
     Kss = (T.T @ ops.full["ss"] @ T).tocsc()
     Kxs = T.T @ ops.full["xs"] @ T
-    j = np.arange(an.n_dof)
-    yz = j[j % 3 != 0]
+    yz = an.node_map.in_plane
     G = (T.T @ ops.metric @ T).tocsr()
-    # in-plane rigid motions on the free DOFs: the free nodes' own rows
-    nodes = an._free_nodes
-    Pf = ops.plane[(3 * nodes[:, None] + np.arange(3)[None, :]).ravel()][:, [1, 2, 3]]
+    # in-plane rigid motions on the free DOFs
+    Pf = an.node_map.restrict(ops.plane)[:, [1, 2, 3]]
     Rr = Pf[yz]
     K = Kss[yz][:, yz]
     Gy = G[yz][:, yz]
     C = sp.csr_matrix(Gy @ Rr)
     S = sp.bmat([[K, C], [C.T, None]], format="csc")
-    # the axial fields as free-DOF vectors: their free nodes' own rows
-    Ff = Fx[(3 * nodes[:, None] + np.arange(3)[None, :]).ravel()]
+    # the axial fields as free-DOF vectors
+    Ff = an.node_map.restrict(Fx)
     rhs = -(Kxs.T @ Ff)[yz]
     sol = spla.splu(S).solve(np.vstack([rhs, np.zeros((3, rhs.shape[1]))]))
     out = np.zeros((an.n_dof, Fx.shape[1]))

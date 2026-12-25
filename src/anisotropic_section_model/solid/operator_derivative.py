@@ -661,7 +661,7 @@ def taper_jets_rate(an, rates_of) -> Dict[str, Tuple[Dual, Dual, Dual]]:
     jets = an._taper_jets()
     V = an.taper_rates
     Acc = an.taper_accelerations if an.taper_accelerations is not None else np.zeros_like(V)
-    size = float(np.ptp(an.mesh.nodes, axis=0).max())
+    size = an.mesh.size
     speed = max(float(np.abs(V).max()), float(np.sqrt(np.abs(Acc).max() * size)))
     h = an._JET_STEP * size / speed
     der: Dict[int, Dict[str, Any]] = {}
