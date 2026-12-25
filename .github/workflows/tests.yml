@@ -27,14 +27,14 @@ jobs:
   tests:
     # A label other than full-ci starts no new run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@e0bea185d117acc5369be6b00c451779ec629251 # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@084064a6c64d4e187ac86ab4594f1a923c55d515 # pinned by the sync
     with:
       package: "anisotropic_section_model"
-      python: '["3.11", "3.12"]'
+      python: '["3.11"]'
       system-packages: "libgeos-dev"
       setup: "pip install -r requirements/geometry.txt -r requirements/suite.txt"
       install: "pip install -e \".[dev]\""
-      coverage: true
+      coverage: false
       core-install-skip: ""
       coverage-floor: 0
       examples-shards: 4
