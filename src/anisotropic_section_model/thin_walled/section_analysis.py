@@ -96,10 +96,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Callable, Dict, List, Mapping, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Set, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.stage_log import stage
 from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_density
@@ -154,22 +156,37 @@ def _cubic_lagrange(xi: float) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.
 _SPARSE_FROM = 400   # systems this size and larger are factorised sparse (a blade cut has thousands of DOFs)
 
 
-def _solve(S: npt.NDArray[np.float64], rhs: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+def _scatter(nd: int, blocks: List[Tuple[npt.NDArray[np.int64], npt.NDArray[np.float64]]]) -> sp.csr_matrix:
+    """The ``nd x nd`` sparse sum of square ``blocks``, each on its own dofs.
+
+    A wall element couples only its own nodes. A deformable section of a blade has thousands of
+    unknowns, and a beam keeps one analysis per station, so the matrices are never kept dense."""
+    rows = np.concatenate([np.repeat(d, len(d)) for d, _ in blocks])
+    cols = np.concatenate([np.tile(d, len(d)) for d, _ in blocks])
+    M = sp.csr_matrix((np.concatenate([b.ravel() for _, b in blocks]), (rows, cols)), shape=(nd, nd))
+    M.eliminate_zeros()
+    return M
+
+
+def _bordered(E: sp.spmatrix, D: npt.NDArray[np.float64]) -> sp.csc_matrix:
+    """The saddle matrix ``[[E, D], [D^T, 0]]``."""
+    return sp.bmat([[E, sp.csr_matrix(D)], [sp.csr_matrix(D.T), None]], format="csc")
+
+
+def _solve(S: Union[npt.NDArray[np.float64], sp.spmatrix], rhs: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """Solve the section system; a strain with no wall strain (shear-rigid direction) takes the minimum-norm value."""
     if S.shape[0] >= _SPARSE_FROM:
-        import scipy.sparse as sp
-        import scipy.sparse.linalg as spla
-
         try:
             x = spla.splu(sp.csc_matrix(S)).solve(np.asarray(rhs, dtype=np.float64))
             if np.all(np.isfinite(x)):
                 return x
         except RuntimeError:            # exactly singular
             pass
+    dense = S if isinstance(S, np.ndarray) else S.toarray()
     try:
-        return np.linalg.solve(S, rhs)
+        return np.linalg.solve(dense, rhs)
     except np.linalg.LinAlgError:
-        return np.linalg.lstsq(S, rhs, rcond=None)[0]
+        return np.linalg.lstsq(dense, rhs, rcond=None)[0]
 
 
 def wall_law(laminate: WallLaminate, hoop: str = "free") -> npt.NDArray[np.float64]:
@@ -517,54 +534,49 @@ class ThinWalledSectionAnalysis:
         return modes
 
     @cached_property
-    def _matrices(self) -> Dict[str, npt.NDArray[np.float64]]:
-        """The Saint-Venant problem's matrices, on ``n_law_dof`` unknowns."""
+    def _matrices(self) -> Dict[str, Any]:
+        """The Saint-Venant problem's matrices, on ``n_law_dof`` unknowns (``E`` and ``C`` sparse)."""
         nd = self.n_law_dof
-        E = np.zeros((nd, nd))
-        C = np.zeros((nd, nd))
+        E, C = [], []
         R = np.zeros((nd, 6))
         Lm = np.zeros((nd, 6))
         Ly = np.zeros((nd, 6))
         A = np.zeros((6, 6))
         Q = np.zeros((6, 6))
-        M2 = np.zeros((nd, nd))
         for g in (p.law for p in self._gauss_points):
             # B and Nx are nonzero only on the element's dofs: assemble by scatter
             d, wt = g.dofs, g.weight
             KB = g.K @ g.B_local
             KZ = g.K @ g.Z
             KY = g.K @ g.Y
-            ix = np.ix_(d, d)
-            np.add.at(E, ix, wt * g.B_local.T @ KB)
-            np.add.at(C, ix, wt * KB.T @ g.Nx_local)
+            E.append((d, wt * g.B_local.T @ KB))
+            C.append((d, wt * KB.T @ g.Nx_local))
             np.add.at(R, d, wt * g.B_local.T @ KZ)
             np.add.at(Lm, d, wt * g.Nx_local.T @ KZ)
             np.add.at(Ly, d, wt * g.B_local.T @ KY)
             A += wt * g.Z.T @ KZ
             Q += wt * g.Z.T @ KY
-            np.add.at(M2, ix, wt * g.thickness * g.U_local.T @ g.U_local)
-        D = M2 @ self._law_rigid_modes
+        D = self._thickness_product @ self._law_rigid_modes
         # Collinear walls make the modes dependent (e.g. w = z vanishes on a strip at z = 0).
         U, sv, Vt = np.linalg.svd(D, full_matrices=False)
         keep = sv > 1e-12 * sv[0]
         #: ``D = M2 modes T``: the layup derivative needs this very ``T``, since a second
         #: decomposition may turn a singular vector's sign
-        return {"E": E, "C": C, "R": R, "L": Lm, "Ly": Ly, "A": A, "Q": Q, "D": U[:, keep],
+        return {"E": _scatter(nd, E), "C": _scatter(nd, C), "R": R, "L": Lm, "Ly": Ly, "A": A, "Q": Q, "D": U[:, keep],
                 "T": Vt[keep].T / sv[keep]}
 
+    @property
+    def _thickness_product(self) -> sp.csr_matrix:
+        """``int t U^T U`` over the walls, ``U`` the displacement interpolation."""
+        return _scatter(self.n_law_dof, [(g.dofs, g.weight * g.thickness * g.U_local.T @ g.U_local)
+                                         for g in (p.law for p in self._gauss_points)])
+
     @cached_property
-    def _system(self) -> npt.NDArray[np.float64]:
+    def _system(self) -> sp.csc_matrix:
+        """The saddle matrix of the Saint-Venant problem (sparse): warping, beam strains, constraint."""
         m = self._matrices
-        nd = self.n_law_dof
-        nc = m["D"].shape[1]
-        S = np.zeros((nd + 6 + nc, nd + 6 + nc))
-        S[:nd, :nd] = m["E"]
-        S[:nd, nd:nd + 6] = m["R"]
-        S[nd:nd + 6, :nd] = m["R"].T
-        S[nd:nd + 6, nd:nd + 6] = m["A"]
-        S[:nd, nd + 6:] = m["D"]
-        S[nd + 6:, :nd] = m["D"].T
-        return S
+        R, D = sp.csr_matrix(m["R"]), sp.csr_matrix(m["D"])
+        return sp.bmat([[m["E"], R, D], [R.T, sp.csr_matrix(m["A"]), None], [D.T, None, None]], format="csc")
 
     @cached_property
     def _solution(self) -> Dict[str, npt.NDArray[np.float64]]:
@@ -752,18 +764,14 @@ class ThinWalledSectionAnalysis:
     # Torsional warping and the Vlasov warping constant
     # ------------------------------------------------------------------ #
     @cached_property
-    def _in_plane(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    def _in_plane(self) -> Tuple[sp.csc_matrix, npt.NDArray[np.float64]]:
         """The in-plane problem of a deformable section: its saddle matrix (the in-plane unknowns'
         block of ``E``, its three rigid motions held) and those rigid motions."""
         nd = self.n_dof
         E = self._matrices["E"][nd:, nd:]
         modes = self._law_rigid_modes[nd:, 3:]
         D, _ = np.linalg.qr(modes)
-        n = E.shape[0]
-        S = np.zeros((n + 3, n + 3))
-        S[:n, :n] = E
-        S[:n, n:], S[n:, :n] = D, D.T
-        return S, D
+        return _bordered(E, D), D
 
     def _in_plane_response(self, field: Callable[[_GaussPoint], npt.NDArray[np.float64]],
                            n: int) -> npt.NDArray[np.float64]:
@@ -824,24 +832,16 @@ class ThinWalledSectionAnalysis:
         # axial energy.
         D1 = self._torsion_constraint
         nc = D1.shape[1]
-        S = np.zeros((nd + nc, nd + nc))
-        S[:nd, :nd] = m["E"]
-        S[:nd, nd:] = D1
-        S[nd:, :nd] = D1.T
         rhs = np.zeros(nd + nc)
         rhs[:nd] = -m["R"][:, 5]
-        x = _solve(S, rhs)
+        x = _solve(_bordered(m["E"], D1), rhs)
         return x[:self.n_dof], x
 
     @cached_property
     def _torsion_constraint(self) -> npt.NDArray[np.float64]:
         """Columns that fix the constant of the warping and the rigid motions in the plane."""
-        nd = self.n_law_dof
         modes = self._law_rigid_modes[:, [0] + list(range(3, self._law_rigid_modes.shape[1]))]
-        M2 = np.zeros((nd, nd))
-        for g in (p.law for p in self._gauss_points):
-            np.add.at(M2, np.ix_(g.dofs, g.dofs), g.weight * g.thickness * g.U_local.T @ g.U_local)
-        return M2 @ modes
+        return self._thickness_product @ modes
 
     @cached_property
     def _axial_response(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:

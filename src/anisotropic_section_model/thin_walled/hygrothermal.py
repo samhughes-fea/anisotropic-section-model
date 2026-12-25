@@ -355,7 +355,7 @@ def solve(analysis: "ThinWalledSectionAnalysis", load: HygrothermalLoad) -> Hygr
         hc = condensed_free_resultants(lam, wall_free_resultants(lam, state), analysis.hoop)
         np.add.at(rw, g.dofs, g.weight * g.B_local.T @ hc)
         f0 += g.weight * g.Z.T @ hc
-    S = analysis._system
+    S = analysis._system.toarray()
     rhs = np.zeros(S.shape[0])
     rhs[:nd] = rw
     rhs[nd:nd + 6] = f0
