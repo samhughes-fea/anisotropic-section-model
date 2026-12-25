@@ -342,7 +342,8 @@ class SectionMesh:
           other's face, and that face has a node at each of the web's (``_wall_feet``). The mesh
           then conforms, with no overlap. Only a wall that ends against a thicker one under a
           web, two walls in line with different plies, and joints of four or more walls or
-          of walls too short for this are tied (as ``"tie"`` does).
+          of walls too short for this are tied (as ``"tie"`` does, but with the thicker of two
+          walls as the master whichever is listed first).
         - ``"butt"``: as ``"auto"``, but the walls of a corner are never mitred: the first one
           listed runs on and the other stands on it. Only turns below about 17 degrees are
           mitred.
@@ -497,8 +498,11 @@ class SectionMesh:
         nodes, elements, rank = _merge_nodes(nodes, elements, return_map=True, rates=rates, shared=mitred)
         edges = {k: [int(rank[n]) for n in v] for k, v in edges.items()}
         tie_points: List[Tuple[int, int, float, float]] = []
+        order = {pid: f.tied for pid, f in feet.items()}
+        if junctions != "tie":
+            order.update(_thicker_first(section, laminates, set(corners) | set(feet)))
         ties = _junction_ties(section, nodes, elements, strips, edges, skip=set(corners), record=tie_points,
-                              order={pid: f.tied for pid, f in feet.items()})
+                              order=order)
         velocities = {key: _merged_velocity(np.vstack(v), rank, nodes.shape[0]) for key, v in velocity.items()}
         return cls(nodes, elements, kinds, mids, thetas, alphas, mats, getattr(section, "section_id", None), ties,
                    plies, velocities, tie_points, stations)
@@ -1063,6 +1067,24 @@ def _merged_velocity(v: np.ndarray, rank: np.ndarray, n: int) -> np.ndarray:
     np.add.at(out, rank, v)
     np.add.at(count, rank, 1.0)
     return out / count[:, None]
+
+
+def _thicker_first(section, laminates, skip) -> Dict[int, List[int]]:
+    """``{section point: [thicker wall, thinner wall]}`` of the points where two walls in line with
+    different thicknesses are tied. The thinner wall's end edge lies on the thicker one's, so every
+    tied node is on its master. The other way round the part of the thicker wall's end face
+    beyond the thinner wall would be pinned to that wall's corner (SM-023)."""
+    out: Dict[int, List[int]] = {}
+    for pid in section.points:
+        if pid in skip:
+            continue
+        walls = [w for w in section.walls if pid in (w.start, w.end)]
+        if len(walls) != 2:
+            continue
+        h0, h1 = (float(laminates[w.laminate_id].thickness) for w in walls)
+        if h1 > h0 * (1.0 + 1e-3):
+            out[pid] = [walls[1].wall_id, walls[0].wall_id]
+    return out
 
 
 def _junction_ties(section, nodes, elements, strips, edges,
