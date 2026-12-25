@@ -18,6 +18,13 @@ the public frame B [U4].
    :members:
 ```
 
+Distortion of a thin-walled section that changes along the beam ([R5](../r/R5_gbt.md) section 3.12):
+
+```{eval-rst}
+.. autoclass:: anisotropic_section_model.thin_walled.gbt_taper.TaperedCrossSectionModes
+   :members:
+```
+
 Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
 
 ```{eval-rst}

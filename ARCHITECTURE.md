@@ -50,7 +50,7 @@ graph TD
         TL[laminate, thin_walled_geometry]
         TWS[wall_stiffness]
         TSA[section_analysis]
-        TX[stress_recovery, cross_section_modes,<br/>layup_sensitivity, stress_derivative, taper, fields]
+        TX[stress_recovery, cross_section_modes,<br/>layup_sensitivity, stress_derivative, taper, gbt_taper, fields]
     end
     subgraph solid
         SM[material, elements, node_map, mesh]
