@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | next |
 | [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | next |
 | [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
 | [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
@@ -129,6 +130,28 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+### TW-005
+
+**Status:** Fixed 2026-12-24 ([#383](https://github.com/samhughes-fea/anisotropic-section-model/issues/383), [#384](https://github.com/samhughes-fea/anisotropic-section-model/pull/384)).
+
+**Symptom.** In a wall 0.04 mm long and 31 mm thick on a blade section, `SaintVenantRecovery` of the
+deformable section gave a through-thickness stress `sigma_nn` of 3 × 10¹¹ Pa, and a ply check
+there an exposure in the thousands. `tau_sn` in that wall was wrong too. Stiffness and in-plane stresses
+were right.
+
+**Root cause.** `kappa_ss` was evaluated from the wall ends' absolute movement in the plane, so the
+round-off of the rigid part was divided by the square of the wall's length. The `s` rates then came
+from a stencil 0.001 of the wall wide, and the second rate divided that round-off by the square of
+the step.
+
+**Fix.** The rigid movement of the wall's first end is taken off before the strains are evaluated
+(`_GaussPoint.warping_strains`), and the `s` rates are those of the polynomial through points over
+the whole wall element, which is exact for the element's fields (`stress_recovery._field_rates`).
+On the blade section `sigma_nn` in that wall is now 8 Pa.
+
+**Verification.** `tests/test_deformable_section.py::test_a_wall_far_shorter_than_it_is_thick_keeps_its_through_thickness_stress`
+fails before the fix.
+
 ### TW-004
 
 **Status:** Fixed 2026-12-24 ([#382](https://github.com/samhughes-fea/anisotropic-section-model/pull/382)).

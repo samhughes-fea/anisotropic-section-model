@@ -123,6 +123,8 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 #: ``hoop`` options: a section that deforms in its own plane, or one rigid in its plane whose
 #: walls are free of hoop resultants or held against hoop curvature (``wall_law``)
 HOOP_OPTIONS = ("deformable", "free", "restrained")
+#: rows of the first end's ``(u_y, u_z, theta)`` among a deformable wall element's unknowns
+RIGID_ROWS = [4, 5, 6]
 #: the wall strains of ``WALL_STRAINS`` among the six of ``WallLaminate.ABD``
 KEPT_ROWS = (0, 2, 3, 5)
 
@@ -216,6 +218,7 @@ class _GaussPoint:
     thickness: float
     U_local: npt.NDArray[np.float64]   # (1 or 3, e) displacement: warping, then u_y, u_z
     deformable: Optional["_GaussPoint"] = None
+    rigid: Optional[npt.NDArray[np.float64]] = None   # (e, 3) unknowns when the wall moves with its first end
 
     @property
     def law(self) -> "_GaussPoint":
@@ -230,7 +233,16 @@ class _GaussPoint:
 
     def strains(self, P0, P1, W0, W1) -> npt.NDArray[np.float64]:
         """Wall strains of beam strains ``P0 + x P1`` and unknowns ``W0 + x W1`` at ``x = 0``."""
-        return self.Z @ P0 + self.Y @ P1 + self.B_local @ W0[self.dofs] + self.Nx_local @ W1[self.dofs]
+        return self.Z @ P0 + self.Y @ P1 + self.warping_strains(W0[self.dofs]) + self.Nx_local @ W1[self.dofs]
+
+    def warping_strains(self, W: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``B_local @ W``: wall strains of the element's unknowns ``W`` (e,) or (e, m).
+
+        The wall's rigid movement in the section plane strains nothing. It is taken off first,
+        or its round-off, over the square of the wall's length, would show in ``kappa_ss``."""
+        if self.rigid is not None:
+            W = W - self.rigid @ W[RIGID_ROWS]
+        return self.B_local @ W
 
     def _dense(self, local: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         out = np.zeros((local.shape[0], self.n_dof))
@@ -426,7 +438,7 @@ class ThinWalledSectionAnalysis:
             return point
         # the same point with all six wall strains: the four above, and those of the wall's
         # movement in the section plane (thin_walled.in_plane)
-        from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
+        from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rigid, ring_rotation, ring_shapes
 
         ring = ring_shapes(0.5 * (1.0 + xg), le)
         R, V = ring_rotation(t, nrm)
@@ -441,7 +453,8 @@ class ThinWalledSectionAnalysis:
         U[0, :4] = Nsh
         U[1:, 4:] = V @ np.vstack([ring.u_s, ring.u_n]) @ R
         full = _GaussPoint(Z6, Y6, B6, N6, np.concatenate([dofs, self._in_plane_dofs[w.wall_id][k]]), self.n_law_dof,
-                           self._full_laws[w.laminate_id], weight * 0.5 * le, w.wall_id, p, nrm, thickness, U)
+                           self._full_laws[w.laminate_id], weight * 0.5 * le, w.wall_id, p, nrm, thickness, U,
+                           rigid=np.vstack([np.zeros((4, 3)), ring_rigid(le * t)]))
         return replace(point, deformable=full)
 
     @cached_property
@@ -779,7 +792,9 @@ class ThinWalledSectionAnalysis:
         law = g.law
         if law is g:
             return field
-        out = law.B_local[:, 4:] @ U[law.dofs[4:]]
+        W = U[law.dofs]
+        W[:4] = 0.0   # the warping is in ``field``
+        out = law.warping_strains(W)
         out[law.kept] += field
         return out
 
