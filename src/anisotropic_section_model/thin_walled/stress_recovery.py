@@ -382,11 +382,9 @@ class SaintVenantRecovery:
                           an.law_strains_at(wall_id, s, fx))
 
     def element_span(self, wall_id: int, s: float) -> Tuple[float, float]:
-        sec = self.analysis.section
-        L = sec.length(sec.wall(wall_id))
-        le = L / self.analysis.n_sub
-        k = min(max(int(s / le), 0), self.analysis.n_sub - 1)
-        return k * le, (k + 1) * le
+        ends = self.analysis.element_ends(wall_id)
+        k = int(np.clip(np.searchsorted(ends, s, side="right") - 1, 0, len(ends) - 2))
+        return float(ends[k]), float(ends[k + 1])
 
     def at(self, wall_id: int, s: float, forces: npt.ArrayLike, points_per_ply: int = 3,
            hygrothermal=None) -> WallPointStress:
@@ -415,7 +413,7 @@ class SaintVenantRecovery:
 
     def along(self, wall_id: int, forces: npt.ArrayLike, n_points: int = 11,
               points_per_ply: int = 3, hygrothermal=None) -> List[WallPointStress]:
-        """``at`` at ``n_points`` evenly spaced points along a wall (both ends included)."""
-        sec = self.analysis.section
-        L = sec.length(sec.wall(wall_id))
-        return [self.at(wall_id, s, forces, points_per_ply, hygrothermal) for s in np.linspace(0.0, L, n_points)]
+        """``at`` at ``n_points`` evenly spaced points along a wall's own material
+        (``ThinWalledSectionAnalysis.wall_span``; both ends included)."""
+        span = self.analysis.wall_span(wall_id)
+        return [self.at(wall_id, s, forces, points_per_ply, hygrothermal) for s in np.linspace(span[0], span[1], n_points)]

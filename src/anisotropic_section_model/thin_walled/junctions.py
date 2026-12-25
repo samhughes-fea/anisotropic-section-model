@@ -1,0 +1,201 @@
+# anisotropic_section_model/thin_walled/junctions.py
+"""Where a wall's own material ends at the joints of a thin-walled section.
+
+The mid-lines meet at the section points, and stay there. The material of a wall does not reach
+that far: the last part of a web lies inside the wall it stands on. The section analysis lets
+each wall count only the material that is really there. ``wall_ends`` gives, for the two ends
+of every wall, how far from the section point its own material starts (``clear``) and how
+stiffly the material in between carries the wall's shear flow (``shear``). The derivation is in
+``docs/r/R2_coupled_thin_walled.md`` section 3.11.
+
+Which wall owns a joint
+-----------------------
+- Two walls that run on through the joint (within ``CARRY_ON`` of a straight line) own it, and
+  every other wall there stands on their face. Where the two have different stacks, the thicker one is
+  taken to lie under the foot.
+- Two walls that turn a corner each end where their mid-planes meet, and that point is their
+  joint (``rise``); two that carry on end at the bisector. With the reference lines on the
+  mid-planes both are at the section point.
+- Three or more walls with no two that carry on are left at the section point.
+
+``clear`` is negative where the material starts beyond the section point (a reference line off
+the laminate).
+
+The buried part
+---------------
+Between the section point and its face the wall moves with the material around it. In plate
+theory a wall's cross lines stay straight, so the foot moves rigidly with the wall it stands on,
+less the transverse shear of that wall. The web's shear flow ``q`` enters at the face, at the
+height ``a`` above the plane where the wall's in-plane shear stiffness is centred, and so loads
+it with a line moment ``q a``. A plate with twisting stiffness ``D`` and transverse shear
+stiffness ``S`` turns by ``q a / (2 sqrt(S D))`` under the line, over a decay length
+``sqrt(D / S)``, and the foot slips by ``a`` times that::
+
+    slip = q a^2 / (2 sqrt(S D))    (a line; less over a foot as wide as the web)
+
+``S`` is the stiffness of the stack against the parabola-like shear stress that balances its own
+in-plane shear stresses, so a soft core counts as what it is. Nothing here is fitted.
+
+A joint with less than ``ROOM`` of a wall's length left between its ends, or walls closer
+than about 17 degrees that do not carry on, is left at the section point.
+
+Public API
+----------
+CARRY_ON, WallEnd, wall_ends.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
+
+import numpy as np
+import numpy.typing as npt
+
+from anisotropic_section_model.thin_walled.laminate import WallLaminate
+
+__all__ = ["CARRY_ON", "WallEnd", "wall_ends"]
+
+Array = npt.NDArray[Any]
+
+#: two walls within this angle [degrees] of a straight line run on through a joint
+CARRY_ON = 30.0
+#: sine of the smallest angle at which a wall is taken to end on another
+MIN_SINE = 0.3
+#: the least part of a wall's length that its ends leave
+ROOM = 0.2
+_COS = float(np.cos(np.radians(CARRY_ON)))
+_GAUSS = np.polynomial.legendre.leggauss(4)
+_SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
+
+
+class WallEnd(NamedTuple):
+    """One end of a wall. ``clear``: distance [m] along the wall from the section point to its own
+    material. ``shear``: shear flow per slip [N/m^2] of the buried part, ``None`` if rigid.
+    ``rise``: at a corner, the height [m] of the walls' joint above this wall's reference line,
+    along its normal: the joint is where the mid-planes meet, and the wall's end hangs from it
+    along its own normal, as every point of a Kirchhoff wall does."""
+
+    clear: Any = 0.0
+    shear: Any = None
+    rise: Any = 0.0
+
+
+class _Stack:
+    """A laminate's heights and shear stiffnesses, possibly with an imaginary step in them."""
+
+    def __init__(self, z: Array, Q: Array, G: Array) -> None:
+        self.z = z
+        dz = np.diff(z)
+        A = np.sum(Q * dz)
+        self.mid = 0.5 * (z[0] + z[-1])
+        self.thickness = z[-1] - z[0]
+        #: the plane where the in-plane shear stiffness is centred
+        self.centre = e = np.sum(Q * np.diff(z**2)) / (2.0 * A)
+        self.twist = np.sum(Q * np.diff((z - e) ** 3)) / 3.0
+        # the shear stress tau_xn that balances the ply stresses Q (n - e), and its energy
+        g, energy = 0.0, 0.0
+        for q, s, a, b in zip(Q, G, z[:-1], z[1:]):
+            n = a + 0.5 * (b - a) * (1.0 + _GAUSS[0])
+            tau = g + 0.5 * q * ((n - e) ** 2 - (a - e) ** 2)
+            energy = energy + 0.5 * (b - a) * np.sum(_GAUSS[1] * tau**2) / s
+            g = g + 0.5 * q * ((b - e) ** 2 - (a - e) ** 2)
+        self.shear = self.twist**2 / energy
+
+
+def _heights(lam: WallLaminate) -> Tuple[Array, Array, Array]:
+    """Interfaces, in-plane shear stiffness and transverse shear stiffness (``xn``) of the plies."""
+    return (lam.interfaces, np.array([p.Q_bar[2, 2] for p in lam.lcm_plies], dtype=np.float64),
+            np.array([(_SWAP @ p.Q_bar_s @ _SWAP)[0, 0] for p in lam.lcm_plies], dtype=np.float64))
+
+
+def _stack(lam: WallLaminate) -> _Stack:
+    return _Stack(*_heights(lam))
+
+
+def _foot_shear(stacks: List[_Stack], arm: Any, width: Any) -> Any:
+    """Shear flow per slip of a foot ``width`` wide at height ``arm`` over the plates that run
+    under it: one on each side, or one for both."""
+    sides = stacks if len(stacks) == 2 else 2 * stacks
+    k = sum(np.sqrt(s.shear * s.twist) for s in sides)
+    under = stacks[0]
+    b = width / np.sqrt(under.twist / under.shear)
+    # mean turn over the width, against that of a line
+    spread = 2.0 * (b - 1.0 + np.exp(-b)) / b**2 if abs(b) > 1e-3 else 1.0 - b / 3.0
+    return k / (arm**2 * spread)
+
+
+def _joint(out: Array, normal: Array, stacks: List[_Stack]) -> List[WallEnd]:
+    """The ends at one section point of the walls that leave it along ``out`` (m, 2), with the
+    normals ``normal`` (m, 2) their stacks are heights along."""
+    m = len(out)
+    ends = [WallEnd() for _ in range(m)]
+    if m < 2:
+        return ends
+    _, a, b = min((float(out[i] @ out[j]), i, j) for i in range(m) for j in range(i + 1, m))
+    carry = float(out[a] @ out[b]) <= -_COS
+    if carry:
+        # the two meet on the bisector: each mid-plane, a height h to the side the other turns to, loses h tan(turn / 2)
+        half = out[a] + out[b]
+        for i, j in ((a, b), (b, a)):
+            h = stacks[i].mid * (normal[i] @ half) / (1.0 - out[a] @ out[b])
+            ends[i] = WallEnd(float(h))
+        hi, hj = stacks[a].thickness.real, stacks[b].thickness.real
+        under = [b, a] if hj > hi * (1.0 + 1e-3) else [a, b]
+        same = abs(hi - hj) <= 1e-3 * max(hi, hj)
+        for k in range(m):
+            if k in (a, b):
+                continue
+            clear, arm = 0.0, 0.0
+            on = under if same else under[:1]
+            for i in on:
+                sine = float(out[k] @ normal[i])
+                if abs(sine) < MIN_SINE:
+                    break
+                face = stacks[i].z[-1] if sine > 0.0 else stacks[i].z[0]
+                clear = clear + face / sine / len(on)
+                arm = arm + (face - stacks[i].centre) * np.sign(sine) / len(on)
+            else:
+                width = stacks[k].thickness / abs(float(out[k] @ normal[on[0]]))
+                ends[k] = WallEnd(float(clear), float(_foot_shear([stacks[i] for i in on], arm, width)))
+        return ends
+    if m > 2 or abs(float(out[a][0] * out[b][1] - out[a][1] * out[b][0])) < MIN_SINE:
+        return ends
+    # a corner: the mid-planes n_i . p = mid_i meet at p; each wall ends there
+    p = np.linalg.solve(np.array([normal[a], normal[b]]), np.array([stacks[a].mid, stacks[b].mid]))
+    return [WallEnd(float(out[i] @ p), None, float(stacks[i].mid)) for i in (0, 1)]
+
+
+def _ends(section, stacks: Mapping[int, _Stack], skip: Optional[set] = None) -> Dict[int, Tuple[WallEnd, WallEnd]]:
+    at: Dict[int, List[Any]] = {}
+    for w in section.walls:
+        at.setdefault(w.start, []).append(w)
+        at.setdefault(w.end, []).append(w)
+    found: Dict[Tuple[int, int], WallEnd] = {}
+    for pid, walls in at.items():
+        if skip and pid in skip:
+            continue
+        out = np.array([section.tangent(w) * (1.0 if w.start == pid else -1.0) for w in walls])
+        nrm = np.array([section.normal(w) for w in walls])
+        for w, end in zip(walls, _joint(out, nrm, [stacks[w.laminate_id] for w in walls])):
+            found[(w.wall_id, pid)] = end
+    return {w.wall_id: (found.get((w.wall_id, w.start), WallEnd()), found.get((w.wall_id, w.end), WallEnd()))
+            for w in section.walls}
+
+
+def _crowded(section, stacks) -> set:
+    """Section points whose joint is left as it is: a wall there would keep too little length."""
+    skip: set = set()
+    while True:
+        ends = _ends(section, stacks, skip)
+        short = {p for w in section.walls for p, e in zip((w.start, w.end), ends[w.wall_id])
+                 if e.clear > 0.0 and section.length(w) - sum(float(max(x.clear, 0.0)) for x in ends[w.wall_id])
+                 < ROOM * section.length(w)}
+        if short <= skip:
+            return skip
+        skip |= short
+
+
+def wall_ends(section, laminates: Mapping[int, WallLaminate]) -> Dict[int, Tuple[WallEnd, WallEnd]]:
+    """``{wall id: (start, end)}`` of a ``MidlineGeometry`` with its walls' laminates."""
+    stacks = {lid: _stack(laminates[lid]) for lid in {w.laminate_id for w in section.walls}}
+    return _ends(section, stacks, _crowded(section, stacks))

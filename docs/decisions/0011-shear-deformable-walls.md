@@ -8,7 +8,7 @@
   derivatives, on straight, curved, twisted and tapered sections) through one set of operators.
   Its walls become a mesh for the solid engine's solver: shear-deformable (Reissner–Mindlin)
   walls, each ply integrated through its own thickness (`solid.WallMesh`,
-  [R2](../r/R2_coupled_thin_walled.md) section 3.11).
+  [R2](../r/R2_coupled_thin_walled.md) section 3.12).
 - These walls are opt-in while they are built and checked, one output at a time. What is not yet
   checked on them is refused by name.
 - Whether they replace the Kirchhoff walls as the standard thin-walled section is decided when

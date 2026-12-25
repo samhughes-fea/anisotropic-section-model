@@ -55,7 +55,7 @@ enters.
   its walls with a laminate on each (`msg: shell`), which is the model of ASM's thin-walled
   section ([R2](../r/R2_coupled_thin_walled.md)). OpenSG's walls are Reissner–Mindlin shells that
   bend in the section plane; ASM's standard walls are Kirchhoff, and its opt-in shear-deformable
-  walls (`solid.WallMesh`, R2 section 3.11) are the same model as OpenSG's. Nine
+  walls (`solid.WallMesh`, R2 section 3.12) are the same model as OpenSG's. Nine
   sections, open, closed and two-cell, isotropic, coupled, unsymmetric and sandwich, are compared
   with each other and with the 2D mesh of the same walls.
 

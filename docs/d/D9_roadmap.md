@@ -120,7 +120,7 @@ shear-deformable walls, opt-in, on the solid engine's own operators. Its first s
 puts what the solver knows of a section's unknowns behind one interface
 (`solid.node_map.NodeMap`), with every solid result unchanged. T1.2 adds the walls as a mesh for
 the solid engine's solver (`solid.WallMesh`, [0011](../decisions/0011-shear-deformable-walls.md),
-R2 section 3.11): straight sections' 6 x 6, mass, restrained warping, ply stresses and the
+R2 section 3.12): straight sections' 6 x 6, mass, restrained warping, ply stresses and the
 section contract, with every other output refused by name until its step. Next: curved, twisted
 and tapered sections and thermal loads on these walls (T1.3), then the spectrum and mode bases
 (T1.4).

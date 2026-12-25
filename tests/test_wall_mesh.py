@@ -1,4 +1,4 @@
-"""Shear-deformable walls on the solid engine's operators (``solid.WallMesh``, R2 section 3.11)."""
+"""Shear-deformable walls on the solid engine's operators (``solid.WallMesh``, R2 section 3.12)."""
 
 import numpy as np
 import pytest

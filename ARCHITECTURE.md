@@ -29,7 +29,7 @@ The package has two section engines and a layer of public classes over them.
   mesh says of its unknowns and size (`solid.node_map.NodeMap`, `SectionMesh.node_map`). A
   section discretised with other unknowns than three per node brings its own map:
   `solid.WallMesh` is a thin-walled section's walls as shear-deformable elements for the same
-  solver ([R2](docs/r/R2_coupled_thin_walled.md) section 3.11), opt-in and on straight sections
+  solver ([R2](docs/r/R2_coupled_thin_walled.md) section 3.12), opt-in and on straight sections
   so far. Solid GBT and jumps between sections still read a 2D mesh.
 - **Public layer**: `ThinWalledSection` and `SolidSection` build a section from walls,
   meshes or geometry cuts; `SectionAnalysis` is the station record 1d-fem reads (the

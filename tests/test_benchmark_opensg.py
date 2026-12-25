@@ -194,7 +194,7 @@ def test_thin_walled_section_matches_opensg_shell_walls(name, tmp_path):
 
 @pytest.mark.parametrize("name", list(walls.CASES))
 def test_shear_deformable_walls_match_opensg_shell_walls(name):
-    """The same model in both codes, sandwich walls included (``solid.WallMesh``, R2 section 3.11)."""
+    """The same model in both codes, sandwich walls included (``solid.WallMesh``, R2 section 3.12)."""
     r = walls.compare_case(name, WALLS[name], solid=False)
     sandwich = name == "box_sandwich"
     assert np.abs(r["walls_opensg"]).max() < (3e-3 if sandwich else 6e-4)

@@ -25,7 +25,7 @@ runs in one line, or that ends a wall, has no such unknown.
 
 See Also
 --------
-docs/r/R2_coupled_thin_walled.md, section 3.11
+docs/r/R2_coupled_thin_walled.md, section 3.12
 """
 
 from __future__ import annotations

@@ -332,7 +332,82 @@ removes extension and bending from $\omega$, the section relaxes in its plane:
 $\int\mathbf{B}_u^\top\mathbf{K}_L\mathbf{e}\,ds = \mathbf{0}$ for every movement. These are the 2D section's
 definitions ([R3](R3_solid_section.md)).
 
-### 3.11 Shear-deformable walls on the 2D section's operators
+### 3.11 Where a wall's own material ends
+
+The mid-lines meet at the section points and stay there, wherever the geometry puts them: a cap
+on a skin is a laminate offset from the skin's mid-surface, never a moved wall. With
+`junctions="faces"` each wall then counts only the material that is its own
+(`thin_walled.junctions`). The default, `"points"`, runs every wall to its section points.
+
+**Which wall owns a joint.** Two walls that carry on through a joint, within 30° of a straight
+line, own it; any other wall there is a web that stands on their face, a distance
+$d = n_f/\sin\theta$ from the section point, with $n_f$ the height of that face above the reference
+line and $\theta$ the angle between the walls. Two walls that carry on end at the bisector of their
+turn, which shortens a stack laid inside a curved skin by its offset times the turn. Two walls at
+a corner end where their mid-planes meet, and that point is their joint. With every reference
+line on its mid-plane and no webs, nothing moves.
+
+**The buried part.** Between its section point and its face a wall has no stiffness and no
+mass of its own: the material there is the other wall's, already counted. It moves with that
+wall. A Kirchhoff wall's cross lines stay straight, so the part cannot shear. Along a vector
+$\mathbf{v}$ from the joint to the wall's first node, $\gamma = 0$ gives the node's warping and movement from
+the joint's:
+
+$$
+w_{node} = w - \mathbf{v}\cdot(\gamma_{xy},\gamma_{xz}) - (\mathbf{r}\times\mathbf{v})\,\phi - \mathbf{v}\cdot\partial_x\mathbf{u},
+\qquad \mathbf{u}_{node} = \mathbf{u} + \theta\,\mathbf{e}_x\times\mathbf{v}
+\tag{R2.12}
+$$
+
+These go into $\mathbf{Z}$, $\mathbf{Y}$ and the frame element of 3.10 for the wall's end elements; the wall's
+elements then run over its own material only. At a corner $\mathbf{v}$ is the wall's normal, the line
+a Kirchhoff wall keeps straight anyway, so a box drawn by its outer faces with offset laminates
+is the box drawn by its mid-lines, to round-off.
+
+**The slip of a foot.** A thick or soft wall does shear under a web's foot. The web's shear
+flow $q$ enters at the face, at a height $a$ above the plane where the wall's in-plane shear
+stiffness is centred, and so loads the wall with a line moment $q\,a$ about the beam axis's
+normal. A plate with twisting stiffness $D$ about that plane and transverse shear stiffness
+$S$ turns under a line moment $m$ by $m/(2\sqrt{SD})$, half to each side, over the decay length
+$\ell = \sqrt{D/S}$. The foot slips by $a$ times the turn:
+
+$$
+\text{slip} = \frac{q}{k},\qquad k = \frac{2\sqrt{S D}}{a^2\,f(b/\ell)},\qquad
+f(\beta) = \frac{2}{\beta^2}\left(\beta - 1 + e^{-\beta}\right)
+\tag{R2.13}
+$$
+
+with $f$ the mean of the turn over a foot of width $b$, the web's thickness over $\sin\theta$.
+$S$ is the stack's stiffness against the shear stress that balances its own in-plane shear
+stresses, $S = D^2 / \int \tau^2/G_{xn}\,dn$ with $\tau(n) = \int^n Q_{66}(n' - e)\,dn'$, so a foam core
+counts as what it is. The slip is one more unknown per foot, added to the node's warping in
+(R2.12), with the energy $\tfrac12 k\,\text{slip}^2$: as a wall law, the buried part has the membrane
+shear stiffness $k\,d$ and no other. Nothing is fitted, and both $d$ and the slip vanish with the
+wall thickness.
+
+**What it changes** (2D solid sections with the webs standing on the caps' faces as
+reference; a 1.4 m by 0.66 m box, carbon caps laid inside their reference line, $\pm45°$ glass webs;
+solid over thin-walled, flapwise shear and torsion):
+
+| Section | $GA_z$ `points` | $GA_z$ `faces` | $GJ$ `points` | $GJ$ `faces` |
+|---|---|---|---|---|
+| 20 mm caps, 4 mm webs | 1.049 | 1.001 | 1.037 | 1.001 |
+| 70 mm caps, 4 mm webs | 1.233 | 0.993 | 1.187 | 0.992 |
+| 70 mm caps, 20 mm webs | 1.154 | 0.988 | 1.101 | 0.991 |
+| 120 mm caps, 20 mm webs | 1.355 | 0.966 | 1.225 | 0.973 |
+| 70 mm caps, 20 mm webs leaning 37° | 1.229 | 1.057 | 1.132 | 1.001 |
+| 34 mm sandwich panels, 4 mm webs | 0.914 | 0.994 | 0.944 | 0.996 |
+
+Axial and bending stiffness are within 0.1 % of the solid's in every row with `faces` (up to
+2.1 % off with `points` on the sandwich panels), and the mass, 0.6 to 3.7 % too high with
+`points`, is the solid's. With rigid feet (no slip) the 70 and 120 mm rows are 2 to 10 % too
+stiff and the sandwich row 11 %.
+
+**Not built yet** for `junctions="faces"`: `initial_curvature`, the layup derivatives (a ply
+thickness also moves the faces), GBT sections (they keep `"points"`), and sections rigid in
+their plane, which are textbook shear flow and stay as they are. Each refuses with the reason.
+
+### 3.12 Shear-deformable walls on the 2D section's operators
 
 Kirchhoff walls bend with a second derivative, $\kappa_{xx} = -\partial_x^2 u_n$. The section's
 solutions that decay along the beam ([R13](R13_section_spectrum.md)) then need second
@@ -431,7 +506,7 @@ section; `wall_strains_at` the four of (R2.5) for either.
 `ThinWalledSection` builds the analysis from its walls (`section.analysis`) and
 reports its results in B by (R0.6).
 
-Shear-deformable walls (3.11) are opt-in: `solid.WallMesh.from_thin_walled(geometry, laminates)`
+Shear-deformable walls (3.12) are opt-in: `solid.WallMesh.from_thin_walled(geometry, laminates)`
 is a mesh for `solid.SolidSectionAnalysis`, which gives the 6 x 6, the centres, the mass, the
 restrained warping, the 3D stresses at any point of a ply and the section contract
 (`SectionAnalysis.from_solid`), on straight sections. `solid.node_map.NodeMap` holds how the
@@ -453,7 +528,7 @@ walls until they are checked ([D9](../d/D9_roadmap.md)).
 - **Sandwich walls.** Kirchhoff walls leave out the core's shear, in the plane as along the
   beam, so a sandwich section is too stiff in shear with either model (35 to 70 % on a two-cell
   box with 20 mm foam cores). Use the solid section ([R3](R3_solid_section.md)).
-- **Shear-deformable walls (3.11)** take the core's shear: on a box with 20 mm foam cores every
+- **Shear-deformable walls (3.12)** take the core's shear: on a box with 20 mm foam cores every
   stiffness is within 0.3 % of OpenSG's shell walls, where Kirchhoff walls are 4.6 % stiff in
   torsion. Three things to know. On an *open* section they lose torsional stiffness: a wall's
   twisting moment falls to zero at each of its ends, over about a thickness. At a free edge that
@@ -468,6 +543,10 @@ walls until they are checked ([D9](../d/D9_roadmap.md)).
   Third, the thickness does not change (`strain` has no $\varepsilon_{nn}$).
 - **Walls in separate pieces** have nothing to hold them in place in the section plane, so a
   deformable section refuses them. A rigid one takes them.
+- **Junctions.** A web that leans takes its foot rigidly along its own line through the wall it
+  stands on, which leaves out that wall's own shear over the lean: 6 % too soft in $GA$ for a 20 mm
+  web leaning 37° under 70 mm caps, where an upright one is within 1.2 %. Three or more walls with
+  no two that carry on stay at their section point.
 - **Straight walls.** Curved walls are represented by several straight ones.
 - **The rigid section's hoop options.** `"free"` lets every wall bend round on its own and
   `"restrained"` not at all. The section decides between them itself when it is deformable: in a
@@ -492,7 +571,7 @@ leaves out. `tests/test_deformable_section.py`: one element per wall being exact
 the wall faces free, composite boxes, a strip and an unsymmetric box against solid sections, and
 the layup derivatives.
 
-`tests/test_wall_mesh.py` and `tests/test_benchmark_opensg.py` (shear-deformable walls, 3.11): a
+`tests/test_wall_mesh.py` and `tests/test_benchmark_opensg.py` (shear-deformable walls, 3.12): a
 strip in torsion against the exact rectangle, closed boxes against Kirchhoff walls (stiffness,
 centres, mass, restrained warping), a sandwich box against the solid section, OpenSG's nine
 shell-wall sections ([V10](../v/V10_opensg.md)), ply stresses against laminate theory, stress
