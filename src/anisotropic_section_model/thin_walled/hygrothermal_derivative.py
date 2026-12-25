@@ -85,6 +85,9 @@ def hygrothermal_derivative(an, load, param, d=None) -> ThinHygrothermalDerivati
 
     an._require_straight("hygrothermal")
     r = an.hygrothermal(load)
+    from anisotropic_section_model.thin_walled.layup_sensitivity import _points_only
+
+    _points_only(an, "the layup derivatives of hygrothermal loads")
     nd = an.n_law_dof
     S = an._system.toarray()
     lam = an.laminates.get(param.laminate_id)
