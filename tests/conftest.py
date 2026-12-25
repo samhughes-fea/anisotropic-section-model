@@ -10,6 +10,19 @@ if str(SRC) not in sys.path:
 from laminate_constitutive_model import create_default_library  # noqa: E402
 
 
+SLOW = frozenset(
+    line.strip() for line in Path(__file__).with_name("slow_tests.txt").read_text(encoding="utf-8").splitlines()
+    if line.strip() and not line.startswith("#")
+)
+"""Node ids, without parameters, of the tests marked ``slow`` (tests/slow_tests.txt)."""
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if item.nodeid.split("[")[0] in SLOW:
+            item.add_marker(pytest.mark.slow)
+
+
 @pytest.fixture(scope="session")
 def library():
     return create_default_library()
