@@ -41,6 +41,7 @@ requests.
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
+| [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -464,6 +465,15 @@ faces. On that box the solid's flapwise shear stiffness is 1 % above the thin-wa
 caps, 5 % with 20 mm and 23 % with 70 mm. With the ties gone the difference is larger,
 because the tied webs overlapped the caps. Open: the part of a web inside a cap is still to be
 put into the web's constitutive law, with the geometry left as it is.
+
+**Update 2026-12-25 (#388).** `ThinWalledSectionAnalysis(junctions="faces")` does that
+([R2](../r/R2_coupled_thin_walled.md) section 3.11): on generic boxes with caps up to 120 mm the
+flapwise shear stiffness is within 3.4 % of the solid's. The rest of the difference was the solid
+mesh's (SM-023): the thin panels beside the caps, listed first, held the caps' end faces. With the
+thicker wall as master the solid no longer moves with its mesh, the thin-walled section with
+`"faces"` is within 0.4 % of it in flapwise shear and 1.6 % in torsion on this section, and the
+section with walls run to the section points is 18 % too soft, not 42 %. Open until `"faces"` is
+the default and SM-023 is fixed.
 
 ### SM-010
 
@@ -1054,3 +1064,21 @@ annotations.
 
 **Verification.** `sphinx-build -W --keep-going -b html docs` builds clean.
 
+### SM-023
+
+**Status:** Open, found 2026-12-25 ([#391](https://github.com/samhughes-fea/anisotropic-section-model/issues/391)).
+
+**Symptom.** A box of 18 mm panels that carry on into 72 mm caps, the panels listed first, with
+two sandwich webs on the caps: the mesh of `SectionMesh.from_thin_walled` is 30 % too stiff in
+flapwise shear and 12 % in torsion with 6 elements along a wall, 43 % and 17 % with 12. The same
+box with no thickness step is within 0.1 %.
+
+**Evidence.** A tensor grid of the same material with no ties, converged to 0.1 %; found while
+checking `junctions="faces"` (#388) on the section of SM-008.
+
+**Root cause.** `_junction_ties` takes the first wall listed at a section point as the master
+and clamps a slave node outside the master's strip into its nearest element. With the thinner
+wall as master, the thicker wall's end face beyond it is tied to the thinner wall's corner.
+
+**Fix proposed.** The thickest wall at a joint is the master: within 0.3 % of the grid at
+both mesh sizes.

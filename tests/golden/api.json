@@ -747,12 +747,13 @@
    "third_order_stiffness": "",
    "third_order_wall_strains_at": "(self, wall_id: 'int', s: 'float') -> 'npt.NDArray[np.float64]'",
    "wall_load_resultant": "(self, loads: 'Mapping[int, Tuple[float, float, float]]') -> 'npt.NDArray[np.float64]'",
+   "wall_span": "(self, wall_id: 'int') -> 'Tuple[float, float]'",
    "wall_strains": "(self, forces: 'npt.ArrayLike') -> 'List[Tuple[int, npt.NDArray[np.float64], npt.NDArray[np.float64]]]'",
    "wall_strains_at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'",
    "warping_constant": "",
    "warping_inertia": ""
   },
-  "signature": "(section: 'MidlineGeometry', laminates: 'Mapping[int, WallLaminate]', hoop: 'str' = 'deformable', n_sub: 'int' = 1, initial_curvature: 'Optional[Tuple[float, float, float]]' = None) -> 'None'"
+  "signature": "(section: 'MidlineGeometry', laminates: 'Mapping[int, WallLaminate]', hoop: 'str' = 'deformable', n_sub: 'int' = 1, initial_curvature: 'Optional[Tuple[float, float, float]]' = None, junctions: 'str' = 'points') -> 'None'"
  },
  "anisotropic_section_model.thin_walled.WALL_RESULTANTS": {
   "kind": "tuple",
