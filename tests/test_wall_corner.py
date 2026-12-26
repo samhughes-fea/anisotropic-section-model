@@ -23,8 +23,8 @@ LAYUPS = {"20/-20": (20, -20, -20, 20), "45/-45": (45, -45, -45, 45), "one ply":
           "quasi-isotropic": (0, 45, -45, 90, 90, -45, 45, 0), "30/-10": (30, 30, -10, -10)}
 
 
-def lam(angles, card=T300):
-    return WallLaminate([make_ply(card, T / len(angles), a) for a in angles])
+def lam(angles, thickness=T, card=T300):
+    return WallLaminate([make_ply(card, thickness / len(angles), a) for a in angles])
 
 
 def loop(points, flipped=()):
@@ -101,12 +101,33 @@ def test_curved_corners_under_pressure_are_the_solid_section(name):
 
 @pytest.mark.parametrize("name", list(LAYUPS))
 def test_sharp_corners_under_pressure_are_the_solid_section(name):
-    """Twist within 12 % of the 2D mesh, where rigid corners lose up to all of it."""
+    """Twist within 6 % of the 2D mesh, where rigid corners lose up to all of it."""
     laminates = {1: lam(LAYUPS[name])}
     _, got = pressed(WallMesh.from_thin_walled(loop(BOX), laminates, elements_along=2, corners="straining"), BOX)
     _, ref = pressed(SectionMesh.from_thin_walled(loop(sharp((3 * T, 8 * T))), laminates, elements_along=8), BOX)
-    assert got[5] == pytest.approx(ref[5], rel=0.12)
+    assert got[5] == pytest.approx(ref[5], rel=0.06)
     assert got[0] == pytest.approx(ref[0], abs=5e-6)
+
+
+@pytest.mark.parametrize("caps, sides", [(((0, 45, -45, 0), T), 10e-3), (((20, -20, -20, 20), T), 10e-3),
+                                         (((0, 45, -45, 0), 10e-3), T)])
+def test_sharp_corners_of_walls_of_different_thickness(caps, sides):
+    """The thin wall ends inside the thick one, so the corner is stiffer than the two walls drawn to the
+    point where they meet: its compliance under a moment is negative (R2 section 3.13). The answer does
+    not depend on the elements beside the corner."""
+    laminates = {1: lam(*caps), 2: lam((45, -45, -45, 45), sides)}
+
+    def box(points):
+        n = len(points)
+        return MidlineGeometry({i + 1: p for i, p in enumerate(points)},
+                               [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, 1 + (4 * i // n) % 2) for i in range(n)])
+    _, ref = pressed(SectionMesh.from_thin_walled(box(sharp((30e-3, 80e-3))), laminates, elements_along=6), BOX)
+    for elements in (1, 2, 4):
+        mesh = WallMesh.from_thin_walled(box(BOX), laminates, elements_along=elements, corners="straining")
+        assert mesh.corner_laws[2].compliance[0, 0] < 0.0 or caps[1] > T
+        _, got = pressed(mesh, BOX)
+        assert got[5] == pytest.approx(ref[5], rel=0.10)
+        assert got[0] == pytest.approx(ref[0], abs=3e-6)
 
 
 def test_the_way_a_wall_is_drawn_does_not_matter():
@@ -131,7 +152,7 @@ def test_curved_and_twisted_box():
 def test_stiffness_rigid_motions_and_mode_basis():
     """The corners hold no rigid motion; an aluminium box keeps its stiffness; a mode basis holds
     the section's own uniform states."""
-    alu = {1: lam((0,), ALU)}
+    alu = {1: lam((0,), card=ALU)}
     a, b = (SolidSectionAnalysis(WallMesh.from_thin_walled(loop(BOX), alu, corners=c)) for c in ("rigid", "straining"))
     assert np.abs(a.stiffness - b.stiffness).max() < 1e-3 * np.abs(a.stiffness).max()
     an = SolidSectionAnalysis(WallMesh.from_thin_walled(loop(BOX), {1: lam(LAYUPS["45/-45"])}, corners="straining"))
@@ -151,10 +172,10 @@ def test_which_corners_get_a_law():
     """Joints in one line and points of three walls stay rigid."""
     points = {1: BOX[0], 2: (0.05, -0.1), 3: BOX[1], 4: BOX[2], 5: (0.0, 0.1), 6: BOX[3]}
     geo = MidlineGeometry(points, [MidlineWall(i, i, i % 6 + 1, 1) for i in range(1, 7)] + [MidlineWall(7, 2, 5, 1)])
-    mesh = WallMesh.from_thin_walled(geo, {1: lam((0,), ALU)}, corners="straining")
+    mesh = WallMesh.from_thin_walled(geo, {1: lam((0,), card=ALU)}, corners="straining")
     assert sorted(mesh.corner_laws) == [1, 3, 4, 6]
     with pytest.raises(ValueError, match="'rigid' or 'straining'"):
-        WallMesh.from_thin_walled(geo, {1: lam((0,), ALU)}, corners="soft")
+        WallMesh.from_thin_walled(geo, {1: lam((0,), card=ALU)}, corners="soft")
 
 
 COLD = HygrothermalState(delta_temperature=-100.0)
@@ -167,7 +188,7 @@ def test_an_aluminium_box_shrinks_as_one_body(line, along):
     """Free strains that are the same in every direction turn no corner: the corner's own turn
     cancels what the shrinking walls give it. (On a curved beam to about ``k t``: the thickening
     that shears a wall there is left out at the corner.)"""
-    mesh = WallMesh.from_thin_walled(loop(line), {1: lam((0, 0), HOT_ALU)}, elements_along=along, corners="straining")
+    mesh = WallMesh.from_thin_walled(loop(line), {1: lam((0, 0), card=HOT_ALU)}, elements_along=along, corners="straining")
     r = SolidSectionAnalysis(mesh, initial_curvature=RATES).hygrothermal(COLD)
     assert r.free_strains == pytest.approx([-2.3e-3, 0, 0, 0, 0, 0], abs=2e-7)
 

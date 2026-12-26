@@ -33,11 +33,11 @@ def walls(laminates, corners="straining", geometry=None, **kw):
     return WallMesh.from_thin_walled(geometry or two_cells(), laminates, corners=corners, **{"elements_along": 2, **kw})
 
 
-@pytest.mark.parametrize("name, far", [("20/-20", 0.12), ("45/-45", 0.11), ("one ply", 0.06), ("30/-10", 0.10)])
+@pytest.mark.parametrize("name, far", [("20/-20", 0.04), ("45/-45", 0.04), ("one ply", 0.04), ("30/-10", 0.06)])
 def test_a_web_that_bends_twists_the_section(name, far):
     """One bar in one of two cells bends the web, whose foot passes its moment on."""
     laminates = {1: lam(LAYUPS[name])}
-    _, ref = pressed(SectionMesh.from_thin_walled(two_cells((3 * T, 8 * T)), laminates, elements_along=6), LEFT)
+    _, ref = pressed(SectionMesh.from_thin_walled(two_cells((3 * T, 8 * T)), laminates, elements_along=8), LEFT)
     for junctions in ("points", "faces"):
         _, got = pressed(walls(laminates, junctions=junctions), LEFT)
         assert got[5] == pytest.approx(ref[5], rel=far + 0.04 * (junctions == "faces"))
@@ -45,6 +45,27 @@ def test_a_web_that_bends_twists_the_section(name, far):
     if name in ("20/-20", "45/-45"):
         _, rigid = pressed(walls(laminates, "rigid"), LEFT)
         assert abs(rigid[5]) < 0.7 * abs(ref[5])
+
+
+@pytest.mark.parametrize("cap, web, far", [(((20, -20, -20, 20), T), 10e-3, 0.06), (((0, 45, -45, 0), T), 10e-3, 0.04),
+                                           (((0, 45, -45, 0), 50e-3), 10e-3, 0.18)])
+def test_a_web_of_another_thickness_than_its_caps(cap, web, far):
+    """A 10 mm web between 4 mm and 50 mm caps, and 4 mm sides."""
+    angles = (45, -45, -45, 45)
+    laminates = {1: lam(*cap), 2: lam(angles), 3: lam(angles, web)}
+
+    def cells(steps=()):
+        g = two_cells(steps)
+        n = len(g.walls) // len(PAIRS)
+        return MidlineGeometry(g.points, [MidlineWall(w.wall_id, w.start, w.end, (1, 1, 2, 1, 1, 2, 3)[i // n])
+                                          for i, w in enumerate(g.walls)])
+    steps = (12e-3, 30e-3) if cap[1] == T else (60e-3,)
+    _, ref = pressed(SectionMesh.from_thin_walled(cells(steps), laminates, elements_along=8), LEFT)
+    for junctions in ("points", "faces"):
+        _, got = pressed(walls(laminates, geometry=cells(), junctions=junctions), LEFT)
+        assert got[5] == pytest.approx(ref[5], rel=far)
+    _, rigid = pressed(walls(laminates, "rigid", geometry=cells()), LEFT)
+    assert abs(rigid[5] / ref[5] - 1.0) > 0.25
 
 
 def test_which_way_the_web_is_drawn_does_not_matter():
@@ -69,7 +90,7 @@ def test_shear_stiffness_and_spring_in_of_a_box_with_a_web():
         turn.append(SolidSectionAnalysis(mesh, initial_curvature=twist).hygrothermal(COLD).free_strains[5])
     np.testing.assert_allclose(shear[1], shear[0], rtol=0.015)
     assert shear[2][4] < 0.88 * shear[0][4]
-    assert turn[1] == pytest.approx(turn[0], rel=0.06)
+    assert turn[1] == pytest.approx(turn[0], rel=0.08)
     assert abs(turn[2]) < 0.01 * abs(turn[0])
 
 

@@ -122,4 +122,5 @@ def test_straining_joints_of_thick_caps_with_ply_angles(t, monkeypatch):
     law = WallMesh.from_thin_walled(section, laminates, junctions="faces", corners="straining").joint_laws[2]
     monkeypatch.setattr("anisotropic_section_model.solid.wall_mesh._LEG", 12.0)
     longer = WallMesh.from_thin_walled(section, laminates, junctions="faces", corners="straining").joint_laws[2]
-    assert np.abs(longer.maps - law.maps).max() < 0.01
+    assert np.abs(longer.axial - law.axial).max() < 0.01
+    assert np.abs(longer.compliance - law.compliance).max() < 0.03 * np.abs(law.compliance).max()

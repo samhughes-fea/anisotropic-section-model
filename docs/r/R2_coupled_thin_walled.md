@@ -602,14 +602,49 @@ the beam: with $\theta = \pm\partial_s u_x$ the warping slopes of the walls,
 The factor is $\tan(a/2)$ and not $\sin(a)/2$, because a twist without strain must pass.
 
 **A sharp corner** (30° or more) has its own stress field, one or two thicknesses wide, that laminate
-theory does not see. The normals of its walls are free along the beam, and (R2.22) becomes
-$\sin(a)$ times the gradual turn's column in $\varepsilon_{ss}$ and two numbers, one on $\varepsilon_{xx}$ and one
-on $\gamma_{xs}$, that make the walls agree with the solid corner. They come from a 2D mesh of the
-corner alone with legs of 8 thicknesses, solved under a shear flow and under a strain along the
-beam (`wall_corner.sharp_corner`, about half a second for each different corner). Its solution
-under the free strain of each ply gives $\varphi_T$ in the same way.
+theory does not see. The walls carry a shear flow $q$ through it, a moment $M$ and hoop forces $\mathbf{N}$. What
+the corner adds to two walls that are drawn to the point where they meet is
 
-**In the solve** each corner is one more point of the strain energy, whose strains are
+\begin{equation*}
+\varphi = \varphi_x\,\varepsilon_{xx} + d\,q + c\,M + \varphi_T,
+\qquad
+\Delta u_x = d\,M + \mathbf{s}\cdot\mathbf{N},
+\tag{R2.24a}
+\end{equation*}
+
+a turn of one wall against the other and a slip between them along the beam. The two share $d$, by
+reciprocity: a moment that turns the corner also slips it, and that slip, round a closed cell, is what
+twists a pressurised box. A 2D mesh of the corner alone with legs of 8 thicknesses gives every number, solved under each load with the
+legs' own strains and bending taken off (`wall_corner.joint_law`, about half a second for each different
+corner), and $\varphi_T$ under the free strain of each ply.
+
+The compliance $c$ may have either sign. Where a 4 mm wall runs into one of 10 mm, its last 5 mm are inside
+the other and do not bend, so the corner is stiffer than the walls as drawn: $c \approx -5\,\text{mm}/D$, with $D$
+the thin wall's bending stiffness. Left out, that makes the twist of such a box under pressure up to 1.8 times
+too large. The turn under $\mathbf{N}$, and the slips under $\varepsilon_{xx}$ and $q$, are smaller by a thickness over a
+wall's width and are left out.
+
+In the solve the forces are read from the strains of the walls' end elements. An element cannot jump, though:
+it spreads the slip $a = \Delta u_x$ over its length and reads a force from it that is not there. With
+$\mathbf{v} = \mathbf{G}\mathbf{u}$ the forces read and $\mathbf{K}_e$ the end element's stiffness,
+
+\begin{equation*}
+\mathbf{r} = \mathbf{v} - \mathbf{P}\,\mathbf{a},
+\qquad
+\mathbf{P} = \sum_{walls}\mathbf{G}\,\mathbf{K}_e^{+}\,\mathbf{G}^\top .
+\tag{R2.24b}
+\end{equation*}
+
+The corner's complementary energy, with (R2.24b) for the forces, is eliminated down to a stiffness on
+$(\varphi, q, \mathbf{s}\cdot\mathbf{N})$, one point of the strain energy. Without $\mathbf{P}$ the answer drifts with the
+length of the elements.
+
+The normals of the walls are free along the beam at a sharp corner, so near it they turn within
+about a thickness, and the walls give a little more there. The mesh of the corner has all of that and the walls'
+elements have part of it, more the shorter they are. `WallMesh._layer` takes that part off (R2.24a): the
+compliance of the wall by itself less that of the same wall with normals that all turn alike.
+
+**In the solve** each corner is one more point of the strain energy. For a step of a gradual turn its strains are
 $\varphi$ and $\beta$ of the walls less those of (R2.22), held near zero by a stiffness of the order of
 the walls' own bending stiffness over a thickness. Nothing else changes, so loads, decaying modes,
 mode bases, curved and twisted beams and free strains all take it.
@@ -704,24 +739,23 @@ each wall and one row per ply.) Run to the section points, the same walls are up
 
 A web's foot does to the wall it stands on, and that wall to the web, what the two walls of a corner do to
 each other (3.13). The angles between the walls change as they strain, and a moment at the web's foot
-works on that change: a web that bends drives a shear flow round the cells beside it. With
-$\mathbf{e}_j = (\varepsilon_{xx}, \varepsilon_{ss}, \gamma_{xs})$ the mid-line strains of wall $j$ going
-out of the joint, the turn of wall $k$ against the first is
+works on that change: a web that bends drives a shear flow round the cells beside it. A joint of three
+walls has the law (R2.24a) of a sharp corner, with two turns against the first wall, two shear flows and two
+moments, out of the first wall and into each of the others, and three hoop forces:
 
 \begin{equation*}
-\varphi_k - \varphi_1 = \sum_j \mathbf{r}_{kj}\cdot\mathbf{e}_j + \varphi_{T,k} .
+\boldsymbol\varphi = \boldsymbol\varphi_x\,\varepsilon_{xx} + \mathbf{d}\,\mathbf{q} + \mathbf{c}\,\mathbf{M} + \boldsymbol\varphi_T,
+\qquad
+\Delta\mathbf{u}_x = \mathbf{d}^\top\mathbf{M} + \mathbf{s}\,\mathbf{N} .
 \tag{R2.29}
 \end{equation*}
 
-The numbers come from the joint solved alone as a small 2D section with legs of 8 thicknesses, as for a sharp corner, under a
-strain along the beam, under each way a shear flow can split between the walls, and under a pull through the
-two walls that run on in line. The loads are fewer than the strains, so (R2.29) uses the smallest
-numbers that fit them: one on $\varepsilon_{xx}$, one on the mean $\varepsilon_{ss}$ of the two walls in line and one on each
-$\gamma_{xs}$. The plies' free strains give $\varphi_T$. The normals of the two walls in line stay
+The numbers come from the joint solved alone as a small 2D section, as for a sharp corner. Forces in the
+section plane reach it in four independent ways and have three hoop forces, so $\mathbf{s}$ is a least-squares fit. The plies' free strains give $\varphi_T$. The normals of the two walls in line stay
 continuous along the beam; the web's is free. A wall that a leaning web's foot stands on part of the way
 along (3.15) is cut there and bends at the cut as two walls would. A foot closer to the section point
 than that wall's thickness stands at the section point: the piece in between would be too short to have strains
-of its own. $\varepsilon_{ss}$ is the mid-planes' strain, and the pull acts along them, wherever the reference lines are.
+of its own. The moments and hoop forces act about and along the mid-planes, wherever the reference lines are.
 
 The 2D joint is drawn as the 2D mesh of the whole section draws it: the web stands on the face of the wall
 it meets. Joints that this mesh can only tie (four or more walls, three with no two within 30° of a line,
@@ -804,7 +838,7 @@ restrained warping, the 3D stresses at any point of a ply and the section contra
 moisture change (`hygrothermal`; `WallMesh.free_stretch` is (R2.21)). `solid.node_map.NodeMap`
 holds how the walls' unknowns make the nodal field.
 `WallMesh.from_thin_walled(corners="straining")` gives each corner of two walls the law of 3.13
-(`solid.wall_corner`: `turn_map`, `turn_free`, `sharp_corner`); the default, `"rigid"`, is 3.12. `solid.SectionSpectrum` and
+(`solid.wall_corner`: `turn_map`, `turn_free`, `joint_law`); the default, `"rigid"`, is 3.12. `solid.SectionSpectrum` and
 `solid.mode_basis.solid_mode_basis` (`"beam"` and `"spectral"`, with thermal load vectors) run on
 it, as do `solid.SectionLoads` (`WallMesh.outline` gives the edges a pressure acts on), the
 thermal end zones (`solid.hygrothermal.HygrothermalEndZone`) and the strength checks that
@@ -873,14 +907,18 @@ checked ([D9](../d/D9_roadmap.md)).
   Corners with `corners="straining"` spring in, as mitred ones do: a corner filled with resin or
   with plies that run through differently needs the 2D mesh.
 - **Straining corners (3.13).** Under pressure in five layups the twist of the 0.4 m x 0.2 m box is
-  3 to 6.5 % above the 2D mesh's with sharp corners and within 1.5 % with corners of 30 mm radius, 4 % with [30/−10]
+  within 3 % of the 2D mesh's with sharp corners and within 1.5 % with corners of 30 mm radius, 4 % with [30/−10]
   ([example 64](../../examples/64_corner_boxes/)), the strain along the beam within 5e-6 and 5e-7; cooled at a pretwist, the change of
-  twist is within 3 % and 2 %. The most demanding layup is an unsymmetric one, [30/−10]. The
+  twist is within 3 % and 2 %. With 4 mm walls on one pair of sides and 10 mm on the other it is within 6 %. The numbers are
+  for two elements along each wall; with one or four they move by up to 3 %. The most demanding layup is an unsymmetric one, [30/−10]. The
   open sections' loss of torsional stiffness at sharp corners stays, and so does the stiff corner of
   a sandwich. Walls that carry on in one line keep their angle. With quasi-isotropic plies the change of twist under
-  cooling is 11 % too large, and 25 % (5e-6 rad/m) on a box with a web. A free strain that varies through a ply counts at the corner by its mean.
+  cooling is 10 % too large, and up to 25 % (5e-6 rad/m) on a box with a web. A free strain that varies through a ply counts at the corner by its mean.
 - **Joints of three walls (3.16).** On a 0.4 m x 0.2 m box with a web at 1 bar in one of its two cells, 4 mm walls,
-  the twist is 5 to 11 % above the 2D mesh's in four layups. With rigid web joints it is 35 % too small with
+  the twist is within 4 % of the 2D mesh's in four layups, 6 % with `junctions="faces"`, and with a 10 mm web between
+  4 mm caps it is within 4 % too. Thick caps are further off, because the terms (R2.24a) leaves out grow with the thickness over the
+  wall's width: with a 10 mm web and 4 mm sides, 3 % at 20 mm caps and 15 % at 50 mm; with 20 mm caps, a 20 mm web and 10 mm
+  sides, 13 %. Use the 2D mesh where such a section's twist under pressure matters. With rigid web joints it is 35 % too small with
   [20/−20]s walls and half with [45/−45]s. The law also carries shear stiffness: with rigid corners and
   joints that box is 15 % soft in $GA_z$ with [45/−45]s walls, and within 1.5 % with `corners="straining"`. Joints of
   four or more walls, and others the small 2D section cannot mesh without ties, stay rigid.

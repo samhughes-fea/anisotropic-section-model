@@ -140,7 +140,7 @@ def figures(r: dict) -> None:
 def check(r: dict) -> Checks:
     c = Checks("64 corner boxes")
     for name, boxes in r.items():
-        for box, tol in (("sharp", 0.12), ("curved", 0.05 if name == "[30/−10]" else 0.02)):
+        for box, tol in (("sharp", 0.05), ("curved", 0.05 if name == "[30/−10]" else 0.02)):
             v = boxes[box]
             c.close(f"{name}, {box} corners: twist, straining corners", v["straining"]["twist"], v["solid"]["twist"],
                     tol, ref="2D solid section")

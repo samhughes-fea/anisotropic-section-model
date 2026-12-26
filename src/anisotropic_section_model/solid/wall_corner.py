@@ -10,8 +10,9 @@ the wall thickness, so a corner that is a rigid point misses a part of the secti
 of leading order (R2 section 3.13).
 
 ``turn_map`` gives the kinks per unit angle of a gradual turn from laminate theory.
-``sharp_corner`` gives them for a mitred corner, whose own stress field a small 2D problem
-of the corner supplies.
+``joint_law`` gives them for a mitred corner and for a joint of more walls, whose own stress field a
+small 2D problem supplies, from the strain along the beam, the walls' shear flows and the moments
+they carry into the joint.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
 from anisotropic_section_model.solid.material import material_axes
 
-__all__ = ["CornerLaw", "WallPly", "corner_law", "sharp_corner", "turn_free", "turn_map"]
+__all__ = ["CellWall", "CornerLaw", "JointLaw", "WallPly", "corner_law", "joint_law", "turn_free", "turn_map"]
 
 Array = npt.NDArray[np.float64]
 
@@ -68,7 +69,7 @@ class CornerLaw:
     strains), with the strains of each wall in the path's direction.
 
     ``normals`` is True where the walls' normals stay continuous along the beam (a gradual
-    turn). In a sharp corner they are free, and what that leaves out is in the kink ``phi``.
+    turn). A sharp corner has a ``JointLaw``.
     """
 
     angle: float
@@ -143,22 +144,21 @@ def _turn(plies: Sequence[WallPly]) -> Tuple[Array, Array]:
 
 
 def _leg(plies: Sequence[WallPly]) -> Tuple[Array, Array]:
-    """A long wall under a unit shear flow, under a unit strain along the beam, and under a unit
-    hoop force along its mid-plane, with no other force or bending moment; then under each ``FREE`` strain of each ply,
-    held along the beam: ``(mid-plane strains (3, 3 + 4 n), curvature kappa_ss (3 + 4 n,))``. Away from its ends the
-    normals do not turn along the beam, so the wall does not twist."""
+    """A long wall under a unit shear flow, under a unit strain along the beam, under a unit hoop
+    moment and under a unit hoop force along its mid-plane, with no other force or bending moment; then under
+    each ``FREE`` strain of each ply, held along the beam: ``(gamma_xs of the mid-plane, curvature kappa_ss)``,
+    each ``(4 + 4 n,)``. Away from its ends the normals do not turn along the beam, so the wall does not
+    twist."""
     middle = 0.5 * (min(p.low for p in plies) + max(p.high for p in plies))
     plies = [WallPly(p.stiffness, p.low - middle, p.high - middle) for p in plies]
     K, free = _abd(plies), [1, 2, 4]
-    rhs = [np.array([0.0, 1.0, 0.0]), -K[free, 0], np.array([1.0, 0.0, 0.0])]
+    rhs = [np.array([0.0, 1.0, 0.0]), -K[free, 0], np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])]
     for p in plies:
         Q, _ = p.plane
         load = np.vstack([(p.high - p.low) * Q, 0.5 * (p.high ** 2 - p.low ** 2) * Q])[free]
         rhs += [load[:, 0], load[:, 1], np.zeros(3), load[:, 2]]
     s = np.linalg.solve(K[np.ix_(free, free)], np.column_stack(rhs))
-    held = np.zeros(s.shape[1])
-    held[1] = 1.0
-    return np.vstack([held, s[:2]]), s[2]
+    return s[1], s[2]
 
 
 @dataclass(frozen=True)
@@ -175,40 +175,53 @@ class CellWall:
         return min(p.low for p in self.plies), max(p.high for p in self.plies)
 
 
-def _cell(mesh, leg: float, walls: Sequence[CellWall], pull: Optional[Tuple[int, int]] = None) -> Array:
-    """The turns ``(n_walls, 1 + (n_walls - 1) + 4 n_plies)`` of the walls of a 2D joint ``mesh`` at the
-    joint, their own bending taken off: under a unit strain along the beam, under a unit shear
-    flow in through the first wall and out through each of the others, and under each ``FREE``
-    strain of each ply of each wall, with no other force. ``pull``, two walls in one line, adds a unit
-    hoop force through both after the flows. The joint is at the origin and the
-    walls, numbered from 1 in the mesh, are ``leg`` long."""
+def _cell(mesh, leg: float, walls: Sequence[CellWall]) -> Tuple[Array, Array]:
+    """What a 2D joint ``mesh`` adds to the walls that meet there, their own strains and bending
+    taken off: ``(turns, slips)``.
+
+    The turns ``(n_walls, 1 + 2 (n_walls - 1) + 4 n_plies)`` of the walls are those under a unit strain
+    along the beam, under a unit shear flow in through the first wall and out through each of the
+    others, under a unit moment that turns each of the others against the first, and under each
+    ``FREE`` strain of each ply of each wall, with no other force. The slips ``(n_walls, n_walls)``
+    along the beam are those under a unit hoop force in each wall. The joint is at the origin and the walls,
+    numbered from 1 in the mesh, are ``leg`` long."""
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 
     an = SolidSectionAnalysis(mesh)
-    X, nf = mesh.nodes, an.n_full
-    flow, turn, hoop = np.zeros((nf, len(walls))), np.zeros((nf, len(walls))), np.zeros((nf, 1 if pull else 0))
-    for k, wall in enumerate(walls):
-        t = np.array([np.cos(wall.out), np.sin(wall.out)])
+    X, nf, n_walls = mesh.nodes, an.n_full, len(walls)
+    flow, turn, bend, slip = (np.zeros((nf, n_walls)) for _ in range(4))
+    pull = np.zeros((nf, n_walls, 2))
+    along = np.array([[np.cos(w.out), np.sin(w.out)] for w in walls])
+    for k, (wall, t) in enumerate(zip(walls, along)):
         n = np.array([-t[1], t[0]])
         s, z = X @ t, X @ n
         lo, hi = wall.faces
+        h, middle = hi - lo, 0.5 * (lo + hi)
         within = (z > lo - 1e-7 * leg) & (z < hi + 1e-7 * leg)
-        # the shear flow, uniform over the end face (3-node edges)
+        # the shear flow, uniform over the end face (3-node edges), and the moment, linear over it
         idx = np.flatnonzero((np.abs(s - leg) < 1e-7 * leg) & within)
         idx = idx[np.argsort(z[idx])]
         share = np.zeros(idx.size)
         for i in range(0, idx.size - 2, 2):
             share[i:i + 3] += (z[idx[i + 2]] - z[idx[i]]) * np.array([1.0, 4.0, 1.0]) / 6.0
-        flow[3 * idx, k] = share / share.sum()
-        if pull and k in pull:
-            hoop[3 * idx + 1, 0], hoop[3 * idx + 2, 0] = t[0] * share / share.sum(), t[1] * share / share.sum()
-        # the turn of the leg at its middle: the slope of u_n along it
+        share /= share.sum()
+        flow[3 * idx, k] = share
+        linear = -share * (z[idx] - middle) / (share @ (z[idx] - middle) ** 2)
+        for c in (0, 1):
+            bend[3 * idx + 1 + c, k] = t[c] * linear
+        # a force in the plane, with the moment that leaves none about the joint
+        arm = leg * t + middle * n
+        for c, moment in enumerate((arm[1], -arm[0])):
+            pull[3 * idx + 1 + c, k, c] = share
+            pull[:, k, c] += moment * bend[:, k]
+        # the turn of the leg at its middle, the slope of u_n along it, and its u_x there
         near = np.flatnonzero((np.abs(s - 0.5 * leg) < 0.1501 * leg) & within)  # clear of the elements' edges
-        h = hi - lo
-        a, q = (s[near] - 0.5 * leg) / h, (z[near] - 0.5 * (lo + hi)) / h
+        a, q = (s[near] - 0.5 * leg) / h, (z[near] - middle) / h
         fit = np.linalg.pinv(np.column_stack([a, a * a, a * q, np.ones(a.size), q, q ** 2, q ** 3, q ** 4]))[0] / h
         for c in (0, 1):
             turn[3 * near + 1 + c, k] = fit * n[c]
+        slip[3 * near, k] = np.linalg.pinv(np.column_stack(
+            [np.ones(a.size), a, a * a, a ** 3, a * q, a * a * q, q, q ** 2 - 1.0 / 12.0, q ** 3, q ** 4 - 1.0 / 80.0]))[0]
     K, R = an._matrices["E"], an._matrices["R"]
     rigid = np.zeros((nf, 4))
     for c in range(3):
@@ -225,102 +238,67 @@ def _cell(mesh, leg: float, walls: Sequence[CellWall], pull: Optional[Tuple[int,
         strain = np.linalg.inv(bond_matrix_3d(material_axes(0.0, float(np.degrees(walls[k].out)), 0.0)).T)[:, FREE]
         at = first[k] + 4 * ply
         free[p.dofs, at:at + 4] += p.weight * (p.B.T @ (p.C @ strain))
-    rhs = np.column_stack([-R[:, 0], an.T.T @ (flow[:, 1:] - flow[:, :1]), an.T.T @ hoop, an.T.T @ free]) / size
+    pairs = (pull[:, 1:] - pull[:, :1]).reshape(nf, -1)      # out of each of the others, back through the first
+    loads = np.column_stack([flow[:, 1:] - flow[:, :1], bend[:, 1:] - bend[:, :1], free, pairs])
+    rhs = np.column_stack([-R[:, 0], an.T.T @ loads]) / size
     A = sp.bmat([[K / size, sp.csr_matrix(N)], [sp.csr_matrix(N.T), None]], format="csc")
     g = an.T @ spla.splu(A).solve(np.vstack([rhs, np.zeros((4, rhs.shape[1]))]))[:K.shape[0]]
-    out = np.asarray(turn.T @ g, dtype=np.float64)
-    for row, wall, bend in zip(out, walls, _leg_cases(walls, pull)[1]):
-        row += (0.5 * leg - wall.start) * bend                # the legs' own bending (b_s = -turn)
-    return out
 
-
-def _leg_cases(walls: Sequence[CellWall], pull: Optional[Tuple[int, int]] = None) -> Tuple[Array, Array]:
-    """Strains ``(n_walls, 3, cases)`` and curvatures ``(n_walls, cases)`` of the walls far from the
-    joint, each going out, under the loads of ``_cell``."""
-    flows = len(walls) - 1
-    held = 1 + flows + (1 if pull else 0)
-    first = held + 4 * np.concatenate([[0], np.cumsum([len(w.plies) for w in walls])])
-    e, bend = np.zeros((len(walls), 3, first[-1])), np.zeros((len(walls), first[-1]))
-    for k, w in enumerate(walls):
-        strains, kappa = _leg(w.plies)
-        share = -np.ones(flows) if k == 0 else np.eye(flows)[k - 1]
-        for to, own in ((e[k], strains), (bend[k:k + 1], kappa[None, :])):
-            to[:, 0] = own[:, 1]
-            to[:, 1:1 + flows] = np.outer(own[:, 0], share)
-            if pull and k in pull:
-                to[:, 1 + flows] = own[:, 2]
-            to[:, first[k]:first[k + 1]] = own[:, 3:]
-    return e, bend
-
-
-def sharp_corner(mesh, angle: float, leg: float, A: Sequence[WallPly], B: Sequence[WallPly]) -> CornerLaw:
-    """The law of a sharp corner from the 2D ``mesh`` of the corner with legs of length ``leg``
-    (``_cell``): ``sin(angle)`` times the gradual turn's map in ``eps_ss``, and the 2D
-    corner's own kink under a shear flow, a strain along the beam and the plies' free strains.
-    Walls 1 and 2 of the mesh are ``A`` and ``B``, whose plies are as seen along the path."""
-    walls = [CellWall(np.pi, [p.reversed() for p in A]), CellWall(angle, B)]
-    turns = _cell(mesh, leg, walls)
-    n = 4 * len(A)
-    kink = turns[1] - turns[0]
-    # the path runs into the corner along wall A: its shear strains change sign
-    sign = np.ones(kink.size)
-    sign[2 + 3:2 + n:4] = -1.0
-    strains = _leg_cases(walls)[0] * sign
-    strains[0, 2] *= -1.0
-    kink = kink * sign
-    maps = []
-    for plies in (A, B):
-        G = np.vstack([np.sin(angle) * turn_map(plies)[0], np.zeros(3)])
-        G[0, 2] = 0.0
-        maps.append(G)
-    mean = 0.5 * (strains[0] + strains[1])
-    e, left = mean[:, :2], kink - 0.5 * (maps[0][0] @ strains[0] + maps[1][0] @ strains[1])
-    r = np.linalg.solve(e[[0, 2]].T, left[:2])                # left = r_xx e_xx + r_xs e_xs, both loads
-    for G in maps:
-        G[0, [0, 2]] += r
-    own = np.zeros((2, left.size - 2))
-    own[0] = left[2:] - r @ mean[[0, 2], 2:]
-    return CornerLaw(angle, maps[0], maps[1], False, own[:, :n].reshape(2, -1, 4), own[:, n:].reshape(2, -1, 4))
+    others, n_pairs = n_walls - 1, pairs.shape[1]
+    first = first + 1 + 2 * others
+    turns = np.asarray(turn.T @ g[:, :-n_pairs], dtype=np.float64)
+    slips = np.asarray(slip.T @ g[:, -n_pairs:], dtype=np.float64)
+    hoop = np.zeros((n_walls, n_pairs))
+    for k, (w, t) in enumerate(zip(walls, along)):
+        shear, kappa = _leg(w.plies)
+        share = -np.ones(others) if k == 0 else np.eye(others)[k - 1]
+        own = np.zeros(turns.shape[1])
+        own[0], own[1:1 + others], own[1 + others:first[0]] = kappa[1], kappa[0] * share, -kappa[2] * share
+        own[first[k]:first[k + 1]] = kappa[4:]
+        turns[k] += (0.5 * leg - w.start) * own               # the leg's own bending (b_s = -turn)
+        N_ss, Q = np.outer(share, t).ravel(), np.outer(share, [-t[1], t[0]]).ravel()
+        hoop[k] = N_ss
+        # a moment that grows from the joint as Q s, about the mid-plane the force acts in
+        l1, l2 = 0.5 * leg - w.start, 0.5 * (0.25 * leg ** 2 - w.start ** 2)
+        slips[k] -= shear[3] * N_ss * l1 + shear[2] * (Q * l2 - 0.5 * sum(w.faces) * N_ss * l1)
+    return turns, slips @ np.linalg.pinv(hoop)
 
 
 @dataclass(frozen=True)
 class JointLaw:
-    """The turns of the walls of a joint against its first wall: wall ``k + 1`` turns by
-    ``sum_j maps[k, j] e_j`` with ``e_j`` the strains ``(xx, ss, xs)`` of wall ``j`` going out of
-    the joint, plus ``sum_j free[j][k]`` on the ``FREE`` strains of its plies.
+    """What a sharp corner or a joint of three walls adds to the walls that meet there (R2 (R2.24a)). With
+    ``q`` the shear flow in through the first wall and out through each of the others, ``M`` the moments
+    that turn the others against the first and ``N`` the hoop force of each wall, the others turn
+    against the first by ``axial eps_xx + flow @ q + compliance @ M``, plus ``sum_j free[j][k]`` on the
+    ``FREE`` strains of the plies of wall ``j``, and slip along the beam by ``slips @ N``.
 
     ``through`` is the pair of walls that run on through the joint, whose normals stay
     continuous along the beam, and the angle they turn by; None if no two do."""
 
-    maps: Array
+    axial: Array
+    flow: Array
+    compliance: Array
+    slips: Array
     free: Tuple[Array, ...]
     through: Optional[Tuple[int, int, float]] = None
 
 
-def joint_law(mesh, leg: float, walls: Sequence[CellWall], through: Optional[Tuple[int, int, float]]) -> JointLaw:
-    """The law of a joint of three or more walls from its 2D ``mesh`` with legs of length ``leg``
-    (``_cell``): the smallest numbers on ``eps_xx``, on each wall's ``gamma_xs`` and on the mean
-    ``eps_ss`` of the two walls that run through that give the turns under a strain along the beam,
-    under every split of a shear flow and under a pull through those two."""
-    pull = through[:2] if through is not None else None
-    turns = _cell(mesh, leg, walls, pull)
-    strains = _leg_cases(walls, pull)[0]
+def shares(n: int) -> Array:
+    """``(n, n - 1)``: the shear flow of each of ``n`` walls going out of a joint, for a unit flow in through
+    the first and out through each of the others."""
+    return np.vstack([-np.ones(n - 1), np.eye(n - 1)])
+
+
+def joint_law(mesh, leg: float, walls: Sequence[CellWall], through: Optional[Tuple[int, int, float]] = None) -> JointLaw:
+    """The law of a sharp corner or of a joint of three walls from its 2D ``mesh`` with legs of length
+    ``leg`` (``_cell``), with the smallest numbers on the walls' hoop forces that give the mesh's slips."""
+    turns, slips = _cell(mesh, leg, walls)
     n = len(walls)
     kinks = turns[1:] - turns[:1]
-    # rows: the strain along the beam, each wall's shear strain, the hoop strain; columns: the loads
-    hoop = np.zeros((0, strains.shape[2])) if pull is None else 0.5 * strains[list(pull), 1].sum(axis=0, keepdims=True)
-    seen, loads = np.vstack([np.eye(1, strains.shape[2]), strains[:, 2], hoop]), n + hoop.shape[0]
-    # each load scaled to the size of its strains
-    size = np.abs(seen[:, :loads]).max(axis=0)
-    r = (kinks[:, :loads] / size) @ np.linalg.pinv(seen[:, :loads] / size, rcond=1e-9)
-    maps = np.zeros((n - 1, n, 3))
-    maps[:, :, 0] = r[:, :1] / n
-    maps[:, :, 2] = r[:, 1:n + 1]
-    if pull is not None:
-        maps[:, list(pull), 1] = 0.5 * r[:, n + 1:]
-    left = kinks[:, loads:] - r @ seen[:, loads:]
+    compliance = kinks[:, n:2 * n - 1]
     cuts = np.cumsum([4 * len(w.plies) for w in walls])[:-1]
-    return JointLaw(maps, tuple(part.reshape(n - 1, -1, 4) for part in np.split(left, cuts, axis=1)), through)
+    free = tuple(part.reshape(n - 1, -1, 4) for part in np.split(kinks[:, 2 * n - 1:], cuts, axis=1))
+    return JointLaw(kinks[:, 0], kinks[:, 1:n], 0.5 * (compliance + compliance.T), slips[1:] - slips[:1], free, through)
 
 
 def corner_law(angle: float, A: Sequence[WallPly], B: Sequence[WallPly]) -> CornerLaw:

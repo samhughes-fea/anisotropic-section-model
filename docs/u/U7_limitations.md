@@ -30,8 +30,10 @@
   (`from_thin_walled(mode_basis=)`); on tapered sections they give the 6 x 6 and stresses only. Thick caps under
   webs need `junctions="faces"` there too (R2 section 3.15; not on tapered sections yet). Pressure on
   a box with off-axis plies needs corners that change their angle (`corners="straining"`, R2
-  section 3.13, [example 64](../../examples/64_corner_boxes/)): the default rigid ones lose most of the twist it gives,
-  and on a box with a web and ±45° walls 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  section 3.13, [example 64](../../examples/64_corner_boxes/)): the default rigid ones lose most of the twist it gives. With straining
+  corners the twist is within 4 % of a 2D mesh's on thin walls, 6 % where a 4 mm wall meets a 10 mm one, and up to about 15 % on
+  a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
+  box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
   a sandwich box, whose corners give. On open sections
   they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
