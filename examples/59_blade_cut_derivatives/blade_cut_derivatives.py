@@ -4,8 +4,8 @@ A beam code takes a station's section through the contract (``SectionAnalysis``,
 and its layup derivatives through ``section_analysis_derivative`` (contract 3.17, R8
 section 3.16). This example cuts a tapered blade from the geometry kernel at mid-span and
 meshes the cut in 2D. The nodes' taper rates are the central difference of the cuts either
-side. The cut is solved on its beam twice: tapered and prebent (curvature 0.05 1/m, a
-20 m bend radius), and tapered and pretwisted (3 degrees per metre).
+side. The cut is solved on its beam twice: tapered and pretwisted (3 degrees per metre),
+and tapered, pretwisted and prebent (curvature 0.05 1/m, a 20 m bend radius).
 ``SectionAnalysis.from_solid`` builds the station with its beam mode basis and a temperature
 field across the section; ``solid_section_derivative`` with the same arguments gives the
 derivative of every field, which ``section_analysis_derivative`` turns into the station's.
@@ -21,9 +21,7 @@ edges by other amounts; the example reports that gap (0.2 to 1.7 % on the 6 x 6 
 without checking it.
 
 Each check allows 1e-4 plus the rebuilt stations' own round-off, measured by moving every
-node 1e-13 m. A cut both prebent and pretwisted as well as tapered is left out: its 6 x 6
-carries a round-off of about 2e-5 of itself (SM-020), which differences of rebuilt cuts
-cannot see past. The example measures it.
+node 1e-13 m.
 """
 
 from __future__ import annotations
@@ -62,8 +60,8 @@ EXPANSION = HygrothermalProperties(-0.5e-6, 30e-6)        # every ply: fibre and
 Z, DZ = 1.0, 1e-3                                         # the cut, and the half-gap of the cuts either side [m]
 ELEMENT_SIZE = 0.08                                       # [m] along the walls
 #: the beams the cut is solved on: (k_X, k_Y, k_Z) [1/m] in frame B, with the taper rates
-CASES = {"tapered and prebent": (0.0, -0.05, 0.0), "tapered and pretwisted": (0.0, 0.0, np.radians(-3.0))}
-BOTH = (0.0, -0.05, np.radians(-3.0))
+CASES = {"tapered, prebent and pretwisted": (0.0, -0.05, np.radians(-3.0)),
+         "tapered and pretwisted": (0.0, 0.0, np.radians(-3.0))}
 HOT = LinearSectionField(50.0, (30.0, -80.0))             # a temperature change [K] varying across the section
 STATION = {"mode_basis": "beam", "hygrothermal": {"hot": HOT}}
 CAP_PLY = 1                                               # the cap's 30 degree ply
@@ -210,11 +208,6 @@ def solve():
         out["cases"][label] = rows
     out.update(nodes=int(an.mesh.nodes.shape[0]), elements=len(an.mesh.elements), outline=an.mesh.nodes.tolist(),
                rate_max=float(np.abs(an.taper_rates).max()))
-    # SM-020: prebent, pretwisted and tapered, the 6 x 6 moves by 3e-5 when the nodes move by 1e-13 m
-    mesh, V = an.mesh, an.taper_rates
-    K0, K1 = (SolidSectionAnalysis(moved(mesh, e, np.ones_like(V)), initial_curvature=BOTH, taper_rates=V).stiffness
-              for e in (0.0, 1e-13))
-    out["round_off_both"] = float(np.abs(K1 - K0).max() / np.abs(K0).max())
     out["seconds"] = time.time() - t0
     return out
 
@@ -230,8 +223,6 @@ def report(r):
                       f"(round-off {r['noise'][label][k]:.0e} of the field; derivative {row[k]['size']:.1e} of it)")
             if "rebuilt" in row:
                 print(f"  6 x 6 diagonal against cuts rebuilt by the mesher (not checked): {row['rebuilt']:.1e}")
-    print(f"\nprebent, pretwisted and tapered: the 6 x 6 moves by {r['round_off_both']:.1e} of itself when the "
-          "nodes move by 1e-13 m (SM-020)")
 
 
 def check(r) -> Checks:
