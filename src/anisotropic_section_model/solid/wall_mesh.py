@@ -237,10 +237,10 @@ class WallMesh(SectionMesh):
     joints: npt.NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     shear_scale: Dict[int, Array] = field(default_factory=dict)
     corner_laws: Dict[int, Union[CornerLaw, JointLaw]] = field(default_factory=dict)
-    #: per wall node: the place of its wall in the section's list, and how far along the wall the
+    #: the place of each wall node's wall in the section's list, and how far along the wall the
     #: node is (0 to 1)
     spans: List[Tuple[int, float]] = field(default_factory=list)
-    #: per element, whether its reference line is curved: ``alpha`` is then its chord's direction
+    #: whether each element's reference line is curved (``alpha`` is then its chord's direction)
     curved: List[bool] = field(default_factory=list)
     #: whether the walls' thickness follows their strains where they are curved (``corners="straining"``)
     thickens: bool = False
