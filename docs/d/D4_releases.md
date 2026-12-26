@@ -50,6 +50,8 @@ environment in the repository settings.
 
 | Version | Date | Contract | Notes |
 |---|---|---|---|
+| 0.22.0 | 2026-12-26 | 3.22 | The solid engine on every geometry and load, section dynamics, ply drops and free edges, layup derivatives on both engines; shear-deformable walls (opt-in); the thin-walled section moves in its own plane by default; names deprecated since 0.17.0 to 0.19.0 removed |
+| 0.12.0 to 0.21.0 | 2026-12 | 3.0 to 3.5 | See the changelog |
 | 0.11.0 | 2026-12-04 | 2.4 | Public vectors in frame B (breaking); Hashin and Puck layup derivatives; optional wall stations; documentation site (U, R, V manuals) |
 | 0.10.0 | 2026-12-04 | 2.3 | Layup derivatives of the strength results (ply stresses and exposures) |
 | 0.9.0 | 2026-12-03 | 2.2 | API clean-up towards 1.0; closed-form fixes (CF-001) |
