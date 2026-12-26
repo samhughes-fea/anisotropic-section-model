@@ -29,7 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.23 (next): a tapered section's mode basis for one basis per element
+### v3.23 (0.23.0): a tapered section's mode basis for one basis per element
 
 Theory in [R5](../r/R5_gbt.md) section 3.16. `SectionAnalysis.from_solid` takes one more keyword
 argument for a section solved with `taper_rates`:
