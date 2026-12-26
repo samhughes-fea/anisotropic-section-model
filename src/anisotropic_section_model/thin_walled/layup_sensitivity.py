@@ -889,6 +889,37 @@ def gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: i
             _FIELD_MAPS["gbt_geometric"](dG, True))
 
 
+def _twist_carried_derivative(modes, dmx, d_reach, dflex, dOm) -> Tuple[np.ndarray, np.ndarray]:
+    """``(dq, dt)`` of ``CrossSectionModes._twist_carried``. ``dmx``: the rates of the section's matrices,
+    ``d_reach`` that of ``_shear_reach``, ``dflex`` of the flexibility, ``dOm`` of the warping modes."""
+    an = modes.analysis
+    W, _, A, kept = modes._twist_warping
+    F, dF = np.asarray(an._solution["flexibility"])[3:6, 3:6], dflex[3:6, 3:6]
+    # Psi = F U with U the forces: the torque per unit twist, and the shears with the torque that undoes theirs
+    r, dr = F[2] / F[2, 2], dF[2] / F[2, 2] - F[2] * dF[2, 2] / F[2, 2] ** 2
+    Psi = np.column_stack([F[:, 2] / F[2, 2], F[:, :2] - np.outer(F[:, 2], r[:2])])
+    dPsi = np.column_stack([dF[:, 2] / F[2, 2] - F[:, 2] * dF[2, 2] / F[2, 2] ** 2,
+                            dF[:, :2] - np.outer(dF[:, 2], r[:2]) - np.outer(F[:, 2], dr[:2])])
+    dt = dPsi[:, 0]
+    if not W.shape[1]:
+        return np.zeros(an.n_dof), dt
+    E, dE = an._matrices["E"], dmx["E"]
+    R, dR = an._matrices["R"][:, 3:6], np.asarray(dmx["R"])[:, 3:6]
+    reach = modes._shear_reach
+    Om, dOm = modes._check_warping(0), dOm[:, :modes.n_sv_warping]
+    f = R @ reach @ Psi[:, kept]
+    df = dR @ reach @ Psi[:, kept] + R @ d_reach @ Psi[:, kept] + R @ reach @ dPsi[:, kept]
+    G = Om.T @ (E @ Om)
+    dG = dOm.T @ (E @ Om) + Om.T @ (dE @ Om) + Om.T @ (E @ dOm)
+    c = -np.linalg.solve(G, Om.T @ f)
+    dc = -np.linalg.solve(G, dG @ c + dOm.T @ f + Om.T @ df)
+    dW = dOm @ c + Om @ dc
+    a = np.linalg.solve(A, np.eye(len(A))[0])
+    dA = dW.T @ (E @ W) + W.T @ (dE @ W) + W.T @ (E @ dW)
+    da = -np.linalg.solve(A, dA @ a)
+    return dE @ (W @ a) + E @ (dW @ a + W @ da), dt
+
+
 def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: int = 0):
     """``gbt_section_derivative`` in the engine frame (the layout of ``modes.stiffness``,
     ``modes.mass`` and ``modes.geometric_tensor``, right-handed). Each is an integral of the mode fields against the GBT wall law
@@ -920,6 +951,8 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     dG[:, :2] = (dmx["Q"].T @ sol["P1"] + mx["Q"].T @ d.beam_strains[1]
                  + dmx["Ly"].T @ sol["W1"] + mx["Ly"].T @ d.warping_fields[1])[3:6, 3:5]
     d_reach = -dG.T @ modes._shear_reach
+    twist, turn = modes._twist_carried
+    dtwist, dturn = _twist_carried_derivative(modes, dmx, modes._shear_reach @ d_reach, np.asarray(d.flexibility), dOm)
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
     iq = np.r_[1, 2, 3, 6 + p:6 + p + m]
     o_a = 6 + 2 * p + 2 * m
@@ -937,6 +970,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dH, _ = modes._strain_map(g, dX, dOm)
         dH[:, :6] = 0.0                                   # the rigid fields do not change
         dH[:, 3:6] = H[:, 3:6] @ d_reach
+        dH[2, 6:6 + p] += (g.Y[2, 3:6] @ turn) * (dtwist @ Om) + (g.Y[2, 3:6] @ dturn) * (twist @ Om)
         xi = modes._locate(g.wall_id, g.position)[1]
         q = X[modes._element_dofs(ex)]
         rates = modes._field_rates(ex, xi, dphi if own else 0.0)

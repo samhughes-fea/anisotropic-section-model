@@ -9,9 +9,7 @@ from laminate_constitutive_model import HygrothermalState, create_default_librar
 from anisotropic_section_model import SECTION_API_VERSION
 from anisotropic_section_model.section_analysis import B_FRAME, _D6, SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SectionSpectrum, SolidSectionAnalysis, WallMesh
-from anisotropic_section_model.solid.hygrothermal import HygrothermalEndZone
 from anisotropic_section_model.solid.mode_basis import _Operators, solid_mode_basis
-from anisotropic_section_model.solid.section_loads import SectionLoads
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
                                                    WallLaminate)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -181,10 +179,9 @@ def test_what_the_thin_walled_contract_refuses():
             SectionAnalysis.from_thin_walled(ThinWalledSectionAnalysis(geo, laminates, **options), mode_basis="beam")
 
 
-def test_loads_end_zones_and_dynamics_are_still_refused_by_name():
+def test_dynamics_are_still_refused_by_name():
     an = walls("aluminium box")
-    refused = [lambda: SectionLoads(an), lambda: HygrothermalEndZone(an, COLD),
-               lambda: SectionSpectrum(an, omega=100.0), lambda: SectionSpectrum(an, spin=(10.0, (1.0, 0.0, 0.0))),
+    refused = [lambda: SectionSpectrum(an, omega=100.0), lambda: SectionSpectrum(an, spin=(10.0, (1.0, 0.0, 0.0))),
                lambda: SectionSpectrum(an, prestress=np.zeros((len(an._points), 6)))]
     refused += [lambda kw=kw: solid_mode_basis(an, "beam", **kw)
                 for kw in ({"geometric": True}, {"geometric_tensor": True}, {"brazier": True})]

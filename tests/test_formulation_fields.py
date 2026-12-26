@@ -3,22 +3,22 @@
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import (
     FORMULATION_CSV_SCHEMA,
     FormulationWriter,
 )
 from anisotropic_section_model.thin_walled import (
-    Ply,
-    PlyMaterial,
     MidlineGeometry,
     ThinWalledSectionAnalysis,
     MidlineWall,
     WallLaminate,
 )
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery
 
 E, NU = 70e9, 0.3
-CFRP = PlyMaterial(E1=140e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.5e9, rho=1600.0)
+CFRP = card_from_constants(E1=140e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.5e9, rho=1600.0)
 
 
 def iso(t, rho=0.0):
@@ -92,7 +92,7 @@ def test_section_and_wall_levels():
 
 
 def test_ply_matches_saint_venant_recovery():
-    lam = WallLaminate([Ply(CFRP, 0.0, 1e-3), Ply(CFRP, 90.0, 1e-3)])
+    lam = WallLaminate([Ply(CFRP, 1e-3, 0.0), Ply(CFRP, 1e-3, 90.0)])
     sa = ThinWalledSectionAnalysis(box(0.3, 0.15), {1: lam, 2: lam})
     F = np.array([2e4, 10.0, -4.0, 0.0, 0.0, 3.0])
     writer = FormulationWriter(sa, forces=F, points_per_ply=3)
