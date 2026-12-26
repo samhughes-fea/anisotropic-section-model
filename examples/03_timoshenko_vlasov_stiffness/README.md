@@ -24,10 +24,6 @@ box spar and on six stations of the IEA 15 MW blade, against the published 6 × 
 
 ![Twist under a tip torque with the sections rigid in their plane: Saint-Venant, Vlasov and Benscoter with the thin-wall and shell EΓ](figures/box_spar_warping.png)
 
-![IEA 15 MW: shear, torsion and axial terms against the published 6 × 6, and EΓ](figures/iea15mw_6x6_terms.png)
-
-![IEA 15 MW at r = 64.5 m: the normalised 6 × 6 from the three sources](figures/iea15mw_6x6_couplings.png)
-
 ## The API
 
 ```python
@@ -96,7 +92,7 @@ X flapwise, Y chordwise aft, both from the pitch axis. The published windIO axes
 already. The shell model works in the mesh's order (x chordwise aft, y flapwise), a
 mirror image of B, so its 6 × 6 goes through `axes.from_swapped`: x and y swap and, since
 moments are pseudo-vectors, their sign flips. With that, all three 6 × 6 have the same
-couplings with the same signs (last figure).
+couplings with the same signs.
 
 ```bash
 python examples/03_timoshenko_vlasov_stiffness/timoshenko_vlasov_stiffness.py           # about 20 minutes
@@ -107,7 +103,9 @@ The IEA 15 MW sections and published 6 × 6 are blade input data, so they are no
 this public repository: they come from the private blade data
 (`iea15/derived/sections/precomp/precomp_sections.json`). Clone it to `private_data/` at the
 repository root (git-ignored) or set `PRIVATE_DATA_DIR`. Without it the box spar
-part runs alone and the committed IEA 15 MW figures and results are left as they are.
+part runs alone. What the script computes from that data (`data/iea15mw_results.json` and
+`figures/iea15mw_*.png`) is git-ignored and never committed
+([G-0026](https://github.com/samhughes-fea/repository-guidelines/blob/main/decisions/G-0026-public-reference-designs-can-be-local.md)).
 
 ## Results
 
@@ -171,44 +169,23 @@ example 01 found: a closed box is not shear-rigid in warping.
 
 ### IEA 15 MW blade
 
-Each source at its own shear centre (shear terms) and with the shear free (GJ, EA):
-thin-wall and published values against the shell.
+The script prints each term of thin-wall theory and of the published 6 × 6 against the shell,
+station by station, and draws two figures. No number is given here, because they are computed
+from private data. In words:
 
-| r [m] | GA flap | | GA edge | | GJ | | EA | | EΓ (7 × 7) |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| | thin-wall | published | thin-wall | published | thin-wall | published | thin-wall | published | thin-wall |
-| 4.0 | −7.3% | −7.3% | −7.3% | −7.4% | −0.1% | −0.1% | 0.0% | 0.0% | (tube) |
-| 28.2 | −1.8% | +7.0% | +0.7% | +4.3% | +0.9% | +11.2% | 0.0% | −5.0% | +7.8% |
-| 44.3 | −3.4% | +5.7% | +0.9% | −2.7% | +1.0% | +1.9% | 0.0% | −7.4% | +3.7% |
-| 64.5 | −5.4% | +6.9% | +0.2% | −3.2% | +0.4% | +5.6% | 0.0% | −8.4% | +2.2% |
-| 84.7 | −8.7% | +8.9% | +1.1% | −13.9% | +0.2% | +10.5% | 0.0% | −4.9% | +1.3% |
-| 104.8 | −3.9% | +6.0% | +1.3% | −9.1% | +0.3% | +22.8% | 0.0% | +2.6% | −4.2% |
-
-- **The package's two methods agree on torsion, extension and edgewise shear.**
-  Outboard of the root, thin-wall theory and the shell agree within 1% on GJ and EA,
-  within 1.3% on edgewise shear, and within 8% on EΓ, on real blade sections with
-  sandwich panels and three cells. Flapwise shear is 2–9% softer in thin-wall theory.
-  The shell sections now come from the geometry kernel's mesh, where each skin
-  laminate is laid from the mould line and so sits off the mesh surface by up to half
-  the spar cap's thickness. With the earlier smoothed mid-surface mesh the two agreed
-  within 1% in flapwise shear too, so the gap is most likely those cap offsets, which
-  the thin-wall section takes with the laminate but whose through-thickness shear
-  flow it does not resolve.
-- **The root tube** is where the shell is 7% stiffer in shear than both thin-wall
-  theory and the published data: its triax glass has ν ≈ 0.4, and Cowper's thin-tube
-  shear factor 2(1 + ν)/(4 + 3ν) is 7.5% above the energy value of 1/2. The published
-  data sides with the energy definition. Torsion and EA agree to 0.1%.
-- **The published 6 × 6** is 6–9% stiffer than the shell in flapwise shear, between 4%
-  stiffer and 14% softer edgewise, and 2–23% stiffer in GJ outboard, with EA 5–8% lower
-  except at the outermost station. Its couplings match the shell's in sign and size (at
-  r = 64.5 m: shear-twist −0.25 against −0.26, the γx–γy coupling small in all three).
-  The published data came from a different section model of the same layup, so these
-  are the differences between section codes, not errors of one of them.
-- The shear centre follows the published data at the root and from r = 44.3 to
-  64.5 m (within 0.6% of the chord), and sits 0.8–3% of the chord further forward at
-  r = 28.2 m and outboard; the two package methods agree within 0.3% of the chord.
-- **EΓ** is not in the published data. The shell's rigid-section fit and thin-wall
-  theory agree within 8% at every station.
+- **The package's two methods agree closely on torsion, extension and edgewise shear** on real
+  blade sections with sandwich panels and three cells. Flapwise shear is softer in thin-wall
+  theory. Each skin laminate is laid from the mould line and so sits off the mesh surface by
+  up to half the spar cap's thickness; the thin-wall section takes that offset with the
+  laminate but does not resolve its through-thickness shear flow.
+- **The root tube** is stiffer in shear in the shell than in both thin-wall theory and the
+  published data: its triax glass has ν ≈ 0.4, and Cowper's thin-tube shear factor
+  2(1 + ν)/(4 + 3ν) is 7.5% above the energy value of 1/2. The published data sides with the
+  energy definition.
+- **The published 6 × 6** came from a different section model of the same layup, so its
+  distance from the shell is the difference between section codes, not an error of one of
+  them. Its couplings match the shell's in sign and size.
+- **EΓ** is not in the published data.
 
 ## Notes
 
@@ -219,7 +196,7 @@ thin-wall and published values against the shell.
   wall not bending: the walls of a beam section stretch and shear but only
   curve to second order. The earlier behaviour, each wall also free to bend
   (`"free"`), was too soft for unsymmetric walls (a sandwich panel with one heavy face,
-  a cap on one side of a core): GJ 16% and edgewise GA 31% low at r = 44.3 m. The two
+  a cap on one side of a core), low in both GJ and edgewise GA. The two
   are the same for symmetric walls, so examples 01 and 02 do not change.
 - The 6 × 6 and 7 × 7 describe prismatic sections. Linear static analysis only.
 
