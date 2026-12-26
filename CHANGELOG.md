@@ -10,6 +10,7 @@
 ### Fixed
 
 - GBT sections of thin walls bend their walls where the twist rate changes along the beam, as the Benscoter stiffness does (R5 section 3.15, D6 GB-010, #435). It matters where laminates sit off their lines: a clamped 12 m box with 70 mm caps twisted 4.4 % more than its 3D solid model and is now within 0.4 %. GBT stiffnesses change in the rows of `b'`; the tubes of `benchmarks/gbt_changing_tube` twist up to 0.7 % less (#453).
+- `principal_axes_from_mass`, and with it `principal_axes` and `principal_angle` of `SectionAnalysis`, `ThinWalledSectionAnalysis` and `SolidSectionAnalysis`, returned the wrong angle: 90° off for a section aligned with its axes, and tilted the wrong way otherwise. The angle is now that of the axis with the larger moment, as documented and as `principal_axes_from_moments` and `reduced_section_from_integrals` already gave. The moments do not change. Example 12's two principal axes are redrawn. D6 SA-003 (#430) (#434).
 
 ## [0.22.0] - 2026-12-26
 
