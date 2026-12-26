@@ -525,13 +525,16 @@ class SectionMesh:
                    plies, velocities, tie_points, stations)
 
     @classmethod
-    def from_kernel(cls, mesh, laminates, section_id: Optional[int] = None, **options) -> "SectionMesh":
+    def from_kernel(cls, mesh, laminates=None, section_id: Optional[int] = None, **options) -> "SectionMesh":
         """The geometry kernel's own solid section mesh
         (``implicit_geometry_kernel.mesh.section_solid_mesh``), bound to laminates.
 
         Build the kernel mesh with ``order=2`` and
         ``split=solid.from_kernel.kernel_layer_split(cut, laminates)``, so each ply is a
         sub-layer. ``laminates`` (with ``library=``) binds by layer key, the wall's label;
+        For a mesh whose layers end inside a wall (the kernel's ``extents``),
+        ``laminate_for=`` takes its place, a callable that gives the laminate of each stack
+        of layers, with ``split=solid.from_kernel.kernel_stack_split(mesh, laminate_for)``.
         ``fill=`` is the material of the cores; ``origin=`` the point the coordinates are
         measured from; ``materials=`` 3D materials for ply materials. See
         ``solid.from_kernel.kernel_mesh_fields`` for each and for what is refused. The mesh

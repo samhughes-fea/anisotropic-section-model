@@ -48,6 +48,11 @@
   give different thickness derivatives of the same section: each is the exact derivative
   of its own family of sections. Per-ply velocities need geometry kernel 0.9.16; on
   0.9.15 a kernel mesh whose walls have several plies carries none.
+  Plies that end inside a wall need a kernel with `section_solid_mesh(extents=)` and
+  `laminate_for=` ([U3](U3_how_to.md)). A layer key that has different plies in different
+  stacks leaves the mesh without thickness velocities (ply angles still have derivatives),
+  and the kernel's fibre angles along a wall are not read: every ply has the angle its
+  laminate gives it.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
