@@ -56,7 +56,7 @@ Public names: ``prestress_stiffness``, ``mass_blocks``, ``spin_softening``, ``gy
 
 from __future__ import annotations
 
-from typing import Any, Dict, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -89,7 +89,8 @@ def _gradient_operators(p):
     return Lp, Lq
 
 
-def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike) -> npt.NDArray[np.float64]:
+def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike,
+                        fields_rate: Optional[npt.NDArray[np.float64]] = None) -> npt.NDArray[np.float64]:
     """Geometric stiffness ``K_sigma`` (s, 2n, 2n) of the fields under ``s`` stress states.
 
     ``fields`` (n_full, n) are nodal fields on the analysis' full nodal vector (engine axes,
@@ -98,7 +99,8 @@ def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike
     their order (``point_stresses``, ``LoadResponse.stresses``). Each matrix is symmetric
     and adds ``1/2 [q'; q]^T K_sigma [q'; q]`` to the energy per unit length of the
     reference axis (module docstring). The operators are the analysis' own, so a curved,
-    twisted or tapered section is handled as its stiffness is.
+    twisted or tapered section is handled as its stiffness is. ``fields_rate`` (n_full, n) is
+    the fields' own rate along the beam (``ModeBasis.fields_rate``), or ``None``.
     """
     Phi = np.asarray(fields, dtype=np.float64)
     S = np.asarray(stresses, dtype=np.float64)
@@ -116,7 +118,7 @@ def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike
         Lp, Lq = _gradient_operators(p)
         Pe = Phi[p.dofs]
         L[k, :, :, :n] = Lp @ Pe
-        L[k, :, :, n:] = Lq @ Pe
+        L[k, :, :, n:] = Lq @ Pe if fields_rate is None else Lq @ Pe + Lp @ fields_rate[p.dofs]
         w[k] = p.weight
     sig = S[:, _VOIGT, :] * w[:, None, None, None]               # (m, 3, 3, s): w sigma_ij
     Lr = L.reshape(m * 3, 3, 2 * n)
@@ -128,30 +130,36 @@ def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike
     return out
 
 
-def mode_stresses(analysis, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:
+def mode_stresses(analysis, fields: npt.ArrayLike,
+                  fields_rate: Optional[npt.NDArray[np.float64]] = None) -> npt.NDArray[np.float64]:
     """Stresses (m, 6, 2n) of the ``2n`` unit states of ``[q'; q]`` of the fields at the
     analysis' quadrature points: ``sigma = C (N_x Phi q' + B Phi q)`` in section axes, Voigt
     ``[xx, yy, zz, yz, xz, xy]``. ``fields`` (n_full, n) as for ``prestress_stiffness``. The
-    point operators are the analysis' own (curved, twisted and tapered sections included)."""
+    point operators are the analysis' own (curved, twisted and tapered sections included);
+    fields that change along the beam (``fields_rate``, as for ``prestress_stiffness``) add
+    ``N_x Phi_x q`` to the strain."""
     Phi = np.asarray(fields, dtype=np.float64)
     if Phi.ndim != 2 or Phi.shape[0] != analysis.n_full:
         raise ValueError(f"fields must be (n_full, n) with n_full = {analysis.n_full}, got {Phi.shape}")
     out = np.empty((len(analysis._points), 6, 2 * Phi.shape[1]))
     for k, p in enumerate(analysis._points):
         Pe = Phi[p.dofs]
-        out[k] = np.real(p.C @ np.hstack([p.Nx @ Pe, p.B @ Pe]))
+        on_q = p.B @ Pe if fields_rate is None else p.B @ Pe + p.Nx @ fields_rate[p.dofs]
+        out[k] = np.real(p.C @ np.hstack([p.Nx @ Pe, on_q]))
     return out
 
 
-def geometric_tensor(analysis, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:
+def geometric_tensor(analysis, fields: npt.ArrayLike,
+                     fields_rate: Optional[npt.NDArray[np.float64]] = None) -> npt.NDArray[np.float64]:
     """``T`` (2n, 2n, 2n): the geometric stiffness of the fields under each unit state of
     ``[q'; q]``. A prebuckling state ``E = [q0'; q0]`` adds ``1/2 [q'; q]^T (sum_i E_i T[i])
     [q'; q]`` to the energy per unit length; each ``T[i]`` is symmetric
     (``prestress_stiffness`` of ``mode_stresses``)."""
-    return prestress_stiffness(analysis, fields, mode_stresses(analysis, fields)).copy()
+    return prestress_stiffness(analysis, fields, mode_stresses(analysis, fields, fields_rate), fields_rate).copy()
 
 
-def brazier_terms(analysis, fields: npt.ArrayLike, skip: int = 6
+def brazier_terms(analysis, fields: npt.ArrayLike, skip: int = 6,
+                  fields_rate: Optional[npt.NDArray[np.float64]] = None
                   ) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """Brazier terms ``(T, Q)`` of the fields after the first ``skip`` (the plane-section
     motions): ``T`` (m, 2, 2n) ``= int g_k sigma_xx dA`` with ``sigma_xx`` of the unit states
@@ -162,7 +170,7 @@ def brazier_terms(analysis, fields: npt.ArrayLike, skip: int = 6
     amplitudes ``a`` of those fields the energy per unit length gains
     ``a_k kappa_c T[k, c] E + 1/2 Q[k, l, c, d] a_k a_l kappa_c kappa_d`` (R11 section 3.4)."""
     Phi = np.asarray(fields, dtype=np.float64)
-    S = mode_stresses(analysis, Phi)
+    S = mode_stresses(analysis, Phi, fields_rate)
     D = Phi[:, int(skip):]
     m = D.shape[1]
     T = np.zeros((m, 2, S.shape[2]))
