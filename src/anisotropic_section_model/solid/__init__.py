@@ -22,7 +22,7 @@ from anisotropic_section_model.solid.jump import (
     interface_length,
     ply_end_field,
 )
-from anisotropic_section_model.solid.material import (GeneralSolidMaterial, SolidMaterial, bond_matrix, material_axes,
+from anisotropic_section_model.solid.material import (GeneralSolidMaterial, SolidMaterial, material_axes,
                                                       material_from_card)
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
@@ -55,7 +55,6 @@ __all__ = [
     "GeneralSolidMaterial",
     "StationComparison",
     "TermComparison",
-    "bond_matrix",
     "compare_analyses",
     "compare_cut",
     "compare_thick_stations",

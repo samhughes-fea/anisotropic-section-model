@@ -14,10 +14,8 @@ its laminates, using the cut's mid-surface graph (``SectionCut.mid_surface()``):
   mid-surface, where the geometry puts it, and the stacked laminate has an ``offset``
   of half the cap thickness inward, so its wall law carries the eccentricity;
 - walls take their laminate by their full label, or from a callable ``laminates(wall)``
-  (the shape a layup-binding layer such as plybook hands over). The fallback from the
-  label to its region (the label without the ``:bay_k`` part) and then its kind
-  (``"skin"``, ``"cap"``, ``"web"``) is deprecated, removal in 0.22.0: binding layers to
-  laminates is the layup tool's job, not this package's.
+  (the shape a layup-binding layer such as plybook hands over). Binding
+  layers to laminates by region or kind is the layup tool's job, not this package's.
 
 Axes. The blade frame of the geometry has z along the span, x along the chord and y
 through the thickness. The beam axis is the span, so the section coordinates are
@@ -54,8 +52,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
-
-import warnings
 
 import numpy as np
 
@@ -109,10 +105,8 @@ def laminate_lookup(wall, laminates: LaminateMap, library: Optional[Mapping[int,
     ``laminates[wall.label]``.
 
     ``laminates`` gives a ``WallLaminate`` or a laminate id in ``library`` (as
-    ``region_laminate.txt`` maps keys to ``laminate.txt`` ids). A map without the wall's
-    full label still falls back to its region, then its kind, with a
-    ``DeprecationWarning`` (removal in 0.22.0): pass exact labels, or a callable that binds
-    walls to laminates (plybook's).
+    ``region_laminate.txt`` maps keys to ``laminate.txt`` ids). A map must hold every wall's
+    full label; to bind by region or kind, pass a callable (plybook's binds walls to laminates).
     """
     key, lam = wall_entry(wall, laminates)
     return _resolve(lam, key, library)
@@ -125,16 +119,8 @@ def wall_entry(wall, laminates) -> Tuple[str, Any]:
         return wall.label, laminates(wall)
     if wall.label in laminates:
         return wall.label, laminates[wall.label]
-    keys = tuple(dict.fromkeys((wall.label, wall.label.split(":")[0], wall.kind)))
-    for key in keys[1:]:
-        if key in laminates:
-            warnings.warn(
-                f"wall '{wall.label}' found its laminate by {key!r}; the fallback from a wall's label to "
-                "its region and kind is deprecated and will be removed in 0.22.0. Key the laminates by "
-                "full wall label, or pass a callable laminates(wall) (plybook binds walls to laminates)",
-                DeprecationWarning, stacklevel=3)
-            return key, laminates[key]
-    raise KeyError(f"no laminate for wall '{wall.label}' (tried {', '.join(map(repr, keys))})")
+    raise KeyError(f"no laminate for wall '{wall.label}': key the laminates by full wall label, or pass a "
+                   "callable laminates(wall)")
 
 
 def _resolve(lam: Any, key: str, library: Optional[Mapping[int, WallLaminate]]) -> WallLaminate:
@@ -225,7 +211,7 @@ def thin_walled_from_cut(
         ``BladeGeometry.section_at(z)``.
     laminates : mapping or callable
         Full wall label to a ``WallLaminate`` (or to an id in ``library``), or a callable
-        ``laminates(wall)``. Region and kind keys still work, deprecated (``laminate_lookup``).
+        ``laminates(wall)``.
     library : mapping int -> WallLaminate, optional
         Laminates by id, for maps that name ids.
     thickness_tol : float
@@ -237,7 +223,7 @@ def thin_walled_from_cut(
     Raises
     ------
     KeyError
-        A wall with no laminate (the message names the wall and the keys tried).
+        A wall with no laminate (the message names the wall).
     ValueError
         A skin or cap laminate thicker or thinner than its wall.
     """

@@ -962,6 +962,27 @@ layup derivatives. Sections of thin centred walls change little.
 
 **Verification.** `tests/test_gbt_shear_reach.py`; its box fails by 22 % and 54 % before the fix.
 
+### GB-009
+
+**Status:** Fixed, found 2026-12-26 ([#425](https://github.com/samhughes-fea/anisotropic-section-model/issues/425)).
+
+**Symptom.** A tapered GBT section with `junctions="faces"` stopped with "The leading minor of
+order N of B is not positive definite", though each of its five stations solves on its own.
+
+**Root cause.** A joint is left as it is where a wall there would keep less than a fifth of its
+length. The stations took the middle one's answer to that. A wall long enough there can be a
+sliver at a neighbour, which was then cut back by more than its whole length and had a negative
+stiffness and mass. Separately, `SectionAnalysis.from_thin_walled` solves a deformable section
+again for the GBT matrices and did not pass `junctions` on, so they fell back to `"points"`.
+
+**Fix.** `junctions.shared_joints` leaves a joint as it is at all five stations where one of them has
+no room for it. The middle station is rebuilt to match, and the contract's other GBT matrices are taken on
+the same basis. `junctions` is passed on.
+
+**Verification.** `test_a_wall_that_is_a_sliver_at_one_station_keeps_its_length_there` in
+`tests/test_gbt_taper.py` and `test_the_contract_keeps_the_junctions_under_its_gbt_matrices` in
+`tests/test_thin_walled_junctions.py`; both fail before the fix.
+
 ## Closed forms (CF)
 
 ### CF-001

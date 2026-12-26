@@ -103,20 +103,19 @@ def test_from_geometry_laminate_lookup_and_checks(cut, laminates):
     assert one.EA > base.EA
 
 
-def test_laminate_lookup_takes_exact_labels_and_deprecates_the_fallback(cut, laminates):
+def test_laminate_lookup_takes_exact_labels_or_a_callable(cut, laminates):
     from anisotropic_section_model.thin_walled import WallLaminate
     from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
 
     web = cut.wall("shear_web_0")
     lam = WallLaminate.from_laminate(laminates["web"])
     other = WallLaminate.from_laminate(laminates["skin"])
-    assert laminate_lookup(web, {"shear_web_0": lam, "web": other}) is lam  # exact label, no warning
+    assert laminate_lookup(web, {"shear_web_0": lam, "web": other}) is lam  # exact label
     assert laminate_lookup(web, lambda wall: lam if wall.kind == "web" else other) is lam
     assert laminate_lookup(web, {"shear_web_0": 7}, {7: lam}) is lam
-    with pytest.warns(DeprecationWarning, match="0.22.0"):
-        assert laminate_lookup(web, {"web": lam}) is lam
-    with pytest.raises(KeyError, match="shear_web_0"):
-        laminate_lookup(web, {"skin": other})
+    for region_or_kind in ("shear_web", "web", "skin"):   # no fallback from the label
+        with pytest.raises(KeyError, match="shear_web_0"):
+            laminate_lookup(web, {region_or_kind: lam})
 
 
 @pytest.fixture(scope="module")
