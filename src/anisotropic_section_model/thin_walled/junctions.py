@@ -128,16 +128,35 @@ def _foot_shear(stacks: List[_Stack], arm: Any, width: Any) -> Any:
     return k / (arm**2 * spread)
 
 
-def _joint(out: Array, normal: Array, stacks: List[_Stack]) -> List[WallEnd]:
+class _Kind(NamedTuple):
+    """What a joint is: the pair of walls most in line, whether it carries on through the joint, and
+    ``{wall: the one of the pair it leans over}``, all by the walls' places in the joint's list."""
+
+    pair: Tuple[int, int]
+    carry: bool
+    hosts: Dict[int, int]
+
+
+def _joint_kind(out: Array) -> Optional[_Kind]:
+    m = len(out)
+    if m < 2:
+        return None
+    _, a, b = min((float(out[i] @ out[j]), i, j) for i in range(m) for j in range(i + 1, m))
+    hosts = {k: a if float(out[k] @ out[a]) >= float(out[k] @ out[b]) else b for k in range(m) if k not in (a, b)}
+    return _Kind((a, b), float(out[a] @ out[b]) <= -_COS, hosts)
+
+
+def _joint(out: Array, normal: Array, stacks: List[_Stack], kind: Optional[_Kind] = None) -> List[WallEnd]:
     """The ends at one section point of the walls that leave it along ``out`` (m, 2), with the
-    normals ``normal`` (m, 2) their stacks are heights along."""
+    normals ``normal`` (m, 2) their stacks are heights along. ``kind`` is taken from the walls'
+    directions when not given."""
     m = len(out)
     ends = [WallEnd() for _ in range(m)]
-    if m < 2:
+    kind = _joint_kind(out) if kind is None else kind
+    if kind is None:
         return ends
-    _, a, b = min((float(out[i] @ out[j]), i, j) for i in range(m) for j in range(i + 1, m))
-    carry = float(out[a] @ out[b]) <= -_COS
-    if carry:
+    a, b = kind.pair
+    if kind.carry:
         # the two meet on the bisector: each mid-plane, a height h to the side the other turns to, loses h tan(turn / 2)
         half = out[a] + out[b]
         for i, j in ((a, b), (b, a)):
@@ -160,7 +179,7 @@ def _joint(out: Array, normal: Array, stacks: List[_Stack]) -> List[WallEnd]:
                 arm = arm + (face - stacks[i].centre) * np.sign(sine) / len(on)
             else:
                 width = stacks[k].thickness / abs(float(out[k] @ normal[on[0]]))
-                host = a if float(out[k] @ out[a]) >= float(out[k] @ out[b]) else b
+                host = kind.hosts[k]
                 ends[k] = WallEnd(float(clear), float(_foot_shear([stacks[i] for i in on], arm, width)),
                                   0.0, host, float(clear) * float(out[k] @ out[host]))
         return ends
@@ -171,7 +190,8 @@ def _joint(out: Array, normal: Array, stacks: List[_Stack]) -> List[WallEnd]:
     return [WallEnd(float(out[i] @ p), None, float(stacks[i].mid)) for i in (0, 1)]
 
 
-def _ends(section, stacks: Mapping[int, _Stack], skip: Optional[set] = None) -> Dict[int, Tuple[WallEnd, WallEnd]]:
+def _ends(section, stacks: Mapping[int, _Stack], skip: Optional[set] = None,
+          kinds: Optional[Mapping[int, Optional[_Kind]]] = None) -> Dict[int, Tuple[WallEnd, WallEnd]]:
     at: Dict[int, List[Any]] = {}
     for w in section.walls:
         at.setdefault(w.start, []).append(w)
@@ -182,7 +202,8 @@ def _ends(section, stacks: Mapping[int, _Stack], skip: Optional[set] = None) -> 
             continue
         out = np.array([section.tangent(w) * (1.0 if w.start == pid else -1.0) for w in walls])
         nrm = np.array([section.normal(w) for w in walls])
-        for w, end in zip(walls, _joint(out, nrm, [stacks[w.laminate_id] for w in walls])):
+        kind = None if kinds is None else kinds[pid]
+        for w, end in zip(walls, _joint(out, nrm, [stacks[w.laminate_id] for w in walls], kind)):
             found[(w.wall_id, pid)] = end if end.host is None else end._replace(host=walls[end.host].wall_id)
     return {w.wall_id: (found.get((w.wall_id, w.start), WallEnd()), found.get((w.wall_id, w.end), WallEnd()))
             for w in section.walls}
@@ -201,7 +222,22 @@ def _crowded(section, stacks) -> set:
         skip |= short
 
 
-def wall_ends(section, laminates: Mapping[int, WallLaminate]) -> Dict[int, Tuple[WallEnd, WallEnd]]:
-    """``{wall id: (start, end)}`` of a ``MidlineGeometry`` with its walls' laminates."""
-    stacks = {lid: _stack(laminates[lid]) for lid in {w.laminate_id for w in section.walls}}
-    return _ends(section, stacks, _crowded(section, stacks))
+def _stacks(section, laminates: Mapping[int, WallLaminate]) -> Dict[int, _Stack]:
+    return {lid: _stack(laminates[lid]) for lid in {w.laminate_id for w in section.walls}}
+
+
+def wall_ends(section, laminates: Mapping[int, WallLaminate], like=None) -> Dict[int, Tuple[WallEnd, WallEnd]]:
+    """``{wall id: (start, end)}`` of a ``MidlineGeometry`` with its walls' laminates.
+
+    ``like``, a pair ``(section, laminates)`` with the same points and walls: each joint is of the
+    kind it is there (which walls carry on, which one a web leans over, which joints are left as
+    they are), as neighbouring stations of one beam must agree on it (``gbt_taper``)."""
+    stacks = _stacks(section, laminates)
+    if like is None:
+        return _ends(section, stacks, _crowded(section, stacks))
+    other = like[0]
+    kinds: Dict[int, Optional[_Kind]] = {}
+    for pid in other.points:
+        out = [other.tangent(w) * (1.0 if w.start == pid else -1.0) for w in other.walls if pid in (w.start, w.end)]
+        kinds[pid] = _joint_kind(np.array(out))
+    return _ends(section, stacks, _crowded(other, _stacks(*like)), kinds)
