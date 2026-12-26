@@ -216,6 +216,7 @@ def thin_walled_from_cut(
     thickness_tol: float = 0.01,
     origin: str = "pitch_axis",
     section_id: int = 0,
+    trailing_edge_bond: Optional[str] = None,
 ) -> GeometrySection:
     """``GeometrySection`` of an implicit-geometry-kernel ``SectionCut``.
 
@@ -233,6 +234,11 @@ def thin_walled_from_cut(
     origin : {"pitch_axis", "blade"}
         Measure section coordinates from the pitch-axis point or the blade-frame origin.
     section_id : int
+    trailing_edge_bond : {"pressed", "omit"}, optional
+        A medial trailing edge's bond (``cut.shell_graph()``): walls whose laminate is
+        both skin stacks pressed into the bond's thickness, with the skins ahead of it
+        pressed into their available depth (``"pressed"``, the default;
+        ``thin_walled.trailing_edge_bond``), or left out with full skin stacks (``"omit"``).
 
     Raises
     ------
@@ -243,6 +249,9 @@ def thin_walled_from_cut(
     """
     if origin not in ("pitch_axis", "blade"):
         raise ValueError(f"origin must be 'pitch_axis' or 'blade', got {origin!r}")
+    from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
+
+    rule = bond_rule(trailing_edge_bond)
     mid = cut.mid_surface()
     chosen: Dict[str, WallLaminate] = {}
 
@@ -281,6 +290,24 @@ def thin_walled_from_cut(
         names[k] = seg.name
         layers[k] = tuple(seg.layers)
         used.update((seg.start + 1, seg.end + 1))
+    seg_lam = [lams[w.laminate_id] for w in walls]
+    te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: seg_lam[k], rule)
+    P = te.points
+    for k, lam in te.pressed.items():
+        lid = len(lams) + 1
+        lams[lid] = WallLaminate(lam.plies, shear_correction=seg_lam[k].shear_correction, offset=lam.offset)
+        stack_names[lid] = stack_names[walls[k].laminate_id] + " pressed"
+        walls[k] = MidlineWall(walls[k].wall_id, walls[k].start, walls[k].end, lid)
+    for b in te.bond:
+        lid = len(lams) + 1
+        lams[lid] = WallLaminate(b.laminate.plies)
+        stack_names[lid] = b.name
+        k = len(walls) + 1
+        walls.append(MidlineWall(k, b.start + 1, b.end + 1, lid))
+        names[k] = b.name
+        layers[k] = (b.name,)
+        used.update((b.start + 1, b.end + 1))
+    points.update({k + 1: tuple(p - o) for k, p in enumerate(P[len(points):], start=len(points))})
     points = {pid: p for pid, p in points.items() if pid in used}
     section = MidlineGeometry(points, walls, lams.keys(), section_id=section_id)
     return GeometrySection(section, lams, names, layers, stack_names, (float(o[0]), float(o[1])), float(cut.z))

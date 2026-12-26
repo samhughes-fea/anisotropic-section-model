@@ -251,6 +251,41 @@ $y_{sc} = -(e + y_c)$ from the centroid. $J_t$ enters only the torsional stiffne
 $GJ_t$; $I_p$ enters only the rotary inertia $\rho I_p$ and the Wagner term. They are
 equal only for a circular section.
 
+### 3.9 The trailing-edge bond of a blade cut
+
+The geometry kernel's default trailing edge (`trailing_edge="medial"`, kernel decision
+0030) ends a cut's mid-surface at the ring's trailing-edge vertex. Behind it the cut's
+shell graph carries a **bond**: a wall on the section's mid-line from the vertex to the
+trailing-edge point, or to where the section is two plies thin, with the section's
+thickness $h$ at each of its points. Ahead of the vertex each trailing-edge skin run
+carries its **available depth** $d$, from the outer mould line to the section's mid-line.
+`thin_walled.trailing_edge_bond` applies one rule to both, **both skin stacks pressed
+into the room there is** (issue 360):
+
+- the bond's laminate is the pressure side's stack and the suction side's stack, every
+  ply kept with its material and angle and its thickness scaled by
+
+  \begin{equation*}
+  \frac{h}{T_s + T_p},
+  \tag{R1.16}
+  \end{equation*}
+
+  with $T_s$, $T_p$ the two stacks' thicknesses. The skin whose outward normal is the
+  bond's $e_n = x \times e_s$ keeps its order on that face; the other skin's frame is the
+  bond's turned half a turn about the beam axis, so its plies are listed in reverse and
+  each angle changes sign. The laminate is centred on the bond's mid-line. Each segment
+  of the bond is one wall at the mean of its ends' $h$;
+- a skin segment with $d < T$ has its stack scaled by $d / T$ with its outer face kept on
+  the outer mould line (the laminate's offset grows by $(T - d)/2$), so the two pressed
+  stacks meet on the mid-line instead of overlapping.
+
+These are the layers the kernel gives its bond and its solid section mesh. With the
+rule the trailing edge's material is counted once: on a 1 m NACA 0024 with 9 mm skins
+(a 13 mm bond) the trailing-edge skin and bond walls hold the area of the kernel's
+trailing-edge regions to 0.01 %. `trailing_edge_bond="omit"` keeps the walls as they
+were before the rule (no bond, full stacks), which is the pinched trailing edge's
+section.
+
 ## 4. Algorithm
 
 1. For each wall, compute $Et$, $Gt$, $D_{11}$, $D_{66}$ from the laminate's ABD
@@ -279,6 +314,13 @@ closed forms are `rectangle_properties`, `i_section_properties` and
 - Thin walls: the wall thickness must be small against the wall length and the
   section's dimensions. [Example 08](../../examples/08_isotropic_sections/) shows where
   the theory stops on thick tubes.
+- A kernel section jet carries no shell graph, so `from_section_jet` builds its walls
+  without the bond and without pressed skins (section 3.9).
+- The trailing-edge bond (section 3.9) is a thin wall however short it is. Where the
+  two skins close on each other the section there is solid, and the walls' shear flow
+  does not see it: against the kernel's solid section the rule moves $EA$ and $EI$ by
+  0.1 % or less and $GJ$ by 0.1 to 0.5 % further from the solid, because the pressed
+  skins are thinner in the closed cell's circuit.
 - (R1.14) is an approximation to the series solution: within 0.2 % for a square and
   0.1 % at an aspect ratio of 2. The solid section (R3) gives the exact value.
 
@@ -288,7 +330,9 @@ closed forms are `rectangle_properties`, `i_section_properties` and
 `tests/test_isotropic_sections.py`: Bredt's GJ, Benscoter's warping function, EΓ and
 $I_p^G$ of an isotropic box; the open GJ and Γ of an I-beam; the channel's shear centre
 and centroid (R1.15); the thin tube's shear coefficient of ½; and the classical and
-coupled values agreeing on balanced, symmetric walls.
+coupled values agreeing on balanced, symmetric walls. `tests/test_thin_walled_trailing_edge_bond.py`:
+the bond laminate (R1.16), the pressed skins' outer face, and the trailing edge's area
+against the kernel's regions on all three thin-walled routes.
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md).
 
