@@ -304,6 +304,10 @@ class WallMesh(SectionMesh):
                         grad[k, :, 1:] = e_n[e][i] * np.outer(n, n)
         return g, grad
 
+    def ply_faces(self, elements, normal: Array) -> Tuple[float, float]:
+        line = float(self.nodes[self.elements[elements[0]][0]] @ normal)
+        return line + min(self.heights[e][0] for e in elements), line + max(self.heights[e][1] for e in elements)
+
     def outline(self) -> List[OutlineEdge]:
         """Both faces of every wall element, and the end faces of walls that end free, each
         counter-clockwise round the wall. Faces run the length of the reference line: at a

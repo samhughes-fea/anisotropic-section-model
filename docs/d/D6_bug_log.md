@@ -43,6 +43,7 @@ requests.
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
 | [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Open | – | – |
+| [SM-027](#sm-027) | solid engine | A temperature that varies within a ply is read at the wrong height on a `WallMesh` | Fixed | #PRN | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -1150,3 +1151,28 @@ contract field, checked by the span test above.
 
 **Workaround.** 1d-fem uses a prismatic section per element with `align_mode_basis` between
 them, which leaves the taper's first-order tilt and drift out of mode-basis beams.
+
+### SM-027
+
+**Status:** Fixed in #PRN, found 2026-12-26 ([#446](https://github.com/samhughes-fea/anisotropic-section-model/issues/446)).
+
+**Symptom.** `SolidSectionAnalysis(WallMesh).hygrothermal(load)` with a `ThroughThicknessProfile` or
+`PlyProfile` that varies within a ply. The profile was read near the ply's lower face at every
+point, whatever its height. An aluminium angle, 100 mm x 60 mm, two 2 mm plies, one leg 30 K
+colder than the mean on one face and 30 K warmer on the other:
+
+| Free curvature about $y$ [1/m] | |
+|---|---|
+| before | 6.39e-3 |
+| fixed | 1.35e-3 |
+| `ThinWalledSectionAnalysis` | 1.35e-3 |
+
+States that are uniform within each ply, and `SectionMesh` sections, were right.
+
+**Root cause.** `PlyCoordinates` took a ply's thickness from the extent of its nodes along the wall's
+normal. A `WallMesh` element has rows that are normals, not places, so each ply seemed about a metre thick.
+
+**Fix.** The mesh says where a ply's faces are (`SectionMesh.ply_faces`); a `WallMesh` takes them from
+its plies' heights.
+
+**Regression test.** `tests/test_wall_mesh_curved.py::test_a_temperature_that_varies_through_the_plies_is_read_at_its_height`.

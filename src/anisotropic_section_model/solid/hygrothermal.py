@@ -104,7 +104,7 @@ class PlyCoordinates:
     ``SectionMesh.from_thin_walled`` stacks each wall's plies from ``n = -h/2`` (ply 0) to
     ``+h/2`` along the wall normal ``(-sin alpha, cos alpha)`` and tags every element with its
     ply and wall station. The elements of one ply at one station span the ply's thickness, so
-    their nodes' extent along the normal gives the ply's bottom and top there, and
+    their extent along the normal gives the ply's bottom and top there (``mesh.ply_faces``), and
     ``zeta = (2 n - n_b - n_t) / (n_t - n_b)`` with ``n`` the point's coordinate along the
     normal. This is LCM's ply coordinate (``ThroughThicknessProfile``), so a profile is read
     as on the wall.
@@ -122,8 +122,7 @@ class PlyCoordinates:
         for elems in groups.values():
             al = np.deg2rad(mesh.alpha[elems[0]])
             n = np.array([-np.sin(al), np.cos(al)])
-            proj = np.concatenate([mesh.nodes[mesh.elements[e]] @ n for e in elems])
-            lo, hi = float(proj.min()), float(proj.max())
+            lo, hi = mesh.ply_faces(elems, n)
             for e in elems:
                 self._of[e] = (n, lo, hi)
 

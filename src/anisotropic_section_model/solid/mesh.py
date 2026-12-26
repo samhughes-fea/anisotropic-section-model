@@ -256,6 +256,11 @@ class SectionMesh:
 
         return material_axes(self.theta[e], self.alpha[e], self.tilt_of(e))
 
+    def ply_faces(self, elements, normal: npt.NDArray[np.float64]) -> Tuple[float, float]:
+        """Where the bottom and top of the ply that ``elements`` span lie along its wall's ``normal``."""
+        at = np.concatenate([self.nodes[self.elements[e]] @ normal for e in elements])
+        return float(at.min()), float(at.max())
+
     def element_stiffness(self, e: int) -> npt.NDArray[np.float64]:
         """3D stiffness ``C`` (6, 6) of element ``e`` in section axes."""
         if self.tilt is None:

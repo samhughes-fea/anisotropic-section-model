@@ -3,7 +3,8 @@
 
 import numpy as np
 import pytest
-from laminate_constitutive_model import HygrothermalProperties, HygrothermalState, create_default_library
+from laminate_constitutive_model import (HygrothermalProperties, HygrothermalState, PlyProfile, ThroughThicknessProfile,
+                                         create_default_library)
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
@@ -119,3 +120,16 @@ def test_what_is_still_refused_by_name():
     an = walls("aluminium box")
     with pytest.raises(NotImplementedError, match="tapered section is not available for shear-deformable walls"):
         SolidSectionAnalysis(an.mesh, taper_rates=0.01 * an.mesh.nodes)
+
+
+@pytest.mark.parametrize("offset", [0.0, 2e-3])
+def test_a_temperature_that_varies_through_the_plies_is_read_at_its_height(offset):
+    """D6 SM-027: one leg of an angle warmed on one face and cooled on the other bows it as it does
+    Kirchhoff walls."""
+    section = MidlineGeometry({1: (0.0, 0.0), 2: (0.1, 0.0), 3: (0.1, 0.06)}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)])
+    laminates = {k: WallLaminate([make_ply(ALU, 2e-3, 0)] * 2, offset=offset) for k in (1, 2)}
+    load = {1: ThroughThicknessProfile((PlyProfile(temperature=(-15.0, 15.0)), PlyProfile(temperature=(15.0, 15.0))))}
+    walls = SolidSectionAnalysis(WallMesh.from_thin_walled(section, laminates)).hygrothermal(load)
+    thin = ThinWalledSectionAnalysis(section, laminates).hygrothermal(load)
+    assert thin.free_strains[1] > 1e-3
+    np.testing.assert_allclose(walls.free_strains, thin.free_strains, rtol=0, atol=1e-6 * thin.free_strains[1])
