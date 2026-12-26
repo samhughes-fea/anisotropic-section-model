@@ -88,3 +88,14 @@ def test_joints_the_small_section_cannot_mesh_stay_rigid():
     rigid = WallMesh.from_thin_walled(cross, {1: lam(LAYUPS["20/-20"])})
     assert not mesh.joint_laws
     np.testing.assert_array_equal(SolidSectionAnalysis(mesh).stiffness, SolidSectionAnalysis(rigid).stiffness)
+
+
+@pytest.mark.parametrize("lean", [1e-5, 5e-3])
+def test_a_web_that_leans_a_little_changes_little(lean):
+    """Its foot then stands beside the section point, on a wall cut in two there: both parts end
+    in one node, whose unknowns take their part in the joint's law from each."""
+    def stiffness(d):
+        section = MidlineGeometry({**POINTS, 2: (WEB - d, -0.1), 5: (WEB + d, 0.1)}, two_cells().walls)
+        return np.diag(SolidSectionAnalysis(walls({1: lam(LAYUPS["45/-45"])}, geometry=section, junctions="faces")).stiffness)
+
+    assert stiffness(lean) == pytest.approx(stiffness(0.0), rel=1e-6 + 2.0 * lean)

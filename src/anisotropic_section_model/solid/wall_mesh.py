@@ -130,6 +130,18 @@ class CornerPoint:
         self.C_x: Optional[Array] = None
         self.C0_x: Optional[Array] = None
 
+    def gather(self) -> None:
+        """Let every unknown stand once in ``dofs``: two walls' ends at a joint can be one wall's,
+        cut under the foot of another, and then share a node."""
+        dofs, at = np.unique(self.dofs, return_inverse=True)
+        if dofs.size == self.dofs.size:
+            return
+        for name in ("B", "Nx"):
+            op = np.zeros((6, dofs.size))
+            np.add.at(op.T, at, getattr(self, name).T)
+            setattr(self, name, op)
+        self.dofs, self.B0, self.N = dofs, self.B, np.zeros(dofs.size // 3)
+
 
 @dataclass
 class WallMesh(SectionMesh):
@@ -446,6 +458,8 @@ class WallMesh(SectionMesh):
             self.require("a tapered section whose walls end at each other's faces")
         out = self._corners(rates, taper)
         if taper is None:
+            for p in out:
+                p.gather()
             return out + self._feet(rates, len(self.elements) + len(out))
         if not out:
             return out

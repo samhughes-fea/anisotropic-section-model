@@ -201,7 +201,7 @@ def _cell(mesh, leg: float, walls: Sequence[CellWall], pull: Optional[Tuple[int,
         if pull and k in pull:
             hoop[3 * idx + 1, 0], hoop[3 * idx + 2, 0] = t[0] * share / share.sum(), t[1] * share / share.sum()
         # the turn of the leg at its middle: the slope of u_n along it
-        near = np.flatnonzero((np.abs(s - 0.5 * leg) < 0.15 * leg) & within)
+        near = np.flatnonzero((np.abs(s - 0.5 * leg) < 0.1501 * leg) & within)  # clear of the elements' edges
         h = hi - lo
         a, q = (s[near] - 0.5 * leg) / h, (z[near] - 0.5 * (lo + hi)) / h
         fit = np.linalg.pinv(np.column_stack([a, a * a, a * q, np.ones(a.size), q, q ** 2, q ** 3, q ** 4]))[0] / h
