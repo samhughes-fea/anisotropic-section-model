@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-26
+
 ### Added
 
 - Loads along the beam on shear-deformable walls (phase 3 of the parity plan, T2; no contract change). `SectionLoads` (pressure, weight, centrifugal and any body force), `HygrothermalEndZone` and the strength checks that superpose them (`SectionStrength.from_solid(loads=)`) take a `WallMesh`, straight, curved and twisted. A pressure acts on the walls' own faces (`SectionMesh.outline`, `WallMesh.outline`). A pressurised tube of 64 walls has the hoop stress `p R_i / t` (`R_i` its inner radius) to 0.22 %; weight, spin and pressure on an aluminium box, and weight and spin on a coupled one, agree with the 2D mesh. One limit is documented (R2 section 6): under pressure a box with off-axis plies loses most of its twist on these walls, because a corner that is a point does not pass a wall's twisting moment on; use the 2D mesh there (#415).
