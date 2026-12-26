@@ -54,16 +54,13 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.thin_walled.laminate import WallLaminate
+from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, WallLaminate
 from anisotropic_section_model.thin_walled.wall_stiffness import WALL_RESULTANTS, WALL_STRAINS  # noqa: F401
 
 __all__ = ["LayupParameter", "laminate_derivative", "wall_law_derivative", "SectionDerivative", "section_derivative",
            "gbt_section_derivative", "SectionAnalysisDerivative", "section_analysis_derivative"]
 
 KINDS = ("angle", "thickness")
-#: how a laminate's ``offset`` moves per unit thickness of any of its plies, by the surface that
-#: stays in place (laminate-constitutive-model's names, ``interface_derivatives``)
-_OFFSET_RATE = {"mid-plane": 0.0, "bottom": 0.5, "top": -0.5}
 
 
 @dataclass(frozen=True)

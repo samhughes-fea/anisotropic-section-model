@@ -37,7 +37,7 @@ import numpy as np
 import numpy.typing as npt
 from numpy.polynomial import polynomial as P
 
-from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_angle_rad, strain_rotation
+from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, WallLaminate, ply_angle_rad, strain_rotation
 from anisotropic_section_model.thin_walled.stress_recovery import _KEPT, _s_stencil
 
 __all__ = ["wall_point_stress_derivative"]
@@ -93,8 +93,6 @@ _FREE_STEP = {"angle": 1e-2, "thickness": 1e-3}
 def _with_ply(lam: WallLaminate, k: int, kind: str, h: float, fixed_surface: str = "mid-plane") -> WallLaminate:
     """``lam`` with ply ``k``'s ``kind`` changed by ``h``, a thickness with ``fixed_surface`` in place."""
     from laminate_constitutive_model.laminate_mechanics import Ply
-
-    from anisotropic_section_model.thin_walled.layup_sensitivity import _OFFSET_RATE
 
     plies = list(lam.lcm_plies)
     p = plies[k]

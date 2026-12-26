@@ -54,6 +54,10 @@ from laminate_constitutive_model.laminate_materials_3d import ElasticProperties3
 from laminate_constitutive_model.laminate_mechanics import Laminate, shear_transformation, strain_transformation
 from laminate_constitutive_model.laminate_mechanics import Ply as LcmPly
 
+#: how a laminate's ``offset`` moves per unit thickness of any of its plies, by the surface that
+#: stays in place (laminate-constitutive-model's names, ``interface_derivatives``)
+_OFFSET_RATE = {"mid-plane": 0.0, "bottom": 0.5, "top": -0.5}
+
 DEFAULT_SHEAR_CORRECTION = 5.0 / 6.0
 _SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
 

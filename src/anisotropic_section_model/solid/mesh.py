@@ -38,8 +38,7 @@ import numpy.typing as npt
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
-from anisotropic_section_model.thin_walled.laminate import material_lookup
-from anisotropic_section_model.thin_walled.layup_sensitivity import _OFFSET_RATE
+from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, material_lookup
 
 
 #: an edge of the outline: ``(nodes, mid-point, [(weight, N, dN), ...])`` with ``N`` the shape
