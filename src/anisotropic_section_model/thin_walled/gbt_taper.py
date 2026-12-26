@@ -265,6 +265,9 @@ class TaperedCrossSectionModes:
         dY = (self._relief(at, after, last, d)[1] - self._relief(first, before, at, d)[1]) / d
         rate = (self._ends_of(after.modes) - self._ends_of(before.modes)) / d
         dOm = (after.Om - before.Om) / d
+        # the twist rate that the warping amplitudes stand for changes with the warping modes too
+        d_twist = (after.modes._twist_carried[0] @ after.Om - before.modes._twist_carried[0] @ before.Om) / d
+        turn = cm._twist_carried[1]
         links = self._link_rates()
         index = {id(e): k for k, e in enumerate(cm._elements)}
         K = np.zeros((n, n))
@@ -276,6 +279,7 @@ class TaperedCrossSectionModes:
             tau = float(r @ e["t"])
             H[0, :6] += self._beam_row(e, g, r, links.get(k, ()))
             H[0, 6 + p:o_a] += g.Nx_local[0] @ dOm[g.dofs] - tau * H[1, 6 + p:o_a]
+            H[2, 6 + p:o_a] += (g.Y[2, 3:6] @ turn) * d_twist
             du = (after.warping(k, xi) - before.warping(k, xi)) / d
             H[0, o_a + m:o_a + 2 * m] += r @ at.in_plane(k, xi) + du + (1.0 - xi) * Y[k, 0] + xi * Y[k, 1]
             dd = (after.in_plane(k, xi) - before.in_plane(k, xi)) / d

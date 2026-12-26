@@ -6,6 +6,10 @@
 
 - A laminate rule for the geometry kernel's medial trailing edge (its default from 0.9.15), refs #360: `ThinWalledSection.from_geometry`, `from_layered_cut` and `thin_walled_from_cut` add the cut's trailing-edge bond as walls named `trailing_edge_bond`, whose laminate is both skin stacks pressed into the bond's thickness `h` (every ply kept, scaled by `h / (T_s + T_p)`, the other skin's plies reversed with their angles negated), and press each trailing-edge skin segment whose available depth is less than its stack into that depth, outer face kept on the mould line (`thin_walled.trailing_edge_bond`, R1 section 3.9). The trailing edge's material is then counted once: on a NACA 0024 with 9 mm skins the trailing-edge walls hold the kernel's region area to 0.01 %, and against the kernel's solid section EA and EI move by 0.1 % or less and GJ by 0.1 to 0.5 % further from it. `trailing_edge_bond="omit"` keeps the walls as before. A section jet (`from_section_jet`) carries no shell graph, so it keeps them too for now. A pinched trailing edge is unchanged, and so is every stored result, since the tests and examples pass `trailing_edge="pinch"`; `tests/golden/api.json` gains the new keyword (additions only). The rule was chosen for now in place of the maintainer and can change (#441).
 
+### Fixed
+
+- GBT sections of thin walls bend their walls where the twist rate changes along the beam, as the Benscoter stiffness does (R5 section 3.15, D6 GB-010, #435). It matters where laminates sit off their lines: a clamped 12 m box with 70 mm caps twisted 4.4 % more than its 3D solid model and is now within 0.4 %. GBT stiffnesses change in the rows of `b'`; the tubes of `benchmarks/gbt_changing_tube` twist up to 0.7 % less (#453).
+
 ## [0.22.0] - 2026-12-26
 
 ### Added

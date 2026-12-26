@@ -70,3 +70,55 @@ def test_layup_derivative_of_the_gbt_stiffness(parameter, h):
     dK = _engine_gbt_section_derivative(base, _engine_section_derivative(base.analysis, parameter), 0, 0)[0]
     fd = (rebuilt(-2 * h) - 8 * rebuilt(-h) + 8 * rebuilt(h) - rebuilt(2 * h)) / (12 * h)
     np.testing.assert_allclose(dK[3:6, 3:6], fd[3:6, 3:6], atol=1e-5 * np.abs(fd[3:6, 3:6]).max())
+
+
+def test_a_changing_twist_rate_bends_the_walls_about_the_axis_of_twist():
+    """D6 GB-010: ``b'`` bends a wall by ``-r_n phi'``, with ``phi`` the twist rate the warping amplitudes stand for.
+    The strains do not depend on where the section's axes are, and a shear force brings none."""
+    base = _modes(0.5 * CAP, angle=10.0)
+    an, points = base.analysis, base.analysis.section.points
+    moved = CrossSectionModes(ThinWalledSectionAnalysis(
+        MidlineGeometry({k: (y + 0.2, z - 0.1) for k, (y, z) in points.items()}, an.section.walls), an.laminates,
+        hoop="restrained", n_sub=2))
+    rows = []
+    for m in (base, moved):
+        q, turn = m._twist_carried
+        flex = m.analysis.flexibility
+        K, p = m.stiffness(0), m.n_warping(0)
+        carried = -np.linalg.solve(K[6 + p:, 6 + p:], K[6 + p:, 3:6])             # b of a uniform beam strain
+        phi = q @ m._check_warping(0) @ carried @ flex[3:6, 3:6]                  # per unit V_y, V_z, T
+        assert phi[2] == pytest.approx(flex[5, 5], rel=1e-9)
+        np.testing.assert_allclose(phi[:2], flex[5, 3:5], atol=1e-9 * flex[5, 5])
+        Om = m._check_warping(0)
+        rows.append([m._strain_map(g, m._check(0), Om)[0][2, 6:6 + p] @ carried @ flex[3:6, 5] for g in m.analysis._gauss_points])
+    assert np.abs(rows[0]).max() > 0.0
+    np.testing.assert_allclose(rows[0], rows[1], rtol=1e-7, atol=1e-9 * np.abs(rows[0]).max())
+
+
+@pytest.mark.parametrize("parameter, h", [(LayupParameter(1, 0, "thickness"), 1e-5), (LayupParameter(3, 0, "thickness"), 1e-6),
+                                          (LayupParameter(1, 0, "angle"), 0.02)])
+def test_layup_derivative_of_the_axis_of_twist(monkeypatch, parameter, h):
+    """Unequal webs and angled caps: the axis of twist, and the warpings that carry a twist, move with a ply."""
+    from anisotropic_section_model.thin_walled import layup_sensitivity as ls
+
+    def rebuilt(s):
+        plies = {1: (CARBON, CAP, 10.0), 2: (GLASS, WEB, 0.0), 3: (GLASS, 3.0 * WEB, 0.0)}
+        material, thickness, angle = plies[parameter.laminate_id]
+        plies[parameter.laminate_id] = ((material, thickness, angle + s) if parameter.kind == "angle"
+                                        else (material, thickness + s, angle))
+        g = _modes().analysis.section
+        walls = [MidlineWall(w.wall_id, w.start, w.end, {1: 1, 2: 2, 3: 1, 4: 3}[w.wall_id]) for w in g.walls]
+        offsets = {1: 0.4 * CAP * np.sign(-g.normal(g.walls[0])[1] * g.points[1][1]), 2: 0.0, 3: 0.0}
+        return CrossSectionModes(ThinWalledSectionAnalysis(
+            MidlineGeometry(g.points, walls), {i: WallLaminate([make_ply(*p)], offset=offsets[i]) for i, p in plies.items()},
+            hoop="restrained"))
+
+    seen, derivative = [], ls._twist_carried_derivative
+    monkeypatch.setattr(ls, "_twist_carried_derivative", lambda *a: seen.append(derivative(*a)) or seen[-1])
+    base = rebuilt(0.0)
+    _engine_gbt_section_derivative(base, _engine_section_derivative(base.analysis, parameter), 0, 0)
+    values = [rebuilt(k * h)._twist_carried for k in (-2, -1, 1, 2)]
+    for got, (a, b, c, d) in zip(seen[0], zip(*values)):
+        fd = (a - 8 * b + 8 * c - d) / (12 * h)
+        assert np.abs(fd).max() > 0.0
+        np.testing.assert_allclose(got, fd, atol=1e-5 * np.abs(fd).max())
