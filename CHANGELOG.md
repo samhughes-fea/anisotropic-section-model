@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-26
+
 ### Added
 
 - Comparison with shell-fem's reference cases R1 to R7 (`benchmarks/shell_reference_cases`, V14): boxes under pressure, gravity and rotation, pretwisted, curved, tapered and sandwich tubes, heated and moist tubes, stresses at a clamp and a ply drop, a tape at a rule's angle and a general anisotropic material. A cantilever on the spectral mode basis is within 1.3 % of the shell on every tip motion of the tubes; a beam on the 6 x 6 alone is up to 29 % too soft on pretwisted and curved tubes, because the clamp stops the section changing shape. On a tapered layered section the direction of 0 degrees (along the walls' generators or the projected span axis) is worth 2.4 %. (#420) (#449).
