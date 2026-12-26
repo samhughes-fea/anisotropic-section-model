@@ -1,7 +1,7 @@
 # Changelog
 
 ## [Unreleased]
-
+@@
 ### Added
 
 - GBT sections that change along the beam, with walls that end at each other's faces (#228): `TaperedCrossSectionModes` and `SectionAnalysis.from_thin_walled(gbt_neighbours=)` take sections built with `junctions="faces"`. The tilt is that of the walls' own ends, the relief warping reaches them over the rigid arms, and a buried end slips (R5 section 3.13). The five stations take the middle one's joints. A clamped tapered box with 70 mm caps deflects the same within 0.2 % in flap and edge whether the caps' lines are on their outer faces or through their middle. `junctions="points"` is unchanged (#416).
@@ -534,8 +534,7 @@
   PreComp sectors are kernel sub-partitions and every skin laminate is laid from the
   mould line with `build_pcomp`, in place of shell-fem's station mesher, which goes in
   shell-fem 0.3.0. The kernel has no flatback trailing-edge web. Results and figures
-  regenerated; thin-wall theory and the shell now agree within 1% in GJ and EA and
-  within 1.3% in edgewise shear, but 2–9% apart in flapwise shear. (#52)
+  regenerated. (#52)
 - CI and the README pin implicit-geometry-kernel at the `v0.9.6` release tag instead of
   commit `9c0cccf` (which 0.9.6 contains). (#51)
 

@@ -80,7 +80,7 @@ python examples/16_shear_coefficients/shear_coefficients.py --reuse   # figures 
 better than 10⁻⁶ at every ν (0.8571 at ν = 0, 0.8507 at 0.3, 0.8441 at 0.49), so it
 implements the energy definition exactly. Cowper's value rises from the same 6/7 to
 0.886 at ν = 0.3. The thin tube gives the energy's 1/2 for every ν; Cowper's is 6 %
-higher at ν = 0.3 and 7.5 % at ν = 0.4, the gap example 03 finds at the IEA 15 MW root
+higher at ν = 0.3 and 7.5 % at ν = 0.4, the gap example 03 finds at a blade's root
 tube.
 
 **Example 03's box.** Thin-wall theory and the solid section agree within 0.4 % in both
