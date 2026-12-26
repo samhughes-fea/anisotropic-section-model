@@ -241,7 +241,7 @@ WISDEM reads:
 ```python
 from anisotropic_section_model import BeamDynBlade
 
-blade = BeamDynBlade.from_geometry(geo, laminates, z=np.linspace(0.0, 20.0, 11))  # laminates: dict, or z -> dict
+blade = BeamDynBlade.from_geometry(geo, laminates, z=np.linspace(0.0, 20.0, 11))  # laminates: by wall label, or z -> what the cut takes
 blade.write("blade_BeamDyn.dat", damping=[3e-3] * 6)  # primary file + blade_BeamDyn_blade.dat (OpenFAST 5)
 blade.write("blade_BeamDyn.dat", version=4)           # the format OpenFAST 3 and 4 read
 blade.write_windio("blade.yaml")                      # reference_axis, twist, elastic_properties

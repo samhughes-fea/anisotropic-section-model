@@ -38,8 +38,8 @@ from implicit_geometry_kernel import BladeGeometry
 
 geometry = BladeGeometry(stations, "2D-F-LC-0R", skin_thickness=1.5e-3, spar_cap_thickness=8e-3,
                          shear_web_thickness=1e-3, web_positions=(0.18, 0.48), pitch_axis=0.3)
-section = ThinWalledSection.from_geometry(geometry.section_at(1.0),
-                                          {"skin": skin, "cap": cap, "web": web})
+by_kind = {"skin": skin, "cap": cap, "web": web}
+section = ThinWalledSection.from_geometry(geometry.section_at(1.0), lambda wall: by_kind[wall.kind])
 ```
 
 Laminates list their plies from the inside of the section out; web normals point
