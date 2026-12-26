@@ -22,6 +22,7 @@ import numpy as np
 import pytest
 from laminate_constitutive_model import DampingProperties, HygrothermalProperties, HygrothermalState
 
+from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
@@ -206,10 +207,10 @@ from anisotropic_section_model.solid.section_loads_derivative import section_loa
 from anisotropic_section_model.solid.spectrum_derivative import _area, spectrum_derivative  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_analysis_derivative  # noqa: E402
 
-_CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+_CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 _STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
 _PLIES = [(30.0, 1e-3), (-30.0, 1e-3), (0.0, 1e-3), (60.0, 1e-3)]
 _GEOMETRY = MidlineGeometry({1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)},
@@ -234,7 +235,7 @@ def _box_mesh(param=None, h=0.0) -> SectionMesh:
     plies = [(a + (h if param is not None and param.kind == "angle" and j == param.ply else 0.0),
               t + (h if param is not None and param.kind == "thickness" and j == param.ply else 0.0))
              for j, (a, t) in enumerate(_PLIES)]
-    mesh = SectionMesh.from_thin_walled(_GEOMETRY, {1: WallLaminate([Ply(_CFRP, a, t) for a, t in plies])},
+    mesh = SectionMesh.from_thin_walled(_GEOMETRY, {1: WallLaminate([Ply(_CFRP, t, a) for a, t in plies])},
                                         elements_along=2)
     if param is not None and param.kind == "tilt":
         tag = (param.laminate_id, param.ply)

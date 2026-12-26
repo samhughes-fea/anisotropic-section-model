@@ -38,7 +38,7 @@ Set `BECAS_VERSION` from your copy when recording: BECAS does not report its ver
     python benchmarks/becas_same_mesh/stresses.py --becas    # rerun BECAS (BECAS_HOME, Octave)
 
 Element-centre stresses (section and material axes) and BECAS's Tsai-Wu index for a general load,
-on the built cases and on a kernel blade cut (`blade_cut`), with the benchmark's own generic
+on the built cases and on a blade cut (`blade_cut`, its mesh stored in `blade_cut_mesh.npz`), with the benchmark's own generic
 strengths (`STRENGTHS`). BECAS's index is `a + b`, so each case runs at the load and twice the load
 to recover the exposure. Numbers are in `becas_stress_reference.json`, results in
 `STRESS_RESULTS.md`. BECAS reads element-centre values at the natural centre `(0, 0)`; its

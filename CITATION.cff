@@ -5,7 +5,8 @@ type: software
 authors:
   - family-names: Hughes
     given-names: Sam
-version: 0.21.0
+version: 0.22.0
+date-released: 2026-12-26
 license: MIT
 repository-code: "https://github.com/samhughes-fea/anisotropic-section-model"
 url: "https://samhughes-fea.github.io/anisotropic-section-model/"

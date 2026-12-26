@@ -91,7 +91,7 @@ lambda]` and `J` the unit forces. The flexibility is the energy of the solution,
 ## 5. Implementation
 
 `solid.SolidSectionAnalysis(mesh, initial_curvature=)` (`_curved`, `_rate_map`,
-`_curved_solution`); `SolidSection(mesh, initial_curvature=)` and `SolidSection.from_cut`.
+`_curved_solution`); `SolidSection(mesh, initial_curvature=)` and `SolidSection.from_kernel_mesh`.
 `SectionAnalysis.from_solid` records the rates in `initial_curvature` (contract v3.3).
 Everything read from the quadrature points (stiffness, centres, mass, stresses, second-order
 terms, axial points) uses the curved operators and weights; mass is per unit length of the

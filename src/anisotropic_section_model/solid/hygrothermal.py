@@ -107,7 +107,8 @@ class PlyCoordinates:
     their nodes' extent along the normal gives the ply's bottom and top there, and
     ``zeta = (2 n - n_b - n_t) / (n_t - n_b)`` with ``n`` the point's coordinate along the
     normal. This is LCM's ply coordinate (``ThroughThicknessProfile``), so a profile is read
-    as on the wall.
+    as on the wall. A ``WallMesh`` holds its plies' faces as ``heights`` above the walls'
+    reference lines, and its nodes are not on them.
     """
 
     def __init__(self, mesh) -> None:
@@ -118,12 +119,17 @@ class PlyCoordinates:
         for e, (tag, st) in enumerate(zip(mesh.plies, mesh.stations)):
             if tag is not None and st is not None:
                 groups.setdefault((st, tag[0], tag[1]), []).append(e)
+        heights = getattr(mesh, "heights", None)
         self._of: Dict[int, Tuple[Array, float, float]] = {}
         for elems in groups.values():
             al = np.deg2rad(mesh.alpha[elems[0]])
             n = np.array([-np.sin(al), np.cos(al)])
-            proj = np.concatenate([mesh.nodes[mesh.elements[e]] @ n for e in elems])
-            lo, hi = float(proj.min()), float(proj.max())
+            if heights:
+                line = float(mesh.nodes[mesh.elements[elems[0]][0]] @ n)
+                lo, hi = (line + z for z in heights[elems[0]])
+            else:
+                proj = np.concatenate([mesh.nodes[mesh.elements[e]] @ n for e in elems])
+                lo, hi = float(proj.min()), float(proj.max())
             for e in elems:
                 self._of[e] = (n, lo, hi)
 
@@ -313,7 +319,7 @@ def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     at = point_state_function(load, mesh)
     coords = _coords(mesh)
     eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords) for p in analysis._points]).reshape(-1, 6)
-    stretch = mesh.free_stretch(eps0, analysis._points) if analysis._rates is not None else None
+    stretch = mesh.free_stretch(eps0, analysis._points)
     if stretch is not None:
         # what the section's unknowns cannot follow of the free strains is taken off them
         from anisotropic_section_model.solid.section_analysis import field_strain
@@ -587,7 +593,6 @@ class HygrothermalEndZone:
             raise ValueError(f"end must be 'free' or 'clamped', got {end!r}")
         if side not in ("start", "end"):
             raise ValueError(f"side must be 'start' or 'end', got {side!r}")
-        analysis.mesh.require("a thermal end zone")
         self.analysis = analysis
         self.end = end
         self.side = side

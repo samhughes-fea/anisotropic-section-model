@@ -13,26 +13,24 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import warnings
 
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.mode_basis_alignment import MIN_MATCH, align_mode_basis, mode_basis_signature
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
 from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
 
 def _box(b: float, h: float, angle: float = 30.0) -> SolidSectionAnalysis:
     E, nu = 70e9, 0.3
     G = E / (2.0 * (1.0 + nu))
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        mat = PlyMaterial(E1=E, E2=0.1 * E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
-        lam = WallLaminate([Ply(mat, angle, 1e-3), Ply(mat, angle, 1e-3)])
+    mat = card_from_constants(E1=E, E2=0.1 * E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
+    lam = WallLaminate([Ply(mat, 1e-3, angle), Ply(mat, 1e-3, angle)])
     pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]
     return SolidSectionAnalysis(SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), {1: lam}, elements_along=3))

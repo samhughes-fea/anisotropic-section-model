@@ -832,7 +832,7 @@ class SectionAnalysis:
             from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
             analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
-                                                 n_sub=analysis.n_sub)
+                                                 n_sub=analysis.n_sub, junctions=analysis.junctions)
         hygro = _hygrothermal_fields(analysis, hygrothermal)
         K = np.array(analysis.stiffness, dtype=np.float64)
         C = np.array(analysis.classical_stiffness, dtype=np.float64)
@@ -860,19 +860,21 @@ class SectionAnalysis:
             from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 
             modes = CrossSectionModes(analysis, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
-            n_sv = modes.n_sv_warping
-            K_gbt = modes.stiffness(gbt_modes, gbt_shear_modes)
-            M_gbt = modes.mass(gbt_modes, gbt_shear_modes)
-            mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
-            G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
-            brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
+            tapered = None
             if gbt_neighbours is not None and gbt_step is not None:
                 from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
 
                 near = [CrossSectionModes(a, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
                         for a in gbt_neighbours]
                 tapered = TaperedCrossSectionModes([*near[:2], modes, *near[2:]], gbt_step)
-                K_gbt = tapered.stiffness(gbt_modes, gbt_shear_modes)
+                modes = tapered.modes           # every matrix on one basis
+            n_sv = modes.n_sv_warping
+            K_gbt = (modes if tapered is None else tapered).stiffness(gbt_modes, gbt_shear_modes)
+            M_gbt = modes.mass(gbt_modes, gbt_shear_modes)
+            mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
+            G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
+            brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
+            if tapered is not None:
                 dK = tapered.beam_coupling()
                 for A in (K, KB, K3):
                     if A is not None:

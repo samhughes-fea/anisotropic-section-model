@@ -16,14 +16,13 @@ measurement of where the thin-walled engine is good enough
 1. Laminate theory and ply stiffness from laminate-constitutive-model, with every golden
    number unchanged, so the walls' transverse shear and the ply expansion coefficients come
    from there. Done in ASM: the wall law, the solid ply stiffness and the ply
-   strengths are LCM's, and `PlyMaterial` and `Ply` are deprecated for LCM's classes
+   strengths are LCM's, and `PlyMaterial` and `Ply` gave way to LCM's classes
    (removed in 0.22.0). The per-material criterion settings, the 3D constants from ply
    constants and the wall rotation are LCM's too (`MaterialStrength`,
    `ElasticProperties3D.from_ply_constants`, `ply_axes_3d` / `bond_matrix_3d`), so
-   `PlyStrength` and `solid.bond_matrix` are deprecated (removed in 0.22.0). 1d-fem moves
-   to the LCM classes next.
+   `PlyStrength` and `solid.bond_matrix` went too (0.22.0). 1d-fem uses the LCM classes.
 2. The suite boundary's small items. Done: explicit wall laminates (the region and kind
-   fallback is deprecated, removed in 0.22.0), the engine frame called A in the manual, the
+   fallback was removed in 0.22.0), the engine frame called A in the manual, the
    ply-angle map from the kernel's laminate frame named and tested against the kernel's
    frames, a tapered `SolidSection`'s node rates taken in B, `SCOPE.md` matching the
    suite boundary. Left: `section_taper_from_geometry` cuts two stations until the kernel
@@ -124,10 +123,12 @@ R2 section 3.12): straight sections' 6 x 6, mass, restrained warping, ply stress
 section contract, with every other output refused by name until its step. T1.3 part 1 adds
 curved and twisted sections and the free strains and residual stresses of thermal and moisture
 loads. T1.4 adds the static spectrum and the mode bases, and a mode basis in the thin-walled
-contract (`SectionAnalysis.from_thin_walled(mode_basis=)`, v3.22). Next: loads distributed along
-the beam and thermal end zones (T2), which the spectrum carries, and tapered sections on these
+contract (`SectionAnalysis.from_thin_walled(mode_basis=)`, v3.22). T2 adds loads distributed along
+the beam, thermal end zones and the strength checks that superpose them. Next: tapered sections on these
 walls (T1.3 part 2: walls that turn along the beam change how the unknowns make the nodal field,
-which the solver does not yet take).
+which the solver does not yet take). Before the exit test the walls' corners need a stiffness of their
+own, from a small 2D problem of the corner: as points they drop the twisting moment of one wall
+at the next (R2 section 6).
 
 ```{mermaid}
 flowchart TB
