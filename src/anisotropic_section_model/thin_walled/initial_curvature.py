@@ -108,20 +108,40 @@ class _Model:
                 coords.append(np.asarray(p, dtype=np.float64))
             return nodes[key]
 
-        n_el = RING_ELEMENTS * analysis.n_sub
+        breaks, stands = analysis._breaks, analysis._stands
+
+        def joint(w, e: int) -> int:
+            """The node that end ``e`` of wall ``w`` hangs from: its section point, or the node under
+            it on the wall it stands on (``thin_walled.junctions``)."""
+            p = analysis._frame_node(w, len(breaks[w.wall_id]) - 1 if e else 0)
+            if (w.wall_id, e) in stands:
+                return node(("b",) + stands[(w.wall_id, e)], p)
+            return node(("p", w.end if e else w.start), p)
+
+        # per ring element: its wall, nodes, start and length, the wall element it lies in and
+        # which of its ends (0, 3 or neither) is an end of the wall
         elements = []
         for w in sec.walls:
-            a, b = sec.endpoints(w)
-            ids = [node(("p", w.start), a)]
-            ids += [node(("w", w.wall_id, i), a + (i / n_el) * (b - a)) for i in range(1, n_el)]
-            ids.append(node(("p", w.end), b))
-            le = sec.length(w) / n_el
-            for i in range(n_el):
-                elements.append((w, ids[i], ids[i + 1], i * le, le))
+            a, _ = sec.endpoints(w)
+            t = sec.tangent(w)
+            ends = breaks[w.wall_id]
+            last = len(ends) - 2
+            first = joint(w, 0)
+            for k in range(last + 1):
+                le = (ends[k + 1] - ends[k]) / RING_ELEMENTS
+                ids = [first]
+                ids += [node(("w", w.wall_id, k, i), a + (ends[k] + i * le) * t) for i in range(1, RING_ELEMENTS)]
+                ids.append(joint(w, 1) if k == last else node(("b", w.wall_id, k + 1), a + ends[k + 1] * t))
+                for i in range(RING_ELEMENTS):
+                    hangs = [h for h, at in ((0, k == 0 and i == 0), (3, k == last and i == RING_ELEMENTS - 1)) if at]
+                    elements.append((w, ids[i], ids[i + 1], ends[k] + i * le, le, k, hangs))
+                first = ids[-1]
         self.nd = nd
         n_nodes = len(coords)
-        #: the frame's unknowns: ``(u_y, u_z, theta)`` per node, then three bubbles per element
-        self.nr = nr = 3 * n_nodes + 3 * len(elements)
+        slips = {key: 3 * n_nodes + 3 * len(elements) + i for i, key in enumerate(analysis._slip_dofs)}
+        #: the frame's unknowns: ``(u_y, u_z, theta)`` per node, three bubbles per element, then the
+        #: slips of the walls' buried ends
+        self.nr = nr = 3 * n_nodes + 3 * len(elements) + len(slips)
         self.m = m = nd + nr + 6
         G = np.zeros((nr, 3))
         #: per laminate, its walls' share of ``G`` per unit wall thickness (``G`` is linear in it)
@@ -130,15 +150,29 @@ class _Model:
         self.laminate_of: List[int] = []
         abd = {lid: analysis.laminates[lid].ABD() for lid in {w.laminate_id for w in sec.walls}}
         self.points: List[_Point] = []
-        for e, (w, i0, i1, s0, le) in enumerate(elements):
+        for e, (w, i0, i1, s0, le, k, hangs) in enumerate(elements):
             t = sec.tangent(w)
             n = np.array([-t[1], t[0]])
+            a, _ = sec.endpoints(w)
             K6 = abd[w.laminate_id]
             thick = analysis.laminates[w.laminate_id].thickness
             Rg, V = ring_rotation(t, n)
             b0 = 3 * n_nodes + 3 * e
             ring = np.r_[3 * i0:3 * i0 + 3, 3 * i1:3 * i1 + 3, b0:b0 + 3]
             Gu = self.G_unit.setdefault(w.laminate_id, np.zeros((nr, 3)))
+            # the ends of this wall element that hang off a joint (thin_walled.junctions): the local
+            # warping node, the arm from the joint to it, the joint's node and the end's slip
+            span = breaks[w.wall_id]
+            offs = []
+            for jw, end, at in ((0, 0, k == 0), (3, 1, k == len(span) - 2)):
+                v = analysis._arm(w, end)
+                if at and (np.any(v) or (w.wall_id, end) in slips):
+                    offs.append((jw, v, a + span[-end] * t, joint(w, end), slips.get((w.wall_id, end))))
+            for h in hangs:                       # the end moves with its joint: u + theta x v
+                v = analysis._arm(w, 1 if h else 0)
+                turn = Rg[h + 2].copy()
+                Rg[h] += (t[1] * v[0] - t[0] * v[1]) * turn
+                Rg[h + 1] += (n[1] * v[0] - n[0] * v[1]) * turn
             for xg, wg in zip(*_GAUSS):
                 xi = 0.5 * (xg + 1.0)
                 g = analysis.point_at(w.wall_id, s0 + xi * le)
@@ -173,6 +207,33 @@ class _Model:
                 Y[_KEPT] = g.Y
                 B[_KEPT] = g.B_local
                 Nx[_KEPT] = g.Nx_local
+                Nw, dNw = g.Nx_local[0], g.B_local[1]
+
+                def warping(value: float, rate: float) -> npt.NDArray[np.float64]:
+                    """The wall strains of a warping ``value`` with the rate ``rate`` along the wall."""
+                    return np.array([k1 * rn * rate, 0.0, rate + (k3 * t[0] - k2 * t[1]) * value, k1 * rate, 0.0, 0.0])
+
+                # a hanging end's warping is its joint's, less what the rigid arm takes of the beam's
+                # shear and twist and of the joint's movement along the beam, plus its slip: these
+                # are warpings like the nodes' own, so they take the same terms and no metric
+                link0, link1 = np.zeros((6, 6)), np.zeros((6, 6))
+                extra: List[int] = []
+                cols0: List[npt.NDArray[np.float64]] = []
+                cols1: List[npt.NDArray[np.float64]] = []
+                for jw, v, at, joint_node, slip in offs:
+                    link = -np.array([0.0, 0.0, 0.0, v[0], v[1], at[0] * v[1] - at[1] * v[0]])
+                    Z[2] -= dNw[jw] * link
+                    Y[0] -= Nw[jw] * link
+                    link0 += np.outer(warping(Nw[jw], dNw[jw]), link)
+                    link1[0] += Nw[jw] * link
+                    for c in range(2):            # the joint's (u_y, u_z)
+                        extra.append(nd + 3 * joint_node + c)
+                        cols0.append(np.zeros(6))
+                        cols1.append(-v[c] * warping(Nw[jw], dNw[jw]))
+                    if slip is not None:
+                        extra.append(nd + slip)
+                        cols0.append(warping(Nw[jw], dNw[jw]))
+                        cols1.append(np.array([Nw[jw], 0.0, 0.0, 0.0, 0.0, 0.0]))
                 Z[0, 5] += k1 * rt * rt
                 Z[0, 3] += k1 * rt * n[0]
                 Z[0, 4] += k1 * rt * n[1]
@@ -182,10 +243,25 @@ class _Model:
                 B[3] += k1 * g.B_local[1]
                 B[2] += (k3 * t[0] - k2 * t[1]) * g.Nx_local[0]
                 idx = np.r_[g.dofs, nd + ring, nd + nr:m]
-                op0 = np.hstack([B, R0 @ Rg, Z / sg])
-                op1 = np.hstack([Nx, R1 @ Rg, Y]) / sg
+                op0 = np.hstack([B, R0 @ Rg, Z / sg + link0])
+                op1 = np.hstack([Nx, R1 @ Rg, Y + link1]) / sg
+                if extra:
+                    idx = np.r_[idx, np.array(extra, dtype=np.int64)]
+                    op0 = np.hstack([op0, np.array(cols0).T])
+                    op1 = np.hstack([op1, np.array(cols1).T / sg])
                 self.points.append((idx, op0, op1, 0.5 * wg * le * sg, K6))
                 self.laminate_of.append(w.laminate_id)
+        # the buried ends that slip: the shear of the wall they stand on, as the straight section's
+        no_laminate = min(abd) - 1
+        for foot in analysis._foot_points:
+            full = foot.deformable
+            assert full is not None
+            y, z = foot.position
+            op0 = full.B_local[:, 4:5]
+            key = next(key for key, d in analysis._slip_dofs.items() if d == full.dofs[4])
+            self.points.append((np.array([nd + slips[key]], dtype=np.int64), op0, np.zeros((6, 1)),
+                                foot.weight * (1.0 - y * k3 + z * k2), full.K))
+            self.laminate_of.append(no_laminate)
         self.G = G
         # The warping constraint: the rigid warping modes against ``int t N_x^T N_x``, as the
         # section's own ``D`` (same span, so the same solution) but not orthonormalised, so
