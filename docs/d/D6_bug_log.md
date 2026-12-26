@@ -14,52 +14,52 @@ requests.
 | ID | Area | Summary | Status | PR | Release |
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
-| [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
+| [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
-| [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | next |
-| [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | next |
-| [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | next |
-| [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | next |
-| [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | next |
+| [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | 0.22.0 |
+| [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | 0.22.0 |
+| [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | 0.22.0 |
+| [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | 0.22.0 |
+| [TW-002](#tw-002) | thin-walled | `from_section_jet` read a jet on the plane normal to the axis as a section in frame B | Fixed | #304 | 0.22.0 |
 | [SM-001](#sm-001) | solid mesh | `SectionMesh.from_thin_walled` centred every stack on the mid-line, ignoring the laminate offset | Fixed | #50 | 0.8.1 |
-| [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | next |
-| [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | next |
-| [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Fixed | #223 | next |
+| [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | 0.20.0 |
+| [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | 0.20.0 |
+| [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Fixed | #223 | 0.22.0 |
 | [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Fixed | #224 | 0.21.0 |
-| [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | next |
-| [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | next |
+| [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | 0.20.0 |
+| [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | 0.20.0 |
 | [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
-| [SM-011](#sm-011) | solid engine | `HygrothermalEndZone` and the spectral mode basis drop modes that share an eigenvalue | Fixed | #299 | next |
-| [SM-012](#sm-012) | solid engine | The tapered spectrum's first-order terms are wrong at a repeated eigenvalue | Fixed | #300 | next |
+| [SM-011](#sm-011) | solid engine | `HygrothermalEndZone` and the spectral mode basis drop modes that share an eigenvalue | Fixed | #299 | 0.22.0 |
+| [SM-012](#sm-012) | solid engine | The tapered spectrum's first-order terms are wrong at a repeated eigenvalue | Fixed | #300 | 0.22.0 |
 | [SM-013](#sm-013) | solid mesh | Tied junction nodes sit up to 41 mm off the master point their weights interpolate, so `SectionLoads` refuses blade meshes | Open | – | – |
 | [SM-014](#sm-014) | solid mesh | `SectionMesh.from_thin_walled` ties nodes across real gaps (stack-change wedges, a skin end facing a thinner stack) | Open | – | – |
 | [SM-015](#sm-015) | solid mesh | `SectionMesh.from_thin_walled` ties step-face nodes that join nothing | Open | – | – |
 | [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
-| [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
-| [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
-| [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
+| [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | 0.22.0 |
+| [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | 0.22.0 |
+| [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | 0.22.0 |
 | [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
-| [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
-| [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
-| [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
+| [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | 0.22.0 |
+| [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | 0.22.0 |
+| [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | 0.22.0 |
 | [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Open | – | – |
-| [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | next |
-| [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | next |
+| [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | 0.22.0 |
+| [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
-| [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
-| [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
-| [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
+| [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
+| [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
+| [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | 0.19.0 |
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
-| [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
-| [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | next |
-| [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | next |
+| [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | 0.21.0 |
+| [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | 0.22.0 |
+| [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | 0.22.0 |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
-| [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | next |
-| [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
-| [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | next |
-| [EX-001](#ex-001) | examples, tests | `run_all.py` and the import-boundary test read sources in the locale encoding and failed on Windows | Fixed | #142 | next |
-| [EX-002](#ex-002) | examples | Example 44's 1 % bound on the known #155 butt-joint error failed on CI from platform round-off | Fixed | #167 | next |
-| [EX-003](#ex-003) | examples, tests | Example 50 fails on Windows: its check report and the example test use the cp1252 locale encoding | Fixed | #257 | next |
+| [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
+| [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
+| [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | 0.20.0 |
+| [EX-001](#ex-001) | examples, tests | `run_all.py` and the import-boundary test read sources in the locale encoding and failed on Windows | Fixed | #142 | 0.19.0 |
+| [EX-002](#ex-002) | examples | Example 44's 1 % bound on the known #155 butt-joint error failed on CI from platform round-off | Fixed | #167 | 0.20.0 |
+| [EX-003](#ex-003) | examples, tests | Example 50 fails on Windows: its check report and the example test use the cp1252 locale encoding | Fixed | #257 | 0.22.0 |
 
 Areas: `SA` section analysis and the contract, `TW` thin-walled engine, `SM` solid engine
 and meshes, `GB` GBT and restrained torsion, `CF` closed forms, `ST` strength and
