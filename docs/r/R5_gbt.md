@@ -476,8 +476,9 @@ minimisation that gives $Y_k$, with their own energy added to the walls', and en
 matrix with the slips of the warping modes. The links that hang an end from its joint change along the
 beam as well, and their rate gives the wall strains a term in the walls' shear strains
 $\mathbf S\boldsymbol\gamma$ (§3.14). The stations have to agree on which wall carries on through a joint
-and where a foot has a node under it, so all five take the middle station's answer; each keeps its
-own faces and lengths. Between two beam elements that answer may change, as it may on prismatic ones.
+and where a foot has a node under it, so all five take the middle station's answer. A joint where one
+station has no room to cut its walls back is left as it is at all five, the middle one included: a wall
+long enough at one can be a sliver at the next. Each station keeps its own faces and lengths. Between two beam elements that answer may change, as it may on prismatic ones.
 
 ### 3.14 The walls' own moments in the shear force (thin-walled modes)
 

@@ -28,8 +28,8 @@ one warping rate per element (a varying ``g_k`` would lock them).
 
 With ``junctions="faces"`` a wall ends short of the joint it hangs from. The tilt is then the rate of the
 wall's own ends, and ``Y_k`` follows from the joint to the end over a rigid arm free of shear, plus the
-slip of a buried end (R5 section 3.13). The neighbours take the middle station's joints: which walls carry on
-and which feet have a node under them.
+slip of a buried end (R5 section 3.13). The stations share the middle one's joints: which walls carry on
+and which feet have a node under them. A joint is left as it is at all five where one has no room for it.
 
 The rates come from the section at four neighbouring stations, not from a tangent at one:
 two on each side, ``step`` apart, with the same points and walls. For a beam element take
@@ -43,12 +43,13 @@ TaperedCrossSectionModes.
 
 from __future__ import annotations
 
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+from anisotropic_section_model.thin_walled.junctions import shared_joints
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
 __all__ = ["TaperedCrossSectionModes"]
@@ -107,12 +108,14 @@ class TaperedCrossSectionModes:
         if not step > 0.0:
             raise ValueError("step must be positive")
         self.step = float(step)
-        self.modes = stations[2]
-        walls = self._topology(self.modes)
+        walls = self._topology(stations[2])
         for s in stations:
             if self._topology(s) != walls:
                 raise ValueError("the five stations must have the same points, walls, n_sub and junctions")
-        self.stations: Tuple[CrossSectionModes, ...] = tuple(self._joined(s) for s in stations)
+        self.stations: Tuple[CrossSectionModes, ...] = self._joined(stations)
+        #: the middle station; with ``junctions="faces"`` it may leave joints as they are for which
+        #: only a neighbour has no room
+        self.modes = self.stations[2]
 
     @staticmethod
     def _topology(modes: CrossSectionModes):
@@ -120,24 +123,32 @@ class TaperedCrossSectionModes:
         return (tuple(sorted(sec.points)), tuple((w.wall_id, w.start, w.end) for w in sec.walls), modes.n_sub,
                 modes.analysis.junctions)
 
-    def _joined(self, station: CrossSectionModes) -> CrossSectionModes:
-        """``station`` with its joints of the middle station's kind (``junctions="faces"``)."""
-        mid, an = self.modes.analysis, station.analysis
-        if station is self.modes or an.junctions == "points":
-            return station
+    @staticmethod
+    def _joined(stations: Sequence[CrossSectionModes]) -> Tuple[CrossSectionModes, ...]:
+        """The stations with one set of joints (``junctions="faces"``): of the middle one's kind, and left as
+        they are in all five where one of them has no room (``junctions.shared_joints``)."""
+        if stations[2].analysis.junctions == "points":
+            return tuple(stations)
 
-        def joints(a: ThinWalledSectionAnalysis):
+        def joints_of(a: ThinWalledSectionAnalysis):
             kinds = [(w.wall_id, [(end.host, end.shear is None, end.rise == 0.0) for end in a._ends[w.wall_id]])
                      for w in a.section.walls]
             return kinds, a._stands, a._foot_nodes
 
-        if joints(an) == joints(mid):
-            return station
-        an = an._joined_as(mid)
-        if set(an._slip_dofs) != set(mid._slip_dofs):
-            raise ValueError("a wall meets another at a joint of one station and runs along it at the next: the "
-                             "stations are too far apart, or take junctions=\"points\"")
-        return CrossSectionModes(an, wall_theory=station.wall_theory, shear_model=station._shear_model)
+        def rebuilt(station: CrossSectionModes, other: Optional[ThinWalledSectionAnalysis]) -> CrossSectionModes:
+            an = station.analysis._joined_as(joints, other)
+            if other is None and an._ends == station.analysis._ends:
+                return station
+            if other is not None and set(an._slip_dofs) != set(other._slip_dofs):
+                raise ValueError("a wall meets another at a joint of one station and runs along it at the next: the "
+                                 "stations are too far apart, or take junctions=\"points\"")
+            return CrossSectionModes(an, wall_theory=station.wall_theory, shear_model=station._shear_model)
+
+        joints = shared_joints([(s.section, s.analysis.laminates) for s in stations], 2)
+        middle = rebuilt(stations[2], None)
+        mid = middle.analysis
+        return tuple(middle if s is stations[2] else s if joints_of(s.analysis) == joints_of(mid) else rebuilt(s, mid)
+                     for s in stations)
 
     # ------------------------------------------------------------------ #
     # The neighbours' modes, and the rates
