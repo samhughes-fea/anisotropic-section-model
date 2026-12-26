@@ -3,8 +3,8 @@
 
 import numpy as np
 import pytest
-from laminate_constitutive_model import (HygrothermalProperties, HygrothermalState, Laminate, ThroughThicknessProfile,
-                                         create_default_library)
+from laminate_constitutive_model import (HygrothermalProperties, HygrothermalState, Laminate, PlyProfile,
+                                         ThroughThicknessProfile, create_default_library)
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
@@ -115,6 +115,19 @@ def test_a_temperature_gradient_through_the_walls_is_read_at_each_plys_own_heigh
         assert coords.zeta(p.element, p.y, p.z) == pytest.approx((2.0 * height - lo - hi) / (hi - lo), abs=1e-9)
     thin = ThinWalledSectionAnalysis(geo, {1: wall}).hygrothermal(profile).free_strains
     assert np.abs(an.hygrothermal(profile).free_strains - thin).max() < 1e-4 * np.abs(thin).max()
+
+
+@pytest.mark.parametrize("offset", [0.0, 2e-3])
+def test_one_leg_warmed_on_one_face_and_cooled_on_the_other_bows_an_angle(offset):
+    """As it does Kirchhoff walls, with a profile that is linear in one ply and constant in the next (SM-025)."""
+    section = MidlineGeometry({1: (0.0, 0.0), 2: (0.1, 0.0), 3: (0.1, 0.06)},
+                              [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)])
+    laminates = {k: WallLaminate([make_ply(ALU, 2e-3, 0)] * 2, offset=offset) for k in (1, 2)}
+    load = {1: ThroughThicknessProfile((PlyProfile(temperature=(-15.0, 15.0)), PlyProfile(temperature=(15.0, 15.0))))}
+    on_walls = SolidSectionAnalysis(WallMesh.from_thin_walled(section, laminates)).hygrothermal(load).free_strains
+    thin = ThinWalledSectionAnalysis(section, laminates).hygrothermal(load).free_strains
+    assert thin[1] > 1e-3
+    assert np.abs(on_walls - thin).max() < 1e-6 * thin[1]
 
 
 @pytest.mark.parametrize("card, strain", [(ALU, 23e-6 * -100.0), (T300, 2e-8 * -100.0)])
