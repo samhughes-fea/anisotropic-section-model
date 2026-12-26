@@ -16,13 +16,13 @@ Tip displacement, beam over shell, 48 elements and 32 walls (`results.json`). "M
 |---|---|---:|---:|---:|
 | linear: changes evenly over the span | rigid | 1.036 | 0.981 | 0.430 |
 | | modes, each section prismatic | 1.036 | 0.981 | 0.434 |
-| | modes, changing sections | 1.014 | 1.002 | 0.999 |
+| | modes, changing sections | 1.013 | 1.002 | 0.997 |
 | transition: changes over the first 6 m | rigid | 0.896 | 0.880 | 0.364 |
 | | modes, each section prismatic | 0.897 | 0.880 | 0.367 |
-| | modes, changing sections | 1.005 | 0.976 | 1.004 |
+| | modes, changing sections | 1.005 | 0.976 | 0.997 |
 | steep: changes over the first 4 m, then tapers to half its size | rigid | 0.709 | 0.840 | 0.695 |
 | | modes, each section prismatic | 0.709 | 0.840 | 0.700 |
-| | modes, changing sections | 0.981 | 0.930 | 0.979 |
+| | modes, changing sections | 0.981 | 0.930 | 0.974 |
 
 The modes alone do nothing: on prismatic sections no load reaches them. Straight walls inscribed in the
 curve leave the 32-wall section about 1 % soft.

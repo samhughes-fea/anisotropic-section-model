@@ -985,6 +985,24 @@ the same basis. `junctions` is passed on.
 `tests/test_gbt_taper.py` and `test_the_contract_keeps_the_junctions_under_its_gbt_matrices` in
 `tests/test_thin_walled_junctions.py`; both fail before the fix.
 
+### GB-010
+
+**Status:** Fixed, found 2026-12-26 ([#435](https://github.com/samhughes-fea/anisotropic-section-model/issues/435)).
+
+**Symptom.** A clamped 12 m box with 70 mm caps, their lines on the outer faces, twisted 4.4 % more
+under a torque than its 3D solid model, with flap and edge within 0.1 %. With the lines through the caps'
+middle it was within 1 %.
+
+**Root cause.** The GBT wall strains left out the bending of a wall where the twist rate changes along
+the beam, $\kappa_{xx} = -r_n\varphi'$, which the Benscoter stiffness has.
+
+**Fix.** The warping amplitudes carry it (`CrossSectionModes._twist_carried`, R5 section 3.15), with its
+rate on sections that change along the beam and its layup derivative.
+
+**Verification.** `tests/test_gbt_shear_reach.py`
+(`test_a_changing_twist_rate_bends_the_walls_about_the_axis_of_twist`,
+`test_layup_derivative_of_the_axis_of_twist`); R5 section 7 has the solid models.
+
 ## Closed forms (CF)
 
 ### CF-001
