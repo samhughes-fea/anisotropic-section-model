@@ -144,9 +144,11 @@ def _turn(plies: Sequence[WallPly]) -> Tuple[Array, Array]:
 
 def _leg(plies: Sequence[WallPly]) -> Tuple[Array, Array]:
     """A long wall under a unit shear flow, under a unit strain along the beam, and under a unit
-    hoop force, with no other force or bending moment; then under each ``FREE`` strain of each ply,
-    held along the beam: ``(strains (3, 3 + 4 n), curvature kappa_ss (3 + 4 n,))``. Away from its ends the
+    hoop force along its mid-plane, with no other force or bending moment; then under each ``FREE`` strain of each ply,
+    held along the beam: ``(mid-plane strains (3, 3 + 4 n), curvature kappa_ss (3 + 4 n,))``. Away from its ends the
     normals do not turn along the beam, so the wall does not twist."""
+    middle = 0.5 * (min(p.low for p in plies) + max(p.high for p in plies))
+    plies = [WallPly(p.stiffness, p.low - middle, p.high - middle) for p in plies]
     K, free = _abd(plies), [1, 2, 4]
     rhs = [np.array([0.0, 1.0, 0.0]), -K[free, 0], np.array([1.0, 0.0, 0.0])]
     for p in plies:

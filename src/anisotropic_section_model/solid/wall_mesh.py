@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import lru_cache
+from itertools import product
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -130,18 +131,6 @@ class CornerPoint:
         self.C_x: Optional[Array] = None
         self.C0_x: Optional[Array] = None
 
-    def gather(self) -> None:
-        """Let every unknown stand once in ``dofs``: two walls' ends at a joint can be one wall's,
-        cut under the foot of another, and then share a node."""
-        dofs, at = np.unique(self.dofs, return_inverse=True)
-        if dofs.size == self.dofs.size:
-            return
-        for name in ("B", "Nx"):
-            op = np.zeros((6, dofs.size))
-            np.add.at(op.T, at, getattr(self, name).T)
-            setattr(self, name, op)
-        self.dofs, self.B0, self.N = dofs, self.B, np.zeros(dofs.size // 3)
-
 
 @dataclass
 class WallMesh(SectionMesh):
@@ -233,7 +222,7 @@ class WallMesh(SectionMesh):
         for w in section.walls:
             for pid in (w.start, w.end):
                 count[pid] = count.get(pid, 0) + 1
-        cuts, places, grips = _wall_cuts(section, laminates) if junctions == "faces" else ({}, {}, {})
+        cuts, places, grips = _wall_cuts(section, laminates, corners == "straining") if junctions == "faces" else ({}, {}, {})
         nodes: List[Array] = []
         joints: List[int] = []
         offsets: List[Array] = []
@@ -250,21 +239,22 @@ class WallMesh(SectionMesh):
             # the wall's own part, cut where another wall stands on it: (fraction, joint) of each cut
             at = cuts.get(w.wall_id, [(0.0, w.start), (1.0, w.end)])
             n_elements = elements_along * (len(at) - 1)
-            first, last = len(joints), n_elements * order
-            for j in range(last + 1):
-                e, k = divmod(j, order)
-                piece, within = divmod(e, elements_along) if j < last else (len(at) - 2, elements_along)
+            first, last = len(joints), elements_along * order
+            # each part has its own nodes, so that the wall can bend sharply under a foot
+            for piece, j in product(range(len(at) - 1), range(last + 1)):
+                within, k = divmod(j, order)
                 part = (within + 0.5 * (1.0 + line[k])) / elements_along if j < last else 1.0
                 u = at[piece][0] + part * (at[piece + 1][0] - at[piece][0])
                 nodes += [a + u * (b - a), n]
                 spans.append((int(w.start), int(w.end), float(u), int(w.laminate_id)))
-                end = at[-1][1] if j == last else at[piece][1] if k == 0 and within == 0 else -1
+                end = at[piece + 1][1] if j == last else at[piece][1] if j == 0 else -1
                 joints.append(end if end >= 0 and count.get(end, 2) > 1 else -1)
                 away = nodes[-2] - places[end] if joints[-1] in places else np.zeros(2)
                 offsets.append(away if np.linalg.norm(away) > 1e-12 * np.linalg.norm(b - a) else np.zeros(2))
             z = lam.interfaces
             for e in range(n_elements):
-                conn = 2 * (first + e * order + np.repeat(np.arange(order + 1), 2)) + np.tile([0, 1], order + 1)
+                start = first + e * order + e // elements_along
+                conn = 2 * (start + np.repeat(np.arange(order + 1), 2)) + np.tile([0, 1], order + 1)
                 for k, ply in enumerate(lam.lcm_plies):
                     if ply.material not in ids:
                         ids[ply.material] = len(ids) + 1
@@ -458,8 +448,6 @@ class WallMesh(SectionMesh):
             self.require("a tapered section whose walls end at each other's faces")
         out = self._corners(rates, taper)
         if taper is None:
-            for p in out:
-                p.gather()
             return out + self._feet(rates, len(self.elements) + len(out))
         if not out:
             return out
@@ -523,16 +511,6 @@ class WallMesh(SectionMesh):
             out += self._joint_points(ends[point], joint, len(self.elements) + len(out), rates, taper)
         return out
 
-    def _kinks(self, ends) -> List[Array]:
-        """The differences of the walls' turns that a joint holds, as weights. Two walls that are
-        one wall under the foot of a third turn together."""
-        n, same = len(ends), next(((i, j) for i in range(len(ends)) for j in range(i + 1, len(ends))
-                                   if ends[i][0] == ends[j][0]), None)
-        if same is None:
-            return [np.eye(n)[k] - np.eye(n)[0] for k in range(1, n)]
-        middle = 0.5 * (np.eye(n)[same[0]] + np.eye(n)[same[1]])
-        return [np.eye(n)[k] - middle for k in range(n) if k not in same]
-
     def _joint_points(self, ends, law: JointLaw, first: int, rates, taper) -> List["CornerPoint"]:
         """A joint of three or more walls as points of the strain energy (R2 section 3.16): the turn of
         each wall against the first less what the walls' strains give it, and the turn of the
@@ -558,7 +536,7 @@ class WallMesh(SectionMesh):
             out[-1].stacks = [stack[0] for _, stack, _ in ends]
 
         out: List[CornerPoint] = []
-        for weights in self._kinks(ends):
+        for weights in _kinks(len(ends)):
             Z, B, Nx = np.zeros((6, 6)), np.zeros((6, dofs.size)), np.zeros((6, dofs.size))
             B[1] = weights @ turn
             for k, (Zs, Bs, Ns) in enumerate(strains):
@@ -570,7 +548,7 @@ class WallMesh(SectionMesh):
             stiffness = np.zeros((6, 6))
             stiffness[1, 1] = _HOLD_TURN * bend
             point(Z, B, Nx, stiffness)
-        if law.through is not None and ends[law.through[0]][0] != ends[law.through[1]][0]:
+        if law.through is not None:
             i, j, angle = law.through
             B = np.zeros((6, dofs.size))
             for k, out_of in ((i, -1.0), (j, 1.0)):
@@ -626,9 +604,8 @@ class WallMesh(SectionMesh):
         """The corners' own turn under the plies' free strains, each ply's mean through its
         thickness at the wall's end (R2 (R2.24)), as the free strain of ``corner_points``."""
         ends = self._wall_ends()
-        held = [len(self._kinks(ends[point])) for point in self.joint_laws]
-        through = [law.through is not None and ends[point][law.through[0]][0] != ends[point][law.through[1]][0]
-                   for point, law in self.joint_laws.items()]
+        held = [len(ends[point]) - 1 for point in self.joint_laws]
+        through = [law.through is not None for law in self.joint_laws.values()]
         out = np.zeros((len(self.corner_laws) + sum(held) + sum(through) + len(self.grips), 6))
         if not self.corner_laws and not self.joint_laws:
             return out
@@ -653,7 +630,7 @@ class WallMesh(SectionMesh):
             for (_, stack, xi), own in zip(ends[point], joint.free):
                 for i, e in enumerate(stack):
                     turns[1:] += own[:, i] @ ply(e, xi, -np.sign(xi))
-            out[at:at + n, 1] = [weights @ turns for weights in self._kinks(ends[point])]
+            out[at:at + n, 1] = [weights @ turns for weights in _kinks(len(ends[point]))]
             at += n + int(thru)
         return out
 
@@ -956,13 +933,21 @@ class WallMesh(SectionMesh):
                                   "with SectionMesh.from_thin_walled")
 
 
-def _wall_cuts(section, laminates) -> Tuple[Dict[int, List[Tuple[float, int]]], Dict[int, Array],
+def _kinks(n: int) -> List[Array]:
+    """The differences of the turns of ``n`` walls that a joint holds, as weights."""
+    return [np.eye(n)[k] - np.eye(n)[0] for k in range(1, n)]
+
+
+def _wall_cuts(section, laminates, straining: bool = False) -> Tuple[Dict[int, List[Tuple[float, int]]], Dict[int, Array],
                                             Dict[int, Tuple[Tuple[float, float], float]]]:
     """Where each wall's own part starts, ends and carries another wall (``junctions="faces"``).
 
     Returns ``{wall id: [(fraction of the wall, joint), ...]}`` in order along the wall,
     ``{joint: its place}`` and the feet's ``WallMesh.grips``. A joint is a section point, the point where two mid-planes meet, or,
     under a wall that leans, the foot of the normal through its end (numbered on from the points).
+    With ``straining`` corners, whose laws read the walls' strains at the joint, a foot within the
+    host's thickness of the section point stands at it: the part of the host in between would be
+    too short to have strains of its own.
     """
     from anisotropic_section_model.thin_walled.junctions import wall_ends
 
@@ -983,7 +968,7 @@ def _wall_cuts(section, laminates) -> Tuple[Dict[int, List[Tuple[float, int]]], 
                 sign = 1.0 if side == 0 else -1.0
                 along = np.asarray(section.tangent(w), dtype=np.float64)
                 places[joint] = np.asarray(section.points[pid], dtype=np.float64) + sign * clear * along + end.rise * n
-            elif abs(end.lean) > 1e-9 * length[i]:
+            elif abs(end.lean) > (np.ptp(laminates[walls[end.host].laminate_id].interfaces) if straining else 1e-9 * length[i]):
                 host = walls[end.host]
                 s = float(end.lean) if host.start == pid else length[end.host] - float(end.lean)
                 key = (end.host, round(s / length[end.host], 9))

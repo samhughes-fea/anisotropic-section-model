@@ -691,8 +691,10 @@ strain along the beam, under each way a shear flow can split between the walls, 
 two walls that run on in line. The loads are fewer than the strains, so (R2.29) uses the smallest
 numbers that fit them: one on $\varepsilon_{xx}$, one on the mean $\varepsilon_{ss}$ of the two walls in line and one on each
 $\gamma_{xs}$. The plies' free strains give $\varphi_T$. The normals of the two walls in line stay
-continuous along the beam; the web's is free. Under a web that ends at a face (3.15) the
-wall below is one wall, so only the web's turn against it is held.
+continuous along the beam; the web's is free. A wall that a leaning web's foot stands on part of the way
+along (3.15) is cut there and bends at the cut as two walls would. A foot closer to the section point
+than that wall's thickness stands at the section point: the piece in between would be too short to have strains
+of its own. $\varepsilon_{ss}$ is the mid-planes' strain, and the pull acts along them, wherever the reference lines are.
 
 The 2D joint is drawn as the 2D mesh of the whole section draws it: the web stands on the face of the wall
 it meets. Joints that this mesh can only tie (four or more walls, three with no two within 30° of a line,

@@ -107,3 +107,19 @@ def test_tapered_sections_are_refused_by_name():
         SolidSectionAnalysis(mesh, taper_rates=np.full_like(mesh.nodes, 1e-3)).stiffness
     with pytest.raises(ValueError, match="junctions must be"):
         WallMesh.from_thin_walled(_box(), {1: _cap(0.07), 2: _web(20e-3)}, junctions="butt")
+
+
+@pytest.mark.parametrize("t", [0.07, 0.12])
+def test_straining_joints_of_thick_caps_with_ply_angles(t, monkeypatch):
+    """Caps drawn by a face: a joint's law is about the caps' mid-planes, so it does not depend on
+    how long the legs of its 2D section are, and it brings the shear stiffness nearer the solid's."""
+    cap = WallLaminate([make_ply(CARBON, t / 4, a) for a in (0, 45, -45, 0)], offset=0.5 * t)
+    section, laminates = _box(), {1: cap, 2: _web(20e-3)}
+    solid = SolidSectionAnalysis(SectionMesh.from_thin_walled(section, laminates, elements_along=12))
+    shear = [_diagonal(_walls(section, laminates, elements_along=2, corners=c).stiffness)[3] for c in ("rigid", "straining")]
+    ref = _diagonal(solid.stiffness)[3]
+    assert abs(shear[1] - ref) < abs(shear[0] - ref) < 0.02 * ref
+    law = WallMesh.from_thin_walled(section, laminates, junctions="faces", corners="straining").joint_laws[2]
+    monkeypatch.setattr("anisotropic_section_model.solid.wall_mesh._LEG", 12.0)
+    longer = WallMesh.from_thin_walled(section, laminates, junctions="faces", corners="straining").joint_laws[2]
+    assert np.abs(longer.maps - law.maps).max() < 0.01
