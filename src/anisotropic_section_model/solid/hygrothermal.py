@@ -57,7 +57,7 @@ from typing import TYPE_CHECKING, Callable, Dict, Mapping, Optional, Tuple, Unio
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model import HygrothermalState, PlyProfile, ThroughThicknessProfile
+from laminate_constitutive_model import NULL_STATE, HygrothermalState, PlyProfile, ThroughThicknessProfile
 
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
 
@@ -83,7 +83,6 @@ SolidHygrothermalLoad = Union[
     Callable[[int, Array], PointState],
 ]
 
-_NULL = HygrothermalState()
 _ZERO = np.zeros(2)
 _POINT = (HygrothermalState, PlyProfile)
 
@@ -183,7 +182,7 @@ def point_state_function(load: SolidHygrothermalLoad,
         if unknown:
             raise KeyError(f"the mesh has no material ids {sorted(unknown)}")
         ids = mesh.material_ids
-        return lambda e, y, z: states.get(int(ids[e]), _NULL)
+        return lambda e, y, z: states.get(int(ids[e]), NULL_STATE)
     if callable(load):
         def at(e, y, z):
             st = load(int(e), np.array([y, z], dtype=np.float64))
@@ -206,10 +205,10 @@ def _profiles(profile_of: Callable[[int], Optional[ThroughThicknessProfile]],
     def at(e, y, z):
         tag = mesh.plies[e]
         if tag is None:
-            return _NULL
+            return NULL_STATE
         prof = profile_of(tag[0])
         if prof is None:
-            return _NULL
+            return NULL_STATE
         if tag[1] >= prof.n_plies:
             raise ValueError(f"the profile for laminate {tag[0]} has {prof.n_plies} plies; element {e} "
                              f"is in ply {tag[1]}")

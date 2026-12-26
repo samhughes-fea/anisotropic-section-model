@@ -23,7 +23,7 @@ PACKAGE = Path(__file__).resolve().parents[1] / "src" / "anisotropic_section_mod
 #: laminate-constitutive-model's names in the package, all from its top-level package
 ALLOWED = {
     "AnisotropicProperties3D", "DampingProperties", "ElasticProperties3D", "FSDTModel", "HygrothermalEngine",
-    "HygrothermalProperties", "HygrothermalState", "Laminate", "MaterialCard", "MaterialStrength", "Ply",
+    "HygrothermalProperties", "HygrothermalState", "Laminate", "MaterialCard", "MaterialStrength", "NULL_STATE", "Ply",
     "PlyProfile", "PuckParameters", "StrengthProperties3D", "ThroughThicknessProfile", "bond_matrix_3d",
     "free_resultant_derivatives", "hashin_exposure", "integrate_abd", "max_stress_exposure", "ply_axes_3d",
     "ply_exposure_gradients", "ply_exposures", "puck_exposure", "rotate_stiffness_to_axes", "shear_transformation",

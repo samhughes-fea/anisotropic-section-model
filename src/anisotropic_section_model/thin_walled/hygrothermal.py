@@ -54,7 +54,13 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model import HygrothermalEngine, HygrothermalState, PlyProfile, ThroughThicknessProfile
+from laminate_constitutive_model import (
+    NULL_STATE,
+    HygrothermalEngine,
+    HygrothermalState,
+    PlyProfile,
+    ThroughThicknessProfile,
+)
 from numpy.polynomial import polynomial as P
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
@@ -125,7 +131,6 @@ HygrothermalLoad = Union[
 _STATES = (HygrothermalState, ThroughThicknessProfile)
 
 _ENGINE = HygrothermalEngine()
-_NULL = HygrothermalState()
 #: released wall resultants (indices in ``WallLaminate.ABD`` order) for each hoop option
 _RELEASED: Mapping[str, Tuple[int, ...]] = {"free": (1, 4), "restrained": (1,), "deformable": ()}
 
@@ -163,7 +168,7 @@ def state_function(load: HygrothermalLoad, section=None) -> Callable[[int, Array
         bad = [k for k, v in states.items() if not isinstance(v, _STATES)]
         if bad:
             raise TypeError(f"the states of walls {bad} are not HygrothermalState or ThroughThicknessProfile")
-        return lambda wall_id, position: states.get(int(wall_id), _NULL)
+        return lambda wall_id, position: states.get(int(wall_id), NULL_STATE)
     if callable(load):
         return lambda wall_id, position: load(int(wall_id), np.asarray(position, dtype=np.float64))
     raise TypeError("load must be a HygrothermalState, a ThroughThicknessProfile, a mapping wall_id -> state, "
