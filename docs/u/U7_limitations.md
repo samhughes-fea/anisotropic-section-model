@@ -89,19 +89,43 @@
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
   thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
   `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
-  GBT matrices of a curved section and the wall strains of a curved thin-walled section are
-  not available yet. Both engines' curved sections have their layup derivatives (R8
-  sections 3.9 and 3.17).
-- **Thermal and moisture loads.** Thin-walled and 2D-meshed sections
-  (`ThinWalledSection.hygrothermal`, `SolidSection.hygrothermal`,
-  [R14](../r/R14_hygrothermal_sections.md)), on straight sections (not with
-  `initial_curvature` or taper), with temperature-independent ply properties. Free-edge
-  interlaminar stresses on a 2D mesh are singular: their peaks grow with the mesh. The
-  results are those of a long free beam, whose section deforms with its walls. A clamp or rib
+  The thin-walled engine gives no wall strains, stresses or thermal loads on a curved section; the
+  solid engine does, on a 2D mesh or on shear-deformable walls (`solid.WallMesh`). Neither engine gives GBT matrices there, by design in the solid one, since GBT's
+  kinematics over-stiffen a curved beam ([R5](../r/R5_gbt.md) section 3.10): use its spectral mode
+  basis. Both engines' curved sections have their layup derivatives (R8 sections 3.9 and 3.17).
+- **Thermal and moisture loads** ([R14](../r/R14_hygrothermal_sections.md)) have
+  temperature-independent ply properties. 2D-meshed sections (`SolidSection.hygrothermal`) take them
+  on straight, curved, twisted and tapered beams, also when they vary linearly along the beam, and
+  give the zone near a free or clamped end (`HygrothermalEndZone`). Thin-walled sections
+  (`ThinWalledSection.hygrothermal`) take them on straight beams, uniform along the beam. The
+  station modifiers refuse a section that carries a thermal load: solve it with its rates instead.
+  Free-edge interlaminar stresses on a 2D mesh are singular, so their peaks grow with the mesh; use
+  the average over a distance ([U8](U8_solid_how_to.md#read-stresses-at-free-edges-and-corners)). The
+  free beam's results are those of a long beam, whose section deforms with its walls. A clamp or rib
   stops that movement, so walls with thermal twisting moments (antisymmetric angle-ply webs)
   distort the section near it, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
   The contract carries each named load's free beam (3.7) and its layup derivatives (3.17,
   R8 sections 3.11 and 3.18).
+- **What the solid engine leaves out.** Everything it gives is available on straight, curved,
+  twisted and tapered sections, checked by a test that runs every output on every geometry, except:
+  - GBT matrices of curved and twisted sections (above);
+  - corners, ply drops and web ends: `SectionJump` and `delamination_release` take straight,
+    prismatic sections with conforming meshes. The jump is a dense solve whose cost grows with the
+    cube of the nodes, so mesh a strip of a blade's wall, not the whole section
+    ([R18](../r/R18_corners_and_jumps.md) section 6);
+  - materials that change along the beam (`angle_rates`, `stiffness_rates`): first order only, and
+    without layup derivatives;
+  - layup derivatives of a mode basis' geometric tensor and Brazier terms
+    ([R17](../r/R17_section_dynamics.md) section 6), and of a thermal load that varies along the beam.
+
+  Taper is solved to first order, or to second order for the 6 × 6, stresses and their derivatives
+  (`taper_order=2`, [R9](../r/R9_pretwist_taper.md) section 3.6). Prestress and spin act on the
+  undeformed section: centrifugal untwist is the beam code's.
+- **Known defects.** The [bug log](../d/D6_bug_log.md) lists the open ones. Two matter when you give
+  a tapered section to a beam code: its mode basis is not accurate enough along a span
+  ([SM-024](../d/D6_bug_log.md#sm-024); build the basis on the prismatic section for now), and a blade
+  cut that is prebent, pretwisted and tapered at once carries round-off of 3e-5 in its 6 × 6
+  ([SM-020](../d/D6_bug_log.md#sm-020)).
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).

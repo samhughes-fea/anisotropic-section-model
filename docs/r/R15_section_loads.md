@@ -126,7 +126,9 @@ The centrifugal load of a rotation `omega` about an axis `a` through the point
   in the taper.
 - Loads uniform or linear along the beam. Higher polynomials need only more terms of the
   series and of (R15.4), but nothing asks for them yet.
-- Thermal, hygral and residual strains are P5 (with the solid-section part of R14).
+- Thermal, hygral and residual strains are not loads of this kind: they are
+  [R14](R14_hygrothermal_sections.md)'s, with the ones that vary along the beam in its
+  sections 3e and 3g.
 - The strain offsets are small for slender beams (example 50). The load-dependent
   stresses are the part a ply check near a load needs.
 

@@ -279,8 +279,9 @@ Superposed loads: `from_thin_walled(loads=)`, `from_solid(loads=, mode_basis=)`,
   (R7.8) and comes in through a distributed-load block (R7.11) on 2D sections; the
   thin-walled engine has no load-dependent solutions yet (phase 3), so its checks still
   leave it out.
-- Layup derivatives (R8) are of the Saint-Venant block only; the superposed blocks have none
-  yet (B3).
+- Layup derivatives (R8) cover the Saint-Venant block and the superposed loads
+  (`load_influence_derivative`, `derivative(loads=)`; R8 sections 3.11, 3.14 and 3.18), the
+  loads and their amplitudes held. The mode-basis block (`mode_influence`) has none.
 - A2: free-edge and wall-junction stress concentrations are not resolved; the meshed
   section gives the 3D state at the junctions within its mesh resolution.
 - The $s$ rates are numerical (a three-point fit inside one wall element); at an element

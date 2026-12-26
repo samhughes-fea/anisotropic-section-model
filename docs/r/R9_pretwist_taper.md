@@ -241,6 +241,52 @@ is the section's in-plane deformation (the radial stress); `SolidSectionAnalysis
 ([R12](R12_initial_curvature.md)). Its first-order coupling is (R9.10)'s to $10^{-4}$ on a
 rectangle; at $k h = 0.2$ its axial stiffness differs by about 15 % of the correction.
 
+### 3.8 The Resal coupling of a meshed section and its layup derivative
+
+On a section meshed in 2D the wall's axial stiffness $A\,ds$ of (R9.4) becomes
+$E_x\,dA$, with $E_x$ the axial modulus of the point whose in-plane stresses are free and whose
+shear strains are held, as the thin-walled law holds $\gamma_{xs}$ and frees $N_{ss}$. With
+$i = (yy, zz, yz)$ and the stiffness $\mathbf{C}$ of (R3.2),
+
+\begin{equation*}
+E_x = C_{xx} - \mathbf{C}_{xi}\,\mathbf{C}_{ii}^{-1}\,\mathbf{C}_{ix} ,
+\qquad
+\Delta K_{ag} = \int E_x\,f_a\,r'_g\,dA,
+\qquad
+\Delta K_{gh} = \int E_x\,r'_g\,r'_h\,dA,
+\qquad \mathbf{f} = (1, z, -y) ,
+\tag{R9.11}
+\end{equation*}
+
+with $a$, $g$ and $h$ as in (R9.4). Two meshes of the same topology a distance $\Delta x$ apart (`solid.taper.solid_section_taper`)
+give the section at the mean of their nodes and $\mathbf{r}' = (\mathbf{r}_{\text{end}} -
+\mathbf{r}_{\text{start}})/\Delta x$, interpolated by the elements' shape functions.
+
+A layup parameter $p$ changes (R9.11) in two ways. A ply's angle or tilt changes only its
+elements' modulus. With $\mathbf{a} = \mathbf{C}_{ii}^{-1}\mathbf{C}_{ix}$, and since
+$(\mathbf{C}_{ii}^{-1})' = -\mathbf{C}_{ii}^{-1}\mathbf{C}_{ii}'\mathbf{C}_{ii}^{-1}$,
+
+\begin{equation*}
+E_x' = C_{xx}' - 2\,\mathbf{C}_{xi}'\,\mathbf{a} + \mathbf{a}^\top\mathbf{C}_{ii}'\,\mathbf{a} .
+\tag{R9.12}
+\end{equation*}
+
+A ply's thickness moves the nodes of both meshes at their velocities $\mathbf{V}_{\text{start}}$
+and $\mathbf{V}_{\text{end}}$ (R8.8). The mean section moves at their mean, which changes $dA$ and
+$\mathbf{f}$, and the rates change by their difference:
+
+\begin{equation*}
+\Delta K_{ag}' = \int E_x\left(\frac{(dA)'}{dA}\,f_a r'_g + f_a' r'_g + f_a\,(r'_g)'\right)dA ,
+\qquad
+(\mathbf{r}')' = \frac{\mathbf{V}_{\text{end}} - \mathbf{V}_{\text{start}}}{\Delta x} ,
+\tag{R9.13}
+\end{equation*}
+
+and $\Delta K_{gh}'$ in the same way. `solid_section_derivative(taper=)` adds these to the
+section's derivative, so a station given `with_taper` has the exact derivative of what it
+holds. A section solved on its tapered beam (section 3.5) needs none of this: its derivative
+comes from its own operators ([R8](R8_layup_derivatives.md) section 3.9).
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
@@ -266,7 +312,8 @@ rectangle; at $k h = 0.2$ its axial stiffness differs by about 15 % of the corre
 section jet gives both as `RunRates.shape` and `RunRates.shape_second`);
 `thin_walled.taper.SectionTaper`, `section_taper` (R9.4), `section_taper_from_geometry`
 (cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
-`solid.taper` for meshed sections. Both modifiers take a section in frame B, as the section
+`solid.taper.solid_section_taper` (R9.11) and `solid_taper_derivative` (R9.12, R9.13) for
+meshed sections. Both modifiers take a section in frame B, as the section
 contract hands it out, and refuse a section in any other frame; `with_pretwist` takes the
 rate about $+Z$, which is the engine rate of (R9.2) with its sign changed. Each modifier is applied
 once: the section records what was added (`pretwist`, `curvature`, `tapered`) and a second

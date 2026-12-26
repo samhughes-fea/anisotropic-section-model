@@ -298,7 +298,7 @@ material change and a taper can act together; a ply whose thickness changes is a
 nodes move), not a material rate.
 
 Each point keeps $\mathbf C_{,x}$ as its own field (untilted and tilted, and the loss
-stiffness's), so a layup derivative can differentiate it (B3).
+stiffness's), so a later layup derivative can differentiate it.
 
 ## 4. Algorithm
 

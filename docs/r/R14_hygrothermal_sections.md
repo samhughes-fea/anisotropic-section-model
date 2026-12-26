@@ -511,7 +511,7 @@ point on demand.
   basis along the beam).
 - **End zones from a truncated spectrum.** The slowest modes carry a section-level end
   zone; the stresses within a few wall thicknesses of the end need the fast modes too
-  (the residuals say how much is left). Straight, curved and twisted sections. The free beam's `psi_T`
+  (the residuals say how much is left). The free beam's `psi_T`
   and `F_T` and the mode-basis load vectors reach the section contract from 3.7
   (`SectionAnalysis.hygrothermal`, D10).
 - **The net thermal twist of a CAS box is a small difference.** Its caps' thermal torques
@@ -542,8 +542,10 @@ point on demand.
 - **Tapered end zones** (section 3h) are exact at the end to first order in the taper;
   along the zone the modes are frozen, an error of order taper times distance times the
   end zone.
-- **Not yet:** layup derivatives of the thermal forces and residual stresses (plan
-  extension E3).
+- **Layup derivatives** of the free beam, its forces and the residual stresses are in
+  [R8](R8_layup_derivatives.md): sections 3.11 and 3.15 on the 2D mesh, on every geometry, and
+  section 3.18 on straight thin-walled sections. A load that varies along the beam
+  (section 3e) has none.
 
 ## 7. Verification
 

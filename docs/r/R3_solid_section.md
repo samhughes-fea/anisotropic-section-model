@@ -152,6 +152,85 @@ interlaminar stresses ([R7]). In a tilted element the wall axes turn with the pl
 ($\mathbf{d}_1$, $\mathbf{s}$, $\mathbf{d}_1 \times \mathbf{s}$), so they stay its in-plane
 and normal directions.
 
+### 3.5 A section on the geometry kernel's mesh
+
+The geometry kernel meshes a cut's material itself, in layered elements on the regions that
+tile the section. It places layers in metres and knows no plies, so binding its mesh to
+laminates (`SectionMesh.from_kernel`) takes three maps and builds no geometry.
+
+**Plies.** `kernel_layer_split` gives the kernel each laminate's ply thicknesses
+$t_1, \dots, t_n$ as the split of its wall's layer of thickness $h$. The kernel divides the
+layer in the proportions $t_j/\sum_k t_k$, so the plies keep their own thicknesses only if
+$\sum_k t_k = h$; a laminate more than `thickness_tol` off is refused. Sub-layer $j$ is then
+ply $j$: both count from the inside of the section out on skins and caps, and from the
+leading-edge face on webs.
+
+**Angles.** Each wall element carries the kernel's wall direction $\mathbf{t}$ in the section
+plane. With $\mathbf{s} = \mathbf{t}$,
+
+\begin{equation*}
+\alpha = \operatorname{atan2}(t_z, t_y),
+\qquad
+\mathbf{n} = \mathbf{x}\times\mathbf{s} = (-t_z,\ t_y) ,
+\tag{R3.9}
+\end{equation*}
+
+and $\mathbf{n}$ is the kernel's stacking direction. The ply angle $\theta$ of (R3.1) is
+therefore the laminate's own, with no change of sign. For a layup given in the kernel's
+laminate frame, whose normal $\mathbf{e}_3$ may point the other way,
+$\mathbf{n} = -\mathbf{e}_3$ makes $\mathbf{s} = -\mathbf{e}_2$: $\theta$ changes sign and the
+plies are listed in reverse (`axes.ply_angle_from_laminate_frame`).
+
+**Thickness velocities.** A node of the mesh is a function of the layer thicknesses. On a skin
+or a cap it lies a depth below the outer mould line $\mathbf{r}_o$, and on a web at an offset
+from the web's mid-line $\mathbf{r}_m$. For a node a fraction $f$ of the way through ply $i$,
+counted from the outer face on a skin and along $\mathbf{n}$ on a web,
+
+\begin{equation*}
+\mathbf{r} = \mathbf{r}_o - c\Big(\sum_{k\,\text{outside}\,i} t_k + f\,t_i\Big)\mathbf{n}
+\quad\text{(skin, cap)},
+\qquad
+\mathbf{r} = \mathbf{r}_m + \Big(\sum_{k<i} t_k + f\,t_i - \tfrac12\sum_k t_k\Big)\mathbf{n}
+\quad\text{(web)},
+\tag{R3.10}
+\end{equation*}
+
+with $c = 1$ except in the trailing-edge wedge, where the columns are shortened to fit.
+$\mathbf{r}_o$, $\mathbf{r}_m$, $f$ and $c$ do not change with a thickness, so the velocity
+$\mathbf{V}_j = \partial\mathbf{r}/\partial t_j$ that (R8.8) needs is
+
+\begin{equation*}
+\mathbf{V}_j = -c\,\phi_j\,\mathbf{n} \quad\text{(skin, cap)},
+\qquad
+\mathbf{V}_j = (\phi_j - \tfrac12)\,\mathbf{n} \quad\text{(web)},
+\tag{R3.11}
+\end{equation*}
+
+where $\phi_j$ is the part of ply $j$ between the node and the face the count starts from: 0
+before the ply, $f$ in it and 1 past it. The outer mould line does not move with a skin ply. A
+web's foot slides along the skin with the web's face, and the nodes of a core take a smooth
+extension of the velocities round it. A laminate bound to several walls has the sum of their
+velocities, and the shares add up:
+$\sum_j (t_j/h)\,\mathbf{V}_j = \partial\mathbf{r}/\partial h$.
+
+**The other convention.** `SectionMesh.from_thin_walled` and `section_mesh_from_cut` hold a
+skin's mid-line instead, $\mathbf{V}_j^{\text{mid}} = \mathbf{V}_j + \tfrac12\mathbf{n}$ on a skin
+with $c = 1$. The two derivatives belong to two families of sections, which differ by the
+whole wall moving inward by half the change of thickness:
+
+\begin{equation*}
+\frac{\partial\mathbf{K}}{\partial t_j}\bigg|_{\text{mould line}} =
+\frac{\partial\mathbf{K}}{\partial t_j}\bigg|_{\text{mid-line}}
+- \frac12\,\frac{\partial\mathbf{K}}{\partial\delta},
+\qquad \delta \text{ an offset of the wall along } \mathbf{n} .
+\tag{R3.12}
+\end{equation*}
+
+For a thin flat cap of axial stiffness $A$ per unit length and width $b$ at height $z_c$ the
+offset term is elementary: $EI$ about the $y$ axis is $A b z_c^2$, so the mould-line
+derivative is smaller by $A b z_c$. On a curved wall the offset also shortens the wall. A ply
+that is made thicker on a blade whose outer shape is fixed follows the mould line.
+
 ## 4. Algorithm
 
 1. Build $\mathbf{C}$ at every quadrature point by (R3.1) and (R3.2).
@@ -169,7 +248,9 @@ and normal directions.
 `point_stresses`, `stress_at`); `solid.SolidMaterial`, `solid.GeneralSolidMaterial`,
 `solid.material_from_card` and `solid.material_axes`, `solid.bond_matrix` (R3.1, R3.2);
 `solid.SectionMesh` (its `tilt`, `with_tilt` and `with_helical_fibres`) with its builders
-(`from_thin_walled`, `from_gmsh`, `solid.structured`, `solid.from_geometry`).
+(`from_thin_walled`, `from_gmsh`, `from_kernel`, `solid.structured`, `solid.from_geometry`);
+`solid.from_kernel`: `kernel_layer_split`, `kernel_mesh_fields` (R3.9) and
+`kernel_thickness_velocities` (R3.11).
 `SolidSection` reports the results in B by (R0.6).
 
 ## 6. Limits
@@ -205,6 +286,16 @@ and normal directions.
   and zero tilt everywhere, give the section bit for bit; a homogeneous bar of a general
   material at any three angles stretches by $S'_{xx}/A$ (its compliance turned by
   (R3.2)) to 1e-10; the tilted axes, free strains and writers' refusals.
+- `tests/test_solid_section_from_kernel.py`: on three layouts of an aerofoil section, the
+  mesh's area against the kernel's regions (1e-4), each element's ply, material and angle,
+  (R3.9)'s $\mathbf{n}$ against the kernel's stacking direction, the stiffness against
+  `section_mesh_from_cut` (2 %), the thickness derivatives against sections moved along
+  (R3.11) (2e-5), and the outer mould line at rest.
+- (R3.12), measured once on the single-cell layout of that file: moving the skin inward by
+  half a unit of thickness changes the flapwise stiffness by $-1.079\times10^7$ N m²/m, and the
+  two meshers' derivatives differ by $-1.083\times10^7$ for the inner and for the outer ply.
+  Edgewise they agree less well (3 % for the inner ply, 19 % for the outer one), because the
+  two meshers close the trailing edge differently.
 - `tests/test_isotropic_sections.py`: a solid rectangle against the isotropic closed
   forms, and its shear coefficient against 5/6.
 - `tests/test_benchmark_becas_same_mesh.py`: BECAS on the same meshes, term by term.

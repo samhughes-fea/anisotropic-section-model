@@ -186,6 +186,10 @@ Coriolis coupling and its forward and backward whirl, checked on a spinning ring
 ring theory and Bryan's split (R17 section 3.8, no contract change). The check against a
 prestressed, spinning shell box waits for shell-fem's prestressed modal solve (shell-fem
 roadmap R8, its #140).
+The parity plan's phase 4 brings the documentation site up to date. Its first half, the solid
+engine, is done: the recipes of [U8](../u/U8_solid_how_to.md), the derivations of R3 section 3.5 and
+R9 section 3.8, and the limits of U7 and the R manual. Next, after phase 3: the thin-walled pages,
+the choice between the engines, and every public name in the API reference.
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).
 
