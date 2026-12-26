@@ -26,6 +26,11 @@ shear stiffness. What it cannot relieve is one constant shear flow per closed ce
 which a torque drives distortion. ``g_k`` is each frame element's mean, as the walls have
 one warping rate per element (a varying ``g_k`` would lock them).
 
+With ``junctions="faces"`` a wall ends short of the joint it hangs from. The tilt is then the rate of the
+wall's own ends, and ``Y_k`` follows from the joint to the end over a rigid arm free of shear, plus the
+slip of a buried end (R5 section 3.13). The neighbours take the middle station's joints: which walls carry on
+and which feet have a node under them.
+
 The rates come from the section at four neighbouring stations, not from a tangent at one:
 two on each side, ``step`` apart, with the same points and walls. For a beam element take
 ``step`` as half its length. The outer stations of one element are then the inner ones of
@@ -38,12 +43,13 @@ TaperedCrossSectionModes.
 
 from __future__ import annotations
 
-from typing import List, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
 __all__ = ["TaperedCrossSectionModes"]
 
@@ -63,6 +69,16 @@ class _Station:
         f = self.modes._fields(e, xi)
         q = self.X[self.modes._element_dofs(e)]
         return np.outer(e["t"], f["v"] @ q) + np.outer(e["n"], f["w"] @ q)
+
+    def warping(self, element: int, xi: float) -> _Array:
+        """``u_k`` (m,) at ``xi`` on a frame element."""
+        e = self.modes._elements[element]
+        return self.modes._fields(e, xi)["u"] @ self.X[self.modes._element_dofs(e)]
+
+    def joint(self, element: int, side: int) -> _Array:
+        """``d_k`` (2, m) of the joint that end ``side`` of a frame element hangs from."""
+        first = 4 * self.modes._elements[element]["j" if side else "i"]
+        return self.X[first:first + 2]
 
 
 class TaperedCrossSectionModes:
@@ -90,21 +106,38 @@ class TaperedCrossSectionModes:
             raise ValueError(f"need five stations (two either side of the section), got {len(stations)}")
         if not step > 0.0:
             raise ValueError("step must be positive")
-        if any(getattr(s.analysis, "junctions", "points") != "points" for s in stations):
-            raise NotImplementedError('GBT modes of a tapered section are not built for junctions="faces" yet: '
-                                      "the faces the walls end at change along the beam with the layups")
-        self.stations: Tuple[CrossSectionModes, ...] = tuple(stations)
         self.step = float(step)
-        self.modes = self.stations[2]
+        self.modes = stations[2]
         walls = self._topology(self.modes)
-        for s in self.stations:
+        for s in stations:
             if self._topology(s) != walls:
-                raise ValueError("the five stations must have the same points, walls and n_sub")
+                raise ValueError("the five stations must have the same points, walls, n_sub and junctions")
+        self.stations: Tuple[CrossSectionModes, ...] = tuple(self._joined(s) for s in stations)
 
     @staticmethod
     def _topology(modes: CrossSectionModes):
         sec = modes.section
-        return (tuple(sorted(sec.points)), tuple((w.wall_id, w.start, w.end) for w in sec.walls), modes.n_sub)
+        return (tuple(sorted(sec.points)), tuple((w.wall_id, w.start, w.end) for w in sec.walls), modes.n_sub,
+                modes.analysis.junctions)
+
+    def _joined(self, station: CrossSectionModes) -> CrossSectionModes:
+        """``station`` with its joints of the middle station's kind (``junctions="faces"``)."""
+        mid, an = self.modes.analysis, station.analysis
+        if station is self.modes or an.junctions == "points":
+            return station
+
+        def joints(a: ThinWalledSectionAnalysis):
+            kinds = [(w.wall_id, [(end.host, end.shear is None, end.rise == 0.0) for end in a._ends[w.wall_id]])
+                     for w in a.section.walls]
+            return kinds, a._stands, a._foot_nodes
+
+        if joints(an) == joints(mid):
+            return station
+        an = an._joined_as(mid)
+        if set(an._slip_dofs) != set(mid._slip_dofs):
+            raise ValueError("a wall meets another at a joint of one station and runs along it at the next: the "
+                             "stations are too far apart, or take junctions=\"points\"")
+        return CrossSectionModes(an, wall_theory=station.wall_theory, shear_model=station._shear_model)
 
     # ------------------------------------------------------------------ #
     # The neighbours' modes, and the rates
@@ -129,34 +162,78 @@ class TaperedCrossSectionModes:
             out.append(_Station(s, X, Om))
         return out
 
-    def _relief(self, before: _Station, at: _Station, after: _Station, distance: float) -> Tuple[_Array, _Array]:
-        """``(g, Y)``: the mean membrane shear of each frame element per unit ``a_k`` (n_elements, m),
-        after the warping ``Y`` (n_nodes, m) that relieves it."""
+    @staticmethod
+    def _ends_of(modes: CrossSectionModes) -> _Array:
+        """Positions (n_elements, 2, 2) of the frame elements' two ends. With ``junctions="faces"``
+        the end of a wall is not the joint it hangs from (``CrossSectionModes._build_frame``)."""
+        return np.array([[e["a"], e["a"] + e["le"] * e["t"]] for e in modes._elements])
+
+    @staticmethod
+    def _arms(modes: CrossSectionModes) -> List[Tuple[int, int, _Array, Tuple[int, int]]]:
+        """``(element, side, arm, (wall id, end))`` of the frame element ends that hang off a joint."""
+        out = []
+        for w in modes.section.walls:
+            els = modes._wall_elements[w.wall_id]
+            for end in (0, 1):
+                v = modes.analysis._arm(w, end)
+                if np.any(v) or (w.wall_id, end) in modes.analysis._slip_dofs:
+                    out.append((els[-end], end, v, (w.wall_id, end)))
+        return out
+
+    def _relief(self, before: _Station, at: _Station, after: _Station, distance: float
+                ) -> Tuple[_Array, _Array, _Array]:
+        """``(g, Y, slip)``: the mean membrane shear of each frame element per unit ``a_k`` (n_elements, m)
+        after the warping that relieves it, that warping at the elements' ends (n_elements, 2, m), and
+        the slips of the walls' buried ends (n_slips, m), in the order of the analysis's.
+
+        An end that hangs off a joint by the arm ``v`` follows it without shear along the arm,
+        ``Y_end = Y_joint - (r' . (d_end - d_joint) + v . dd/dx) + slip``."""
         cm = at.modes
         m, n = at.X.shape[1], cm.n_nodes
-        rate = (after.modes.node_xy - before.modes.node_xy) / distance
+        slips = {key: n + i for i, key in enumerate(cm.analysis._slip_dofs)}
+        size = n + len(slips)
+        rate = (self._ends_of(after.modes) - self._ends_of(before.modes)) / distance
+        joint_rate = (after.modes.node_xy - before.modes.node_xy) / distance
+        # each element end's warping: rows on the unknowns (joints, then slips), and a given part
+        rows = np.zeros((len(cm._elements), 2, size))
+        given = np.zeros((len(cm._elements), 2, m))
+        for k, e in enumerate(cm._elements):
+            rows[k, 0, e["i"]] = rows[k, 1, e["j"]] = 1.0
+        for k, side, v, key in self._arms(cm):
+            joint = cm._elements[k]["j" if side else "i"]
+            xi = float(side)
+            move = at.in_plane(k, xi) - at.joint(k, side)
+            dd = 0.5 * (after.in_plane(k, xi) - before.in_plane(k, xi) + after.joint(k, side) - before.joint(k, side))
+            given[k, side] = -(0.5 * (rate[k, side] + joint_rate[joint]) @ move + v @ dd / distance)
+            if key in slips:
+                rows[k, side, slips[key]] = 1.0
         g = np.zeros((len(cm._elements), m))
-        G, A, F = np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, m))
+        G, A, F = np.zeros((size, size)), np.zeros((size, size)), np.zeros((size, m))
         for k, e in enumerate(cm._elements):
             q = at.X[cm._element_dofs(e)]
-            i, j, le = e["i"], e["j"], e["le"]
+            le = e["le"]
             for x, w in zip(*_GAUSS):
                 xi = 0.5 * (1.0 + x)
-                r = (1.0 - xi) * rate[i] + xi * rate[j]
+                r = (1.0 - xi) * rate[k, 0] + xi * rate[k, 1]
                 dd = (after.in_plane(k, xi) - before.in_plane(k, xi)) / distance
                 g[k] += 0.5 * w * ((r @ e["n"]) * (cm._fields(e, xi)["w_s"] @ q) + e["t"] @ dd)
+            g[k] += (given[k, 1] - given[k, 0]) / le
             K = cm._laws[e["wall"].laminate_id]
-            ij, b = [i, j], np.array([-1.0, 1.0]) / le
-            G[np.ix_(ij, ij)] += K[1, 1] * le * np.outer(b, b)
-            F[ij] -= K[1, 1] * le * np.outer(b, g[k])
-            A[np.ix_(ij, ij)] += K[0, 0] * le / 6.0 * np.array([[2.0, 1.0], [1.0, 2.0]])
+            b = (rows[k, 1] - rows[k, 0]) / le
+            G += K[1, 1] * le * np.outer(b, b)
+            F -= K[1, 1] * le * np.outer(b, g[k])
+            A += K[0, 0] * le / 6.0 * rows[k].T @ np.array([[2.0, 1.0], [1.0, 2.0]]) @ rows[k]
+        for (wall_id, end), i in slips.items():
+            G[i, i] += float(cm.analysis._ends[wall_id][end].shear)
         Y = np.linalg.lstsq(G, F, rcond=1e-12)[0]
         # the beam strains carry the plane part
-        R = np.column_stack([np.ones(n), cm.node_xy])
+        R = np.zeros((size, 3))
+        R[:n] = np.column_stack([np.ones(n), cm.node_xy])
         Y -= R @ np.linalg.solve(R.T @ A @ R, R.T @ A @ Y)
+        ends = rows @ Y + given
         for k, e in enumerate(cm._elements):
-            g[k] += (Y[e["j"]] - Y[e["i"]]) / e["le"]
-        return g, Y
+            g[k] += (rows[k, 1] - rows[k, 0]) @ Y / e["le"]
+        return g, ends, Y[n:]
 
     # ------------------------------------------------------------------ #
     # Stiffness
@@ -173,38 +250,63 @@ class TaperedCrossSectionModes:
         m, p = X.shape[1], Om.shape[1]
         n = 6 + 2 * p + 3 * m
         o_a = 6 + 2 * p
-        g_k, Y = self._relief(before, at, after, d)
+        g_k, Y, slip = self._relief(before, at, after, d)
         dY = (self._relief(at, after, last, d)[1] - self._relief(first, before, at, d)[1]) / d
-        rate = (after.modes.node_xy - before.modes.node_xy) / d
-        dX, dOm = (after.X - before.X) / d, (after.Om - before.Om) / d
+        rate = (self._ends_of(after.modes) - self._ends_of(before.modes)) / d
+        dOm = (after.Om - before.Om) / d
+        links = self._link_rates()
         index = {id(e): k for k, e in enumerate(cm._elements)}
         K = np.zeros((n, n))
         for g in cm.analysis._gauss_points:
             H, _ = cm._strain_map(g, X, Om)
             e, xi = cm._locate(g.wall_id, g.position)
-            k, i, j = index[id(e)], e["i"], e["j"]
-            r = (1.0 - xi) * rate[i] + xi * rate[j]
+            k = index[id(e)]
+            r = (1.0 - xi) * rate[k, 0] + xi * rate[k, 1]
             tau = float(r @ e["t"])
-            H[0, :6] += self._beam_row(e, g.position, r)
+            H[0, :6] += self._beam_row(e, g, r, links.get(k, ()))
             H[0, 6 + p:o_a] += g.Nx_local[0] @ dOm[g.dofs] - tau * H[1, 6 + p:o_a]
-            u = dX[3::4] + Y
-            H[0, o_a + m:o_a + 2 * m] += r @ at.in_plane(k, xi) + (1.0 - xi) * u[i] + xi * u[j]
+            du = (after.warping(k, xi) - before.warping(k, xi)) / d
+            H[0, o_a + m:o_a + 2 * m] += r @ at.in_plane(k, xi) + du + (1.0 - xi) * Y[k, 0] + xi * Y[k, 1]
             dd = (after.in_plane(k, xi) - before.in_plane(k, xi)) / d
-            H[0, o_a + 2 * m:] += r @ dd + (1.0 - xi) * dY[i] + xi * dY[j] - tau * g_k[k]
+            H[0, o_a + 2 * m:] += r @ dd + (1.0 - xi) * dY[k, 0] + xi * dY[k, 1] - tau * g_k[k]
             H[1, o_a + 2 * m:] += g_k[k]
             lid = e["wall"].laminate_id
             K += g.weight * H.T @ cm._laws[lid] @ H
             if cm._shear[lid] > 0.0:
                 gam = cm._fields(e, xi)["gam"] @ X[cm._element_dofs(e)]
                 K[o_a + 2 * m:, o_a + 2 * m:] += g.weight * cm._shear[lid] * np.outer(gam, gam)
+        for ((wall_id, end), dof), s in zip(cm.analysis._slip_dofs.items(), slip):
+            row = np.zeros(n)
+            row[6 + p:o_a], row[o_a + 2 * m:] = Om[dof], s
+            K += float(cm.analysis._ends[wall_id][end].shear) * np.outer(row, row)
         return 0.5 * (K + K.T)
 
+    def _link_rates(self) -> Dict[int, List[Tuple[int, _Array, _Array]]]:
+        """Per frame element with an end that hangs off a joint: ``(local warping node, link, its rate
+        along the beam)``, where ``link`` (6,) is the end's warping per beam strain that keeps the arm
+        free of shear, ``-(v . (gamma_xy, gamma_xz) + (r x v) phi)`` (``ThinWalledSectionAnalysis._point``)."""
+        def links(modes: CrossSectionModes) -> List[Tuple[int, int, _Array]]:
+            at = self._ends_of(modes)
+            return [(k, side, -np.array([0.0, 0.0, 0.0, v[0], v[1], at[k, side] @ [v[1], -v[0]]]))
+                    for k, side, v, _ in self._arms(modes)]
+
+        reach = np.eye(6)
+        reach[3:, 3:] = self.modes._shear_reach      # the walls' shear strains per beam strain
+        out: Dict[int, List[Tuple[int, _Array, _Array]]] = {}
+        for a, b, c in zip(links(self.stations[1]), links(self.modes), links(self.stations[3])):
+            out.setdefault(b[0], []).append((3 * b[1], b[2] @ reach, (c[2] - a[2]) @ reach / (2.0 * self.step)))
+        return out
+
     @staticmethod
-    def _beam_row(e, position, r) -> _Array:
-        """``rho n . w`` per beam strain ``[eps_x, kappa_y, kappa_z, gamma_xy, gamma_xz, phi]``."""
+    def _beam_row(e, g, r, links) -> _Array:
+        """The axial strain ``rho n . w`` per beam strain ``[eps_x, kappa_y, kappa_z, gamma_xy, gamma_xz,
+        phi]``, and that of the hanging ends' warping (``_link_rates``) as it changes along the beam."""
         n = e["n"]
-        y, z = position
-        return float(r @ n) * np.array([0.0, 0.0, 0.0, n[0], n[1], n[1] * y - n[0] * z])
+        y, z = g.position
+        row = float(r @ n) * np.array([0.0, 0.0, 0.0, n[0], n[1], n[1] * y - n[0] * z])
+        for j, link, rate in links:
+            row = row + g.Nx_local[0, j] * rate - float(r @ e["t"]) * g.B_local[1, j] * link
+        return row
 
     def beam_coupling(self) -> _Array:
         """The taper's share (6, 6) of the beam strains' plane-section stiffness, right-handed.
@@ -214,12 +316,15 @@ class TaperedCrossSectionModes:
         counts that wall's fibres as inclined.
         """
         cm = self.modes
-        rate = (self.stations[3].node_xy - self.stations[1].node_xy) / (2.0 * self.step)
+        rate = (self._ends_of(self.stations[3]) - self._ends_of(self.stations[1])) / (2.0 * self.step)
+        links = self._link_rates()
+        index = {id(e): k for k, e in enumerate(cm._elements)}
         K = np.zeros((6, 6))
         rows = [0, 1, 2, 4]
         for g in cm.analysis._gauss_points:
             e, xi = cm._locate(g.wall_id, g.position)
-            row = self._beam_row(e, g.position, (1.0 - xi) * rate[e["i"]] + xi * rate[e["j"]])
+            k = index[id(e)]
+            row = self._beam_row(e, g, (1.0 - xi) * rate[k, 0] + xi * rate[k, 1], links.get(k, ()))
             law = cm._laws[e["wall"].laminate_id]
             KZ = law[0][rows] @ g.Z
             K += g.weight * (np.outer(row, KZ) + np.outer(KZ, row) + law[0, 0] * np.outer(row, row))

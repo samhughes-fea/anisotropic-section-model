@@ -356,6 +356,8 @@ class ThinWalledSectionAnalysis:
         if junctions not in JUNCTION_OPTIONS:
             raise ValueError(f"junctions must be one of {JUNCTION_OPTIONS}, got {junctions!r}")
         self.junctions = junctions
+        #: the breaks, stands and foot nodes given by another station (``_joined_as``)
+        self._joints_of: Optional[Tuple[Dict, Dict, Dict]] = None
         if junctions == "faces":
             if hoop == "free":
                 raise NotImplementedError('junctions="faces" needs hoop="deformable" (or "restrained", the section '
@@ -442,6 +444,11 @@ class ThinWalledSectionAnalysis:
         self._breaks: Dict[int, npt.NDArray[np.float64]] = {}
         #: ``{(wall id, end): (the wall under it, the index of its node there)}``
         self._stands: Dict[Tuple[int, int], Tuple[int, int]] = {}
+        #: ``{wall id: the indices of the nodes put in for a foot}``
+        self._foot_nodes: Dict[int, List[int]] = {}
+        if self._joints_of is not None:
+            self._breaks, self._stands, self._foot_nodes = self._joints_of
+            return
         for w in sec.walls:
             s0, s1 = self.wall_span(w.wall_id)
             self._breaks[w.wall_id] = np.linspace(s0, s1, self.n_sub + 1)
@@ -463,6 +470,39 @@ class ThinWalledSectionAnalysis:
                 self._breaks[under] = np.sort(np.append(ends, s))
         for wall_id, e, under, s, _ in feet:
             self._stands[(wall_id, e)] = (under, int(np.argmin(np.abs(self._breaks[under] - s))))
+        for under, ends in self._breaks.items():
+            even = np.linspace(ends[0], ends[-1], self.n_sub + 1)
+            self._foot_nodes[under] = [i for i, s in enumerate(ends) if np.min(np.abs(even - s)) > 1e-12 * ends[-1]]
+
+    def _joined_as(self, other: "ThinWalledSectionAnalysis") -> "ThinWalledSectionAnalysis":
+        """This section with its joints of the kind they are in ``other``, a section with the same
+        points and walls (``junctions="faces"``): the same walls carry on, the same feet have a node
+        under them, on the same wall and in the same element. Two stations of a beam need that to be
+        compared unknown by unknown (``thin_walled.gbt_taper``); each keeps its own faces and lengths."""
+        from anisotropic_section_model.thin_walled.junctions import wall_ends
+
+        sec = self.section
+        c = type(self)(sec, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
+        c._ends = wall_ends(sec, self.laminates, (other.section, other.laminates))
+        breaks: Dict[int, npt.NDArray[np.float64]] = {}
+        for w in sec.walls:
+            s0, s1 = c.wall_span(w.wall_id)
+            ends = np.linspace(s0, s1, self.n_sub + 1)
+            for i in other._foot_nodes[w.wall_id]:
+                # its feet, held off the nodes either side
+                feet = []
+                for (wall_id, e), stand in other._stands.items():
+                    if stand == (w.wall_id, i):
+                        end = c._ends[wall_id][e]
+                        web = sec.wall(wall_id)
+                        lean = 0.0 if end.host is None else float(end.lean)
+                        feet.append(lean if w.start == (web.end if e else web.start) else sec.length(w) - lean)
+                gap = 0.02 * (s1 - s0) / self.n_sub
+                ends = np.insert(ends, i, np.clip(np.mean(feet), ends[i - 1] + gap, ends[i] - gap))
+            breaks[w.wall_id] = ends
+        c._joints_of = (breaks, dict(other._stands), {k: list(v) for k, v in other._foot_nodes.items()})
+        c._build_dofs()
+        return c
 
     def _build_in_plane_dofs(self, first: int) -> int:
         """Number the in-plane unknowns from ``first``: ``(u_y, u_z, theta)`` of the section points
