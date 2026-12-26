@@ -381,7 +381,8 @@ class SectionSpectrum:
         if getattr(analysis, "taper_rates", None) is not None:
             self.tapered = analysis
             analysis = analysis._straight
-        analysis.mesh.require("the spectrum")
+        if omega != 0.0 or spin is not None or prestress is not None:
+            analysis.mesh.require("a spectrum at a frequency, under a spin or a prestress")
         self.analysis = analysis
         self.n_modes = int(n_modes)
         #: the length [m] that nondimensionalises lambda (the larger extent of the section)

@@ -89,10 +89,11 @@ class WallMesh(SectionMesh):
 
     Notes
     -----
-    So far it gives a straight section's 6 x 6, mass, restrained warping and stresses. Other
-    outputs raise ``NotImplementedError``. The ply stresses in the wall's plane are those of
-    laminate theory. The transverse shears have the right resultant but not the right shape
-    through the wall, and ``strain`` leaves out the thickness change.
+    So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, static
+    spectrum and mode bases of straight, curved and twisted sections. Other outputs raise
+    ``NotImplementedError``. The ply stresses in the wall's plane are those of laminate theory.
+    The transverse shears have the right resultant but not the right shape through the wall,
+    and ``strain`` leaves out the thickness change.
     """
 
     heights: List[Tuple[float, float]] = field(default_factory=list)

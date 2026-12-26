@@ -587,6 +587,7 @@ class HygrothermalEndZone:
             raise ValueError(f"end must be 'free' or 'clamped', got {end!r}")
         if side not in ("start", "end"):
             raise ValueError(f"side must be 'start' or 'end', got {side!r}")
+        analysis.mesh.require("a thermal end zone")
         self.analysis = analysis
         self.end = end
         self.side = side

@@ -563,6 +563,12 @@ matrices are smooth in them, so the difference is good to about eight digits. Th
 gives the rates of the mass integrals and of the warping energy. A step that would change the
 mesh (a leaning foot crossing an element end) refuses.
 
+The response to a thermal load (§3.18) and the ply stresses (§3.6) split the same way: the
+first term is their derivative with the ends held, the second the difference of the two
+copies' own responses and stresses, their laws and free resultants held. A sampling point of
+a strength check keeps its fraction of its wall's own span, as it keeps its fraction through
+its ply, so a point at the end of a web moves with the face the web ends at.
+
 ## 4. Algorithm
 
 1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the

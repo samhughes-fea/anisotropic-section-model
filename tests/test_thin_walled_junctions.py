@@ -207,8 +207,6 @@ def test_what_is_not_built_yet_says_so():
     section, laminates = _box(), {1: _cap(0.07), 2: _web(4e-3)}
     with pytest.raises(NotImplementedError, match="deformable"):
         ThinWalledSectionAnalysis(section, laminates, hoop="free", junctions="faces")
-    with pytest.raises(NotImplementedError, match="initial_curvature"):
-        ThinWalledSectionAnalysis(section, laminates, junctions="faces", initial_curvature=(0.0, 0.0, 0.1))
     with pytest.raises(ValueError, match="junctions"):
         ThinWalledSectionAnalysis(section, laminates, junctions="mitre")
     an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
@@ -216,8 +214,11 @@ def test_what_is_not_built_yet_says_so():
         section_derivative(an, LayupParameter(2, 0, "thickness"), benscoter=True)
     with pytest.raises(NotImplementedError, match="second-order"):
         section_derivative(an, LayupParameter(2, 0, "thickness"), geometric=True)
-    with pytest.raises(NotImplementedError, match="hygrothermal"):
-        section_derivative(an, LayupParameter(2, 0, "thickness"), hygrothermal={"dT": {"temperature": 1.0}})
+    curved = ThinWalledSectionAnalysis(section, laminates, junctions="faces", initial_curvature=(0.0, 0.0, 0.1))
+    with pytest.raises(NotImplementedError, match="initial_curvature"):
+        section_derivative(curved, LayupParameter(2, 0, "thickness"))
+    with pytest.raises(NotImplementedError, match="taper"):
+        section_derivative(an, LayupParameter(2, 0, "thickness"), taper=object())
 
 
 @pytest.mark.parametrize("lean", [0.0, 0.15])
@@ -257,3 +258,178 @@ def test_a_ply_that_moves_a_face_changes_more_than_the_wall_laws():
     faces = _section_derivative(ThinWalledSectionAnalysis(section, laminates, junctions="faces"), p, False, False)
     points = _section_derivative(ThinWalledSectionAnalysis(section, laminates), p, False, False)
     assert faces.stiffness[4, 4] > 2.0 * abs(points.stiffness[4, 4])
+
+
+def _heated(lean, laminates=None):
+    """The box with caps and webs that expand, its strength check and a uniform heating."""
+    from laminate_constitutive_model import HygrothermalProperties, HygrothermalState
+
+    from anisotropic_section_model.ply_failure import material_strength
+    from anisotropic_section_model.section_strength import SectionStrength
+
+    if laminates is None:
+        carbon = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0,
+                                     hygrothermal=HygrothermalProperties(-0.5e-6, 30e-6))
+        glass = card_from_constants(40e9, 10e9, 4e9, 0.28, 4e9, 3.5e9, 1900.0,
+                                    hygrothermal=HygrothermalProperties(7e-6, 25e-6))
+        laminates = {1: WallLaminate([make_ply(glass, 4e-3, 45), make_ply(carbon, 0.05, 0),
+                                      make_ply(glass, 4e-3, -45)], offset=0.029),
+                     2: WallLaminate([make_ply(glass, 0.01, 45), make_ply(glass, 0.01, -45)])}
+    load = HygrothermalState(delta_temperature=80.0)
+    an = ThinWalledSectionAnalysis(_box(lean), laminates, junctions="faces")
+    strength = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
+    check = SectionStrength.from_thin_walled(an, strength, points_per_wall=4, points_per_ply=3, loads={"hot": load})
+    return an, laminates, load, check
+
+
+def _stepped(laminates, laminate, ply, kind, h):
+    from anisotropic_section_model.thin_walled.stress_derivative import _with_ply
+
+    return {**laminates, laminate: _with_ply(laminates[laminate], ply, kind, h)}
+
+
+@pytest.mark.parametrize("laminate, ply, kind", [(1, 1, "thickness"), (1, 0, "angle"), (2, 0, "thickness"),
+                                                 (2, 1, "angle")])
+def test_thermal_load_derivatives_match_rebuilt_sections(laminate, ply, kind):
+    from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrothermal_derivative
+    from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
+
+    an, laminates, load, _ = _heated(0.15)
+    d = hygrothermal_derivative(an, load, LayupParameter(laminate, ply, kind))
+    h = 1e-3 if kind == "angle" else 1e-7
+    up, down = (ThinWalledSectionAnalysis(an.section, _stepped(laminates, laminate, ply, kind, e),
+                                          junctions="faces").hygrothermal(load) for e in (h, -h))
+    for mine, name in ((d.free_strains, "free_strains"), (d.forces, "forces")):
+        rate = (getattr(up, name) - getattr(down, name)) / (2 * h)
+        np.testing.assert_allclose(mine, rate, rtol=1e-5, atol=1e-6 * np.abs(rate).max())
+
+
+@pytest.mark.parametrize("laminate, ply, kind", [(1, 1, "thickness"), (2, 1, "angle")])
+def test_ply_stress_derivatives_match_rebuilt_sections(laminate, ply, kind):
+    """Under the section forces and under the heating. A sampling point keeps its fraction of its
+    wall's own span, so the points at a web's ends move with the cap's face. The stresses in the
+    walls' planes are compared closely; the interlaminar ones come from rates along the wall on
+    the recovery's stencil, whose round-off in a rebuilt section needs a larger step."""
+    from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
+
+    _, laminates, _, check = _heated(0.15)
+    param = LayupParameter(laminate, ply, kind)
+    d, d_hot = check.influence_derivative(param), check.load_influence_derivative(param)["hot"]
+    steps = (1e-4, 1e-1) if kind == "angle" else (1e-6, 1e-5)
+    for h, components, rtol in zip(steps, ([0, 1, 5], [2, 3, 4]), (1e-5, 2e-2)):
+        up, down = (_heated(0.15, _stepped(laminates, laminate, ply, kind, e))[3] for e in (h, -h))
+        rate = (up.influence - down.influence) / (2 * h)
+        hot = (up.load_influence["hot"] - down.load_influence["hot"]) / (2 * h)
+        for k in components:
+            assert np.abs(d[:, k] - rate[:, k]).max() <= rtol * np.abs(rate[:, k]).max(), k
+        assert np.abs(d_hot[:, components] - hot[:, components]).max() <= rtol * np.abs(hot).max()
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.15])
+def test_a_curved_beam_with_no_curvature_is_the_straight_section(lean):
+    """The ring model of ``initial_curvature`` ends its walls at the same faces, hangs them from
+    the same joints and lets the same feet slip: at zero rates it is the straight section."""
+    from anisotropic_section_model.solid.section_analysis import T_RATE
+    from anisotropic_section_model.thin_walled.initial_curvature import _Model
+
+    an = ThinWalledSectionAnalysis(_box(lean), {1: _cap(0.07), 2: _web(20e-3)}, junctions="faces")
+    ring = np.linalg.inv(_Model(an, (0.0, 0.0, 0.0)).flexibility(T_RATE))
+    np.testing.assert_allclose(ring, an.stiffness, rtol=0, atol=1e-11 * np.abs(an.stiffness).max())
+
+
+@pytest.mark.parametrize("rates, points_off", [((0.0, 0.0, 1.0), 0.04), ((1.0, 0.0, 0.0), 0.1), ((0.0, 1.0, 0.0), 0.3)])
+def test_a_curved_or_twisted_beam_follows_the_solid_section(rates, points_off):
+    """What twist and curvature do to the stiffness, to first order in the rates, on the box with
+    leaning webs under 70 mm caps: within 4 % of the 2D section's, where the walls run to the
+    section points it is up to 39 % off."""
+    section, laminates = _box(0.15), {1: _cap(0.07), 2: _web(20e-3)}
+    mesh = SectionMesh.from_thin_walled(section, laminates, elements_along=6, rows_per_ply=1)
+    K0 = SolidSectionAnalysis(mesh).stiffness
+    scale = np.sqrt(np.outer(np.diag(K0), np.diag(K0)))
+
+    def first_order(make, k=1e-3):
+        return (make(tuple(k * r for r in rates)) - make(tuple(-k * r for r in rates))) / (2 * k) / scale
+
+    solid = first_order(lambda r: SolidSectionAnalysis(mesh, initial_curvature=r).stiffness)
+    off = {}
+    for junctions in ("faces", "points"):
+        thin = first_order(lambda r, j=junctions: ThinWalledSectionAnalysis(section, laminates, junctions=j,
+                                                                             initial_curvature=r).stiffness)
+        off[junctions] = np.abs(thin - solid).max() / np.abs(solid).max()
+    assert off["faces"] < 0.04
+    assert off["points"] > points_off
+
+
+def test_the_mass_of_a_curved_beam_is_the_solid_sections():
+    """Per unit length of the reference axis, with the metric over each wall's own material."""
+    section, laminates = _box(0.15), {1: _cap(0.07), 2: _web(20e-3)}
+    mesh = SectionMesh.from_thin_walled(section, laminates, elements_along=2, rows_per_ply=1)
+    for rates in ((0.0, 0.3, 0.0), (-0.5, 0.0, 0.2)):
+        thin = ThinWalledSectionAnalysis(section, laminates, junctions="faces", initial_curvature=rates).mass_properties
+        solid = SolidSectionAnalysis(mesh, initial_curvature=rates).mass_properties
+        for key in ("m", "I_yy", "I_zz"):
+            assert thin[key] == pytest.approx(solid[key], rel=1e-4)
+        for key in ("y_m", "z_m"):                # the shift of the mass centre with the metric
+            assert thin[key] == pytest.approx(solid[key], rel=0.01, abs=1e-12)
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.15])
+def test_the_section_under_the_gbt_modes_follows_the_solid_section(lean):
+    """``hoop="restrained"``: the same ends, arms and slips as the deformable section."""
+    section, laminates = _box(lean), {1: _cap(0.07), 2: _web(20e-3)}
+    solid = _diagonal(_solid(section, laminates).stiffness)
+    faces = _diagonal(ThinWalledSectionAnalysis(section, laminates, hoop="restrained", junctions="faces").stiffness)
+    points = _diagonal(ThinWalledSectionAnalysis(section, laminates, hoop="restrained").stiffness)
+    np.testing.assert_allclose(faces, solid, rtol=0.01)
+    assert np.abs(points / solid - 1.0).max() > 0.1
+
+
+def test_gbt_modes_keep_the_junctions_of_their_section():
+    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+
+    section, laminates = _box(0.15), {1: _cap(0.07), 2: _web(20e-3)}
+    modes = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, junctions="faces", n_sub=2))
+    assert modes.analysis.junctions == "faces" and modes.analysis.hoop == "restrained"
+    plain = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, n_sub=2))
+    assert modes.n_rigid == plain.n_rigid                     # the leaning feet add nodes, so modes
+    # the rigid motions of the section strain no wall, hanging ends included
+    B = modes._frame_matrices["B"]
+    assert np.abs(modes._rigid.T @ B @ modes._rigid).max() < 1e-9 * np.abs(B).max()
+    assert np.abs(modes._constraints @ modes._rigid).max() < 1e-9
+    # every frame element lies on its wall's own material
+    for wid, elements in modes._wall_elements.items():
+        s0, s1 = modes.analysis.wall_span(wid)
+        assert sum(modes._elements[i]["le"] for i in elements) == pytest.approx(s1 - s0, rel=1e-12)
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.15])
+def test_the_slowest_end_effect_of_a_gbt_beam_follows_the_solid_section(lean):
+    """The distortion that decays slowest along the beam, against the 2D section's own spectrum:
+    within 6 % with the walls ending at the faces, over 12 % off with them run to the section points."""
+    from anisotropic_section_model.solid import SectionSpectrum, gbt_decay_rates
+    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+
+    section, laminates = _box(lean), {1: _cap(0.07), 2: _web(20e-3)}
+    spectrum = SectionSpectrum(_solid(section, laminates), n_modes=2)
+    off = {}
+    for junctions in ("faces", "points"):
+        modes = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, junctions=junctions, n_sub=2))
+        rates = gbt_decay_rates(modes.stiffness(6, 6), 6, scale=spectrum.length)
+        off[junctions] = spectrum.compare(rates)[0][2]
+    assert off["faces"] < 0.06
+    assert off["points"] > 0.12
+
+
+def test_what_gbt_does_not_build_yet_says_so():
+    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+    from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
+    from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, _section_derivative,
+                                                                         gbt_section_derivative)
+
+    section, laminates = _box(), {1: _cap(0.07), 2: _web(20e-3)}
+    modes = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, junctions="faces"))
+    with pytest.raises(NotImplementedError, match="tapered"):
+        TaperedCrossSectionModes([modes] * 5, 0.1)
+    d = _section_derivative(modes.analysis, LayupParameter(2, 0, "thickness"), False, False)
+    with pytest.raises(NotImplementedError, match="GBT"):
+        gbt_section_derivative(modes, d, 2)
