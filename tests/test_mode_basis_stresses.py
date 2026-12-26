@@ -14,7 +14,7 @@ from laminate_constitutive_model import HygrothermalState, create_default_librar
 from anisotropic_section_model.ply_failure import material_strength
 from anisotropic_section_model.section_analysis import _D6, SectionAnalysis, _q
 from anisotropic_section_model.section_strength import SectionStrength
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial, WallMesh
 from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
@@ -59,6 +59,25 @@ def test_beam_basis_state_gives_the_stresses_of_its_forces(strip, k):
     assert [r[:2] for r in ia] == [r[:2] for r in ib] and len(ia) == 3 * 6
     scale = max(np.abs(p.stress).max() for p in ref)
     np.testing.assert_allclose([r[4] for r in ia], [r[4] for r in ib], atol=1e-6 * scale)
+
+
+def test_the_same_on_shear_deformable_walls():
+    """A ``WallMesh`` box with unlike walls: its fields hold each wall's free thickening too."""
+    ply = create_default_library().get("T300/5208")
+    lams = {1: WallLaminate([make_ply(ply, 1e-3, a) for a in (0, 30)]),
+            2: WallLaminate([make_ply(ply, 1e-3, a) for a in (90, 30)])}
+    b, h = 0.15, 0.06
+    geo = MidlineGeometry({1: (-b, -h), 2: (b, -h), 3: (b, h), 4: (-b, h)},
+                          [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 2), MidlineWall(4, 4, 1, 2)])
+    an = SolidSectionAnalysis(WallMesh.from_thin_walled(geo, lams))
+    basis = solid_mode_basis(an, "beam")
+    for f in np.eye(6):
+        ref = an.point_stresses(forces=f)
+        z, misfit = _state_of(an, basis, [p.strain for p in ref])
+        assert misfit < 1e-8
+        a = np.array([p.stress for p in an.point_stresses(mode_basis=basis, modes=z)])
+        c = np.array([p.stress for p in ref])
+        np.testing.assert_allclose(a, c, atol=1e-7 * np.abs(c).max())
 
 
 def test_any_state_equals_the_ply_check_and_does_not_depend_on_the_frame(strip):
