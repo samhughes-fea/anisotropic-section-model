@@ -330,5 +330,5 @@ tilt = solid_section_derivative(an, TiltParameter(laminate_id=0, ply=0))
 ```
 
 Give the derivative the same basis and loads as the section it belongs to. The mesh must
-carry ply tags, and for a thickness also node velocities: `SectionMesh.from_thin_walled`,
-`SolidSection.from_kernel_mesh` fills both, as the deprecated `SolidSection.from_cut` does.
+carry ply tags, and for a thickness also node velocities: `SectionMesh.from_thin_walled`
+and `SolidSection.from_kernel_mesh` fill both, as does the deprecated `SolidSection.from_cut`.
