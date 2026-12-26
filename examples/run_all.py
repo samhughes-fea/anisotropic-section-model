@@ -13,7 +13,9 @@ Usage:
 
 CI's examples job runs as parallel shards: it sets EXAMPLES_SHARD (from 1) and EXAMPLES_SHARDS,
 read when --shard is not given. The shares are balanced by RUN_TIMES, so every example runs in
-exactly one shard and the shards finish at about the same time.
+exactly one shard and the shards finish at about the same time. On a pull request CI also sets
+EXAMPLES_LANE=fast, which leaves out the examples over about a minute in RUN_TIMES; main, the
+nightly run and a pull request labelled full-ci run them all.
 """
 
 import argparse
@@ -26,16 +28,18 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-# Rough full-solve time of each example in seconds, from a CI run (December 2026), used only to
-# balance the shards. An example not listed counts as DEFAULT_RUN_TIME; refresh the table when
+# Rough full-solve time of each example in seconds, from a CI run (December 2026), used to
+# balance the shards and to leave the slow ones out of the fast lane. An example not listed counts as DEFAULT_RUN_TIME; refresh the table when
 # the shards drift apart (each CI shard prints its examples' times).
 RUN_TIMES = {
-    "01": 14, "02": 86, "03": 15, "04": 29, "05": 91, "06": 30, "07": 8, "08": 23, "09": 32,
-    "10": 9, "11": 56, "12": 16, "13": 3, "14": 82, "15": 17, "16": 35, "17": 49, "18": 9,
-    "19": 21, "40": 164, "41": 5, "42": 32, "43": 6, "44": 17, "45": 1, "46": 11, "47": 147,
-    "48": 14, "49": 8, "50": 10, "51": 16, "52": 70, "53": 5, "54": 20, "55": 12, "56": 20, "57": 130, "58": 80, "59": 245, "62": 75, "63": 100,
+    "01": 21, "02": 130, "03": 12, "04": 29, "05": 98, "06": 32, "07": 18, "08": 41, "09": 40, "10": 8,
+    "11": 95, "12": 23, "13": 4, "14": 245, "15": 20, "16": 28, "17": 38, "18": 10, "19": 22, "40": 202,
+    "41": 8, "42": 40, "43": 14, "44": 8, "45": 1, "46": 10, "47": 106, "48": 12, "49": 7, "50": 11,
+    "51": 31, "52": 103, "53": 1, "54": 18, "55": 10, "56": 11, "57": 129, "58": 36, "59": 200, "62": 42,
+    "63": 117,
 }
 DEFAULT_RUN_TIME = 30
+SLOW = 60  # seconds from which the pull request fast lane leaves an example out
 
 
 def shard_of(scripts: list[Path], shard: int, shards: int) -> list[Path]:
@@ -69,6 +73,10 @@ def main() -> int:
     scripts = sorted(p for p in HERE.glob("[0-9][0-9]_*/*.py") if not p.name.startswith("_"))
     if args.only:
         scripts = [s for s in scripts if s.parent.name[:2] in args.only]
+    if not args.only and os.environ.get("EXAMPLES_LANE") == "fast":
+        slow = [s for s in scripts if RUN_TIMES.get(s.parent.name[:2], DEFAULT_RUN_TIME) >= SLOW]
+        scripts = [s for s in scripts if s not in slow]
+        print(f"Fast lane: leaving out {len(slow)} slow examples: {', '.join(s.parent.name[:2] for s in slow)}")
     if args.shard is None and int(os.environ.get("EXAMPLES_SHARDS") or 1) > 1:
         args.shard = f"{os.environ.get('EXAMPLES_SHARD', '')}/{os.environ['EXAMPLES_SHARDS']}"
     if args.shard is not None:
