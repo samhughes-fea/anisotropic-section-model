@@ -145,3 +145,37 @@ def test_the_layered_route_presses_the_segments_stacks(medial):
     direct = ThinWalledSection.from_geometry(medial, by_kind(LCM))
     assert sum(w.name == BOND_KIND for w in layered.walls) == sum(w.name == BOND_KIND for w in direct.walls) > 0
     assert _numbers(layered)[:3] == pytest.approx(_numbers(direct)[:3], rel=1e-6)
+
+
+def test_an_unbalanced_skin_goes_into_the_bond_turned_half_a_turn(medial):
+    """Each skin's plies keep their fibre direction in space inside the bond.
+
+    The bond runs aft, so its ``e_n`` points to the suction side: the suction skin's
+    plies sit on top in their own order, and the pressure skin's frame is the bond's
+    turned half a turn about the beam axis, so its plies come first, reversed, with
+    their angles negated. The sides are found from the walls' normals, not from the
+    order the kernel lists the bond's layers in.
+    """
+    n = int(round(SKIN / PLY))
+    suction = Laminate.from_angles(GLASS, [30.0] * (n - 1) + [0.0], PLY)
+    pressure = Laminate.from_angles(CARBON, [60.0] + [-15.0] * (n - 1), PLY)
+
+    def laminates(wall):
+        if wall.label.startswith("skin_suction_surface"):
+            return suction
+        if wall.label.startswith("skin_pressure_surface"):
+            return pressure
+        return LCM[wall.kind]
+
+    s = ThinWalledSection.from_geometry(medial, laminates)
+    bond = [w for w in s.walls if w.name == BOND_KIND]
+    assert bond
+    for w in bond:
+        plies = w.laminate.plies
+        bottom, top = plies[:n], plies[n:]
+        assert [p.material.name for p in bottom] == ["carbon"] * n and [p.material.name for p in top] == ["glass"] * n
+        assert [p.angle for p in bottom] == [15.0] * (n - 1) + [-60.0]
+        assert [p.angle for p in top] == [30.0] * (n - 1) + [0.0]
+    # the kernel's own list of the bond's layers does not decide the sides
+    branch = next(b for b in medial.shell_graph().branches if b.kind == BOND_KIND)
+    assert set(branch.layers) == {"skin_suction_surface:trailing_edge", "skin_pressure_surface:trailing_edge"}
