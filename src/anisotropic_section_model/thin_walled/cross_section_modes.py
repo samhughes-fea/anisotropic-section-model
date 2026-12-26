@@ -135,8 +135,8 @@ class CrossSectionModes:
     wall_theory : {"kirchhoff", "mindlin"}
         Ring bending of the walls: thin plates (default) or with transverse shear, for
         sandwich walls.
-    shear_model : laminate_constitutive_model SectionModel, optional
-        Theory that gives the walls' transverse shear stiffness for ``"mindlin"``
+    shear_model : optional
+        laminate-constitutive-model ``SectionModel``: the theory that gives the walls' transverse shear stiffness for ``"mindlin"``
         (``ring_shear_stiffness``). Default ``FSDTModel("equilibrium")``.
 
     Attributes
@@ -492,7 +492,7 @@ class CrossSectionModes:
 
     @property
     def n_sv_warping(self) -> int:
-        """Warping modes always carried: the span of the Saint-Venant warping."""
+        """Warping modes that are always carried, the span of the Saint-Venant warping."""
         return self._warping_basis[1]
 
     @property

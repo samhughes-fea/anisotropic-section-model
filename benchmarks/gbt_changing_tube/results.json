@@ -1,0 +1,57 @@
+{
+ "elements": 48,
+ "walls": 32,
+ "cases": {
+  "linear": {
+   "rigid section": {
+    "flap": 1.035740210267977,
+    "edge": 0.9808373468168343,
+    "torque": 0.4296040515411164
+   },
+   "modes, prismatic sections": {
+    "flap": 1.0360877737142107,
+    "edge": 0.980870304133447,
+    "torque": 0.43355219809399514
+   },
+   "modes, changing sections": {
+    "flap": 1.0135286541132427,
+    "edge": 1.0017569546707334,
+    "torque": 0.9990612698551582
+   }
+  },
+  "transition": {
+   "rigid section": {
+    "flap": 0.896408235920213,
+    "edge": 0.8796829229486514,
+    "torque": 0.3643818203400132
+   },
+   "modes, prismatic sections": {
+    "flap": 0.8966233729199943,
+    "edge": 0.8797207777547832,
+    "torque": 0.36680914252986857
+   },
+   "modes, changing sections": {
+    "flap": 1.005134658170589,
+    "edge": 0.9757101344888165,
+    "torque": 1.0040695902359806
+   }
+  },
+  "steep": {
+   "rigid section": {
+    "flap": 0.7091756189909986,
+    "edge": 0.8399488870092114,
+    "torque": 0.6946695078147417
+   },
+   "modes, prismatic sections": {
+    "flap": 0.7092545685407801,
+    "edge": 0.839964413371504,
+    "torque": 0.6995958263758292
+   },
+   "modes, changing sections": {
+    "flap": 0.9806181633806726,
+    "edge": 0.9303992393274716,
+    "torque": 0.9794835451511049
+   }
+  }
+ }
+}
