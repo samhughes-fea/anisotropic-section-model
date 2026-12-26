@@ -539,8 +539,10 @@ mesh, which decay over a thickness, are not among them.
 pencil through (R2.19): a body force by the points inside each ply, and a pressure by the walls'
 outline. The outline is both faces of every wall and the end faces of walls that end free, each
 turned so that the material lies to its left, and a node's share of a traction on it goes to
-$\mathbf{u}_j$ with $N_j$ and to $\mathbf{b}_j$ with $\zeta N_j$. A face is as long as the reference
-line, so at a corner two inner faces overlap and two outer ones leave a gap, each half a thickness.
+$\mathbf{u}_j$ with $N_j$ and to $\mathbf{b}_j$ with $\zeta N_j$. Where walls run
+smoothly on into each other their faces meet, so the inner face of a curve is the shorter one, as it
+is. At a corner a face is as long as the reference line: two inner faces overlap and two outer ones
+leave a gap, each half a thickness.
 Thermal end zones ([R14](R14_hygrothermal_sections.md), section 3c) use the walls' own decaying modes.
 
 **Elements.** Lagrange elements of order 4 along each wall, with their nodes closer together
@@ -703,7 +705,7 @@ mesh in every flexibility; a heated tube with a web, straight and twisted, keeps
 `tests/test_wall_mesh_modes.py`: decay rates, waves and cut-on frequencies of two boxes, a
 channel and a tube against 2D meshes, straight and curved; the mode bases' uniform states,
 thermal load vector and projected roots; the contract's `mode_basis`; and the sandwich corner.
-`tests/test_wall_mesh_loads.py`: tubes under pressure against $pR/t$ (0.12 % with 64 walls), the
+`tests/test_wall_mesh_loads.py`: tubes under pressure against $pR_i/t$ (0.22 % with 64 walls), the
 outline's resultants, weight, spin and pressure on boxes against 2D meshes, straight and curved,
 the off-axis corner limit, the axial force in a wall of a cooled box from its free or clamped end
 (within 4 % of the far value from one wall depth on), and a strength check that adds pressure to an

@@ -1167,15 +1167,31 @@ flexibility (1e-7 rad/(N m²)) of an elliptical tube 0.4 × 0.2 m, 8 mm T300/520
 | [20]4 | before | 17.0 | 17.6 | 18.2 | 16.0 |
 | | fixed | 16.0 | 16.0 | 16.0 | |
 
+A curve drawn by a face of its wall (a laminate with an `offset`, as blade skins are) was wrong on a
+straight beam too, and more so with more walls. Shear stiffness over the 2D mesh's, round tube of
+mean radius 0.2 m, one 20° ply of T300/5208, reference line on the outer face:
+
+| Wall | | 32 walls | 64 |
+|---|---|---|---|
+| 4 mm | before | 0.79 | 0.62 |
+| | fixed | 1.00 | 1.00 |
+| 30 mm | before | 0.33 | 0.28 |
+| | fixed | 1.00 | 1.00 |
+
+On the same tubes the axial and bending stiffnesses were 11 to 35 % low and the torsional one 21 to
+62 %; all are within 0.2 % now.
+
 **Evidence.** shell-fem's reference case R2 (pretwisted tubes) and the 2D mesh of the same walls.
 
 **Root cause.** At a point where walls do not run in one line they share a full rotation vector.
 Its part about the walls' mean normal turns their normals apart along the beam, by the sine of half
 the turn, and only the walls' twisting moments resist it. They therefore vanish at every vertex
 however small its turn, over about a third of a thickness on each side, and the number of vertices
-grows with refinement.
+grows with refinement. A wall whose material stands off its reference line carries its shear flow at
+a distance from it, which is a twisting moment there, so the vertices cut the shear flow as well.
 
 **Fix.** Two walls that turn by less than 30° share one tilted normal, on the line that halves the
 turn (R2 section 3.12, (R2.18a)). Drawn corners are unchanged (R2 section 6).
 
-**Regression test.** `tests/test_wall_mesh_curved.py::test_a_pretwisted_curve_drawn_as_straight_walls_converges_to_the_solid_section`.
+**Regression tests.** `tests/test_wall_mesh_curved.py::test_a_pretwisted_curve_drawn_as_straight_walls_converges_to_the_solid_section`
+and `test_a_round_tube_drawn_by_a_face_is_the_solid_tube`.

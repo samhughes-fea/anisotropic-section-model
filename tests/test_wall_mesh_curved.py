@@ -147,6 +147,28 @@ def test_a_pretwisted_curve_drawn_as_straight_walls_converges_to_the_solid_secti
     assert np.abs(w128 / ref - 1.0).max() < 0.01
 
 
+@pytest.mark.parametrize("thickness", [(4e-3, 4e-3), (30e-3, 30e-3), (10e-3, 30e-3)])
+@pytest.mark.parametrize("face", [0.5, -0.5])
+def test_a_round_tube_drawn_by_a_face_is_the_solid_tube(thickness, face):
+    """D6 SM-026: walls whose laminates stand off their reference lines meet without a gap. With
+    each wall's own normals the tube of 30 mm walls had a third of its shear stiffness. The tube's
+    quarters have the two thicknesses in turn."""
+    n, R = 32, 0.2
+
+    def diagonal(mesh):
+        return np.diag(SolidSectionAnalysis(mesh).stiffness)
+
+    def tube(radius):
+        at = 2.0 * np.pi * np.arange(n) / n
+        return MidlineGeometry({i + 1: (radius * np.cos(t), radius * np.sin(t)) for i, t in enumerate(at)},
+                               [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, 1 + (4 * i // n) % 2) for i in range(n)])
+
+    laminates = {k + 1: WallLaminate(lam(T300, t / 2, 20, 20).lcm_plies, offset=face * t) for k, t in enumerate(thickness)}
+    got = diagonal(WallMesh.from_thin_walled(tube(R), laminates))
+    ref = diagonal(SectionMesh.from_thin_walled(tube(R), laminates, elements_along=4))
+    assert got == pytest.approx(ref, rel=0.015)
+
+
 def test_the_direction_walls_are_drawn_in_does_not_matter_on_a_smooth_curve():
     laminates, k = {1: lam(ALU, 4e-3, 0)}, (0.0, 0.0, 0.2)
     A, B = (SolidSectionAnalysis(WallMesh.from_thin_walled(ellipse(32, web=True, flip=f), laminates),

@@ -53,6 +53,11 @@ def tube(n):
     return an, SectionLoad.pressure(an.mesh, P, where=lambda y, z: np.hypot(y, z) < inside)
 
 
+def membrane(n):
+    """The n-sided tube's mean hoop stress: the pressure acts on its inner faces."""
+    return P * (R * np.cos(np.pi / n) - T / 2.0) / T
+
+
 def inside(y, z):
     return abs(y) < 0.1999 and abs(z) < 0.0999
 
@@ -66,15 +71,15 @@ def hoop_and_weight(an, stresses):
 
 @pytest.mark.parametrize("n, tol", [(16, 0.025), (64, 0.002)])
 def test_pressurised_tube_reaches_lames_membrane_limit(n, tol):
-    """``p R / t`` round the wall: Lame's mean hoop stress for a thin tube. The n-sided tube is
-    ``cos(pi / n)`` of the circle's radius across its flats."""
+    """``p R_i / t`` round the wall, ``R_i`` the inner radius: Lame's mean hoop stress. The
+    n-sided tube is ``cos(pi / n)`` of the circle's radius across its flats."""
     an, load = tube(n)
     r = SectionLoads(an).response(load)
     assert np.abs(load.resultant(an.mesh)).max() < 1e-9 * P * R
     hoop, w = hoop_and_weight(an, np.array([s[3] for s in r.stresses]))
-    assert hoop @ w / w.sum() == pytest.approx(P * R / T, rel=tol)
+    assert hoop @ w / w.sum() == pytest.approx(membrane(n), rel=tol)
     # no section force, so the tube shortens by Poisson's ratio times the hoop strain
-    assert r.strain_offset[0] == pytest.approx(-0.3 * P * R / T / 70e9, rel=tol)
+    assert r.strain_offset[0] == pytest.approx(-0.3 * membrane(n) / 70e9, rel=tol)
 
 
 def test_outline_is_both_faces_and_the_free_ends():
@@ -150,7 +155,7 @@ def test_thermal_end_zone_of_the_coupled_box(end, curvature):
 
 
 def test_strength_check_superposes_pressure_and_axial_force():
-    """The tube under ``p`` and ``N``: hoop ``p R / t`` and axial ``N / A``."""
+    """The tube under ``p`` and ``N``: hoop ``p R_i / t`` and axial ``N / A``."""
     an, load = tube(64)
     strength = material_strength(Xt=300e6, Xc=300e6, Yt=300e6, Yc=300e6, S12=170e6)
     check = SectionStrength.from_solid(an, strength, loads={"pressure": load})
@@ -163,4 +168,4 @@ def test_strength_check_superposes_pressure_and_axial_force():
     w = np.array([p.weight for p in an._points])
     assert w @ s[:, 0] == pytest.approx(N, rel=1e-6)
     # a 0 degree ply: its 2 axis runs round the tube
-    assert w @ s[:, 1] / w.sum() == pytest.approx(2.0 * P * R / T, rel=2e-3)
+    assert w @ s[:, 1] / w.sum() == pytest.approx(2.0 * membrane(64), rel=2e-3)

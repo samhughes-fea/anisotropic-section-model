@@ -379,8 +379,9 @@ class WallMesh(SectionMesh):
 
     def outline(self) -> List[OutlineEdge]:
         """Both faces of every wall element, and the end faces of walls that end free, each
-        counter-clockwise round the wall. Faces run the length of the reference line: at a
-        corner they overlap inside it and leave a gap outside."""
+        counter-clockwise round the wall. Where walls run smoothly on into each other their faces
+        meet, so the inner face of a curve is the shorter one. At a corner each face runs the
+        length of the reference line: they overlap inside it and leave a gap outside."""
         assert self.stations is not None
         stacks: Dict[int, List[int]] = {}
         for e, station in enumerate(self.stations):
