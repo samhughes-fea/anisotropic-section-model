@@ -7,6 +7,7 @@
   refused.
 - A tube that turns from a circle into an ellipse, clamped, on a small beam (``benchmarks/gbt_changing_tube``)
   against its shell model.
+- With walls that end at each other's faces: the same limits, and one beam described two ways.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall,
                                                    WallLaminate)
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
+from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 from anisotropic_section_model.thin_walled.taper import SectionTaper
 
 WALL = WallLaminate.isotropic(70e9, 0.3, 4e-3)
@@ -135,3 +137,70 @@ def test_changing_tube_follows_its_shell():
     for load, ratio in changing.items():
         assert ratio == pytest.approx(1.0, abs=0.04), load
     assert prismatic["flap"] < 0.92 and prismatic["edge"] < 0.90 and prismatic["torque"] < 0.40
+
+
+# ---------------------------------------------------------------- walls that end at each other's faces
+CAP, WEB = 0.07, 0.02
+
+
+def _capped_box(depth, lean, width=1.0, where="outer"):
+    """Box of outer half depth ``depth`` with 70 mm caps and two webs that lean ``lean`` to a side. The caps'
+    lines are on their outer faces, or through their middle (``where="middle"``): the same material."""
+    h = depth if where == "outer" else depth - 0.5 * CAP
+    a, w, k = 0.7 * width, 0.3 * width, lean * h / depth
+    points = {1: (-a, -h), 2: (-w - k, -h), 3: (w - k, -h), 4: (a, -h), 5: (a, h), 6: (w + k, h), 7: (-w + k, h), 8: (-a, h)}
+    pairs = [(1, 2, 1), (2, 3, 1), (3, 4, 1), (5, 6, 1), (6, 7, 1), (7, 8, 1), (2, 7, 2), (3, 6, 2)]
+    carbon = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
+    glass = card_from_constants(40e9, 10e9, 4e9, 0.28, 4e9, 3.5e9, 1900.0)
+    laminates = {1: WallLaminate([make_ply(carbon, CAP, 0)], offset=0.5 * CAP if where == "outer" else 0.0),
+                 2: WallLaminate([make_ply(glass, WEB / 4, t) for t in (45, -45, -45, 45)])}
+    return ThinWalledSectionAnalysis(MidlineGeometry(points, [MidlineWall(i + 1, *p) for i, p in enumerate(pairs)]),
+                                     laminates, hoop="restrained", junctions="faces")
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.15])
+def test_equal_stations_give_the_prismatic_stiffness_with_faces(lean):
+    tapered = _stations(lambda x: _capped_box(0.33, lean), 0.1)
+    K = tapered.modes.stiffness(3, 1)
+    d = np.sqrt(np.diag(K))
+    np.testing.assert_allclose(tapered.stiffness(3, 1) / np.outer(d, d), K / np.outer(d, d), atol=1e-9)
+    assert not np.any(tapered.beam_coupling())
+
+
+def test_stations_take_the_joints_of_the_middle_one():
+    """Webs that turn from one lean to the other: their feet have a node under them at some stations and
+    not at others, and on the other wall past upright. The stations still compare unknown by unknown."""
+    sections = [_capped_box(0.33, 0.1 + 0.5 * x) for x in (-0.4, -0.2, 0.0, 0.2, 0.4)]
+    assert len({len(a._stands) for a in sections}) > 1
+    tapered = TaperedCrossSectionModes([CrossSectionModes(a) for a in sections], 0.2)
+    mid = tapered.modes.analysis
+    for s, given in zip(tapered.stations, sections):
+        assert s.analysis._stands == mid._stands and s.analysis.n_dof == mid.n_dof
+        for w in given.section.walls:                         # each keeps its own faces
+            np.testing.assert_allclose(s.analysis.wall_span(w.wall_id), given.wall_span(w.wall_id), rtol=1e-12)
+    assert np.linalg.eigvalsh(tapered.stiffness(3)).min() > -1e-6 * tapered.stiffness(3).max()
+
+
+@pytest.mark.parametrize("shape", [lambda s: (0.45 - 0.2 * s, 0.05, 1.3 - 0.6 * s), lambda s: (0.45 - 0.2 * s, 0.2 - 0.4 * s, 1.0)],
+                         ids=["tapered in depth and width", "webs turn past upright"])
+def test_the_taper_of_a_beam_does_not_depend_on_where_the_caps_have_their_lines(shape):
+    """One clamped beam described twice, the caps' lines on their outer faces or through their middle. What the
+    change of shape does to its tip deflections and twist is the same; so are the deflections themselves."""
+    run, n, modes = _benchmark(), 8, 3
+    half = 0.5 * run.LENGTH / n
+
+    def tip(where, tapered):
+        cuts = [_capped_box(*shape(k / (2 * n)), where=where) for k in range(2 * n + 1)]
+        sections = []
+        for k in range(1, 2 * n, 2):
+            near = dict(gbt_neighbours=[cuts[min(max(k + o, 0), 2 * n)] for o in (-2, -1, 1, 2)],
+                        gbt_step=half) if tapered else {}
+            s = SectionAnalysis.from_thin_walled(cuts[k], gbt=True, gbt_modes=modes, **near)
+            sections.append(s if not sections else run.align_gbt_pair(sections[-1], s)[0])
+        return np.array(list(run.solve_cantilever(sections, modes).values()))
+
+    outer, middle = tip("outer", True), tip("middle", True)
+    np.testing.assert_allclose(outer[:2], middle[:2], rtol=2e-3)                       # flap and edge
+    effect = outer / tip("outer", False)
+    assert effect[0] < 0.92                                                            # the taper matters
+    np.testing.assert_allclose(effect, middle / tip("middle", False), rtol=6e-3)

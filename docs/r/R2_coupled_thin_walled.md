@@ -416,8 +416,8 @@ stiff and the sandwich row 11 %.
 
 **Not built** for `junctions="faces"`: sections with `hoop="free"`, which are textbook shear
 flow and stay as they are. `hoop="restrained"` takes the rule, as the section under the GBT
-modes, which follow it too (R5 §3.13); so does a section solved with `initial_curvature`
-(R12 §8). The layup derivatives of those two and the tapered GBT modes are not built yet. Of the layup derivatives (R8 §3.20) the stiffness, flexibility, mass, hygrothermal loads
+modes, which follow it too, on sections that change along the beam as well (R5 §3.13); so does a section solved with `initial_curvature`
+(R12 §8). The layup derivatives of those two are not built yet. Of the layup derivatives (R8 §3.20) the stiffness, flexibility, mass, hygrothermal loads
 and ply stresses are built; the Benscoter and second-order terms and the taper coupling are
 not. Each refuses with the reason.
 
