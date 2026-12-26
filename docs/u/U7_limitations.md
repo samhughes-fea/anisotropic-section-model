@@ -26,9 +26,9 @@
   (`gbt_wall_theory="mindlin"`), which shear in ring bending. Shear-deformable walls for the
   section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
   [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved and twisted sections,
-  with thermal and moisture loads, decaying modes and mode bases
-  (`from_thin_walled(mode_basis=)`); tapered sections and loads along the beam are not built on
-  them yet. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  with thermal and moisture loads, loads along the beam, decaying modes and mode bases
+  (`from_thin_walled(mode_basis=)`); tapered sections are not built on them yet. Pressure on
+  a box with off-axis plies needs the 2D mesh: these walls lose most of the twist it gives. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
   a sandwich box, whose corners give. On open sections
   they are 2 to 4 % soft in torsion, and their corners do not spring in with temperature as a
   solid corner does. Curved walls

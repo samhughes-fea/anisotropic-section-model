@@ -84,6 +84,7 @@ release.
 | FD-076 | The same walls on neighbouring blade cuts, for GBT sections that change shape (`thin_walled.matched_walls.matched_sections`) | [R5](../r/R5_gbt.md) §3.12 | `test_matched_walls.py` | #406 | next |
 | FD-077 | Shear-deformable walls on curved and twisted beams, with thermal and moisture loads (phase 3, T1.3 part 1): `WallMesh` with `initial_curvature` and `hygrothermal`; the walls' free thickening as a known field (`WallMesh.free_stretch`, `SectionMesh.free_stretch`, `section_analysis.field_strain`) | [R2](../r/R2_coupled_thin_walled.md) §3.12 (R2.21) | `test_wall_mesh_curved.py` | #405 | next |
 | FD-078 | Decaying modes and mode bases on shear-deformable walls (phase 3, T1.4): `SectionSpectrum` and `solid_mode_basis` on `WallMesh`, straight, curved and twisted; `SectionAnalysis.from_thin_walled(mode_basis=, mode_basis_modes=)`; contract 3.22 | [R2](../r/R2_coupled_thin_walled.md) §3.12 | `test_wall_mesh_modes.py` | #410 | next |
+| FD-079 | Loads along the beam on shear-deformable walls (phase 3, T2): `SectionLoads` (pressure, weight, centrifugal, any body force), `HygrothermalEndZone` and `SectionStrength.from_solid(loads=)` on `WallMesh`, straight, curved and twisted; `SectionMesh.outline`, `WallMesh.outline` | [R2](../r/R2_coupled_thin_walled.md) §3.12, [R15](../r/R15_section_loads.md) | `test_wall_mesh_loads.py` | #415 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

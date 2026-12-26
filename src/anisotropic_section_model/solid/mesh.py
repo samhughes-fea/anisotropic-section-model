@@ -41,6 +41,12 @@ from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
 from anisotropic_section_model.thin_walled.laminate import material_lookup
 
 
+#: an edge of the outline: ``(nodes, mid-point, [(weight, N, dN), ...])`` with ``N`` the shape
+#: functions of ``nodes`` and ``dN`` their derivatives counter-clockwise round the material
+OutlineEdge = Tuple[npt.NDArray[np.int64], npt.NDArray[np.float64],
+                    List[Tuple[float, npt.NDArray[np.float64], npt.NDArray[np.float64]]]]
+
+
 @dataclass(frozen=True)
 class QuadraturePoint:
     element: int
@@ -217,6 +223,11 @@ class SectionMesh:
         """A displacement field the free strains make that the section's unknowns cannot
         (None for a 2D mesh, whose unknowns can make any): ``(g, grad)`` at each of ``points``,
         the field (n, 3) and its gradients along ``y`` and ``z`` (n, 2, 3)."""
+        return None
+
+    def outline(self) -> Optional[List[OutlineEdge]]:
+        """The edges a pressure acts on, for a mesh whose elements' own edges are not its
+        surface (None for a 2D mesh: ``section_loads.boundary_edges``)."""
         return None
 
     def require(self, what: str) -> None:
