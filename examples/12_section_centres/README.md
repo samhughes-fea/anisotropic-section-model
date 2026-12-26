@@ -120,8 +120,8 @@ G I_p as the torsional stiffness, is wrong by these factors.
 `SectionAnalysis.from_isotropic` keeps them apart: its `stiffness[5, 5]` is G J_t and its
 `mass_matrix()[5, 5]` is ρ I_p, to round-off.
 
-**Principal axes.** On the box with no symmetry the major principal axis of the mass
-moments is 89.3° from X and that of the bending stiffness 84.8°, 4.5° apart, through
+**Principal axes.** On the box with no symmetry the axis of the larger mass
+moment is 0.7° from X and that of the larger bending stiffness 5.2°, 4.5° apart, through
 different centres. The carbon flange is about 4 times stiffer than the aluminium for
 its density, so it pulls the bending axes more than the mass axes. Both match their
 closed forms from walls weighted by ρ t and by E t.

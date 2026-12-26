@@ -1304,8 +1304,9 @@ class SectionAnalysis:
     def principal_axes(self) -> Tuple[float, Tuple[float, float]]:
         """Principal angle and centroidal mass moments ``(I_1, I_2)`` of this section.
 
-        The angle is from ``X`` toward ``Y``, in ``[-π/2, π/2)``, and ``I_1`` is the larger
-        moment, from the mass second moments about the mass centre.
+        The angle is from ``X`` toward ``Y``, in ``[-π/2, π/2)``, and ``I_1``, the larger
+        moment, is about the axis at that angle, from the mass second moments about the mass
+        centre.
         """
         from anisotropic_section_model.geometry_to_properties import principal_axes_from_mass
 

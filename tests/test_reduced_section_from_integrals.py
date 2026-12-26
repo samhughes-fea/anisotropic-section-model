@@ -2,6 +2,8 @@
 
 import math
 
+import pytest
+
 from anisotropic_section_model.geometry_to_properties import (
     principal_axes_from_mass,
     principal_axes_from_moments,
@@ -89,6 +91,23 @@ def test_full_section_exports_principal_axes():
     theta, moments = principal_axes_from_mass(sa.mass)
     assert sa.principal_angle == theta
     assert sa.principal_moments == moments
-    assert math.isclose(abs(theta), math.pi / 2)      # frame B: the engine's y axis is B's Y
+    assert math.isclose(theta, 0.0, abs_tol=1e-12)    # the larger moment, I_XX, is about X
     assert math.isclose(moments[0], rho * I_z)
     assert math.isclose(moments[1], rho * I_y)
+
+
+@pytest.mark.parametrize("degrees", [0, 20, 45, 70, 90, -20, -45])
+@pytest.mark.parametrize("frame", ["B", "engine"])
+def test_mass_principal_axis_of_a_turned_strip_is_across_it(degrees, frame):
+    """The larger moment of a strip turned by any angle is about the axis across it (#430)."""
+    a, m, long, thin, x0, y0 = math.radians(degrees), 2.0, 0.3, 0.001, 0.4, -0.7
+    c, s = math.cos(a), math.sin(a)
+    xx = m * (long * c * c + thin * s * s + x0 * x0)
+    yy = m * (long * s * s + thin * c * c + y0 * y0)
+    xy = m * ((long - thin) * c * s + x0 * y0)
+    mass = ({"m": m, "X_m": x0, "Y_m": y0, "I_YY": xx, "I_XX": yy, "I_XY": xy} if frame == "B" else
+            {"m": m, "y_m": x0, "z_m": y0, "I_zz": xx, "I_yy": yy, "I_yz": xy})
+    theta, moments = principal_axes_from_mass(mass)
+    assert math.isclose(math.cos(theta - a), 0.0, abs_tol=1e-12)
+    assert math.isclose(moments[0], m * long)
+    assert math.isclose(moments[1], m * thin, rel_tol=1e-9)

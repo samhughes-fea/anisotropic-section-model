@@ -324,19 +324,26 @@ def weighted_moments(lams, walls, weight):
     return {"centre": [Xc, Yc], "XX": tot[3] - m * Xc**2, "YY": tot[4] - m * Yc**2, "XY": tot[5] - m * Xc * Yc}
 
 
+def larger_moment_axis(c):
+    """Angle from X of the axis with the larger moment: the direction the section spreads least
+    in, the first eigenvector of its (X^2, X Y; X Y, Y^2) tensor; in [-pi/2, pi/2)."""
+    x, y = np.linalg.eigh([[c["XX"], c["XY"]], [c["XY"], c["YY"]]])[1][:, 0]
+    return float((math.atan2(y, x) + math.pi / 2) % math.pi - math.pi / 2)
+
+
 def principal_results(lib):
     sec, lams, walls = asymmetric_box(lib)
     sa = SectionAnalysis.from_thin_walled(sec.analysis)
     th_m, (m1, m2) = principal_axes_from_mass(sa.mass)
-    # bending: the second-moment tensor of E about the tension centre, X first as for the mass
-    th_e, (e1, e2) = principal_axes_from_moments(sec.EI_YY, sec.EI_XX, sec.EI_XY)
+    # bending: the moments of E about the tension centre, the one about X first
+    th_e, (e1, e2) = principal_axes_from_moments(sec.EI_XX, sec.EI_YY, sec.EI_XY)
     cm = weighted_moments(lams, walls, lambda lam: sum(p.thickness * p.material.density for p in lam.plies))
     ce = weighted_moments(lams, walls, lambda lam: wall_props(lib, lam)["Et"])
     return {"mass": {"angle": th_m, "moments": [m1, m2], "centre": [sa.mass["X_m"], sa.mass["Y_m"]],
                      "method angle": sa.principal_angle,
-                     "closed": {"angle": principal_axes_from_moments(cm["XX"], cm["YY"], cm["XY"])[0], **cm}},
+                     "closed": {"angle": larger_moment_axis(cm), **cm}},
             "bending": {"angle": th_e, "moments": [e1, e2], "centre": list(sec.centroid),
-                        "closed": {"angle": principal_axes_from_moments(ce["XX"], ce["YY"], ce["XY"])[0], **ce}},
+                        "closed": {"angle": larger_moment_axis(ce), **ce}},
             "contour": [[list(map(float, sec.points[i])), list(map(float, sec.points[j]))]
                         for i, j in zip(sec.start, sec.end)],
             "kind": ["cap" if w.name == "top" else "al" for w in sec.walls],
