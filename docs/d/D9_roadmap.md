@@ -131,7 +131,8 @@ change as their plies strain, by laminate theory in a gradual turn and from a sm
 of the corner in a sharp one; the curved walls of T3.1 need the same law. T1.3 part 2 adds the 6 x 6 and stresses of tapered
 sections, whose walls and corners may turn along the beam (R2 section 3.14). `junctions="faces"` ends the walls at each other's faces
 (R2 section 3.15), as the Kirchhoff walls' option does. The default stays rigid
-until the exit test. Open: joints of three or more walls, and corners of sandwich walls.
+until the exit test. A joint of three walls takes its law from a small 2D
+section as a sharp corner does (R2 section 3.16). Open: corners of sandwich walls.
 
 ```{mermaid}
 flowchart TB

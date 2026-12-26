@@ -673,6 +673,31 @@ The sections of the table in 3.11, solid over thin-walled, with four elements al
 (The Kirchhoff columns differ from 3.11's by up to 2 %: the solid mesh here is the one of the tests, six elements along
 each wall and one row per ply.) Run to the section points, the same walls are up to 56 % too soft in shear.
 
+### 3.16 Joints of three walls
+
+A web's foot does to the wall it stands on, and that wall to the web, what the two walls of a corner do to
+each other (3.13). The angles between the walls change as they strain, and a moment at the web's foot
+works on that change: a web that bends drives a shear flow round the cells beside it. With
+$\mathbf{e}_j = (\varepsilon_{xx}, \varepsilon_{ss}, \gamma_{xs})$ the mid-line strains of wall $j$ going
+out of the joint, the turn of wall $k$ against the first is
+
+\begin{equation*}
+\varphi_k - \varphi_1 = \sum_j \mathbf{r}_{kj}\cdot\mathbf{e}_j + \varphi_{T,k} .
+\tag{R2.29}
+\end{equation*}
+
+The numbers come from the joint solved alone as a small 2D section with legs of 8 thicknesses, as for a sharp corner, under a
+strain along the beam, under each way a shear flow can split between the walls, and under a pull through the
+two walls that run on in line. The loads are fewer than the strains, so (R2.29) uses the smallest
+numbers that fit them: one on $\varepsilon_{xx}$, one on the mean $\varepsilon_{ss}$ of the two walls in line and one on each
+$\gamma_{xs}$. The plies' free strains give $\varphi_T$. The normals of the two walls in line stay
+continuous along the beam; the web's is free. Under a web that ends at a face (3.15) the
+wall below is one wall, so only the web's turn against it is held.
+
+The 2D joint is drawn as the 2D mesh of the whole section draws it: the web stands on the face of the wall
+it meets. Joints that this mesh can only tie (four or more walls, three with no two within 30° of a line,
+two walls in line with different plies) keep their angles.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -790,12 +815,17 @@ checked ([D9](../d/D9_roadmap.md)).
   ([example 64](../../examples/64_corner_boxes/)), the strain along the beam within 5e-6; cooled at a pretwist, the change of
   twist is within 3 % and 1 %. The most demanding layup is an unsymmetric one, [30/−10]. The
   open sections' loss of torsional stiffness at sharp corners stays, and so does the stiff corner of
-  a sandwich. Joints of three or more walls stay rigid, and so do walls that
-  carry on in one line. A free strain that varies through a ply counts at the corner by its mean.
+  a sandwich. Walls that carry on in one line keep their angle. With quasi-isotropic plies the change of twist under
+  cooling is 11 % too large, and 25 % (5e-6 rad/m) on a box with a web. A free strain that varies through a ply counts at the corner by its mean.
+- **Joints of three walls (3.16).** On a 0.4 m x 0.2 m box with a web at 1 bar in one of its two cells, 4 mm walls,
+  the twist is 5 to 11 % above the 2D mesh's in four layups. With rigid web joints it is 35 % too small with
+  [20/−20]s walls and half with [45/−45]s. The law also carries shear stiffness: with rigid corners and
+  joints that box is 15 % soft in $GA_z$ with [45/−45]s walls, and within 1.5 % with `corners="straining"`. Joints of
+  four or more walls, and others the small 2D section cannot mesh without ties, stay rigid.
 - **Tapered beams (3.14).** Compared by the part of the 6 x 6 that is odd in the taper, plies turning with
   their walls, on 4 mm walls of a 0.4 m x 0.2 m box whose corners move by up to 10 mm per metre: within
   2 % of the largest such term of the 2D mesh for section points that move at will, 6 % for walls that turn
-  against each other (rigid corners: 20 %) and 5 % on a two-cell box, whose web joints stay rigid. At four times the rates the two differ
+  against each other (rigid corners: 20 %) and 1 % on a two-cell box. At four times the rates the two differ
   by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
   out, are as large.
 - **Shear-deformable walls that end at faces (3.15)** are for sections that do not change along the
@@ -843,6 +873,8 @@ torsional stiffness at an open section's corners, and the refusals.
 `tests/test_wall_mesh_faces.py`: walls that end at faces (3.15) against the 2D solid section with thin,
 thick, sandwich and leaning joints, mass, a twisted beam, weight, free growth, and a box drawn
 by its outer faces against the same box drawn by its mid-lines, to round-off.
+`tests/test_wall_joint.py`: joints of three walls (3.16) against a fine 2D mesh of a box with a web:
+pressure in one cell, shear stiffness, cooling at a pretwist, and a web drawn either way.
 `tests/test_wall_mesh_curved.py`: what curvature and twist do to the 6 x 6 of two boxes and a
 channel against the 2D mesh of the same walls (within 7 % of the change), mass, restrained
 warping and stress resultants on a curved and twisted box, the free strains of straight

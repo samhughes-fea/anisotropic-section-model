@@ -68,6 +68,7 @@ tests/test_wall_corner.py::test_sharp_corners_under_pressure_are_the_solid_secti
 tests/test_wall_corner.py::test_curved_and_twisted_box
 tests/test_wall_corner.py::test_corners_of_a_cooled_box_spring_in
 tests/test_wall_corner.py::test_end_zone_of_a_cooled_box
+tests/test_wall_joint.py::test_a_web_that_bends_twists_the_section
 tests/test_wall_mesh_loads.py::test_thermal_end_zone_of_the_coupled_box
 tests/test_wall_mesh_tapered.py::test_what_a_taper_does_to_the_stiffness
 tests/test_wall_mesh_tapered.py::test_walls_that_thicken_together_change_next_to_nothing
