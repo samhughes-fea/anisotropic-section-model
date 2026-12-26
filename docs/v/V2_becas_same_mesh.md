@@ -45,7 +45,7 @@ input agrees to $10^{-11}$ (the benchmark's README gives the evidence).
 `benchmarks/becas_same_mesh/stresses.py` (parity check C1) compares what is recovered from the
 solution: the 3D stresses at the element centres, in section and in material axes, and BECAS's
 Tsai-Wu failure index, for a general load on the built composite cases and on a composite blade
-cut meshed by `solid.from_geometry.section_mesh_from_cut`. The adapter writes `FAILMAT.in`
+cut, whose mesh is stored (`blade_cut_mesh.npz`). The adapter writes `FAILMAT.in`
 (`write_failmat`) and the driver reads BECAS's element-centre values (`run_becas(loads=)`).
 BECAS's Tsai-Wu index is the failure function $a + b$ itself, so it is run at the load and at twice
 the load: the two indices give $a$ and $b$ per element and the exposure $f$ with
