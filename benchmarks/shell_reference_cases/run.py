@@ -701,14 +701,14 @@ def report(results: Dict[str, Any], ref: Dict[str, Any]) -> str:
     motions = ["u under fx", "v under fy", "w under fz", "twist under mz", "couplings"]
     for case, title in (("R2", "Straight, pretwisted and curved tubes"), ("R3", "Tapered and sandwich tubes")):
         if case in results:
-            out += [f"## {case} · {title}", "", "`couplings` is the largest error of the other motions over the geometric mean "
-                    "of the two direct ones.", ""]
+            out += [f"## {case} · {title}", "", ("`couplings` is the largest error of the other motions over the geometric mean "
+                    "of the two direct ones."), ""]
             out += _table(["Tube", "model", *motions],
                           [[tube.replace("_", " "), m, *(f"{100.0 * x:+.1f} %" for x in e.values())]
                            for tube, models in results[case].items() for m, e in models.items()])
     if "R4" in results:
-        out += ["## R4 · Heated and moist tubes", "", "Extension and twist at the tip (µm, µrad); growth and distortion of the "
-                "section at mid-span (1e-6).", ""]
+        out += ["## R4 · Heated and moist tubes", "", ("Extension and twist at the tip (µm, µrad); growth and distortion of the "
+                "section at mid-span (1e-6)."), ""]
         rows = []
         for state, models in results["R4"].items():
             for m, v in models.items():
@@ -716,15 +716,15 @@ def report(results: Dict[str, Any], ref: Dict[str, Any]) -> str:
                                                            ("extension", "twist", "growth", "distortion"))])
         out += _table(["Tube / state", "model", "extension", "twist", "growth", "distortion"], rows)
     if "R5" in results:
-        out += ["## R5 · Clamp and ply drop", "", "Wall forces and strains over the far-field value (`shear` over beam bending, "
-                "`torque` over the shear flow).", ""]
+        out += ["## R5 · Clamp and ply drop", "", ("Wall forces and strains over the far-field value (`shear` over beam bending, "
+                "`torque` over the shear flow)."), ""]
         rows = [[f"{part}: {k.replace('_', ' ')}", *(", ".join(f"{x:.3f}" if abs(x) > 1e-2 else f"{x:.4e}" for x in v[m])
                                                      for m in ("shell", "modes"))]
                 for part, group in results["R5"].items() for k, v in group.items()]
         out += _table(["Quantity", "shell", "modes"], rows)
     if "R6" in results:
-        out += ["## R6 · A tape at a rule's angle", "", "Tip extension (µm) and twist (µrad) under the axial load and the "
-                "torque.", ""]
+        out += ["## R6 · A tape at a rule's angle", "", ("Tip extension (µm) and twist (µrad) under the axial load and the "
+                "torque."), ""]
         rows = [[tube, m, *(f"{1e6 * v[k]:.2f}" if k in v else "–" for k in
                             ("axial_extension", "axial_twist", "torque_extension", "torque_twist"))]
                 for tube, models in results["R6"].items() for m, v in models.items()]
