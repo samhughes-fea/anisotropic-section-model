@@ -622,6 +622,57 @@ finite is the reaction $\mathbf{r} = C\varepsilon$. The corner's part of the equ
 is therefore taken with $\mathbf{r}'$ from the station's own prismatic solution and its change along the
 beam, where the large parts cancel exactly. The result then does not depend on $C$.
 
+### 3.15 Shear-deformable walls that end at each other's faces
+
+`WallMesh.from_thin_walled(junctions="faces")` gives the walls of 3.12 the ends of 3.11: the same
+faces, the same mid-plane joints at corners, the same foot under a web that leans. What a buried part
+does needs less said here than on Kirchhoff walls, because these walls have normals of their own.
+A web's end at the height $h$ above the reference line of the wall it stands on is a point of
+that wall's normal, and moves with it:
+
+\begin{equation*}
+\mathbf{u}_{end} = \mathbf{u} + h\,\mathbf{b},
+\tag{R2.27}
+\end{equation*}
+
+with $\mathbf{b}$ the turn of the normal (3.12) where the foot stands. The web's shear flow $q$ at the
+height $h$ then loads the wall with the line moment of 3.11, and the wall's own transverse shear lets the
+normal turn under it. The slip of (R2.13) for a line is part of the solution, with no unknown
+added for it.
+
+A foot has a width $b$, though, and under it the turn is less, by the factor $f(b/\ell)$ of
+(R2.13). The foot therefore holds the wall it stands on against transverse shear, as one more
+point of the strain energy:
+
+\begin{equation*}
+U_{foot} = \tfrac12\,K\,\gamma_{xn}^2,
+\qquad
+K = 2\sqrt{S D}\left(\frac{1}{f(b/\ell)} - 1\right),
+\tag{R2.28}
+\end{equation*}
+
+so that a line moment $m$ turns it by $m f/(2\sqrt{SD})$. $K$ vanishes with the width of the foot. At a corner
+each wall hangs from the joint by its own normal, and a corner that changes its angle (3.13) takes the
+law of the corner drawn by the mid-planes.
+
+Two walls that carry on with a small turn still meet at the section point: the bisector of 3.11
+belongs to walls that are curved.
+
+The sections of the table in 3.11, solid over thin-walled, with four elements along each wall:
+
+| Section | $GA_z$ Kirchhoff | $GA_z$ shear-deformable | $GJ$ Kirchhoff | $GJ$ shear-deformable |
+|---|---|---|---|---|
+| 20 mm caps, 4 mm webs | 1.005 | 1.003 | 1.004 | 1.003 |
+| 70 mm caps, 4 mm webs | 0.999 | 0.999 | 0.997 | 0.999 |
+| 70 mm caps, 20 mm webs | 1.000 | 1.001 | 1.000 | 1.001 |
+| 120 mm caps, 20 mm webs | 0.985 | 0.986 | 0.986 | 0.991 |
+| 70 mm caps, 20 mm webs leaning 37° | 1.018 | 1.018 | 1.010 | 1.011 |
+| 120 mm caps, 20 mm webs leaning 37° | 1.010 | 1.011 | 1.001 | 1.007 |
+| 34 mm sandwich panels, 4 mm webs | 0.995 | 1.016 | 0.997 | 1.012 |
+
+(The Kirchhoff columns differ from 3.11's by up to 2 %: the solid mesh here is the one of the tests, six elements along
+each wall and one row per ply.) Run to the section points, the same walls are up to 56 % too soft in shear.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -747,6 +798,10 @@ checked ([D9](../d/D9_roadmap.md)).
   against each other (rigid corners: 20 %) and 5 % on a two-cell box, whose web joints stay rigid. At four times the rates the two differ
   by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
   out, are as large.
+- **Shear-deformable walls that end at faces (3.15)** are for sections that do not change along the
+  beam; a tapered one is refused by name. A wall's elements must be short enough to follow the turn
+  of its normal beside a foot: one element along each wall of the thick-cap boxes gives $GA$ and $GJ$ within 1 % of
+  four.
 - **Walls in separate pieces** have nothing to hold them in place in the section plane, so a
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
@@ -785,6 +840,9 @@ centres, mass, restrained warping), a sandwich box against the solid section, Op
 shell-wall sections ([V10](../v/V10_opensg.md)), ply stresses against laminate theory, stress
 resultants against the section forces, a turned section, a wall cut in two, the loss of
 torsional stiffness at an open section's corners, and the refusals.
+`tests/test_wall_mesh_faces.py`: walls that end at faces (3.15) against the 2D solid section with thin,
+thick, sandwich and leaning joints, mass, a twisted beam, weight, free growth, and a box drawn
+by its outer faces against the same box drawn by its mid-lines, to round-off.
 `tests/test_wall_mesh_curved.py`: what curvature and twist do to the 6 x 6 of two boxes and a
 channel against the 2D mesh of the same walls (within 7 % of the change), mass, restrained
 warping and stress resultants on a curved and twisted box, the free strains of straight

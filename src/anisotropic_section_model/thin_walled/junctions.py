@@ -75,13 +75,16 @@ class WallEnd(NamedTuple):
     along its normal: the joint is where the mid-planes meet, and the wall's end hangs from it
     along its own normal, as every point of a Kirchhoff wall does. ``host`` and ``lean``: a wall that
     ends on a face stands a distance ``lean`` [m] along wall ``host`` from the section point, where
-    the normal of ``host`` through its foot meets the reference line; 0 for a wall square to the face."""
+    the normal of ``host`` through its foot meets the reference line; 0 for a wall square to the face.
+    ``grip``: line moment per turn [N] by which the foot's width stiffens the host against turning
+    under it, over a foot on a line, for walls that shear themselves (``solid.wall_mesh``)."""
 
     clear: Any = 0.0
     shear: Any = None
     rise: Any = 0.0
     host: Any = None
     lean: Any = 0.0
+    grip: Any = 0.0
 
 
 class _Stack:
@@ -116,16 +119,16 @@ def _stack(lam: WallLaminate) -> _Stack:
     return _Stack(*_heights(lam))
 
 
-def _foot_shear(stacks: List[_Stack], arm: Any, width: Any) -> Any:
-    """Shear flow per slip of a foot ``width`` wide at height ``arm`` over the plates that run
-    under it: one on each side, or one for both."""
+def _foot_turn(stacks: List[_Stack], width: Any) -> Tuple[Any, Any]:
+    """Line moment per turn of the plates that run under a foot, one on each side or one for both,
+    and the mean turn under a foot ``width`` wide against that under a line."""
     sides = stacks if len(stacks) == 2 else 2 * stacks
     k = sum(np.sqrt(s.shear * s.twist) for s in sides)
     under = stacks[0]
     b = width / np.sqrt(under.twist / under.shear)
     # mean turn over the width, against that of a line
     spread = 2.0 * (b - 1.0 + np.exp(-b)) / b**2 if abs(b) > 1e-3 else 1.0 - b / 3.0
-    return k / (arm**2 * spread)
+    return k, spread
 
 
 class _Kind(NamedTuple):
@@ -179,9 +182,11 @@ def _joint(out: Array, normal: Array, stacks: List[_Stack], kind: Optional[_Kind
                 arm = arm + (face - stacks[i].centre) * np.sign(sine) / len(on)
             else:
                 width = stacks[k].thickness / abs(float(out[k] @ normal[on[0]]))
+                turn, spread = _foot_turn([stacks[i] for i in on], width)
                 host = kind.hosts[k]
-                ends[k] = WallEnd(float(clear), float(_foot_shear([stacks[i] for i in on], arm, width)),
-                                  0.0, host, float(clear) * float(out[k] @ out[host]))
+                ends[k] = WallEnd(float(clear), float(turn / (arm**2 * spread)),
+                                  0.0, host, float(clear) * float(out[k] @ out[host]),
+                                  float(turn * (1.0 / spread - 1.0)))
         return ends
     if m > 2 or abs(float(out[a][0] * out[b][1] - out[a][1] * out[b][0])) < MIN_SINE:
         return ends
