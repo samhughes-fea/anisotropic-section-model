@@ -47,7 +47,8 @@ the kernel section jet's ``layer_assignment(extents)`` (``blade.probe(field, s)`
 each mid-surface segment of ``jet.cut`` its own
 layer keys and thicknesses; ``segment_laminates`` (and
 ``ThinWalledSection.from_layered_cut``) then take one laminate per segment from a
-``laminate_for(keys, thicknesses, z)`` callable, as a ply book gives it.
+``laminate_for(keys, thicknesses, z)`` callable, as a ply book gives it. The fibre
+angles the kernel reports for layers with a fibre rule are passed on as ``angles=``.
 """
 
 from __future__ import annotations
@@ -55,6 +56,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
+import math
 import warnings
 
 import numpy as np
@@ -158,6 +160,14 @@ def segment_laminates(cut, layers, laminate_for, thickness_tol: Optional[float] 
     ``Laminate`` (a ply book such as plybook's ``PlyBook.laminate`` fits; this package
     never imports one) or a ``WallLaminate``.
 
+    Where the report carries fibre angles (``layers.layer_angles``, from layer extents
+    with a fibre rule), a segment with a layer that has one is asked for as
+    ``laminate_for(keys, thicknesses, z, angles=angles)``: one angle per layer in
+    radians about the segment's normal from the beam axis projected onto the wall, NaN
+    for a layer without a rule, which keeps the angle ``laminate_for`` gives it. Every
+    other segment is asked for as before, so a ``laminate_for`` without ``angles`` keeps
+    working where no rule is used.
+
     The segment lies on its outermost wall's mid-surface, where the geometry puts it.
     On skins and caps the stack keeps its outer face on the outer mould line, so its
     offset is the returned laminate's less half the thickness it adds inside that
@@ -174,20 +184,36 @@ def segment_laminates(cut, layers, laminate_for, thickness_tol: Optional[float] 
         raise ValueError(f"the layer assignment has {len(layers.layers)} segments but the cut has {len(segments)}; "
                          "make it from this cut")
     z = float(getattr(cut, "z", getattr(layers, "z", 0.0)))
+    layer_angles = tuple(getattr(layers, "layer_angles", ()) or ())
+    if layer_angles and len(layer_angles) != len(segments):
+        raise ValueError(f"the layer assignment has angles for {len(layer_angles)} segments but the cut has "
+                         f"{len(segments)}; make it from this cut")
     calls: Dict[Tuple, Any] = {}
     placed: Dict[Tuple, Any] = {}
     out = []
     for k, seg in enumerate(segments):
         walls = [cut.wall(label) for label in seg.layers]
         keys = tuple(layers.layers[k])
+        angles: Optional[Tuple[float, ...]] = None
         if keys:
+            if layer_angles:
+                angles = tuple(float(a) for a in layer_angles[k])
+                if len(angles) != len(keys):
+                    raise ValueError(f"segment {k} has {len(keys)} layers but {len(angles)} fibre angles")
+                if all(math.isnan(a) for a in angles):
+                    angles = None  # no layer here has a rule
             thicknesses = tuple(float(t) for t in layers.layer_thicknesses[k])
         else:
             keys = tuple(seg.layers)
             thicknesses = tuple(float(w.thickness) for w in walls)
-        call = (keys, thicknesses, z)
+        # NaN is not equal to itself, so a layer without a rule is None in the key
+        rules = None if angles is None else tuple(None if math.isnan(a) else a for a in angles)
+        call = (keys, thicknesses, z, rules)
         if call not in calls:
-            lam = laminate_for(keys, thicknesses, z)
+            if angles is None:
+                lam = laminate_for(keys, thicknesses, z)
+            else:
+                lam = laminate_for(keys, thicknesses, z, angles=angles)
             if isinstance(lam, WallLaminate):
                 lam = lam.laminate
             if not isinstance(lam, Laminate):
