@@ -574,11 +574,11 @@
  },
  "anisotropic_section_model.solid.compare_cut": {
   "kind": "function",
-  "signature": "(cut, laminates: 'Mapping[str, Any]', published: 'Optional[Mapping[str, Any]]' = None, *, role: 'str' = 'root', element_size: 'Optional[float]' = None, rows_per_ply: 'int' = 1, thickness_tol: 'float' = 0.01, origin: 'str' = 'pitch_axis') -> 'StationComparison'"
+  "signature": "(cut, laminates: 'Mapping[str, Any]', published: 'Optional[Mapping[str, Any]]' = None, *, role: 'str' = 'root', element_size: 'Optional[float]' = None, rows_per_ply: 'int' = 1, thickness_tol: 'float' = 0.01, origin: 'str' = 'pitch_axis', mesh: 'Any' = None) -> 'StationComparison'"
  },
  "anisotropic_section_model.solid.compare_thick_stations": {
   "kind": "function",
-  "signature": "(stations: 'Iterable', laminates: 'Mapping[str, object]', published_by_role: 'Optional[Mapping[str, Mapping[str, Any]]]' = None, **kwargs) -> 'Tuple[StationComparison, ...]'"
+  "signature": "(stations: 'Iterable', laminates: 'Mapping[str, object]', published_by_role: 'Optional[Mapping[str, Mapping[str, Any]]]' = None, meshes: 'Optional[Sequence[Any]]' = None, **kwargs) -> 'Tuple[StationComparison, ...]'"
  },
  "anisotropic_section_model.solid.corner_field": {
   "kind": "function",
