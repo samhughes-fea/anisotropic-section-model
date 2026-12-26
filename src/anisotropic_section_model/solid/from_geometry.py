@@ -208,7 +208,7 @@ def section_mesh_from_cut(
     thickness_tol : float
         Allowed relative difference between a skin or cap laminate and its wall.
     origin : {"pitch_axis", "blade"}
-    materials : mapping PlyMaterial -> SolidMaterial, optional
+    materials : mapping MaterialCard -> SolidMaterial, optional
         3D materials for ply materials (default ``SolidMaterial.from_ply``).
     section_id : int, optional
     velocities : bool

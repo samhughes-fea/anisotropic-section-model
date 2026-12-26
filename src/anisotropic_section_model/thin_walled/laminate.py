@@ -26,7 +26,7 @@ The full wall law is ``[N; M] = ABD @ [eps; kappa]`` with
 
 Public API
 ----------
-WallLaminate; ``PlyMaterial`` and ``Ply`` are deprecated (0.17.0).
+WallLaminate, card_from_constants, make_ply.
 
 The laminate theory is laminate-constitutive-model's (LCM): a wall's plies are LCM
 ``Ply`` objects (a ``MaterialCard``, a thickness and an angle), ``A``, ``B`` and ``D`` come
@@ -36,11 +36,6 @@ keeps only the wall's view of them. LCM's shell axes ``(x, y, z)`` are the wall'
 unchanged; LCM's transverse shear order is ``[gamma_yz, gamma_xz] = [gamma_sn, gamma_xn]``,
 the reverse of this module's, so ``H`` is swapped.
 
-``PlyMaterial`` and ``Ply`` still work, with a ``DeprecationWarning``: a ``WallLaminate``
-turns them into LCM plies (``PlyMaterial.to_material_card``: ``E3 = E2``, ``nu13 = nu12``
-and ``nu23 = E2 / (2 G23) - 1``, as ``SolidMaterial.from_ply`` assumes, and no strengths).
-They will be removed in 0.22.0; use LCM's ``MaterialCard`` and ``Ply``.
-
 See Also
 --------
 docs/element_library/thin_walled_section_walls.md
@@ -48,9 +43,7 @@ docs/element_library/thin_walled_section_walls.md
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass, field
-from functools import lru_cache
 from typing import Any, Sequence, Tuple
 
 import numpy as np
@@ -63,12 +56,6 @@ from laminate_constitutive_model.laminate_mechanics import Ply as LcmPly
 
 DEFAULT_SHEAR_CORRECTION = 5.0 / 6.0
 _SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
-_REMOVAL = "0.22.0"
-
-
-def _deprecated(name: str, use: str) -> None:
-    warnings.warn(f"thin_walled.{name} is deprecated and will be removed in {_REMOVAL}: use "
-                  f"laminate-constitutive-model's {use}", DeprecationWarning, stacklevel=4)
 
 
 def card_from_constants(E1: float, E2: float, G12: float, nu12: float, G13: float, G23: float,
@@ -94,110 +81,9 @@ def make_ply(material: Any, thickness: float, angle: float = 0.0) -> LcmPly:
     return LcmPly(material, float(thickness), float(angle))
 
 
-@lru_cache(maxsize=None)
-def _card_of(material: "PlyMaterial") -> MaterialCard:
-    return card_from_constants(material.E1, material.E2, material.G12, material.nu12, material.G13,
-                               material.G23, material.rho, name="PlyMaterial")
-
-
-_SOURCE: dict = {}
-
-
-def source_material(card: Any) -> Any:
-    """The deprecated ``PlyMaterial`` a card was made from, else ``None``. Lookups keyed by
-    ``PlyMaterial`` (``materials=``, ``strengths=``) still find a ply converted from one."""
-    return _SOURCE.get(id(card))
-
-
 def material_lookup(mapping, material: Any, default: Any = None) -> Any:
-    """``mapping[material]``, or the entry of the ``PlyMaterial`` it was made from."""
-    if not mapping:
-        return default
-    if material in mapping:
-        return mapping[material]
-    src = source_material(material)
-    if src is not None and src in mapping:
-        return mapping[src]
-    return default
-
-
-@dataclass(frozen=True)
-class PlyMaterial:
-    """Deprecated: use laminate-constitutive-model's ``MaterialCard``.
-
-    Orthotropic ply material in its own axes (1 = fibre, 2 = transverse, 3 = normal).
-
-    Parameters
-    ----------
-    E1, E2 : float
-        Young's moduli along and across the fibre.
-    G12 : float
-        In-plane shear modulus.
-    nu12 : float
-        Major Poisson's ratio.
-    G13, G23 : float
-        Transverse shear moduli.
-    rho : float, optional
-        Density (only used for mass properties).
-    """
-
-    E1: float
-    E2: float
-    G12: float
-    nu12: float
-    G13: float
-    G23: float
-    rho: float = 0.0
-
-    def __post_init__(self) -> None:
-        _deprecated("PlyMaterial", "MaterialCard")
-        for name in ("E1", "E2", "G12", "G13", "G23"):
-            if not getattr(self, name) > 0.0:
-                raise ValueError(f"PlyMaterial.{name} must be positive, got {getattr(self, name)}")
-        if self.rho < 0.0:
-            raise ValueError(f"PlyMaterial.rho must be non-negative, got {self.rho}")
-        # Positive definite plane-stress compliance needs nu12 * nu21 < 1.
-        if not self.nu12**2 * self.E2 / self.E1 < 1.0:
-            raise ValueError(
-                f"PlyMaterial with nu12={self.nu12}, E1={self.E1}, E2={self.E2} "
-                "is not positive definite (needs nu12**2 * E2 / E1 < 1)"
-            )
-
-    @classmethod
-    def isotropic(cls, E: float, nu: float, rho: float = 0.0) -> "PlyMaterial":
-        """Isotropic material with ``G = E / (2 (1 + nu))`` in every plane."""
-        G = E / (2.0 * (1.0 + nu))
-        return cls(E1=E, E2=E, G12=G, nu12=nu, G13=G, G23=G, rho=rho)
-
-    @classmethod
-    def from_elastic(cls, elastic, rho: float = 0.0) -> "PlyMaterial":
-        """From laminate-constitutive-model's ``ElasticProperties3D`` (``E3``, ``v13``, ``v23``
-        are not used by a wall laminate)."""
-        return cls(E1=elastic.E1, E2=elastic.E2, G12=elastic.G12, nu12=elastic.v12,
-                   G13=elastic.G13, G23=elastic.G23, rho=rho)
-
-    @classmethod
-    def from_material_card(cls, card) -> "PlyMaterial":
-        """From laminate-constitutive-model's ``MaterialCard``, with its density."""
-        return cls.from_elastic(card.elastic, card.density)
-
-    def to_material_card(self) -> MaterialCard:
-        """The LCM ``MaterialCard`` a wall laminate uses for this material (one per material)."""
-        card = _card_of(self)
-        _SOURCE[id(card)] = self
-        return card
-
-    @property
-    def nu21(self) -> float:
-        return self.nu12 * self.E2 / self.E1
-
-    def reduced_stiffness(self) -> npt.NDArray[np.float64]:
-        """Plane-stress reduced stiffness ``Q`` (3, 3) in ply axes, order ``[eps_11, eps_22, gamma_12]``."""
-        return np.array(self.to_material_card().elastic.reduced_stiffness(), dtype=np.float64)
-
-    def transverse_shear_stiffness(self) -> npt.NDArray[np.float64]:
-        """Transverse shear stiffness (2, 2) in ply axes, order ``[gamma_13, gamma_23]``."""
-        return np.diag([self.G13, self.G23]).astype(np.float64)
+    """``mapping[material]``, or ``default`` where the mapping is empty or lacks it."""
+    return mapping.get(material, default) if mapping else default
 
 
 def strain_rotation(theta_rad: float) -> npt.NDArray[np.float64]:
@@ -218,63 +104,17 @@ def shear_rotation(theta_rad: float) -> npt.NDArray[np.float64]:
 
 
 def ply_angle_rad(ply) -> float:
-    """Fibre angle of an LCM ply (or a deprecated ``Ply``) in radians, from ``x`` toward ``s``."""
-    return float(np.deg2rad(getattr(ply, "angle", getattr(ply, "angle_deg", 0.0))))
+    """Fibre angle of an LCM ply in radians, from ``x`` toward ``s``."""
+    return float(np.deg2rad(ply.angle))
 
 
 def ply_density(ply) -> float:
-    m = ply.material
-    return float(getattr(m, "density", getattr(m, "rho", 0.0)))
-
-
-@dataclass(frozen=True)
-class Ply:
-    """Deprecated: use laminate-constitutive-model's ``Ply(material, thickness, angle)``.
-
-    One ply of a wall laminate.
-
-    Parameters
-    ----------
-    material : PlyMaterial
-    angle_deg : float
-        Fibre angle in degrees, from the beam axis ``x`` toward the wall direction ``s``.
-    thickness : float
-        Ply thickness (positive).
-    """
-
-    material: PlyMaterial
-    angle_deg: float
-    thickness: float
-
-    def __post_init__(self) -> None:
-        _deprecated("Ply", "Ply(material, thickness, angle)")
-        if not self.thickness > 0.0:
-            raise ValueError(f"Ply thickness must be positive, got {self.thickness}")
-
-    @property
-    def angle_rad(self) -> float:
-        return float(np.deg2rad(self.angle_deg))
-
-    def to_lcm(self) -> LcmPly:
-        """The LCM ply a wall laminate uses for this ply."""
-        m = self.material
-        card = m.to_material_card() if isinstance(m, PlyMaterial) else m
-        return LcmPly(card, self.thickness, self.angle_deg)
-
-    def rotated_stiffness(self) -> npt.NDArray[np.float64]:
-        """``Q_bar`` (3, 3) in wall axes ``[eps_xx, eps_ss, gamma_xs]`` (LCM's ``Ply.Q_bar``)."""
-        return np.array(self.to_lcm().Q_bar, dtype=np.float64)
-
-    def rotated_transverse_shear_stiffness(self) -> npt.NDArray[np.float64]:
-        """Transverse shear stiffness (2, 2) in wall axes ``[gamma_xn, gamma_sn]``."""
-        return _SWAP @ np.array(self.to_lcm().Q_bar_s, dtype=np.float64) @ _SWAP
+    return float(ply.material.density)
 
 
 def _lcm_ply(ply) -> LcmPly:
     if isinstance(ply, LcmPly):
         return ply
-    if isinstance(ply, Ply):
-        return ply.to_lcm()
     raise TypeError(f"a WallLaminate ply must be laminate-constitutive-model's Ply, not {type(ply).__name__}")
 
 
@@ -291,8 +131,7 @@ class WallLaminate:
     plies : sequence
         laminate-constitutive-model plies, bottom ply first; angles from the beam axis
         ``x`` toward the wall direction ``s``.
-        Deprecated ``thin_walled.Ply`` objects are accepted: ``plies`` keeps them as given
-        and ``lcm_plies`` holds their LCM equivalents, which all the laminate theory uses.
+        ``lcm_plies`` is the same tuple.
     shear_correction : float, optional
         Factor applied to the transverse shear stiffness ``H`` (default 5/6).
     offset : float, optional
@@ -321,13 +160,12 @@ class WallLaminate:
 
     def __init__(self, plies: Sequence[Any], shear_correction: float = DEFAULT_SHEAR_CORRECTION,
                  offset: float = 0.0):
-        given = tuple(plies)
-        plies_t = tuple(_lcm_ply(p) for p in given)
+        plies_t = tuple(_lcm_ply(p) for p in plies)
         if not plies_t:
             raise ValueError("WallLaminate needs at least one ply")
         if not shear_correction > 0.0:
             raise ValueError(f"shear_correction must be positive, got {shear_correction}")
-        object.__setattr__(self, "plies", given)
+        object.__setattr__(self, "plies", plies_t)
         object.__setattr__(self, "lcm_plies", plies_t)
         object.__setattr__(self, "shear_correction", float(shear_correction))
         h = sum(p.thickness for p in plies_t)

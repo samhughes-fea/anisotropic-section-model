@@ -335,7 +335,7 @@ class SectionMesh:
         ``n = -h/2`` to ``n = +h/2`` about the mid-line (shifted by the laminate's ``offset``,
         as a spar cap stacked on a skin is), each ply ``rows_per_ply`` elements
         thick and ``elements_along`` long. Ply materials become ``SolidMaterial.from_ply``
-        unless ``materials`` maps a ``PlyMaterial`` to one.
+        unless ``materials`` maps a ply's material card to one.
 
         ``junctions`` says how walls meet at a section point:
 

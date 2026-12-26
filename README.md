@@ -227,8 +227,7 @@ section = ThinWalledSection.from_geometry(geo.section_at(1.0), lambda wall: by_k
 ```
 
 Laminates bind by exact wall label, or through a callable `laminates(wall)` as here (the
-shape a layup tool such as plybook hands over); the old fallback from a label to its
-region and kind is deprecated. Spar caps are merged into the skin they
+shape a layup tool such as plybook hands over). Spar caps are merged into the skin they
 are bonded to. On shell-fem's example 20 section it matches
 `from_blade_mesh` within 1% in EA, EI and GJ
 ([example 06](examples/06_blade_from_implicit_geometry/)).

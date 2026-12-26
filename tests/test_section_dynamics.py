@@ -18,11 +18,11 @@
 from __future__ import annotations
 
 import dataclasses
-import warnings
 
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.section_analysis import SECTION_API_VERSION, SectionAnalysis, _D6, _T6
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
 from anisotropic_section_model.solid.mode_basis import solid_mode_basis
@@ -30,7 +30,7 @@ from anisotropic_section_model.solid.section_dynamics import (gyroscopic, mass_b
                                                               spin_softening)
 from anisotropic_section_model.solid.section_loads import SectionLoad
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
 CARBON = SolidMaterial.transversely_isotropic(140e9, 10e9, 5e9, 0.3, 3.5e9, rho=1500.0)
 CURVED = (0.5, -1.0, 0.8)
@@ -39,10 +39,8 @@ CURVED = (0.5, -1.0, 0.8)
 def _box(angle: float) -> SolidSectionAnalysis:
     E, nu = 70e9, 0.3
     G = E / (2.0 * (1.0 + nu))
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        mat = PlyMaterial(E1=E, E2=0.1 * E if angle else E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
-        lam = WallLaminate([Ply(mat, angle, 1e-3), Ply(mat, angle, 1e-3)])
+    mat = card_from_constants(E1=E, E2=0.1 * E if angle else E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
+    lam = WallLaminate([Ply(mat, 1e-3, angle), Ply(mat, 1e-3, angle)])
     b, h = 0.3, 0.12
     pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]

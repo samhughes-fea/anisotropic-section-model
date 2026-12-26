@@ -43,13 +43,11 @@ is laminate-constitutive-model's (``ply_axes_3d``, ``bond_matrix_3d``,
 
 Public API
 ----------
-VOIGT, SolidMaterial, GeneralSolidMaterial, material_from_card, material_axes, bond_matrix
-(deprecated: LCM's ``bond_matrix_3d``).
+VOIGT, SolidMaterial, GeneralSolidMaterial, material_from_card, material_axes
 """
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union
 
@@ -58,7 +56,7 @@ import numpy.typing as npt
 from laminate_constitutive_model.laminate_damping import DampingProperties
 from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties
 from laminate_constitutive_model.laminate_materials_3d import (AnisotropicProperties3D, ElasticProperties3D,
-                                                              bond_matrix_3d, ply_axes_3d, rotate_stiffness_to_axes)
+                                                              ply_axes_3d, rotate_stiffness_to_axes)
 
 VOIGT: Tuple[str, ...] = ("xx", "yy", "zz", "yz", "xz", "xy")
 _PAIRS = ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))
@@ -161,7 +159,7 @@ class SolidMaterial:
 
     @classmethod
     def from_ply(cls, ply_material, nu23: Optional[float] = None) -> "SolidMaterial":
-        """From a thin-walled ``PlyMaterial`` (``E1, E2, G12, nu12, G13, G23``), with ``E3 = E2``
+        """From an object with the ply constants ``E1, E2, G12, nu12, G13, G23``, with ``E3 = E2``
         and ``nu13 = nu12``. ``nu23`` defaults to ``E2 / (2 G23) - 1`` (transverse isotropy).
         An LCM ``MaterialCard`` (a wall laminate's ply material) gives ``from_material_card``."""
         if hasattr(ply_material, "elastic") and nu23 is None:
@@ -358,14 +356,3 @@ def material_axes(theta_deg: float, alpha_deg: float, tilt_deg: float = 0.0) -> 
     ph = np.deg2rad(tilt_deg)
     d1 = [np.cos(ph), -np.sin(ph) * np.sin(al), np.sin(ph) * np.cos(al)]
     return ply_axes_3d(float(theta_deg), d1, s)
-
-
-def bond_matrix(R: npt.ArrayLike) -> npt.NDArray[np.float64]:
-    """Deprecated: use laminate-constitutive-model's ``bond_matrix_3d``; removal in 0.22.0.
-
-    Stress transformation ``sigma_section = T sigma_material`` for the rotation ``R``
-    (columns: material axes in section axes), Voigt order ``VOIGT``.
-    """
-    warnings.warn("solid.bond_matrix is deprecated and will be removed in 0.22.0: use "
-                  "laminate-constitutive-model's bond_matrix_3d", DeprecationWarning, stacklevel=2)
-    return bond_matrix_3d(R)
