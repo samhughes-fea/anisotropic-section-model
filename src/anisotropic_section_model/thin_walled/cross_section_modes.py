@@ -590,6 +590,26 @@ class CrossSectionModes:
             K[6 + p:6 + 2 * p, 6 + p:6 + 2 * p] += g.weight * g.K[1, 1] * np.outer(slip, slip)
         return 0.5 * (K + K.T)
 
+    @cached_property
+    def _shear_reach(self) -> npt.NDArray[np.float64]:
+        """``S`` (3, 3): the wall shear state per beam strain ``[gamma_xy, gamma_xz, phi]``.
+
+        The shear force of a section is carried by the walls' shear flow and by the slope of
+        their own bending moment, ``V = int N_xs t ds + int M_xx' n ds``. The second part is
+        ``-G V`` with ``G = Q^T P1 + L_y^T W1`` of the Saint-Venant solution (a curvature that
+        grows at the rate ``V`` sets). It is small for thin walls, but a wall whose material
+        sits off its reference line (a spar cap inside the skin) has ``M_xx = N_xx e``: the
+        webs then reach between the caps, not between the lines, and carry more shear flow
+        than ``V`` over the lines' distance. The GBT strains hold no rate of the shear strain,
+        so the work ``V gamma`` is kept instead: the shear flow answers ``(I + G) V`` and,
+        conjugate to it, the shear strains ``S = (I + G)^-T``.
+        """
+        an = self.analysis
+        m, sol = an._matrices, an._solution
+        G = np.zeros((3, 3))
+        G[:, :2] = (m["Q"].T @ sol["P1"] + m["Ly"].T @ sol["W1"])[3:6, 3:5]
+        return np.linalg.inv(np.eye(3) + G).T
+
     def _strain_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:
         """``H`` (5, 6 + 2p + 3m): GBT wall strains per strain of ``stiffness`` at a section point."""
         m, p = X.shape[1], Om.shape[1]
@@ -607,6 +627,7 @@ class CrossSectionModes:
         H[1, o_a + m:o_a + 2 * m] = (f["u_s"] + f["v"]) @ q
         H[4, o_a + m:o_a + 2 * m] = -((f["w_s"] + f["th"]) @ q)
         H[3, o_a + 2 * m:] = -(f["th_s"] @ q)
+        H[:, 3:6] = H[:, 3:6] @ self._shear_reach
         return H, e
 
     def wall_strain_map(self, wall_id: int, s: float, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
