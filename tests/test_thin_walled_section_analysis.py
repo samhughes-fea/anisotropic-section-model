@@ -256,6 +256,11 @@ def test_full_thin_walled_section_exports_principal_axes():
     assert ell.principal_angle == pytest.approx(theta)
     assert ell.principal_moments == moments
     assert abs(ell.principal_angle) > 0.05
+    mp = ell.mass_properties                          # the axis at the angle carries the larger moment
+    c, s = np.cos(theta), np.sin(theta)
+    about = (c * c * mp["I_yy"] + s * s * mp["I_zz"] - 2 * s * c * mp["I_yz"]
+             - mp["m"] * (c * mp["z_m"] - s * mp["y_m"]) ** 2)
+    assert about == pytest.approx(moments[0], rel=1e-9)
     assert ell.principal_moments[0] > ell.principal_moments[1]
 
 

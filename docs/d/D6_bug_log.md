@@ -15,6 +15,7 @@ requests.
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
+| [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | next |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | next |
@@ -99,6 +100,31 @@ applied; `with_pretwist` refuses a section that carries it and `with_taper` a se
 
 **Verification.** `tests/test_station_modifiers_applied_once.py`: the field is set and kept
 through the other modifiers, second calls are refused, and one call of each still composes.
+
+### SA-003
+
+**Status:** Fixed (#430, #434).
+
+**Symptom.** `principal_axes_from_mass`, and with it `SectionAnalysis.principal_axes()`,
+`principal_angle` and both engines' `principal_axes`, gave the right moments with the wrong
+angle: 90° off for a section aligned with its axes, and an axis tilted the wrong way otherwise.
+Only an axis at ±45° was right.
+
+**Evidence.** The larger moment of a thin strip lying 20° from X toward Y is about the axis at
+−70°, across the strip. The function returned −20°, neither along the strip nor across it.
+Example 12 drew both principal axes of its box from the same slip, 1.4° and 10.5° from their
+places once the 90° is taken off, and its closed form repeated it.
+
+**Root cause.** `principal_axes_from_moments(ixx, iyy, ixy)` takes the moment about the first
+axis first (`ixx = ∫ y²`). `principal_axes_from_mass` passed `∫ ρ X²` there, which is the moment
+about Y. The tests used sections at 45° or on their axes, or compared the function with itself.
+
+**Fix.** The two moments change places in both frames, and in example 12.
+
+**Verification.** `tests/test_reduced_section_from_integrals.py`: strips at seven angles in both
+frames, off the origin. `tests/test_thin_walled_section_analysis.py`: the moment about the
+returned axis of an unequal angle section is the larger one. Example 12's closed form is now an
+eigenvector of the weighted walls' moments.
 
 ## Thin-walled engine (TW)
 
