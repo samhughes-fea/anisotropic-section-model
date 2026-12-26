@@ -711,7 +711,7 @@ class WallMesh(SectionMesh):
         base = np.concatenate([[0], np.cumsum([c.size for c in conns])])
         dofs = (3 * nodes[:, None] + np.arange(3)[None, :]).ravel()
         n = len(ends)
-        axial, flow, give = law.axial.copy(), law.flow.copy(), law.compliance.copy()
+        flow, give = law.flow.copy(), law.compliance.copy()
         to_flow, bend, shear = np.linalg.pinv(shares(n)), 0.0, 0.0
         turns, flows, hoops = (slice(i * (n - 1), (i + 1) * (n - 1)) for i in range(3))
         Z, B, Nx = np.zeros((6, 6)), np.zeros((6, dofs.size)), np.zeros((6, dofs.size))
@@ -723,12 +723,12 @@ class WallMesh(SectionMesh):
             ny, nz = self.nodes[2 * j + 1]
             B[turns, at + 1:at + 3] += np.outer(side, [-nz, ny])
             near = self._layer(stack, xi)
-            axial -= side * near[0]
+            axial = law.axial / n - side * near[0]
             flow -= near[1] * np.outer(side, side)
             give -= near[2] * np.outer(side, side)
             ops = self._end_strains(stack, xi, rates, taper, True)
             for to, op in zip((Z, B[:, part], Nx[:, part]), ops):
-                to[turns] -= np.outer(axial / n, op[0])
+                to[turns] -= np.outer(axial, op[0])
                 to[flows] += np.outer(to_flow[:, k] * away, op[2])
                 to[hoops] += np.outer(law.slips[:, k], op[1])
             G = np.vstack([np.outer(to_flow[:, k] * away, ops[1][2]), np.outer(law.slips[:, k], ops[1][1])])
