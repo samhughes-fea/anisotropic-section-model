@@ -563,7 +563,7 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   meet stays a rigid joint at the mid-lines, so the core's own flexibility there is left
   out: on example 40's sandwich box the lowest distortion mode stays 7 to 81 % stiff,
   against 4 % on a sandwich ring with no corners. Layup derivatives of Mindlin modes
-  (`gbt_section_derivative`) are not built yet and raise.
+  come from `gbt_section_derivative` ([R8](R8_layup_derivatives.md) section 3.19).
 
 ## 7. Verification
 

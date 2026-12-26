@@ -103,8 +103,8 @@ reference axis.
   centre of curvature is refused.
 - The GBT matrices of a curved section are refused (R5 section 3.10); the Benscoter terms
   use the curved operators but have no check of their own yet. The layup derivatives of a
-  curved 2D-meshed section come from its operator (R8 section 3.9); those of a curved
-  thin-walled section are refused for now.
+  curved 2D-meshed section come from its operator (R8 section 3.9), and those of a curved
+  thin-walled section's stiffness, flexibility and mass from the ring model (R8 section 3.17).
 - Material axes are those of the section frame (A2) unless the mesh tilts them. A ply laid
   along the helical surface of a twisted section is tilted by `atan(k1 r_s)` out of its wall
   plane, `r_s` the point's position along the wall direction: the skin a wall sweeps
@@ -265,9 +265,9 @@ Limits of the thin-walled section, besides those of section 6:
   above has half the solid section's softening), as with the GBT modes before
   `wall_theory="mindlin"` (R5 §3.5).
 - Ply-level terms of laminated walls are not modelled (above).
-- Not `hoop="restrained"`. Wall strains, stresses, the Benscoter and third-order data, the GBT
-  matrices and the layup derivatives of a curved thin-walled section are refused for now;
-  the second-order terms and axial points stay the straight section's.
+- Not `hoop="restrained"`. Wall strains, stresses, the Benscoter and third-order data and the GBT
+  matrices of a curved thin-walled section are refused; its stiffness, flexibility and mass
+  have their layup derivatives (R8 section 3.17). The second-order terms and axial points stay the straight section's.
 
 ## 9. References
 

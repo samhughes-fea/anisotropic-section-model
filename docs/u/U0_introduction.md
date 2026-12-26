@@ -15,12 +15,18 @@ beam mesh. Walls are laminates of
 |---|---|---|
 | Thin-walled sections from laminate walls: multi-cell shear flows, GJ, the warping function, shear and tension centres, EΓ, the 6 × 6 Timoshenko and 7 × 7 Timoshenko–Vlasov stiffness, the mass matrix | `ThinWalledSection`, `Wall`, `condensed_wall_stiffness` | [R1](../r/R1_thin_wall.md), [R2](../r/R2_coupled_thin_walled.md) |
 | Solid and thick sections on a 2D finite-element mesh, fully coupled | `SolidSection`, `solid.SolidSectionAnalysis`, `solid.SectionMesh` | [R3](../r/R3_solid_section.md) |
+| Solid sections on curved, twisted and tapered beams | `SolidSection(initial_curvature=, node_rates=)` | [R12](../r/R12_initial_curvature.md), [R9](../r/R9_pretwist_taper.md) |
+| Thermal, moisture and residual loads: free beam strains and self-balancing stresses | `ThinWalledSection.hygrothermal`, `SolidSection.hygrothermal` | [R14](../r/R14_hygrothermal_sections.md) |
+| Pressure, weight and centrifugal loads spread along the beam | `solid.SectionLoads` | [R15](../r/R15_section_loads.md) |
+| End effects: the decaying modes of a section, and mode bases for a beam code | `solid.SectionSpectrum`, `SectionAnalysis.from_solid(mode_basis=)` | [R13](../r/R13_section_spectrum.md), [R5](../r/R5_gbt.md) |
+| Section damping, prestress stiffness, waves and cut-on frequencies | `SolidSectionAnalysis.damping_matrix`, `SectionSpectrum(omega=)`, `ModeBasis.geometric` | [R16](../r/R16_section_damping.md), [R17](../r/R17_section_dynamics.md) |
+| Stresses at free edges, corners, ply drops and web ends | `solid.corner_field`, `solid.SectionJump` | [R18](../r/R18_corners_and_jumps.md) |
 | Restrained torsion (Benscoter, Vlasov): bimoment, warping stress, the split of the torque | `RestrainedTorsionBeam`, `TorsionResponse` | [R4](../r/R4_restrained_torsion.md) |
 | Generalised beam theory: warping, shear lag, distortion, ribs, end effects | `GeneralizedBeam`, `SectionModes`, `GBTSolution` | [R5](../r/R5_gbt.md) |
 | Exact prismatic Timoshenko and Euler–Bernoulli beams from a 6 × 6 or 4 × 4, as reference checks | `TimoshenkoBeam`, `BeamSolution` | [R6](../r/R6_timoshenko_beam.md) |
 | Ply stresses and maximum-stress, Tsai–Wu, Hashin and Puck exposures over a section; the critical ply and point | `SectionStrength`, `SectionStrengthResult` | [R7](../r/R7_stress_recovery_failure.md) |
-| Layup derivatives of the section and of its ply stresses and exposures | `thin_walled.layup_sensitivity`, `SectionStrength.derivative` | [R8](../r/R8_layup_derivatives.md) |
-| Station modifiers: pretwist and taper | `SectionAnalysis.with_pretwist`, `with_taper` | [R9](../r/R9_pretwist_taper.md) |
+| Layup derivatives of the section and of its ply stresses and exposures | `thin_walled.layup_sensitivity`, `solid.solid_section_derivative`, `SectionStrength.derivative` | [R8](../r/R8_layup_derivatives.md) |
+| Station modifiers: pretwist, curvature and taper | `SectionAnalysis.with_pretwist`, `with_curvature`, `with_taper` | [R9](../r/R9_pretwist_taper.md) |
 | Closed-form isotropic sections and section properties from area integrals | `rectangle_properties`, `section_properties_from_geometry` | [R1](../r/R1_thin_wall.md) |
 | BeamDyn and windIO 2.0 section tables of a blade | `BeamDynBlade` | [R10](../r/R10_beamdyn_windio.md) |
 | The section contract a beam code reads | `section_analysis.SectionAnalysis`, `SECTION_API_VERSION` | [D10](../d/D10_package_boundary.md) |
