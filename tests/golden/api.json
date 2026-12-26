@@ -728,6 +728,7 @@
    "axial_points": "",
    "benscoter_geometric_terms": "",
    "benscoter_stiffness": "",
+   "benscoter_wall_strains_at": "(self, wall_id: 'int', s: 'float') -> 'npt.NDArray[np.float64]'",
    "classical_stiffness": "",
    "element_ends": "(self, wall_id: 'int') -> 'npt.NDArray[np.float64]'",
    "flexibility": "",
