@@ -26,7 +26,7 @@ bottom face along the span and checks two exact properties.
 | Steered block, 10 deg/m: mid-span stresses against the 3D body | within 1.6e-3 of the peak; the prismatic station is off by 1.2e-2 |
 | Steered block, 20 deg/m | 6.4e-3 against 1.5e-2: the error left grows as the rate squared (first order) |
 | Sandwich strip whose bottom face stiffens to 1.5 times over 6 m: energy in the middle half against plane-stress elasticity | 7.9e-7; the prismatic station misses 2.7e-4 |
-| A uniformly heated graded aluminium section | stress free to 1.7e-5 of E α ΔT, falling 4 times when the grading halves |
+| A uniformly heated graded aluminium section | stress free to round-off |
 | One loss factor on the steered block | damping = η × stiffness to 5e-15 |
 
 ## How to read the results

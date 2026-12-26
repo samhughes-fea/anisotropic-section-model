@@ -514,6 +514,34 @@ for _text, _terms, _tol in (
           "test_published_vabs_run")(lambda t=_terms: _vabs_public(t))
 
 
+# --- V14 shell-fem's reference cases ----------------------------------------------------------
+
+def _shell_case(case, name, model, terms):
+    r = json.loads((ROOT / "benchmarks" / "shell_reference_cases" / "results.json").read_text(encoding="utf-8"))[case][name]
+    if "shell" in r:
+        return max(rel(a, b) for t in terms for a, b in zip(np.ravel(r[model][t]), np.ravel(r["shell"][t])))
+    return max(abs(r[model][t]) for t in terms)
+
+
+_MOTIONS = ("fx", "fy", "fz", "mz")
+for _text, _args, _tol, _test in (
+        ("R2, [20]4 tube, curved and pretwisted: tip motion along each load, mode basis",
+         ("R2", "off_axis/curved_pretwisted", "modes", _MOTIONS), 1.3e-2, "test_tip_motions_agree_on_the_mode_basis"),
+        ("R2, [45/−45]s tube, pretwisted: the same", ("R2", "angle_ply/pretwisted", "modes", _MOTIONS), 1.3e-2,
+         "test_tip_motions_agree_on_the_mode_basis"),
+        ("R3, tapered sandwich tube: the same", ("R3", "sandwich/tapered", "modes", _MOTIONS), 1.3e-2,
+         "test_tip_motions_agree_on_the_mode_basis"),
+        ("R3, tapered sandwich tube: tapered 6 × 6 stations", ("R3", "sandwich/tapered", "6x6", _MOTIONS), 1.2e-2,
+         "test_the_6x6_leaves_out_end_effects_and_needs_the_taper"),
+        ("R4, heated [20]4 tube: tip extension and twist, mode basis",
+         ("R4", "off_axis/heated", "modes", ("extension", "twist")), 1.3e-2, "test_heated_and_moist_tubes_extend_and_twist_alike"),
+        ("R6, cylinder with a carbon tape: extension and both twists, mode basis",
+         ("R6", "cylinder", "modes", ("axial_extension", "axial_twist", "torque_twist")), 5e-3,
+         "test_the_tape_carries_the_rules_angle")):
+    check("V14", _text, "shell-fem (stored by `benchmarks/shell_reference_cases/run.py`)", _tol, _test)(
+        lambda a=_args: _shell_case(*a))
+
+
 # --- V3 Published BECAS and VABS results -----------------------------------------------------
 
 def _vabs():
@@ -816,7 +844,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12", "V14"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"

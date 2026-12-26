@@ -81,7 +81,7 @@ from typing import Dict, List, Tuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.linalg import eigh, null_space
+from scipy.linalg import eigh, null_space, qr, solve_triangular, svd
 
 from laminate_constitutive_model.laminate_kinematics import FSDTModel
 
@@ -97,6 +97,9 @@ _NODE_DOF = 4               # dy, dz, beta, u
 #: A Saint-Venant warping field whose shear energy is below this fraction of its
 #: force's complementary energy is round-off, not a field of the section.
 _SV_FIELD_TOL = 1e-10
+#: The shortest wall element, as a fraction of the section's size, that the distortional
+#: modes resolve: the round-off of a wall's curvature grows as ``1 / le^2``.
+_MIN_ELEMENT = 1e-6
 
 
 def ring_shear_stiffness(laminate, model=None) -> float:
@@ -317,12 +320,13 @@ class CrossSectionModes:
             f0, f1 = self._fields(e, 0.0), self._fields(e, 1.0)
             G[2 * r, d] = f1["v"] - f0["v"]           # inextensible in s
             G[2 * r + 1, d] = f0["u_s"] + f0["v"]     # no membrane shear (v constant)
-        return G
+        # rows of unit length: the no-shear rows carry 1 / le, and a tolerance set by the
+        # shortest wall would admit vectors that violate the others (GB-005)
+        return G / np.linalg.norm(G, axis=1)[:, None]
 
     @cached_property
     def _admissible(self) -> npt.NDArray[np.float64]:
-        G = self._constraints
-        return null_space(G, rcond=1e-10 * max(1.0, np.abs(G).max()))
+        return null_space(self._constraints, rcond=1e-10)
 
     def _gauss(self):
         """Yield ``(element, fields, weight, laminate_id)`` on 5 Gauss points per frame element."""
@@ -348,6 +352,25 @@ class CrossSectionModes:
         return {"C": 0.5 * (C + C.T), "B": 0.5 * (B + B.T)}
 
     @cached_property
+    def _strain_factors(self) -> List[Tuple[npt.NDArray[np.int64], npt.NDArray[np.float64], npt.NDArray[np.float64]]]:
+        """``(dofs, Fc, Fb)`` of each frame element, with ``C_e = Fc^T Fc`` and ``B_e = Fb^T Fb``:
+        the weighted strains themselves, not their energies."""
+        rows: Dict[int, Tuple[Dict, List, List]] = {}
+        for e, f, wt, lid in self._gauss():
+            K = self._laws[lid]
+            _, c, b = rows.setdefault(id(e), (e, [], []))
+            H = np.linalg.cholesky(K[np.ix_([0, 2], [0, 2])]).T
+            c.append(np.sqrt(wt) * H @ np.vstack([f["u"], -f["w"]]))
+            b.append(np.sqrt(wt) * np.vstack([np.sqrt(K[3, 3]) * f["th_s"], np.sqrt(self._shear[lid]) * f["gam"]]))
+        return [(self._element_dofs(e), qr(np.vstack(c), mode="r")[0][:8], qr(np.vstack(b), mode="r")[0][:8])
+                for e, c, b in rows.values()]
+
+    def _strains(self, X: npt.NDArray[np.float64]) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """``(Fc X, Fb X)`` over the whole frame, for nodal vectors ``X`` (columns)."""
+        return (np.vstack([Fc @ X[d] for d, Fc, _ in self._strain_factors]),
+                np.vstack([Fb @ X[d] for d, _, Fb in self._strain_factors]))
+
+    @cached_property
     def _rigid(self) -> npt.NDArray[np.float64]:
         """Admissible rigid-section modes (columns, frame DOFs): axial, y, z and, if admissible, rotation."""
         G = self._constraints
@@ -363,7 +386,7 @@ class CrossSectionModes:
             Gu = G[:, u_cols]
             u, *_ = np.linalg.lstsq(Gu, -G @ q, rcond=None)
             q[u_cols] = u
-            if np.linalg.norm(G @ q) <= 1e-9 * max(1.0, np.linalg.norm(q)) * max(1.0, np.abs(G).max()):
+            if np.linalg.norm(G @ q) <= 1e-9 * max(1.0, np.linalg.norm(q)):
                 modes.append(q)
         return np.column_stack(modes)
 
@@ -373,23 +396,32 @@ class CrossSectionModes:
 
     @cached_property
     def _modes(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        # ``B x = lam C x`` as the singular values of the strains ``Fb X`` over ``Fc X``. A wall's
+        # ring-bending energy goes as 1 / le^3, so in ``B`` itself a wall far shorter than its
+        # neighbours leaves nothing of the lowest modes' energy but round-off (GB-005); its
+        # strains go as the square root of that.
+        xy = self.node_xy
+        size = float(np.ptp(xy, axis=0).max())
+        shortest = min(self._elements, key=lambda e: e["le"])
+        if shortest["le"] < _MIN_ELEMENT * size:
+            raise ValueError(f"wall {shortest['wall'].wall_id} has an element of {shortest['le']:.3g} m on a section of "
+                             f"{size:.3g} m, too short for the cross-section modes (at least {_MIN_ELEMENT:g} of the "
+                             "section): merge it with a neighbouring wall")
         N = self._admissible
-        C, B = self._frame_matrices["C"], self._frame_matrices["B"]
-        # coefficients of the rigid modes in the admissible basis
-        R, *_ = np.linalg.lstsq(N, self._rigid, rcond=None)
-        Cn, Bn = N.T @ C @ N, N.T @ B @ N
+        FcN, FcR = self._strains(N)[0], self._strains(self._rigid)[0]
         # distortional space: C-orthogonal to the rigid modes
-        P = null_space((Cn @ R).T)
+        P = null_space(FcR.T @ FcN)
         if P.shape[1] == 0:
             return np.zeros(0), np.zeros((self.n_frame_dof, 0))
-        lam, Y = eigh(P.T @ Bn @ P, P.T @ Cn @ P)
-        X = N @ P @ Y
-        # one refinement pass on the mode basis sharpens the B- and C-orthogonality
-        for _ in range(2):
-            lam, Y = eigh(X.T @ B @ X, X.T @ C @ X)
-            X = X @ Y
+        X = N @ P
+        for _ in range(2):                    # the second pass sharpens the orthogonality
+            Rc = qr(self._strains(X)[0], mode="r")[0][:X.shape[1]]
+            X = solve_triangular(Rc, X.T, trans="T").T
+            Vh = svd(self._strains(X)[1], full_matrices=False)[2]
+            X = X @ Vh[::-1].T                # the lowest first
         X = self._normalise(X)
-        lam = np.einsum("ik,ij,jk->k", X, B, X) / np.einsum("ik,ij,jk->k", X, C, X)
+        Yc, Yb = self._strains(X)
+        lam = np.einsum("ik,ik->k", Yb, Yb) / np.einsum("ik,ik->k", Yc, Yc)
         return lam, X
 
     def _normalise(self, X: np.ndarray) -> np.ndarray:
@@ -564,11 +596,12 @@ class CrossSectionModes:
 
             eps_xx   = Z_0 psi6 + Omega b' + u_k a_k''
             gamma_xs = Z_1 psi6 + Omega_s b
-            kappa_xx = Z_2 psi6 - w_k a_k''
+            kappa_xx = Z_2 psi6 - r_n q.Omega b' - w_k a_k''   (r_n about the axis of twist)
             kappa_ss = -theta_k,s a_k
             kappa_xs = -2 phi - (w_k,s + theta_k) a_k'
 
-        with ``theta_k = w_k,s`` for Kirchhoff walls. Mindlin walls (``wall_theory="mindlin"``)
+        with ``q.Omega b`` the twist rate that the warping amplitudes stand for
+        (``_twist_carried``) and ``theta_k = w_k,s`` for Kirchhoff walls. Mindlin walls (``wall_theory="mindlin"``)
         add the ring shear energy ``S gamma_sn^2`` with ``gamma_sn = (w_k,s - theta_k) a_k``.
         """
         X = self._check(n_modes)
@@ -610,6 +643,46 @@ class CrossSectionModes:
         G[:, :2] = (m["Q"].T @ sol["P1"] + m["Ly"].T @ sol["W1"])[3:6, 3:5]
         return np.linalg.inv(np.eye(3) + G).T
 
+    @cached_property
+    def _twist_carried(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """``(q, t)``: a warping field ``w`` stands for the twist rate ``q @ w``, about the axis on
+        which a torque turns the section, ``[gamma_xy, gamma_xz, phi] = t (q @ w)`` with ``t[2] = 1``.
+
+        A twisted Kirchhoff wall warps through its thickness too, by ``-n u_n'``, so a twist rate that
+        changes along the beam bends it, ``kappa_xx = -(n . gamma' + r_n phi')``. The GBT strains
+        hold no rate of the beam strains. The warping amplitudes follow a twist and vanish with it
+        at a clamped end, and carry it. ``q`` is 1 on the warping of the torque and 0 on those of
+        the shear forces through the shear centre, whose wall moments ``_shear_reach`` counts.
+        Zero for a section that does not warp in torsion."""
+        W, Psi, A, _ = self._twist_warping
+        q = np.zeros(self.analysis.n_dof)
+        if W.shape[1]:
+            q = self.analysis._matrices["E"] @ (W @ np.linalg.solve(A, np.eye(len(A))[0]))
+        return q, Psi[:, 0]
+
+    @cached_property
+    def _twist_warping(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.float64], List[int]]:
+        """``(W, Psi, A, kept)``: the shear strains ``Psi`` (3, 3) of a torque, per unit twist, and of the two shear forces
+        that do not twist the section; the warpings (n_dof, k) of the ``kept`` of them, and their shear
+        energies ``A`` (k, k)."""
+        an = self.analysis
+        E, R, S = an._matrices["E"], an._matrices["R"][:, 3:6], np.asarray(an._solution["flexibility"])[3:6, 3:6]
+        Om = self._check_warping(0)
+        Psi = np.column_stack([S[:, 2] / S[2, 2], S[:, :2] - np.outer(S[:, 2], S[2, :2]) / S[2, 2]])
+        if not Om.shape[1]:
+            return np.zeros((an.n_dof, 0)), Psi, np.zeros((0, 0)), []
+        W = -Om @ np.linalg.solve(Om.T @ (E @ Om), Om.T @ (R @ self._shear_reach @ Psi))
+        A = W.T @ (E @ W)
+        size = np.einsum("ik,ij,jk->k", Psi, an._matrices["A"][3:6, 3:6], Psi)
+        kept: List[int] = []
+        for k in range(3):                      # the torque's first, then what is not among those before it
+            rest = A[k, k] - (A[k, kept] @ np.linalg.solve(A[np.ix_(kept, kept)], A[kept, k]) if kept else 0.0)
+            if rest > max(_SV_FIELD_TOL * size[k], 1e-8 * A[k, k]):
+                kept.append(k)
+            elif k == 0:
+                break
+        return W[:, kept], Psi, A[np.ix_(kept, kept)], kept
+
     def _strain_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:
         """``H`` (5, 6 + 2p + 3m): GBT wall strains per strain of ``stiffness`` at a section point."""
         m, p = X.shape[1], Om.shape[1]
@@ -619,6 +692,8 @@ class CrossSectionModes:
         H[_BEAM_ROWS, :6] = g.Z
         H[0, 6:6 + p] = g.Nx_local[0] @ Om[g.dofs]
         H[1, 6 + p:o_a] = g.B_local[1] @ Om[g.dofs]
+        twist, turn = self._twist_carried
+        H[2, 6:6 + p] = (g.Y[2, 3:6] @ turn) * (twist @ Om)
         e, xi = self._locate(g.wall_id, g.position)
         f = self._fields(e, xi)
         q = X[self._element_dofs(e)]

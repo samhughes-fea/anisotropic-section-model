@@ -107,8 +107,9 @@ mapping by region name or kind). The mesh's area is the kernel's regions' to 1e-
 webs and differs by 0.1 to 0.2 % in area and up to 1.4 % in stiffness. The mesh
 carries the kernel's ply-thickness velocities, which keep the outer mould line where
 `from_cut` keeps the skin's mid-line ([U7]). `from_cut`, `section_mesh_from_cut` and
-`compare_cut` without `mesh=` are deprecated from 0.22.0 and go in 0.23.0 ([U6]): ASM then
-builds no section geometry of its own.
+`compare_cut` without `mesh=` are deprecated from 0.22.0 ([U6]). They go once the
+kernel's mesher handles the sections they do, not before 0.24.0: it can still fold an
+element where a thick cap ends beside a web. ASM then builds no section geometry of its own.
 
 ## Give a section to 1d-fem
 

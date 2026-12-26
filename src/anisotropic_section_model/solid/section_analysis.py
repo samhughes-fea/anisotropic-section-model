@@ -239,6 +239,10 @@ def _frame_turning(y: float, z: float, N, dN, rates: Tuple[float, float, float],
     return R
 
 
+#: the part of a taper at which its first-order effects are taken (``SolidSectionAnalysis._slight``)
+_SLIGHT = 1e-2
+
+
 def _tilt_bond(rate: npt.NDArray[np.float64]) -> Optional[npt.NDArray[np.float64]]:
     """The stress rotation (bond matrix, 6 x 6) taking ``e_x`` to the tapered fibre
     ``(1, y', z')`` by the smallest rotation (Rodrigues), or None when the fibre is straight.
@@ -725,6 +729,20 @@ class SolidSectionAnalysis:
                         Sd[e] += Ar[e, k] * S_d
         return S, Sd
 
+    @cached_property
+    def _rigid_fit(self) -> npt.NDArray[np.float64]:
+        """``(6, n)``: the rigid motion ``c`` of a free warping vector, weighted by area."""
+        D = self._matrices["D_modes"]
+        return np.asarray(np.linalg.pinv(D.T @ self.node_map.restrict(self._full_modes), rcond=1e-12) @ D.T)
+
+    @cached_property
+    def _rigid_rates(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """The rates along a tapered beam of ``_rigid_fit`` and of the rigid motions ``_full_modes``, at fixed
+        material point (central differences of moved stations)."""
+        h = self._rate_step()
+        ahead, behind = (self._moved(s * h) for s in (1.0, -1.0))
+        return ((ahead._rigid_fit - behind._rigid_fit) / (2.0 * h), (ahead._full_modes - behind._full_modes) / (2.0 * h))
+
     def _moved(self, x: float, taper_rates: Optional[npt.NDArray[np.float64]] = None,
                 nodes: Optional[npt.NDArray[np.float64]] = None) -> "SolidSectionAnalysis":
         """The station a distance ``x`` along the tapered beam, to first order: the nodes moved
@@ -791,6 +809,20 @@ class SolidSectionAnalysis:
         st = SolidSectionAnalysis(self.mesh, initial_curvature=k if any(k) else None)
         st._stiffness_shift, st._loss_shift = self._stiffness_shift, self._loss_shift
         return st
+
+    @cached_property
+    def _slight(self) -> "SolidSectionAnalysis":
+        """This section with ``_SLIGHT`` times its change along the beam (nodes, angles, materials). What a
+        response gains there, over ``_SLIGHT``, is its first-order change with the taper and no more."""
+        def part(rates):
+            return None if rates is None else _SLIGHT * rates
+
+        k = self.initial_curvature
+        an = SolidSectionAnalysis(self.mesh, initial_curvature=k if any(k) else None, taper_rates=part(self.taper_rates),
+                                  angle_rates=part(self.angle_rates), stiffness_rates=part(self.stiffness_rates),
+                                  loss_stiffness_rates=part(self.loss_stiffness_rates))
+        an._stiffness_shift, an._loss_shift = self._stiffness_shift, self._loss_shift
+        return an
 
     @cached_property
     def _full_modes(self) -> npt.NDArray[np.float64]:
@@ -1476,7 +1508,8 @@ class SolidSectionAnalysis:
     # 3D stresses over the section
     # ------------------------------------------------------------------ #
     def _mode_strain(self, p, mode_basis, modes: npt.ArrayLike) -> npt.NDArray[np.float64]:
-        """Strain (6,) at a point under ``[q'; q]`` of a basis: ``N_x Phi q' + B Phi q``."""
+        """Strain (6,) at a point under ``[q'; q]`` of a basis: ``N_x Phi q' + B Phi q``, and
+        ``N_x Phi_x q`` where the basis' fields change along the beam (``fields_rate``)."""
         Phi = getattr(mode_basis, "fields", None)
         if Phi is None:
             raise ValueError("mode_basis carries no nodal fields: build it with solid_mode_basis or "
@@ -1489,7 +1522,11 @@ class SolidSectionAnalysis:
         if z.size != 2 * n:
             raise ValueError(f"modes must have {2 * n} amplitudes [q'; q], got {z.size}")
         Pe = Phi[p.dofs]
-        return p.Nx @ (Pe @ z[:n]) + p.B @ (Pe @ z[n:])
+        Phi_x = getattr(mode_basis, "fields_rate", None)
+        u_x = Pe @ z[:n]                        # U' = Phi q' + Phi_x q
+        if Phi_x is not None:
+            u_x = u_x + Phi_x[p.dofs] @ z[n:]
+        return p.Nx @ u_x + p.B @ (Pe @ z[n:])
 
     def _state(self, p, forces: Optional[npt.ArrayLike], benscoter: Optional[npt.ArrayLike],
                hygrothermal=None, free_strain: Optional[npt.NDArray[np.float64]] = None,
@@ -1547,7 +1584,8 @@ class SolidSectionAnalysis:
 
         On a beam of a mode basis give ``mode_basis`` (a ``solid.ModeBasis`` of this analysis with
         its ``fields``, in any frame, turned or not) and ``modes`` (2n,), its amplitudes
-        ``[q'; q]`` at the station, instead of forces: the strain is ``N_x Phi q' + B Phi q``.
+        ``[q'; q]`` at the station, instead of forces: the strain is ``N_x Phi q' + B Phi q``
+        (plus ``N_x Phi_x q`` on a ``"rebuilt"`` basis of a tapered section).
         ``hygrothermal`` then takes off its free strain only, since the amplitudes of a beam
         loaded with ``ModeBasis.loads`` already hold the expansion. That is exact where the
         basis can take the free beam's warping (an isotropic section's does). On a laminated
