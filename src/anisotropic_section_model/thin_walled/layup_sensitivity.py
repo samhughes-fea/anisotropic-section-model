@@ -826,6 +826,8 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     dlaw4 = wall_law_derivative(lam, dABD, an.hoop)
     dOm = _warping_derivative(modes, param.laminate_id, dlaw4, d, n_shear)
     # S = (I + G)^-T of modes._shear_reach: H = H0 S, so dH = -H dG^T S on the shear strains
+    if d.beam_strains is None or d.warping_fields is None:
+        raise ValueError("the GBT derivative needs a section_derivative that carries its warping fields and beam strains")
     mx, dmx, sol = an._matrices, _assemble(an, {param.laminate_id: dlaw4}), an._solution
     dG = np.zeros((3, 3))
     dG[:, :2] = (dmx["Q"].T @ sol["P1"] + mx["Q"].T @ d.beam_strains[1]
