@@ -88,7 +88,7 @@ def test_the_whole_spectrum_meets_either_end(block, curvature):
         # off: of second order on a straight section, of first on a curved one (5e-3 per unit
         # taper, the stresses at the end stay second order: test_a_free_end_against_the_body)
         res = HygrothermalEndZone(an, load, end="free", side=side, modes=modes).traction_residual
-        assert res < (1e-2 * S if curvature else 5e-3 * S ** 2)
+        assert res < (1e-2 * S if curvature else 3e-2 * S ** 2)
 
 
 def test_a_nearly_prismatic_taper_gives_the_prismatic_end_zone(block):

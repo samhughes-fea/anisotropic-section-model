@@ -47,6 +47,7 @@ requests.
 | [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | 0.22.0 |
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
+| [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #PRNUMF | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1339,3 +1340,41 @@ fields; with its depth scaled by 0.96 to 0.999 or 1.001 to 1.04 it has 30. The `
 1e-10 of the largest; at that depth one falls below it, and its Poisson companion with it.
 
 **Workaround.** The `"beam"` or `"spectral"` basis, or a slightly different mesh.
+### SM-029
+
+**Status:** Fixed in #PRNUMF, found 2026-12-26 ([#456](https://github.com/samhughes-fea/anisotropic-section-model/issues/456)).
+
+**Symptom.** The free strains of a tapered section (`SolidSectionAnalysis(taper_rates=)`, `hygrothermal`) under
+heat, moisture or a residual strain hold a false twist where the section's nodes turn about the beam axis.
+Free twist (1e-6 rad/m) of a 0.3 m x 0.02 m fibre block, 100 K, whose stations turn along the beam:
+
+| Turn [rad/m] | before | fixed | exact `2 (a1 - a2) k` |
+|---|---|---|---|
+| 0.002 | -4.1 | -12.2 | -12.2 |
+| 0.02 | 2015 | -122.0 | -122.0 |
+| 0.05 | 31717 | -305.0 | -305.0 |
+| 0.02, growing by 5 % per metre | 1994 | -122.0 | -122.0 |
+
+The residual stress of the second row was 5.6 MPa, and is 0.01 MPa now (exact: none). Tapers whose
+sections grow or shrink without turning change little.
+
+**Evidence.** Shear-deformable walls and the 2D mesh disagreed by a factor of 3.5 on a cooled box that turns.
+
+**Root cause.** Three, all in the first-order solution of R14 section 3f. (a) The growth of the eigenstress's
+work along the beam, `x r_s'`, was given to the zeroth-order equation, and what balances it, `x E_x g`, to the
+first. Each has a large torque. The state that the first one makes was carried on through `E_x`, which left a
+term of higher order in the taper times a factor of 1e2 to 1e4. (b) The free beam strains are those of the
+state's mass-weighted rigid fit, and the rate of its weights as the points move was left out (first order).
+(c) The first-order state's section forces were taken with the tapered station's operators, while its equation has the
+prismatic ones, and the lean of a pressed surface was solved with the zeroth order. Each leaves products of two
+first-order terms without the rest of their order. They are torques of the fibres' stiffness against a small `GJ`: a block that
+turns and grows kept a false twist of 1500e-6 with (a) and (b) alone. `SectionLoads` had it too: under pressure the twist of
+the block that turns and grows was 32 % low, and 11 % high without growth.
+
+**Fix.** The zeroth order takes the prismatic station's load alone, and all the taper changes of the load goes with
+the operators' rates. The fit's rate is included. The solution is strictly of first order, from a hundredth of the taper scaled
+up (R15 section 6b). The same in `hygrothermal_gradient`, `SectionLoads` and the layup derivatives.
+
+**Regression tests.** `tests/test_hygrothermal_tapered.py::test_a_section_that_turns_along_the_beam_keeps_its_fibres_in_place`,
+`tests/test_hygrothermal_derivative.py::test_free_strain_derivative_of_a_section_that_turns_and_tapers`
+and `tests/test_section_loads_tapered.py::test_pressure_on_a_fibre_block_that_turns_along_the_beam`.
