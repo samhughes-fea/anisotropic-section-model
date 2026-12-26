@@ -249,6 +249,16 @@ with 2 mm walls loses 6 % of its `GJ` at 0.02 rad/m, with 8 mm walls 0.4 %. `wit
 solved one (0.43 of it is solved, 0.44 in the solid); on an open I-section the two agree within
 1 %.
 
+**Walls that end at each other's faces.** With `junctions="faces"` (R2 §3.11) the ring ends
+each wall at the same face as the straight section, hangs its end from the same joint by the
+same rigid arm and lets the same feet slip. The arm's share of an end's warping (the beam's
+shear and twist over the arm, the joint's movement along the beam, the slip) is a warping
+like the nodes' own, so it takes the warping terms of (R12.6) and no metric. At zero rates
+the ring is then the straight section to round-off. On a box with 70 mm caps and webs
+leaning 24° the first-order terms of the stiffness in the rates are within 3 % of the 2D
+section's for twist and both curvatures (upright under 120 mm caps within 5 %); with the walls run to
+the section points they are 4 %, 14 % and 39 % off.
+
 Limits of the thin-walled section, besides those of section 6:
 
 - The ring walls are Kirchhoff: a sandwich ring distorts more than it lets it (the foam box
