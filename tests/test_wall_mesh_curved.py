@@ -3,10 +3,12 @@
 
 import numpy as np
 import pytest
-from laminate_constitutive_model import HygrothermalProperties, HygrothermalState, create_default_library
+from laminate_constitutive_model import (HygrothermalProperties, HygrothermalState, Laminate, ThroughThicknessProfile,
+                                         create_default_library)
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.solid.hygrothermal import PlyCoordinates
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
                                                    WallLaminate)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -93,6 +95,26 @@ def test_free_strains_of_a_straight_section_are_the_thin_walled_engines(angles, 
         # the residual state carries no section force
         F = sum(p.weight * p.Z.T @ s.stress for p, s in zip(an._points, an.point_stresses(hygrothermal=r)))
         assert np.abs(F).max() < 1e-8 * (np.abs(r.forces).max() + 1.0)
+
+
+@pytest.mark.parametrize("offset", [0.0, 1.5e-3])
+@pytest.mark.parametrize("angles", [(0, 90, 90, 0), (0, 90), (30, 30)])
+def test_a_temperature_gradient_through_the_walls_is_read_at_each_plys_own_height(angles, offset):
+    """The plies' profile is read at the points' heights above the reference line (SM-025), so the free strains
+    are the thin-walled engine's, as for a uniform temperature."""
+    wall = WallLaminate([make_ply(T300, 1e-3, a) for a in angles], offset=offset)
+    profile = ThroughThicknessProfile.from_state(HygrothermalState(delta_temperature=-60.0, temperature_gradient=2.0e4),
+                                                 Laminate(list(wall.lcm_plies), offset=offset))
+    geo = loop(BOX)
+    an = SolidSectionAnalysis(WallMesh.from_thin_walled(geo, {1: wall}))
+    coords = PlyCoordinates(an.mesh)
+    for p in an._points:
+        origin, normal = an.mesh.nodes[an.mesh.elements[p.element][:2]]
+        lo, hi = an.mesh.heights[p.element]
+        height = (np.array([p.y, p.z]) - origin) @ normal
+        assert coords.zeta(p.element, p.y, p.z) == pytest.approx((2.0 * height - lo - hi) / (hi - lo), abs=1e-9)
+    thin = ThinWalledSectionAnalysis(geo, {1: wall}).hygrothermal(profile).free_strains
+    assert np.abs(an.hygrothermal(profile).free_strains - thin).max() < 1e-4 * np.abs(thin).max()
 
 
 @pytest.mark.parametrize("card, strain", [(ALU, 23e-6 * -100.0), (T300, 2e-8 * -100.0)])
