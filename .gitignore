@@ -19,6 +19,10 @@ BECASresults.txt
 # Public reference files example 07 downloads (IEA-15-240-RWT, Apache-2.0)
 examples/07_beamdyn_windio_export/data/reference/
 
+# Example 03: results computed from private blade data (guidelines decision G-0026)
+examples/03_timoshenko_vlasov_stiffness/data/iea15mw_results.json
+examples/03_timoshenko_vlasov_stiffness/figures/iea15mw_*.png
+
 # Sphinx build
 docs/_build/
 benchmarks/anba4_same_mesh/_work/

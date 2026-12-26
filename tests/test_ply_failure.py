@@ -7,7 +7,6 @@ import pytest
 
 from anisotropic_section_model.ply_failure import (
     CRITERIA,
-    PlyStrength,
     material_strength,
     exposures,
     hashin,
@@ -113,6 +112,6 @@ def test_max_stress_mode_names():
 
 def test_strengths_are_checked():
     with pytest.raises(ValueError, match="Xt"):
-        PlyStrength(Xt=0.0, Xc=1, Yt=1, Yc=1, S12=1)
+        material_strength(Xt=0.0, Xc=1, Yt=1, Yc=1, S12=1)
     with pytest.raises(ValueError, match="6 components"):
         exposures(np.zeros(5), ST)

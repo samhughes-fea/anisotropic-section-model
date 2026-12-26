@@ -187,7 +187,7 @@ def kernel_mesh_fields(
         Laminate binding by layer key (the wall's label): a mapping, or a callable given an
         object with the key as ``label`` and its ``kind``; a ``WallLaminate`` or an id in
         ``library``.
-    materials : mapping PlyMaterial -> SolidMaterial, optional
+    materials : mapping MaterialCard -> SolidMaterial, optional
         3D materials for ply materials (default ``SolidMaterial.from_ply``).
     fill : SolidMaterial, mapping or callable, optional
         The material of the fill regions (sandwich cores): one material for all, a mapping

@@ -102,7 +102,7 @@ def _skew(v: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 
 
 def _bond_pair(R: np.ndarray, dR: np.ndarray) -> np.ndarray:
-    """``T(R, dR) + T(dR, R)``: the derivative of ``bond_matrix`` along ``dR``."""
+    """``T(R, dR) + T(dR, R)``: the derivative of LCM's ``bond_matrix_3d`` along ``dR``."""
     T = np.zeros((6, 6))
     for I, (i, j) in enumerate(_PAIRS):
         for J, (k, m) in enumerate(_PAIRS):

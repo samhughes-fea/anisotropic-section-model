@@ -5,13 +5,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import axes
 from anisotropic_section_model.section_analysis import SECTION_API_VERSION, SectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 
 
 @pytest.fixture(scope="module")
@@ -21,9 +22,9 @@ def coupled():
     pts = {1: (y0 - b / 2, z0 - h / 2), 2: (y0 + b / 2, z0 - h / 2), 3: (y0 + b / 2, z0 + h / 2),
            4: (y0 - b / 2, z0 + h / 2)}
     sec = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 3), MidlineWall(4, 4, 1, 2)])
-    lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (30, 30, 0)]),
-            2: WallLaminate([Ply(CFRP, a, 1.5e-3) for a in (45, -45, 0)]),
-            3: WallLaminate([Ply(CFRP, a, 2e-3) for a in (-20, 0, 0)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3, a) for a in (30, 30, 0)]),
+            2: WallLaminate([Ply(CFRP, 1.5e-3, a) for a in (45, -45, 0)]),
+            3: WallLaminate([Ply(CFRP, 2e-3, a) for a in (-20, 0, 0)])}
     an = ThinWalledSectionAnalysis(sec, lams)
     return an, SectionAnalysis.from_thin_walled(an)
 

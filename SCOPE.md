@@ -22,9 +22,11 @@ anisotropic.
 - Section builders for a section that is given: walls and laminates, and 2D meshes of a
   geometry-kernel cut read by duck typing (never imported), with the laminates a layup
   tool binds to each wall. Twist, curvature and taper enter as local rates in B, never
-  derived from two cuts. BeamDyn / windIO export of section tables.
+  derived from two cuts. One exception (owner, 2026-12-26): the distortion of a GBT section
+  that changes shape compares the section with the same section at the neighbouring stations
+  1d-fem hands over (`gbt_neighbours`, `gbt_step`, contract 3.21). BeamDyn / windIO export of section tables.
 - Checks of a section against published results in its own tests and examples, and the
-  adapter its checks use for an external section code (`external.becas`, G-0024).
+  adapters its checks use for external section codes (`external`, G-0024).
 
 ## Out of scope
 

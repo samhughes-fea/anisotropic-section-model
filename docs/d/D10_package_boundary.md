@@ -29,7 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.22 (next): a mode basis on thin-walled sections
+### v3.22 (0.22.0): a mode basis on thin-walled sections
 
 Theory in [R2](../r/R2_coupled_thin_walled.md) section 3.12. `SectionAnalysis.from_thin_walled`
 takes two more keyword arguments, as `from_solid` has them:
@@ -43,7 +43,7 @@ whole section is solved on shear-deformable walls, so its 6 x 6, mass and free s
 those the basis holds. There is no third-order data then, and GBT matrices cannot be asked
 for with it. 1d-fem's mode-basis element reads the section as it reads a 2D one.
 
-### v3.21 (next): GBT sections that change shape along the beam
+### v3.21 (0.22.0): GBT sections that change shape along the beam
 
 Theory in [R5](../r/R5_gbt.md) section 3.12. `SectionAnalysis.from_thin_walled` takes two more
 optional arguments, given together, for a section with distortional modes:
@@ -58,7 +58,7 @@ and `third_order_stiffness` hold the change of shape, in the same strain order, 
 is true, so `with_taper` refuses the section. 1d-fem picks each element's stations and aligns
 the sections along the beam as before (`align_gbt_pair`).
 
-### v3.20 (next): continuing a mode basis from station to station
+### v3.20 (0.22.0): continuing a mode basis from station to station
 
 P2c of the response-mode plan, part 2; theory in [R5](../r/R5_gbt.md) section 3.11. Every
 `mode_basis` carries one more optional field, and the contract gains a pair function:
@@ -74,7 +74,7 @@ P2c of the response-mode plan, part 2; theory in [R5](../r/R5_gbt.md) section 3.
   fields stay. 1d-fem walks its elements and calls it per pair, as for `align_gbt_pair`.
   A `match` below `MIN_MATCH` is logged.
 
-### v3.19 (next): general prestress and Brazier terms of the mode basis
+### v3.19 (0.22.0): general prestress and Brazier terms of the mode basis
 
 P2c of the response-mode plan, part 1; theory in [R17](../r/R17_section_dynamics.md)
 section 3.9. Two more optional fields of `mode_basis`, both `None` unless asked for
@@ -96,7 +96,7 @@ in frame B:
 On a tapered section both are the station's values. A beam code gates on the fields, not
 on the minor number.
 
-### v3.18 (next): frequency limits of the mode basis
+### v3.18 (0.22.0): frequency limits of the mode basis
 
 B1 of the parity plan, part 2; theory in [R17](../r/R17_section_dynamics.md) section 3.7.
 Every `mode_basis` of a section with mass carries two more optional fields, frame free:
@@ -110,7 +110,7 @@ Every `mode_basis` of a section with mass carries two more optional fields, fram
 Both are `None` for a section without mass. The decay of the kept modes at a frequency,
 for the span mesh check, comes from `SectionSpectrum(omega=)` on the section.
 
-### v3.17 (next): derivatives of the mode basis and thermal loads
+### v3.17 (0.22.0): derivatives of the mode basis and thermal loads
 
 B3.4 of the parity plan; theory in [R8](../r/R8_layup_derivatives.md) section 3.16.
 `solid.layup_sensitivity.solid_section_derivative(an, param, ..., mode_basis=, mode_basis_modes=,
@@ -136,7 +136,7 @@ straight, curved, twisted and tapered sections (first and second order), checked
 differences of rebuilt sections in the coverage grid. `SECTION_API_VERSION = (3, 17)`
 (renumbered to the next free minor on merge).
 
-### v3.16 (next): section dynamics of the mode basis
+### v3.16 (0.22.0): section dynamics of the mode basis
 
 B1 of the parity plan, part 1; theory in [R17](../r/R17_section_dynamics.md).
 `SectionAnalysis.from_solid(mode_basis=..., mode_basis_geometric=True, prestress_loads={name: SectionLoad})`
@@ -161,7 +161,7 @@ fills new optional fields of `mode_basis`, all in frame B on the rows of
 of any section. On the continuum these terms replace a rigid-section beam's lumped point
 masses and its rotation-load stiffness. `SECTION_API_VERSION = (3, 16)`.
 
-### v3.15 (next): GBT matrices of tapered sections
+### v3.15 (0.22.0): GBT matrices of tapered sections
 
 A2 of the parity plan; theory in [R5](../r/R5_gbt.md) section 3.9.
 `SectionAnalysis.from_solid(gbt_modes=...)` takes a section solved with `taper_rates`
@@ -173,7 +173,7 @@ beam on `K + (x - x_s) K_x` meets the first-order tapered equation; the station'
 alone do not, so a provider that uses them should use the rates too.
 `SECTION_API_VERSION = (3, 15)`.
 
-### v3.14 (next): station modifiers applied once
+### v3.14 (0.22.0): station modifiers applied once
 
 New optional field `SectionAnalysis.pretwist`: the rate (rad/m about `+Z`, B) that
 `with_pretwist` added, `None` if it was not applied. `with_pretwist` refuses a section that
@@ -187,7 +187,7 @@ copy per element, as 1d-fem does, is unaffected.
 `SECTION_API_VERSION = (3, 14)`. The minor 3.12 was held for this change while it was open
 and is not used: 3.13 merged first.
 
-### v3.13 (next): mode bases of tapered sections
+### v3.13 (0.22.0): mode bases of tapered sections
 
 For 1d-fem's E3 (A2 of the parity plan; theory in [R5](../r/R5_gbt.md) section 3.8).
 `SectionAnalysis.from_solid(mode_basis=)` takes a section solved with `taper_rates`,
@@ -209,7 +209,7 @@ on a prismatic section:
 Away from the station a rigid rotation held by constant `q` strains through the drift
 (the material description); the rates carry that. `SECTION_API_VERSION = (3, 13)`.
 
-### v3.11: curvature as a station modifier
+### v3.11 (0.22.0): curvature as a station modifier
 
 `SectionAnalysis.with_curvature(k_X, k_Y)` (frame B, 1/m about `X` and `Y`) adds the
 Winkler–Bach correction of the axial and bending block ([R9](../r/R9_pretwist_taper.md)
@@ -231,7 +231,7 @@ damping matrix (as `with_pretwist` and `with_taper` do). The corrected section's
 `SECTION_API_VERSION = (3, 11)`. The minor 3.8 was held for this change while it was open
 and is not used: 3.9 and 3.10 merged first.
 
-### v3.10 (next): ply failure over superposed stresses
+### v3.10 (0.22.0): ply failure over superposed stresses
 
 For 1d-fem's F5 (superposed strength) (gap G13, #273; theory in
 [R7](../r/R7_stress_recovery_failure.md) section 3.10). All optional, on `SectionStrength`;
@@ -258,7 +258,7 @@ no `SectionAnalysis` field changes:
 - Layup derivatives (`influence_derivative`, `derivative`) stay Saint-Venant only.
 - `SECTION_API_VERSION = (3, 10)`.
 
-### v3.9 (next): the section damping matrix
+### v3.9 (0.22.0): the section damping matrix
 
 Parity package A4 (issue #278; theory in [R16](../r/R16_section_damping.md)).
 
@@ -275,7 +275,7 @@ Parity package A4 (issue #278; theory in [R16](../r/R16_section_damping.md)).
   complex moduli). `with_pretwist` and `with_taper` refuse a section that carries it.
 - `SECTION_API_VERSION = (3, 9)`.
 
-### v3.7 (next): thermal, moisture and residual loads
+### v3.7 (0.22.0): thermal, moisture and residual loads
 
 Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed strength)
 (step 6.3, #258; theory in [R14](../r/R14_hygrothermal_sections.md)):
@@ -307,7 +307,7 @@ Agreed with 1d-fem on 2026-12-13 for its E4 (thermal loads) and F5 (superposed s
   `psi_T`; solve the section with `initial_curvature` instead.
 - `SECTION_API_VERSION = (3, 7)`.
 
-### v3.6 (next): mode bases of curved and twisted sections
+### v3.6 (0.22.0): mode bases of curved and twisted sections
 
 Agreed with 1d-fem on 2026-12-12 for its general element on curved and twisted blades (P6d,
 #244; theory in [R5](../r/R5_gbt.md) section 3.7). `SectionAnalysis.from_solid(analysis,

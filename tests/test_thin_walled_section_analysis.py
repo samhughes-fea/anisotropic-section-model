@@ -4,13 +4,9 @@ import numpy as np
 import pytest
 from numpy.polynomial.legendre import leggauss
 
-from anisotropic_section_model.thin_walled import (
-    Ply,
-    PlyMaterial,
-    MidlineGeometry,
-    MidlineWall,
-    WallLaminate,
-)
+from laminate_constitutive_model.laminate_mechanics import Ply
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.section_analysis import (
     ThinWalledSectionAnalysis,
     stiffness_about,
@@ -20,8 +16,8 @@ from anisotropic_section_model.thin_walled.section_analysis import (
 
 E, NU = 70e9, 0.3
 G = E / (2 * (1 + NU))
-CFRP = PlyMaterial(E1=140e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.5e9, rho=1600.0)
-UNSYM = WallLaminate([Ply(CFRP, 30.0, 1e-3), Ply(CFRP, -10.0, 2e-3), Ply(CFRP, 75.0, 1e-3)])
+CFRP = card_from_constants(E1=140e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.5e9, rho=1600.0)
+UNSYM = WallLaminate([Ply(CFRP, 1e-3, 30.0), Ply(CFRP, 2e-3, -10.0), Ply(CFRP, 1e-3, 75.0)])
 
 
 def iso(t, rho=0.0):
@@ -134,7 +130,7 @@ def test_channel_shear_centre():
 def test_cus_tube_extension_twist_coupling():
     """Circumferentially uniform off-axis walls: closed-form Bredt with A16 coupling."""
     R, n = 0.3, 96
-    lam = WallLaminate([Ply(CFRP, 20.0, 0.25e-3), Ply(CFRP, 20.0, 0.25e-3)])
+    lam = WallLaminate([Ply(CFRP, 0.25e-3, 20.0), Ply(CFRP, 0.25e-3, 20.0)])
     sa = ThinWalledSectionAnalysis(polygon_tube(R, n), {1: lam})
     K4 = sa.classical_stiffness
     Kw = wall_law(lam)
@@ -196,13 +192,13 @@ def test_rotation_consistency():
 
 
 def test_symmetric_section_and_layup_has_no_couplings():
-    cross = WallLaminate([Ply(CFRP, a, 0.25e-3) for a in (0, 90, 90, 0)])
+    cross = WallLaminate([Ply(CFRP, 0.25e-3, a) for a in (0, 90, 90, 0)])
     K = ThinWalledSectionAnalysis(box(0.4, 0.2), {1: cross, 2: iso(2e-3)}).stiffness
     assert np.max(np.abs(normalised(K) - np.eye(6))) < 1e-10
 
 
 def test_hoop_options():
-    sym = WallLaminate([Ply(CFRP, a, 0.25e-3) for a in (30, -30, -30, 30)])
+    sym = WallLaminate([Ply(CFRP, 0.25e-3, a) for a in (30, -30, -30, 30)])
     sec = box(0.4, 0.2)
     a = ThinWalledSectionAnalysis(sec, {1: sym, 2: sym}, hoop="restrained").stiffness
     b = ThinWalledSectionAnalysis(sec, {1: sym, 2: sym}, hoop="free").stiffness
@@ -269,7 +265,9 @@ def test_mass_properties():
     assert mp["I_yy"] == pytest.approx(mp["I_zz"], rel=1e-12)
     assert mp["I_p"] == pytest.approx(rho * t * P * R * R * np.cos(np.pi / n) ** 2, rel=2e-3)
     # an unsymmetric laminate moves the mass off the mid-surface
-    lam = WallLaminate([Ply(PlyMaterial.isotropic(E, NU, 4000.0), 0.0, 1e-3), Ply(PlyMaterial.isotropic(E, NU, 0.0), 0.0, 1e-3)])
+    G = E / (2.0 * (1.0 + NU))
+    dense, light = (card_from_constants(E, E, G, NU, G, G, rho) for rho in (4000.0, 0.0))
+    lam = WallLaminate([Ply(dense, 1e-3, 0.0), Ply(light, 1e-3, 0.0)])
     flat = MidlineGeometry({1: (0.0, 0.0), 2: (1.0, 0.0)}, [MidlineWall(1, 1, 2, 1)])
     mp = ThinWalledSectionAnalysis(flat, {1: lam}).mass_properties
     assert mp["z_m"] == pytest.approx(-0.5e-3)

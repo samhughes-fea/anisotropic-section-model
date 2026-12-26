@@ -109,7 +109,6 @@ from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
 
 from anisotropic_section_model.ply_failure import (CRITERIA, DEFAULT_GRADIENT_CRITERIA, GRADIENT_CRITERIA, Strength,
                                                    exposure_gradients, exposures, is_strength)
-from anisotropic_section_model.thin_walled.laminate import source_material
 
 __all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "SectionStrengthDerivative",
            "CriticalDerivative", "ANALYSIS_FROM_BEAM", "to_analysis_forces"]
@@ -562,9 +561,8 @@ class SectionStrength:
             The strength of each ply (laminate-constitutive-model's ``StrengthProperties3D``,
             or its ``MaterialStrength`` with criterion parameters of its own). ``None`` takes it from the laminate-constitutive-model
             ply material's ``strength`` (``ThinWalledSection`` walls are LCM laminates). A
-            mapping or callable is keyed by the ply's material: the LCM material card for a
-            ``ThinWalledSection``, the ``PlyMaterial`` for an analysis. Plies with no
-            strength are left out.
+            mapping or callable is keyed by the ply's material: the LCM material card.
+            Plies with no strength are left out.
         points_per_wall : int
             Points along each wall, both ends included.
         points_per_ply : int
@@ -608,7 +606,7 @@ class SectionStrength:
             ends = analysis.element_ends(wid)
             ply_strength = []
             for k, ply in enumerate(lam.plies):
-                key = cards[wid][k] if wid in cards else (source_material(ply.material) or ply.material)
+                key = cards[wid][k] if wid in cards else ply.material
                 ply_strength.append(lookup(key))
             if all(st is None for st in ply_strength):
                 continue
