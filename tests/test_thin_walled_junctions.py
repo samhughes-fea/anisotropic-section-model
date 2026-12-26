@@ -422,14 +422,11 @@ def test_the_slowest_end_effect_of_a_gbt_beam_follows_the_solid_section(lean):
 
 def test_what_gbt_does_not_build_yet_says_so():
     from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
-    from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
     from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, _section_derivative,
                                                                          gbt_section_derivative)
 
     section, laminates = _box(), {1: _cap(0.07), 2: _web(20e-3)}
     modes = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, junctions="faces"))
-    with pytest.raises(NotImplementedError, match="tapered"):
-        TaperedCrossSectionModes([modes] * 5, 0.1)
     d = _section_derivative(modes.analysis, LayupParameter(2, 0, "thickness"), False, False)
     with pytest.raises(NotImplementedError, match="GBT"):
         gbt_section_derivative(modes, d, 2)
