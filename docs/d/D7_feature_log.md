@@ -81,6 +81,7 @@ release.
 | FD-073 | Thin-walled walls that end at each other's faces (`ThinWalledSectionAnalysis(junctions="faces")`, an option): each wall counts only its own material, a web's foot slips with the transverse shear of the wall it stands on; `thin_walled.junctions` | [R2](../r/R2_coupled_thin_walled.md) §3.11 | `test_thin_walled_junctions.py` | #388 | next |
 | FD-074 | Shear-deformable thin walls on the solid engine's solver (phase 3, T1.2): `solid.WallMesh.from_thin_walled`; 6 x 6, centres, mass, restrained warping, ply stresses and the section contract on straight sections; other outputs refused by name (`SectionMesh.require`) | [R2](../r/R2_coupled_thin_walled.md) §3.12 | `test_wall_mesh.py`, [V10](../v/V10_opensg.md) | #393 | next |
 | FD-075 | GBT stiffness of thin-walled sections that change shape along the beam (`SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)`, an option): bending, shear and torsion load the distortional modes; `thin_walled.gbt_taper` | [R5](../r/R5_gbt.md) §3.12 | `test_gbt_taper.py`, `benchmarks/gbt_changing_tube` | #398 | next |
+| FD-076 | The same walls on neighbouring blade cuts, for GBT sections that change shape (`thin_walled.matched_walls.matched_sections`) | [R5](../r/R5_gbt.md) §3.12 | `test_matched_walls.py` | #406 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

@@ -363,19 +363,18 @@ class CrossSectionModes:
         for _ in range(2):
             lam, Y = eigh(X.T @ B @ X, X.T @ C @ X)
             X = X @ Y
-        X = np.column_stack([self._normalise(X[:, k]) for k in range(X.shape[1])])
+        X = self._normalise(X)
         lam = np.einsum("ik,ij,jk->k", X, B, X) / np.einsum("ik,ij,jk->k", X, C, X)
         return lam, X
 
-    def _normalise(self, q: np.ndarray) -> np.ndarray:
-        """Scale to unit largest in-plane displacement; the largest frame component positive."""
-        peak = 0.0
+    def _normalise(self, X: np.ndarray) -> np.ndarray:
+        """Scale each column to unit largest in-plane displacement; its largest frame component positive."""
+        peak = np.zeros(X.shape[1])
         for e, f, _, _ in self._gauss():
-            d = self._element_dofs(e)
-            peak = max(peak, abs(f["v"] @ q[d]), abs(f["w"] @ q[d]))
-        q = q / peak
-        k = np.argmax(np.abs(q))
-        return q * np.sign(q[k])
+            q = X[self._element_dofs(e)]
+            peak = np.maximum(peak, np.maximum(np.abs(f["v"] @ q), np.abs(f["w"] @ q)))
+        X = X / peak
+        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.float64]:
