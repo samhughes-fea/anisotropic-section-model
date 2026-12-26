@@ -5,12 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 from anisotropic_section_model.solid.from_geometry import write_section_mesh_2d
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
 N_MODES = 4
 
@@ -18,11 +19,11 @@ N_MODES = 4
 def _box(nu: float, plies: int = 1):
     E = 70e9
     G = E / (2.0 * (1.0 + nu))
-    mat = PlyMaterial(E1=E, E2=E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
+    mat = card_from_constants(E1=E, E2=E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
     b, h = 0.3, 0.12
     pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]
-    lams = {1: WallLaminate([Ply(mat, 0.0, 2e-3 / plies) for _ in range(plies)])}
+    lams = {1: WallLaminate([Ply(mat, 2e-3 / plies, 0.0) for _ in range(plies)])}
     return MidlineGeometry(pts, walls), lams
 
 

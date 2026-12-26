@@ -332,10 +332,9 @@ class ThinWalledSection:
 
         Walls follow the cut's wall midlines, one wall per midline segment, and take
         their laminate from ``laminates``, by full label (``"skin_suction_surface:bay_0"``)
-        or from a callable ``laminates(wall)``; the fallback to the region
-        (``"skin_suction_surface"``) and then the kind (``"skin"``, ``"web"``, ``"cap"``) is
-        deprecated, removal in 0.22.0 (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the
-        skin it is bonded to: along the bond the wall is the skin and cap stacked (cap
+        or from a callable ``laminates(wall)``
+        (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the skin it
+        is bonded to: along the bond the wall is the skin and cap stacked (cap
         plies inside, skin plies outside), named after the cap, as a cap laid on a skin
         is in a shell model. The wall stays on the skin mid-surface and the stacked
         laminate has an offset of half the cap thickness inward. Laminates list their plies
