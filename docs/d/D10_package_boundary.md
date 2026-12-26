@@ -29,6 +29,21 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.21 (next): GBT sections that change shape along the beam
+
+Theory in [R5](../r/R5_gbt.md) section 3.12. `SectionAnalysis.from_thin_walled` takes two more
+optional arguments, given together, for a section with distortional modes:
+
+- `gbt_neighbours`: the thin-walled analyses of the same walls at `-2, -1, +1, +2` steps along
+  the beam, in the same fixed axes, for the section in the middle.
+- `gbt_step`: the distance between them, half the length of the beam element that takes the
+  section.
+
+No field is added, renamed or reshaped: `gbt_stiffness`, `stiffness`, `benscoter_stiffness`
+and `third_order_stiffness` hold the change of shape, in the same strain order, and `tapered`
+is true, so `with_taper` refuses the section. 1d-fem picks each element's stations and aligns
+the sections along the beam as before (`align_gbt_pair`).
+
 ### v3.20 (next): continuing a mode basis from station to station
 
 P2c of the response-mode plan, part 2; theory in [R5](../r/R5_gbt.md) section 3.11. Every
