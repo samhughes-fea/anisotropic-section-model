@@ -15,7 +15,6 @@ requests.
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
-| [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and `principal_axes()` with it, returns the wrong angle unless it is a multiple of 45° | Open | – | – |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | next |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | next |
@@ -102,26 +101,6 @@ applied; `with_pretwist` refuses a section that carries it and `with_taper` a se
 through the other modifiers, second calls are refused, and one call of each still composes.
 
 ## Thin-walled engine (TW)
-
-### SA-003
-
-**Status:** Open, found 2026-12-26 ([#430](https://github.com/samhughes-fea/anisotropic-section-model/issues/430)).
-
-**Symptom.** `principal_axes_from_mass`, `SectionAnalysis.principal_axes()` and the engines'
-`principal_axes` give the right moments with the wrong angle, unless the principal axes are at a
-multiple of 45°.
-
-**Evidence.** A thin strip whose long side is at 20° from X toward Y has its larger moment about
-the axis at −70°, which `principal_axes_from_moments` returns; `principal_axes_from_mass`
-returns −20°, neither the strip nor its normal.
-
-**Root cause.** `principal_axes_from_moments(ixx, iyy, ixy)` takes the moment about the first
-axis first (`ixx = ∫ y²`). `principal_axes_from_mass` passes `∫ ρ X²` there in frame B and
-`∫ ρ y²` in the engine frame, whose first axis is y. The tests use only 0°, 45° and 90°, or
-compare the function with itself.
-
-**Proposed fix.** Swap the two arguments in both branches, with a test on a strip at a general
-angle. ASM's own results do not use the angle, and 1d-fem does not read it.
 
 ### TW-001
 
