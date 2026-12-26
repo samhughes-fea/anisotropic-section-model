@@ -161,6 +161,9 @@ def test_stresses_and_loads_hold_the_same_strain(block):
     w = np.array([p.weight for p in an._points])
     K = np.einsum("p,pia,pib->ab", w, strain, sig)
     assert np.abs(K - basis.stiffness).max() < 1e-10 * np.abs(K).max()
+    state = np.random.default_rng(0).standard_normal(2 * basis.n)
+    points = np.array([p.stress for p in an.point_stresses(mode_basis=basis, modes=state)])
+    assert np.abs(points - sig @ state).max() < 1e-10 * np.abs(points).max()
     eps_T = an.hygrothermal(hot).free_strain_points
     f = np.einsum("p,pia,pi->a", w, sig, eps_T)
     assert np.abs(f - basis.loads["hot"]).max() < 1e-9 * np.abs(f).max()
