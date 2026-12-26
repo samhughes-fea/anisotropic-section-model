@@ -118,7 +118,12 @@ and their derivatives) is phase 3's T4.
 Phase 3 (the thin-walled engine to parity with the solid one, T1 to T4) started 2026-12-25:
 shear-deformable walls, opt-in, on the solid engine's own operators. Its first step (T1.1)
 puts what the solver knows of a section's unknowns behind one interface
-(`solid.node_map.NodeMap`), with every solid result unchanged; the walls themselves are next.
+(`solid.node_map.NodeMap`), with every solid result unchanged. T1.2 adds the walls as a mesh for
+the solid engine's solver (`solid.WallMesh`, [0011](../decisions/0011-shear-deformable-walls.md),
+R2 section 3.12): straight sections' 6 x 6, mass, restrained warping, ply stresses and the
+section contract, with every other output refused by name until its step. Next: curved, twisted
+and tapered sections and thermal loads on these walls (T1.3), then the spectrum and mode bases
+(T1.4).
 
 ```{mermaid}
 flowchart TB
@@ -145,8 +150,9 @@ below it: the generalised basis is cut from it, and today's two GBTs are checked
 P6 (curved, twisted and tapered sections) and P7 (wall-level end effects, a check only)
 extend the same layers.*
 
-Curved thin walls are not planned while sections are drawn with at least 5 straight walls
-per radian of turn: example 40 has the polygon within 1 % there.
+Curved thin walls are planned on the shear-deformable wall elements (phase 3, T3.1;
+[0011](../decisions/0011-shear-deformable-walls.md)). Until then sections are drawn with at
+least 5 straight walls per radian of turn: example 40 has the polygon within 1 % there.
 
 The GBT signature curve and the corotational GBT element's local modes are 1d-fem's.
 

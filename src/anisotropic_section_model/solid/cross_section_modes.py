@@ -78,6 +78,7 @@ class SolidCrossSectionModes:
     """
 
     def __init__(self, analysis, max_modes: int = MAX_MODES) -> None:
+        analysis.mesh.require("solid GBT")
         self.analysis = analysis
         self.max_modes = int(max_modes)
         #: a section solved with ``taper_rates``: the fields are its prismatic station's

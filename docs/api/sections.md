@@ -16,6 +16,9 @@ the public frame B [U4].
 
 .. autoclass:: SolidSection
    :members:
+
+.. autoclass:: anisotropic_section_model.solid.WallMesh
+   :members: from_thin_walled
 ```
 
 Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
