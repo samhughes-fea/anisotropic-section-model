@@ -3,9 +3,10 @@ name: tests
 
 # The standard checks, the same in every repository (shared): lint and type
 # check, the test suite on the Python matrix, the wheel alone, and the examples.
-# A pull request takes the fast lane (tests not marked slow, oldest and newest
-# Python); main, the nightly run and a pull request labelled full-ci run
-# everything. Checks only this repository needs go in a workflow of its own.
+# A pull request takes the fast lane (tests not marked slow, on the gate-python
+# versions, or the oldest and newest); main runs every test, and the nightly run
+# and a pull request labelled full-ci every test on every version. Checks only
+# this repository needs go in a workflow of its own.
 on:
   push:
     branches: [main]
@@ -27,14 +28,16 @@ jobs:
   tests:
     # A label other than full-ci starts no new run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@e0bea185d117acc5369be6b00c451779ec629251 # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@2df95cc818c0b19c30125cd3b4752cdb8442bb3a # pinned by the sync
     with:
       package: "anisotropic_section_model"
       python: '["3.11", "3.12"]'
+      gate-python: '["3.11"]'
       system-packages: "libgeos-dev"
       setup: "pip install -r requirements/geometry.txt -r requirements/suite.txt"
       install: "pip install -e \".[dev]\""
       coverage: true
       core-install-skip: ""
+      dist: "worksteal"
       coverage-floor: 0
       examples-shards: 4
