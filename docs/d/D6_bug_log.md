@@ -47,7 +47,7 @@ requests.
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
-| [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
+| [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Fixed | #PRNUM | next |
 | [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
 | [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | next |
 | [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | next |
@@ -864,7 +864,7 @@ on 64 and 128 before the fix.
 
 ### GB-005
 
-**Status:** Open, found 2026-12-08 (#125).
+**Status:** Fixed (#PRNUM), found 2026-12-08 (#125).
 
 **Symptom.** `CrossSectionModes` returned wrong distortional modes, with no warning, on a
 section with a wall far shorter than its neighbours. On a 0.3 x 0.2 m aluminium box with
@@ -884,11 +884,20 @@ the tolerance and vectors that violate the constraints get in (residual $6\times
 entries about $10^{15}$ times the lowest mode's energy into $B$ and the low eigenvalues are
 lost to round-off, even with exact constraints.
 
-**Intended fix.** Scale the constraint rows to unit length, and refuse or warn on a wall
-shorter than a set fraction of the section, naming it. Workaround: cut kernel sections at
-41 aerofoil points, or use a kernel with SG-042 fixed. Shorter walls (0.343 mm and 0.180 mm, at 81 and 161 points)
-remain where the cap-skin bond spills past the aft web foot; that is kernel SG-043
-(issue #242 there).
+**Fix.** Both parts, so such walls are solved rather than refused. The constraint rows have unit
+length, and so does the test of which rigid motions are admissible. The modes come from the walls'
+strains instead of their energies: the singular values of the ring-bending strains over the axial
+ones, whose entries grow only as the square root of the energies', and the layup derivative of the
+modes projects strains in the same way. A frame element shorter than $10^{-6}$ of the section is
+refused with a `ValueError` that names its wall.
+
+On the box above the lowest five eigenvalues are now within $10^{-6}$ of the plain box's with
+extra segments of 0.1 mm, 0.01 mm and 0.001 mm. On example 19's blade cut the lowest is
+2.3877 at 41, 81 and 161 aerofoil points (2.3944 at 161 before, walls down to 0.19 mm).
+
+**Regression test.** `tests/test_gbt_short_walls.py`: eigenvalues, their order, the GBT stiffness and
+the modes' layup derivative on closed boxes, Kirchhoff and Mindlin walls, and the eigenvalues
+on an open one.
 
 ### GB-006
 

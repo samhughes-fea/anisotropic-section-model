@@ -772,47 +772,43 @@ def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: floa
     within the block), so they are left out.
     """
     lam_all, X_all = modes._modes
-    nf = modes.n_frame_dof
-    dC, dB = np.zeros((nf, nf)), np.zeros((nf, nf))
+    X, rest, R = X_all[:, :n_modes], X_all[:, n_modes:], modes._rigid
+    W = np.hstack([rest, R])
+    # W^T dC X and W^T dB X from the strains at each point: the entries of dB itself go as
+    # 1 / le^3 and would drown a section with a very short wall in round-off (D6 GB-005)
+    dC, dB = np.zeros((W.shape[1], n_modes)), np.zeros((W.shape[1], n_modes))
+
+    def add(e, wt, f, g, law, S):
+        """The energies of the strains ``f`` (of ``W``) and ``g`` (of ``X``) with ``law`` and ``S``."""
+        d = modes._element_dofs(e)
+        w, x = W[d], X[d]
+        dC[:] += wt * np.vstack([f["u"] @ w, -f["w"] @ w]).T @ law[np.ix_([0, 2], [0, 2])] @ np.vstack(
+            [g["u"] @ x, -g["w"] @ x])
+        dB[:] += wt * (law[3, 3] * np.outer(f["th_s"] @ w, g["th_s"] @ x) + S * np.outer(f["gam"] @ w, g["gam"] @ x))
+
     xg, wg = np.polynomial.legendre.leggauss(5)
     for e, f, wt, l in modes._gauss():
-        if l != lid:
-            continue
-        d = modes._element_dofs(e)
-        E2 = np.vstack([f["u"], np.zeros(8), -f["w"], np.zeros(8), np.zeros(8)])
-        E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["th_s"], np.zeros(8)])
-        dC[np.ix_(d, d)] += wt * E2.T @ dlaw @ E2
-        dB[np.ix_(d, d)] += wt * (E0.T @ dlaw @ E0 + dS * np.outer(f["gam"], f["gam"]))
+        if l == lid:
+            add(e, wt, f, f, dlaw, dS)
     if dphi:
         # Mindlin walls: the frame element's interpolation moves with phi = 6 D / S
         for e in modes._elements:
             if e["wall"].laminate_id != lid:
                 continue
-            d = modes._element_dofs(e)
             K, S = modes._laws[lid], modes._shear[lid]
             for x, w in zip(xg, wg):
                 xi = 0.5 * (1.0 + x)
                 wt = 0.5 * w * e["le"]
                 f, r = modes._fields(e, xi), modes._field_rates(e, xi, dphi)
-                E2 = np.vstack([f["u"], np.zeros(8), -f["w"], np.zeros(8), np.zeros(8)])
-                dE2 = np.vstack([np.zeros(8), np.zeros(8), -r["w"], np.zeros(8), np.zeros(8)])
-                E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["th_s"], np.zeros(8)])
-                dE0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -r["th_s"], np.zeros(8)])
-                sym = dE2.T @ K @ E2
-                dC[np.ix_(d, d)] += wt * (sym + sym.T)
-                sym = dE0.T @ K @ E0 + S * np.outer(r["gam"], f["gam"])
-                dB[np.ix_(d, d)] += wt * (sym + sym.T)
-    C = modes._frame_matrices["C"]
-    R = modes._rigid
-    RCR = R.T @ C @ R
-    rest = X_all[:, n_modes:]
-    cj = np.einsum("ik,ij,jk->k", rest, C, rest)
-    out = np.zeros((nf, n_modes))
+                add(e, wt, f, r, K, S)
+                add(e, wt, r, f, K, S)
+    n_rest = rest.shape[1]
+    YR, Yr = modes._strains(R)[0], modes._strains(rest)[0]
+    cj = np.einsum("ik,ik->k", Yr, Yr)
+    out = np.zeros((modes.n_frame_dof, n_modes))
     for k in range(n_modes):
-        x = X_all[:, k]
-        r = dB @ x - lam_all[k] * (dC @ x)
-        c = -(rest.T @ r) / ((lam_all[n_modes:] - lam_all[k]) * cj)
-        out[:, k] = rest @ c + R @ np.linalg.solve(RCR, -(R.T @ (dC @ x)))
+        c = -(dB[:n_rest, k] - lam_all[k] * dC[:n_rest, k]) / ((lam_all[n_modes:] - lam_all[k]) * cj)
+        out[:, k] = rest @ c + R @ np.linalg.solve(YR.T @ YR, -dC[n_rest:, k])
     return out
 
 
