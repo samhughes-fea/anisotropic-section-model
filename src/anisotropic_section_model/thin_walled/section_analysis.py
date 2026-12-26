@@ -121,6 +121,7 @@ GEOMETRIC_TERMS: Tuple[str, ...] = ("N", "S_y", "S_z", "W", "V_y", "V_z", "Q_r")
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.thin_walled.hygrothermal import HygrothermalSectionResponse
+    from anisotropic_section_model.thin_walled.junctions import Joints
 
 #: ``hoop`` options: a section that deforms in its own plane, or one rigid in its plane whose
 #: walls are free of hoop resultants or held against hoop curvature (``wall_law``)
@@ -474,16 +475,21 @@ class ThinWalledSectionAnalysis:
             even = np.linspace(ends[0], ends[-1], self.n_sub + 1)
             self._foot_nodes[under] = [i for i, s in enumerate(ends) if np.min(np.abs(even - s)) > 1e-12 * ends[-1]]
 
-    def _joined_as(self, other: "ThinWalledSectionAnalysis") -> "ThinWalledSectionAnalysis":
-        """This section with its joints of the kind they are in ``other``, a section with the same
-        points and walls (``junctions="faces"``): the same walls carry on, the same feet have a node
-        under them, on the same wall and in the same element. Two stations of a beam need that to be
-        compared unknown by unknown (``thin_walled.gbt_taper``); each keeps its own faces and lengths."""
+    def _joined_as(self, joints: "Joints", other: Optional["ThinWalledSectionAnalysis"] = None
+                   ) -> "ThinWalledSectionAnalysis":
+        """This section (``junctions="faces"``) with the ``joints`` it shares with its neighbours along a
+        beam (``thin_walled.junctions.shared_joints``): the same walls carry on. With ``other``, a
+        neighbour that has them already, the same feet have a node under them too, on the same wall and
+        in the same element. Two stations of a beam need that to be compared unknown by unknown
+        (``thin_walled.gbt_taper``); each keeps its own faces and lengths."""
         from anisotropic_section_model.thin_walled.junctions import wall_ends
 
         sec = self.section
         c = type(self)(sec, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
-        c._ends = wall_ends(sec, self.laminates, (other.section, other.laminates))
+        c._ends = wall_ends(sec, self.laminates, joints)
+        if other is None:
+            c._build_dofs()
+            return c
         breaks: Dict[int, npt.NDArray[np.float64]] = {}
         for w in sec.walls:
             s0, s1 = c.wall_span(w.wall_id)

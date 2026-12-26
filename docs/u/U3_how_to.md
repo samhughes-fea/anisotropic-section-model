@@ -38,8 +38,8 @@ from implicit_geometry_kernel import BladeGeometry
 
 geometry = BladeGeometry(stations, "2D-F-LC-0R", skin_thickness=1.5e-3, spar_cap_thickness=8e-3,
                          shear_web_thickness=1e-3, web_positions=(0.18, 0.48), pitch_axis=0.3)
-section = ThinWalledSection.from_geometry(geometry.section_at(1.0),
-                                          {"skin": skin, "cap": cap, "web": web})
+by_kind = {"skin": skin, "cap": cap, "web": web}
+section = ThinWalledSection.from_geometry(geometry.section_at(1.0), lambda wall: by_kind[wall.kind])
 ```
 
 Laminates list their plies from the inside of the section out; web normals point
@@ -79,7 +79,7 @@ SolidSection(mesh).GJ_free                             # 6.13e3 N m^2
 ```
 
 The engine-level mesh builders take engine coordinates `(y, z)`, which are B's
-`(Y, X)` [U4]. `SolidSection.from_cut(cut, laminates)` meshes a geometry-kernel cut, and
+`(Y, X)` [U4]. A geometry-kernel cut is meshed by the kernel itself (next section), and
 `SectionMesh.from_gmsh` reads a Gmsh mesh. On the box above the solid section's
 diagonal stiffness is within 0.7 % of the thin-walled one.
 
@@ -106,7 +106,9 @@ mapping by region name or kind). The mesh's area is the kernel's regions' to 1e-
 `SolidSection.from_cut`, ASM's own mesher of the same cut, moves cap edges under the
 webs and differs by 0.1 to 0.2 % in area and up to 1.4 % in stiffness. The mesh
 carries the kernel's ply-thickness velocities, which keep the outer mould line where
-`from_cut` keeps the skin's mid-line ([U7]).
+`from_cut` keeps the skin's mid-line ([U7]). `from_cut`, `section_mesh_from_cut` and
+`compare_cut` without `mesh=` are deprecated from 0.22.0 and go in 0.23.0 ([U6]): ASM then
+builds no section geometry of its own.
 
 ## Give a section to 1d-fem
 

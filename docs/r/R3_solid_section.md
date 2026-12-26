@@ -167,7 +167,7 @@ and normal directions.
 `solid.SolidSectionAnalysis` (`stiffness`, `flexibility`, `classical_stiffness`,
 `shear_centre`, `tension_centre`, `warping_constant`, `mass_properties`,
 `point_stresses`, `stress_at`); `solid.SolidMaterial`, `solid.GeneralSolidMaterial`,
-`solid.material_from_card` and `solid.material_axes`, `solid.bond_matrix` (R3.1, R3.2);
+`solid.material_from_card` and `solid.material_axes` (R3.1, R3.2);
 `solid.SectionMesh` (its `tilt`, `with_tilt` and `with_helical_fibres`) with its builders
 (`from_thin_walled`, `from_gmsh`, `solid.structured`, `solid.from_geometry`).
 `SolidSection` reports the results in B by (R0.6).

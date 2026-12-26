@@ -17,6 +17,7 @@ pytest.importorskip("implicit_geometry_kernel")
 
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
 
+from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model import axes  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import (  # noqa: E402
     section_mesh_from_cut,
@@ -25,16 +26,17 @@ from anisotropic_section_model.solid.from_geometry import (  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative  # noqa: E402
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
 from laminate_binding import by_kind  # noqa: E402
 
-GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
-CARBON = PlyMaterial(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
+GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
+CARBON = card_from_constants(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
 
 
 def lam(mat, angles, t=0.5e-3):
-    return WallLaminate([Ply(mat, a, t) for a in angles])
+    return WallLaminate([Ply(mat, t, a) for a in angles])
 
 
 SKIN, WEB, CAP = lam(GLASS, [0, 45, -45, -45, 45, 0]), lam(GLASS, [45, -45, -45, 45]), lam(CARBON, [0] * 16)
@@ -73,7 +75,7 @@ def test_cut_mesh_carries_ply_tags_and_velocities(box):
     assert mesh.tie_points == [] and not mesh.ties
     assert all(t is not None for t in mesh.plies)
     for e, (lid, j) in enumerate(mesh.plies):
-        assert mesh.theta[e] == LIBRARY[lid].plies[j].angle_deg
+        assert mesh.theta[e] == LIBRARY[lid].plies[j].angle
     # a skin ply moves the outer face out by half its change (the stack stays on the mid-line)
     V = mesh.velocities[(11, 2)]
     speed = np.linalg.norm(V, axis=1)
@@ -102,7 +104,7 @@ def test_thickness_derivative_matches_moved_meshes(box, param):
 def _thicker(lid, ply, dt):
     lm = LIBRARY[lid]
     plies = list(lm.plies)
-    plies[ply] = Ply(plies[ply].material, plies[ply].angle_deg, plies[ply].thickness + dt)
+    plies[ply] = Ply(plies[ply].material, plies[ply].thickness + dt, plies[ply].angle)
     return {**LIBRARY, lid: WallLaminate(plies)}
 
 

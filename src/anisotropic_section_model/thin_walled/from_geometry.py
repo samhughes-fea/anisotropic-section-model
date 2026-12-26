@@ -14,10 +14,8 @@ its laminates, using the cut's mid-surface graph (``SectionCut.mid_surface()``):
   mid-surface, where the geometry puts it, and the stacked laminate has an ``offset``
   of half the cap thickness inward, so its wall law carries the eccentricity;
 - walls take their laminate by their full label, or from a callable ``laminates(wall)``
-  (the shape a layup-binding layer such as plybook hands over). The fallback from the
-  label to its region (the label without the ``:bay_k`` part) and then its kind
-  (``"skin"``, ``"cap"``, ``"web"``) is deprecated, removal in 0.22.0: binding layers to
-  laminates is the layup tool's job, not this package's.
+  (the shape a layup-binding layer such as plybook hands over). Binding
+  layers to laminates by region or kind is the layup tool's job, not this package's.
 
 Axes. The blade frame of the geometry has z along the span, x along the chord and y
 through the thickness. The beam axis is the span, so the section coordinates are
@@ -54,8 +52,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
-
-import warnings
 
 import numpy as np
 
@@ -109,10 +105,8 @@ def laminate_lookup(wall, laminates: LaminateMap, library: Optional[Mapping[int,
     ``laminates[wall.label]``.
 
     ``laminates`` gives a ``WallLaminate`` or a laminate id in ``library`` (as
-    ``region_laminate.txt`` maps keys to ``laminate.txt`` ids). A map without the wall's
-    full label still falls back to its region, then its kind, with a
-    ``DeprecationWarning`` (removal in 0.22.0): pass exact labels, or a callable that binds
-    walls to laminates (plybook's).
+    ``region_laminate.txt`` maps keys to ``laminate.txt`` ids). A map must hold every wall's
+    full label; to bind by region or kind, pass a callable (plybook's binds walls to laminates).
     """
     key, lam = wall_entry(wall, laminates)
     return _resolve(lam, key, library)
@@ -125,16 +119,8 @@ def wall_entry(wall, laminates) -> Tuple[str, Any]:
         return wall.label, laminates(wall)
     if wall.label in laminates:
         return wall.label, laminates[wall.label]
-    keys = tuple(dict.fromkeys((wall.label, wall.label.split(":")[0], wall.kind)))
-    for key in keys[1:]:
-        if key in laminates:
-            warnings.warn(
-                f"wall '{wall.label}' found its laminate by {key!r}; the fallback from a wall's label to "
-                "its region and kind is deprecated and will be removed in 0.22.0. Key the laminates by "
-                "full wall label, or pass a callable laminates(wall) (plybook binds walls to laminates)",
-                DeprecationWarning, stacklevel=3)
-            return key, laminates[key]
-    raise KeyError(f"no laminate for wall '{wall.label}' (tried {', '.join(map(repr, keys))})")
+    raise KeyError(f"no laminate for wall '{wall.label}': key the laminates by full wall label, or pass a "
+                   "callable laminates(wall)")
 
 
 def _resolve(lam: Any, key: str, library: Optional[Mapping[int, WallLaminate]]) -> WallLaminate:
@@ -216,6 +202,7 @@ def thin_walled_from_cut(
     thickness_tol: float = 0.01,
     origin: str = "pitch_axis",
     section_id: int = 0,
+    trailing_edge_bond: Optional[str] = None,
 ) -> GeometrySection:
     """``GeometrySection`` of an implicit-geometry-kernel ``SectionCut``.
 
@@ -225,7 +212,7 @@ def thin_walled_from_cut(
         ``BladeGeometry.section_at(z)``.
     laminates : mapping or callable
         Full wall label to a ``WallLaminate`` (or to an id in ``library``), or a callable
-        ``laminates(wall)``. Region and kind keys still work, deprecated (``laminate_lookup``).
+        ``laminates(wall)``.
     library : mapping int -> WallLaminate, optional
         Laminates by id, for maps that name ids.
     thickness_tol : float
@@ -233,16 +220,24 @@ def thin_walled_from_cut(
     origin : {"pitch_axis", "blade"}
         Measure section coordinates from the pitch-axis point or the blade-frame origin.
     section_id : int
+    trailing_edge_bond : {"pressed", "omit"}, optional
+        A medial trailing edge's bond (``cut.shell_graph()``): walls whose laminate is
+        both skin stacks pressed into the bond's thickness, with the skins ahead of it
+        pressed into their available depth (``"pressed"``, the default;
+        ``thin_walled.trailing_edge_bond``), or left out with full skin stacks (``"omit"``).
 
     Raises
     ------
     KeyError
-        A wall with no laminate (the message names the wall and the keys tried).
+        A wall with no laminate (the message names the wall).
     ValueError
         A skin or cap laminate thicker or thinner than its wall.
     """
     if origin not in ("pitch_axis", "blade"):
         raise ValueError(f"origin must be 'pitch_axis' or 'blade', got {origin!r}")
+    from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
+
+    rule = bond_rule(trailing_edge_bond)
     mid = cut.mid_surface()
     chosen: Dict[str, WallLaminate] = {}
 
@@ -281,6 +276,24 @@ def thin_walled_from_cut(
         names[k] = seg.name
         layers[k] = tuple(seg.layers)
         used.update((seg.start + 1, seg.end + 1))
+    seg_lam = [lams[w.laminate_id] for w in walls]
+    te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: seg_lam[k], rule)
+    P = te.points
+    for k, lam in te.pressed.items():
+        lid = len(lams) + 1
+        lams[lid] = WallLaminate(lam.plies, shear_correction=seg_lam[k].shear_correction, offset=lam.offset)
+        stack_names[lid] = stack_names[walls[k].laminate_id] + " pressed"
+        walls[k] = MidlineWall(walls[k].wall_id, walls[k].start, walls[k].end, lid)
+    for b in te.bond:
+        lid = len(lams) + 1
+        lams[lid] = WallLaminate(b.laminate.plies)
+        stack_names[lid] = b.name
+        k = len(walls) + 1
+        walls.append(MidlineWall(k, b.start + 1, b.end + 1, lid))
+        names[k] = b.name
+        layers[k] = (b.name,)
+        used.update((b.start + 1, b.end + 1))
+    points.update({k + 1: tuple(p - o) for k, p in enumerate(P[len(points):], start=len(points))})
     points = {pid: p for pid, p in points.items() if pid in used}
     section = MidlineGeometry(points, walls, lams.keys(), section_id=section_id)
     return GeometrySection(section, lams, names, layers, stack_names, (float(o[0]), float(o[1])), float(cut.z))

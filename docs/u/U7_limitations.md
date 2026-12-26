@@ -17,6 +17,8 @@
   is 1d-fem's ([D10](../d/D10_package_boundary.md)). On solid sections `with_taper`'s
   Resal coupling overstates the first-order taper (about twice, on a tapered strip);
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
+  A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
+  when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
   `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).
@@ -26,9 +28,9 @@
   (`gbt_wall_theory="mindlin"`), which shear in ring bending. Shear-deformable walls for the
   section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
   [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved and twisted sections,
-  with thermal and moisture loads, decaying modes and mode bases
-  (`from_thin_walled(mode_basis=)`); tapered sections and loads along the beam are not built on
-  them yet. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  with thermal and moisture loads, loads along the beam, decaying modes and mode bases
+  (`from_thin_walled(mode_basis=)`); tapered sections are not built on them yet. Pressure on
+  a box with off-axis plies needs the 2D mesh: these walls lose most of the twist it gives. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
   a sandwich box, whose corners give. On open sections
   they are 2 to 4 % soft in torsion, and their corners do not spring in with temperature as a
   solid corner does. Curved walls

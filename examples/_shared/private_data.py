@@ -24,6 +24,8 @@ def private_data_file(relpath: str, repo_root: Path = REPO_ROOT) -> Path:
     env = os.environ.get("PRIVATE_DATA_DIR")
     root = Path(env) if env else repo_root / "private_data"
     path = root / relpath
+    if not path.is_file():  # the checkout keeps the wind turbine blades under wind/
+        path = root / "wind" / relpath
     if not path.is_file():
         raise PrivateDataUnavailable(
             f"{relpath} needs the private blade data: clone it to "

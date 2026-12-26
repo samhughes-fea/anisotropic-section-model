@@ -17,8 +17,6 @@ from anisotropic_section_model.thin_walled.fields import (
 )
 from anisotropic_section_model.thin_walled.laminate import (
     DEFAULT_SHEAR_CORRECTION,
-    Ply,
-    PlyMaterial,
     WallLaminate,
 )
 from anisotropic_section_model.thin_walled.section_analysis import (
@@ -46,9 +44,7 @@ __all__ = [
     "FORMULATION_CSV_SCHEMA",
     "FormulationWriter",
     "GaussField",
-    "Ply",
     "PlyField",
-    "PlyMaterial",
     "SectionField",
     "WallField",
     "WallLaminate",

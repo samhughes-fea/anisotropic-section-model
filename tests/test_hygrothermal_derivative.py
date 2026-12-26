@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 from laminate_constitutive_model import HygrothermalProperties, HygrothermalState
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.ply_failure import material_strength
 from anisotropic_section_model.section_strength import SectionStrength
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
@@ -23,7 +24,7 @@ from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal
 from anisotropic_section_model.solid.section_loads import SectionLoad
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
 
 
@@ -36,11 +37,11 @@ _FORCES = np.array([2e3, -1e3, 5e4, 3e3, -2e3, 1e3])
 
 
 def _mesh(param=None, h=0.0) -> SectionMesh:
-    cfrp = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+    cfrp = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
     plies = [(a + (h if param is not None and param.kind == "angle" and j == param.ply else 0.0),
               t + (h if param is not None and param.kind == "thickness" and j == param.ply else 0.0))
              for j, (a, t) in enumerate(_PLIES)]
-    mesh = SectionMesh.from_thin_walled(_GEOMETRY, {1: WallLaminate([Ply(cfrp, a, t) for a, t in plies])},
+    mesh = SectionMesh.from_thin_walled(_GEOMETRY, {1: WallLaminate([Ply(cfrp, t, a) for a, t in plies])},
                                         elements_along=2)
     hp = HygrothermalProperties(-0.5e-6, 30e-6)
     return dataclasses.replace(mesh, materials={k: dataclasses.replace(m, hygrothermal=hp)
