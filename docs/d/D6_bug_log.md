@@ -43,6 +43,7 @@ requests.
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
 | [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Open | – | – |
+| [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #PRNUM | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -1150,3 +1151,31 @@ contract field, checked by the span test above.
 
 **Workaround.** 1d-fem uses a prismatic section per element with `align_mode_basis` between
 them, which leaves the taper's first-order tilt and drift out of mode-basis beams.
+
+### SM-026
+
+**Status:** Fixed in #PRNUM, found 2026-12-26 ([#419](https://github.com/samhughes-fea/anisotropic-section-model/issues/419)).
+
+**Symptom.** On shear-deformable walls (`solid.WallMesh`) the 6 × 6 of a pretwisted section whose
+curved wall is drawn as many straight ones does not settle as the walls get shorter. Twist
+flexibility (1e-7 rad/(N m²)) of an elliptical tube 0.4 × 0.2 m, 8 mm T300/5208 walls, twist 15°/m:
+
+| Wall | | 32 walls | 64 | 128 | 2D mesh |
+|---|---|---|---|---|---|
+| [45/−45]s | before | 3.89 | 4.26 | 4.56 | 3.32 |
+| | fixed | 3.31 | 3.30 | 3.30 | |
+| [20]4 | before | 17.0 | 17.6 | 18.2 | 16.0 |
+| | fixed | 16.0 | 16.0 | 16.0 | |
+
+**Evidence.** shell-fem's reference case R2 (pretwisted tubes) and the 2D mesh of the same walls.
+
+**Root cause.** At a point where walls do not run in one line they share a full rotation vector.
+Its part about the walls' mean normal turns their normals apart along the beam, by the sine of half
+the turn, and only the walls' twisting moments resist it. They therefore vanish at every vertex
+however small its turn, over about a third of a thickness on each side, and the number of vertices
+grows with refinement.
+
+**Fix.** Two walls that turn by less than 30° share one tilted normal, on the line that halves the
+turn (R2 section 3.12, (R2.18a)). Drawn corners are unchanged (R2 section 6).
+
+**Regression test.** `tests/test_wall_mesh_curved.py::test_a_pretwisted_curve_drawn_as_straight_walls_converges_to_the_solid_section`.
