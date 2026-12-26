@@ -16,6 +16,9 @@ the public frame B [U4].
 
 .. autoclass:: SolidSection
    :members:
+
+.. autoclass:: anisotropic_section_model.solid.WallMesh
+   :members: from_thin_walled
 ```
 
 Distortion of a thin-walled section that changes along the beam ([R5](../r/R5_gbt.md) section 3.12):

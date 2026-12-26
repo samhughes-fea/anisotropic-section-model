@@ -11,6 +11,11 @@ does with a 2D mesh of the walls, which adds the corners and the thickness. All 
 compared: ``ThinWalledSectionAnalysis``, OpenSG's ``msg: shell`` and ``SolidSectionAnalysis`` on
 the same walls meshed through their plies.
 
+ASM's shear-deformable walls (``solid.WallMesh``, opt-in) are OpenSG's model: walls whose normals
+turn on their own, with the transverse shear stiffness of the laminate. They are compared with all
+three, and the torsional stiffness about the shear centre (``1 / F[T, T]``) is tabulated apart,
+because the term ``K[T, T]`` about the origin hides it on an open section.
+
 Compared: the 6 x 6, and along the walls the axial strain, the shear strain and the surface shear
 strain of the wall's twist (``t/2`` times ``2 k12``) under each section force, as root mean squares
 over the contour more than ``EDGE`` wall thicknesses from a corner or a free end. OpenSG's
@@ -35,7 +40,7 @@ from typing import Callable, Dict, List, Tuple
 import numpy as np
 
 from anisotropic_section_model.external import opensg as osg
-from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
+from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.thin_walled import (
     MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -48,6 +53,7 @@ FORCES = ("N", "M_y", "M_z", "V_y", "V_z", "T")
 CLASSICAL, SHEAR = list(osg.CLASSICAL_STRAINS), [3, 4]
 MAX_POINTS = 96
 EDGE = 2.0                  # wall strains are compared this many thicknesses from the wall ends
+WALL_ELEMENTS = 3           # elements along each shear-deformable wall (one on the tube's 64)
 
 ALU = card_from_constants(70e9, 70e9, 70e9 / 2.6, 0.3, 70e9 / 2.6, 70e9 / 2.6, 2700.0)
 CARBON = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
@@ -178,6 +184,11 @@ def without_excess(ref: Dict, load: np.ndarray) -> np.ndarray:
     return out
 
 
+def torsion(K) -> float:
+    """Torsional stiffness about the shear centre: torque per twist rate with no other section force."""
+    return float(1.0 / np.linalg.inv(K)[5, 5])
+
+
 def compare_case(name: str, ref: Dict, solid: bool = True) -> Dict:
     build, note, along, mesh_along = CASES[name]
     geo, lam = build()
@@ -198,11 +209,17 @@ def compare_case(name: str, ref: Dict, solid: bool = True) -> Dict:
              * np.sqrt(np.asarray(ref["weight"]) * inner)[:, None])
     out = dict(note=note, thin_opensg=relative(an.stiffness, R), thin_opensg_coupling=coupling(an.stiffness, R),
                strain=[float(np.linalg.norm((a - b) * scale) / np.linalg.norm(b * scale)) for a, b in zip(A, S)])
+    Kw = SolidSectionAnalysis(WallMesh.from_thin_walled(
+        geo, lam, elements_along=1 if name == "tube" else WALL_ELEMENTS)).stiffness
+    out.update(walls_opensg=relative(Kw, R), walls_opensg_coupling=coupling(Kw, R),
+               torsion=dict(thin=torsion(an.stiffness) / torsion(R) - 1.0, walls=torsion(Kw) / torsion(R) - 1.0))
     if solid:
         M = SectionMesh.from_thin_walled(geo, lam, elements_along=mesh_along, rows_per_ply=2)
         K2 = SolidSectionAnalysis(M).stiffness
         out.update(thin_solid=relative(an.stiffness, K2), thin_solid_coupling=coupling(an.stiffness, K2),
-                   opensg_solid=relative(R, K2), opensg_solid_coupling=coupling(R, K2))
+                   opensg_solid=relative(R, K2), opensg_solid_coupling=coupling(R, K2),
+                   walls_solid=relative(Kw, K2), walls_solid_coupling=coupling(Kw, K2))
+        out["torsion"].update(solid=torsion(K2) / torsion(R) - 1.0)
     return out
 
 
@@ -215,12 +232,22 @@ def write_results(rows: Dict, ref: Dict) -> None:
               "their plies.")]
     for key, title in (("thin_opensg", "ASM thin-walled against OpenSG shell walls"),
                        ("thin_solid", "ASM thin-walled against ASM solid"),
-                       ("opensg_solid", "OpenSG shell walls against ASM solid")):
+                       ("opensg_solid", "OpenSG shell walls against ASM solid"),
+                       ("walls_opensg", "ASM shear-deformable walls against OpenSG shell walls"),
+                       ("walls_solid", "ASM shear-deformable walls against ASM solid")):
         lines += ["", f"## {title}", "", "| section | " + " | ".join(LABELS) + " | couplings |",
                   "| --- |" + " --- |" * 7]
         for name, r in rows.items():
             lines.append(f"| `{name}` ({r['note']}) | " + " | ".join(f"{100 * v:+.3f} %" for v in r[key])
                          + f" | {100 * r[key + '_coupling']:.3f} % |")
+    lines += ["", "## Torsional stiffness about the shear centre, against OpenSG shell walls", "",
+              ("Torque per twist rate with no other section force. On an open section the walls twist as "
+               "plates. Shear-deformable walls then lose twisting moment at free ends, as a solid strip does, "
+               "and at corners too, which a solid corner does not."), "",
+              "| section | ASM thin-walled | ASM shear-deformable walls | ASM solid |", "| --- | --- | --- | --- |"]
+    for name, r in rows.items():
+        t = r["torsion"]
+        lines.append(f"| `{name}` | {100 * t['thin']:+.2f} % | {100 * t['walls']:+.2f} % | {100 * t['solid']:+.2f} % |")
     lines += ["", "## Wall strains, ASM thin-walled against OpenSG", "",
               ("Axial strain, shear strain and surface shear strain of the wall's twist under each section force: root "
                f"mean square difference over the contour more than {EDGE:g} thicknesses from the wall ends, relative "
