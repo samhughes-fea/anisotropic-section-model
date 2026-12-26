@@ -504,9 +504,18 @@ On a straight beam $\boldsymbol\varepsilon(\mathbf{g}_T)$ is the normal strain a
 nothing. On a twisted or curved beam the normal turns along the beam, and the thickening shears
 and stretches the wall at first order in $\mathbf{k}$.
 
+**Decaying modes and mode bases.** The strains hold first derivatives along the beam only, so
+fields $\boldsymbol\phi\,e^{\lambda x}$ meet the pencil of the 2D section
+([R13](R13_section_spectrum.md)) on the walls' unknowns, with the 12 central solutions of the
+same kind, and the mode bases built from them ([R5](R5_gbt.md)) carry over unchanged. A field
+here moves a wall's reference line and turns its normal: the wall-level end effects of a 2D
+mesh, which decay over a thickness, are not among them.
+
 **Elements.** Lagrange elements of order 4 along each wall, with their nodes closer together
 towards the ends, $2$ Gauss points through each ply and $5$ along. One element per wall changes a
-closed box's stiffnesses by less than 1e-4 against four.
+closed box's stiffnesses by less than 1e-4 against four. The six slowest decay rates on two are
+within 2 % of a fully refined mesh's: what is left is the layer of one thickness at the walls'
+ends (section 6).
 
 ## 4. Algorithm
 
@@ -550,8 +559,12 @@ restrained warping, the 3D stresses at any point of a ply and the section contra
 (`SectionAnalysis.from_solid`), on straight, curved and twisted sections
 (`initial_curvature`), with the free strains and residual stresses of a temperature or
 moisture change (`hygrothermal`; `WallMesh.free_stretch` is (R2.21)). `solid.node_map.NodeMap`
-holds how the walls' unknowns make the nodal field. Tapered sections, the spectrum, mode bases,
-GBT, damping and layup derivatives raise `NotImplementedError` for these walls until they are
+holds how the walls' unknowns make the nodal field. `solid.SectionSpectrum` and
+`solid.mode_basis.solid_mode_basis` (`"beam"` and `"spectral"`, with thermal load vectors) run on
+it, and `SectionAnalysis.from_thin_walled(mode_basis=)` builds the walls from a
+`ThinWalledSectionAnalysis` and returns the section with its basis. Tapered sections, loads
+distributed along the beam, thermal end zones, spectra at a frequency or under a spin or
+prestress, a basis' geometric stiffness, solid GBT, damping and layup derivatives raise `NotImplementedError` for these walls until they are
 checked ([D9](../d/D9_roadmap.md)).
 
 ## 6. Limits
@@ -581,6 +594,13 @@ checked ([D9](../d/D9_roadmap.md)).
   nothing. Second, the ply stresses in the wall's plane are laminate theory's, but the
   transverse shear stresses are uniform through each ply: right in resultant, not in shape.
   Third, the thickness does not change (`strain` has no $\varepsilon_{nn}$).
+- **Decay rates of shear-deformable walls.** On 4 mm solid laminates and sections of 0.2 to 0.4 m
+  the six slowest decaying modes, straight or curved and twisted, are within 3 % of the 2D
+  mesh's, and waves along the beam down to 0.8 m long on a 0.4 m box within 4 %. A *sandwich*
+  corner is stiffer on walls: the core of a solid corner gives as the facings pull round it,
+  and a wall's corner is rigid, so the slowest mode of a box with 20 mm foam cores decays 17 to 19 %
+  faster than on the 2D mesh (12 % with 5 mm cores). A basis of a few modes misses the same
+  part of a wave in both engines; modes of nearly equal rate may enter it in another order.
 - **Corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall
   expands across the thickness of the other, and the corner's angle changes with temperature
   by about the difference between the walls' in-plane and through-thickness free strains,
@@ -630,6 +650,9 @@ channel against the 2D mesh of the same walls (within 7 % of the change), mass, 
 warping and stress resultants on a curved and twisted box, the free strains of straight
 sections against Kirchhoff walls (1e-4), a twisted box that shrinks as one body (exact: no
 twist, no stress), and a curved box's free strains against the 2D mesh (3 %).
+`tests/test_wall_mesh_modes.py`: decay rates, waves and cut-on frequencies of two boxes, a
+channel and a tube against 2D meshes, straight and curved; the mode bases' uniform states,
+thermal load vector and projected roots; the contract's `mode_basis`; and the sandwich corner.
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 
