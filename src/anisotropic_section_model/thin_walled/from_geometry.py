@@ -153,7 +153,7 @@ def segment_laminates(cut, layers, laminate_for, thickness_tol: Optional[float] 
     Returns ``(keys, laminate)`` per segment, the laminate an LCM ``Laminate`` with
     that offset.
     """
-    from laminate_constitutive_model.laminate_mechanics import Laminate
+    from laminate_constitutive_model import Laminate
 
     segments = cut.mid_surface().segments
     if len(layers.layers) != len(segments):

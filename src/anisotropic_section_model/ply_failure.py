@@ -50,8 +50,7 @@ from typing import Any, Dict, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model.laminate_materials_3d import StrengthProperties3D
-from laminate_constitutive_model.laminate_ply_exposure import MaterialStrength, PuckParameters
+from laminate_constitutive_model import MaterialStrength, PuckParameters, StrengthProperties3D
 
 __all__ = ["Strength", "is_strength", "material_strength", "CRITERIA", "GRADIENT_CRITERIA", "DEFAULT_GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
            "exposure_gradients"]
@@ -137,7 +136,7 @@ def _lcm(st: Strength, tsai_wu_interaction: Union[str, float, None] = None,
 
 def max_stress(s, st: Strength) -> Tuple[np.ndarray, np.ndarray]:
     """Maximum-stress exposure and its governing component (``"s11t"``, ``"s22c"``, ``"t12"`` ...)."""
-    from laminate_constitutive_model.laminate_ply_exposure import max_stress_exposure
+    from laminate_constitutive_model import max_stress_exposure
 
     return max_stress_exposure(s, _lcm(st)[0])
 
@@ -145,7 +144,7 @@ def max_stress(s, st: Strength) -> Tuple[np.ndarray, np.ndarray]:
 def tsai_wu(s, st: Strength, *, tsai_wu_interaction: Union[str, float, None] = None) -> np.ndarray:
     """Tsai-Wu exposure (3D, ``F_ij = F_star sqrt(F_ii F_jj)`` for the normal-stress pairs;
     ``tsai_wu_interaction`` as LCM's ``tsai_wu_exposure`` takes it)."""
-    from laminate_constitutive_model.laminate_ply_exposure import tsai_wu_exposure
+    from laminate_constitutive_model import tsai_wu_exposure
 
     strength, interaction, _ = _lcm(st, tsai_wu_interaction)
     return tsai_wu_exposure(s, strength, interaction)
@@ -153,7 +152,7 @@ def tsai_wu(s, st: Strength, *, tsai_wu_interaction: Union[str, float, None] = N
 
 def hashin(s, st: Strength) -> Tuple[np.ndarray, np.ndarray]:
     """Hashin (1980) exposure and mode: ``"FT"``, ``"FC"``, ``"MT"`` or ``"MC"``."""
-    from laminate_constitutive_model.laminate_ply_exposure import hashin_exposure
+    from laminate_constitutive_model import hashin_exposure
 
     return hashin_exposure(s, _lcm(st)[0])
 
@@ -167,7 +166,7 @@ def puck(s, st: Strength, *, puck: Optional[PuckParameters] = None) -> Tuple[np.
     plane stress: A for a tensile normal stress on the fracture plane, B for a compressive
     one on the plane at 0 degrees, C on an inclined plane.
     """
-    from laminate_constitutive_model.laminate_ply_exposure import puck_exposure
+    from laminate_constitutive_model import puck_exposure
 
     strength, _, params = _lcm(st, puck=puck)
     return puck_exposure(s, strength, params)
@@ -177,7 +176,7 @@ def exposures(s, st: Strength, *, tsai_wu_interaction: Union[str, float, None] =
               puck: Optional[PuckParameters] = None) -> Dict[str, np.ndarray]:
     """Every criterion's exposure and mode: ``{"max_stress": f, "max_stress_mode": ..., ...,
     "puck_angle": degrees, "exposure": max over criteria, "margin": 1 / exposure - 1}``."""
-    from laminate_constitutive_model.laminate_ply_exposure import ply_exposures
+    from laminate_constitutive_model import ply_exposures
 
     strength, interaction, params = _lcm(st, tsai_wu_interaction, puck)
     return ply_exposures(s, strength, interaction, params)
@@ -195,7 +194,7 @@ def exposure_gradients(s, st: Strength, criteria=DEFAULT_GRADIENT_CRITERIA, *,
 
     Needs laminate-constitutive-model 0.5.0 or later.
     """
-    from laminate_constitutive_model.laminate_ply_exposure import ply_exposure_gradients
+    from laminate_constitutive_model import ply_exposure_gradients
 
     strength, interaction, params = _lcm(st, tsai_wu_interaction, puck)
     return ply_exposure_gradients(s, strength, tuple(criteria), interaction, params)

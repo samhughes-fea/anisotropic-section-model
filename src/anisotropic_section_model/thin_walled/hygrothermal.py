@@ -54,8 +54,7 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model.laminate_hygrothermal import HygrothermalEngine, HygrothermalState
-from laminate_constitutive_model.laminate_hygrothermal_profile import PlyProfile, ThroughThicknessProfile
+from laminate_constitutive_model import HygrothermalEngine, HygrothermalState, PlyProfile, ThroughThicknessProfile
 from numpy.polynomial import polynomial as P
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate

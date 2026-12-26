@@ -20,7 +20,7 @@ import scipy.linalg as sl
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh

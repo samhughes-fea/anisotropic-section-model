@@ -291,7 +291,7 @@ class JumpResponse:
 
 def _turn(an, q, ps, sig, axes: str) -> npt.NDArray[np.float64]:
     """``sig`` (section axes) in the point's material or wall axes, as ``PointStress`` has them."""
-    from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+    from laminate_constitutive_model import bond_matrix_3d
 
     from anisotropic_section_model.solid.material import material_axes
 
@@ -550,7 +550,7 @@ class PlyEndField:
 
 
 def _corner_sector(mesh: SectionMesh, e: int, start: float, end: float, Q: npt.NDArray[np.float64], label):
-    from laminate_constitutive_model.laminate_materials_3d import rotate_stiffness_to_axes
+    from laminate_constitutive_model import rotate_stiffness_to_axes
 
     from anisotropic_section_model.solid.corner import CornerSector
     from anisotropic_section_model.solid.material import material_axes

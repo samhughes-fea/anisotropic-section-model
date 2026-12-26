@@ -18,9 +18,8 @@ import dataclasses
 
 import numpy as np
 import pytest
-from laminate_constitutive_model import DampingProperties, ElasticProperties3D, MaterialCard
+from laminate_constitutive_model import DampingProperties, ElasticProperties3D, MaterialCard, Ply
 
-from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import SECTION_API_VERSION
 from anisotropic_section_model.beamdyn import BeamDynBlade, stiffness_proportional_damping
 from anisotropic_section_model.section_analysis import SectionAnalysis

@@ -64,8 +64,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from laminate_constitutive_model.laminate_kinematics import integrate_abd
-from laminate_constitutive_model.laminate_mechanics import Laminate
+from laminate_constitutive_model import Laminate, integrate_abd
 
 from . import axes
 from .axes import FROM_ENGINE, from_swapped, point_from_swapped, point_to_swapped

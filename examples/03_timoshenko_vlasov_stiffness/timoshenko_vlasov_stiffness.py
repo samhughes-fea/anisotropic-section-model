@@ -49,9 +49,9 @@ from _shared.plotting import DIVERGING, REFERENCE, SERIES, TEXT_SECONDARY, plt, 
 from _shared.frames import add_load, mesh_twist, section_displacement
 from _shared.torsion import add_rib, box_spar, section_nodes
 from anisotropic_section_model import RestrainedTorsionBeam, ThinWalledSection, axes
-from shell_fem import (BoundaryConditions, Laminate, LoadCase,
-    StructuralGlobalSolver, add_reference_node, beam_section_properties, create_default_library,
-    rigid_link, transform_beam_stiffness)
+from laminate_constitutive_model import Laminate, create_default_library
+from shell_fem import (BoundaryConditions, LoadCase, StructuralGlobalSolver, add_reference_node,
+                       beam_section_properties, rigid_link, transform_beam_stiffness)
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "data" / "results.json"

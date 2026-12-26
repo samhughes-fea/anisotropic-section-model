@@ -41,8 +41,9 @@ from _shared.torsion import add_rib, contour_coordinate, loop_order, shell_secti
 from anisotropic_section_model import GeneralizedBeam, ThinWalledSection, TimoshenkoBeam, axes
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
-from shell_fem import (BladeBuilder, BoundaryConditions, FSDTModel, Laminate, LoadCase, ResultsExtractor,
-    StructuralGlobalSolver, beam_section_properties, create_default_library)
+from laminate_constitutive_model import FSDTModel, Laminate, create_default_library
+from shell_fem import (BladeBuilder, BoundaryConditions, LoadCase, ResultsExtractor, StructuralGlobalSolver,
+                       beam_section_properties)
 
 CHORD, LENGTH, N_SPAN = 1.0, 3.0, 16
 H = 0.06  # element size round the section [m]

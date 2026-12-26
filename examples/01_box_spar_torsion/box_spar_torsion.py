@@ -32,8 +32,8 @@ from _shared.frames import add_load, mesh_force, section_xy, yx
 from _shared.torsion import (add_rib, box_spar, contour_coordinate, loop_order, section_nodes,
                              shell_bimoment, shell_section_motion)
 from anisotropic_section_model import GeneralizedBeam, RestrainedTorsionBeam, ThinWalledSection
-from shell_fem import (BoundaryConditions, Laminate, LoadCase, ResultsExtractor,
-    StructuralGlobalSolver, create_default_library)
+from laminate_constitutive_model import Laminate, create_default_library
+from shell_fem import BoundaryConditions, LoadCase, ResultsExtractor, StructuralGlobalSolver
 
 WIDTH, HEIGHT, LENGTH = 0.5, 0.25, 4.0
 N_WIDTH, N_HEIGHT, N_SPAN = 6, 3, 32

@@ -57,8 +57,7 @@ from typing import TYPE_CHECKING, Callable, Dict, Mapping, Optional, Tuple, Unio
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model.laminate_hygrothermal import HygrothermalState
-from laminate_constitutive_model.laminate_hygrothermal_profile import PlyProfile, ThroughThicknessProfile
+from laminate_constitutive_model import HygrothermalState, PlyProfile, ThroughThicknessProfile
 
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
 

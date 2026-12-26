@@ -25,7 +25,7 @@ def box_spar(width, height, length, laminates, n_width=6, n_height=4, n_span=30,
     their mid-surfaces). Returns an object with ``mesh``, ``node_sets`` (root, tip),
     ``element_sets`` and ``span_positions``, usable with ``ThinWalledSection.from_blade_mesh``.
     """
-    from shell_fem import FSDTModel
+    from laminate_constitutive_model import FSDTModel
 
     kin = kinematics or FSDTModel()
     b, h = width, height

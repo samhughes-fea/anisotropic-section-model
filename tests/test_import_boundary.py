@@ -20,25 +20,14 @@ import ast
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "anisotropic_section_model"
+#: laminate-constitutive-model's names in the package, all from its top-level package
 ALLOWED = {
-    "laminate_constitutive_model.laminate_mechanics": {"Laminate", "Ply", "shear_transformation",
-                                                       "strain_transformation"},
-    "laminate_constitutive_model.laminate_kinematics": {"FSDTModel", "integrate_abd"},
-    "laminate_constitutive_model.laminate_damping": {"DampingProperties"},
-    "laminate_constitutive_model.laminate_derivatives": {"free_resultant_derivatives",
-                                                        "transverse_shear_derivatives"},
-    "laminate_constitutive_model.laminate_hygrothermal": {"HygrothermalEngine", "HygrothermalProperties",
-                                                          "HygrothermalState"},
-    "laminate_constitutive_model.laminate_hygrothermal_profile": {"PlyProfile", "ThroughThicknessProfile"},
-    "laminate_constitutive_model.laminate_materials": {"MaterialCard"},
-    "laminate_constitutive_model.laminate_materials_3d": {"AnisotropicProperties3D", "ElasticProperties3D",
-                                                          "StrengthProperties3D",
-                                                          "bond_matrix_3d", "ply_axes_3d",
-                                                          "rotate_stiffness_to_axes"},
-    "laminate_constitutive_model.laminate_ply_exposure": {
-        "MaterialStrength", "PuckParameters", "hashin_exposure", "max_stress_exposure", "ply_exposures", "ply_exposure_gradients", "puck_exposure",
-        "tsai_wu_exposure",
-    },
+    "AnisotropicProperties3D", "DampingProperties", "ElasticProperties3D", "FSDTModel", "HygrothermalEngine",
+    "HygrothermalProperties", "HygrothermalState", "Laminate", "MaterialCard", "MaterialStrength", "Ply",
+    "PlyProfile", "PuckParameters", "StrengthProperties3D", "ThroughThicknessProfile", "bond_matrix_3d",
+    "free_resultant_derivatives", "hashin_exposure", "integrate_abd", "max_stress_exposure", "ply_axes_3d",
+    "ply_exposure_gradients", "ply_exposures", "puck_exposure", "rotate_stiffness_to_axes", "shear_transformation",
+    "strain_transformation", "transverse_shear_derivatives", "tsai_wu_exposure",
 }
 FORBIDDEN = {"implicit_geometry_kernel", "shell_fem", "composite_laminate_model", "laminate_modelling_package",
              "onedfem", "rotor_dynamics"}
@@ -57,8 +46,27 @@ def _imports():
 def test_only_the_allowed_names_come_from_the_constitutive_model():
     for name, module, names in _imports():
         if module.split(".")[0] == "laminate_constitutive_model":
-            assert module in ALLOWED, (name, module)
-            assert names <= ALLOWED[module], (name, module, names - ALLOWED[module])
+            assert module == "laminate_constitutive_model", (name, module)
+            assert names <= ALLOWED, (name, names - ALLOWED)
+
+
+def test_the_constitutive_model_is_imported_through_its_front_door():
+    """In tests, examples, benchmarks and scripts too, and not through the shell FE's copies."""
+    import laminate_constitutive_model as lcm
+
+    root = PACKAGE.parents[1]
+    past = []
+    for folder in ("benchmarks", "examples", "scripts", "src", "tests"):
+        for path in sorted((root / folder).rglob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
+                    continue
+                tool = node.module.split(".")[0]
+                names = {a.name for a in node.names}
+                if (tool == lcm.__name__ and (node.module != tool or not names <= set(lcm.__all__))) or (
+                        tool == "shell_fem" and names & set(lcm.__all__)):
+                    past.append((path.relative_to(root).as_posix(), node.lineno, node.module))
+    assert not past
 
 
 def test_no_geometry_kernel_shell_fe_or_old_package_imports():

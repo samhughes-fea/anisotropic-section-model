@@ -39,8 +39,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import numpy.typing as npt
 import scipy.sparse as sp
-from laminate_constitutive_model.laminate_kinematics import FSDTModel
-from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+from laminate_constitutive_model import FSDTModel, bond_matrix_3d
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_axes, material_from_card
 from anisotropic_section_model.solid.mesh import OutlineEdge, SectionMesh

@@ -91,8 +91,7 @@ except ImportError:  # pragma: no cover - dense fallback
     _sp = None
     _spla = None
 
-from laminate_constitutive_model.laminate_kinematics import integrate_abd
-from laminate_constitutive_model.laminate_mechanics import Laminate
+from laminate_constitutive_model import Laminate, integrate_abd
 from .axes import point_from_swapped
 from .thin_wall import ThinWalledSection
 

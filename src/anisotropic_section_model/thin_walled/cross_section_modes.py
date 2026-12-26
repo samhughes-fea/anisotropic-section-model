@@ -83,7 +83,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.linalg import eigh, null_space
 
-from laminate_constitutive_model.laminate_kinematics import FSDTModel
+from laminate_constitutive_model import FSDTModel
 
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
