@@ -19,7 +19,9 @@ Its stiffness is the ply's 3D one with ``sigma_nn = 0``, its transverse shear pa
 that the laminate has the transverse shear stiffness of laminate-constitutive-model's
 ``FSDTModel("equilibrium")`` (parabolic shear in one ply, the core's shear in a sandwich).
 
-At a section point walls share one displacement and one rotation, so corners stay rigid. The
+At a section point walls share one displacement and one rotation, so corners stay rigid. Two
+walls that turn by less than ``SMOOTH`` there are one smooth wall drawn straight: they share one
+director, on the line that halves the turn, and its height above each wall is still ``zeta``. The
 rotation about a wall's own normal strains nothing in a single wall: a point where every wall
 runs in one line, or that ends a wall, has no such unknown.
 
@@ -52,6 +54,10 @@ Array = npt.NDArray[np.float64]
 #: walls whose directions differ by less than this sine run on in one line: the rotation about
 #: their common normal, which only the turn between them holds, is left out
 _IN_LINE = 1e-4
+#: two walls that turn by less than this (degrees) where they meet stand for one smooth wall
+SMOOTH = 30.0
+#: the least share of a wall's length that must be left on its shorter face between tilted directors
+_SHORTEST = 0.2
 #: transverse shears in wall axes, ``(tau_sn, tau_xn)``, in the order of ``VOIGT``
 _SHEAR = [3, 4]
 
@@ -69,14 +75,67 @@ def _sqrt(A: Array) -> Array:
     return np.asarray((V * np.sqrt(w)) @ V.T)
 
 
+def _tilts(section, laminates: Mapping[int, Any]) -> Dict[Tuple[int, int], float]:
+    """``{(wall index, end): tilt}`` where a wall runs smoothly on into another: the director there
+    is ``n + tilt t``, on the line that halves the turn, so both walls have the same one (up to
+    sign) and its part along either normal is 1.
+
+    At a point of several walls the pair with the smallest turn is taken first. A wall whose
+    shorter face would keep less than ``_SHORTEST`` of its length (thicker than the curve's
+    radius allows, or very short beside a turn) keeps its own normal at both ends, and so do the
+    walls it meets there.
+    """
+    walls = list(section.walls)
+    normal = [np.asarray(section.normal(w), dtype=np.float64) for w in walls]
+    tangent = [np.asarray(section.tangent(w), dtype=np.float64) for w in walls]
+    at: Dict[int, List[Tuple[int, int]]] = {}
+    for i, w in enumerate(walls):
+        at.setdefault(w.start, []).append((i, 0))
+        at.setdefault(w.end, []).append((i, 1))
+    out: Dict[Tuple[int, int], float] = {}
+    partner: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    for ends in at.values():
+        turns = []
+        for m, a in enumerate(ends):
+            for b in ends[m + 1:]:
+                # directions of travel through the point: in along wall a, out along wall b
+                ta, tb = (1.0 if a[1] else -1.0) * tangent[a[0]], (-1.0 if b[1] else 1.0) * tangent[b[0]]
+                turn = float(np.arctan2(ta[0] * tb[1] - ta[1] * tb[0], ta @ tb))
+                if abs(turn) < np.radians(SMOOTH):
+                    turns.append((abs(turn), a, b, ta + tb))
+        for _, a, b, along in sorted(turns, key=lambda x: x[:3]):
+            if a in partner or b in partner:
+                continue
+            partner[a], partner[b] = b, a
+            for i, end in (a, b):
+                # d = n + tilt t with d . along = 0
+                out[i, end] = -float(normal[i] @ along) / float(tangent[i] @ along)
+    while True:
+        folded = [i for i, w in enumerate(walls) if _folds(laminates[w.laminate_id].interfaces, section.length(w),
+                                                           out.get((i, 1), 0.0) - out.get((i, 0), 0.0))]
+        if not folded:
+            return out
+        for i in folded:
+            for key in ((i, 0), (i, 1)):
+                if key in out:
+                    del out[key], out[partner[key]]
+
+
+def _folds(z: Sequence[float], length: float, spread: float) -> bool:
+    """Whether a face of a wall is left shorter than ``_SHORTEST`` of the wall by directors whose
+    tilts differ by ``spread`` from its start to its end."""
+    return min(float(z[0]) * spread, float(z[-1]) * spread) < (_SHORTEST - 1.0) * length
+
+
 @dataclass
 class WallMesh(SectionMesh):
     """Shear-deformable walls for ``SolidSectionAnalysis`` (build with ``from_thin_walled``).
 
     Rows ``2 j`` and ``2 j + 1`` of ``nodes`` are wall node ``j``: its position and its
-    director, the unit wall normal ``n = x cross s``. An element is one ply over one wall
-    element; its natural coordinates run along the wall (``xi``) and up through the ply
-    (``eta``).
+    director: the unit wall normal ``n = x cross s``, or ``n`` tilted along the wall where it runs
+    smoothly on into the next wall (``SMOOTH``). The part of a director along ``n`` is always 1.
+    An element is one ply over one wall element; its natural coordinates run along the wall
+    (``xi``) and up through the ply (``eta``).
 
     Attributes
     ----------
@@ -122,7 +181,9 @@ class WallMesh(SectionMesh):
         ids: Dict[object, int] = {}
         mats: Dict[int, Any] = {}
         station = 0
-        for w in section.walls:
+        tilts = _tilts(section, laminates)
+        for i, w in enumerate(section.walls):
+            tilt = tilts.get((i, 0), 0.0), tilts.get((i, 1), 0.0)
             a, b = (np.asarray(p, dtype=np.float64) for p in section.endpoints(w))
             n = np.asarray(section.normal(w), dtype=np.float64)
             t = np.asarray(section.tangent(w), dtype=np.float64)
@@ -131,7 +192,7 @@ class WallMesh(SectionMesh):
             for j in range(last + 1):
                 e, k = divmod(j, order)
                 u = 1.0 if j == last else (e + 0.5 * (1.0 + line[k])) / elements_along
-                nodes += [a + u * (b - a), n]
+                nodes += [a + u * (b - a), n + ((1.0 - u) * tilt[0] + u * tilt[1]) * t]
                 end = {0: w.start, last: w.end}.get(j)
                 joints.append(end if end is not None and count[end] > 1 else -1)
             z = lam.interfaces
@@ -209,8 +270,8 @@ class WallMesh(SectionMesh):
     # ------------------------------------------------------------------ what the solver reads
     def node_map(self) -> NodeMap:
         """Unknowns ``(u_x, u_y, u_z, omega_x)`` and the turn of the normal along the beam:
-        ``beta_x`` at a wall node, ``(omega_y, omega_z)`` at a joint of walls that do not run
-        in one line."""
+        ``beta_x`` at a wall node, ``(omega_y, omega_z)`` at a joint of walls that do not share
+        one director."""
         groups: Dict[object, List[int]] = {}
         for j, joint in enumerate(self.joints):
             groups.setdefault(("node", j) if joint < 0 else ("joint", int(joint)), []).append(j)
@@ -222,15 +283,14 @@ class WallMesh(SectionMesh):
         in_plane: List[int] = []
         first = 0
         for members in groups.values():
-            normals = self.nodes[2 * np.array(members) + 1]
-            normals = normals / np.linalg.norm(normals, axis=1)[:, None]
-            ref = normals[0]
-            in_line = bool(np.all(np.abs(ref[0] * normals[:, 1] - ref[1] * normals[:, 0]) < _IN_LINE))
+            directors = self.nodes[2 * np.array(members) + 1]
+            ref = directors[0]
+            in_line = bool(np.all(np.abs(ref[0] * directors[:, 1] - ref[1] * directors[:, 0]) < _IN_LINE))
             size = 5 if in_line else 6
             block = np.zeros((6 * len(members), size))
-            for i, (ny, nz) in enumerate(normals):
+            for i, (ny, nz) in enumerate(directors):
                 block[6 * i:6 * i + 3, :3] = np.eye(3)
-                block[6 * i + 4, 3], block[6 * i + 5, 3] = -nz, ny                    # omega_x (x cross n)
+                block[6 * i + 4, 3], block[6 * i + 5, 3] = -nz, ny                    # omega_x (x cross d)
                 block[6 * i + 3, 4:] = [np.sign(ref @ (ny, nz))] if in_line else [nz, -ny]
             full = np.concatenate([np.arange(6 * j, 6 * j + 6) for j in members])
             for target, M, r, c in ((None, block, full, first + np.arange(size)),
@@ -267,10 +327,11 @@ class WallMesh(SectionMesh):
         return np.zeros((6, 6))                              # damping_matrix refuses (``require``)
 
     def free_stretch(self, free_strains: Array, points: Sequence[Any]):
-        """The walls' free thickening: ``g = w(zeta) n`` with ``dw/dzeta`` the free strain along
-        the normal, zero on the reference line. The walls' unknowns keep the normal's length, so
-        this field is added as known; on a curved or twisted beam it strains the wall (R2
-        section 3.12)."""
+        """The walls' free thickening: ``g = w(zeta) d`` with ``dw/dzeta`` the free strain along
+        the normal, zero on the reference line, and ``d`` the director. The walls' unknowns keep
+        the director's length, so this field is added as known. It strains the wall on a curved or
+        twisted beam, and round the contour where the director turns along the wall (R2 section
+        3.12)."""
         normal = np.array([[-np.sin(a), np.cos(a)] for a in np.radians(self.alpha)])
         first: Dict[int, int] = {}
         for k, p in enumerate(points):
@@ -290,24 +351,37 @@ class WallMesh(SectionMesh):
         for stack in stacks.values():
             for e in stack:
                 n, origin = normal[e], self.nodes[self.elements[e][0]]
+                t = np.array([n[1], -n[0]])
+                # the director is n + (c0 + c1 s) t, s from the element's first node
+                ends = self.elements[e][[0, -2]]
+                length = float((self.nodes[ends[1]] - origin) @ t)
+                c0, c1 = (float(self.nodes[row + 1] @ t) for row in ends)
+                c1 = (c1 - c0) / length
                 for i in range(along[e]):
                     for j in (0, 1):
                         k = first[e] + 2 * i + j
-                        zeta = float((np.array([points[k].y, points[k].z]) - origin) @ n)
+                        at = np.array([points[k].y, points[k].z]) - origin
+                        zeta = float(at @ n)
+                        # at = s t + zeta d(s)
+                        stretch = 1.0 + zeta * c1
+                        tilt = c0 + c1 * (float(at @ t) - zeta * c0) / stretch
                         w = 0.0
                         for other in stack:                  # the plies between the reference line and the point
                             lo, hi = self.heights[other]
                             a, b = (max(lo, 0.0), min(hi, zeta)) if zeta > 0.0 else (max(lo, zeta), min(hi, 0.0))
                             if b > a:
                                 w += (1.0 if zeta > 0.0 else -1.0) * (b - a) * e_n[other][i]
-                        g[k, 1:] = w * n
-                        grad[k, :, 1:] = e_n[e][i] * np.outer(n, n)
+                        d = n + tilt * t
+                        g[k, 1:] = w * d
+                        round_ = w * c1 / stretch * t                      # dg/ds at one height
+                        grad[k, :, 1:] = np.outer(t, round_) + np.outer(n, e_n[e][i] * d - tilt * round_)
         return g, grad
 
     def outline(self) -> List[OutlineEdge]:
         """Both faces of every wall element, and the end faces of walls that end free, each
-        counter-clockwise round the wall. Faces run the length of the reference line: at a
-        corner they overlap inside it and leave a gap outside."""
+        counter-clockwise round the wall. Where walls run smoothly on into each other their faces
+        meet, so the inner face of a curve is the shorter one. At a corner each face runs the
+        length of the reference line: they overlap inside it and leave a gap outside."""
         assert self.stations is not None
         stacks: Dict[int, List[int]] = {}
         for e, station in enumerate(self.stations):

@@ -119,3 +119,82 @@ def test_what_is_still_refused_by_name():
     an = walls("aluminium box")
     with pytest.raises(NotImplementedError, match="tapered section is not available for shear-deformable walls"):
         SolidSectionAnalysis(an.mesh, taper_rates=0.01 * an.mesh.nodes)
+
+
+def ellipse(n, web=False, flip=(), a=0.2, b=0.1):
+    """An elliptical tube of ``n`` straight walls, with a web across it if asked; walls in ``flip``
+    run the other way round."""
+    at = 2.0 * np.pi * np.arange(n) / n
+    ends = [(i + 1, (i + 1) % n + 1) for i in range(n)]
+    ring = [MidlineWall(i + 1, *(ends[i][::-1] if i in flip else ends[i]), 1) for i in range(n)]
+    return MidlineGeometry({i + 1: (a * np.cos(t), b * np.sin(t)) for i, t in enumerate(at)},
+                           ring + ([MidlineWall(n + 1, n // 4 + 1, 3 * n // 4 + 1, 1)] if web else []))
+
+
+@pytest.mark.parametrize("angles", [(45, -45, -45, 45), (20, 20, 20, 20)])
+def test_a_pretwisted_curve_drawn_as_straight_walls_converges_to_the_solid_section(angles):
+    """D6 SM-026: with each wall's own normals the walls' twisting moment was lost at every
+    vertex, and the twist flexibility grew with the number of walls (37 % and 13 % out at 128)."""
+    laminates, k = {1: lam(T300, 2e-3, *angles)}, (0.0, 0.0, np.radians(15.0))
+
+    def flexibility(mesh):
+        return np.diag(np.linalg.inv(SolidSectionAnalysis(mesh, initial_curvature=k).stiffness))
+
+    w32, w64, w128 = (flexibility(WallMesh.from_thin_walled(ellipse(n), laminates)) for n in (32, 64, 128))
+    ref = flexibility(SectionMesh.from_thin_walled(ellipse(128), laminates, elements_along=1))
+    # second order in the walls' length, in every term
+    assert np.all(np.abs(w128 - w64) < 0.35 * np.abs(w64 - w32))
+    assert np.abs(w128 / ref - 1.0).max() < 0.01
+
+
+@pytest.mark.parametrize("thickness", [(4e-3, 4e-3), (30e-3, 30e-3), (10e-3, 30e-3)])
+@pytest.mark.parametrize("face", [0.5, -0.5])
+def test_a_round_tube_drawn_by_a_face_is_the_solid_tube(thickness, face):
+    """D6 SM-026: walls whose laminates stand off their reference lines meet without a gap. With
+    each wall's own normals the tube of 30 mm walls had a third of its shear stiffness. The tube's
+    quarters have the two thicknesses in turn."""
+    n, R = 32, 0.2
+
+    def diagonal(mesh):
+        return np.diag(SolidSectionAnalysis(mesh).stiffness)
+
+    def tube(radius):
+        at = 2.0 * np.pi * np.arange(n) / n
+        return MidlineGeometry({i + 1: (radius * np.cos(t), radius * np.sin(t)) for i, t in enumerate(at)},
+                               [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, 1 + (4 * i // n) % 2) for i in range(n)])
+
+    laminates = {k + 1: WallLaminate(lam(T300, t / 2, 20, 20).lcm_plies, offset=face * t) for k, t in enumerate(thickness)}
+    got = diagonal(WallMesh.from_thin_walled(tube(R), laminates))
+    ref = diagonal(SectionMesh.from_thin_walled(tube(R), laminates, elements_along=4))
+    assert got == pytest.approx(ref, rel=0.015)
+
+
+def test_the_direction_walls_are_drawn_in_does_not_matter_on_a_smooth_curve():
+    laminates, k = {1: lam(ALU, 4e-3, 0)}, (0.0, 0.0, 0.2)
+    A, B = (SolidSectionAnalysis(WallMesh.from_thin_walled(ellipse(32, web=True, flip=f), laminates),
+                                 initial_curvature=k).stiffness for f in ((), (3, 4, 9)))
+    assert np.abs(A - B).max() < 1e-9 * np.abs(A).max()
+
+
+@pytest.mark.parametrize("twist", [None, (0.0, 0.0, 0.1)])
+@pytest.mark.parametrize("offset", [0.0, 2e-3])
+def test_a_curved_section_that_shrinks_as_one_body_has_no_stress(twist, offset):
+    """The thickening follows the tilted directors, straight or twisted, with a web on the curve."""
+    laminates = {1: WallLaminate([make_ply(ALU, 2e-3, 0)] * 2, offset=offset)}
+    an = SolidSectionAnalysis(WallMesh.from_thin_walled(ellipse(32, web=True), laminates), initial_curvature=twist)
+    r = an.hygrothermal(COLD)
+    assert r.free_strains[0] == pytest.approx(-23e-4, rel=1e-6)
+    assert np.abs(r.free_strains[1:]).max() < 1e-6 * 23e-4
+    assert max(np.abs(s.stress).max() for s in an.point_stresses(hygrothermal=r)) < 1e-6 * 70e9 * 23e-4
+
+
+def test_walls_share_a_director_only_on_a_smooth_curve():
+    def tilts(points, thickness):
+        mesh = WallMesh.from_thin_walled(loop(points), {1: lam(ALU, thickness, 0)})
+        return np.linalg.norm(mesh.nodes[1::2], axis=1) - 1.0
+
+    ring = [(0.1 * np.cos(t), 0.1 * np.sin(t)) for t in 2.0 * np.pi * np.arange(24) / 24]
+    assert tilts(ring, 4e-3).max() == pytest.approx(1.0 / np.cos(np.pi / 24) - 1.0, rel=1e-9)
+    assert np.abs(tilts(BOX, 4e-3)).max() < 1e-12                        # corners
+    # walls thicker than the curve lets them be: the inner face would fold over
+    assert np.abs(tilts(ring, 0.18)).max() < 1e-12
