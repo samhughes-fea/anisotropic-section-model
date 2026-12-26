@@ -15,7 +15,7 @@ requests.
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | next |
-| [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #PRNUM | next |
+| [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | next |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | next |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | next |
@@ -103,7 +103,7 @@ through the other modifiers, second calls are refused, and one call of each stil
 
 ### SA-003
 
-**Status:** Fixed (#430, #PRNUM).
+**Status:** Fixed (#430, #434).
 
 **Symptom.** `principal_axes_from_mass`, and with it `SectionAnalysis.principal_axes()`,
 `principal_angle` and both engines' `principal_axes`, gave the right moments with the wrong
