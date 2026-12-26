@@ -788,7 +788,7 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
         Gf, dGf = Gp.copy(), dGp.copy()
         Gf[:, 6] = p.B @ om_t[p.dofs]
         dcross += _energy_rate(p, q, Gf, dGf)[:6, 6]
-        dGp[:, 6] = an._primary_shear(p.element, dGp[:, 6])     # linear, and the wall stays put
+        dGp[:, 6] = an._primary_shear(p, dGp[:, 6])     # linear, and the wall stays put
         dK8 += _energy_rate(p, q, Gp, dGp)
         om = p.N @ om_t[p.dofs[0::3]]
         dom = p.N @ dom_t[p.dofs[0::3]]
