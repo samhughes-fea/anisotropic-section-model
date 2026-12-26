@@ -16,7 +16,7 @@ meshed again, the section solved and the station built. For the thickness of tha
 cut's nodes move by the mesh's ply velocities (``SectionMesh.velocities``, the motion the
 derivative differentiates) with the taper rates held (the ply changes by the same amount
 along the beam, R8 limits). Re-running the mesher for a thicker ply slides web feet and cap
-edges by other amounts; the example reports that gap (0.2 to 1.7 % on the 6 x 6 diagonal;
+edges by other amounts; the example reports that gap (0.2 to 4 % on the 6 x 6 diagonal;
 ``tests/test_solid_section_from_geometry_thickness.py`` holds it to 0.5 % on a straight cut)
 without checking it.
 

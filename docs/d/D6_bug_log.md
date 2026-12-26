@@ -38,7 +38,7 @@ requests.
 | [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
 | [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
-| [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Fixed | #PRNUM | next |
+| [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Fixed | #440 | next |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
@@ -687,7 +687,7 @@ Found while differentiating distributed loads (B3.3, #340).
 
 ### SM-020
 
-**Status:** Fixed (#PRNUM), found 2026-12-17 ([#348](https://github.com/samhughes-fea/anisotropic-section-model/issues/348)).
+**Status:** Fixed (#440), found 2026-12-17 ([#348](https://github.com/samhughes-fea/anisotropic-section-model/issues/348)).
 
 **Symptom.** A blade cut from `section_mesh_from_cut` (a 2 m tapered NACA 0024 segment,
 734 nodes, worked example 59) solved with `initial_curvature=(0, -0.05, -0.052)` and its

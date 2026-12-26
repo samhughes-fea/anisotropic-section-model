@@ -645,9 +645,9 @@ with `gbt_section_derivative` (R8.25).
   and 0.0015° of tilt.
 - A tapered spectrum's first-order terms need simple eigenvalues.
 - The derivatives are exact, but a blade cut solved on a tapered and curved or twisted beam
-  carries round-off in its 6 × 6 (up to 4e-7 of it) and its thermal free beam (up to 3e-5),
-  and 3e-5 in the 6 × 6 when prebent, pretwisted and tapered at once (SM-020), so differences
-  of rebuilt cuts check them only to that level over the step. The mode basis is 1e-8.
+  carries round-off in its 6 × 6 and mode basis (up to 2e-7) and its thermal free beam (up to
+  5e-6), so differences of rebuilt cuts check them only to that level over the step. Elements
+  a few micrometres wide raise it by two orders (SM-020).
 - The spectral basis and the spectrum need the kept decaying eigenvalues to be apart from
   the dropped ones; a cluster that straddles the cut has no derivative.
 
@@ -683,8 +683,8 @@ spectral basis and the solid-GBT basis (each group turned by its own Procrustes 
 with its beam basis (geometric stiffness, load vector, tapered rates) and free beam, every
 field in B, the same way (the warping inertia's solve round-off is $3\times10^{-10}$ of it
 over the step); `tests/test_section_analysis_derivative_solid.py` checks the frame map and
-the refusals. Worked example 59 checks the same fields on a tapered blade cut, prebent
-and pretwisted, against rebuilt stations: the mode basis to 4e-5, the 6 × 6 and the thermal
+the refusals. Worked example 59 checks the same fields on a tapered blade cut, pretwisted
+and with prebend too, against rebuilt stations: the mode basis to 2e-5, the 6 × 6 and the thermal
 free beam to 1e-4 plus the stations' measured round-off. `tests/test_thin_walled_derivatives.py` checks the thin-walled engine against five-point
 differences of rebuilt sections on a box with two laminates: the 6 × 6, flexibility and mass
 on straight, curved, twisted and curved-and-twisted sections (1e-6; the curved angle needs a
