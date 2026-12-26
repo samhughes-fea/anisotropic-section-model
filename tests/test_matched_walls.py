@@ -52,7 +52,7 @@ def topology(g):
     return sorted(g.section.points), [(w.wall_id, w.start, w.end) for w in g.section.walls]
 
 
-def close(a, b, rel):
+def agree(a, b, rel):
     d = np.sqrt(np.outer(np.diag(a), np.diag(a)))
     return np.abs((a - b) / d).max() < rel
 
@@ -67,7 +67,7 @@ def test_the_middle_cut_is_kept_and_the_others_take_its_walls(clockwise):
     assert [g.z for g in out] == [0.0, 1.0, 2.0]
     np.testing.assert_allclose(stiffness(out[1]), stiffness(cuts[1]), atol=1e-6 * stiffness(cuts[1]).max())
     for new, old in zip(out[::2], cuts[::2]):
-        assert close(stiffness(old), stiffness(new), 0.01)       # the cap edges are paired
+        assert agree(stiffness(old), stiffness(new), 0.01)       # the cap edges are paired
 
 
 def test_points_follow_the_shape_smoothly():
@@ -82,7 +82,7 @@ def test_fewer_walls_keep_feet_and_laminates():
     fine = cut(n=400)
     [coarse] = matched_sections([fine], n_around=50)
     assert 50 <= len(coarse.section.walls) <= 70
-    assert close(stiffness(fine), stiffness(coarse), 0.01)
+    assert agree(stiffness(fine), stiffness(coarse), 0.01)
 
     def lengths(g):
         return [sum(g.section.length(w) for w in g.section.walls if g.wall_names[w.wall_id] == name)
@@ -96,7 +96,7 @@ def test_a_web_that_starts_between_two_cuts():
     bare, webbed = cut(0.0, web=None), cut(1.0)
     first, second = matched_sections([bare, webbed, webbed])[:2]
     assert topology(first) == topology(second)
-    assert close(stiffness(second), stiffness(first), 0.05)       # the same tube, so the same web
+    assert agree(stiffness(second), stiffness(first), 0.05)       # the same tube, so the same web
     out = matched_sections([bare, bare, webbed])
     assert not any("web" in name for g in out for name in g.wall_names.values())
 
