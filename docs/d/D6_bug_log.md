@@ -50,6 +50,7 @@ requests.
 | [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
 | [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
 | [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | next |
+| [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #PRNUM | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | next |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | next |
@@ -937,6 +938,28 @@ Newton on the bordered system (two steps; the residual falls from 7e-7 to 2e-15)
 starts from a seeded vector. Straight sections change by round-off. The derivative grid's
 solid-GBT cells (`tests/test_coverage_grid.py`) fail before the fix. Found while
 differentiating the solid-GBT basis (B3.3, #344).
+
+### GB-008
+
+**Status:** Fixed, found 2026-12-26 ([#411](https://github.com/samhughes-fea/anisotropic-section-model/issues/411)).
+
+**Symptom.** With every warping and distortion amplitude released, the GBT stiffness of a
+thin-walled section did not give back the section's own shear stiffness where the walls'
+laminates sit off their reference lines: 1.3 times it in flap on an aerofoil with 20 mm caps
+inside the skin line. A clamped beam of 1d-fem's GBT elements on that section, 3.3 chords long,
+was 8.5 % too stiff in flap against a shell model; the beam on the 6 × 6 was within 1.2 %.
+
+**Root cause.** The shear force is the walls' shear flow plus the slope of their own bending
+moment. The Saint-Venant solution has both; the GBT strains hold no rate of the shear strain,
+so the second part was missing and the webs reached between the reference lines instead of
+between the caps.
+
+**Fix.** `CrossSectionModes._shear_reach` turns the shear strains so that the shear flow has the
+resultant the Saint-Venant solution gives it (R5 section 3.13). It enters the stiffness, the wall
+strains, the geometric and Brazier terms, the stiffness of sections that change shape and the
+layup derivatives. Sections of thin centred walls change little.
+
+**Verification.** `tests/test_gbt_shear_reach.py`; its box fails by 22 % and 54 % before the fix.
 
 ## Closed forms (CF)
 

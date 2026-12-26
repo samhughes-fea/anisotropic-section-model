@@ -823,7 +823,14 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     dlaw = _gbt_law_derivative(lam, dABD)
     dphi, dS = _ring_shear_rates(modes, lam, param, dlaw)
     dX = _mode_derivative(modes, param.laminate_id, dlaw, n_modes, dphi, dS)
-    dOm = _warping_derivative(modes, param.laminate_id, wall_law_derivative(lam, dABD, an.hoop), d, n_shear)
+    dlaw4 = wall_law_derivative(lam, dABD, an.hoop)
+    dOm = _warping_derivative(modes, param.laminate_id, dlaw4, d, n_shear)
+    # S = (I + G)^-T of modes._shear_reach: H = H0 S, so dH = -H dG^T S on the shear strains
+    mx, dmx, sol = an._matrices, _assemble(an, {param.laminate_id: dlaw4}), an._solution
+    dG = np.zeros((3, 3))
+    dG[:, :2] = (dmx["Q"].T @ sol["P1"] + mx["Q"].T @ d.beam_strains[1]
+                 + dmx["Ly"].T @ sol["W1"] + mx["Ly"].T @ d.warping_fields[1])[3:6, 3:5]
+    d_reach = -dG.T @ modes._shear_reach
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
     iq = np.r_[1, 2, 3, 6 + p:6 + p + m]
     o_a = 6 + 2 * p + 2 * m
@@ -840,6 +847,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         H, ex = modes._strain_map(g, X, Om)
         dH, _ = modes._strain_map(g, dX, dOm)
         dH[:, :6] = 0.0                                   # the rigid fields do not change
+        dH[:, 3:6] = H[:, 3:6] @ d_reach
         xi = modes._locate(g.wall_id, g.position)[1]
         q = X[modes._element_dofs(ex)]
         rates = modes._field_rates(ex, xi, dphi if own else 0.0)
