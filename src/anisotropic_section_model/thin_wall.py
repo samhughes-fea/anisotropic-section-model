@@ -129,8 +129,7 @@ class ThinWalledSection:
         stretch and shear with no curvature of their own, so Et = 1 / (A^-1)_11 and Gt = 1 / (A^-1)_66. ``"free"``: each
         wall also bends freely, Et = 1 / a11, Gt = 1 / a66 from the full ABD inverse,
         which is too soft for an unsymmetric wall (a sandwich panel with one thick
-        face, a cap on one side of a core): at r = 44 m on the IEA 15 MW blade it
-        reads GJ 16% low. The two are the same for symmetric walls. The classical values
+        face, a cap on one side of a core), whose GJ it reads low. The two are the same for symmetric walls. The classical values
         (``classical``) of a deformable section are those of ``"restrained"``.
 
     Notes
