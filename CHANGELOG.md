@@ -1,7 +1,7 @@
 # Changelog
 
 ## [Unreleased]
-@@
+
 ### Added
 
 - GBT sections that change along the beam, with walls that end at each other's faces (#228): `TaperedCrossSectionModes` and `SectionAnalysis.from_thin_walled(gbt_neighbours=)` take sections built with `junctions="faces"`. The tilt is that of the walls' own ends, the relief warping reaches them over the rigid arms, and a buried end slips (R5 section 3.13). The five stations take the middle one's joints. A clamped tapered box with 70 mm caps deflects the same within 0.2 % in flap and edge whether the caps' lines are on their outer faces or through their middle. `junctions="points"` is unchanged (#416).
@@ -66,6 +66,7 @@
 
 ### Changed
 
+- Results computed from private blade data leave the repository (guidelines decision G-0026): example 03's IEA 15 MW figures, saved results and table. The script writes them to git-ignored files, and finds the data again where a checkout keeps it under `wind/`. `SCOPE.md` states the one exception to the one-station rule: the distortion of a GBT section that changes shape (#428).
 - CI: moves the shared test workflow to guidelines 2df95cc (decision G-0030, samhughes-fea/repository-guidelines#78), which carries the geometry kernel's CI speed-ups: one maths thread per pytest worker, better balanced workers, Python 3.11 before a merge and the other versions nightly, coverage on full runs only. `tests/slow_tests.txt` lists the tests of over about 5 s, measured on GitHub's runners with the new settings; a pull request leaves them out, and `main`, the nightly run and the label `full-ci` run them. A new test checks that every listed test exists. The pull request fast lane also leaves out the examples of a minute or more (`RUN_TIMES` in `run_all.py`, refreshed). (#402)
 - `ThinWalledSectionAnalysis(junctions="faces")`: a web that leans is tied to the wall under it at the foot of the normal through its end, where its shear flow enters, instead of at its section point, and that wall has a node there. A 20 mm web leaning 37° under 70 mm caps was 5.7 % too soft in flapwise shear against the solid section and is now within 0.4 %; upright webs and the default (`"points"`) are unchanged. `WallEnd` gains `host` and `lean`. R2 section 3.11. (#228) (#395)
 - The solid engine reads a section's unknowns, size and density through its mesh (`solid.node_map.NodeMap`, `SectionMesh.node_map`), no longer assuming three unknowns per node, so thin walls can use the same operators next (T1.1 of the parity plan's phase 3). No result changes (#390).
