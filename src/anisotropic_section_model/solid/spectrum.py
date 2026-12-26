@@ -471,7 +471,7 @@ class SectionSpectrum:
         else:
             nf = an.n_full
             rows, cols, vals = [], [], []
-            for p in an._points:
+            for p in an._energy_points:
                 k = p.weight * p.Nx.T @ p.C @ p.Nx
                 rr, cc = np.meshgrid(p.dofs, p.dofs, indexing="ij")
                 rows.append(rr.ravel())
@@ -651,7 +651,7 @@ class SectionSpectrum:
         Vd = an.T @ V[n:] / self.length
         F = np.zeros((6, V.shape[1]))
         U = np.zeros((V.shape[1], V.shape[1]))
-        for p in an._points:
+        for p in an._energy_points:
             eps = p.B @ Vf[p.dofs] + p.Nx @ Vd[p.dofs]
             sig = p.C @ eps
             F += p.weight * p.Z.T @ sig

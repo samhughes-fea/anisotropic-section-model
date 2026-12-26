@@ -424,7 +424,7 @@ class SectionLoads:
         L = self._spectrum.length
         Fg = np.zeros((6, an.n_full))
         Fd = np.zeros((6, an.n_full))
-        for k, p in enumerate(an._points):
+        for k, p in enumerate(an._energy_points):
             R = rows(k, p)
             Fg[:, p.dofs] += R @ p.B
             Fd[:, p.dofs] += R @ p.Nx / L
@@ -435,7 +435,7 @@ class SectionLoads:
         n, L = self._spectrum.n, self._spectrum.length
         g = an.T @ z[:n]
         gd = an.T @ z[n:] / L
-        return [p.B @ g[p.dofs] + p.Nx @ gd[p.dofs] for p in an._points]
+        return [p.B @ g[p.dofs] + p.Nx @ gd[p.dofs] for p in an._energy_points]
 
     @cached_property
     def _force_map(self) -> npt.NDArray[np.float64]:

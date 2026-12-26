@@ -673,6 +673,12 @@ class SolidSectionAnalysis:
             out.append(pt)
         return out
 
+    @cached_property
+    def _energy_points(self) -> List[Any]:
+        """What the strain energy is summed over: the quadrature points, then the mesh's
+        ``corner_points``."""
+        return [*self._points, *self.mesh.corner_points(self._rates)]
+
     @property
     def has_material_rates(self) -> bool:
         """True when the material changes along the beam (``angle_rates``, ``stiffness_rates``
@@ -800,7 +806,7 @@ class SolidSectionAnalysis:
         L = np.zeros((nf, 6), dtype=self._dtype)
         A = np.zeros((6, 6), dtype=self._dtype)
         by_element: Dict[int, list] = {}
-        for p in self._points:
+        for p in self._energy_points:
             by_element.setdefault(p.element, []).append(p)
         for pts in by_element.values():
             d = pts[0].dofs
@@ -893,7 +899,7 @@ class SolidSectionAnalysis:
             W0f, W1f = self.T @ W0, self.T @ W1
 
             flex = np.zeros((6, 6), dtype=self._dtype)
-            for p in self._points:
+            for p in self._energy_points:
                 Phi = self._phi(p, P0, W0f, W1f)
                 flex += p.weight * Phi.T @ p.C @ Phi
             flex = 0.5 * (flex + flex.T)

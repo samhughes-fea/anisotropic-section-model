@@ -28,10 +28,11 @@
   [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved and twisted sections,
   with thermal and moisture loads, loads along the beam, decaying modes and mode bases
   (`from_thin_walled(mode_basis=)`); tapered sections are not built on them yet. Pressure on
-  a box with off-axis plies needs the 2D mesh: these walls lose most of the twist it gives. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  a box with off-axis plies needs corners that change their angle (`corners="straining"`, R2
+  section 3.13, [example 64](../../examples/64_corner_boxes/)): the default rigid ones lose most of the twist it gives. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
   a sandwich box, whose corners give. On open sections
-  they are 2 to 4 % soft in torsion, and their corners do not spring in with temperature as a
-  solid corner does. Curved walls
+  they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
+  solid corner does (`corners="straining"` ones do). Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in
