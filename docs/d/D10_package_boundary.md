@@ -29,6 +29,20 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.22 (next): a mode basis on thin-walled sections
+
+Theory in [R2](../r/R2_coupled_thin_walled.md) section 3.12. `SectionAnalysis.from_thin_walled`
+takes two more keyword arguments, as `from_solid` has them:
+
+- `mode_basis`: `"beam"` or `"spectral"`. Fills `mode_basis`, and `mode_basis.loads` with the
+  `hygrothermal` loads.
+- `mode_basis_modes`: the number of decaying modes of the `"spectral"` basis.
+
+No field is added, renamed or reshaped, and without `mode_basis` nothing changes. With it the
+whole section is solved on shear-deformable walls, so its 6 x 6, mass and free strains are
+those the basis holds. There is no third-order data then, and GBT matrices cannot be asked
+for with it. 1d-fem's mode-basis element reads the section as it reads a 2D one.
+
 ### v3.21 (next): GBT sections that change shape along the beam
 
 Theory in [R5](../r/R5_gbt.md) section 3.12. `SectionAnalysis.from_thin_walled` takes two more

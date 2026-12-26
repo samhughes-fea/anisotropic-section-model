@@ -4,10 +4,9 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
-from anisotropic_section_model.solid import SectionMesh, SectionSpectrum, SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
-from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
                                                    WallLaminate)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -176,8 +175,6 @@ def test_section_contract_and_what_is_refused_by_name():
     assert record.stiffness.shape == (6, 6) and record.benscoter_stiffness.shape == (8, 8)
     refused = {
         "tapered": lambda: SolidSectionAnalysis(an.mesh, taper_rates=0.01 * an.mesh.nodes),
-        "spectrum": lambda: SectionSpectrum(an),
-        "mode basis": lambda: solid_mode_basis(an, "beam"),
         "GBT": lambda: SolidCrossSectionModes(an),
         "derivative": lambda: solid_section_derivative(an, LayupParameter(1, 0, "angle")),
     }

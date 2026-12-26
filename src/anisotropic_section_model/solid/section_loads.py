@@ -356,6 +356,7 @@ class SectionLoads:
     """
 
     def __init__(self, analysis) -> None:
+        analysis.mesh.require("a load distributed along the beam")
         self.analysis = analysis
         self._spectrum = SectionSpectrum(analysis, n_modes=1)
         #: the prismatic station the pencil is built on (``analysis`` unless tapered)
