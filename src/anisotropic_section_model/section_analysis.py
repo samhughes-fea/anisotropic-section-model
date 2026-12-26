@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 22)
+SECTION_API_VERSION: Tuple[int, int] = (3, 23)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -414,7 +414,9 @@ class SectionAnalysis:
         ``taper_rates`` it also carries ``stiffness_rate``, ``mass_rate`` and
         ``load_rates``, the rates along the beam at fixed material point about this
         station, and ``reach``, the length over which they stay a small change (contract
-        v3.13; ``None`` on a prismatic section).
+        v3.13; ``None`` on a prismatic section). Built with
+        ``mode_basis_description="rebuilt"`` its matrices are instead those of a beam that
+        takes a basis at each station (``ModeBasis.description``, contract v3.23).
     hygrothermal : dict of str to anisotropic_section_model.section_analysis.SectionHygrothermal, or None
         Named thermal, moisture or residual loads of the section: each one's free beam
         strains ``psi_T`` and forces ``F_T = stiffness @ psi_T`` (``SectionHygrothermal``;
@@ -920,7 +922,8 @@ class SectionAnalysis:
                    mode_basis_geometric: bool = False,
                    prestress_loads: Optional[Mapping[str, Any]] = None,
                    mode_basis_geometric_tensor: bool = False,
-                   mode_basis_brazier: bool = False) -> "SectionAnalysis":
+                   mode_basis_brazier: bool = False,
+                   mode_basis_description: str = "carried") -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -947,6 +950,11 @@ class SectionAnalysis:
         holds warping, distortion or decaying fields) and ``mode_basis_brazier=True``
         ``mode_basis.brazier`` (contract v3.19, R17 section 3.9).
 
+        ``mode_basis_description="rebuilt"`` builds a tapered section's basis for a beam that
+        takes one section per element and continues them with ``align_mode_basis`` (contract
+        v3.23, R5 section 3.15); the default ``"carried"`` one is a local description about its
+        station, with the rates of its matrices (contract v3.13).
+
         ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
         fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a
         ``mode_basis``, ``mode_basis.loads`` with its load vectors (contract v3.7).
@@ -964,10 +972,12 @@ class SectionAnalysis:
             basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes),
                                      loads=dict(hygrothermal) if hygrothermal else None,
                                      geometric=mode_basis_geometric, prestress_loads=prestress_loads,
-                                     geometric_tensor=mode_basis_geometric_tensor, brazier=mode_basis_brazier)
-        elif mode_basis_geometric or prestress_loads or mode_basis_geometric_tensor or mode_basis_brazier:
-            raise ValueError("mode_basis_geometric, mode_basis_geometric_tensor, mode_basis_brazier and "
-                             "prestress_loads need a mode_basis")
+                                     geometric_tensor=mode_basis_geometric_tensor, brazier=mode_basis_brazier,
+                                     description=mode_basis_description)
+        elif (mode_basis_geometric or prestress_loads or mode_basis_geometric_tensor or mode_basis_brazier
+                or mode_basis_description != "carried"):
+            raise ValueError("mode_basis_geometric, mode_basis_geometric_tensor, mode_basis_brazier, "
+                             "mode_basis_description and prestress_loads need a mode_basis")
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)

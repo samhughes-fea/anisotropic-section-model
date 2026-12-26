@@ -1469,7 +1469,8 @@ class SolidSectionAnalysis:
     # 3D stresses over the section
     # ------------------------------------------------------------------ #
     def _mode_strain(self, p, mode_basis, modes: npt.ArrayLike) -> npt.NDArray[np.float64]:
-        """Strain (6,) at a point under ``[q'; q]`` of a basis: ``N_x Phi q' + B Phi q``."""
+        """Strain (6,) at a point under ``[q'; q]`` of a basis: ``N_x Phi q' + B Phi q``, and
+        ``N_x Phi_x q`` where the basis' fields change along the beam (``fields_rate``)."""
         Phi = getattr(mode_basis, "fields", None)
         if Phi is None:
             raise ValueError("mode_basis carries no nodal fields: build it with solid_mode_basis or "
@@ -1482,7 +1483,11 @@ class SolidSectionAnalysis:
         if z.size != 2 * n:
             raise ValueError(f"modes must have {2 * n} amplitudes [q'; q], got {z.size}")
         Pe = Phi[p.dofs]
-        return p.Nx @ (Pe @ z[:n]) + p.B @ (Pe @ z[n:])
+        Phi_x = getattr(mode_basis, "fields_rate", None)
+        u_x = Pe @ z[:n]                        # U' = Phi q' + Phi_x q
+        if Phi_x is not None:
+            u_x = u_x + Phi_x[p.dofs] @ z[n:]
+        return p.Nx @ u_x + p.B @ (Pe @ z[n:])
 
     def _state(self, p, forces: Optional[npt.ArrayLike], benscoter: Optional[npt.ArrayLike],
                hygrothermal=None, free_strain: Optional[npt.NDArray[np.float64]] = None,
@@ -1540,7 +1545,8 @@ class SolidSectionAnalysis:
 
         On a beam of a mode basis give ``mode_basis`` (a ``solid.ModeBasis`` of this analysis with
         its ``fields``, in any frame, turned or not) and ``modes`` (2n,), its amplitudes
-        ``[q'; q]`` at the station, instead of forces: the strain is ``N_x Phi q' + B Phi q``.
+        ``[q'; q]`` at the station, instead of forces: the strain is ``N_x Phi q' + B Phi q``
+        (plus ``N_x Phi_x q`` on a ``"rebuilt"`` basis of a tapered section).
         ``hygrothermal`` then takes off its free strain only, since the amplitudes of a beam
         loaded with ``ModeBasis.loads`` already hold the expansion. That is exact where the
         basis can take the free beam's warping (an isotropic section's does). On a laminated

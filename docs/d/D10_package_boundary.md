@@ -29,6 +29,27 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.23 (next): a tapered section's mode basis for one basis per element
+
+Theory in [R5](../r/R5_gbt.md) section 3.15. `SectionAnalysis.from_solid` takes one more keyword
+argument for a section solved with `taper_rates`:
+
+- `mode_basis_description`: `"carried"` (the default, the basis of 3.13, a local description
+  about its station) or `"rebuilt"`, for a beam code that takes one section per element and
+  continues them with `align_mode_basis`. It needs a `mode_basis`.
+
+New optional fields on `ModeBasis`:
+
+- `description`: which of the two it is.
+- `fields_rate`: the rate along the beam of the station's own fields, for stress recovery
+  (`None` on a carried or a prismatic basis).
+
+On a rebuilt basis `stiffness`, `damping`, `loads`, `geometric`, `load_geometric`,
+`geometric_tensor` and `brazier` keep their shapes and rows `[q'; q]`, so an element reads
+them as a prismatic section's; `stiffness_rate`, `mass_rate`, `mass_blocks_rate` and `reach`
+are `None` and `load_rates` is empty. Layup derivatives of a rebuilt basis are not built:
+`section_analysis_derivative` differentiates the carried one.
+
 ### v3.22 (next): a mode basis on thin-walled sections
 
 Theory in [R2](../r/R2_coupled_thin_walled.md) section 3.12. `SectionAnalysis.from_thin_walled`

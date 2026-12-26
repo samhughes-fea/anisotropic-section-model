@@ -42,7 +42,8 @@ requests.
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
-| [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Open | – | – |
+| [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Fixed | #433 | next |
+| [SM-026](#sm-026) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -1114,7 +1115,7 @@ elements along a wall. `junctions="tie"` keeps the listing order, as documented.
 
 ### SM-024
 
-**Status:** Open, found 2026-12-25 ([#397](https://github.com/samhughes-fea/anisotropic-section-model/issues/397)).
+**Status:** Fixed in #433, found 2026-12-25 ([#397](https://github.com/samhughes-fea/anisotropic-section-model/issues/397)).
 
 **Symptom.** A beam on a tapered section's mode basis (`solid_mode_basis` on
 `SolidSectionAnalysis(taper_rates=)`, contract 3.13) misses the beam on the same stations' 6 × 6.
@@ -1135,7 +1136,7 @@ Timoshenko elements on each station's tapered 6 × 6:
 **Evidence.** 1d-fem's span check of its R23 step 4 (its #269); a prismatic 6 × 6 per station
 agrees with the tapered one to 0.2 %, so the reference is not in question.
 
-**Root cause (from the span check; not yet traced in the code).** The tapered basis keeps the
+**Root cause.** The tapered basis keeps the
 station's fields and writes its stiffness for those fields carried with the material points.
 Carried fields are plane-section motions only at the station: a rigid rotation of a moved
 section is outside their span unless the taper is a similarity, and the first-order rates give
@@ -1143,10 +1144,45 @@ such motions spurious, partly negative energy. A beam code that rebuilds the bas
 station has plane-section amplitudes everywhere, but the station's stiffness (tilt and drift)
 is not written for fields rebuilt per station, so the two differ at first order in the taper.
 
-**Proposed fix.** Give the tapered station's stiffness for fields rebuilt at every station: with
-`U' = Φ q' + Φ_x q` (`Φ_x` the rate of the station's own fields along the beam),
-`B → B + Φᵀ K_xx Φ_x` and `C → C + Φ_xᵀ K_xx Φ_x + Φ_xᵀ K_xs Φ + Φᵀ K_sx Φ_x`, as an optional
-contract field, checked by the span test above.
+**Fix.** `solid_mode_basis(description="rebuilt")` and
+`SectionAnalysis.from_solid(mode_basis_description="rebuilt")` (contract 3.23) give the tapered
+station's matrices for fields rebuilt at every station, `U' = Φ q' + Φ_x q` with `Φ_x` the rate of
+the station's own fields as `align_mode_basis` continues them
+([R5](../r/R5_gbt.md) §3.15). The default stays the carried description, which is
+the local first-order equation about one station and is now documented as that; it is not
+for a span.
 
-**Workaround.** 1d-fem uses a prismatic section per element with `align_mode_basis` between
-them, which leaves the taper's first-order tilt and drift out of mode-basis beams.
+**Verification.** The third scheme of the table (one tapered basis per element) with 1d-fem's own element (beam basis, 16
+elements), tip errors against the same reference:
+
+| Depth rate | Basis | w | θx | θy |
+|---|---|---|---|---|
+| 1 %/m | carried | −3.0 % | −2.2 % | −3.9 % |
+| 1 %/m | rebuilt | −0.12 % | −0.22 % | 0.01 % |
+| 4 %/m | carried | −10.8 % | −10.6 % | −14.3 % |
+| 4 %/m | rebuilt | −0.10 % | −3.5 % | 0.04 % |
+
+The twist left at 4 %/m is the beam basis', which has no distortion for the taper to load (a
+prismatic one gives the same). With two distortional modes the rebuilt basis is within 0.1 % of
+the whole tapered body in twist, where a prismatic one is 2 % off (R5 §3.15).
+
+**Regression test.** `tests/test_mode_basis_rebuilt.py::test_a_rigid_motion_strains_nothing` and
+`::test_along_a_span_it_is_the_tapered_body`.
+
+
+### SM-026
+
+**Status:** Open, found 2026-12-26 ([#431](https://github.com/samhughes-fea/anisotropic-section-model/issues/431)).
+
+**Symptom.** `solid_mode_basis(kind="solid_gbt")` drops a pair of fields where a Saint-Venant
+warping column happens to vanish, so two neighbouring stations can carry different numbers of
+fields and `align_mode_basis` refuses them.
+
+**Evidence.** A 0.3 × 0.12 m box of two 1 mm plies at 30° (`elements_along=4`, two modes) has 28
+fields; with its depth scaled by 0.96 to 0.999 or 1.001 to 1.04 it has 30. The `"beam"` basis has
+12 throughout.
+
+**Root cause.** `cross_section_modes._orthonormal` keeps the directions of the warping above
+1e-10 of the largest; at that depth one falls below it, and its Poisson companion with it.
+
+**Workaround.** The `"beam"` or `"spectral"` basis, or a slightly different mesh.
