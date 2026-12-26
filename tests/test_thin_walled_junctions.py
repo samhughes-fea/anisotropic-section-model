@@ -212,5 +212,48 @@ def test_what_is_not_built_yet_says_so():
     with pytest.raises(ValueError, match="junctions"):
         ThinWalledSectionAnalysis(section, laminates, junctions="mitre")
     an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
-    with pytest.raises(NotImplementedError, match="faces"):
-        section_derivative(an, LayupParameter(2, 0, "thickness"))
+    with pytest.raises(NotImplementedError, match="Benscoter"):
+        section_derivative(an, LayupParameter(2, 0, "thickness"), benscoter=True)
+    with pytest.raises(NotImplementedError, match="second-order"):
+        section_derivative(an, LayupParameter(2, 0, "thickness"), geometric=True)
+    with pytest.raises(NotImplementedError, match="hygrothermal"):
+        section_derivative(an, LayupParameter(2, 0, "thickness"), hygrothermal={"dT": {"temperature": 1.0}})
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.15])
+@pytest.mark.parametrize("laminate, ply, kind", [(1, 1, "thickness"), (1, 0, "thickness"), (1, 0, "angle"),
+                                                 (2, 0, "thickness"), (2, 1, "angle")])
+def test_layup_derivatives_match_rebuilt_sections(lean, laminate, ply, kind):
+    """A ply changes the wall laws and moves the faces the walls end at (a cap ply the webs' ends,
+    a web ply the width of its foot): the derivative carries both."""
+    from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, _mass_integrals,
+                                                                         _section_derivative)
+    from anisotropic_section_model.thin_walled.stress_derivative import _with_ply
+
+    cap = WallLaminate([make_ply(GLASS, 4e-3, 45), make_ply(CARBON, 0.05, 0), make_ply(GLASS, 4e-3, -45)],
+                       offset=0.029)
+    section, laminates = _box(lean), {1: cap, 2: _web(20e-3)}
+    an = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    d = _section_derivative(an, LayupParameter(laminate, ply, kind), False, False)
+    h = 1e-3 if kind == "angle" else 1e-7
+    up, down = (ThinWalledSectionAnalysis(section, {**laminates, laminate: _with_ply(laminates[laminate], ply, kind, e)},
+                                          junctions="faces") for e in (h, -h))
+    rate = (up.stiffness - down.stiffness) / (2 * h)
+    np.testing.assert_allclose(d.stiffness, rate, rtol=1e-5, atol=1e-6 * np.abs(rate).max())
+    flexibility = (np.linalg.inv(up.stiffness) - np.linalg.inv(down.stiffness)) / (2 * h)
+    np.testing.assert_allclose(d.flexibility, flexibility, rtol=1e-5, atol=1e-6 * np.abs(flexibility).max())
+    mass = (_mass_integrals(up) - _mass_integrals(down)) / (2 * h)
+    np.testing.assert_allclose([d.mass[k] for k in ("m", "my", "mz", "yy", "zz", "yz")], mass,
+                               rtol=1e-6, atol=1e-8 * np.abs(mass).max())
+
+
+def test_a_ply_that_moves_a_face_changes_more_than_the_wall_laws():
+    """Thickening a cap shortens the webs that stand on it: with the ends held, the derivative of the
+    flapwise shear stiffness to the cap's thickness misses more than half of what the cap does there."""
+    from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, _section_derivative
+
+    section, laminates = _box(), {1: _cap(0.07), 2: _web(20e-3)}
+    p = LayupParameter(1, 0, "thickness")
+    faces = _section_derivative(ThinWalledSectionAnalysis(section, laminates, junctions="faces"), p, False, False)
+    points = _section_derivative(ThinWalledSectionAnalysis(section, laminates), p, False, False)
+    assert faces.stiffness[4, 4] > 2.0 * abs(points.stiffness[4, 4])

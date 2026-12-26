@@ -777,11 +777,12 @@ class SectionStrength:
             return point_stress_derivative(an_s, param)[keep]
         if self._recovery is None:
             raise NotImplementedError("influence_derivative needs a check built by from_thin_walled or from_solid")
-        from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_section_derivative
+        from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_section_derivative, _points_only
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
         from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
 
         an, plan, ppp = self._recovery
+        _points_only(an, "the layup derivatives of the strength influence matrices")
         d = _engine_section_derivative(an, param)
         nd = an.n_law_dof
         if d.warping_fields is None or d.beam_strains is None:  # a laminate the section does not use

@@ -414,9 +414,11 @@ Axial and bending stiffness are within 0.1 % of the solid's in every row with `f
 `points`, is the solid's. With rigid feet (no slip) the 70 and 120 mm rows are 2 to 10 % too
 stiff and the sandwich row 11 %.
 
-**Not built yet** for `junctions="faces"`: `initial_curvature`, the layup derivatives (a ply
-thickness also moves the faces), GBT sections (they keep `"points"`), and sections rigid in
-their plane, which are textbook shear flow and stay as they are. Each refuses with the reason.
+**Not built yet** for `junctions="faces"`: `initial_curvature`, GBT sections (they keep
+`"points"`), and sections rigid in their plane, which are textbook shear flow and stay as they
+are. Of the layup derivatives (R8 §3.20) the stiffness, flexibility and mass are built; the
+Benscoter and second-order terms, the taper coupling, the hygrothermal loads and the strength
+influence matrices are not. Each refuses with the reason.
 
 ### 3.12 Shear-deformable walls on the 2D section's operators
 
