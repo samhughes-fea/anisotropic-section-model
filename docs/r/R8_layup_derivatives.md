@@ -540,6 +540,29 @@ $S\gamma^2$ and its rate, and the GBT stiffness, mass and geometric tensors by t
 rule. The admissible space (inextensible, no membrane shear) and the rigid modes do not
 depend on $\phi$.
 
+### 3.20 Walls that end at each other's faces
+
+With `junctions="faces"` (R2 §3.11) a ply changes the section twice: through the wall laws, as
+above, and through the faces the walls end at. A cap ply moves the end of every web that stands
+on the cap; a web ply widens its own foot and, where the web leans, moves the station of the
+cap it stands on; any ply of either changes the slip of the foot (R2.13). Write the section's
+matrices as $\mathbf{M}(\mathbf{L}, \mathbf{e})$, with $\mathbf{L}$ the wall laws and
+$\mathbf{e}$ the walls' ends, link arms and slip stiffnesses, all functions of the layups:
+
+$$
+\mathbf{M}' = \left.\frac{\partial\mathbf{M}}{\partial\mathbf{L}}\right|_{\mathbf{e}}\mathbf{L}'
+ + \left.\frac{\partial\mathbf{M}}{\partial\mathbf{e}}\right|_{\mathbf{L}}\mathbf{e}'.
+\tag{R8.26}
+$$
+
+The first term is (R8.7), exact, integrated over each wall's own material. The second is a
+central difference of the assembled matrices between two copies of the section whose ends come
+from the layup stepped either way ($10^{-4}$ of the ply's thickness, or $10^{-3}$ degrees)
+with the laws held: the ends are closed forms of the layups with no solve inside, and the
+matrices are smooth in them, so the difference is good to about eight digits. The same split
+gives the rates of the mass integrals and of the warping energy. A step that would change the
+mesh (a leaning foot crossing an element end) refuses.
+
 ## 4. Algorithm
 
 1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the

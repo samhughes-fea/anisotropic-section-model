@@ -316,7 +316,8 @@ class ThinWalledSectionAnalysis:
         part of a wall between its section point and its own material has no stiffness or mass of
         its own and carries the wall's shear flow with the transverse shear of the wall it stands
         on. Needs ``hoop="deformable"``. Not built yet for ``initial_curvature``, GBT
-        sections (which keep ``"points"``) and the layup derivatives.
+        sections (which keep ``"points"``) and the layup derivatives other than those of the
+        stiffness, flexibility and mass.
 
     Attributes
     ----------
