@@ -403,6 +403,7 @@ def _parameter_rates(an, param: LayupParameter, loss: bool = False):
     """The point rates and tie-matrix rate of ``param``, or ``None`` when it tags no element.
     With ``loss`` (``an`` the loss twin) the material rate is complex, ``dC + i dC''``."""
     mesh = an.mesh
+    mesh.require("a layup derivative")
     if mesh.plies is None:
         raise ValueError(f"section {mesh.section_id}: the 2D mesh has no ply tags (SectionMesh.plies, "
                          "[Section_Element_Ply] in section_mesh_2d.txt)")

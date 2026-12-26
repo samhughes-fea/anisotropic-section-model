@@ -42,6 +42,7 @@ requests.
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
+| [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -1087,3 +1088,42 @@ elements along a wall. `junctions="tie"` keeps the listing order, as documented.
 
 **Regression test.** `tests/test_solid_section_mesh.py::test_a_thin_wall_listed_first_does_not_hold_the_end_of_the_thicker_wall_it_carries_on_into`
 (the listing order and the mesh size no longer matter; 37 % apart before).
+
+### SM-024
+
+**Status:** Open, found 2026-12-25 ([#397](https://github.com/samhughes-fea/anisotropic-section-model/issues/397)).
+
+**Symptom.** A beam on a tapered section's mode basis (`solid_mode_basis` on
+`SolidSectionAnalysis(taper_rates=)`, contract 3.13) misses the beam on the same stations' 6 × 6.
+Box 0.3 × 0.12 m with 2 mm walls, cantilever 4 m, 16 two-node elements of 1d-fem's
+`LinearGeneralisedModeBeamElement3D`, depth changing 1 %/m, beam basis; tip errors against
+Timoshenko elements on each station's tapered 6 × 6:
+
+| Scheme | w | θx | θy |
+|---|---|---|---|
+| One station basis, `stiffness + (x − x_s) stiffness_rate` over the member | +12 % | −2.2 % | −12 % |
+| the same at 4 %/m | −200 % | −11 % | +236 % |
+| A tapered basis per element (station at its centre) | −3.0 % | −2.2 % | +3.9 % |
+| One basis, each station's exact tapered operators on its carried fields | −0.08 % | −12 % | +1.9 % |
+| A prismatic basis per element | −0.10 % | −0.22 % | −0.03 % |
+
+`reach` is 28 m at 4 %/m, so it does not flag the first scheme.
+
+**Evidence.** 1d-fem's span check of its R23 step 4 (its #269); a prismatic 6 × 6 per station
+agrees with the tapered one to 0.2 %, so the reference is not in question.
+
+**Root cause (from the span check; not yet traced in the code).** The tapered basis keeps the
+station's fields and writes its stiffness for those fields carried with the material points.
+Carried fields are plane-section motions only at the station: a rigid rotation of a moved
+section is outside their span unless the taper is a similarity, and the first-order rates give
+such motions spurious, partly negative energy. A beam code that rebuilds the basis at each
+station has plane-section amplitudes everywhere, but the station's stiffness (tilt and drift)
+is not written for fields rebuilt per station, so the two differ at first order in the taper.
+
+**Proposed fix.** Give the tapered station's stiffness for fields rebuilt at every station: with
+`U' = Φ q' + Φ_x q` (`Φ_x` the rate of the station's own fields along the beam),
+`B → B + Φᵀ K_xx Φ_x` and `C → C + Φ_xᵀ K_xx Φ_x + Φ_xᵀ K_xs Φ + Φᵀ K_sx Φ_x`, as an optional
+contract field, checked by the span test above.
+
+**Workaround.** 1d-fem uses a prismatic section per element with `align_mode_basis` between
+them, which leaves the taper's first-order tilt and drift out of mode-basis beams.
