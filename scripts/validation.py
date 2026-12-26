@@ -655,7 +655,7 @@ def _coupled_box(param: Optional[LayupParameter] = None, h: float = 0.0):
        "test_every_criterion_is_one_on_a_uniaxial_strength")
 def _():
     worst = 0.0
-    for i, s in ((0, STRENGTH.Xt), (0, -STRENGTH.Xc), (1, STRENGTH.Yt), (1, -STRENGTH.Yc), (5, STRENGTH.S12)):
+    for i, s in ((0, STRENGTH.strength.Xt), (0, -STRENGTH.strength.Xc), (1, STRENGTH.strength.Yt), (1, -STRENGTH.strength.Yc), (5, STRENGTH.strength.S12)):
         sig = np.zeros(6)
         sig[i] = s
         ex = exposures(sig, STRENGTH)
