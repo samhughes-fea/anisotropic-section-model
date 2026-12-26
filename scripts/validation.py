@@ -446,12 +446,12 @@ for _name in ("S2", "pipe", "box_cus", "box_cas", "mh104"):
               "test_recovery_matches_opensg", unit="of max")(lambda n=_name, w=_what: _recovery(n, w))
 
 
-def _walls(case, terms):
+def _walls(case, terms, key="thin_opensg"):
     mod = _module_at("opensg_same_walls_run", "opensg_same_walls", "run.py")
     if ("walls", case) not in _CAMPAIGN:
         ref = json.loads(mod.REFERENCE.read_text())[case]
-        _CAMPAIGN["walls", case] = mod.compare_case(case, ref, solid=False)["thin_opensg"]
-    return max(abs(_CAMPAIGN["walls", case][i]) for i in terms)
+        _CAMPAIGN["walls", case] = mod.compare_case(case, ref, solid=False)
+    return max(abs(_CAMPAIGN["walls", case][key][i]) for i in terms)
 
 
 for _name in ("tube", "box", "two_cell", "channel", "box_cus", "box_cas", "box_unsymmetric", "channel_angle_ply",
@@ -462,6 +462,14 @@ for _name in ("tube", "box", "two_cell", "channel", "box_cus", "box_cas", "box_u
           "test_thin_walled_section_matches_opensg_shell_walls")(lambda n=_name: _walls(n, (0, 1, 2, 5)))
     check("V10", f"Thin-walled {_name}: GA", "OpenSG shell walls (stored by run.py --opensg)", _tol_shear,
           "test_thin_walled_section_matches_opensg_shell_walls")(lambda n=_name: _walls(n, (3, 4)))
+
+
+for _name in ("tube", "box", "two_cell", "channel", "box_cus", "box_cas", "box_unsymmetric", "channel_angle_ply",
+              "box_sandwich"):
+    check("V10", f"Shear-deformable walls, {_name}: the six diagonal stiffnesses",
+          "OpenSG shell walls (stored by run.py --opensg)", 3e-3 if _name == "box_sandwich" else 6e-4,
+          "test_shear_deformable_walls_match_opensg_shell_walls")(
+              lambda n=_name: _walls(n, range(6), "walls_opensg"))
 
 
 # --- V11 Whole beams in 3D solid elements -----------------------------------------------------

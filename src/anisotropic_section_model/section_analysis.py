@@ -52,7 +52,7 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 20)
+SECTION_API_VERSION: Tuple[int, int] = (3, 21)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -364,8 +364,8 @@ class SectionAnalysis:
         section (``CrossSectionModes.shape_moments``), in the solvers' own coordinates, used
         only to align the bases of neighbouring sections (``gbt_alignment``).
     tapered : bool
-        The section carries a taper coupling (``with_taper``), which refuses it (a second call
-        would add the coupling again).
+        The section carries a taper coupling (``with_taper``, or ``from_thin_walled`` with
+        ``gbt_neighbours``); ``with_taper`` refuses it (a second call would add the coupling again).
     taper_parts : dict or None
         The taper's split by laminate (``SectionTaper.parts``: rows of ``section_taper.txt``),
         when it has one.
@@ -748,6 +748,8 @@ class SectionAnalysis:
         gbt_wall_theory: str = "kirchhoff",
         gbt_shear_model=None,
         hygrothermal: Optional[Mapping[str, Any]] = None,
+        gbt_neighbours: Optional[Sequence[Any]] = None,
+        gbt_step: Optional[float] = None,
     ) -> "SectionAnalysis":
         """From a ``ThinWalledSectionAnalysis`` (its engine-frame matrices, converted to B).
 
@@ -762,7 +764,26 @@ class SectionAnalysis:
         ``hygrothermal`` (name -> load, any load ``ThinWalledSectionAnalysis.hygrothermal``
         takes) fills ``SectionAnalysis.hygrothermal`` with each load's free beam (contract
         v3.7), on the analysis the section is built from (rebuilt with ``hoop="restrained"`` for GBT).
+
+        ``gbt_neighbours`` makes ``gbt_stiffness`` that of a section changing shape along the
+        beam, whose bending, shear and torsion load the distortional modes
+        (``thin_walled.gbt_taper``, R5 section 3.12): the analyses of the same walls at
+        ``-2, -1, +1, +2`` times ``gbt_step`` along the beam, in the same fixed axes. For a
+        beam element take ``gbt_step`` as half its length. The taper's coupling of the beam strains goes into the
+        6 x 6, Benscoter and third-order stiffness too and the section is marked ``tapered``,
+        so ``with_taper`` refuses it. The mass and the geometric and Brazier terms stay the
+        prismatic station's.
         """
+        if (gbt_neighbours is None) != (gbt_step is None):
+            raise ValueError("gbt_neighbours and gbt_step go together: give both or neither")
+        if gbt_neighbours is not None:
+            if len(gbt_neighbours) != 4:
+                raise ValueError(f"gbt_neighbours takes four analyses, at -2, -1, +1 and +2 steps; got {len(gbt_neighbours)}")
+            if not gbt_modes:
+                raise ValueError("gbt_neighbours needs distortional modes (gbt_modes); for a rigid section use with_taper")
+            if hygrothermal:
+                raise NotImplementedError("gbt_neighbours on a section that carries hygrothermal loads: the free beam "
+                                          "strains would change with the taper's coupling and are not derived yet")
         if (gbt or gbt_modes or gbt_shear_modes) and any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0))):
             raise NotImplementedError(
                 "GBT matrices of a section solved with initial_curvature are not checked yet; "
@@ -805,6 +826,17 @@ class SectionAnalysis:
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
             G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
             brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
+            if gbt_neighbours is not None and gbt_step is not None:
+                from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
+
+                near = [CrossSectionModes(a, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
+                        for a in gbt_neighbours]
+                tapered = TaperedCrossSectionModes([*near[:2], modes, *near[2:]], gbt_step)
+                K_gbt = tapered.stiffness(gbt_modes, gbt_shear_modes)
+                dK = tapered.beam_coupling()
+                for A in (K, KB, K3):
+                    if A is not None:
+                        A[:6, :6] += dK
         out = cls(
             K,
             C,
@@ -832,6 +864,7 @@ class SectionAnalysis:
             frame=ENGINE_FRAME,
             initial_curvature=rates if curved else None,
             hygrothermal=hygro,
+            tapered=gbt_neighbours is not None,
         )
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()

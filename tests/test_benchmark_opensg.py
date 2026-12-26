@@ -192,6 +192,17 @@ def test_thin_walled_section_matches_opensg_shell_walls(name, tmp_path):
     assert r["thin_opensg_coupling"] < (1e-2 if sandwich else 2e-4)
 
 
+@pytest.mark.parametrize("name", list(walls.CASES))
+def test_shear_deformable_walls_match_opensg_shell_walls(name):
+    """The same model in both codes, sandwich walls included (``solid.WallMesh``, R2 section 3.12)."""
+    r = walls.compare_case(name, WALLS[name], solid=False)
+    sandwich = name == "box_sandwich"
+    assert np.abs(r["walls_opensg"]).max() < (3e-3 if sandwich else 6e-4)
+    assert r["walls_opensg_coupling"] < (1.5e-3 if sandwich else 2e-4)
+    # an open section's torsion about its shear centre: the same loss of twisting moment at wall ends
+    assert abs(r["torsion"]["walls"]) < 8e-3
+
+
 def test_wall_writer_refuses_an_offset_laminate(tmp_path):
     geo, lam = walls.CASES["box"][0]()
     moved = {k: walls.WallLaminate(v.plies, offset=1e-3) for k, v in lam.items()}

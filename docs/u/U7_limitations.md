@@ -17,10 +17,16 @@
   is 1d-fem's ([D10](../d/D10_package_boundary.md)). On solid sections `with_taper`'s
   Resal coupling overstates the first-order taper (about twice, on a tapered strip);
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
+  `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
+  distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
+  ([R5](../r/R5_gbt.md) section 3.12).
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
   wall's own transverse shear is left out, which matters most for sandwich walls with
   foam or balsa cores. The cross-section modes can take Mindlin walls instead
-  (`gbt_wall_theory="mindlin"`), which shear in ring bending. Curved walls
+  (`gbt_wall_theory="mindlin"`), which shear in ring bending. Shear-deformable walls for the
+  section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
+  [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight sections only for now; on open
+  sections they are 2 to 4 % soft in torsion. Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in
