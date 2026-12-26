@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `ThinWalledSectionAnalysis.benscoter_wall_strains_at(wall_id, s)`: the wall strains per unit Benscoter strain, beside `third_order_wall_strains_at`, for a beam code's stress recovery. No result changes; `tests/golden/api.json` gains the name (#459) (#460).
+
 ## [0.23.0] - 2026-12-26
 
 ### Added
