@@ -460,6 +460,37 @@ decays as $e^{(-0.22\pm0.17i)x}$ per metre) is within 5 % with the rule, upright
 leaning 24°, and 15 % too slow with the walls run to the section points. The faster ones are
 not helped: the second is 21 to 32 % off either way.
 
+### 3.14 The walls' own moments in the shear force (thin-walled modes)
+
+The bending moment of a section is $M = \int N_{zz}\,\mathbf r\,ds + \int M_{zz}\,\mathbf n\,ds$,
+the walls' axial force at their reference lines and their own bending moment. Its slope is
+the shear force, so
+
+\begin{equation*}
+\mathbf V = \int N_{zs}\,\mathbf t\,ds + \int M_{zz}'\,\mathbf n\,ds .
+\tag{R5.16}
+\end{equation*}
+
+The second part is small for thin walls. It is not where a wall's material sits a distance
+$e$ off its line, a spar cap inside the skin: $M_{zz} = N_{zz}e$, and the webs' shear flow is
+$V$ over the distance between the caps, not between the lines. The Saint-Venant solution of
+R1 has it through the rate of the shear strain, $\kappa_{zz} \ni -\mathbf n\cdot\boldsymbol\gamma'$.
+The GBT strains hold no such rate. `CrossSectionModes` keeps the work instead. For a constant
+shear force the Saint-Venant solution gives the second part as $-\mathbf G\mathbf V$, with a
+moment about the axis in its third row, so the shear flow has the resultant
+$(\mathbf I + \mathbf G)\mathbf V$, and the strains conjugate to it are
+
+\begin{equation*}
+\hat{\boldsymbol\gamma} = \mathbf S\,\boldsymbol\gamma,\qquad
+\mathbf S = (\mathbf I + \mathbf G)^{-\mathsf T},\qquad
+\boldsymbol\gamma = (\gamma_{xz}, \gamma_{yz}, \kappa_z) .
+\tag{R5.17}
+\end{equation*}
+
+With all $b_j$ and $a_k$ free the GBT section then has the $6 \times 6$ of the thin-walled section
+it is built on. On a box of depth $H$ with caps $e$ inside their lines, $S \to 1 - 2e/H$. The
+layup derivatives carry $d\mathbf S = -\mathbf S\,d\mathbf G^{\mathsf T}\mathbf S$.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -552,6 +583,11 @@ walls; a torque loads a tapered box's distortion, with the taper's sign; and a c
 ellipse against its shell model. `benchmarks/gbt_changing_tube` has three such tubes. Beam over shell at
 the tip in flap, edge and twist: 0.71, 0.84 and 0.70 with rigid sections on the steepest one, 0.98, 0.93 and
 0.98 with six modes on changing sections; on the two gentler ones all are within 2.5 %.
+
+`tests/test_gbt_shear_reach.py` checks §3.14: on a box with thick caps on, inside and outside their
+lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
+times it in shear without $\mathbf S$, for caps half and one thickness inside), $S = 1 - 2e/H$ within 2 %, and
+the layup derivatives against rebuilt sections.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 
