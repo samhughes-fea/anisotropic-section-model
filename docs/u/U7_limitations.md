@@ -17,10 +17,21 @@
   is 1d-fem's ([D10](../d/D10_package_boundary.md)). On solid sections `with_taper`'s
   Resal coupling overstates the first-order taper (about twice, on a tapered strip);
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
+  `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
+  distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
+  ([R5](../r/R5_gbt.md) section 3.12).
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
   wall's own transverse shear is left out, which matters most for sandwich walls with
   foam or balsa cores. The cross-section modes can take Mindlin walls instead
-  (`gbt_wall_theory="mindlin"`), which shear in ring bending. Curved walls
+  (`gbt_wall_theory="mindlin"`), which shear in ring bending. Shear-deformable walls for the
+  section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
+  [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved and twisted sections,
+  with thermal and moisture loads, decaying modes and mode bases
+  (`from_thin_walled(mode_basis=)`); tapered sections and loads along the beam are not built on
+  them yet. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  a sandwich box, whose corners give. On open sections
+  they are 2 to 4 % soft in torsion, and their corners do not spring in with temperature as a
+  solid corner does. Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in
@@ -49,6 +60,13 @@
   | Wall laminates | symmetric (an unsymmetric 4 mm wall was 4 % soft in GA and GJ) |
   | Sandwich walls with foam or balsa cores | 6 × 6 with any walls. Distortion modes: Kirchhoff walls overstate them, and so local and distortional buckling, by 12 % (5 mm balsa) to over four times (40 mm foam); Mindlin walls (`gbt_wall_theory="mindlin"`, [R5](../r/R5_gbt.md) §3.5) bring a sandwich ring within 4 %, but a box whose corners join two sandwich walls stays up to 80 % stiff in its lowest mode (the core in the corner is not modelled) |
   | Pretwist and curvature rates | k ≤ 0.03 1/m and k b² / t ≤ 0.2 for the widest flat wall |
+
+  The thin-walled section deforms in its own plane. The option that keeps it rigid
+  (`hoop="free"`, textbook shear flow) shares a shear force wrongly between the webs of a section with
+  several cells, however thin the walls: 10 % on the inner web of an aluminium two-cell box, and up
+  to 79 % with ±45° carbon walls, whose GA it also makes 136 % too high
+  ([V1](../v/V1_closed_forms.md)). GBT sections keep a rigid 6 × 6, because their distortion modes
+  carry the movement.
 
   The thin-walled section is on the soft side for thick walls. Outside these limits use the
   solid section.
@@ -79,9 +97,9 @@
   [R14](../r/R14_hygrothermal_sections.md)), on straight sections (not with
   `initial_curvature` or taper), with temperature-independent ply properties. Free-edge
   interlaminar stresses on a 2D mesh are singular: their peaks grow with the mesh. The
-  section is rigid in its plane, so walls whose free expansion the section cannot follow
-  rigidly (antisymmetric angle-ply webs, with thermal twisting moments) distort it near a
-  clamp or rib, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
+  results are those of a long free beam, whose section deforms with its walls. A clamp or rib
+  stops that movement, so walls with thermal twisting moments (antisymmetric angle-ply webs)
+  distort the section near it, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
   The contract carries each named load's free beam (3.7) and its layup derivatives (3.17,
   R8 sections 3.11 and 3.18).
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique

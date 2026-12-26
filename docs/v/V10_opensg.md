@@ -47,6 +47,18 @@ enters.
   cannot be folded into. A pretwisted segment's stations are turned into the fixed axes
   first.
 
+- **Stresses, thermal loads and failure** (`recovery.py`). On ANBA4's ten straight `T6` meshes
+  ([V9](V9_anba4_same_mesh.md)): cell-mean stresses under each section force, the free strains and
+  residual stresses of a uniform temperature change, and the exposures of three failure
+  criteria. OpenSG and ANBA4 are also compared with each other.
+- **Shell walls** (`benchmarks/opensg_same_walls`). OpenSG also takes a section as the mid-lines of
+  its walls with a laminate on each (`msg: shell`), which is the model of ASM's thin-walled
+  section ([R2](../r/R2_coupled_thin_walled.md)). OpenSG's walls are Reissner–Mindlin shells that
+  bend in the section plane; ASM's standard walls are Kirchhoff, and its opt-in shear-deformable
+  walls (`solid.WallMesh`, R2 section 3.12) are the same model as OpenSG's. Nine
+  sections, open, closed and two-cell, isotropic, coupled, unsymmetric and sandwich, are compared
+  with each other and with the 2D mesh of the same walls.
+
 ## Results
 
 ```{include} measured/V10.md
@@ -83,6 +95,26 @@ benchmark's
   does not represent a tapered box's local torsional compliance
   ([#283](https://github.com/samhughes-fea/anisotropic-section-model/issues/283)). Only the
   boxes' prismatic stations are gated against OpenSG.
+
+- **Stresses.** Under every section force ASM's stresses match OpenSG's to 3e-9 on all ten
+  sections. For a shear force this holds after one correction. OpenSG's recovered shear-force
+  stresses also carry an axial force, moments and a torque that were not applied: none on
+  symmetric sections, up to 24 % of the general load's on the MH-104-style section and 110 % on
+  the two-material square. OpenSG's changelog describes this as the "classical excess" and says
+  VABS does the same. The benchmark takes it off with OpenSG's own unit solutions, after
+  which OpenSG, ANBA4 and ASM agree.
+- **Thermal and failure.** Free strains agree to 5e-11, residual stresses to 1e-9 and exposures to
+  2e-10. OpenSG returns no free shear strains for a Timoshenko beam, so those are not compared.
+- **Shell walls.** ASM's standard thin-walled section, whose walls move in the section plane, has
+  every stiffness within 0.08 % of OpenSG's on all sections but the sandwich box. There GJ is
+  4.6 % high and the shear stiffness 2 %, because ASM's Kirchhoff walls leave out the core's shear,
+  which lets the walls bend round the section more easily. Against ASM's solid section that box's
+  GJ is 3.2 % high. ASM's shear-deformable walls have every stiffness of all nine sections within
+  0.06 % of OpenSG's, and within 0.3 % on the sandwich box. On the two channels both shell-wall
+  models are 2 to 4 % soft in torsion about the shear centre against the solid sections (R2
+  section 6). The rigid option (`hoop="free"`) comes closer on this one box (GJ within
+  0.04 % of OpenSG), since a soft core nearly releases the walls' hoop bending, but it misses by
+  more on others ([V1](V1_closed_forms.md)).
 
 Curvature is not checked here. OpenSG 2.4.0 takes no initial curvature or twist for a 2D
 section, and its 3D segments are solved in a straight frame. The curved section is checked

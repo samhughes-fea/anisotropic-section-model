@@ -387,7 +387,7 @@ def _mass_rate(an, rates: List[_Rate]) -> Dict[str, float]:
     for p, q in zip(an._points, rates):
         if not (q.dw or q.dy or q.dz):
             continue
-        rho = mesh.materials[mesh.material_ids[p.element]].rho
+        rho = mesh.density(p.element)
         w, dw = p.weight * rho, q.dw * rho
         y, z, dy, dz = p.y, p.z, q.dy, q.dz
         t["m"] += dw
@@ -403,6 +403,7 @@ def _parameter_rates(an, param: LayupParameter, loss: bool = False):
     """The point rates and tie-matrix rate of ``param``, or ``None`` when it tags no element.
     With ``loss`` (``an`` the loss twin) the material rate is complex, ``dC + i dC''``."""
     mesh = an.mesh
+    mesh.require("a layup derivative")
     if mesh.plies is None:
         raise ValueError(f"section {mesh.section_id}: the 2D mesh has no ply tags (SectionMesh.plies, "
                          "[Section_Element_Ply] in section_mesh_2d.txt)")
@@ -442,8 +443,7 @@ def _fields_rate(an, rates: List[_Rate], dT, dC: Optional[Dict[int, np.ndarray]]
     n_tot = nd + 6 + D.shape[1]
     sol = an._solution
     W0f, W1f, P0, P1 = sol["W0"], sol["W1"], sol["P0"], sol["P1"]
-    free_dofs = (3 * an._free_nodes[:, None] + np.arange(3)[None, :]).ravel()
-    W0, W1 = W0f[free_dofs], W1f[free_dofs]
+    W0, W1 = an.node_map.restrict(W0f), an.node_map.restrict(W1f)
 
     def dS_times(W, P):
         out = np.zeros((n_tot, W.shape[1]), dtype=an._dtype)
@@ -702,7 +702,7 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
     nd = an.n_dof
     mesh = an.mesh
     P0, W0f, W1f = sol
-    free_dofs = (3 * an._free_nodes[:, None] + np.arange(3)[None, :]).ravel()
+    free = an.node_map.restrict
 
     D4 = an._independent(m["D_modes"][:, :4])
     lu = an._saddle(D4, with_psi=False)
@@ -712,7 +712,7 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
     # D^T omega = 0 and stays in the strains of psi' (no warping cancels it), so the
     # constraint moves with the nodes: D^T d omega = -dD^T omega
     omega_full, c = an._torsion_warping
-    omega = omega_full[free_dofs]
+    omega = free(omega_full)
     # the multipliers: zero on a straight section, whose rigid warping is strain-free; on a
     # curved one the frame's turning strains it, so the constraint carries a load
     rhs0 = np.zeros(n4)
@@ -759,15 +759,15 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
     # relaxed gradient: E g = -Cx omega_tilde
     g = an._relaxed_gradient
     rhs = np.zeros(n4)
-    rhs[:nd] = -(dm["Cx"] @ om_t[free_dofs]) - m["Cx"] @ dom_t[free_dofs] - dm["E"] @ g[free_dofs]
+    rhs[:nd] = -(dm["Cx"] @ free(om_t)) - m["Cx"] @ free(dom_t) - dm["E"] @ free(g)
     if dD4 is not None:
         rhs0 = np.zeros(n4)
-        rhs0[:nd] = -(m["Cx"] @ om_t[free_dofs])
+        rhs0[:nd] = -(m["Cx"] @ free(om_t))
         rhs[:nd] -= dD4 @ lu.solve(rhs0)[nd:]
-        rhs[nd:] = -dD4.T @ g[free_dofs]
+        rhs[nd:] = -dD4.T @ free(g)
     dg = an.T @ lu.solve(rhs)[:nd]
     if dT is not None:
-        dg = dg + dT @ g[free_dofs]
+        dg = dg + dT @ free(g)
 
     K = an._stiffness
     dK8 = np.zeros((8, 8))
@@ -792,7 +792,7 @@ def _benscoter_derivative(an, rates, dEx, dm, dT, V, sol, dsol, dK):
         dK8 += _energy_rate(p, q, Gp, dGp)
         om = p.N @ om_t[p.dofs[0::3]]
         dom = p.N @ dom_t[p.dofs[0::3]]
-        rho = mesh.materials[mesh.material_ids[p.element]].rho
+        rho = mesh.density(p.element)
         dI += rho * (q.dw * om * om + p.weight * 2.0 * om * dom)
     dK8 = 0.5 * (dK8 + dK8.T)
     dK8[:6, :6] = dK

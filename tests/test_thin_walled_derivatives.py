@@ -114,7 +114,7 @@ def test_curved_derivative_in_frame_b_and_refusals():
 LOADS = {"uniform": HygrothermalState(delta_temperature=100.0), "linear": LinearSectionField(50.0, (300.0, -800.0))}
 
 
-@pytest.mark.parametrize("hoop", ["free", "restrained"])
+@pytest.mark.parametrize("hoop", ["deformable", "free", "restrained"])
 @pytest.mark.parametrize("parameter", sorted(PARAMETERS))
 @pytest.mark.parametrize("load", sorted(LOADS))
 def test_thermal_free_beam(load, parameter, hoop):
@@ -123,6 +123,22 @@ def test_thermal_free_beam(load, parameter, hoop):
     rebuilt = [_analysis(param, s * h, hoop=hoop).hygrothermal(LOADS[load]) for s in (-2, -1, 1, 2)]
     _close(d.free_strains, _five_point([r.free_strains for r in rebuilt], h), 1e-8)
     _close(d.forces, _five_point([r.forces for r in rebuilt], h), 1e-8)
+
+
+@pytest.mark.parametrize("hoop", ["deformable", "free", "restrained"])
+def test_thermal_derivative_whatever_the_signs_of_the_singular_vectors(hoop, monkeypatch):
+    """The warping constraint's derivative holds for any signs LAPACK gives its basis (TW-004)."""
+    svd, rng = np.linalg.svd, np.random.default_rng(0)
+
+    def turned(a, **kw):
+        U, s, Vt = svd(a, **kw)
+        sign = rng.choice([-1.0, 1.0], len(s))
+        return U * sign, s, Vt * sign[:, None]
+
+    monkeypatch.setattr(np.linalg, "svd", turned)
+    for parameter in ("flange thickness", "web thickness"):
+        for _ in range(3):
+            test_thermal_free_beam("linear", parameter, hoop)
 
 
 def test_thermal_contract_field():
@@ -197,7 +213,7 @@ def _check(param=None, h=0.0, hoop="free"):
                                             loads=LOADS)
 
 
-@pytest.mark.parametrize("hoop", ["free", "restrained"])
+@pytest.mark.parametrize("hoop", ["deformable", "free", "restrained"])
 @pytest.mark.parametrize("parameter", sorted(PARAMETERS))
 def test_superposed_thermal_ply_stresses(parameter, hoop):
     """A thin-walled check's thermal load blocks (ply stresses of the free beam, interlaminar

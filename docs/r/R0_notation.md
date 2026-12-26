@@ -51,9 +51,9 @@ flowchart LR
 
 ### 3.1 Generalised strains and forces in A
 
-The section is rigid in its own plane and warps out of it (R2). Its axial
+The section moves as a rigid body, warps out of its plane and may deform in it (R2). Its axial
 displacement is $u_x = u - y\,\theta_z + z\,\theta_y$ plus warping, and its in-plane
-displacements are $u_y = v - z\,\theta_x$ and $u_z = w + y\,\theta_x$. The generalised
+displacements are $u_y = v - z\,\theta_x$ and $u_z = w + y\,\theta_x$ plus that movement. The generalised
 strains and the work-conjugate section forces are
 
 \begin{equation*}

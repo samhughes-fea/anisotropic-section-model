@@ -192,8 +192,8 @@ def check(r) -> Checks:
     bp = rho(np.array(r["blade, skins at 20 deg"]["principal"]))
     bm = rho(np.array(r["blade, skins at -20 deg"]["principal"]))
     for i, j in ((N, MZ), (MX, MZ), (MY, MZ)):
-        c.close(f"blade, balanced skins: no {TERMS[i]}-{TERMS[j]} coupling", bb[i, j], 0.0, 1e-6, "balanced, symmetric skins",
-                scale=1.0)
+        c.close(f"blade, balanced skins: no {TERMS[i]}-{TERMS[j]} coupling", bb[i, j], 0.0, 1e-5,
+                "balanced, symmetric skins; only their D16 left", scale=1.0)
         c.close(f"blade: {TERMS[i]}-{TERMS[j]} coupling changes sign with the skin angle", bm[i, j], -bp[i, j], 1e-3,
                 "layup mirror; the webs' D16 does not flip", scale=max(abs(bp[i, j]), 1e-3))
     c.true(f"blade, skins at 20 deg: extension-twist coupling left, the skins winding as one helix ({bp[N, MZ]:+.3f})",

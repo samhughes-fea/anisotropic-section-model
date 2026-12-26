@@ -337,6 +337,160 @@ bases are the curved route (§3.7): their fields carry the axial motion as ampli
 their own, and the `"spectral"` kind reproduces the curved spectrum's kept roots.
 `tests/test_beam_decay_rates.py` records the box above.
 
+### 3.11 Mode bases continued from station to station (P2c)
+
+A beam on a basis shares the amplitudes $\mathbf q$ between neighbouring elements, so on a
+beam whose section changes (a tapered blade, one station per element) the $k$-th field of
+one station must continue the $k$-th field of the next. Each station builds its own basis,
+and between two close stations a field can change sign, two can swap places where their
+decay rates cross, and a complex pair can turn within its plane. The first six fields, the
+plane-section motions, are continuous already. The others are turned by the orthogonal
+$\mathbf R$ that best maps the station's signatures $\mathbf S$ (one row per non-rigid
+field) onto the neighbour's $\mathbf S_\mathrm{ref}$,
+
+$$
+\mathbf R = \operatorname{polar}\!\left(\mathbf S_\mathrm{ref}\mathbf S^\mathsf T + \epsilon\,\mathbf I\right),
+\qquad
+\mathbf q_\mathrm{new} = \begin{bmatrix}\mathbf I_6 & \\ & \mathbf R\end{bmatrix}\mathbf q
+\tag{R5.12}
+$$
+
+(orthogonal Procrustes, regularised towards the identity), as `align_gbt_pair` does for the
+GBT modes. A signature row is the field's moments, $\int u_c\,m_j(Y, Z)\,dA$ for the
+displacement components $c$ and the monomials $m_j$ of degree up to 5 in the coordinates
+scaled to the section's bounding box (`ModeBasis.moments`, (n, 63)). They continue along a
+smoothly changing beam and need no common mesh. A rotation changes the basis, not its
+span: every matrix of the basis follows (`ModeBasis.rotated`), so each station's own model
+is unchanged and only the meaning of the shared amplitudes is made the same at a node. The
+worst cosine between a turned row and the neighbour's is reported; below `MIN_MATCH` (0.9)
+the two bases do not continue each other (a mode that leaves the kept set between the two
+stations, say), and the elements or the number of modes should change.
+
+### 3.12 Thin-walled sections that change shape along the beam
+
+On a prismatic section with balanced walls the beam strains and the distortional modes do not
+couple: nothing but a load on the walls distorts it. On a section that changes along the beam they
+do. The walls' axial and shear flows run in tilted walls, and the part of them out of the
+section's plane pushes the walls sideways. A thin tube resists that only by bending its
+walls, so it distorts, and the distortion reaches far along the beam. The Resal coupling
+([R9](R9_pretwist_taper.md)) keeps the section rigid and misses it.
+
+A wall point follows $\mathbf r(x)$ in fixed section axes, with the rate $\mathbf r' =
+\rho\,\mathbf n + \tau\,\mathbf t$ at fixed material point. With the wall surface's tangent
+vectors $(1, \mathbf r')$ and $(0, \mathbf t)$, its membrane strains along and across the projected beam axis
+are, to first order in the tilt,
+
+$$
+\varepsilon_{xx} = u_{x,x} + \mathbf r'\!\cdot\mathbf d_{,x} - \tau\,\gamma_{xs},\qquad
+\gamma_{xs} = u_{x,s} + \mathbf r'\!\cdot\mathbf d_{,s} + \mathbf t\cdot\mathbf d_{,x}
+\tag{R5.13}
+$$
+
+for walls that do not stretch round the contour. The displacement is that of the beam strains, the
+warping modes and the distortional modes, now with fields that change along the beam and one more
+warping per mode:
+
+$$
+u_x = \dots + \Omega_j b_j + u_k a_k' + Y_k a_k,\qquad \mathbf d = \dots + \mathbf d_k a_k .
+$$
+
+$Y_k$ is needed because a distorted section in tilted walls shears its walls: with
+$g_k = \mathbf r'\!\cdot\mathbf d_{k,s} + \mathbf t\cdot\mathbf d_{k,x}$ the membrane
+shear stiffness would hold the mode far harder than the walls' bending does. $Y_k$ minimises
+$\int G t\,(g_k + Y_{k,s})^2\,ds$, less its plane part. In each closed cell a constant shear
+flow is left, and through it a torque drives distortion. Collecting terms, the wall strains
+gain, on the strain vector of `CrossSectionModes.stiffness`,
+
+$$
+\begin{aligned}
+\Delta\varepsilon_{xx} &= \rho\,\mathbf n\cdot\mathbf w
+ + (\Omega_{j,x} - \tau\,\Omega_{j,s})\,b_j
+ + (\mathbf r'\!\cdot\mathbf d_k + u_{k,x} + Y_k)\,a_k'
+ + \big(\mathbf r'\!\cdot\mathbf d_{k,x} + Y_{k,x} - \tau\,(g_k + Y_{k,s})\big)\,a_k,\\
+\Delta\gamma_{xs} &= (g_k + Y_{k,s})\,a_k,
+\end{aligned}
+\tag{R5.14}
+$$
+
+with $\mathbf w = (\gamma_{xy} - z\varphi,\ \gamma_{xz} + y\varphi)$. $Y_{k,x}$ is first order in the
+change of the tilt along the beam and has to stay: without it the twist of a tube with a curved
+transition comes out 12 % short.
+
+$g_k$ is taken as its mean over each frame element, because $Y_k$ is linear there; its variation
+would lock the element. The bending strains of the walls keep their prismatic form.
+
+**Rates over an element.** The rates are differences over a beam element, not tangents at its
+middle. The section at $x$ takes four neighbours at $\pm h/2$ and $\pm h$ for an element of
+length $h$: the fields and $\mathbf r$ are differenced between $\pm h/2$, and $Y_k$ is formed
+at both of those and differenced too. The end stations of one element are those of the next, so
+the fields are continuous along the beam and a kink of the surface between two elements is not
+lost. The neighbours' modes are turned to the middle section's by orthogonal Procrustes on
+the nodal displacements (the stations share their points and walls).
+
+**Cuts of a blade.** The five stations need the same points and walls, which blade cuts do not
+have. `thin_walled.matched_walls.matched_sections` keeps the middle cut's walls, or draws fewer,
+and reads the other cuts on them: each point at the same fraction of arc between the web feet,
+corners and cap edges that both cuts have. A web that starts between two cuts is drawn on the cut that lacks it
+when the middle one has it, and left out when it does not, so a web starts at an element's end.
+
+**The beam strains' share.** The first term of (R5.14) is a Resal coupling by the wall's tilt out
+of its own plane only. `section_taper` also counts the fibres of a wall whose points slide along it, such
+as the webs of a box that tapers in depth; a wall that slides along itself is the same surface.
+
+### 3.13 Walls that end at each other's faces
+
+With `junctions="faces"` ([R2](R2_coupled_thin_walled.md) §3.11) the GBT section follows the
+same rule in both of its parts. The section under the modes, rigid in its plane
+(`hoop="restrained"`), ends its walls at the faces, hangs each end from its joint by a rigid
+arm and lets a buried end slip against the wall it stands on; the slips are warping unknowns,
+so the warping modes $\Omega_j$ carry them and the slip's energy enters the $b$ block. The
+frame of the distortional modes has its elements on each wall's own material. The part
+between a joint and a wall's end is rigid and free of shear, which is what the Vlasov
+hypotheses already ask of every wall, so an end with the arm $\mathbf v$ from its joint moves
+as
+
+$$
+\mathbf d_{end} = \mathbf d + \beta\,\mathbf e_x\times\mathbf v,\qquad
+\beta_{end} = \beta,\qquad u_{end} = u - \mathbf v\cdot\mathbf d .
+\tag{R5.15}
+$$
+
+On a two-cell box with 70 mm caps the slowest end effect of the 2D section (a distortion that
+decays as $e^{(-0.22\pm0.17i)x}$ per metre) is within 5 % with the rule, upright or with webs
+leaning 24°, and 15 % too slow with the walls run to the section points. The faster ones are
+not helped: the second is 21 to 32 % off either way.
+
+### 3.14 The walls' own moments in the shear force (thin-walled modes)
+
+The bending moment of a section is $M = \int N_{zz}\,\mathbf r\,ds + \int M_{zz}\,\mathbf n\,ds$,
+the walls' axial force at their reference lines and their own bending moment. Its slope is
+the shear force, so
+
+\begin{equation*}
+\mathbf V = \int N_{zs}\,\mathbf t\,ds + \int M_{zz}'\,\mathbf n\,ds .
+\tag{R5.16}
+\end{equation*}
+
+The second part is small for thin walls. It is not where a wall's material sits a distance
+$e$ off its line, a spar cap inside the skin: $M_{zz} = N_{zz}e$, and the webs' shear flow is
+$V$ over the distance between the caps, not between the lines. The Saint-Venant solution of
+R1 has it through the rate of the shear strain, $\kappa_{zz} \ni -\mathbf n\cdot\boldsymbol\gamma'$.
+The GBT strains hold no such rate. `CrossSectionModes` keeps the work instead. For a constant
+shear force the Saint-Venant solution gives the second part as $-\mathbf G\mathbf V$, with a
+moment about the axis in its third row, so the shear flow has the resultant
+$(\mathbf I + \mathbf G)\mathbf V$, and the strains conjugate to it are
+
+\begin{equation*}
+\hat{\boldsymbol\gamma} = \mathbf S\,\boldsymbol\gamma,\qquad
+\mathbf S = (\mathbf I + \mathbf G)^{-\mathsf T},\qquad
+\boldsymbol\gamma = (\gamma_{xz}, \gamma_{yz}, \kappa_z) .
+\tag{R5.17}
+\end{equation*}
+
+With all $b_j$ and $a_k$ free the GBT section then has the $6 \times 6$ of the thin-walled section
+it is built on. On a box of depth $H$ with caps $e$ inside their lines, $S \to 1 - 2e/H$. The
+layup derivatives carry $d\mathbf S = -\mathbf S\,d\mathbf G^{\mathsf T}\mathbf S$.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -364,7 +518,10 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `CrossSectionModes(wall_theory="mindlin", shear_model=...)` and
 `ring_shear_stiffness` (§3.5). `solid.mode_basis` (`ModeBasis`, `solid_mode_basis`,
 `SectionAnalysis.from_solid(mode_basis=)`) (§3.6). `SolidCrossSectionModes.stiffness_rate`,
-`mass_rate` (§3.9).
+`mass_rate` (§3.9). `mode_basis_alignment.align_mode_basis`, `mode_basis_signature`,
+`ModeBasis.rotated`, `moments` and `solid.mode_basis.mode_moments` (§3.11).
+`thin_walled.gbt_taper.TaperedCrossSectionModes` and
+`SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)` (§3.12).
 
 ## 6. Limits
 
@@ -372,6 +529,13 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   taper through the matrices' rates (§3.8, §3.9), and the beam itself is 1d-fem's. Solid
   GBT matrices of curved and twisted sections are refused: GBT's kinematics over-stiffen a
   curved beam's distortion (§3.10); use a mode basis there.
+- Thin-walled sections that change along the beam (§3.12) are first order in the walls' tilt, and only
+  the stiffness carries the change: the mass and the geometric and Brazier terms are the prismatic
+  station's, and layup derivatives do not see it. The five stations need the same points and walls.
+  Where a web starts or stops the modes of the two sides do not match, and the shared amplitudes
+  approximate the joint.
+- With `junctions="faces"` (§3.13) the tapered GBT modes (§3.12) and the layup derivatives of
+  the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
   between twist and distortion is approximate, while the energy is exact.
@@ -406,6 +570,24 @@ checks that every kept $\lambda$, $-\lambda$ and their conjugates are roots of t
 equation, that they are the section's spectrum, and the labels and partners;
 [example 51](../../examples/51_spectral_mode_basis/) matches the beam's roots with the exact
 spectrum on an I-section and two boxes (1e-5 with six modes kept).
+`tests/test_mode_basis_alignment.py` checks §3.11: a turned basis keeps every energy,
+displacement, Brazier and support term; alignment undoes any orthogonal scramble of the
+non-rigid fields to $10^{-6}$ (from the moments; the rigid couplings pin a beam basis
+only); and on two neighbouring boxes 3 % apart, with one basis scrambled, every aligned
+field continues the other's node by node (cosine above 0.99), in the engine frame and
+through the section contract in B.
+
+`tests/test_gbt_taper.py` checks §3.12: equal stations give the prismatic stiffness; the beam
+strains' share on a box that tapers in depth, in closed form, and none from points that slide along their
+walls; a torque loads a tapered box's distortion, with the taper's sign; and a circle that turns into an
+ellipse against its shell model. `benchmarks/gbt_changing_tube` has three such tubes. Beam over shell at
+the tip in flap, edge and twist: 0.71, 0.84 and 0.70 with rigid sections on the steepest one, 0.98, 0.93 and
+0.98 with six modes on changing sections; on the two gentler ones all are within 2.5 %.
+
+`tests/test_gbt_shear_reach.py` checks §3.14: on a box with thick caps on, inside and outside their
+lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
+times it in shear without $\mathbf S$, for caps half and one thickness inside), $S = 1 - 2e/H$ within 2 %, and
+the layup derivatives against rebuilt sections.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 

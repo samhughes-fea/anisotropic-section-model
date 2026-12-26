@@ -28,14 +28,15 @@ unbalanced ones. The Saint-Venant shear flow `shear_flow` stays the classical on
    in the laminate order $[N_{xx}, N_{ss}, N_{xs}, M_{xx}, M_{ss}, M_{xs}]$ with $x$
    along the beam:
    - axial stiffness $E t = 1/a_{11}$ and membrane shear stiffness $G t = 1/a_{33}$ when
-     the walls do not bend on their own (`wall_bending="restrained"`, the default), or
+     the walls do not bend on their own (`wall_bending="deformable"`, the default, and
+     `"restrained"`), or
      $1/f_{11}$ and $1/f_{33}$ when they bend freely (`"free"`);
    - plate bending and twisting stiffness $D_{11} = 1/f_{44}$ and $D_{66} = 1/f_{66}$.
 3. **Eccentricity.** A wall lies on its laminate's reference surface. A laminate with
    an offset $e_k$ has its mid-plane at $e_k\mathbf{n}_k$ from the wall; the classical
    axial and bending integrals place the wall's membrane stiffness there.
 4. **Assumption A1.** The section is rigid in its own plane; walls carry no hoop
-   stress, $N_{ss} = 0$.
+   stress, $N_{ss} = 0$. The coupled analysis drops this assumption too (R2).
 5. **Assumption A2.** The shear stress is uniform through a wall's thickness for the
    membrane part, $q = \tau t$, and the walls' own twisting is Kirchhoff plate
    twisting.

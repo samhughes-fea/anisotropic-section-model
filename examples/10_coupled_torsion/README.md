@@ -50,9 +50,9 @@ cantilever with 100 N m at the tip. The tip is held in one of two ways:
 
 | | shell | beam | difference |
 | --- | --- | --- | --- |
-| Free tip: tip twist | 0.4249 mrad | Benscoter with GJ_free: 0.4226 | 0.5 % |
+| Free tip: tip twist | 0.4249 mrad | Benscoter with GJ_free: 0.4187 | 1.5 % |
 | Free tip: mid-span twist rate | 1.354e-4 rad/m | T / GJ_free = 1.336e-4 | 1.4 % |
-| Held tip: tip twist | 0.1848 mrad | Benscoter with GJ: 0.1879 | 1.7 % |
+| Held tip: tip twist | 0.1848 mrad | Benscoter with GJ: 0.1855 | 0.3 % |
 | Held tip: mid-span twist rate | 6.06e-5 rad/m | T / GJ = 5.94e-5 | 2.2 % |
 | Free tip: stretch under torque | +23.50 µm | `TimoshenkoBeam` on the 6 × 6: +23.45 µm | 0.2 % |
 | Free tip: tip twist | 0.4249 mrad | GBT: 0.4268 | 0.5 % |
@@ -65,8 +65,12 @@ the boundary conditions.
 T / GJ_free.
 - Vlasov forces the warping to zero exactly at the clamp, so its twist rate starts at
   zero. That is too stiff for a closed box, whose walls shear as they warp.
-- Benscoter lets the warping shear. It starts near the shell's level at the clamp and recovers
-  over the warping decay length (0.16 m).
+- Benscoter lets the warping shear, and recovers over the warping decay length (0.07 m). The
+  unbalanced walls move in the section plane as they warp, which makes the section's warping
+  shear stiffness S 1.84 MN m², against 2.11 for the solid section. A section kept rigid in its
+  plane has 0.21 and a decay length of 0.16 m. A clamp holds the walls in the plane too, which
+  this theory leaves out: over the first 5 cm the twist rate is 0.45 of T / GJ_free, the shell's
+  0.69 and the rigid section's 0.81.
 - The shell then stays a few percent below the free twist rate out to about 0.8 m. This
   is the clamp also holding the stretch, spread out by shear lag.
 

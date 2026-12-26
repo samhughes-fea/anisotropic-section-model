@@ -1,6 +1,6 @@
 function run_becas(becas_src, folder, outfile, loadsfile)
 % RUN_BECAS  Run a local, licensed BECAS on the 2D input in FOLDER and write its stiffness
-% matrix and centres to OUTFILE (text, read by
+% matrix, mass matrix and centres to OUTFILE (text, read by
 % anisotropic_section_model.external.becas.read_becas_results).
 %
 %   run_becas('/path/to/BECAS/src/matlab', 'case_folder', 'becas_out.txt')
@@ -17,11 +17,17 @@ addpath(genpath(becas_src));
 options.foldername = folder;
 utils = BECAS_Utils(options);
 [Ks, csSol] = BECAS_Constitutive_Ks(utils);
+Ms = BECAS_Constitutive_Ms(utils);
 props = BECAS_CrossSectionProps(Ks, utils);
 f = fopen(outfile, 'w');
 fprintf(f, 'K=\n');
 for i = 1:6
     fprintf(f, ' %.16e', Ks(i, :));
+    fprintf(f, '\n');
+end
+fprintf(f, '\nM=\n');
+for i = 1:6
+    fprintf(f, ' %.16e', Ms(i, :));
     fprintf(f, '\n');
 end
 fprintf(f, '\nShearX=%.16e\nShearY=%.16e\n', props.ShearX, props.ShearY);

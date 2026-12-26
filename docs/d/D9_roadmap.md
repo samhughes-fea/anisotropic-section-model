@@ -32,7 +32,10 @@ measurement of where the thin-walled engine is good enough
    why: Kirchhoff walls overstate a cored box's distortion modes by 12 % to over four times.
    Done for the cross-section modes (`gbt_wall_theory="mindlin"`, R5 §3.5, with the
    sandwich shear stiffness from laminate-constitutive-model): a sandwich ring within 4 %.
-   Left: the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
+   Done for the 6 × 6: the standard section moves in its own plane
+   ([0010](../decisions/0010-deformable-thin-walled-section.md), R2 section 3.10), its walls still
+   Kirchhoff plates, so a sandwich section's shear stiffness is still too high.
+   Left: that core shear, and the corner of two sandwich walls (a joint flexibility; the box's lowest mode stays
    up to 80 % stiff). The layup derivatives of Mindlin modes are in (B3.5, R8 §3.19).
 4. Thin-walled: pretwist and curvature solved in the section. Done:
    `ThinWalledSectionAnalysis(initial_curvature=)` (R12 section 8), with a ring that lets the
@@ -112,6 +115,20 @@ laminate-constitutive-model's `transverse_shear_derivatives`), R8 sections 3.17 
 The rest of the thin engine's catch-up (its own curved wall strains, GBT and thermal terms,
 and their derivatives) is phase 3's T4.
 
+Phase 3 (the thin-walled engine to parity with the solid one, T1 to T4) started 2026-12-25:
+shear-deformable walls, opt-in, on the solid engine's own operators. Its first step (T1.1)
+puts what the solver knows of a section's unknowns behind one interface
+(`solid.node_map.NodeMap`), with every solid result unchanged. T1.2 adds the walls as a mesh for
+the solid engine's solver (`solid.WallMesh`, [0011](../decisions/0011-shear-deformable-walls.md),
+R2 section 3.12): straight sections' 6 x 6, mass, restrained warping, ply stresses and the
+section contract, with every other output refused by name until its step. T1.3 part 1 adds
+curved and twisted sections and the free strains and residual stresses of thermal and moisture
+loads. T1.4 adds the static spectrum and the mode bases, and a mode basis in the thin-walled
+contract (`SectionAnalysis.from_thin_walled(mode_basis=)`, v3.22). Next: loads distributed along
+the beam and thermal end zones (T2), which the spectrum carries, and tapered sections on these
+walls (T1.3 part 2: walls that turn along the beam change how the unknowns make the nodal field,
+which the solver does not yet take).
+
 ```{mermaid}
 flowchart TB
     IN["Section mesh and ply laws, one station"]
@@ -137,8 +154,9 @@ below it: the generalised basis is cut from it, and today's two GBTs are checked
 P6 (curved, twisted and tapered sections) and P7 (wall-level end effects, a check only)
 extend the same layers.*
 
-Curved thin walls are not planned while sections are drawn with at least 5 straight walls
-per radian of turn: example 40 has the polygon within 1 % there.
+Curved thin walls are planned on the shear-deformable wall elements (phase 3, T3.1;
+[0011](../decisions/0011-shear-deformable-walls.md)). Until then sections are drawn with at
+least 5 straight walls per radian of turn: example 40 has the polygon within 1 % there.
 
 The GBT signature curve and the corotational GBT element's local modes are 1d-fem's.
 
@@ -185,6 +203,12 @@ beside the node velocities, through every tapered output (R18 section 3.8). B2c 
 carries the modes of a turning point, where two branches of a tapered spectrum meet, as a
 group with matrix rates and transport (R13 section 6f), which completes B2. A blade cut needs in-plane grading toward ply ends and free edges, which the kernel's section
 mesher does not have yet.
+
+The external checks C1 to C4 are run as one campaign ([V13](../v/V13_code_coverage.md), #376): C1
+(BECAS), C3 (OpenSG, now with stresses, thermal loads, failure and shell walls) and C4 (ANBA4) are
+done, and whole beams in CalculiX are added ([V11](../v/V11_solid_beams_3d.md)), with Abaqus
+still to run. C2
+(VABS) has its adapter and a published run ([V12](../v/V12_vabs.md)) and waits for a licence.
 
 ## Later
 

@@ -45,7 +45,8 @@ One engine: the headline properties (``EA``, ``EI_*``, ``GJ``, the centroid and 
 centre, ``EGamma``) and the stiffness matrices come from the coupled
 ``thin_walled.ThinWalledSectionAnalysis`` of the same walls (``section.analysis``,
 1d-fem's Giavotto analysis on Kirchhoff walls), which keeps every coupling between
-extension, shear, bending and twist of unbalanced walls. So do the torsional warping
+extension, shear, bending and twist of unbalanced walls and lets the section move in its own
+plane (``wall_bending="deformable"``, the default). So do the torsional warping
 ``omega``, the Benscoter warping shear stiffness ``S_warping`` (with ``Ip`` =
 ``S_warping`` + the membrane part of ``GJ``) and the warping couplings of
 ``vlasov_stiffness``. ``GJ_free`` is the torsional stiffness with every other section
@@ -121,16 +122,16 @@ class ThinWalledSection:
     walls:
         ``Wall`` objects, or (start, end, laminate[, name]) tuples.
     wall_bending:
-        How a wall's membrane stiffness treats its bending. ``"restrained"`` (the
-        default): the walls stretch and shear with no curvature of their own, as the
-        walls of a beam section do (beam bending and torsion curve a wall only to
-        second order), so Et = 1 / (A^-1)_11 and Gt = 1 / (A^-1)_66. ``"free"``: each
+        What the section does in its own plane, the coupled analysis' ``hoop`` option.
+        ``"deformable"`` (the default): its walls move in the section plane as a frame, so
+        how far each wall bends round follows from its neighbours. The other two keep the
+        section rigid in its plane, as textbook shear flow does. ``"restrained"``: the walls
+        stretch and shear with no curvature of their own, so Et = 1 / (A^-1)_11 and Gt = 1 / (A^-1)_66. ``"free"``: each
         wall also bends freely, Et = 1 / a11, Gt = 1 / a66 from the full ABD inverse,
         which is too soft for an unsymmetric wall (a sandwich panel with one thick
         face, a cap on one side of a core): at r = 44 m on the IEA 15 MW blade it
-        reads GJ 16% low. The two are the same for symmetric walls. The coupled analysis
-        takes it as its ``hoop`` option (``"restrained"``: no hoop curvature;
-        ``"free"``: no hoop force or moment).
+        reads GJ 16% low. The two are the same for symmetric walls. The classical values
+        (``classical``) of a deformable section are those of ``"restrained"``.
 
     Notes
     -----
@@ -157,7 +158,7 @@ class ThinWalledSection:
     mesh_nodes: List[int]  # mesh node id of each section point
     z: float  # span position of the cut
 
-    def __init__(self, points, walls: Sequence, wall_bending: str = "restrained"):
+    def __init__(self, points, walls: Sequence, wall_bending: str = "deformable"):
         # the solver works in the swapped order (the kernel's Cartesian x, y); the
         # public points, centres, vectors and matrices are in B (``axes``)
         self._points = point_to_swapped(np.asarray(points, dtype=float).reshape(-1, 2))
@@ -199,8 +200,8 @@ class ThinWalledSection:
         self._tangent = d / self.length[:, None]
         self._normal = np.column_stack([-self._tangent[:, 1], self._tangent[:, 0]])  # z x s
         self.stiffness = np.array([condensed_wall_stiffness(w.laminate) for w in ws])  # (n_walls, 5, 5)
-        if wall_bending not in ("restrained", "free"):
-            raise ValueError("wall_bending must be 'restrained' or 'free'")
+        if wall_bending not in ("deformable", "restrained", "free"):
+            raise ValueError("wall_bending must be 'deformable', 'restrained' or 'free'")
         self.wall_bending = wall_bending
         compliances, membrane = [], []
         for w in ws:
@@ -208,7 +209,7 @@ class ThinWalledSection:
             compliances.append(np.linalg.inv(abd))
             membrane.append(np.linalg.inv(abd[:3, :3]))
         F = np.array(compliances)
-        Fm = np.array(membrane) if wall_bending == "restrained" else F
+        Fm = F if wall_bending == "free" else np.array(membrane)
         self.Et = 1.0 / Fm[:, 0, 0]
         self.Gt = 1.0 / Fm[:, 2, 2]
         self.D11 = 1.0 / F[:, 3, 3]

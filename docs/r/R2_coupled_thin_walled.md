@@ -33,15 +33,20 @@ properties.
    $[\mathbf{N}; \mathbf{M}] = \mathbf{K}_L [\boldsymbol\varepsilon; \boldsymbol\kappa]$
    in the order $[N_{xx}, N_{ss}, N_{xs}, M_{xx}, M_{ss}, M_{xs}]$, with ply angles
    measured from the beam axis $x$ towards $s$ (`thin_walled.WallLaminate`).
-4. **Assumption A1.** The section is rigid in its own plane, and each wall warps
-   axially by $w(x, s)$ on its mid-surface.
+4. **In-plane movement.** Each wall warps axially by $w(x, s)$ on its mid-surface. The
+   standard section (`hoop="deformable"`) also moves in its own plane, its walls bending as
+   a frame joined rigidly at the section points. **Assumption A1**, an option
+   (`hoop="free"` or `"restrained"`), keeps the section rigid in its own plane instead, as
+   textbook shear flow does. Sections 3.1 to 3.9 are written for the rigid section;
+   section 3.10 adds the movement.
 5. **Assumption A2 (Kirchhoff walls).** Through its thickness a wall follows Kirchhoff
    plate kinematics, $\gamma_{xn} = 0$. The wall's own transverse shear stiffness is
    not used.
-6. **Assumption A3 (hoop resultants).** The hoop force is free, $N_{ss} = 0$. The hoop
-   moment is either free too, $M_{ss} = 0$ (`hoop="free"`, the engine's default), or
-   the hoop curvature is held, $\kappa_{ss} = 0$ (`hoop="restrained"`, which
-   `ThinWalledSection` uses by default as `wall_bending="restrained"`).
+6. **Assumption A3 (hoop resultants, rigid section only).** The hoop force is free,
+   $N_{ss} = 0$. The hoop moment is either free too, $M_{ss} = 0$ (`hoop="free"`), or
+   the hoop curvature is held, $\kappa_{ss} = 0$ (`hoop="restrained"`). A deformable section
+   needs neither: its hoop strains follow from its movement. `ThinWalledSection` takes the
+   same three options as `wall_bending`.
 7. **Assumption A4.** The section forces vary along the beam as they do with no
    distributed load, (R0.2). The Saint-Venant solution is then linear in $x$.
 
@@ -291,9 +296,231 @@ with $(X_c, Y_c)$ the mass centre from the reference point, $i_{XX} = \int\rho(Y
 $i_{YY} = \int\rho(X - X_r)^2$ and $i_{XY} = \int\rho(X - X_r)(Y - Y_r)$, each obtained from
 (R2.15) by the parallel-axis theorem.
 
+### 3.10 The section's movement in its own plane
+
+A rigid section lets each wall contract across and bend round freely under its axial strain,
+whether or not the walls then still meet. Let the mid-lines move instead by
+$u_s\mathbf{t} + u_n\mathbf{n}$, with $\beta = \partial_s u_n$, continuous displacements at the section
+points and one rotation there for all walls. The walls keep all six strains and their full law
+$\mathbf{K}_L$; to (R2.5) the movement adds
+
+\begin{equation*}
+\varepsilon_{ss} = \partial_s u_s,\qquad
+\kappa_{ss} = -\partial_s^2 u_n,\qquad
+\gamma_{xs} \mathrel{+}= \partial_x u_s,\qquad
+\kappa_{xs} \mathrel{+}= -2\,\partial_x\beta .
+\tag{R2.17}
+\end{equation*}
+
+The first two are the movement itself and join $\mathbf{B}$ in (R2.6); the last two are its rate
+along the beam and join $\mathbf{N}$. With $\hat{\mathbf w}$ holding the warping and the movement,
+(R2.8) to (R2.13) stand as they are. The rows of the movement in (R2.10) say that the hoop
+resultants are in equilibrium round the frame, and those in (R2.11) that they also balance
+$\partial_x N_{xs}$ and $2\,\partial_x M_{xs}$. Three more rigid modes, the section's translations and
+its rotation, repeat $\gamma_{xy}$, $\gamma_{xz}$ and $\phi$ in the rates, and (R2.7) removes them too.
+
+What this changes: under a shear force the bending moment grows along the beam, and the
+section's anticlastic bending with it. Its rate is a shear strain in the walls, which moves shear
+force between the webs and softens the section in shear. A section whose walls contract alike
+under axial strain alone, such as one with Poisson's ratio zero, moves without that and gives
+the rigid section's answer.
+
+**Restrained warping.** The torsional warping of 3.8 is solved with the movement, so
+$\omega$ comes with the in-plane displacement of a unit twist rate. The Benscoter deviation $d$
+([R4](R4_restrained_torsion.md)) scales both. Under $\psi'$, and in the axial energy that
+removes extension and bending from $\omega$, the section relaxes in its plane:
+$\int\mathbf{B}_u^\top\mathbf{K}_L\mathbf{e}\,ds = \mathbf{0}$ for every movement. These are the 2D section's
+definitions ([R3](R3_solid_section.md)).
+
+### 3.11 Where a wall's own material ends
+
+The mid-lines meet at the section points and stay there, wherever the geometry puts them: a cap
+on a skin is a laminate offset from the skin's mid-surface, never a moved wall. With
+`junctions="faces"` each wall then counts only the material that is its own
+(`thin_walled.junctions`). The default, `"points"`, runs every wall to its section points.
+
+**Which wall owns a joint.** Two walls that carry on through a joint, within 30° of a straight
+line, own it; any other wall there is a web that stands on their face, a distance
+$d = n_f/\sin\theta$ from the section point, with $n_f$ the height of that face above the reference
+line and $\theta$ the angle between the walls. Two walls that carry on end at the bisector of their
+turn, which shortens a stack laid inside a curved skin by its offset times the turn. Two walls at
+a corner end where their mid-planes meet, and that point is their joint. With every reference
+line on its mid-plane and no webs, nothing moves.
+
+**The buried part.** Between its section point and its face a wall has no stiffness and no
+mass of its own: the material there is the other wall's, already counted. It moves with that
+wall. A Kirchhoff wall's cross lines stay straight, so the part cannot shear. Along a vector
+$\mathbf{v}$ from the joint to the wall's first node, $\gamma = 0$ gives the node's warping and movement from
+the joint's:
+
+$$
+w_{node} = w - \mathbf{v}\cdot(\gamma_{xy},\gamma_{xz}) - (\mathbf{r}\times\mathbf{v})\,\phi - \mathbf{v}\cdot\partial_x\mathbf{u},
+\qquad \mathbf{u}_{node} = \mathbf{u} + \theta\,\mathbf{e}_x\times\mathbf{v}
+\tag{R2.12}
+$$
+
+These go into $\mathbf{Z}$, $\mathbf{Y}$ and the frame element of 3.10 for the wall's end elements; the wall's
+elements then run over its own material only. At a corner $\mathbf{v}$ is the wall's normal, the line
+a Kirchhoff wall keeps straight anyway, so a box drawn by its outer faces with offset laminates
+is the box drawn by its mid-lines, to round-off.
+
+**The slip of a foot.** A thick or soft wall does shear under a web's foot. The web's shear
+flow $q$ enters at the face, at a height $a$ above the plane where the wall's in-plane shear
+stiffness is centred, and so loads the wall with a line moment $q\,a$ about the beam axis's
+normal. A plate with twisting stiffness $D$ about that plane and transverse shear stiffness
+$S$ turns under a line moment $m$ by $m/(2\sqrt{SD})$, half to each side, over the decay length
+$\ell = \sqrt{D/S}$. The foot slips by $a$ times the turn:
+
+$$
+\text{slip} = \frac{q}{k},\qquad k = \frac{2\sqrt{S D}}{a^2\,f(b/\ell)},\qquad
+f(\beta) = \frac{2}{\beta^2}\left(\beta - 1 + e^{-\beta}\right)
+\tag{R2.13}
+$$
+
+with $f$ the mean of the turn over a foot of width $b$, the web's thickness over $\sin\theta$.
+$S$ is the stack's stiffness against the shear stress that balances its own in-plane shear
+stresses, $S = D^2 / \int \tau^2/G_{xn}\,dn$ with $\tau(n) = \int^n Q_{66}(n' - e)\,dn'$, so a foam core
+counts as what it is. The slip is one more unknown per foot, added to the node's warping in
+(R2.12), with the energy $\tfrac12 k\,\text{slip}^2$: as a wall law, the buried part has the membrane
+shear stiffness $k\,d$ and no other. Nothing is fitted, and both $d$ and the slip vanish with the
+wall thickness.
+
+**A web that leans** stands to one side of its section point: its line leaves the wall under it
+at the face, a distance $a\cot\theta$ along that wall for a face at height $a$. Its shear flow
+enters the wall there, so that is where its end is tied: the wall under it has a node at the foot
+of the normal through the web's end, the web's end shares that node's unknowns (the warping and
+the frame's), and $\mathbf v$ in (R2.12) runs from that node to the end, along the normal. Tied at
+the section point instead, the flow would cross the length $a\cot\theta$ of the wall on the wrong
+side of the web: $GA$ moves by 0.2 % for each millimetre under a 70 mm cap, 5 % at 37°. The node is
+an element end of the wall under it, since a flow that enters inside a cubic element is poorly
+carried (2.8 % with one element, 0.8 % with four).
+
+**What it changes** (2D solid sections with the webs standing on the caps' faces as
+reference; a 1.4 m by 0.66 m box, carbon caps laid inside their reference line, $\pm45°$ glass webs;
+solid over thin-walled, flapwise shear and torsion):
+
+| Section | $GA_z$ `points` | $GA_z$ `faces` | $GJ$ `points` | $GJ$ `faces` |
+|---|---|---|---|---|
+| 20 mm caps, 4 mm webs | 1.049 | 1.001 | 1.037 | 1.001 |
+| 70 mm caps, 4 mm webs | 1.233 | 0.993 | 1.187 | 0.992 |
+| 70 mm caps, 20 mm webs | 1.154 | 0.988 | 1.101 | 0.991 |
+| 120 mm caps, 20 mm webs | 1.355 | 0.966 | 1.225 | 0.973 |
+| 70 mm caps, 20 mm webs leaning 37° | 1.229 | 1.004 | 1.132 | 1.001 |
+| 120 mm caps, 20 mm webs leaning 37° | 1.465 | 0.990 | 1.269 | 0.987 |
+| 34 mm sandwich panels, 4 mm webs | 0.914 | 0.994 | 0.944 | 0.996 |
+
+Axial and bending stiffness are within 0.1 % of the solid's in every row with `faces` (up to
+2.1 % off with `points` on the sandwich panels), and the mass, 0.6 to 3.7 % too high with
+`points`, is the solid's. With rigid feet (no slip) the 70 and 120 mm rows are 2 to 10 % too
+stiff and the sandwich row 11 %.
+
+**Not built** for `junctions="faces"`: sections with `hoop="free"`, which are textbook shear
+flow and stay as they are. `hoop="restrained"` takes the rule, as the section under the GBT
+modes, which follow it too (R5 §3.13); so does a section solved with `initial_curvature`
+(R12 §8). The layup derivatives of those two and the tapered GBT modes are not built yet. Of the layup derivatives (R8 §3.20) the stiffness, flexibility, mass, hygrothermal loads
+and ply stresses are built; the Benscoter and second-order terms and the taper coupling are
+not. Each refuses with the reason.
+
+### 3.12 Shear-deformable walls on the 2D section's operators
+
+Kirchhoff walls bend with a second derivative, $\kappa_{xx} = -\partial_x^2 u_n$. The section's
+solutions that decay along the beam ([R13](R13_section_spectrum.md)) then need second
+derivatives along $x$, which the operators of the 2D section ([R3](R3_solid_section.md)) do not
+have. Give each wall normal its own turn instead (Reissner–Mindlin walls, dropping A2
+{cite:p}`reissner1945,mindlin1951`): a point at height $\zeta$ on the normal of a wall moves by
+
+\begin{equation*}
+\mathbf{g}(s, \zeta) = \mathbf{u}(s) + \zeta\,\mathbf{b}(s),
+\qquad
+\mathbf{b} = \beta_x\,\mathbf{e}_x + \beta_s\,\mathbf{t},
+\tag{R2.18}
+\end{equation*}
+
+with $\mathbf{u}$ the three displacements of the reference line and $\mathbf{b}$ the turn of the
+normal, which has no part along $\mathbf{n}$. With $N_j(s)$ the shape functions along the wall,
+
+\begin{equation*}
+\mathbf{g} = \sum_j N_j\,\mathbf{u}_j + (\zeta N_j)\,\mathbf{b}_j,
+\qquad
+\mathbf{r} = \sum_j N_j\,\mathbf{r}_j + (\zeta N_j)\,\mathbf{n}_j .
+\tag{R2.19}
+\end{equation*}
+
+So a wall node is two nodes of a 2D element, its position and its normal, with the shape
+functions $N_j$ and $\zeta N_j$, and the 3D strains at any point of the wall are those of
+(R3.5): $\boldsymbol\varepsilon = \mathbf{Z}\boldsymbol\psi + \mathbf{B}\mathbf{g} + \mathbf{N}_x\mathbf{g}'$,
+first derivatives only. Nothing else of R3 changes: the warping equation, the two solves, the
+flexibility, the centres, the restrained warping of [R4](R4_restrained_torsion.md) and the mass.
+Each ply is integrated through its own thickness, so the laminate's coupling between stretching
+and bending, its offset and its rotary inertia need no ABD matrix.
+
+**Unknowns.** At a wall node: $\mathbf{u}$, the rotation $\omega_x$ about the beam axis
+($\beta_s = \mp\omega_x$) and $\beta_x$. At a section point where walls meet at an angle the
+walls share $\mathbf{u}$ and one rotation vector, $\mathbf{b} = \boldsymbol\omega \times \mathbf{n}$, so
+the corner stays rigid. A rotation about a wall's own normal strains nothing in that wall: where
+all the walls at a point run in one line, the point has $\beta_x$ and no third rotation.
+
+**Ply law.** A ply's 3D stiffness in wall axes, with $\sigma_{nn} = 0$:
+
+\begin{equation*}
+\bar{\mathbf{C}} = \mathbf{C} - \frac{\mathbf{C}_{\cdot n}\,\mathbf{C}_{n\cdot}}{C_{nn}},
+\qquad
+\boldsymbol\gamma_k \to \mathbf{G}\,\boldsymbol\gamma_k ,
+\quad
+\mathbf{G} = \mathbf{P}^{-1/2}\left(\mathbf{P}^{1/2}\,\mathbf{H}\,\mathbf{P}^{1/2}\right)^{1/2}\mathbf{P}^{-1/2},
+\quad
+\mathbf{P} = \sum_k t_k\,\bar{\mathbf{C}}^{\gamma}_k .
+\tag{R2.20}
+\end{equation*}
+
+$\boldsymbol\gamma = (\gamma_{sn}, \gamma_{xn})$ are the transverse shear strains, uniform through a wall
+by (R2.18), and $\bar{\mathbf{C}}^{\gamma}_k$ their block of ply $k$. The factor $\mathbf{G}$ makes the
+laminate's transverse shear stiffness $\sum_k t_k\,\mathbf{G}^\top\bar{\mathbf{C}}^{\gamma}_k\mathbf{G}$ equal to
+$\mathbf{H}$, that of laminate-constitutive-model's first-order theory with shear stresses in
+equilibrium through the stack. In one ply $\mathbf{G} = \sqrt{5/6}$; in a sandwich $\mathbf{H}$ is
+close to the core's.
+
+**Curved and twisted beams.** The strains of a beam whose frame turns at the rates
+$\mathbf{k}$ are exact for any displacement field ([R12](R12_initial_curvature.md), (R12.3)), so
+(R2.19) goes through the same operators: the wall's reference line and its normal turn with the section, and no term is
+dropped in $\mathbf{k}$ times the section size.
+
+**Free strains.** A ply's free strain $\boldsymbol\varepsilon_T$ loads the walls as it loads a 2D
+mesh ([R14](R14_hygrothermal_sections.md), (R14.7)), through
+$\bar{\mathbf{C}}\boldsymbol\varepsilon_T$, which takes no part of its component along the normal.
+The wall's free thickening is a displacement the unknowns of (R2.18) cannot make, so it is
+added as known:
+
+\begin{equation*}
+\mathbf{g}_T = w(\zeta)\,\mathbf{n},
+\qquad
+w(\zeta) = \int_0^{\zeta} \varepsilon_{T,nn}\,\mathrm{d}\zeta',
+\qquad
+\boldsymbol\varepsilon_T \to \boldsymbol\varepsilon_T - \boldsymbol\varepsilon(\mathbf{g}_T).
+\tag{R2.21}
+\end{equation*}
+
+On a straight beam $\boldsymbol\varepsilon(\mathbf{g}_T)$ is the normal strain alone and changes
+nothing. On a twisted or curved beam the normal turns along the beam, and the thickening shears
+and stretches the wall at first order in $\mathbf{k}$.
+
+**Decaying modes and mode bases.** The strains hold first derivatives along the beam only, so
+fields $\boldsymbol\phi\,e^{\lambda x}$ meet the pencil of the 2D section
+([R13](R13_section_spectrum.md)) on the walls' unknowns, with the 12 central solutions of the
+same kind, and the mode bases built from them ([R5](R5_gbt.md)) carry over unchanged. A field
+here moves a wall's reference line and turns its normal: the wall-level end effects of a 2D
+mesh, which decay over a thickness, are not among them.
+
+**Elements.** Lagrange elements of order 4 along each wall, with their nodes closer together
+towards the ends, $2$ Gauss points through each ply and $5$ along. One element per wall changes a
+closed box's stiffnesses by less than 1e-4 against four. The six slowest decay rates on two are
+within 2 % of a fully refined mesh's: what is left is the layer of one thickness at the walls'
+ends (section 6).
+
 ## 4. Algorithm
 
-1. Condense each laminate's law by (R2.2) with the chosen hoop option.
+1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
+   hoop option.
 2. Discretise $w$ on each wall by one cubic Lagrange element (or `n_sub`), the nodes at
    the section points shared between walls; integrate (R2.9) with 5-point Gauss.
 3. Assemble $\mathcal{K}$ and solve (R2.10), then (R2.11), for the six unit forces.
@@ -307,26 +534,93 @@ $\gamma_{xs}$ is linear and $w_1$ is quadratic. At the second, $\partial_x N_{xx
 so $N_{xs}$ is quadratic and $w_0$ is cubic. Cubic elements contain both, and the
 integrands are polynomials of degree at most 6, which 5-point Gauss integrates exactly.
 
+The same holds in the plane. At the first level $N_{ss}$ is constant and $M_{ss}$ linear; at the
+second $N_{ss}$ is linear and $M_{ss}$ quadratic, so the wall strains are at most quadratic, $u_s$ is
+cubic and $u_n$ quartic. The frame element (`thin_walled.in_plane`) has just those: the end
+displacements and rotations, two bubbles in $u_s$ and one in $u_n$. One per wall is exact, and
+splitting the walls changes the stiffness by round-off only.
+
 ## 5. Implementation
 
 `thin_walled.ThinWalledSectionAnalysis` (`stiffness`, `flexibility`,
 `classical_stiffness`, `shear_centre`, `tension_centre`, `warping_constant`,
 `point_warping`, `mass_properties`, `wall_strains`); `thin_walled.wall_stiffness`
 (`condense`, `beam_wall_stiffness`, `gbt_wall_stiffness`, (R2.2));
-`thin_walled.section_analysis.wall_law` (the hoop options); `axes.mass_matrix` (R2.16).
+`thin_walled.section_analysis.wall_law` (the hoop options); `thin_walled.in_plane` (the
+frame element, (R2.17)); `axes.mass_matrix` (R2.16).
+`law_strains_at` gives the wall strains as the wall law takes them, all six for a deformable
+section; `wall_strains_at` the four of (R2.5) for either.
 `ThinWalledSection` builds the analysis from its walls (`section.analysis`) and
 reports its results in B by (R0.6).
+
+Shear-deformable walls (3.12) are opt-in: `solid.WallMesh.from_thin_walled(geometry, laminates)`
+is a mesh for `solid.SolidSectionAnalysis`, which gives the 6 x 6, the centres, the mass, the
+restrained warping, the 3D stresses at any point of a ply and the section contract
+(`SectionAnalysis.from_solid`), on straight, curved and twisted sections
+(`initial_curvature`), with the free strains and residual stresses of a temperature or
+moisture change (`hygrothermal`; `WallMesh.free_stretch` is (R2.21)). `solid.node_map.NodeMap`
+holds how the walls' unknowns make the nodal field. `solid.SectionSpectrum` and
+`solid.mode_basis.solid_mode_basis` (`"beam"` and `"spectral"`, with thermal load vectors) run on
+it, and `SectionAnalysis.from_thin_walled(mode_basis=)` builds the walls from a
+`ThinWalledSectionAnalysis` and returns the section with its basis. Tapered sections, loads
+distributed along the beam, thermal end zones, spectra at a frequency or under a spin or
+prestress, a basis' geometric stiffness, solid GBT, damping and layup derivatives raise `NotImplementedError` for these walls until they are
+checked ([D9](../d/D9_roadmap.md)).
 
 ## 6. Limits
 
 - **Thin walls.** A2 leaves out the walls' own transverse shear; it would add boundary
   layers about $t/3$ wide at free edges and junctions. Use the solid section ([R3](R3_solid_section.md))
   for thick walls and through-thickness effects.
+- **Rigid section (A1).** The option leaves the section's in-plane bending out, as textbook shear
+  flow does {cite:p}`megson2017`: it gives the textbook answer to 0.012 % on a two-cell box. What it
+  leaves out does not fall with the wall thickness. On that box in aluminium the inner web's shear
+  stress is 10 % higher than the solid section's; with $\pm45°$ carbon walls $GA_z$ is 136 % too high
+  and with walls of 20° carbon all round $GA_y$ over 20 times. The deformable section is within 0.5 %,
+  0.7 % and 2.3 % ([V1](../v/V1_closed_forms.md)). No correction factor is applied to either.
+- **Sandwich walls.** Kirchhoff walls leave out the core's shear, in the plane as along the
+  beam, so a sandwich section is too stiff in shear with either model (35 to 70 % on a two-cell
+  box with 20 mm foam cores). Use the solid section ([R3](R3_solid_section.md)).
+- **Shear-deformable walls (3.12)** take the core's shear: on a box with 20 mm foam cores every
+  stiffness is within 0.3 % of OpenSG's shell walls, where Kirchhoff walls are 4.6 % stiff in
+  torsion. Three things to know. On an *open* section they lose torsional stiffness: a wall's
+  twisting moment falls to zero at each of its ends, over about a thickness. At a free edge that
+  is right (a solid strip has $1 - 0.63\,t/b$, and these walls give it to 2e-4). At a corner it
+  is not: the normal of one wall is free to turn along the beam against the wall it meets,
+  which a solid corner does not allow. Each wall end costs about $0.32\,t$ of contour: an
+  aluminium channel is 1.8 % soft in torsion about its shear centre and a 30/−30/−30/30 one
+  4 %, where the solid sections are within 0.1 and 1.1 % of Kirchhoff walls. OpenSG's shell walls
+  lose the same (within 0.7 %). Closed cells carry torque in their walls' planes and lose
+  nothing. Second, the ply stresses in the wall's plane are laminate theory's, but the
+  transverse shear stresses are uniform through each ply: right in resultant, not in shape.
+  Third, the thickness does not change (`strain` has no $\varepsilon_{nn}$).
+- **Decay rates of shear-deformable walls.** On 4 mm solid laminates and sections of 0.2 to 0.4 m
+  the six slowest decaying modes, straight or curved and twisted, are within 3 % of the 2D
+  mesh's, and waves along the beam down to 0.8 m long on a 0.4 m box within 4 %. A *sandwich*
+  corner is stiffer on walls: the core of a solid corner gives as the facings pull round it,
+  and a wall's corner is rigid, so the slowest mode of a box with 20 mm foam cores decays 17 to 19 %
+  faster than on the 2D mesh (12 % with 5 mm cores). A basis of a few modes misses the same
+  part of a wave in both engines; modes of nearly equal rate may enter it in another order.
+- **Corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall
+  expands across the thickness of the other, and the corner's angle changes with temperature
+  by about the difference between the walls' in-plane and through-thickness free strains,
+  whatever the thickness. The walls bow, and a pretwisted closed section untwists: an
+  aluminium-stiff 0.4 m x 0.2 m box whose walls only thicken, pretwisted at $k$, changes its
+  twist rate by $0.49\,k\,\varepsilon_{T,nn}$ on the 2D mesh ($0.32$ for a square box, $1.0$ at
+  4 to 1). Shear-deformable walls and Kirchhoff walls give none of it: their corners are
+  points. For carbon/epoxy cooled by 100 K at a pretwist of 0.05 rad/m that is 5e-5 rad/m.
+  The size of the effect depends on how the corner is built, which a thin-walled section does
+  not say.
+- **Walls in separate pieces** have nothing to hold them in place in the section plane, so a
+  deformable section refuses them. A rigid one takes them.
+- **Junctions.** Three or more walls with no two that carry on stay at their section point, and
+  so does a joint that would leave a wall less than a fifth of its length.
 - **Straight walls.** Curved walls are represented by several straight ones.
-- **The hoop option.** `"free"` is the Saint-Venant answer and matches the solid section,
-  which solves the in-plane deformation exactly. `"restrained"` is stiffer for walls with
-  $D_{12}$ or $D_{26}$ and for unsymmetric walls; it suits a section held in shape by ribs or
-  close end constraints, and GBT ([R5]) uses it because its modes carry the hoop bending.
+- **The rigid section's hoop options.** `"free"` lets every wall bend round on its own and
+  `"restrained"` not at all. The section decides between them itself when it is deformable: in a
+  closed cell of unsymmetric walls the walls cannot curl under a torque, and `"free"` is a third too
+  soft in torsion on a [30/−30] box. GBT ([R5]) uses `"restrained"` because its modes carry the hoop
+  bending and the distortion.
 - **Free warping.** This is the Saint-Venant level. Restrained warping is [R4] and
   section distortion [R5].
 
@@ -339,10 +633,30 @@ channel's shear centre; a CUS tube's extension–twist coupling $2A_e A_{16}^*$;
 under translation and rotation of the geometry; no couplings for a mirror-symmetric
 section and layup; the wall resultants integrating back to the section forces; one
 cubic element per wall being exact; and the condensed law equal to the inverse of the
-kept compliance and never stiffer.
+kept compliance and never stiffer. `tests/test_benchmark_two_cell_web_shear.py`: the webs of a
+two-cell box against textbook shear flow, solved separately (1.2e-4 at 4 mm walls), and what A1
+leaves out. `tests/test_deformable_section.py`: one element per wall being exact, stresses that leave
+the wall faces free, composite boxes, a strip and an unsymmetric box against solid sections, and
+the layup derivatives.
+
+`tests/test_wall_mesh.py` and `tests/test_benchmark_opensg.py` (shear-deformable walls, 3.12): a
+strip in torsion against the exact rectangle, closed boxes against Kirchhoff walls (stiffness,
+centres, mass, restrained warping), a sandwich box against the solid section, OpenSG's nine
+shell-wall sections ([V10](../v/V10_opensg.md)), ply stresses against laminate theory, stress
+resultants against the section forces, a turned section, a wall cut in two, the loss of
+torsional stiffness at an open section's corners, and the refusals.
+`tests/test_wall_mesh_curved.py`: what curvature and twist do to the 6 x 6 of two boxes and a
+channel against the 2D mesh of the same walls (within 7 % of the change), mass, restrained
+warping and stress resultants on a curved and twisted box, the free strains of straight
+sections against Kirchhoff walls (1e-4), a twisted box that shrinks as one body (exact: no
+twist, no stress), and a curved box's free strains against the 2D mesh (3 %).
+`tests/test_wall_mesh_modes.py`: decay rates, waves and cut-on frequencies of two boxes, a
+channel and a tube against 2D meshes, straight and curved; the mode bases' uniform states,
+thermal load vector and projected roots; the contract's `mode_basis`; and the sandwich corner.
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 
 ## 8. References
 
-{cite:t}`giavotto1983`; {cite:t}`blasques2012`; {cite:t}`jones1999`; {cite:t}`wang2015`.
+{cite:t}`giavotto1983`; {cite:t}`blasques2012`; {cite:t}`jones1999`; {cite:t}`wang2015`;
+{cite:t}`reissner1945`; {cite:t}`mindlin1951`.

@@ -131,12 +131,14 @@ class CrossSectionModes:
         Saint-Venant analysis of the section. Its ``n_sub`` sets the frame
         subdivision (``n_sub > 1`` adds local plate-bending modes). The modes
         carry the hoop bending, so an analysis with ``hoop="free"`` (the default)
-        is rebuilt with ``hoop="restrained"`` first; ``self.analysis`` is that one.
+        is rebuilt with ``hoop="restrained"`` first; ``self.analysis`` is that one. Its
+        ``junctions`` are kept: with ``"faces"`` the walls of the frame end at each other's
+        faces as the section's do (``_build_frame``).
     wall_theory : {"kirchhoff", "mindlin"}
         Ring bending of the walls: thin plates (default) or with transverse shear, for
         sandwich walls.
-    shear_model : laminate_constitutive_model SectionModel, optional
-        Theory that gives the walls' transverse shear stiffness for ``"mindlin"``
+    shear_model : optional
+        laminate-constitutive-model ``SectionModel``: the theory that gives the walls' transverse shear stiffness for ``"mindlin"``
         (``ring_shear_stiffness``). Default ``FSDTModel("equilibrium")``.
 
     Attributes
@@ -159,7 +161,7 @@ class CrossSectionModes:
                                       "not available yet; build them on the straight section")
         if analysis.hoop != "restrained":
             analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
-                                                 n_sub=analysis.n_sub)
+                                                 n_sub=analysis.n_sub, junctions=analysis.junctions)
         self.analysis = analysis
         self.section = analysis.section
         self.n_sub = analysis.n_sub
@@ -178,25 +180,48 @@ class CrossSectionModes:
     # Frame discretisation
     # ------------------------------------------------------------------ #
     def _build_frame(self) -> None:
-        sec = self.section
+        """The frame's nodes and elements. The elements of a wall are the analysis's own, on the
+        wall's own material (``wall_span``). With ``junctions="faces"`` a wall may end short of the
+        joint it hangs from (its section point, or the node under it on the wall it stands on,
+        ``thin_walled.junctions``): the part in between is rigid and free of shear, as the Vlasov
+        hypotheses have every wall, so the end moves with the joint,
+
+            d_end = d + beta e_x x v,   beta_end = beta,   u_end = u - v . d,
+
+        with ``v`` the arm from the joint to the end (``e["T"]``, the end's unknowns per the
+        joint's)."""
+        sec, an = self.section, self.analysis
         node_of_point = {pid: i for i, pid in enumerate(sorted(sec.points))}
         xy = [np.asarray(sec.points[pid], dtype=float) for pid in sorted(sec.points)]
+        between: Dict[Tuple[int, int], int] = {}      # the nodes between a wall's elements
+        for w in sec.walls:
+            a, _ = sec.endpoints(w)
+            for k in range(1, len(an._breaks[w.wall_id]) - 1):
+                xy.append(a + an._breaks[w.wall_id][k] * sec.tangent(w))
+                between[(w.wall_id, k)] = len(xy) - 1
         self._elements: List[Dict] = []
         self._wall_elements: Dict[int, List[int]] = {}
         for w in sec.walls:
             a, _ = sec.endpoints(w)
             t, n = sec.tangent(w), sec.normal(w)
-            le = sec.length(w) / self.n_sub
-            nodes = [node_of_point[w.start]]
-            for k in range(1, self.n_sub):
-                xy.append(a + k * le * t)
-                nodes.append(len(xy) - 1)
-            nodes.append(node_of_point[w.end])
+            ends = an._breaks[w.wall_id]
+            last = len(ends) - 2
+            joints = [between[an._stands[(w.wall_id, e)]] if (w.wall_id, e) in an._stands
+                      else node_of_point[w.end if e else w.start] for e in (0, 1)]
+            nodes = [joints[0]] + [between[(w.wall_id, k)] for k in range(1, last + 1)] + [joints[1]]
             self._wall_elements[w.wall_id] = []
-            for k in range(self.n_sub):
+            for k in range(last + 1):
+                le = float(ends[k + 1] - ends[k])
+                T = None
+                for base, e, at in ((0, 0, k == 0), (_NODE_DOF, 1, k == last)):
+                    v = an._arm(w, e)
+                    if at and np.any(v):
+                        T = np.eye(2 * _NODE_DOF) if T is None else T
+                        T[base, base + 2], T[base + 1, base + 2] = -v[1], v[0]
+                        T[base + 3, base:base + 2] = -v
                 self._wall_elements[w.wall_id].append(len(self._elements))
-                self._elements.append(dict(wall=w, i=nodes[k], j=nodes[k + 1], t=t, n=n, le=le, a=a + k * le * t,
-                                           cubic=self._cubic(w.laminate_id, le)))
+                self._elements.append(dict(wall=w, i=nodes[k], j=nodes[k + 1], t=t, n=n, le=le, a=a + ends[k] * t,
+                                           cubic=self._cubic(w.laminate_id, le), T=T))
         self.node_xy = np.array(xy)
         self.n_nodes = len(xy)
         self.n_frame_dof = _NODE_DOF * self.n_nodes
@@ -251,7 +276,7 @@ class CrossSectionModes:
             for key, sh in (("w", H), ("w_s", dH), ("w_ss", d2H), ("th", th), ("th_s", th_s), ("gam", gam)):
                 out[key][base:base + 2] += sh[2 * side] * n
                 out[key][base + 2] += sh[2 * side + 1]
-        return out
+        return out if e["T"] is None else {key: row @ e["T"] for key, row in out.items()}
 
     def _field_rates(self, e: Dict, xi: float, dphi: float) -> Dict[str, np.ndarray]:
         """Rates of the rows of ``_fields`` for a change ``dphi`` of the element's ``phi = 6 D / S``
@@ -279,7 +304,7 @@ class CrossSectionModes:
             for key, sh in (("w", H), ("w_s", dH), ("w_ss", d2H), ("th", th), ("th_s", th_s), ("gam", gam)):
                 out[key][base:base + 2] += sh[2 * side] * n
                 out[key][base + 2] += sh[2 * side + 1]
-        return out
+        return out if e["T"] is None else {key: row @ e["T"] for key, row in out.items()}
 
     # ------------------------------------------------------------------ #
     # Admissible space and modes
@@ -363,19 +388,18 @@ class CrossSectionModes:
         for _ in range(2):
             lam, Y = eigh(X.T @ B @ X, X.T @ C @ X)
             X = X @ Y
-        X = np.column_stack([self._normalise(X[:, k]) for k in range(X.shape[1])])
+        X = self._normalise(X)
         lam = np.einsum("ik,ij,jk->k", X, B, X) / np.einsum("ik,ij,jk->k", X, C, X)
         return lam, X
 
-    def _normalise(self, q: np.ndarray) -> np.ndarray:
-        """Scale to unit largest in-plane displacement; the largest frame component positive."""
-        peak = 0.0
+    def _normalise(self, X: np.ndarray) -> np.ndarray:
+        """Scale each column to unit largest in-plane displacement; its largest frame component positive."""
+        peak = np.zeros(X.shape[1])
         for e, f, _, _ in self._gauss():
-            d = self._element_dofs(e)
-            peak = max(peak, abs(f["v"] @ q[d]), abs(f["w"] @ q[d]))
-        q = q / peak
-        k = np.argmax(np.abs(q))
-        return q * np.sign(q[k])
+            q = X[self._element_dofs(e)]
+            peak = np.maximum(peak, np.maximum(np.abs(f["v"] @ q), np.abs(f["w"] @ q)))
+        X = X / peak
+        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.float64]:
@@ -440,7 +464,7 @@ class CrossSectionModes:
         """
         an = self.analysis
         A = self._axial_warping_stiffness
-        E = an._matrices["E"]
+        E = an._matrices["E"].toarray()
         R = an._rigid_modes
         sol = an._solution
 
@@ -492,7 +516,7 @@ class CrossSectionModes:
 
     @property
     def n_sv_warping(self) -> int:
-        """Warping modes always carried: the span of the Saint-Venant warping."""
+        """Warping modes that are always carried, the span of the Saint-Venant warping."""
         return self._warping_basis[1]
 
     @property
@@ -525,9 +549,10 @@ class CrossSectionModes:
         els = self._wall_elements[wall_id]
         e0 = self._elements[els[0]]
         s = float((position - e0["a"]) @ e0["t"])
-        k = min(int(s / e0["le"]), self.n_sub - 1)
+        starts = np.cumsum([0.0] + [self._elements[i]["le"] for i in els[:-1]])
+        k = int(np.clip(np.searchsorted(starts, s, side="right") - 1, 0, len(els) - 1))
         e = self._elements[els[k]]
-        return e, s / e["le"] - k
+        return e, (s - starts[k]) / e["le"]
 
     def stiffness(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
         """Right-handed GBT section stiffness, square of size ``6 + 2p + 3m``.
@@ -560,7 +585,30 @@ class CrossSectionModes:
                 ex, xi = self._locate(g.wall_id, g.position)
                 gam = self._fields(ex, xi)["gam"] @ X[self._element_dofs(ex)]
                 K[o_a:, o_a:] += g.weight * self._shear[lid] * np.outer(gam, gam)
+        for g in self.analysis._foot_points:      # the buried ends that slip (thin_walled.junctions)
+            slip = g.B_local[1] @ Om[g.dofs]
+            K[6 + p:6 + 2 * p, 6 + p:6 + 2 * p] += g.weight * g.K[1, 1] * np.outer(slip, slip)
         return 0.5 * (K + K.T)
+
+    @cached_property
+    def _shear_reach(self) -> npt.NDArray[np.float64]:
+        """``S`` (3, 3): the wall shear state per beam strain ``[gamma_xy, gamma_xz, phi]``.
+
+        The shear force of a section is carried by the walls' shear flow and by the slope of
+        their own bending moment, ``V = int N_xs t ds + int M_xx' n ds``. The second part is
+        ``-G V`` with ``G = Q^T P1 + L_y^T W1`` of the Saint-Venant solution (a curvature that
+        grows at the rate ``V`` sets). It is small for thin walls, but a wall whose material
+        sits off its reference line (a spar cap inside the skin) has ``M_xx = N_xx e``: the
+        webs then reach between the caps, not between the lines, and carry more shear flow
+        than ``V`` over the lines' distance. The GBT strains hold no rate of the shear strain,
+        so the work ``V gamma`` is kept instead: the shear flow answers ``(I + G) V`` and,
+        conjugate to it, the shear strains ``S = (I + G)^-T``.
+        """
+        an = self.analysis
+        m, sol = an._matrices, an._solution
+        G = np.zeros((3, 3))
+        G[:, :2] = (m["Q"].T @ sol["P1"] + m["Ly"].T @ sol["W1"])[3:6, 3:5]
+        return np.linalg.inv(np.eye(3) + G).T
 
     def _strain_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:
         """``H`` (5, 6 + 2p + 3m): GBT wall strains per strain of ``stiffness`` at a section point."""
@@ -579,6 +627,7 @@ class CrossSectionModes:
         H[1, o_a + m:o_a + 2 * m] = (f["u_s"] + f["v"]) @ q
         H[4, o_a + m:o_a + 2 * m] = -((f["w_s"] + f["th"]) @ q)
         H[3, o_a + 2 * m:] = -(f["th_s"] @ q)
+        H[:, 3:6] = H[:, 3:6] @ self._shear_reach
         return H, e
 
     def wall_strain_map(self, wall_id: int, s: float, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:

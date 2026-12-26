@@ -246,6 +246,56 @@ whose half gap $b_n$ is Bryan's split {cite:p}`bryan1890`. A rigid translation n
 axis whirls at $\omega = \Omega$ (a Jordan pair). On a beam that carries an axial force
 $N$ alone, the bending wave solves $EI k^4 + N k^2 = m\omega^2$.
 
+### 3.9 A general prestress and Brazier flattening on a basis
+
+**The geometric tensor.** In a beam built on a basis the prebuckling state is itself a
+state of the basis, $\mathbf E_0 = [\mathbf q_0';\mathbf q_0]$, and it holds warping,
+distortion and decaying fields wherever the beam is restrained or loaded along its span.
+Its stresses are linear in the amplitudes, $\boldsymbol\sigma_0 = \sum_i E_{0,i}\,\boldsymbol\sigma_i$
+with $\boldsymbol\sigma_i = \mathbf C(\mathbf N_x\boldsymbol\Phi\mathbf e_i^{(q')} + \mathbf B\boldsymbol\Phi\mathbf e_i^{(q)})$
+the stresses of the unit state $i$ of $[\mathbf q';\mathbf q]$. With (R17.2),
+
+\begin{equation*}
+\mathbf K_\sigma(\mathbf E_0) = \sum_{i=1}^{2n} E_{0,i}\,\mathbf T_i,
+\qquad
+\mathbf T_i = \int\sum_c\mathbf L_c^\mathsf T\,\boldsymbol\sigma_i\,\mathbf L_c\,\sqrt g\,dA,
+\tag{R17.8}
+\end{equation*}
+
+a third-order tensor $\mathbf T$ (2n × 2n × 2n), each slice symmetric. When the basis spans
+the Saint-Venant states (the beam and spectral kinds on a prismatic, curved or twisted
+section), the amplitudes $\mathbf E_F$ of the state of unit force $\mathbf F$ give
+$\sum_i E_{F,i}\mathbf T_i = \mathbf K_{\sigma,F}$ of section 3.2, so the tensor holds
+`geometric`. On a tapered section the basis keeps the station's fields, which miss the
+taper's first-order share of those states (it lives in `stiffness_rate`), and `geometric`
+stays the better route for the section forces. Its size is $8(2n)^3$ bytes: 4 MB at
+$n = 40$, 64 MB at $n = 100$; `solid_mode_basis` warns above `TENSOR_WARN_BYTES` (100 MB).
+
+**Brazier flattening.** Under a finite bending curvature $\boldsymbol\kappa$ a field that
+moves the section in its plane by $(d_y, d_z)$ changes the lever arm of the bending strain
+by $\mathbf g = (d_z, -d_y)$ (engine curvatures $(\kappa_y, \kappa_z)$): the large rotation
+of the section turns the in-plane motion into axial strain, which $\mathbf K_\sigma$, built
+on the beam's small rotations, does not hold. With the non-rigid amplitudes $\mathbf a$
+(fields 7 to $n$) and the state $\mathbf E = [\mathbf q';\mathbf q]$ whose axial stress
+works through that lever arm, the energy per unit length gains
+
+\begin{equation*}
+a_k\,\kappa_c\,T^B_{kce}\,E_e + \tfrac12 Q_{klcd}\,a_k a_l\,\kappa_c\kappa_d,
+\qquad
+T^B_{kce} = \int g_{k,c}\,\sigma_{xx,e}\sqrt g\,dA,
+\quad
+Q_{klcd} = \int E_x\,g_{k,c}\,g_{l,d}\sqrt g\,dA,
+\tag{R17.9}
+\end{equation*}
+
+$E_x$ the axial modulus with the in-plane stresses free. These are R11's Brazier terms
+(section 3.4) on any basis in place of the GBT modes. In frame B the curvature index is
+$(\kappa_X, \kappa_Y)$, mapped as the bending rotations are. For a long tube bent to a
+uniform $\kappa$ with every non-rigid field free, (R17.9) with the basis' stiffness is
+quadratic in $\mathbf a$; its minimum gives Brazier's ovalisation
+$\zeta = (1-\nu^2)\kappa^2R^4/t^2$ and stiffness drop $1.5\zeta$ at small $\zeta$
+{cite:p}`brazier1927`.
+
 ## 4. Algorithm
 
 1. At each quadrature point, the gradient operators $\mathbf L_c$ of section 3.2 from the
@@ -274,6 +324,10 @@ $N$ alone, the bending wave solves $EI k^4 + N k^2 = m\omega^2$.
    keeping real $\omega > 0$ ($|\mathrm{Im}\,\omega| \le 10^{-3}|\omega|$, which keeps the
    rigid whirl's Jordan pair). On a tapered station the spin terms carry the mass rate;
    the prestress is the station's (frozen).
+8. General prestress: the stresses of the $2n$ unit states at every point
+   (`mode_stresses`, (m, 6, 2n)), then step 2 with each as a state (`geometric_tensor`).
+   Brazier: the lever arms $\mathbf g_k$ from the non-rigid fields' in-plane components at
+   each point, then (R17.9) by quadrature (`brazier_terms`).
 
 ## 5. Implementation
 
@@ -286,7 +340,8 @@ $N$ alone, the bending wave solves $EI k^4 + N k^2 = m\omega^2$.
 | (R17.4) | `SectionSpectrum(omega=)`, `SpectralMode.propagating` |
 | (R17.5) | `SectionSpectrum.cut_on_frequencies`; `ModeBasis.cut_on`, `frequency_limit`, `basis_cut_on`, `CUT_ON_TOL` |
 | (R17.6), (R17.7) | `SectionSpectrum(spin=, prestress=)`, `cut_on_frequencies`; `solid.section_dynamics.prestress_operators`, `spin_operators` |
-| Contract | `mode_basis.geometric`, `load_geometric`, `mass_blocks`, `mass_blocks_rate` (contract 3.16, B); `mode_basis.cut_on`, `frequency_limit` (3.18) |
+| (R17.8), (R17.9) | `solid.section_dynamics.mode_stresses`, `geometric_tensor`, `brazier_terms`; `ModeBasis.geometric_tensor`, `brazier`, `prestress_stiffness(state=)`, `brazier_energy`; `solid_mode_basis(geometric_tensor=, brazier=)`, `SectionAnalysis.from_solid(mode_basis_geometric_tensor=, mode_basis_brazier=)` |
+| Contract | `mode_basis.geometric`, `load_geometric`, `mass_blocks`, `mass_blocks_rate` (contract 3.16, B); `mode_basis.cut_on`, `frequency_limit` (3.18); `mode_basis.geometric_tensor`, `brazier` (3.19) |
 
 ## 6. Limits
 
@@ -310,12 +365,20 @@ $N$ alone, the bending wave solves $EI k^4 + N k^2 = m\omega^2$.
    `mass_blocks` and `geometric`. On a tapered section the prestress is frozen at the
    station. The shell check against a spinning, prestressed box waits for shell-fem's
    prestressed and rotating modal solve (its roadmap, reference case R8).
-7. **Not yet here:** layup derivatives of these terms come with B3.
+7. **Not yet here:** layup derivatives of the geometric tensor and the Brazier terms
+   (B3 covers `geometric` and `load_geometric`).
+8. **The geometric tensor and Brazier terms of a tapered section are the station's.** Their
+   rates along the beam are not computed, and on a tapered section the tensor misses the
+   taper's first-order share of the Saint-Venant states (section 3.9).
+9. **Brazier at small flattening.** (R17.9) keeps the lever arm to first order in the
+   in-plane motion and the section's own stiffness; Brazier's limit moment, at
+   $\zeta = 2/9$, is outside it, as for the GBT terms (R11 section 3.4).
 
 ## 7. Verification
 
 `tests/test_section_dynamics.py`, `tests/test_section_dynamics_spectrum.py`,
-`tests/test_section_dynamics_rotating.py` and worked examples 53 to 55:
+`tests/test_section_dynamics_rotating.py`, `tests/test_mode_basis_second_order.py`, worked
+examples 53 to 55 and part 6 of example 43:
 
 | Result | Check | Test |
 |---|---|---|
@@ -335,6 +398,9 @@ $N$ alone, the bending wave solves $EI k^4 + N k^2 = m\omega^2$.
 | (R17.6) | tension-stiffened bending waves to $10^{-3}$; `prestress_operators` on the fields equals `prestress_stiffness`; the spectrum at $-\Omega$ is that at $\Omega$ with $\lambda \to -\lambda$; without spin or prestress nothing changes | `test_axial_tension_stiffens_the_bending_wave`, `test_prestress_operator_is_the_basis_geometric_stiffness`, `test_coriolis_breaks_the_pairing`, `test_without_spin_or_prestress_nothing_changes` |
 | Section 3.8, curved and tapered | a tapered station's $\lambda'$ with spin matches the moved stations, straight and curved; a curved spinning spectrum's residuals at round-off | `test_tapered_rate_with_spin_matches_the_moved_stations`, `test_curved_and_twisted_spinning_spectrum` |
 | Example 55 | Campbell diagram of the spinning thin ring up to 150 rad/s against the inextensional ring (worst 2e-4), Bryan's split (1.3e-3), rigid whirl, tension-stiffened waves | `examples/55_spinning_sections` |
+| (R17.8) | the tensor on the Saint-Venant amplitudes holds `geometric` to $10^{-7}$ (beam and spectral bases, isotropic and coupled boxes, curved and twisted block); it is `prestress_stiffness` of the mode stresses on any basis (solid GBT, tapered) | `test_the_tensor_holds_the_geometric_stiffness_of_the_unit_forces`, `test_the_tensor_is_the_prestress_stiffness_of_the_mode_stresses`, `test_curved_twisted_and_tapered_tensors_hold_the_geometric_stiffness` |
+| (R17.9) | a long 2D tube's ovalisation within 2 % of Brazier's $\zeta$ and stiffness drop within 3 % of $1.5\zeta$ at $\zeta \le 1$ %, solid-GBT and spectral bases | `test_brazier_flattening_of_a_long_tube`, example 43 |
+| Contract 3.19 | the tensor and Brazier terms keep every energy in frame B and map back | `test_section_contract_carries_the_tensor_and_brazier_in_b` |
 | Example 53 | a 12 m strip built from the mode basis: flap Southwell coefficient 1.1936 against a rotating Euler-Bernoulli beam's 1.1933 {cite:p}`hodges1981`; lag the flap less 1 | `examples/53_rotating_section` |
 
 ## 8. References

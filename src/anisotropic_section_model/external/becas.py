@@ -280,10 +280,12 @@ def read_value(text: str, name: str) -> Optional[float]:
 
 
 def read_becas_results(path) -> Dict[str, object]:
-    """``K`` (BECAS order), shear and tension (elastic) centres from a BECAS results text file."""
+    """``K`` and ``M`` (BECAS order; ``M`` None in files without it), shear and tension
+    (elastic) centres from a BECAS results text file."""
     text = Path(path).read_text()
-    K = read_matrix_block(text, "K")
-    return dict(K=None if K is None else K.tolist(),
+    K, M = read_matrix_block(text, "K"), read_matrix_block(text, "M")
+    return dict(M=None if M is None else M.tolist(),
+                K=None if K is None else K.tolist(),
                 shear_centre=(read_value(text, "ShearX"), read_value(text, "ShearY")),
                 tension_centre=(read_value(text, "ElasticX"), read_value(text, "ElasticY")))
 

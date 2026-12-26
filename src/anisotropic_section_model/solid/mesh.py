@@ -37,6 +37,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
+from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
 from anisotropic_section_model.thin_walled.laminate import material_lookup
 
 
@@ -109,8 +110,8 @@ class SectionMesh:
                 raise ValueError("SectionMesh.stations needs one entry per element")
             self.stations = [None if t is None else int(t) for t in self.stations]
         for e, (conn, kind) in enumerate(zip(self.elements, self.kinds)):
-            if conn.size != n_nodes(kind):
-                raise ValueError(f"element {e}: {kind} needs {n_nodes(kind)} nodes, got {conn.size}")
+            if conn.size != self.element_nodes(e):
+                raise ValueError(f"element {e}: {kind} needs {self.element_nodes(e)} nodes, got {conn.size}")
             if conn.min() < 0 or conn.max() >= self.nodes.shape[0]:
                 raise ValueError(f"element {e} refers to a node that does not exist")
         missing = set(self.material_ids) - set(self.materials)
@@ -120,23 +121,119 @@ class SectionMesh:
 
     # ------------------------------------------------------------------ integration
     def _check_jacobians(self) -> None:
-        for e, (conn, kind) in enumerate(zip(self.elements, self.kinds)):
+        for e, conn in enumerate(self.elements):
             X = self.nodes[conn]
-            for p in quadrature(kind)[0]:
-                _, dN = shape(kind, *p)
+            for p in self.element_quadrature(e)[0]:
+                _, dN = self.element_shape(e, *p)
                 if np.linalg.det(dN @ X) <= 0.0:
                     raise ValueError(f"element {e} is inverted or degenerate (order its corners counter-clockwise)")
 
+    def element_nodes(self, e: int) -> int:
+        """Nodes that element ``e`` must have."""
+        return n_nodes(self.kinds[e])
+
+    def element_shape(self, e: int, xi: float, eta: float):
+        """Shape functions (n,) of element ``e`` and their natural derivatives (2, n)."""
+        return shape(self.kinds[e], xi, eta)
+
+    def element_quadrature(self, e: int):
+        """Natural coordinates and weights of element ``e``'s quadrature points."""
+        return quadrature(self.kinds[e])
+
     def quadrature_points(self) -> Iterator[QuadraturePoint]:
-        for e, (conn, kind) in enumerate(zip(self.elements, self.kinds)):
+        for e, conn in enumerate(self.elements):
             X = self.nodes[conn]
-            pts, wts = quadrature(kind)
+            pts, wts = self.element_quadrature(e)
             for p, w in zip(pts, wts):
-                N, dNn = shape(kind, *p)
+                N, dNn = self.element_shape(e, *p)
                 J = dNn @ X
                 y, z = N @ X
                 yield QuadraturePoint(e, float(y), float(z), float(w * np.linalg.det(J)), N,
                                       np.linalg.solve(J, dNn), conn)
+
+    # ------------------------------------------------------------------ what the solver reads
+    # ``SolidSectionAnalysis`` and what is built on it know the section only through the
+    # quadrature points, the element stiffnesses and the members below.
+    def node_map(self) -> NodeMap:
+        """The section's unknowns and the nodal field they make: three per free node, a tied
+        node following its masters (``ties``)."""
+        used = np.zeros(self.nodes.shape[0], dtype=bool)
+        for conn in self.elements:
+            used[conn] = True
+        for row in self.ties.values():
+            for m, _ in row:
+                if m in self.ties:
+                    raise ValueError(f"tied node {m} is itself a master of another tie")
+                used[m] = True
+        return nodal_map(used, self.ties)
+
+    @property
+    def translation(self) -> npt.NDArray[np.float64]:
+        """The nodal values (n_nodes,) that interpolate to a field equal to one."""
+        return np.ones(self.nodes.shape[0])
+
+    @property
+    def size(self) -> float:
+        """The larger extent of the section [m]."""
+        return float(np.ptp(self.nodes, axis=0).max())
+
+    def size_rate(self, velocities: npt.NDArray[np.float64]) -> float:
+        """The rate of ``size`` when the nodes move at ``velocities`` (n_nodes, 2)."""
+        j = int(np.argmax(np.ptp(self.nodes, axis=0)))
+        x = self.nodes[:, j]
+        return float(velocities[int(np.argmax(x)), j] - velocities[int(np.argmin(x)), j])
+
+    def n_parts(self) -> int:
+        """Connected parts of the mesh, elements joined by shared nodes and by ties."""
+        parent = list(range(self.nodes.shape[0]))
+
+        def root(i: int) -> int:
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+
+        def join(a: int, b: int) -> None:
+            ra, rb = root(int(a)), root(int(b))
+            if ra != rb:
+                parent[ra] = rb
+
+        used: set[int] = set()
+        for conn in self.elements:
+            used.update(int(v) for v in conn)
+            for v in conn[1:]:
+                join(conn[0], v)
+        for a, b in self._links():
+            join(a, b)
+        return len({root(i) for i in used})
+
+    def _links(self) -> Iterator[Tuple[int, int]]:
+        """Pairs of nodes that move together without sharing an element."""
+        for node, row in self.ties.items():
+            for m, _ in row:
+                yield node, m
+
+    def free_stretch(self, free_strains: npt.NDArray[np.float64], points: Sequence[Any]):
+        """A displacement field the free strains make that the section's unknowns cannot
+        (None for a 2D mesh, whose unknowns can make any): ``(g, grad)`` at each of ``points``,
+        the field (n, 3) and its gradients along ``y`` and ``z`` (n, 2, 3)."""
+        return None
+
+    def require(self, what: str) -> None:
+        """Raise ``NotImplementedError`` when this kind of mesh does not give ``what`` (a 2D
+        mesh gives everything)."""
+
+    def density(self, e: int) -> float:
+        """Mass density of element ``e``."""
+        return self.materials[self.material_ids[e]].rho
+
+    def axial_modulus(self, e: int) -> float:
+        """Axial modulus of element ``e``: ``C_xx`` with the in-plane stresses ``sigma_yy,
+        sigma_zz, tau_yz`` free and the shear strains ``gamma_xz, gamma_xy`` held, as the axial
+        ``K_xx`` of the thin-walled wall law (``N_ss`` free, ``gamma_xs`` held)."""
+        C = self.element_stiffness(e)
+        ip = [1, 2, 3]
+        return float(C[0, 0] - C[0, ip] @ np.linalg.solve(C[np.ix_(ip, ip)], C[ip, 0]))
 
     def tilt_of(self, e: int) -> float:
         """The tilt of element ``e`` (degrees, 0 when the mesh has none)."""
@@ -242,23 +339,39 @@ class SectionMesh:
 
         ``junctions`` says how walls meet at a section point:
 
-        - ``"mitre"``: at a point where exactly two walls meet, one ending and the next
-          starting there, with the same ply thicknesses in the same order, both strips end on
-          the line that bisects the corner. Each ply row then meets the same row of the other
-          wall there, and the two rows share their nodes: conforming, with no ties.
+        - ``"auto"`` (default): mitre every point that allows it, and stand the other walls on
+          the face of the wall they meet. At a point where exactly two walls meet, one ending
+          and the next starting there, with the same ply thicknesses in the same order, both
+          strips end on the line that bisects the corner, and each ply row shares its nodes
+          with the same row of the other wall. At a T-junction, or a corner of two walls with
+          different plies, one wall (the web; at a corner the later one listed) stops at the
+          other's face, and that face has a node at each of the web's (``_wall_feet``). The mesh
+          then conforms, with no overlap. Only a wall that ends against a thicker one under a
+          web, two walls in line with different plies, and joints of four or more walls or
+          of walls too short for this are tied (as ``"tie"`` does, but with the thicker of two
+          walls as the master whichever is listed first).
+        - ``"butt"``: as ``"auto"``, but the walls of a corner are never mitred: the first one
+          listed runs on and the other stands on it. Only turns below about 17 degrees are
+          mitred.
+        - ``"mitre"``: as ``"auto"``, and refuses a section with any junction it cannot mitre.
         - ``"tie"``: strips end on their mid-line points, and later walls' end edges are tied
           into the earlier walls' strips (``ties``): each tied node moves with the master
-          strip at its own position. Where part of an end edge lies outside the master strip
-          (at a corner), that part is pinned to the strip's end, which stiffens the corner:
-          distortional (GBT) modes come out too stiff, and so do long 3D extrusions. At a
-          T-junction away from a wall end the whole edge lies inside the master strip, and
-          the tie is exact.
-        - ``"auto"`` (default): mitre every point that allows it and tie the others
-          (T-junctions, and corners whose walls differ in ply thickness or run against each
-          other). ``"mitre"`` refuses a section with any junction it cannot mitre.
+          strip at its own position. The strips overlap by half a thickness, and where part
+          of an end edge lies outside the master strip (at a corner), that part is pinned to
+          the strip's end. Both stiffen the joint, and on walls with a high in-plane Poisson's
+          ratio the error in the shear stiffness does not fall with the wall thickness
+          (D6 SM-022).
+
+        How the plies turn a corner is part of the section, not of the mesh. In a mitred corner
+        the plies turn with the wall, as in a wound or wrapped box, so the angle between the
+        walls changes by ``(eps_nn - eps_ss) sin(turn)`` when the walls strain by ``eps_ss`` along
+        and ``eps_nn`` through them, whatever their thickness. Walls with a high in-plane
+        Poisson's ratio (+-45 degree plies) strain very differently in the two directions, and
+        on a section of several cells this moves the shear stiffness by more than 10 %. A
+        butted corner has almost none of it, and nor do the thin-walled section's walls.
         """
-        if junctions not in ("auto", "mitre", "tie"):
-            raise ValueError(f"junctions must be 'auto', 'mitre' or 'tie', not {junctions!r}")
+        if junctions not in ("auto", "butt", "mitre", "tie"):
+            raise ValueError(f"junctions must be 'auto', 'butt', 'mitre' or 'tie', not {junctions!r}")
         corners = _mitre_points(section, laminates)
         joined = [pid for pid in section.points
                   if sum(pid in (w.start, w.end) for w in section.walls) > 1]
@@ -268,11 +381,16 @@ class SectionMesh:
                              "with the same ply thicknesses)")
         if junctions == "tie":
             corners = {}
+        if junctions == "butt":
+            corners = {pid: (i, j) for pid, (i, j) in corners.items() if _sine(section, i, j) < _MIN_SINE}
         normal_of = {w.wall_id: _wall_normal(section, w) for w in section.walls}
-        extend = _butt_extensions(section, laminates, corners) if junctions == "auto" else {}
-        extend_rate = _butt_extension_rates(section, laminates, corners) if junctions == "auto" else {}
+        extend = _butt_extensions(section, laminates, corners) if junctions in ("auto", "butt") else {}
         # walls on a mitred turn that the stack is too thick for: each fills its share of the turn
         fills = _turn_fills(section, laminates, corners, extend)
+        feet = _wall_feet(section, laminates, corners, rows_per_ply) if junctions in ("auto", "butt") else {}
+        extend = {(wid, pid): e for (wid, pid), e in extend.items() if pid not in feet}
+        extend_rate = {key: e for key, e in _butt_extension_rates(section, laminates, corners).items()
+                       if key[:2] in extend}
         used_laminates = sorted({w.laminate_id for w in section.walls})
         thickness_keys = [(int(lid), k) for lid in used_laminates for k in range(len(laminates[lid].plies))]
         velocity: Dict[Tuple[int, int], List[np.ndarray]] = {key: [] for key in thickness_keys}
@@ -293,11 +411,7 @@ class SectionMesh:
             n_vec = np.array([-t[1], t[0]])                 # x cross s, in (y, z)
             alpha = float(np.degrees(np.arctan2(t[1], t[0])))
             lam = laminates[w.laminate_id]
-            h = lam.thickness
-            # ply interfaces from the wall's mid-line: a laminate offset moves the stack along the normal
-            bounds = np.concatenate([[-0.5 * h], -0.5 * h + np.cumsum([p.thickness for p in lam.plies])]) \
-                + float(getattr(lam, "offset", 0.0))
-            rows = _rows(bounds, rows_per_ply)
+            rows = _rows(_interfaces(lam), rows_per_ply)
             ply_of_row = np.repeat(np.arange(len(lam.plies)), rows_per_ply)
 
             # normals of the walls before and after, where the corner is mitred
@@ -321,18 +435,38 @@ class SectionMesh:
 
             e0, e1 = extend.get((w.wall_id, w.start), 0.0), extend.get((w.wall_id, w.end), 0.0)
             fill = fills.get(w.wall_id)
-            nodes, elems = _structured_q8(place(rows, e0, e1) if fill is None else fill.place(w.wall_id, rows),
-                                          elements_along, len(rows) - 1)
+            f0, f1 = feet.get(w.start), feet.get(w.end)
+            columns = elements_along + sum(f.columns(w.wall_id) for f in (f0, f1) if f is not None)
+
+            def strip(rows, e0, e1, rows_of, origin=True):
+                """The ``(u, v)`` map of the strip; ``rows_of`` gives the row offsets of any laminate."""
+                at = place(rows, e0, e1, origin)
+                if f0 is None and f1 is None:
+                    return at
+                return _footed(at, rows, elements_along,
+                               None if f0 is None else f0.lines(w.wall_id, rows_of, origin),
+                               None if f1 is None else f1.lines(w.wall_id, rows_of, origin))
+
+            def rows_of(lid):
+                return _rows(_interfaces(laminates[lid]), rows_per_ply)
+
+            nodes, elems = _structured_q8(strip(rows, e0, e1, rows_of) if fill is None
+                                          else fill.place(w.wall_id, rows), columns, len(rows) - 1)
             for key in thickness_keys:
                 lid, k = key
-                drows = _rows(_interface_derivative(len(lam.plies), k), rows_per_ply) \
-                    if lid == w.laminate_id else np.zeros_like(rows)
+
+                def drows_of(other, lid=lid, k=k):
+                    n = len(laminates[other].plies)
+                    return _rows(_interface_derivative(n, k) if other == lid else np.zeros(n + 1), rows_per_ply)
+
+                drows = drows_of(w.laminate_id)
                 d0, d1 = extend_rate.get((w.wall_id, w.start, lid), 0.0), extend_rate.get((w.wall_id, w.end, lid), 0.0)
-                if not (np.any(drows) or d0 or d1):
+                if not (np.any(drows) or d0 or d1 or any(lid in f.laminates for f in (f0, f1) if f is not None)):
                     velocity[key].append(np.zeros_like(nodes))
                     continue
-                rate = place(drows, d0, d1, origin=False) if fill is None else fill.rate(w.wall_id, rows, drows)
-                velocity[key].append(_structured_q8(rate, elements_along, len(rows) - 1)[0])
+                rate = strip(drows, d0, d1, drows_of, origin=False) if fill is None \
+                    else fill.rate(w.wall_id, rows, drows)
+                velocity[key].append(_structured_q8(rate, columns, len(rows) - 1)[0])
             gv = 2 * (len(rows) - 1) + 1
             n_edge = gv                                      # nodes on the u = 0 (and u = 1) edge
             edges[(w.wall_id, w.start)] = list(range(offset, offset + n_edge))
@@ -355,7 +489,7 @@ class SectionMesh:
                 stations.append(station0 + e // (len(rows) - 1))
             all_nodes.append(nodes)
             offset += nodes.shape[0]
-            station0 += elements_along
+            station0 += columns
         nodes = np.vstack(all_nodes)
         # nodes of different walls that coincide only for these ply thicknesses (a thickness
         # change moves them apart: a butt joint's master edge node on the other wall's outer
@@ -365,11 +499,16 @@ class SectionMesh:
         # share their nodes by construction.
         rates = np.hstack([np.vstack(velocity[key]) for key in thickness_keys]) if thickness_keys \
             else np.zeros((nodes.shape[0], 0))
-        mitred = {n for (wid, pid), v in edges.items() if pid in corners for n in v}
+        mitred = {n for (wid, pid), v in edges.items()
+                  if pid in corners or (pid in feet and feet[pid].butted is None) for n in v}
         nodes, elements, rank = _merge_nodes(nodes, elements, return_map=True, rates=rates, shared=mitred)
         edges = {k: [int(rank[n]) for n in v] for k, v in edges.items()}
         tie_points: List[Tuple[int, int, float, float]] = []
-        ties = _junction_ties(section, nodes, elements, strips, edges, skip=set(corners), record=tie_points)
+        order = {pid: f.tied for pid, f in feet.items()}
+        if junctions != "tie":
+            order.update(_thicker_first(section, laminates, set(corners) | set(feet)))
+        ties = _junction_ties(section, nodes, elements, strips, edges, skip=set(corners), record=tie_points,
+                              order=order)
         velocities = {key: _merged_velocity(np.vstack(v), rank, nodes.shape[0]) for key, v in velocity.items()}
         return cls(nodes, elements, kinds, mids, thetas, alphas, mats, getattr(section, "section_id", None), ties,
                    plies, velocities, tie_points, stations)
@@ -707,6 +846,192 @@ def _butt_extensions(section, laminates, corners) -> Dict[Tuple[int, int], float
     return out
 
 
+#: sine of the smallest angle at which one wall can stand on another
+_MIN_SINE = 0.3
+
+
+def _sine(section, wall_i: int, wall_j: int) -> float:
+    """The sine of the angle between two walls (by id)."""
+    n0, n1 = (_wall_normal(section, w) for i in (wall_i, wall_j) for w in section.walls if w.wall_id == i)
+    return abs(float(n0[0] * n1[1] - n0[1] * n1[0]))
+
+
+class _Foot:
+    """A wall (the web) that ends on the face of the wall or walls it stands on.
+
+    The webs of ``_wall_feet``. The web stops at the face it meets, and the walls under it have
+    a line of nodes across them at every one of the web's rows, so the web's end nodes are
+    nodes of that face: conforming, with no overlap. The walls under it are either two walls
+    that carry on through the joint with the same plies (``through`` of two, meeting under
+    the web) or one wall that runs on to the web's far side (``through`` of one). In that
+    case a third wall (``butted``) may end against the first one's end, tied to it there.
+
+    All lines run along the web, and all positions are linear in the row offsets, so the same
+    code with the offsets' derivatives gives the nodes' velocities.
+    """
+
+    def __init__(self, section, laminates, pid, web, through, butted, rows_of):
+        self.point = np.asarray(section.points[pid], dtype=float)
+        self.web, self.through, self.butted = web, through, butted
+        self.laminates = {int(w.laminate_id) for w in [web, *through] + ([butted] if butted else [])}
+        #: walls whose end edges are tied at the point, the master first
+        self.tied = [] if butted is None else [through[0].wall_id, butted.wall_id]
+        self.frame = {}                                      # wall id -> (along, normal, +1 if it starts here)
+        for w in [web, *through] + ([butted] if butted else []):
+            n = _wall_normal(section, w)
+            self.frame[w.wall_id] = np.array([n[1], -n[0]]), n, 1.0 if w.start == pid else -1.0
+        tw, nw, sw = self.frame[web.wall_id]
+        rows = rows_of(web.laminate_id)
+        # the walls' end line follows one of the web's rows: the one nearest its mid-line where
+        # two walls meet under it, the one on the far side where one wall carries it
+        t0, _, s0 = self.frame[through[0].wall_id]
+        far = -s0 * float(t0 @ nw)                           # the web's normal, seen from the wall's end
+        # (rows as near as each other to 1 % of the thickness: the first, so that a small change of
+        # a ply thickness keeps the mesh)
+        near = np.flatnonzero(np.abs(rows) <= np.min(np.abs(rows)) + 0.01 * float(np.ptp(rows)))
+        self.row = int(near[0]) if len(through) == 2 else (len(rows) - 1 if far > 0 else 0)
+        #: the web's rows that stand on each wall, outwards from the end line
+        self.on: Dict[int, List[int]] = {}
+        for w in through:
+            t, _, s = self.frame[w.wall_id]
+            up = s * float(t @ nw) > 0.0
+            self.on[w.wall_id] = list(range(self.row + 1, len(rows)) if up else range(self.row - 1, -1, -1))
+        #: which face of each wall the web stands on: its last or its first row
+        self.face = {w.wall_id: -1 if sw * float(tw @ self.frame[w.wall_id][1]) > 0.0 else 0 for w in through}
+
+    def columns(self, wall_id: int) -> int:
+        """How many columns of elements lie under the web in this wall."""
+        return len(self.on.get(wall_id, []))
+
+    def _line(self, r, r_web, walls, origin):
+        """The point of the end line at offset ``r`` of ``walls`` (their mean, where two meet)."""
+        tw, nw, _ = self.frame[self.web.wall_id]
+        lam = np.mean([(r - r_web * float(nw @ self.frame[w.wall_id][1])) / float(tw @ self.frame[w.wall_id][1])
+                       for w in walls])
+        return (self.point if origin else 0.0) + r_web * nw + lam * tw
+
+    def lines(self, wall_id: int, rows_of, origin: bool = True):
+        """The lines across the wall at this end, from its end inwards: functions of the row
+        coordinate ``j`` (a row's number, halves between rows) that give a point."""
+        nw = self.frame[self.web.wall_id][1]
+        web = rows_of(self.web.laminate_id)
+        r_web = web[self.row]
+        if wall_id != self.web.wall_id:
+            w = next(x for x in [*self.through, self.butted] if x is not None and x.wall_id == wall_id)
+            own = rows_of(w.laminate_id)
+            t = self.frame[wall_id][0]
+            walls = [w] if w is self.butted else self.through
+
+            def line(m):
+                return lambda j: self._line(np.interp(j, np.arange(len(own)), own), r_web, walls, origin) + m * t
+            return [line(0.0)] + [line((web[i] - r_web) / float(t @ nw)) for i in self.on.get(wall_id, [])]
+
+        def end(j):
+            r = np.interp(j, np.arange(len(web)), web)
+            side = next((w for w in self.through if self.on[w.wall_id]
+                         and (j - self.row) * (self.on[w.wall_id][-1] - self.row) > 0.0), self.through[0])
+            t = self.frame[side.wall_id][0]
+            face = rows_of(side.laminate_id)[self.face[side.wall_id]]
+            return self._line(face, r_web, self.through, origin) + (r - r_web) / float(t @ nw) * t
+        return [end]
+
+
+def _footed(at, rows: np.ndarray, elements_along: int, first, last):
+    """The ``(u, v)`` map of a strip whose ends are set by feet: the lines of ``first`` and of
+    ``last`` (``_Foot.lines``, or ``None`` for an end of ``at``) bound a column each, and
+    ``elements_along`` columns fill the length between them."""
+    n = len(rows) - 1
+    head = first or [lambda j: np.array(at(0.0, j / n))]
+    tail = (last or [lambda j: np.array(at(1.0, j / n))])[::-1]
+    lines = head + tail
+    at_line = np.concatenate([np.arange(len(head)), len(head) - 1 + elements_along + np.arange(len(tail))])
+
+    def footed(u, v):
+        c = u * at_line[-1]
+        k = int(np.clip(np.searchsorted(at_line, c, side="right") - 1, 0, len(lines) - 2))
+        g = (c - at_line[k]) / (at_line[k + 1] - at_line[k])
+        p = (1.0 - g) * lines[k](v * n) + g * lines[k + 1](v * n)
+        return p[0], p[1]
+    return footed
+
+
+def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Dict[int, _Foot]:
+    """``{section point: _Foot}`` of the joints meshed with a wall standing on another's face:
+
+    - three walls, two of them within 30 degrees of a straight line: the third is the web. The two
+      meet under it if they could be mitred (``_mitre_points``); otherwise the thicker one
+      runs under the web and the other ends against it;
+    - two walls at a corner that cannot be mitred: the first wall listed runs on, the other
+      stands on it.
+
+    A web less than about 17 degrees off the wall it meets, and a joint whose walls are too short
+    for it, are left to the ties.
+    """
+    def rows_of(lid):
+        return _rows(_interfaces(laminates[lid]), rows_per_ply)
+
+    def stack(w):
+        lam = laminates[w.laminate_id]
+        return [p.thickness for p in lam.plies] + [float(getattr(lam, "offset", 0.0))]
+
+    feet: Dict[int, _Foot] = {}
+    for pid in section.points:
+        if pid in corners:
+            continue
+        walls = [w for w in section.walls if pid in (w.start, w.end)]
+        out = {}                                             # each wall's direction away from the point
+        for w in walls:
+            n = _wall_normal(section, w)
+            out[w.wall_id] = np.array([n[1], -n[0]]) * (1.0 if w.start == pid else -1.0)
+        butted = None
+        if len(walls) == 2:
+            through, web = walls[:1], walls[1]
+        elif len(walls) == 3:
+            pairs = [(float(out[a.wall_id] @ out[b.wall_id]), i) for i, (a, b) in
+                     enumerate([(walls[0], walls[1]), (walls[0], walls[2]), (walls[1], walls[2])])]
+            straight, i = min(pairs)
+            if straight > -np.cos(np.radians(30.0)):
+                continue
+            through, web = [w for k, w in enumerate(walls) if k != 2 - i], walls[2 - i]
+            a, b = stack(through[0]), stack(through[1])
+            if (through[0].end == pid) == (through[1].end == pid) or len(a) != len(b) \
+                    or not np.allclose(a, b, rtol=1e-12, atol=1e-15):
+                h0, h1 = (float(laminates[w.laminate_id].thickness) for w in through)
+                if h1 > h0 * (1.0 + 1e-3):
+                    through.reverse()
+                through, butted = through[:1], through[1]
+        else:
+            continue
+        if min(_sine(section, web.wall_id, w.wall_id) for w in walls if w is not web) < _MIN_SINE:
+            continue
+        feet[pid] = _Foot(section, laminates, pid, web, through, butted, rows_of)
+
+    # a wall must keep some length between its ends' lines on every row
+    for w in section.walls:
+        a, b = (np.asarray(p, dtype=float) for p in section.endpoints(w))
+        length = float(np.linalg.norm(b - a))
+        t = (b - a) / length
+        ends = [feet.get(w.start), feet.get(w.end)]
+        if ends == [None, None]:
+            continue
+        n_rows = len(rows_of(w.laminate_id))
+        s0 = np.zeros(n_rows) if ends[0] is None else \
+            np.array([(ends[0].lines(w.wall_id, rows_of)[-1](j) - a) @ t for j in range(n_rows)])
+        s1 = np.full(n_rows, length) if ends[1] is None else \
+            np.array([(ends[1].lines(w.wall_id, rows_of)[-1](j) - a) @ t for j in range(n_rows)])
+        if np.min(s1 - s0) < 0.2 * length:
+            for pid in (w.start, w.end):
+                feet.pop(pid, None)
+    return feet
+
+
+def _interfaces(lam) -> np.ndarray:
+    """Ply interfaces of a stack from the wall's mid-line: a laminate offset moves it along the normal."""
+    h = lam.thickness
+    return np.concatenate([[-0.5 * h], -0.5 * h + np.cumsum([p.thickness for p in lam.plies])]) \
+        + float(getattr(lam, "offset", 0.0))
+
+
 def _rows(bounds: np.ndarray, rows_per_ply: int) -> np.ndarray:
     """Offsets of the element rows through a stack with ply interfaces at ``bounds`` (linear in them)."""
     rows: List[float] = []
@@ -750,20 +1075,41 @@ def _merged_velocity(v: np.ndarray, rank: np.ndarray, n: int) -> np.ndarray:
     return out / count[:, None]
 
 
+def _thicker_first(section, laminates, skip) -> Dict[int, List[int]]:
+    """``{section point: [thicker wall, thinner wall]}`` of the points where two walls in line with
+    different thicknesses are tied. The thinner wall's end edge lies on the thicker one's, so every
+    tied node is on its master. The other way round the part of the thicker wall's end face
+    beyond the thinner wall would be pinned to that wall's corner (SM-023)."""
+    out: Dict[int, List[int]] = {}
+    for pid in section.points:
+        if pid in skip:
+            continue
+        walls = [w for w in section.walls if pid in (w.start, w.end)]
+        if len(walls) != 2:
+            continue
+        h0, h1 = (float(laminates[w.laminate_id].thickness) for w in walls)
+        if h1 > h0 * (1.0 + 1e-3):
+            out[pid] = [walls[1].wall_id, walls[0].wall_id]
+    return out
+
+
 def _junction_ties(section, nodes, elements, strips, edges,
-                   skip=frozenset(), record=None) -> Dict[int, List[Tuple[int, float]]]:
+                   skip=frozenset(), record=None, order: Optional[Mapping[int, List[int]]] = None) -> Dict[int, List[Tuple[int, float]]]:
     """Tie each wall's end edge into the strips of the walls listed before it at that point.
 
     At a section point the first wall listed is the master. Every later wall's end-edge
     node that is not already a node of an earlier wall's strip there becomes the
     interpolation of the earlier strip's element nearest to it (the point clamped into the
     element). Ties onto tied nodes are resolved, so masters are always free nodes.
+    ``order`` names the walls to tie at some points, the master first (``_Foot.tied``).
     """
     ties: Dict[int, List[Tuple[int, float]]] = {}
     for pid in section.points:
         if pid in skip:
             continue
         walls = [w.wall_id for w in section.walls if pid in (w.start, w.end)]
+        if order is not None and pid in order:
+            walls = order[pid]
         for k, wid in enumerate(walls[1:], start=1):
             earlier = [e for v in walls[:k] for e in strips[v]]
             earlier_nodes = {int(n) for e in earlier for n in elements[e]}

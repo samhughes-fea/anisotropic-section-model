@@ -184,7 +184,11 @@ def check(r):
                     c.true(f"{name}: mode switch flagged as a near tie", v["near_tie"], ref="critical().near_tie")
                     continue
                 # exact at the point, whether or not another point is close to it
-                c.close(name, v["d_exposure"], v["fd"], rtol=RTOL[model], ref="rebuilt sections, central difference")
+                # (a derivative below 1 % of the exposure per degree is lost in the difference's round-off, so it is
+                # checked against that)
+                floor = 1e-2 * v["exposure"] if label.endswith("angle") else 0.0
+                c.close(name, v["d_exposure"], v["fd"], rtol=RTOL[model], ref="rebuilt sections, central difference",
+                        scale=max(abs(v["fd"]), floor))
     for model in ("thin", "solid"):
         row = r[model]["params"]["L3.p1.thickness"]
         top = [v["d_exposure"] for v in row.values() if place(v["position"]) == "top flange"]

@@ -105,7 +105,7 @@ def free_strain_derivative(an, load, param, V: Optional[Array]) -> Array:
         speed = float(np.abs(V).max()) if V is not None else 0.0
         if speed == 0.0:
             return np.zeros((len(an._points), 6))
-        h = _MOVE_STEP * float(np.ptp(mesh.nodes, axis=0).max()) / speed
+        h = _MOVE_STEP * mesh.size / speed
     else:
         h = _ANGLE_STEP
     f = {k: _free_strains(_moved_mesh(mesh, param, V, k * h), load) for k in (-2, -1, 1, 2)}
@@ -268,12 +268,12 @@ def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
         dg, dgd = dg + dT @ z0[:n], dgd + dT @ z0[n:] / L
     # the beam strains: the least-squares fit of Z psi to the strains of the rigid fit
     # (hygrothermal._beam_strains)
-    rows = S.free_rows
+    free = an.node_map.restrict
     D = an._matrices["D_modes"]
     dD, _ = constraint_rate(an, rates, V, dT)
     R, dR = an._full_modes, S.dmodes
-    Xf = np.linalg.inv(D.T @ R[rows])
-    dXf = -Xf @ (dD.T @ R[rows] + D.T @ dR[rows]) @ Xf
+    Xf = np.linalg.inv(D.T @ free(R))
+    dXf = -Xf @ (dD.T @ free(R) + D.T @ free(dR)) @ Xf
     c, cd = Xf @ (D.T @ z0[:n]), Xf @ (D.T @ z0[n:]) / L
     dc = dXf @ (D.T @ z0[:n]) + Xf @ (dD.T @ z0[:n] + D.T @ dz0[:n])
     dcd = (dXf @ (D.T @ z0[n:]) + Xf @ (dD.T @ z0[n:] + D.T @ dz0[n:])) / L

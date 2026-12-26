@@ -53,7 +53,8 @@ wall it gives the free resultants `h = [N_ht; M_ht]` (6), LCM's
 with `e = [eps_xx, eps_ss, gamma_xs, kappa_xx, kappa_ss, kappa_xs]`.
 
 **Condensed law.** The beam theory releases `r = {N_ss, M_ss}` (`hoop="free"`) or
-`r = {N_ss}` with `kappa_ss = 0` (`hoop="restrained"`), as in R2. Setting the released
+`r = {N_ss}` with `kappa_ss = 0` (`hoop="restrained"`), as in R2. The standard section, which
+moves in its own plane (R2 section 3.10), releases nothing: `h_c = h`, and the movement joins `w`. Setting the released
 rows of (R14.1) to zero gives
 `e_r = ABD_rr^-1 (h_r - ABD_rk e_k)`. The kept forces `f` are then
 
@@ -518,15 +519,16 @@ point on demand.
   each cap's torque) move the free twist by a third (2.6e-5 against the walls' 3.7e-5 and
   the shell's 3.65e-5 rad/m), converged in the mesh. The caps-minus-webs distortion of the
   end zone, a difference of large terms of the same sign, is not sensitive to it.
-- **Unsymmetric walls on a closed section need `hoop="restrained"`.** A wall with `B != 0`
-  bends in `s` under its own free expansion. `hoop="free"` (the default, A3 of R2) releases
+- **Unsymmetric walls on a closed section: not `hoop="free"`.** A wall with `B != 0`
+  bends in `s` under its own free expansion. The standard section holds the walls together
+  and has the right answer by itself. Of the rigid section's options `hoop="free"` releases
   `M_ss`, so that bending is free and its coupling with `kappa_xs` twists the walls; on a
   closed section the walls cannot curl round independently, and the 2D mesh, which knows
   no hoop option, holds them. On the 0.4 × 0.2 m box of [0/45/90/−30] walls under a
   temperature linear through each ply (−100 ± 10 K), the free twist is 1.96e-3 rad/m with
-  `hoop="free"` against 3.66e-4 with `"restrained"` and 3.77e-4 on the 2D mesh (converged);
-  the stretch is within 10 % and 0.2 %. With `B = 0` both options agree with the 2D mesh.
-  Use `"restrained"` for the thermal free beam of a closed section with unsymmetric walls
+  `hoop="free"` against 3.66e-4 with the standard section and with `"restrained"`, and 3.77e-4 on
+  the 2D mesh (converged); the stretch is within 10 % and 0.2 %. With `B = 0` all three agree with
+  the 2D mesh
   (`tests/test_general_free_strains.py`).
 - **Profiles on a 2D mesh need ply tags.** A `ThroughThicknessProfile`, or a `PlyProfile`
   that varies across its ply, is read on a mesh from `SectionMesh.from_thin_walled`; on

@@ -52,7 +52,7 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -61,7 +61,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.mode_basis import ModeBasis
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 18)
+SECTION_API_VERSION: Tuple[int, int] = (3, 22)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -280,6 +280,25 @@ def _hygrothermal_fields(analysis, loads: Optional[Mapping[str, Any]]) -> Option
     return out
 
 
+#: elements of order 4 along each wall of a section with a mode basis: the slowest decaying
+#: modes' rates are within 2 % of a fully refined mesh's (R2 section 3.12)
+_WALL_ELEMENTS = 2
+
+
+def _shear_deformable(analysis):
+    """The walls of a ``ThinWalledSectionAnalysis`` as a ``SolidSectionAnalysis`` on ``solid.WallMesh``."""
+    from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+    from anisotropic_section_model.solid.wall_mesh import WallMesh
+
+    if analysis.hoop != "deformable" or analysis.junctions != "points":
+        raise NotImplementedError('a thin-walled mode basis needs hoop="deformable" and junctions="points", got '
+                                  f"hoop={analysis.hoop!r} and junctions={analysis.junctions!r}")
+    rates = analysis.initial_curvature
+    return SolidSectionAnalysis(WallMesh.from_thin_walled(analysis.section, analysis.laminates,
+                                                          elements_along=_WALL_ELEMENTS),
+                                initial_curvature=rates if any(rates) else None)
+
+
 @dataclass(frozen=True)
 class SectionAnalysis:
     """Section stiffness and properties at one station, in frame B (module docstring).
@@ -364,8 +383,8 @@ class SectionAnalysis:
         section (``CrossSectionModes.shape_moments``), in the solvers' own coordinates, used
         only to align the bases of neighbouring sections (``gbt_alignment``).
     tapered : bool
-        The section carries a taper coupling (``with_taper``), which refuses it (a second call
-        would add the coupling again).
+        The section carries a taper coupling (``with_taper``, or ``from_thin_walled`` with
+        ``gbt_neighbours``); ``with_taper`` refuses it (a second call would add the coupling again).
     taper_parts : dict or None
         The taper's split by laminate (``SectionTaper.parts``: rows of ``section_taper.txt``),
         when it has one.
@@ -388,8 +407,8 @@ class SectionAnalysis:
         carry the fields' amplitudes ``q`` (``solid.mode_basis``): stiffness on ``[q', q]``,
         mass on ``q``, a label per field and support rows. The first six fields are the
         plane-section motions on ``axes.DISPLACEMENTS``; the other amplitudes are scalars.
-        2D sections only, built on request (``from_solid(mode_basis=)``); ``None``
-        otherwise (contract v3.5). On a curved or twisted section the amplitudes are in the
+        Built on request (``from_solid(mode_basis=)``, and ``from_thin_walled(mode_basis=)``
+        since contract v3.22); ``None`` otherwise (contract v3.5). On a curved or twisted section the amplitudes are in the
         turning frame, the frame's turning is in the stiffness and ``mode_basis.rates`` are
         the rates in B, the ``initial_curvature`` (contract v3.6). On a section solved with
         ``taper_rates`` it also carries ``stiffness_rate``, ``mass_rate`` and
@@ -748,6 +767,11 @@ class SectionAnalysis:
         gbt_wall_theory: str = "kirchhoff",
         gbt_shear_model=None,
         hygrothermal: Optional[Mapping[str, Any]] = None,
+        gbt_neighbours: Optional[Sequence[Any]] = None,
+        gbt_step: Optional[float] = None,
+        *,
+        mode_basis: Optional[str] = None,
+        mode_basis_modes: int = 0,
     ) -> "SectionAnalysis":
         """From a ``ThinWalledSectionAnalysis`` (its engine-frame matrices, converted to B).
 
@@ -762,7 +786,44 @@ class SectionAnalysis:
         ``hygrothermal`` (name -> load, any load ``ThinWalledSectionAnalysis.hygrothermal``
         takes) fills ``SectionAnalysis.hygrothermal`` with each load's free beam (contract
         v3.7), on the analysis the section is built from (rebuilt with ``hoop="restrained"`` for GBT).
+
+        ``gbt_neighbours`` makes ``gbt_stiffness`` that of a section changing shape along the
+        beam, whose bending, shear and torsion load the distortional modes
+        (``thin_walled.gbt_taper``, R5 section 3.12): the analyses of the same walls at
+        ``-2, -1, +1, +2`` times ``gbt_step`` along the beam, in the same fixed axes. For a
+        beam element take ``gbt_step`` as half its length. The taper's coupling of the beam strains goes into the
+        6 x 6, Benscoter and third-order stiffness too and the section is marked ``tapered``,
+        so ``with_taper`` refuses it. The mass and the geometric and Brazier terms stay the
+        prismatic station's.
+
+        ``mode_basis`` (``"beam"`` or ``"spectral"``, with ``mode_basis_modes`` decaying modes)
+        also builds that basis of section fields, as ``from_solid`` does (contract v3.22). Fields
+        that decay along the beam need walls that shear, so the whole section is then solved on
+        shear-deformable walls (``solid.WallMesh``, R2 section 3.12): its 6 x 6 is the basis' own
+        and may differ from ``analysis.stiffness``, by up to 5 % in ``GJ`` with sandwich walls
+        and by 2 to 4 % on open sections. It carries no third-order data, and ``hygrothermal`` takes the loads of
+        ``SolidSectionAnalysis.hygrothermal``. For more elements along the walls build the
+        ``WallMesh`` and use ``from_solid``.
         """
+        if mode_basis is not None:
+            if gbt or gbt_modes or gbt_shear_modes or gbt_neighbours is not None:
+                raise ValueError("a thin-walled section carries GBT matrices or a mode_basis, not both: they are "
+                                 "built on different walls")
+            return dataclasses.replace(
+                cls.from_solid(_shear_deformable(analysis), section_id, mode_basis=mode_basis,
+                               mode_basis_modes=mode_basis_modes, hygrothermal=hygrothermal), source="thin_walled")
+        if mode_basis_modes:
+            raise ValueError("mode_basis_modes needs a mode_basis")
+        if (gbt_neighbours is None) != (gbt_step is None):
+            raise ValueError("gbt_neighbours and gbt_step go together: give both or neither")
+        if gbt_neighbours is not None:
+            if len(gbt_neighbours) != 4:
+                raise ValueError(f"gbt_neighbours takes four analyses, at -2, -1, +1 and +2 steps; got {len(gbt_neighbours)}")
+            if not gbt_modes:
+                raise ValueError("gbt_neighbours needs distortional modes (gbt_modes); for a rigid section use with_taper")
+            if hygrothermal:
+                raise NotImplementedError("gbt_neighbours on a section that carries hygrothermal loads: the free beam "
+                                          "strains would change with the taper's coupling and are not derived yet")
         if (gbt or gbt_modes or gbt_shear_modes) and any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0))):
             raise NotImplementedError(
                 "GBT matrices of a section solved with initial_curvature are not checked yet; "
@@ -805,6 +866,17 @@ class SectionAnalysis:
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
             G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
             brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
+            if gbt_neighbours is not None and gbt_step is not None:
+                from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
+
+                near = [CrossSectionModes(a, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
+                        for a in gbt_neighbours]
+                tapered = TaperedCrossSectionModes([*near[:2], modes, *near[2:]], gbt_step)
+                K_gbt = tapered.stiffness(gbt_modes, gbt_shear_modes)
+                dK = tapered.beam_coupling()
+                for A in (K, KB, K3):
+                    if A is not None:
+                        A[:6, :6] += dK
         out = cls(
             K,
             C,
@@ -832,6 +904,7 @@ class SectionAnalysis:
             frame=ENGINE_FRAME,
             initial_curvature=rates if curved else None,
             hygrothermal=hygro,
+            tapered=gbt_neighbours is not None,
         )
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()
@@ -845,7 +918,9 @@ class SectionAnalysis:
                    mode_basis_modes: int = 0,
                    hygrothermal: Optional[Mapping[str, Any]] = None, *,
                    mode_basis_geometric: bool = False,
-                   prestress_loads: Optional[Mapping[str, Any]] = None) -> "SectionAnalysis":
+                   prestress_loads: Optional[Mapping[str, Any]] = None,
+                   mode_basis_geometric_tensor: bool = False,
+                   mode_basis_brazier: bool = False) -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -867,6 +942,11 @@ class SectionAnalysis:
         ``mode_basis.frequency_limit`` give the section's cut-on frequencies and the first
         one the basis misses (contract v3.18, R17 section 3.7).
 
+        ``mode_basis_geometric_tensor=True`` fills ``mode_basis.geometric_tensor`` (the
+        geometric stiffness of every unit state of ``[q'; q]``, for a prebuckling state that
+        holds warping, distortion or decaying fields) and ``mode_basis_brazier=True``
+        ``mode_basis.brazier`` (contract v3.19, R17 section 3.9).
+
         ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
         fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a
         ``mode_basis``, ``mode_basis.loads`` with its load vectors (contract v3.7).
@@ -883,9 +963,11 @@ class SectionAnalysis:
 
             basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes),
                                      loads=dict(hygrothermal) if hygrothermal else None,
-                                     geometric=mode_basis_geometric, prestress_loads=prestress_loads)
-        elif mode_basis_geometric or prestress_loads:
-            raise ValueError("mode_basis_geometric and prestress_loads need a mode_basis")
+                                     geometric=mode_basis_geometric, prestress_loads=prestress_loads,
+                                     geometric_tensor=mode_basis_geometric_tensor, brazier=mode_basis_brazier)
+        elif mode_basis_geometric or prestress_loads or mode_basis_geometric_tensor or mode_basis_brazier:
+            raise ValueError("mode_basis_geometric, mode_basis_geometric_tensor, mode_basis_brazier and "
+                             "prestress_loads need a mode_basis")
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)

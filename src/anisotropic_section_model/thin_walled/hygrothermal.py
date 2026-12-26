@@ -128,7 +128,7 @@ _STATES = (HygrothermalState, ThroughThicknessProfile)
 _ENGINE = HygrothermalEngine()
 _NULL = HygrothermalState()
 #: released wall resultants (indices in ``WallLaminate.ABD`` order) for each hoop option
-_RELEASED = {"free": (1, 4), "restrained": (1,)}
+_RELEASED: Mapping[str, Tuple[int, ...]] = {"free": (1, 4), "restrained": (1,), "deformable": ()}
 
 
 def state_function(load: HygrothermalLoad, section=None) -> Callable[[int, Array], WallState]:
@@ -201,7 +201,8 @@ def released_indices(hoop: str) -> Tuple[int, ...]:
 
 
 def condensed_free_resultants(laminate: WallLaminate, h6: npt.ArrayLike, hoop: str = "free") -> Array:
-    """Free resultants (4,) of the kept wall law, order ``WALL_STRAINS``.
+    """Free resultants (4,) of the kept wall law, order ``WALL_STRAINS``; all six as they are for
+    ``hoop="deformable"``, whose wall law releases none.
 
     ``h_c = h_k - ABD_kr ABD_rr^-1 h_r`` with ``r`` the released resultants (``N_ss``,
     and ``M_ss`` with ``hoop="free"``) and ``k`` the kept strains
@@ -209,6 +210,8 @@ def condensed_free_resultants(laminate: WallLaminate, h6: npt.ArrayLike, hoop: s
     """
     h = np.asarray(h6, dtype=np.float64)
     rel = list(released_indices(hoop))
+    if not rel:
+        return h.copy()
     keep = [0, 2, 3, 5]
     K = laminate.ABD()
     return np.asarray(h[keep] - K[np.ix_(keep, rel)] @ np.linalg.solve(K[np.ix_(rel, rel)], h[rel]),
@@ -299,8 +302,9 @@ class HygrothermalSectionResponse:
         held straight. When the 6 x 6 stiffness is unbounded (all walls collinear) only
         the classical forces ``[N, M_y, M_z, T]`` are given (``classical_stiffness``) and the
         shear forces are NaN.
-    warping : ndarray (n_dof,)
-        Warping of the free beam at the wall nodes.
+    warping : ndarray (n_law_dof,)
+        Warping of the free beam at the wall nodes, followed for a deformable section by its
+        movement in its plane.
     """
 
     analysis: "ThinWalledSectionAnalysis" = field(repr=False)
@@ -316,7 +320,13 @@ class HygrothermalSectionResponse:
     def wall_strains_at(self, wall_id: int, s: float) -> Array:
         """Kept wall strains (4,) of the free beam at distance ``s`` along a wall, order ``WALL_STRAINS``."""
         g = self.analysis.point_at(wall_id, s)
-        return np.asarray(g.Z @ self.free_strains + g.B_local @ self.warping[g.dofs], dtype=np.float64)
+        return np.asarray(self.law_strains_at(wall_id, s)[g.law.kept], dtype=np.float64)
+
+    def law_strains_at(self, wall_id: int, s: float) -> Array:
+        """Wall strains of the free beam at distance ``s`` along a wall as the section's wall law
+        takes them (``ThinWalledSectionAnalysis.law_strains_at``)."""
+        g = self.analysis.point_at(wall_id, s).law
+        return np.asarray(g.Z @ self.free_strains + g.warping_strains(self.warping[g.dofs]), dtype=np.float64)
 
     def residual_wall_forces_at(self, wall_id: int, s: float) -> Array:
         """Kept wall forces (4,) of the free beam, ``K e - h_c``, order ``[N_xx, N_xs, M_xx, M_xs]``.
@@ -324,20 +334,20 @@ class HygrothermalSectionResponse:
         Self-equilibrated over the section: they add up to zero section forces.
         """
         an = self.analysis
-        g = an.point_at(wall_id, s)
+        g = an.point_at(wall_id, s).law
         lam = an.laminates[an.section.wall(wall_id).laminate_id]
         h = wall_free_resultants(lam, self.state_at(wall_id, g.position))
-        return np.asarray(g.K @ self.wall_strains_at(wall_id, s) - condensed_free_resultants(lam, h, an.hoop),
-                          dtype=np.float64)
+        f = g.K @ self.law_strains_at(wall_id, s) - condensed_free_resultants(lam, h, an.hoop)
+        return np.asarray(f[g.kept], dtype=np.float64)
 
 
 def solve(analysis: "ThinWalledSectionAnalysis", load: HygrothermalLoad) -> HygrothermalSectionResponse:
     """Free beam strains, thermal section forces and warping of ``analysis`` under ``load``."""
     at = state_function(load, analysis.section)
-    nd = analysis.n_dof
+    nd = analysis.n_law_dof
     rw = np.zeros(nd)
     f0 = np.zeros(6)
-    for g in analysis._gauss_points:
+    for g in (p.law for p in analysis._gauss_points):
         lam = analysis.laminates[analysis.section.wall(g.wall_id).laminate_id]
         state = at(g.wall_id, g.position)
         if state.is_null:
@@ -345,7 +355,7 @@ def solve(analysis: "ThinWalledSectionAnalysis", load: HygrothermalLoad) -> Hygr
         hc = condensed_free_resultants(lam, wall_free_resultants(lam, state), analysis.hoop)
         np.add.at(rw, g.dofs, g.weight * g.B_local.T @ hc)
         f0 += g.weight * g.Z.T @ hc
-    S = analysis._system
+    S = analysis._system.toarray()
     rhs = np.zeros(S.shape[0])
     rhs[:nd] = rw
     rhs[nd:nd + 6] = f0

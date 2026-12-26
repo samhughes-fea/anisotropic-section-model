@@ -29,6 +29,73 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.22 (next): a mode basis on thin-walled sections
+
+Theory in [R2](../r/R2_coupled_thin_walled.md) section 3.12. `SectionAnalysis.from_thin_walled`
+takes two more keyword arguments, as `from_solid` has them:
+
+- `mode_basis`: `"beam"` or `"spectral"`. Fills `mode_basis`, and `mode_basis.loads` with the
+  `hygrothermal` loads.
+- `mode_basis_modes`: the number of decaying modes of the `"spectral"` basis.
+
+No field is added, renamed or reshaped, and without `mode_basis` nothing changes. With it the
+whole section is solved on shear-deformable walls, so its 6 x 6, mass and free strains are
+those the basis holds. There is no third-order data then, and GBT matrices cannot be asked
+for with it. 1d-fem's mode-basis element reads the section as it reads a 2D one.
+
+### v3.21 (next): GBT sections that change shape along the beam
+
+Theory in [R5](../r/R5_gbt.md) section 3.12. `SectionAnalysis.from_thin_walled` takes two more
+optional arguments, given together, for a section with distortional modes:
+
+- `gbt_neighbours`: the thin-walled analyses of the same walls at `-2, -1, +1, +2` steps along
+  the beam, in the same fixed axes, for the section in the middle.
+- `gbt_step`: the distance between them, half the length of the beam element that takes the
+  section.
+
+No field is added, renamed or reshaped: `gbt_stiffness`, `stiffness`, `benscoter_stiffness`
+and `third_order_stiffness` hold the change of shape, in the same strain order, and `tapered`
+is true, so `with_taper` refuses the section. 1d-fem picks each element's stations and aligns
+the sections along the beam as before (`align_gbt_pair`).
+
+### v3.20 (next): continuing a mode basis from station to station
+
+P2c of the response-mode plan, part 2; theory in [R5](../r/R5_gbt.md) section 3.11. Every
+`mode_basis` carries one more optional field, and the contract gains a pair function:
+
+- `moments` (n, 63): each field's signature, the moments of its displacement (engine
+  components `x, y, z`) against the monomials of degree up to 5 in the section coordinates
+  scaled to its bounding box. Rows follow the amplitudes; the columns stay in the engine
+  components in either frame.
+- `mode_basis_alignment.align_mode_basis(reference, section)`: takes two `SectionAnalysis`
+  objects carrying a `mode_basis` (or two `ModeBasis` objects) in the same frame with the
+  same number of fields, and returns `section` with its non-rigid fields turned to continue
+  `reference`'s, and `{"R", "transform", "match"}` (`q_new = transform q`). The first six
+  fields stay. 1d-fem walks its elements and calls it per pair, as for `align_gbt_pair`.
+  A `match` below `MIN_MATCH` is logged.
+
+### v3.19 (next): general prestress and Brazier terms of the mode basis
+
+P2c of the response-mode plan, part 1; theory in [R17](../r/R17_section_dynamics.md)
+section 3.9. Two more optional fields of `mode_basis`, both `None` unless asked for
+(`SectionAnalysis.from_solid(mode_basis_geometric_tensor=True, mode_basis_brazier=True)`),
+in frame B:
+
+- `geometric_tensor` (2n, 2n, 2n): `T[i]` is the geometric stiffness of the unit state `i`
+  of `[q'; q]`. A prebuckling state `E = [q0'; q0]` in this basis adds
+  `1/2 [q'; q]^T (sum_i E_i T[i]) [q'; q]` to the energy per unit length
+  (`mode_basis.prestress_stiffness(state=E)`). Give a state's stresses once: as section
+  forces through `geometric`, or as amplitudes through this tensor. Its first index maps
+  with the amplitudes.
+- `brazier` `(T, Q)`: `T` (n - 6, 2, 2n) and `Q` (n - 6, n - 6, 2, 2) over the non-rigid
+  fields, the curvature index `(kappa_X, kappa_Y)`; under curvatures `kappa` and non-rigid
+  amplitudes `a` the energy per unit length gains
+  `a_k kappa_c T[k, c] E + 1/2 Q[k, l, c, d] a_k a_l kappa_c kappa_d`
+  (`mode_basis.brazier_energy`), as `gbt_brazier` does for the GBT modes.
+
+On a tapered section both are the station's values. A beam code gates on the fields, not
+on the minor number.
+
 ### v3.18 (next): frequency limits of the mode basis
 
 B1 of the parity plan, part 2; theory in [R17](../r/R17_section_dynamics.md) section 3.7.
@@ -464,6 +531,8 @@ A matrix on strains maps as `T K T^T`; a vector as `T v`.
 - `with_taper(taper)`: adds `taper.matrix()`, in B (below).
 - `gbt_alignment.align_gbt_pair`, `mass_transform`: take two B sections. The turn acts on
   the GBT amplitudes only, which v3 does not re-sign.
+- `mode_basis_alignment.align_mode_basis` (3.20): takes two sections in the same frame.
+  The turn acts on the non-rigid amplitudes only, which no frame change re-signs.
 
 **Derivatives.**
 
@@ -522,7 +591,8 @@ Functions in the contract: `SectionAnalysis.from_isotropic`, `from_matrices`,
 `thin_walled.layup_sensitivity.section_analysis_derivative` (the station's derivative as a
 `SectionAnalysisDerivative` of plain engine-frame arrays: `stiffness` with its taper,
 `classical_stiffness`, `mass_matrix`, Benscoter, second-order, axial points, GBT);
-`gbt_alignment.align_gbt_pair` and `mass_transform` (1d-fem walks its elements);
+`gbt_alignment.align_gbt_pair` and `mass_transform`, and
+`mode_basis_alignment.align_mode_basis` (1d-fem walks its elements);
 `thin_walled.layup_sensitivity.section_derivative` and
 `solid.layup_sensitivity.solid_section_derivative` (with `taper=`), and the taper builders
 `thin_walled.taper.section_taper` and `solid.taper.solid_section_taper`.

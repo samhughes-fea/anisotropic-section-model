@@ -182,7 +182,7 @@ class FormulationWriter:
             length.append(sec.length(w))
             thickness.append(lam.thickness)
             n_gauss.append(n_g[w.wall_id])
-            K.append(wall_law(lam, an.hoop))
+            K.append(wall_law(lam, "free" if an.deformable else an.hoop))
         self._walls = WallField(
             np.array(ids, dtype=int), np.array(lids, dtype=int),
             np.array(start, dtype=int), np.array(end, dtype=int),
@@ -200,8 +200,9 @@ class FormulationWriter:
         omega, omega_s, strains, Nxx, Nxs, Mxx, Qx, K = [], [], [], [], [], [], [], []
         for g, wall_id, position, e, si in self._gauss_rows():
             om, om_s = an._omega_at(g)
-            resultants = g.K @ e
-            e_rate = an.wall_strains_at(wall_id, si, f_rate)
+            law = g.law
+            resultants = (law.K @ an._law_strains(g, self.forces))[law.kept]
+            rate = (law.K @ an._law_strains(g, f_rate))[law.kept]
             wall_ids.append(wall_id)
             s.append(si)
             pos.append(position)
@@ -213,7 +214,7 @@ class FormulationWriter:
             Nxx.append(resultants[0])
             Nxs.append(resultants[1])
             Mxx.append(resultants[2])
-            Qx.append((g.K @ e_rate)[2])
+            Qx.append(rate[2])
             K.append(g.K)
         self._gauss = GaussField(
             np.array(wall_ids, dtype=int), np.array(s), np.stack(pos), np.array(wgt),

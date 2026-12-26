@@ -75,7 +75,7 @@ and stretch.
   thin-wall 6 × 6 gives +5.53°, a 0.05 % difference. The twist rate is constant, because
   the axial force is. An uncoupled box would not twist at all.
 - **CAS under a 20 N flapwise tip force** (along +X) twists by −2.47° about Z at the tip, against −2.49° from
-  the beam (0.7 %). The twist rate follows the bending moment, which falls to zero at the
+  the beam (0.6 %). The twist rate follows the bending moment, which falls to zero at the
   tip, so the twist curve flattens there.
 
 The shell falls slightly below the beam near the root. That is the clamp stopping the

@@ -31,6 +31,11 @@ version, date, command and SHA-256 of every input. A test fails if the writer wo
 anything else, so a changed input is rerun (`--opensg`, `golden-change`) and never silently stale.
 `_work/`, where the yaml and OpenSG's output go, is git-ignored.
 
+`recovery.py` adds the stresses under each section force, a uniform temperature change and three
+failure criteria on ANBA4's ten `T6` meshes; `--opensg` reruns it (about 2.5 minutes) and its
+numbers are in `opensg_recovery_reference.json` and [RECOVERY_RESULTS.md](RECOVERY_RESULTS.md).
+The thin-walled section is compared with OpenSG's shell walls in `benchmarks/opensg_same_walls`.
+
 ## Results
 
 See [RESULTS.md](RESULTS.md), which `run.py` writes, and [V10](../../docs/v/V10_opensg.md).
