@@ -78,15 +78,13 @@ def hygrothermal_derivative(an, load, param, d=None) -> ThinHygrothermalDerivati
     as ``hygrothermal`` takes it. ``d`` is the engine-frame ``section_derivative`` of ``an``
     for ``param`` (taken when not given), for the stiffness's share of the forces.
     """
-    from anisotropic_section_model.thin_walled.layup_sensitivity import (_engine_section_derivative,
+    from anisotropic_section_model.thin_walled.layup_sensitivity import (_engine_section_derivative, _points_only,
                                                                          _system_derivative, _with_multipliers,
                                                                          laminate_derivative,
                                                                          wall_law_derivative)
 
     an._require_straight("hygrothermal")
     r = an.hygrothermal(load)
-    from anisotropic_section_model.thin_walled.layup_sensitivity import _points_only
-
     _points_only(an, "the layup derivatives of hygrothermal loads")
     nd = an.n_law_dof
     S = an._system.toarray()
