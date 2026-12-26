@@ -42,7 +42,7 @@ requests.
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
-| [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Fixed | #PRN | next |
+| [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Fixed | #433 | next |
 | [SM-026](#sm-026) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
@@ -1115,7 +1115,7 @@ elements along a wall. `junctions="tie"` keeps the listing order, as documented.
 
 ### SM-024
 
-**Status:** Fixed in #PRN, found 2026-12-25 ([#397](https://github.com/samhughes-fea/anisotropic-section-model/issues/397)).
+**Status:** Fixed in #433, found 2026-12-25 ([#397](https://github.com/samhughes-fea/anisotropic-section-model/issues/397)).
 
 **Symptom.** A beam on a tapered section's mode basis (`solid_mode_basis` on
 `SolidSectionAnalysis(taper_rates=)`, contract 3.13) misses the beam on the same stations' 6 × 6.
