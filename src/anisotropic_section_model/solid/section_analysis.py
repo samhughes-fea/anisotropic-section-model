@@ -139,6 +139,18 @@ def _operators(y: float, z: float, N: npt.NDArray[np.float64], dN: npt.NDArray[n
     return Z, B, Nx
 
 
+def field_strain(y: float, z: float, g, grad, rates: Optional[Tuple[float, float, float]]):
+    """Strains (6,) at ``(y, z)`` of a displacement field that does not change along the beam:
+    its value ``g`` (3,) and gradients along ``y`` and ``z``, ``grad`` (2, 3), there; ``rates``
+    the beam's initial twist and curvatures (``_curved``) or None."""
+    N = np.array([1.0, 0.0, 0.0])
+    dN = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    Z, B, Nx = _operators(y, z, N, dN)
+    if rates is not None:
+        B = _curved(y, z, N, dN, Z, B, Nx, rates)[1]
+    return B @ np.concatenate([g, grad[0], grad[1]])
+
+
 class _Point:
     """A quadrature point with its strain operators and material stiffness.
 
@@ -611,10 +623,8 @@ class SolidSectionAnalysis:
             if kX or kY or kZ:
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
-        for given, what in ((self._rates, "an initially curved or twisted section"),
-                            (self.taper_rates, "a tapered section")):
-            if given is not None:
-                mesh.require(what)
+        if self.taper_rates is not None:
+            mesh.require("a tapered section")
         self.section_id = mesh.section_id
         #: complex for the twin solved with complex moduli ``C + i C''`` (``_loss_twin``)
         self._dtype: Any = np.float64
@@ -1586,7 +1596,6 @@ class SolidSectionAnalysis:
         """
         from anisotropic_section_model.solid.hygrothermal import solve
 
-        self.mesh.require("the thermal and moisture response")
         return solve(self, load)
 
     # ------------------------------------------------------------------ #

@@ -5,8 +5,8 @@
 | Workflow | Job | What it checks | Time (Dec 2026) |
 |---|---|---|---|
 | `tests.yml` | `lint` | `ruff check .` and `mypy` at the pinned versions (`requirements/lint.txt`) | 1 min |
-| `tests.yml` | `pytest` (3.11, 3.12) | the test suite, then `python -m build` | 5–10 min |
-| `tests.yml` | `examples` (four parallel shards) | every worked example solved in full, each in one shard (`run_all.py` balances them by `RUN_TIMES`); each fails if a check drifts | about 5 min of examples per shard (17–26 min in one job before) |
+| `tests.yml` | `pytest` (3.11; 3.12 nightly) | the test suite, one worker per core with one maths thread each. A pull request leaves out the tests marked `slow` (`tests/slow_tests.txt`, over about 5 s); `main`, the nightly run and the label `full-ci` run them all | about 5 min on a pull request, 20 in full |
+| `tests.yml` | `examples` (four parallel shards) | every worked example solved in full, each in one shard (`run_all.py` balances them by `RUN_TIMES`, and leaves those of a minute or more out of a pull request); each fails if a check drifts | about 5 min of examples per shard (17–26 min in one job before) |
 | `docs.yml` | `build` | docstring coverage, the tracker page, the [validation tables](../v/index.md), `sphinx-build -W` with every cross-reference resolved | 5 min |
 | `docs.yml` | `linkcheck` | external links (weekly too) | 2 min |
 | `pr-title.yml` | `conventional` | the pull request title | seconds |

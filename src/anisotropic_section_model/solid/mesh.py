@@ -213,6 +213,12 @@ class SectionMesh:
             for m, _ in row:
                 yield node, m
 
+    def free_stretch(self, free_strains: npt.NDArray[np.float64], points: Sequence[Any]):
+        """A displacement field the free strains make that the section's unknowns cannot
+        (None for a 2D mesh, whose unknowns can make any): ``(g, grad)`` at each of ``points``,
+        the field (n, 3) and its gradients along ``y`` and ``z`` (n, 2, 3)."""
+        return None
+
     def require(self, what: str) -> None:
         """Raise ``NotImplementedError`` when this kind of mesh does not give ``what`` (a 2D
         mesh gives everything)."""
