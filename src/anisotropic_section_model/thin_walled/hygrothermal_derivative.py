@@ -71,29 +71,30 @@ def _condensed_derivative(ABD: Array, dABD: Array, h: Array, dh: Array, hoop: st
     return dh[_KEPT] - dKkr @ a - Kkr @ da
 
 
-def hygrothermal_derivative(an, load, param, d=None) -> ThinHygrothermalDerivative:
+def hygrothermal_derivative(an, load, param, d=None, ends: bool = True) -> ThinHygrothermalDerivative:
     """The derivative of ``an.hygrothermal(load)`` for the ``LayupParameter`` ``param``.
 
     ``an`` is a straight ``ThinWalledSectionAnalysis`` and ``load`` an engine-frame load,
     as ``hygrothermal`` takes it. ``d`` is the engine-frame ``section_derivative`` of ``an``
     for ``param`` (taken when not given), for the stiffness's share of the forces.
+    ``ends=False`` holds the faces the walls end at (``junctions="faces"``): the laws' share alone.
     """
-    from anisotropic_section_model.thin_walled.layup_sensitivity import (_engine_section_derivative, _points_only,
+    from anisotropic_section_model.thin_walled.layup_sensitivity import (_engine_section_derivative, _moved_ends, _rate,
                                                                          _system_derivative, _with_multipliers,
                                                                          laminate_derivative,
                                                                          wall_law_derivative)
 
     an._require_straight("hygrothermal")
     r = an.hygrothermal(load)
-    _points_only(an, "the layup derivatives of hygrothermal loads")
+    faces = getattr(an, "junctions", "points") != "points"
     nd = an.n_law_dof
     S = an._system.toarray()
     lam = an.laminates.get(param.laminate_id)
     if lam is None or not any(w.laminate_id == param.laminate_id for w in an.section.walls):
         z = np.zeros(6)
         return ThinHygrothermalDerivative(z, z.copy(), np.zeros(nd))
-    if d is None:
-        d = _engine_section_derivative(an, param)
+    if d is None or faces:      # with walls that end at faces: the laws' share here, the ends' below
+        d = _engine_section_derivative(an, param, ends=not faces)
     dABD, _ = laminate_derivative(lam, param)
     ABD = lam.ABD()
     at = state_function(load, an.section)
@@ -126,5 +127,14 @@ def hygrothermal_derivative(an, load, param, d=None) -> ThinHygrothermalDerivati
         dX = np.linalg.lstsq(S, drhs - dS @ X, rcond=None)[0]
     dpsi = dX[nd:nd + 6]
     dF = np.asarray(d.stiffness, dtype=np.float64) @ r.free_strains + an.stiffness @ dpsi
+    dwarp = dX[:nd]
+    if faces and ends:
+        # the ply also moves the faces the walls end at: the response of the section with its
+        # laws and free resultants held and its ends moved (layup_sensitivity._moved_ends, R8.26)
+        moved = _moved_ends(an, param)
+        responses = {id(c): c.hygrothermal(load) for c in moved[:2]}
+        dpsi = dpsi + _rate(moved, lambda c: responses[id(c)].free_strains)
+        dF = dF + _rate(moved, lambda c: responses[id(c)].forces)
+        dwarp = dwarp + _rate(moved, lambda c: responses[id(c)].warping)
     return ThinHygrothermalDerivative(np.asarray(dpsi, dtype=np.float64), np.asarray(dF, dtype=np.float64),
-                                      np.asarray(dX[:nd], dtype=np.float64))
+                                      np.asarray(dwarp, dtype=np.float64))

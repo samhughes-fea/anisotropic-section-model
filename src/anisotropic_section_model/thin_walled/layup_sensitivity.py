@@ -299,8 +299,8 @@ def section_derivative(an, param: LayupParameter, benscoter: bool = False,
     load's free beam (``SectionDerivative.hygrothermal``,
     ``thin_walled.hygrothermal_derivative``).
     """
-    if taper is not None or hygrothermal:
-        _points_only(an, "the layup derivatives of a taper coupling and of hygrothermal loads")
+    if taper is not None:
+        _points_only(an, "the layup derivatives of a taper coupling")
     d = _engine_section_derivative(an, param, benscoter, geometric, taper)
     if hygrothermal:
         from dataclasses import replace
@@ -321,13 +321,15 @@ def _points_only(an, what: str) -> None:
     as a ply moves them (``_moved_ends``)."""
     if getattr(an, "junctions", "points") != "points":
         raise NotImplementedError(f'{what} are not built for junctions="faces" yet: a ply also moves the faces '
-                                  "the walls end at. The stiffness, flexibility and mass derivatives are.")
+                                  "the walls end at. The stiffness, flexibility, mass, hygrothermal and "
+                                  "strength derivatives are.")
 
 
 def _engine_section_derivative(an, param: LayupParameter, benscoter: bool = False, geometric: bool = False,
-                               taper=None) -> SectionDerivative:
-    """``section_derivative`` in the engine frame (the solvers' own)."""
-    d = _section_derivative(an, param, benscoter, geometric)
+                               taper=None, ends: bool = True) -> SectionDerivative:
+    """``section_derivative`` in the engine frame (the solvers' own). ``ends=False`` holds the faces
+    the walls end at (``junctions="faces"``): the wall laws' share alone."""
+    d = _section_derivative(an, param, benscoter, geometric, ends)
     if taper is None:
         return d
     from dataclasses import replace
@@ -356,7 +358,8 @@ def _derivative_to_engine(d: SectionDerivative) -> SectionDerivative:
     return _convert_fields(d, False, {"mass": _DMASS_TO_B})
 
 
-def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool) -> SectionDerivative:
+def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool,
+                        ends: bool = True) -> SectionDerivative:
     from anisotropic_section_model.thin_walled.section_analysis import _solve
 
     faces = getattr(an, "junctions", "points") != "points"
@@ -364,6 +367,9 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
         raise NotImplementedError('with junctions="faces" the layup derivatives of the stiffness, flexibility and '
                                   "mass are built, those of the Benscoter and second-order terms not yet")
     curved = getattr(an, "_rates", None) is not None
+    if faces and curved:
+        raise NotImplementedError('with junctions="faces" the layup derivatives of a section solved with '
+                                  "initial_curvature are not built yet")
     if curved and benscoter:
         raise ValueError("no Benscoter terms for a section solved with initial_curvature yet")
     if curved and geometric:
@@ -386,7 +392,7 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
     S = an._system
     nd = an.n_law_dof
     # walls that end at each other's faces: the ply also moves those ends, with the laws held
-    moved = _moved_ends(an, param) if faces else None
+    moved = _moved_ends(an, param) if faces and ends else None
     if moved is not None:
         for key in dmx:
             rate = _rate(moved, lambda c, key=key: c._matrices[key])
@@ -434,8 +440,8 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
         return _curved_derivative(an, param, lam, dABD, dK, dwall)
     dmass = _mass_derivative(an, param.laminate_id, dm)
     if moved is not None:
-        ends = _rate(moved, _mass_integrals)
-        dmass = {key: value + float(ends[i]) for i, (key, value) in enumerate(dmass.items())}
+        shift = _rate(moved, _mass_integrals)
+        dmass = {key: value + float(shift[i]) for i, (key, value) in enumerate(dmass.items())}
     dK8, dI = None, 0.0
     if benscoter:
         dK8, dI = _benscoter_derivative(an, param.laminate_id, dlaw, dmx, dm[0], (P0, P1, W0, W1),
@@ -482,6 +488,9 @@ def _moved_ends(an, param: LayupParameter):
     from anisotropic_section_model.thin_walled.junctions import wall_ends
     from anisotropic_section_model.thin_walled.stress_derivative import _with_ply
 
+    cached = an.__dict__.get("_moved_ends_of")
+    if cached is not None and cached[0] == (param.laminate_id, param.ply, param.kind):
+        return cached[1]
     lam = an.laminates[param.laminate_id]
     h = _END_STEP[param.kind] * (float(lam.lcm_plies[param.ply].thickness) if param.kind == "thickness" else 1.0)
     out = []
@@ -494,6 +503,7 @@ def _moved_ends(an, param: LayupParameter):
         if c.n_law_dof != an.n_law_dof or c._stands != an._stands:
             raise NotImplementedError(f"{param.label}: a joint of the section changes kind at this value")
         out.append(c)
+    an.__dict__["_moved_ends_of"] = ((param.laminate_id, param.ply, param.kind), (out[0], out[1], h))
     return out[0], out[1], h
 
 
@@ -871,6 +881,7 @@ def gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: i
     """
     from anisotropic_section_model.section_analysis import _FIELD_MAPS
 
+    _points_only(modes.analysis, "the layup derivatives of the GBT matrices")
     dK, dM, dG = _engine_gbt_section_derivative(modes, _derivative_to_engine(d), n_modes, n_shear)
     if d.frame == "engine":
         return dK, dM, dG
