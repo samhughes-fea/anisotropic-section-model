@@ -232,3 +232,27 @@ def test_a_thicker_skin_ply_grows_inward_from_the_outer_mould_line():
         # error inside the outline there can be a hull vertex, and moves by that depth's share
         assert np.abs(V[hull]).max() < 1e-7
         assert np.abs(V).max() > 0.5
+
+
+def test_asms_own_section_mesher_is_deprecated():
+    """From 0.22.0 the kernel meshes the section: ASM's own mesher warns and names the replacement."""
+    from anisotropic_section_model.solid.compare import compare_cut
+
+    cut = cut_of("0A-LC-0R")
+    with pytest.warns(DeprecationWarning, match="section_mesh_from_cut is deprecated.*SectionMesh.from_kernel"):
+        own = section_mesh_from_cut(cut, LAMINATES, element_size=H, velocities=False)
+    with pytest.warns(DeprecationWarning, match="SolidSection.from_cut is deprecated.*from_kernel_mesh"):
+        SolidSection.from_cut(cut, LAMINATES, element_size=H, velocities=False)
+    with pytest.warns(DeprecationWarning, match="compare_cut without mesh="):
+        old = compare_cut(cut, LAMINATES, element_size=H)
+    assert len(own.elements) > 0
+
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        new = compare_cut(cut, LAMINATES, mesh=kernel_mesh(cut))
+    # the same section on the two meshes: the solid 6 x 6 moves by the meshers' difference in geometry
+    scale = np.abs(np.diag(old.solid_stiffness))
+    assert np.all(np.abs(np.diag(new.solid_stiffness) - np.diag(old.solid_stiffness)) < 0.03 * scale)
+    assert np.allclose(new.thin_walled_stiffness, old.thin_walled_stiffness)
