@@ -70,12 +70,10 @@ napoleon_preprocess_types = True
 napoleon_type_aliases = {
     "np.ndarray": "numpy.ndarray",
     # Engine names the docstrings write bare.
-    "PlyStrength": "anisotropic_section_model.ply_failure.PlyStrength",
     "LayupParameter": "anisotropic_section_model.thin_walled.layup_sensitivity.LayupParameter",
     "MidlineGeometry": "anisotropic_section_model.thin_walled.MidlineGeometry",
     "WallLaminate": "anisotropic_section_model.thin_walled.WallLaminate",
     "MidlineWall": "anisotropic_section_model.thin_walled.MidlineWall",
-    "PlyMaterial": "anisotropic_section_model.thin_walled.PlyMaterial",
 }
 
 # Every cross-reference must resolve (-n), except to the standard library and NumPy:

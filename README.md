@@ -227,8 +227,7 @@ section = ThinWalledSection.from_geometry(geo.section_at(1.0), lambda wall: by_k
 ```
 
 Laminates bind by exact wall label, or through a callable `laminates(wall)` as here (the
-shape a layup tool such as plybook hands over); the old fallback from a label to its
-region and kind is deprecated. Spar caps are merged into the skin they
+shape a layup tool such as plybook hands over). Spar caps are merged into the skin they
 are bonded to. On shell-fem's example 20 section it matches
 `from_blade_mesh` within 1% in EA, EI and GJ
 ([example 06](examples/06_blade_from_implicit_geometry/)).
@@ -242,7 +241,7 @@ WISDEM reads:
 ```python
 from anisotropic_section_model import BeamDynBlade
 
-blade = BeamDynBlade.from_geometry(geo, laminates, z=np.linspace(0.0, 20.0, 11))  # laminates: dict, or z -> dict
+blade = BeamDynBlade.from_geometry(geo, laminates, z=np.linspace(0.0, 20.0, 11))  # laminates: by wall label, or z -> what the cut takes
 blade.write("blade_BeamDyn.dat", damping=[3e-3] * 6)  # primary file + blade_BeamDyn_blade.dat (OpenFAST 5)
 blade.write("blade_BeamDyn.dat", version=4)           # the format OpenFAST 3 and 4 read
 blade.write_windio("blade.yaml")                      # reference_axis, twist, elastic_properties

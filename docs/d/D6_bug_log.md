@@ -44,6 +44,7 @@ requests.
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
 | [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Open | – | – |
 | [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | next |
+| [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
@@ -135,6 +136,7 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+
 ### TW-006
 
 **Status:** Fixed 2026-12-24 ([#385](https://github.com/samhughes-fea/anisotropic-section-model/issues/385), [#386](https://github.com/samhughes-fea/anisotropic-section-model/pull/386)).
@@ -962,6 +964,27 @@ layup derivatives. Sections of thin centred walls change little.
 
 **Verification.** `tests/test_gbt_shear_reach.py`; its box fails by 22 % and 54 % before the fix.
 
+### GB-009
+
+**Status:** Fixed, found 2026-12-26 ([#425](https://github.com/samhughes-fea/anisotropic-section-model/issues/425)).
+
+**Symptom.** A tapered GBT section with `junctions="faces"` stopped with "The leading minor of
+order N of B is not positive definite", though each of its five stations solves on its own.
+
+**Root cause.** A joint is left as it is where a wall there would keep less than a fifth of its
+length. The stations took the middle one's answer to that. A wall long enough there can be a
+sliver at a neighbour, which was then cut back by more than its whole length and had a negative
+stiffness and mass. Separately, `SectionAnalysis.from_thin_walled` solves a deformable section
+again for the GBT matrices and did not pass `junctions` on, so they fell back to `"points"`.
+
+**Fix.** `junctions.shared_joints` leaves a joint as it is at all five stations where one of them has
+no room for it. The middle station is rebuilt to match, and the contract's other GBT matrices are taken on
+the same basis. `junctions` is passed on.
+
+**Verification.** `test_a_wall_that_is_a_sliver_at_one_station_keeps_its_length_there` in
+`tests/test_gbt_taper.py` and `test_the_contract_keeps_the_junctions_under_its_gbt_matrices` in
+`tests/test_thin_walled_junctions.py`; both fail before the fix.
+
 ## Closed forms (CF)
 
 ### CF-001
@@ -1173,3 +1196,47 @@ extent is not the ply's thickness.
 **Regression test.** `tests/test_wall_mesh_curved.py::test_a_temperature_gradient_through_the_walls_is_read_at_each_plys_own_height`
 (free strains equal to the thin-walled engine's within 1e-4, symmetric, unsymmetric and off-axis
 walls, on and off their reference lines).
+
+### SM-026
+
+**Status:** Fixed in #442, found 2026-12-26 ([#419](https://github.com/samhughes-fea/anisotropic-section-model/issues/419)).
+
+**Symptom.** On shear-deformable walls (`solid.WallMesh`) the 6 × 6 of a pretwisted section whose
+curved wall is drawn as many straight ones does not settle as the walls get shorter. Twist
+flexibility (1e-7 rad/(N m²)) of an elliptical tube 0.4 × 0.2 m, 8 mm T300/5208 walls, twist 15°/m:
+
+| Wall | | 32 walls | 64 | 128 | 2D mesh |
+|---|---|---|---|---|---|
+| [45/−45]s | before | 3.89 | 4.26 | 4.56 | 3.32 |
+| | fixed | 3.31 | 3.30 | 3.30 | |
+| [20]4 | before | 17.0 | 17.6 | 18.2 | 16.0 |
+| | fixed | 16.0 | 16.0 | 16.0 | |
+
+A curve drawn by a face of its wall (a laminate with an `offset`, as blade skins are) was wrong on a
+straight beam too, and more so with more walls. Shear stiffness over the 2D mesh's, round tube of
+mean radius 0.2 m, one 20° ply of T300/5208, reference line on the outer face:
+
+| Wall | | 32 walls | 64 |
+|---|---|---|---|
+| 4 mm | before | 0.79 | 0.62 |
+| | fixed | 1.00 | 1.00 |
+| 30 mm | before | 0.33 | 0.28 |
+| | fixed | 1.00 | 1.00 |
+
+On the same tubes the axial and bending stiffnesses were 11 to 35 % low and the torsional one 21 to
+62 %; all are within 0.2 % now.
+
+**Evidence.** shell-fem's reference case R2 (pretwisted tubes) and the 2D mesh of the same walls.
+
+**Root cause.** At a point where walls do not run in one line they share a full rotation vector.
+Its part about the walls' mean normal turns their normals apart along the beam, by the sine of half
+the turn, and only the walls' twisting moments resist it. They therefore vanish at every vertex
+however small its turn, over about a third of a thickness on each side, and the number of vertices
+grows with refinement. A wall whose material stands off its reference line carries its shear flow at
+a distance from it, which is a twisting moment there, so the vertices cut the shear flow as well.
+
+**Fix.** Two walls that turn by less than 30° share one tilted normal, on the line that halves the
+turn (R2 section 3.12, (R2.18a)). Drawn corners are unchanged (R2 section 6).
+
+**Regression tests.** `tests/test_wall_mesh_curved.py::test_a_pretwisted_curve_drawn_as_straight_walls_converges_to_the_solid_section`
+and `test_a_round_tube_drawn_by_a_face_is_the_solid_tube`.

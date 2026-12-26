@@ -300,7 +300,7 @@ def compare_cut(
     ``split=solid.from_kernel.kernel_layer_split(cut, laminates)``), bound here with
     ``SectionMesh.from_kernel``; ``element_size`` and ``rows_per_ply`` are then the
     kernel's to take. Without it the cut is meshed by ASM's own section mesher, which is
-    deprecated and goes in 1.0 (a ``DeprecationWarning``). The cut is duck-typed.
+    deprecated and goes in 0.23.0 (a ``DeprecationWarning``). The cut is duck-typed.
     """
     from anisotropic_section_model.solid.from_geometry import _section_mesh_from_cut
     from anisotropic_section_model.solid.mesh import SectionMesh
@@ -314,7 +314,7 @@ def compare_cut(
             mesh, laminates, origin=np.asarray(cut.offset, float) if origin == "pitch_axis" else np.zeros(2))
     else:
         warnings.warn("compare_cut without mesh= uses ASM's own section mesher, which is deprecated and will be "
-                      "removed in 1.0: pass the geometry kernel's solid section mesh of the cut as mesh=",
+                      "removed in 0.23.0: pass the geometry kernel's solid section mesh of the cut as mesh=",
                       DeprecationWarning, stacklevel=2)
         section_mesh = _section_mesh_from_cut(
             cut, laminates, element_size=element_size, rows_per_ply=rows_per_ply,
@@ -378,6 +378,6 @@ def compare_thick_stations(
                 out.append(compare_cut(cut, laminates, record, role=role, **kwargs))
     if meshes is None and items:
         warnings.warn("compare_thick_stations without meshes= uses ASM's own section mesher, which is deprecated "
-                      "and will be removed in 1.0: pass the geometry kernel's solid section meshes as meshes=",
+                      "and will be removed in 0.23.0: pass the geometry kernel's solid section meshes as meshes=",
                       DeprecationWarning, stacklevel=2)
     return tuple(out)

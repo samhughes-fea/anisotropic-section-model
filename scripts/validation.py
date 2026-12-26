@@ -40,10 +40,11 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks" / "becas_same_mesh"))
 sys.path.insert(0, str(ROOT / "benchmarks" / "vabs_becas"))
 
+from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model import axes  # noqa: E402
 from anisotropic_section_model.beam import TimoshenkoBeam, euler_bernoulli_beam  # noqa: E402
 from anisotropic_section_model.closed_form import channel_properties, rectangle_properties  # noqa: E402
-from anisotropic_section_model.ply_failure import PlyStrength, exposures  # noqa: E402
+from anisotropic_section_model.ply_failure import exposures, material_strength  # noqa: E402
 from anisotropic_section_model.section_strength import SectionStrength  # noqa: E402
 from anisotropic_section_model.solid.material import SolidMaterial  # noqa: E402
 from anisotropic_section_model.solid.mesh import SectionMesh  # noqa: E402
@@ -54,7 +55,7 @@ from anisotropic_section_model.thin_walled import (  # noqa: E402
     ThinWalledSectionAnalysis,
     WallLaminate,
 )
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_derivative  # noqa: E402
 from anisotropic_section_model.thin_walled.section_analysis import stiffness_about  # noqa: E402
 
@@ -630,8 +631,8 @@ def _():
 
 # --- V6 Strength and layup derivatives -------------------------------------------------------
 
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
-STRENGTH = PlyStrength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
 LAYUPS = {1: [(30.0, 1e-3), (0.0, 1e-3), (-60.0, 0.8e-3)], 2: [(45.0, 1.5e-3), (-45.0, 1.5e-3)]}
 
 
@@ -642,7 +643,7 @@ def _coupled_box(param: Optional[LayupParameter] = None, h: float = 0.0):
         for j, (angle, t) in enumerate(plies):
             if param is not None and (param.laminate_id, param.ply) == (lid, j):
                 angle, t = (angle + h, t) if param.kind == "angle" else (angle, t + h)
-            out.append(Ply(CFRP, angle, t))
+            out.append(Ply(CFRP, t, angle))
         lams[lid] = WallLaminate(out)
     pts = {1: (-0.08, -0.03), 2: (0.12, -0.03), 3: (0.12, 0.07), 4: (-0.08, 0.07)}
     geometry = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1),
@@ -654,7 +655,7 @@ def _coupled_box(param: Optional[LayupParameter] = None, h: float = 0.0):
        "test_every_criterion_is_one_on_a_uniaxial_strength")
 def _():
     worst = 0.0
-    for i, s in ((0, STRENGTH.Xt), (0, -STRENGTH.Xc), (1, STRENGTH.Yt), (1, -STRENGTH.Yc), (5, STRENGTH.S12)):
+    for i, s in ((0, STRENGTH.strength.Xt), (0, -STRENGTH.strength.Xc), (1, STRENGTH.strength.Yt), (1, -STRENGTH.strength.Yc), (5, STRENGTH.strength.S12)):
         sig = np.zeros(6)
         sig[i] = s
         ex = exposures(sig, STRENGTH)

@@ -41,6 +41,12 @@ from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
 from anisotropic_section_model.thin_walled.laminate import material_lookup
 
 
+#: an edge of the outline: ``(nodes, mid-point, [(weight, N, dN), ...])`` with ``N`` the shape
+#: functions of ``nodes`` and ``dN`` their derivatives counter-clockwise round the material
+OutlineEdge = Tuple[npt.NDArray[np.int64], npt.NDArray[np.float64],
+                    List[Tuple[float, npt.NDArray[np.float64], npt.NDArray[np.float64]]]]
+
+
 @dataclass(frozen=True)
 class QuadraturePoint:
     element: int
@@ -219,6 +225,11 @@ class SectionMesh:
         the field (n, 3) and its gradients along ``y`` and ``z`` (n, 2, 3)."""
         return None
 
+    def outline(self) -> Optional[List[OutlineEdge]]:
+        """The edges a pressure acts on, for a mesh whose elements' own edges are not its
+        surface (None for a 2D mesh: ``section_loads.boundary_edges``)."""
+        return None
+
     def require(self, what: str) -> None:
         """Raise ``NotImplementedError`` when this kind of mesh does not give ``what`` (a 2D
         mesh gives everything)."""
@@ -335,7 +346,7 @@ class SectionMesh:
         ``n = -h/2`` to ``n = +h/2`` about the mid-line (shifted by the laminate's ``offset``,
         as a spar cap stacked on a skin is), each ply ``rows_per_ply`` elements
         thick and ``elements_along`` long. Ply materials become ``SolidMaterial.from_ply``
-        unless ``materials`` maps a ``PlyMaterial`` to one.
+        unless ``materials`` maps a ply's material card to one.
 
         ``junctions`` says how walls meet at a section point:
 

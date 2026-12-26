@@ -25,7 +25,7 @@ release.
 | FD-015 | Contract 3.2: ply rates of a blade cut's thin-walled taper in its 2D mesh's ply numbering | [D10](D10_package_boundary.md) | `test_blade_cut_taper_ply_rates.py` | #95 | 0.14.0 |
 | FD-016 | Contract 3.3: solid sections solved on a curved and twisted beam | [R12](../r/R12_initial_curvature.md) | `test_solid_initial_curvature.py` | #99 | 0.15.0 |
 | FD-017 | Contract 3.4: solid sections solved on a tapered beam | [R9](../r/R9_pretwist_taper.md) | `test_solid_taper_solved.py` | #105 | 0.16.0 |
-| FD-018 | Laminate theory, ply stiffness and ply strengths from laminate-constitutive-model; `PlyMaterial`, `Ply`, `PlyStrength` deprecated | [D10](D10_package_boundary.md) | `test_lcm_adapters.py` | #129, #131 | 0.17.0 |
+| FD-018 | Laminate theory, ply stiffness and ply strengths from laminate-constitutive-model; `PlyMaterial`, `Ply`, `PlyStrength` deprecated (removed in 0.22.0) | [D10](D10_package_boundary.md) | `test_lcm_adapters.py` | #129, #131 | 0.17.0 |
 | FD-019 | The exact decaying spectrum of a prismatic section: `solid.SectionSpectrum` | [R13](../r/R13_section_spectrum.md) | `test_section_spectrum.py`, example 48 | – | 0.21.0 |
 | FD-020 | Beam bases against the exact spectrum: `gbt_decay_rates`, `benscoter_decay_rates`, `SectionSpectrum.compare` | [R13](../r/R13_section_spectrum.md) §6a | `test_beam_decay_rates.py`, example 49 | – | 0.21.0 |
 | FD-021 | Thermal and moisture loads on thin-walled sections: free beam strains, thermal section forces, residual wall and ply stresses | [R14](../r/R14_hygrothermal_sections.md) | `test_thin_walled_hygrothermal.py`, example 47 | #216 | 0.21.0 |
@@ -85,6 +85,7 @@ release.
 | FD-077 | Shear-deformable walls on curved and twisted beams, with thermal and moisture loads (phase 3, T1.3 part 1): `WallMesh` with `initial_curvature` and `hygrothermal`; the walls' free thickening as a known field (`WallMesh.free_stretch`, `SectionMesh.free_stretch`, `section_analysis.field_strain`) | [R2](../r/R2_coupled_thin_walled.md) §3.12 (R2.21) | `test_wall_mesh_curved.py` | #405 | next |
 | FD-078 | Decaying modes and mode bases on shear-deformable walls (phase 3, T1.4): `SectionSpectrum` and `solid_mode_basis` on `WallMesh`, straight, curved and twisted; `SectionAnalysis.from_thin_walled(mode_basis=, mode_basis_modes=)`; contract 3.22 | [R2](../r/R2_coupled_thin_walled.md) §3.12 | `test_wall_mesh_modes.py` | #410 | next |
 | FD-079 | 3D stresses from a mode-basis state: `SolidSectionAnalysis.point_stresses(mode_basis=, modes=)`, `stress_at`, `interface_stresses` | [R7](../r/R7_stress_recovery_failure.md) §5 | `test_mode_basis_stresses.py` | #407 | next |
+| FD-080 | Loads along the beam on shear-deformable walls (phase 3, T2): `SectionLoads` (pressure, weight, centrifugal, any body force), `HygrothermalEndZone` and `SectionStrength.from_solid(loads=)` on `WallMesh`, straight, curved and twisted; `SectionMesh.outline`, `WallMesh.outline` | [R2](../r/R2_coupled_thin_walled.md) §3.12, [R15](../r/R15_section_loads.md) | `test_wall_mesh_loads.py` | #415 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

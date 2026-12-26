@@ -270,7 +270,7 @@ $\Phi$) and the free beam's own state).
 Superposed loads: `from_thin_walled(loads=)`, `from_solid(loads=, mode_basis=)`,
 `load_influence` and `eigenstress` (R7.11, R7.12), `mode_influence` (R7.12, from
 `ModeBasis.fields`), `evaluate`, `stresses` and `gradients` with `loads=` and `modes=`.
-`ply_failure`: `material_strength` and its defaults (LCM's `MaterialStrength`; `PlyStrength` deprecated), `exposures`, `max_stress`, `tsai_wu`,
+`ply_failure`: `material_strength` and its defaults (LCM's `MaterialStrength`), `exposures`, `max_stress`, `tsai_wu`,
 `hashin`, `puck`, which call laminate-constitutive-model's `laminate_ply_exposure` (R7.9).
 
 ## 6. Limits

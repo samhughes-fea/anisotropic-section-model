@@ -319,7 +319,7 @@ def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     at = point_state_function(load, mesh)
     coords = _coords(mesh)
     eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords) for p in analysis._points]).reshape(-1, 6)
-    stretch = mesh.free_stretch(eps0, analysis._points) if analysis._rates is not None else None
+    stretch = mesh.free_stretch(eps0, analysis._points)
     if stretch is not None:
         # what the section's unknowns cannot follow of the free strains is taken off them
         from anisotropic_section_model.solid.section_analysis import field_strain
@@ -593,7 +593,6 @@ class HygrothermalEndZone:
             raise ValueError(f"end must be 'free' or 'clamped', got {end!r}")
         if side not in ("start", "end"):
             raise ValueError(f"side must be 'start' or 'end', got {side!r}")
-        analysis.mesh.require("a thermal end zone")
         self.analysis = analysis
         self.end = end
         self.side = side
