@@ -221,6 +221,10 @@ sa.hygrothermal["cure"].free_strains
 | `"spectral"` | those and the `mode_basis_modes` slowest decaying modes | end effects: the kept modes decay exactly as the section's |
 | `"solid_gbt"` | the warping and distortion fields of the solid GBT, each with its own amplitude | distortion that vibrates; comparison with GBT |
 
+Once the beam is solved, its amplitudes `[q', q]` at a station give the 3D stresses there,
+restrained warping and end effects included: `an.point_stresses(mode_basis=basis, modes=...)`
+([R7](../r/R7_stress_recovery_failure.md) section 5).
+
 GBT matrices (`gbt_modes=`) of a curved or twisted section are refused by design, because
 their kinematics over-stiffen it (R5 section 3.10): use `"spectral"` there. Between two
 stations, `mode_basis_alignment.align_mode_basis(reference, section)` turns the second

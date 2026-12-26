@@ -259,7 +259,12 @@ amplitude is $\partial f_i/\partial a_k = \mathbf{T}_{ik}\cdot\partial f_i/\part
 
 `thin_walled.stress_recovery`: `mid_surface_strains` (R7.2), `wall_resultants`,
 `through_thickness` (R7.4)–(R7.6), `wall_point_stress` (the stencil and (R7.3)),
-`SaintVenantRecovery` (R7.1). `solid.SolidSectionAnalysis.point_stresses` (R7.7).
+`SaintVenantRecovery` (R7.1). `solid.SolidSectionAnalysis.point_stresses` (R7.7),
+and with `mode_basis=` and `modes=` the state $[q'; q]$ of a mode-basis beam in place of the forces
+(also `stress_at`, `interface_stresses`; `hygrothermal=` then takes off the free strain only,
+which needs a basis that can take the free beam's warping. For any other, superpose the state
+less the free beam's amplitudes ($\psi_T$ as the rates of the first six, its warping projected on
+$\Phi$) and the free beam's own state).
 `SectionStrength.from_thin_walled`, `from_solid` (R7.8), `evaluate`, `stresses`;
 `section_strength.to_analysis_forces` (R7.10); `SectionStrengthResult.critical`.
 Superposed loads: `from_thin_walled(loads=)`, `from_solid(loads=, mode_basis=)`,
@@ -315,6 +320,11 @@ with an axial force and heat; the beam mode basis fitted to each Saint-Venant st
 reproduces its stresses (1e-7), and the free beam's state with its eigenstress is stress
 free; the exposure gradient with respect to a load's amplitude against a central
 difference.
+
+`tests/test_mode_basis_stresses.py`: the stresses of a mode-basis state in section, material and
+wall axes and on the ply interfaces, against the recovery of the six unit forces on the beam basis
+(to $10^{-7}$), the ply check's `mode_influence`, the basis in frame B and turned, and a heated free
+beam, which is stress free.
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 
