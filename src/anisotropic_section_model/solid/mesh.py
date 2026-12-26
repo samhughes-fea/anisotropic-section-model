@@ -274,7 +274,15 @@ class SectionMesh:
 
         return material_axes(self.theta[e], self.alpha[e], self.tilt_of(e))
 
-    def element_stiffness(self, e: int) -> npt.NDArray[np.float64]:
+    def alpha_at(self, e: int, N: npt.NDArray[np.float64]) -> float:
+        """The wall direction ``alpha`` at the point of element ``e`` with shape functions ``N``;
+        it varies only on curved walls (``solid.WallMesh``)."""
+        return self.alpha[e]
+
+    def thicken(self, points, rates=None, taper=None, turns=None) -> None:
+        """A hook for walls: complete the solver's points (``solid.WallMesh``). Nothing to do here."""
+
+    def element_stiffness(self, e: int, alpha: Optional[float] = None) -> npt.NDArray[np.float64]:
         """3D stiffness ``C`` (6, 6) of element ``e`` in section axes."""
         if self.tilt is None:
             return self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], self.alpha[e])
@@ -364,7 +372,7 @@ class SectionMesh:
         ``n = -h/2`` to ``n = +h/2`` about the mid-line (shifted by the laminate's ``offset``,
         as a spar cap stacked on a skin is), each ply ``rows_per_ply`` elements
         thick and ``elements_along`` long. Ply materials become ``SolidMaterial.from_ply``
-        unless ``materials`` maps a ``PlyMaterial`` to one.
+        unless ``materials`` maps a ply's material card to one.
 
         ``junctions`` says how walls meet at a section point:
 

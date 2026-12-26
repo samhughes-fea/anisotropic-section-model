@@ -15,12 +15,12 @@
 from __future__ import annotations
 
 import dataclasses
-import warnings
 
 import numpy as np
 import pytest
 from laminate_constitutive_model import DampingProperties, ElasticProperties3D, MaterialCard
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import SECTION_API_VERSION
 from anisotropic_section_model.beamdyn import BeamDynBlade, stiffness_proportional_damping
 from anisotropic_section_model.section_analysis import SectionAnalysis
@@ -29,7 +29,6 @@ from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.solid.structured import rectangle_patch, structured_mesh
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply
 
 CARBON = SolidMaterial.transversely_isotropic(140e9, 10e9, 5e9, 0.3, 3.5e9, rho=1500.0)
 UD_LOSS = DampingProperties.transversely_isotropic(0.002, 0.010, 0.015)
@@ -165,9 +164,7 @@ def test_lcm_card_carries_its_loss_factors():
 def _box(elements_along):
     elastic = ElasticProperties3D.transversely_isotropic(140e9, 10e9, 0.3, 5e9, 0.4)
     card = MaterialCard("cfrp", elastic, None, density=1500.0, damping=UD_LOSS)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        lam = WallLaminate([Ply(card, 30.0, 1e-3), Ply(card, -30.0, 1e-3), Ply(card, 0.0, 2e-3)])
+    lam = WallLaminate([Ply(card, 1e-3, 30.0), Ply(card, 1e-3, -30.0), Ply(card, 2e-3, 0.0)])
     b, h = 0.3, 0.12
     pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]

@@ -1190,7 +1190,6 @@ class SectionSpectrum:
     def _fractions(self, full: npt.NDArray[np.complex128], lam: complex) -> Tuple[float, float, float]:
         """``(in_plane_fraction, wall_fraction, int |g|^2 dA)`` of a mode (module notes)."""
         an = self.analysis
-        mesh = an.mesh
         norm = e_ss = e_wall = e_tot = 0.0
         for p in an._points:
             d = p.dofs
@@ -1198,7 +1197,7 @@ class SectionSpectrum:
             norm += p.weight * float(np.sum(np.abs(u) ** 2))
             eps = p.B @ full[d] + lam * (p.Nx @ full[d])
             sig = p.C @ eps
-            al = np.deg2rad(mesh.alpha[p.element])
+            al = np.deg2rad(p.alpha)
             cs, sn = np.cos(al), np.sin(al)
             R = np.array([[1.0, 0.0, 0.0], [0.0, cs, sn], [0.0, -sn, cs]])
             e = R @ _tensor(eps, engineering=True) @ R.T

@@ -92,7 +92,7 @@
   "becas_seconds": 23.276230800023768
  },
  "blade_cut": {
-  "description": "kernel blade cut: NACA 0024 box spar, glass and carbon, Q8 one row per ply",
+  "description": "blade cut: NACA 0024 box spar, glass and carbon, Q8 one row per ply",
   "elements": 1690,
   "stored_cells": 97,
   "same_input": true,

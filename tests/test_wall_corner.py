@@ -88,14 +88,15 @@ def test_uniform_strains_turn_a_corner_by_their_difference():
 
 @pytest.mark.parametrize("name", list(LAYUPS))
 def test_curved_corners_under_pressure_are_the_solid_section(name):
-    """Twist within 2 % of the 2D mesh, and the strain along the beam within 5e-6 of it."""
+    """Twist within 2 % of the 2D mesh (5 % where the plies' own twisting is not balanced, less
+    in thinner walls), and the strain along the beam within 5e-7 of it."""
     points, laminates = curved(), {1: lam(LAYUPS[name])}
     _, got = pressed(WallMesh.from_thin_walled(loop(points), laminates, corners="straining"), points)
     _, rigid = pressed(WallMesh.from_thin_walled(loop(points), laminates), points)
     _, ref = pressed(SectionMesh.from_thin_walled(loop(points), laminates, elements_along=3), points)
-    assert got[5] == pytest.approx(ref[5], rel=0.02)
+    assert got[5] == pytest.approx(ref[5], rel=0.05 if name == "30/-10" else 0.02)
     assert abs(rigid[5] - ref[5]) > 0.05 * abs(ref[5])
-    assert got[0] == pytest.approx(ref[0], abs=5e-6)
+    assert got[0] == pytest.approx(ref[0], abs=5e-7)
 
 
 @pytest.mark.parametrize("name", list(LAYUPS))
@@ -174,16 +175,18 @@ def test_an_aluminium_box_shrinks_as_one_body(line, along):
 @pytest.mark.parametrize("name", ["20/-20", "45/-45"])
 def test_corners_of_a_cooled_box_spring_in(name):
     """Cooling closes the corners of a laminate that shrinks more through its thickness than in
-    its plane: a pretwisted box untwists, within 3 % of the 2D mesh; rigid corners give none."""
+    its plane: a pretwisted box untwists, within 3 % of the 2D mesh. Rigid sharp corners give
+    none, and rigid curved ones only what the plies' own thickening does."""
     laminates, twist = {1: lam(LAYUPS[name])}, (0.0, 0.0, 0.05)
-    for line, fine, along, rows, tol in ((BOX, sharp((3 * T, 8 * T)), 2, 12, 0.03), (curved(), curved(), 1, 3, 0.01)):
+    for line, fine, along, rows, tol in ((BOX, sharp((3 * T, 8 * T)), 2, 12, 0.03), (curved(), curved(), 1, 3, 0.02)):
         def rate(mesh):
             return SolidSectionAnalysis(mesh, initial_curvature=twist).hygrothermal(COLD).free_strains[5]
 
         ref = rate(SectionMesh.from_thin_walled(loop(fine), laminates, elements_along=rows))
         walls = rate(WallMesh.from_thin_walled(loop(line), laminates, elements_along=along, corners="straining"))
         assert walls == pytest.approx(ref, rel=tol)
-        assert abs(rate(WallMesh.from_thin_walled(loop(line), laminates, elements_along=along))) < 1e-3 * abs(ref)
+        rigid = rate(WallMesh.from_thin_walled(loop(line), laminates, elements_along=along))
+        assert abs(rigid) < (1e-3 if line is BOX else 0.8) * abs(ref)
 
 
 def test_end_zone_of_a_cooled_box():

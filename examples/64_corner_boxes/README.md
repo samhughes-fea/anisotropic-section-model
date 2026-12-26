@@ -16,7 +16,7 @@ their angle (`WallMesh.from_thin_walled(corners="straining")`,
 | Check | Result |
 |---|---|
 | Twist rate, straining corners, sharp box, five layups | 3 to 6.5 % above the solid section |
-| Twist rate, straining corners, box with curved corners | within 1.5 % |
+| Twist rate, straining corners, box with curved corners | within 1.5 %, 4 % with [30/−10] |
 | Strain along the beam, both boxes | within 5e-6 of the solid section |
 | Twist with rigid sharp corners, the three symmetric angle-ply layups | 2 to 7 % of the solid section's |
 | Torsional stiffness | within 1 %: the corners matter for bending of the walls, not for torque |
@@ -25,8 +25,8 @@ their angle (`WallMesh.from_thin_walled(corners="straining")`,
 
 - **A rigid corner loses the twist, and thinner walls don't bring it back.** Both sections' twists
   grow alike as the walls get thinner, so the gap is a missing term, not a thickness effect.
-- **Curved corners follow from laminate theory alone.** The turn is gradual, so the law is in
-  closed form. A sharp corner has its own stress field, a thickness or two wide; its law takes two numbers
+- **Curved corners follow from laminate theory alone.** The plies' thickening stretches a
+  curved wall round the contour (R2 section 3.17). A sharp corner has its own stress field, a thickness or two wide; its law takes two numbers
   from a small 2D solve of the corner, about half a second for each different corner.
 - **Unsymmetric laminates need it most.** On the curved box the [30/−10] walls with rigid
   corners twist three times too far.

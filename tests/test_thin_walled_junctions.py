@@ -430,3 +430,15 @@ def test_what_gbt_does_not_build_yet_says_so():
     d = _section_derivative(modes.analysis, LayupParameter(2, 0, "thickness"), False, False)
     with pytest.raises(NotImplementedError, match="GBT"):
         gbt_section_derivative(modes, d, 2)
+
+
+def test_the_contract_keeps_the_junctions_under_its_gbt_matrices():
+    """A deformable section is solved again, rigid in its plane, for the GBT matrices: with the same joints."""
+    from anisotropic_section_model.section_analysis import SectionAnalysis
+
+    section, laminates = _box(), {1: _cap(0.07), 2: _web(20e-3)}
+    K = {(hoop, j): SectionAnalysis.from_thin_walled(ThinWalledSectionAnalysis(section, laminates, hoop=hoop, junctions=j),
+                                                     gbt_modes=2).gbt_stiffness
+         for hoop, j in (("deformable", "faces"), ("restrained", "faces"), ("deformable", "points"))}
+    np.testing.assert_array_equal(K["deformable", "faces"], K["restrained", "faces"])
+    assert np.abs(K["deformable", "faces"] / K["deformable", "points"] - 1.0)[0, 0] > 1e-3

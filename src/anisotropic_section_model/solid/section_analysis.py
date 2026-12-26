@@ -160,7 +160,7 @@ class _Point:
     """
 
     __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G",
-                 "k", "Rk", "q_weight", "C0", "Cd", "Tb", "C_x", "C0_x", "Cd_x", "S", "own_rates")
+                 "k", "Rk", "q_weight", "C0", "Cd", "Tb", "C_x", "C0_x", "Cd_x", "S", "own_rates", "alpha")
 
     def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
@@ -187,6 +187,8 @@ class _Point:
         self.S: Optional[npt.NDArray[np.float64]] = None
         #: rates given with the point (``mesh.corner_points``) in place of ``_taper_rates``
         self.own_rates: Optional[Tuple[Any, Any, Any, float]] = None
+        #: direction [degrees] of the element's wall at the point (``SectionMesh.alpha_at``)
+        self.alpha = 0.0
         self.sqrt_g = 1.0
         self.q_weight = q.weight
         self.k = rates
@@ -673,7 +675,7 @@ class SolidSectionAnalysis:
         for q in mesh.quadrature_points():
             dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
             e = q.element
-            pt = _Point(q, dofs, C_el[e], self._rates)
+            pt = self._point(q, dofs, C_el[e])
             if Cd_el is not None:
                 pt.Cd = Cd_el[e]
                 if self._dtype is not np.float64:
@@ -689,7 +691,16 @@ class SolidSectionAnalysis:
             if self.taper_rates is not None:
                 _taper_point(pt, self.taper_rates[q.nodes], self._turns.get(q.element))
             out.append(pt)
+        mesh.thicken(out, self._rates, self.taper_rates, self._turns)
         return out
+
+    def _point(self, q, dofs, C) -> _Point:
+        """A point of element stiffness ``C``, which on a curved wall turns along the element."""
+        mesh, e = self.mesh, q.element
+        alpha = mesh.alpha_at(e, q.N)
+        p = _Point(q, dofs, C if alpha == mesh.alpha[e] else mesh.element_stiffness(e, alpha), self._rates)
+        p.alpha = alpha
+        return p
 
     @cached_property
     def _energy_points(self) -> List[Any]:
@@ -1439,22 +1450,12 @@ class SolidSectionAnalysis:
         G = np.zeros((6, 2))
         # warping deviation d = psi - phi strains the section in shear; in a wall only the
         # primary warping: the through-thickness shear of the secondary warping is left out
-        G[:, 0] = self._primary_shear(p.element, p.B @ om)
+        G[:, 0] = self._primary_shear(p, p.B @ om)
         # warping amplitude gradient psi' stretches it; the section relaxes in its own plane
         G[:, 1] = p.Nx @ om + p.B @ self._relaxed_gradient[p.dofs]
         return G
 
-    @cached_property
-    def _wall_directions(self) -> Dict[int, npt.NDArray[np.float64]]:
-        """``{element: e_s}``, the wall direction ``(cos alpha, sin alpha)`` of each element of a wall
-        (``SectionMesh.stations``); elements of no wall are left out."""
-        mesh = self.mesh
-        if mesh.stations is None:
-            return {}
-        return {e: np.array([np.cos(np.radians(a)), np.sin(np.radians(a))])
-                for e, (st, a) in enumerate(zip(mesh.stations, mesh.alpha)) if st is not None}
-
-    def _primary_shear(self, element: int, strain: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    def _primary_shear(self, p, strain: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """The strain (6,) of the warping deviation ``d`` with, in a wall, its through-thickness
         shear ``gamma_xn`` left out.
 
@@ -1465,9 +1466,9 @@ class SolidSectionAnalysis:
         as in the thin-walled engine. Keeping ``gamma_xn = -r_t d`` adds ``G t int r_t^2 ds`` to
         ``S`` (GB-003, #143). Elements of no wall (``SectionMesh.stations`` ``None``) keep it all.
         """
-        es = self._wall_directions.get(element)
-        if es is None:
+        if self.mesh.stations is None or self.mesh.stations[p.element] is None:
             return strain
+        es = np.array([np.cos(np.radians(p.alpha)), np.sin(np.radians(p.alpha))])
         out = strain.copy()
         g = strain[[_XY, _XZ]]                                # (gamma_xy, gamma_xz)
         out[[_XY, _XZ]] = es * (es @ g)                       # keep gamma_xs only
@@ -1579,13 +1580,13 @@ class SolidSectionAnalysis:
             else:   # tapered: the free beam's whole displacement and its rate
                 eps = eps + p.B @ hygrothermal.warping[p.dofs] + p.Nx @ hygrothermal.warping_rate[p.dofs]
             if free_strain is None:
-                free_strain = hygrothermal.free_strain_at(e, p.y, p.z)
+                free_strain = hygrothermal.free_strain_at(e, p.y, p.z, p.alpha)
                 if p.Tb is not None:
                     free_strain = np.linalg.solve(p.Tb.T, free_strain)
             sig = C @ (eps - free_strain)
         else:
             sig = C @ eps
-        th, al, ph = self.mesh.theta[e], self.mesh.alpha[e], self.mesh.tilt_of(e)
+        th, al, ph = self.mesh.theta[e], p.alpha, self.mesh.tilt_of(e)
         s_mat = np.linalg.solve(bond_matrix_3d(material_axes(th, al, ph)), sig)
         s_wall = np.linalg.solve(bond_matrix_3d(material_axes(0.0, al, ph)), sig)
         return PointStress(e, float(p.y), float(p.z), eps, sig, s_mat, s_wall)
@@ -1630,9 +1631,10 @@ class SolidSectionAnalysis:
         """
         q = _NaturalPoint(self.mesh, element, xi, eta)
         dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
-        p = _Point(q, dofs, self.mesh.element_stiffness(element), self._rates)
+        p = self._point(q, dofs, self.mesh.element_stiffness(element))
         if self.taper_rates is not None:
             _taper_point(p, self.taper_rates[q.nodes], self._turns.get(element))
+        self.mesh.thicken([p], self._rates, self.taper_rates, self._turns)
         return self._state(p, forces, benscoter, hygrothermal, mode_basis=mode_basis, modes=modes)
 
     def hygrothermal(self, load):

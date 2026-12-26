@@ -41,19 +41,19 @@ than about 17 degrees that do not carry on, is left at the section point.
 
 Public API
 ----------
-CARRY_ON, WallEnd, wall_ends.
+CARRY_ON, Joints, WallEnd, shared_joints, wall_ends.
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
 
-__all__ = ["CARRY_ON", "WallEnd", "wall_ends"]
+__all__ = ["CARRY_ON", "Joints", "WallEnd", "shared_joints", "wall_ends"]
 
 Array = npt.NDArray[Any]
 
@@ -214,11 +214,12 @@ def _ends(section, stacks: Mapping[int, _Stack], skip: Optional[set] = None,
             for w in section.walls}
 
 
-def _crowded(section, stacks) -> set:
-    """Section points whose joint is left as it is: a wall there would keep too little length."""
-    skip: set = set()
+def _crowded(section, stacks, kinds: Optional[Mapping[int, Optional[_Kind]]] = None, skip: Iterable[int] = ()) -> set:
+    """Section points whose joint is left as it is: a wall there would keep too little length.
+    ``skip`` are the ones known to be."""
+    skip = set(skip)
     while True:
-        ends = _ends(section, stacks, skip)
+        ends = _ends(section, stacks, skip, kinds)
         short = {p for w in section.walls for p, e in zip((w.start, w.end), ends[w.wall_id])
                  if e.clear > 0.0 and section.length(w) - sum(float(max(x.clear, 0.0)) for x in ends[w.wall_id])
                  < ROOM * section.length(w)}
@@ -231,18 +232,39 @@ def _stacks(section, laminates: Mapping[int, WallLaminate]) -> Dict[int, _Stack]
     return {lid: _stack(laminates[lid]) for lid in {w.laminate_id for w in section.walls}}
 
 
-def wall_ends(section, laminates: Mapping[int, WallLaminate], like=None) -> Dict[int, Tuple[WallEnd, WallEnd]]:
+class Joints(NamedTuple):
+    """The joints that neighbouring cuts of one beam share: what each is (which walls carry on, which one
+    a web leans over), and the section points whose joint is left as it is."""
+
+    kinds: Dict[int, Optional[_Kind]]
+    skip: FrozenSet[int]
+
+
+def shared_joints(cuts: Sequence[Tuple[Any, Mapping[int, WallLaminate]]], of: int) -> Joints:
+    """The joints of ``cuts``, pairs ``(section, laminates)`` with the same points and walls: of the
+    kind they are in cut ``of``, and left as they are in all where one cut has no room for them. A
+    wall long enough in one cut can be a sliver in the next."""
+    section = cuts[of][0]
+    kinds: Dict[int, Optional[_Kind]] = {}
+    for pid in section.points:
+        out = [section.tangent(w) * (1.0 if w.start == pid else -1.0) for w in section.walls if pid in (w.start, w.end)]
+        kinds[pid] = _joint_kind(np.array(out))
+    skip: set = set()
+    known = -1
+    while len(skip) > known:            # a joint left in one cut lengthens and shortens walls in the others
+        known = len(skip)
+        for sec, laminates in cuts:
+            skip = _crowded(sec, _stacks(sec, laminates), kinds, skip)
+    return Joints(kinds, frozenset(skip))
+
+
+def wall_ends(section, laminates: Mapping[int, WallLaminate], joints: Optional[Joints] = None
+              ) -> Dict[int, Tuple[WallEnd, WallEnd]]:
     """``{wall id: (start, end)}`` of a ``MidlineGeometry`` with its walls' laminates.
 
-    ``like``, a pair ``(section, laminates)`` with the same points and walls: each joint is of the
-    kind it is there (which walls carry on, which one a web leans over, which joints are left as
-    they are), as neighbouring stations of one beam must agree on it (``gbt_taper``)."""
+    ``joints``: take these, which the section shares with its neighbours along a beam
+    (``shared_joints``, ``gbt_taper``), in place of its own."""
     stacks = _stacks(section, laminates)
-    if like is None:
+    if joints is None:
         return _ends(section, stacks, _crowded(section, stacks))
-    other = like[0]
-    kinds: Dict[int, Optional[_Kind]] = {}
-    for pid in other.points:
-        out = [other.tangent(w) * (1.0 if w.start == pid else -1.0) for w in other.walls if pid in (w.start, w.end)]
-        kinds[pid] = _joint_kind(np.array(out))
-    return _ends(section, stacks, _crowded(other, _stacks(*like)), kinds)
+    return _ends(section, stacks, set(joints.skip), joints.kinds)

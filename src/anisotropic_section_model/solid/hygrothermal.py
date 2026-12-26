@@ -107,7 +107,8 @@ class PlyCoordinates:
     their nodes' extent along the normal gives the ply's bottom and top there, and
     ``zeta = (2 n - n_b - n_t) / (n_t - n_b)`` with ``n`` the point's coordinate along the
     normal. This is LCM's ply coordinate (``ThroughThicknessProfile``), so a profile is read
-    as on the wall.
+    as on the wall. A ``WallMesh`` holds its plies' faces as ``heights`` above the walls'
+    reference lines, and its nodes are not on them.
     """
 
     def __init__(self, mesh) -> None:
@@ -118,12 +119,17 @@ class PlyCoordinates:
         for e, (tag, st) in enumerate(zip(mesh.plies, mesh.stations)):
             if tag is not None and st is not None:
                 groups.setdefault((st, tag[0], tag[1]), []).append(e)
+        heights = getattr(mesh, "heights", None)
         self._of: Dict[int, Tuple[Array, float, float]] = {}
         for elems in groups.values():
             al = np.deg2rad(mesh.alpha[elems[0]])
             n = np.array([-np.sin(al), np.cos(al)])
-            proj = np.concatenate([mesh.nodes[mesh.elements[e]] @ n for e in elems])
-            lo, hi = float(proj.min()), float(proj.max())
+            if heights:
+                line = float(mesh.nodes[mesh.elements[elems[0]][0]] @ n)
+                lo, hi = (line + z for z in heights[elems[0]])
+            else:
+                proj = np.concatenate([mesh.nodes[mesh.elements[e]] @ n for e in elems])
+                lo, hi = float(proj.min()), float(proj.max())
             for e in elems:
                 self._of[e] = (n, lo, hi)
 
@@ -241,11 +247,12 @@ def _values(st, coords: Optional[PlyCoordinates], e: int, y: float,
 
 
 def free_strain_at(mesh, at: Callable[[int, float, float], PointState], e: int, y: float,
-                   z: float, coords: Optional[PlyCoordinates] = None) -> Array:
+                   z: float, coords: Optional[PlyCoordinates] = None, alpha: Optional[float] = None) -> Array:
     """Free strain (6,) in section axes at ``(y, z)`` of element ``e`` (order ``VOIGT``).
 
     ``alpha dT + beta dC + eps*`` in the material's axes (``SolidMaterial.free_strain_in_section``).
-    ``coords`` (``PlyCoordinates``) is needed only for a ``PlyProfile`` that varies across its ply.
+    ``coords`` (``PlyCoordinates``) is needed only for a ``PlyProfile`` that varies across its ply;
+    ``alpha`` is the wall's direction there if it is not the element's (a curved wall).
     """
     st = at(e, y, z)
     if isinstance(st, HygrothermalState) and st.is_null:
@@ -254,7 +261,8 @@ def free_strain_at(mesh, at: Callable[[int, float, float], PointState], e: int, 
     if dT == 0.0 and dC == 0.0 and eig is None:
         return np.zeros(6)
     mat = mesh.materials[mesh.material_ids[e]]
-    return mat.free_strain_in_section(dT, dC, mesh.theta[e], mesh.alpha[e], eig, mesh.tilt_of(e))
+    return mat.free_strain_in_section(dT, dC, mesh.theta[e], mesh.alpha[e] if alpha is None else alpha, eig,
+                                      mesh.tilt_of(e))
 
 
 def _coords(mesh) -> Optional[PlyCoordinates]:
@@ -297,11 +305,13 @@ class SolidHygrothermalResponse:
     eigenstress_points: Array = field(repr=False)
     warping_rate: Optional[Array] = field(default=None, repr=False)
 
-    def free_strain_at(self, element: int, y: float, z: float) -> Array:
+    def free_strain_at(self, element: int, y: float, z: float, alpha: Optional[float] = None) -> Array:
         """``eps_T`` (6,) at ``(y, z)`` of ``element``, section axes (before a taper's fibre
-        tilt, which ``SolidSectionAnalysis.stress_at`` applies at the point)."""
+        tilt, which ``SolidSectionAnalysis.stress_at`` applies at the point); ``alpha`` as in
+        ``solid.hygrothermal.free_strain_at``."""
         an = self.analysis
-        return free_strain_at(an.mesh, point_state_function(self.load, an.mesh), element, y, z, _coords(an.mesh))
+        return free_strain_at(an.mesh, point_state_function(self.load, an.mesh), element, y, z, _coords(an.mesh),
+                              alpha)
 
 
 def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad):
@@ -311,7 +321,7 @@ def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     does: ``eps_T = Tb^-T eps_T0`` and ``tau_T = Tb C0 eps_T0``."""
     mesh = analysis.mesh
     eps0 = _free_strains(analysis, load)
-    stretch = mesh.free_stretch(eps0, analysis._points) if analysis._rates is not None else None
+    stretch = mesh.free_stretch(eps0, analysis._points)
     if stretch is not None:
         # what the section's unknowns cannot follow of the free strains is taken off them
         from anisotropic_section_model.solid.section_analysis import field_strain
@@ -325,7 +335,7 @@ def _free_strains(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     mesh = analysis.mesh
     at = point_state_function(load, mesh)
     coords = _coords(mesh)
-    return np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords) for p in analysis._points]).reshape(-1, 6)
+    return np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords, p.alpha) for p in analysis._points]).reshape(-1, 6)
 
 
 def _corner_strains(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> List[Tuple[Any, Array]]:
@@ -407,7 +417,7 @@ def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     mesh = analysis.mesh
     at = point_state_function(load, mesh)
     coords = _coords(mesh)
-    eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords)
+    eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords, p.alpha)
                      for p in analysis._points]).reshape(-1, 6)
     eps, tau = _tilted(analysis, eps0)
     here = _loads(analysis, tau)
@@ -417,7 +427,7 @@ def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
         an = analysis._moved(sgn * h)
         e0 = eps0
         if analysis.angle_rates is not None:             # a steered ply's free strain turns with it
-            e0 = np.array([free_strain_at(an.mesh, at, p.element, p.y, p.z, coords)
+            e0 = np.array([free_strain_at(an.mesh, at, p.element, p.y, p.z, coords, p.alpha)
                            for p in analysis._points]).reshape(-1, 6)
         moved.append(_loads(an, _tilted(an, e0)[1]))
     rx1, rs1, fz1 = ((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))

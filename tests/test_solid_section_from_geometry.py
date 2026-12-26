@@ -15,23 +15,25 @@ pytest.importorskip("implicit_geometry_kernel")
 
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
 
+from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import (  # noqa: E402
     section_mesh_from_cut,
     write_section_mesh_2d,
 )
 from anisotropic_section_model.solid.mesh import parse_section_mesh_2d  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut  # noqa: E402
 from laminate_binding import by_kind  # noqa: E402
 
-GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
-CARBON = PlyMaterial(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
-ISO = PlyMaterial(E1=70e9, E2=70e9, G12=26.9e9, nu12=0.3, G13=26.9e9, G23=26.9e9, rho=2700.0)
+GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
+CARBON = card_from_constants(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
+ISO = card_from_constants(E1=70e9, E2=70e9, G12=26.9e9, nu12=0.3, G13=26.9e9, G23=26.9e9, rho=2700.0)
 
 
 def lam(mat, angles, t=0.5e-3):
-    return WallLaminate([Ply(mat, a, t) for a in angles])
+    return WallLaminate([Ply(mat, t, a) for a in angles])
 
 
 COMPOSITE = by_kind({"skin": lam(GLASS, [0, 45, -45, -45, 45, 0]), "web": lam(GLASS, [45, -45, -45, 45]),

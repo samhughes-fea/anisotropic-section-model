@@ -14,11 +14,13 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.solid.from_geometry import _bisector, section_mesh_from_cut
-from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate
+from anisotropic_section_model.thin_walled import WallLaminate
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
-GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
-SKIN = WallLaminate([Ply(GLASS, a, 0.5e-3) for a in (0, 45, -45, -45)])
+GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
+SKIN = WallLaminate([Ply(GLASS, 0.5e-3, a) for a in (0, 45, -45, -45)])
 
 
 def _wedge_cut(face=(-0.2e-3, 1.0e-3), lower=-0.13, upper=0.19, length=0.6, step=0.6e-3):
