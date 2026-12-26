@@ -237,6 +237,10 @@ def _frame_turning(y: float, z: float, N, dN, rates: Tuple[float, float, float],
     return R
 
 
+#: the part of a taper at which its first-order effects are taken (``SolidSectionAnalysis._slight``)
+_SLIGHT = 1e-2
+
+
 def _tilt_bond(rate: npt.NDArray[np.float64]) -> Optional[npt.NDArray[np.float64]]:
     """The stress rotation (bond matrix, 6 x 6) taking ``e_x`` to the tapered fibre
     ``(1, y', z')`` by the smallest rotation (Rodrigues), or None when the fibre is straight.
@@ -708,6 +712,20 @@ class SolidSectionAnalysis:
                         Sd[e] += Ar[e, k] * S_d
         return S, Sd
 
+    @cached_property
+    def _rigid_fit(self) -> npt.NDArray[np.float64]:
+        """``(6, n)``: the rigid motion ``c`` of a free warping vector, weighted by area."""
+        D = self._matrices["D_modes"]
+        return np.asarray(np.linalg.pinv(D.T @ self.node_map.restrict(self._full_modes), rcond=1e-12) @ D.T)
+
+    @cached_property
+    def _rigid_rates(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """The rates along a tapered beam of ``_rigid_fit`` and of the rigid motions ``_full_modes``, at fixed
+        material point (central differences of moved stations)."""
+        h = self._rate_step()
+        ahead, behind = (self._moved(s * h) for s in (1.0, -1.0))
+        return ((ahead._rigid_fit - behind._rigid_fit) / (2.0 * h), (ahead._full_modes - behind._full_modes) / (2.0 * h))
+
     def _moved(self, x: float, taper_rates: Optional[npt.NDArray[np.float64]] = None,
                 nodes: Optional[npt.NDArray[np.float64]] = None) -> "SolidSectionAnalysis":
         """The station a distance ``x`` along the tapered beam, to first order: the nodes moved
@@ -774,6 +792,20 @@ class SolidSectionAnalysis:
         st = SolidSectionAnalysis(self.mesh, initial_curvature=k if any(k) else None)
         st._stiffness_shift, st._loss_shift = self._stiffness_shift, self._loss_shift
         return st
+
+    @cached_property
+    def _slight(self) -> "SolidSectionAnalysis":
+        """This section with ``_SLIGHT`` times its change along the beam (nodes, angles, materials). What a
+        response gains there, over ``_SLIGHT``, is its first-order change with the taper and no more."""
+        def part(rates):
+            return None if rates is None else _SLIGHT * rates
+
+        k = self.initial_curvature
+        an = SolidSectionAnalysis(self.mesh, initial_curvature=k if any(k) else None, taper_rates=part(self.taper_rates),
+                                  angle_rates=part(self.angle_rates), stiffness_rates=part(self.stiffness_rates),
+                                  loss_stiffness_rates=part(self.loss_stiffness_rates))
+        an._stiffness_shift, an._loss_shift = self._stiffness_shift, self._loss_shift
+        return an
 
     @cached_property
     def _full_modes(self) -> npt.NDArray[np.float64]:

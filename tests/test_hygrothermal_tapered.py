@@ -78,6 +78,22 @@ def test_a_nearly_prismatic_taper_gives_the_prismatic_response(block, curvature)
     np.testing.assert_allclose(at.stress, s1[0], rtol=1e-9, atol=1e-9 * np.abs(s1).max())
 
 
+def test_a_section_that_turns_along_the_beam_keeps_its_fibres_in_place():
+    """A uniform fibre block whose stations turn by ``k`` per length, fibres along the material lines. Free of
+    stress, a fibre at slope ``k r`` lengthens by ``a1`` and the rest by ``a2``, so the beam twists by
+    ``2 (a1 - a2) k``. The load's growth along the beam once left 17 times that at the last rate (SM-029).
+    Growth only adds fibre slopes along the radius, which warping takes up."""
+    mesh = SectionMesh.rectangle(0.3, 0.02, 12, 4, CARBON)
+    turn = np.column_stack([-mesh.nodes[:, 1], mesh.nodes[:, 0]])
+    a1, a2 = -0.5e-6 * 100.0, 30e-6 * 100.0
+    for k, growth in ((0.002, 0.0), (0.02, 0.0), (0.02, 0.05)):
+        an = SolidSectionAnalysis(mesh, taper_rates=k * turn + growth * mesh.nodes)
+        r = an.hygrothermal(HOT)
+        assert abs(r.free_strains[5]) == pytest.approx(2.0 * (a2 - a1) * k, rel=0.002)
+        assert r.free_strains[:5] == pytest.approx([a1, 0.0, 0.0, 0.0, 0.0], abs=1e-3 * abs(a1))
+        assert np.abs(_stresses(an, r)).max() < 1e-3 * 10e9 * a2
+
+
 def test_the_free_strain_turns_with_the_fibre_tilt(block):
     an = SolidSectionAnalysis(block, taper_rates=_rates(block, 0.5))
     eps, tau = eigenstresses(an, HOT)

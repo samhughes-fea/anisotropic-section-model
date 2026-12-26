@@ -417,16 +417,18 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
     eigenstress is a distributed load ``f = r_s - r_x'`` on the beam equation, with
     ``r_s = int B^T tau``, ``r_x = int N_x^T tau`` changing along the beam as the section
     and its fibres move; it is solved as ``SectionLoads`` solves a load on a tapered beam,
-    with the section force ``int Z^T (C eps - tau)`` zero at the station."""
+    with the section force ``int Z^T (C eps - tau)`` zero at the station. What the taper changes
+    of the load is first order, so it enters that order's equation with the operators' rates."""
     from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
 
-    eps0, eps, tau, (rx0, rs0, fz), (rx1, rs1, _) = _tapered_load(analysis, load)
+    eps0, _, _, (_, rs0, fz), (rx1, rs1, _) = _tapered_load(analysis._slight, load)
+    eps, tau = _tilted(analysis, eps0)
     loads = SectionLoads(analysis)
     station = loads._station
     tau_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, eps0)])
-    fz0 = _loads(station, tau_station)[2]
-    f = SectionLoad((rs0 - rx1).reshape(-1, 3), rs1.reshape(-1, 3))
-    z0, dz0 = loads._tapered_solve(f, targets=(fz0, fz))
+    _, rs_station, fz0 = _loads(station, tau_station)
+    f = SectionLoad(rs_station.reshape(-1, 3), np.zeros((rs0.size // 3, 3)))
+    (z0, dz0), _, _ = loads._first_order(f, targets=(fz0, fz), first=(rs0 - rs_station - rx1, rs1))
     n, L = loads._spectrum.n, loads._spectrum.length
     g = np.asarray(analysis.T @ z0[:n], dtype=np.float64)
     gd = np.asarray(analysis.T @ z0[n:], dtype=np.float64) / L
@@ -439,11 +441,16 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
 def _beam_strains(analysis: "SolidSectionAnalysis", rigid_fit: Array, g: Array, gd: Array) -> Array:
     """The beam strains ``psi`` (6,) of a state ``(g, g')`` (free coordinates): those of its
     rigid fit ``c = rigid_fit g`` and ``c' = rigid_fit g'`` (the gauge of the zeroth-order
-    system, so a prismatic section's ``psi`` is the one ``solve`` gives). A rigid motion
+    system, so a prismatic section's ``psi`` is the one ``solve`` gives); on a tapered section
+    ``c'`` is the rate of all of ``rigid_fit g``, whose weights follow the points. A rigid motion
     that changes along the beam strains the section as ``Z psi`` does, so ``psi`` is the
     least-squares fit of ``Z psi`` to its strains at the points (exact to round-off)."""
     R = analysis._full_modes
-    u, ud = R @ (rigid_fit @ g), R @ (rigid_fit @ gd)
+    c, cd = rigid_fit @ g, rigid_fit @ gd
+    u, ud = R @ c, R @ cd
+    if analysis.taper_rates is not None:                 # the fit and the rigid motion follow the points
+        fit_x, R_x = analysis._rigid_rates
+        ud = ud + R @ (fit_x @ g) + R_x @ c
     Zs = np.vstack([p.Z for p in analysis._points])
     eps = np.concatenate([p.B @ u[p.dofs] + p.Nx @ ud[p.dofs] for p in analysis._points])
     return np.asarray(np.linalg.lstsq(Zs, eps, rcond=None)[0], dtype=np.float64)
