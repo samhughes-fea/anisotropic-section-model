@@ -43,7 +43,7 @@ from laminate_constitutive_model.laminate_kinematics import FSDTModel
 from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_axes, material_from_card
-from anisotropic_section_model.solid.mesh import SectionMesh
+from anisotropic_section_model.solid.mesh import OutlineEdge, SectionMesh
 from anisotropic_section_model.solid.node_map import NodeMap
 from anisotropic_section_model.thin_walled.laminate import material_lookup, ply_angle_rad
 
@@ -148,8 +148,8 @@ class WallMesh(SectionMesh):
 
     Notes
     -----
-    So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, static
-    spectrum and mode bases of straight, curved and twisted sections. Other outputs raise
+    So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, loads
+    along the beam, static spectrum and mode bases of straight, curved and twisted sections. Other outputs raise
     ``NotImplementedError``. The ply stresses in the wall's plane are those of laminate theory.
     The transverse shears have the right resultant but not the right shape through the wall,
     and ``strain`` leaves out the thickness change.
@@ -376,6 +376,40 @@ class WallMesh(SectionMesh):
                         round_ = w * c1 / stretch * t                      # dg/ds at one height
                         grad[k, :, 1:] = np.outer(t, round_) + np.outer(n, e_n[e][i] * d - tilt * round_)
         return g, grad
+
+    def outline(self) -> List[OutlineEdge]:
+        """Both faces of every wall element, and the end faces of walls that end free, each
+        counter-clockwise round the wall. Faces run the length of the reference line: at a
+        corner they overlap inside it and leave a gap outside."""
+        assert self.stations is not None
+        stacks: Dict[int, List[int]] = {}
+        for e, station in enumerate(self.stations):
+            assert station is not None
+            stacks.setdefault(int(station), []).append(e)
+        ends: Dict[int, int] = {}
+        for stack in stacks.values():
+            for j in self.elements[stack[0]][[0, -2]] // 2:
+                ends[int(j)] = ends.get(int(j), 0) + 1
+        out: List[OutlineEdge] = []
+
+        def edge(e: int, at: List[Tuple[float, float, float]], along: int, sign: float) -> None:
+            shapes = [(w, *self.element_shape(e, xi, eta)) for w, xi, eta in at]
+            middle = self.element_shape(e, *((0.0, at[0][2]) if along == 0 else (at[0][1], 0.0)))[0]
+            conn = self.elements[e]
+            out.append((conn, middle @ self.nodes[conn], [(w, N, sign * dN[along]) for w, N, dN in shapes]))
+
+        x, wx = np.polynomial.legendre.leggauss(self.elements[0].size // 2)
+        for stack in stacks.values():
+            low = min(stack, key=lambda e: self.heights[e][0])
+            top = max(stack, key=lambda e: self.heights[e][1])
+            edge(low, [(w, a, -1.0) for a, w in zip(x, wx)], 0, 1.0)
+            edge(top, [(w, a, 1.0) for a, w in zip(x, wx)], 0, -1.0)
+            for row, xi in ((0, -1.0), (-2, 1.0)):
+                j = int(self.elements[low][row]) // 2
+                if self.joints[j] < 0 and ends[j] == 1:
+                    for e in stack:
+                        edge(e, [(w, xi, b) for b, w in zip(x, wx)], 1, xi)
+        return out
 
     def require(self, what: str) -> None:
         raise NotImplementedError(f"{what} is not available for shear-deformable walls (WallMesh) yet; mesh the walls "
