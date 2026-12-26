@@ -210,6 +210,8 @@ The external checks C1 to C4 are run as one campaign ([V13](../v/V13_code_covera
 done, and whole beams in CalculiX are added ([V11](../v/V11_solid_beams_3d.md)), with Abaqus
 still to run. C2
 (VABS) has its adapter and a published run ([V12](../v/V12_vabs.md)) and waits for a licence.
+Whole shell models are added too: shell-fem's reference cases R1 to R7
+([V14](../v/V14_shell_reference_cases.md)).
 
 ## Later
 

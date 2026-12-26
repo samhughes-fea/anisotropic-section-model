@@ -52,7 +52,7 @@ def _check(param=None, h=0.0, **kw) -> SectionStrength:
     return SectionStrength.from_solid(SolidSectionAnalysis(_mesh(param, h), **kw), _STRENGTH, loads={"hot": _FIELD})
 
 
-@pytest.mark.parametrize("param, h", [(LayupParameter(1, 0, "angle"), 0.5), (LayupParameter(1, 2, "thickness"), 3e-6)])
+@pytest.mark.parametrize("param, h", [(LayupParameter(1, 0, "angle"), 0.5), (LayupParameter(1, 2, "thickness"), 6e-5)])
 def test_superposed_exposure_derivative_matches_differences(param, h):
     loads = {"hot": 0.7}
     d = _check().derivative(param, _FORCES, loads=loads, criteria=("tsai_wu",))
@@ -61,6 +61,18 @@ def test_superposed_exposure_derivative_matches_differences(param, h):
     assert np.abs(d.d_exposures["tsai_wu"] - fd).max() <= 1e-5 * np.abs(fd).max()
     ds = _check().stress_derivative(param, _FORCES, loads=loads)
     np.testing.assert_allclose(ds, d.d_stress, rtol=0, atol=1e-12 * np.abs(ds).max())
+
+
+@pytest.mark.parametrize("param, h", [(LayupParameter(1, 0, "angle"), 0.5), (LayupParameter(1, 2, "thickness"), 6e-5)])
+def test_free_strain_derivative_of_a_section_that_turns_and_tapers(param, h):
+    at = _mesh().nodes
+    V = 0.05 * np.column_stack([-at[:, 1] + 0.2 * at[:, 0], at[:, 0]])
+    d = hygrothermal_derivative(SolidSectionAnalysis(_mesh(), taper_rates=V), _FIELD, param).free_strains
+    psi = {s: SolidSectionAnalysis(_mesh(param, s * h), taper_rates=V).hygrothermal(_FIELD).free_strains
+           for s in (-2, -1, 1, 2)}
+    fd = (psi[-2] - 8.0 * psi[-1] + 8.0 * psi[1] - psi[2]) / (12.0 * h)
+    assert np.abs(fd[5]) > 1e-3 * np.abs(fd).max()
+    np.testing.assert_allclose(d, fd, rtol=0, atol=1e-5 * np.abs(fd).max())
 
 
 def test_parameter_that_tags_nothing_gives_zeros():

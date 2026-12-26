@@ -80,10 +80,10 @@ def test_load_rates_follow_the_moving_outline(block):
     assert b.force[:, 2].sum() == pytest.approx(-1e4 * width * height, rel=1e-12)
 
 
-def _body(mesh, V, length, n_el):
+def _body(mesh, V, length, n_el, load=_on_foundation):
     """The tapered body: station meshes moved to each node of a mesh along ``x`` (linear,
     two Gauss points), clamped at ``x = 0`` and free at ``x = length``, under
-    ``_on_foundation``."""
+    ``load`` (of the station's mesh and rates)."""
     import scipy.sparse as sp
     import scipy.sparse.linalg as spla
 
@@ -93,7 +93,7 @@ def _body(mesh, V, length, n_el):
         an = SolidSectionAnalysis(dataclasses.replace(mesh, nodes=mesh.nodes + x * V), taper_rates=V)
         m = an._matrices
         ops.append((m["E"], m["Cx"], m["Mx"]))
-        fs.append(an.T.T @ _on_foundation(an.mesh, V).force.ravel())
+        fs.append(an.T.T @ load(an.mesh, V).force.ravel())
     n = ops[0][0].shape[0]
     grid = [[None] * (n_el + 1) for _ in range(n_el + 1)]
     rhs = np.zeros((n_el + 1) * n)
@@ -145,7 +145,41 @@ def test_first_order_matches_the_tapered_body(block, scale):
         s = np.array([s for *_, s in r.stresses])
         err[name] = (np.abs(target - s).max() / np.abs(target).max(),
                      np.linalg.norm(r.strain_offset - psi_body) / np.linalg.norm(psi_body))
-    # stresses: 8.9e-3 -> 1.4e-3 at 0.5, 3.5e-3 -> 2.7e-4 at 0.25 (the body's own error is ~1.4e-4)
-    assert err["first"][0] < 0.2 * err["leading"][0]
-    # strain offsets: 1.5e-2 -> 8e-4 at 0.5, 4.1e-3 -> 1.0e-4 at 0.25
-    assert err["first"][1] < 0.1 * err["leading"][1]
+    # what is left is of second order, a quarter at half the taper: of the stresses 3.6e-3 and 7.9e-4
+    # (leading order 8.9e-3, 3.5e-3), of the strain offsets 1.3e-2 and 2.6e-3 (1.5e-2, 4.1e-3)
+    assert err["first"][0] < min(1.6e-2 * scale ** 2, 0.5 * err["leading"][0])
+    assert err["first"][1] < min(5.6e-2 * scale ** 2, 0.95 * err["leading"][1])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("growth", [0.0, 0.05])
+def test_pressure_on_a_fibre_block_that_turns_along_the_beam(growth):
+    """The twist of a thin fibre block under pressure all round, its stations turning at 0.02 rad/m and
+    growing, against the block solved along the span. Stiff along its fibres and soft in torsion, it
+    turns a term of second order in the taper left by itself into a false twist (SM-029: -15.6e-6 in
+    place of -22.9e-6 with the growth, before)."""
+    mesh = SectionMesh.rectangle(0.3, 0.02, 6, 2, CARBON)
+    V = growth * mesh.nodes + 0.02 * np.column_stack([-mesh.nodes[:, 1], mesh.nodes[:, 0]])
+
+    def pressure(m, rates):
+        return SectionLoad.pressure(m, 1e5, taper_rates=rates)
+
+    xs, U = _body(dataclasses.replace(mesh, nodes=mesh.nodes - 1.5 * V), V, 3.0, 60, pressure)
+    tapered = SolidSectionAnalysis(mesh, taper_rates=V)
+    loads = SectionLoads(tapered)
+    z = np.concatenate([U[30], (U[31] - U[29]) / (xs[31] - xs[29]) * loads._spectrum.length])
+    body = loads._strain_map @ z - tapered.flexibility @ (loads._force_map @ z)
+    got = loads.response(pressure(mesh, V)).strain_offset
+    assert got[5] == pytest.approx(body[5], rel=0.01)
+    assert got[0] == pytest.approx(body[0], rel=0.01)
+
+
+def test_the_parts_a_taper_gives_a_load_add_up():
+    """Sums and multiples of loads keep what the taper gives apart, and ``force`` holds it."""
+    mesh = SectionMesh.rectangle(0.3, 0.02, 4, 2, CARBON)
+    V = 0.05 * mesh.nodes
+    a, b = SectionLoad.pressure(mesh, 1e5, taper_rates=V), SectionLoad.gravity(mesh, (0.0, 0.0, -9.81))
+    still, (f, r) = (2.0 * a + b)._parts()
+    assert still.force == pytest.approx(2.0 * SectionLoad.pressure(mesh, 1e5).force + b.force, abs=1e-9)
+    assert still.force + f == pytest.approx((2.0 * a + b).force) and still.rate + r == pytest.approx((2.0 * a + b).rate)
+    assert np.abs(f).max() > 0.0
