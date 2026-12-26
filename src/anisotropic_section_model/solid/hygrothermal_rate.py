@@ -52,7 +52,8 @@ from typing import TYPE_CHECKING, List, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.solid.hygrothermal import SolidHygrothermalLoad, _beam_strains, eigenstresses, solve
+from anisotropic_section_model.solid.hygrothermal import (SolidHygrothermalLoad, _beam_strains, _corner_strains, _work,
+                                                               eigenstresses, solve)
 
 if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
@@ -101,20 +102,6 @@ class HygrothermalGradientResponse:
     stress_rate: Array
 
 
-def _work(analysis, tau: Array) -> Tuple[Array, Array, Array]:
-    """``(r_x, r_s, F_tau)``: the eigenstress' work on ``g'`` and ``g`` (n_full each) and its
-    section forces ``int Z^T tau dA``."""
-    rx = np.zeros(analysis.n_full)
-    rs = np.zeros(analysis.n_full)
-    F = np.zeros(6)
-    for p, t in zip(analysis._points, tau):
-        if t.any():
-            np.add.at(rx, p.dofs, p.weight * (p.Nx.T @ t))
-            np.add.at(rs, p.dofs, p.weight * (p.B.T @ t))
-            F += p.weight * (p.Z.T @ t)
-    return rx, rs, F
-
-
 def hygrothermal_gradient(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad,
                           rate: SolidHygrothermalLoad) -> HygrothermalGradientResponse:
     """The free beam at ``x = 0`` under ``load + x rate`` (module docstring).
@@ -149,8 +136,8 @@ def hygrothermal_gradient(analysis: "SolidSectionAnalysis", load: SolidHygrother
         return _gradient_tapered(an, load, rate)
     _, tau0 = eigenstresses(an, load)
     _, tau1 = eigenstresses(an, rate)
-    rx0, rs0, F0 = _work(an, tau0)
-    rx1, rs1, F1 = _work(an, tau1)
+    rx0, rs0, F0 = _work(an, tau0, _corner_strains(an, load))
+    rx1, rs1, F1 = _work(an, tau1, _corner_strains(an, rate))
     del rx0  # enters only through the end conditions, not the station
     sl = SectionLoads(an)
     s = sl._spectrum

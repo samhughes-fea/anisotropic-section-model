@@ -508,13 +508,14 @@ class _Operators:
         rows, cols = [], []
         vals: Dict[str, list] = {k: [] for k in keys}
         by_el: Dict[int, list] = {}
-        for p in an._points:
+        for p in an._energy_points:
             by_el.setdefault(p.element, []).append(p)
         for pts in by_el.values():
             d = pts[0].dofs
             nd = d.size
             blk = {k: np.zeros((nd, nd)) for k in keys}
-            rho = float(mesh.density(pts[0].element))
+            e = pts[0].element
+            rho = float(mesh.density(e)) if e < len(mesh.elements) else 0.0
             for p in pts:
                 w, C, B, Nx = p.weight, p.C, p.B, p.Nx
                 blk["xx"] += w * Nx.T @ C @ Nx

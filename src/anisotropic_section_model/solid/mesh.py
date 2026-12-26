@@ -225,6 +225,16 @@ class SectionMesh:
         the field (n, 3) and its gradients along ``y`` and ``z`` (n, 2, 3)."""
         return None
 
+    def corner_points(self, rates: Optional[Tuple[float, float, float]] = None) -> List[Any]:
+        """Further points of the strain energy, after the quadrature points in the solver's sums
+        (none for a 2D mesh; ``WallMesh``: corners whose angle changes as the walls strain)."""
+        return []
+
+    def corner_free_strains(self, free_strains: npt.NDArray[np.float64],
+                            points: Sequence[Any]) -> npt.NDArray[np.float64]:
+        """The free strains (n, 6) of ``corner_points`` under ``free_strains`` at ``points``."""
+        return np.zeros((0, 6))
+
     def outline(self) -> Optional[List[OutlineEdge]]:
         """The edges a pressure acts on, for a mesh whose elements' own edges are not its
         surface (None for a 2D mesh: ``section_loads.boundary_edges``)."""
@@ -256,7 +266,15 @@ class SectionMesh:
 
         return material_axes(self.theta[e], self.alpha[e], self.tilt_of(e))
 
-    def element_stiffness(self, e: int) -> npt.NDArray[np.float64]:
+    def alpha_at(self, e: int, N: npt.NDArray[np.float64]) -> float:
+        """The wall direction ``alpha`` at the point of element ``e`` with shape functions ``N``;
+        it varies only on curved walls (``solid.WallMesh``)."""
+        return self.alpha[e]
+
+    def thicken(self, points, rates=None) -> None:
+        """A hook for walls: complete the solver's points (``solid.WallMesh``). Nothing to do here."""
+
+    def element_stiffness(self, e: int, alpha: Optional[float] = None) -> npt.NDArray[np.float64]:
         """3D stiffness ``C`` (6, 6) of element ``e`` in section axes."""
         if self.tilt is None:
             return self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], self.alpha[e])
