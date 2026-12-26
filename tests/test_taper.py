@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import axes
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
@@ -13,13 +14,13 @@ from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.solid.taper import solid_section_taper
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, section_analysis_derivative,
                                                                      section_derivative)
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.taper import section_taper
 
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 WIDTH, H0, H1, LENGTH = 0.2, 0.12, 0.06, 2.0
 
 
@@ -34,8 +35,8 @@ def _lams(d_ply=None, d_angle=0.0, d_thickness=0.0):
     out = {}
     for lid, a in angles.items():
         t = 1e-3 if lid == 1 else 1.5e-3          # different ply thicknesses: butt-jointed corners
-        out[lid] = WallLaminate([Ply(CFRP, ang + (d_angle if (lid, j) == d_ply else 0.0),
-                                     t + (d_thickness if (lid, j) == d_ply else 0.0)) for j, ang in enumerate(a)])
+        out[lid] = WallLaminate([Ply(CFRP, t + (d_thickness if (lid, j) == d_ply else 0.0),
+                                     ang + (d_angle if (lid, j) == d_ply else 0.0)) for j, ang in enumerate(a)])
     return out
 
 

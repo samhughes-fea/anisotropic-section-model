@@ -44,11 +44,13 @@ from _shared.binding import by_kind  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.frames import mesh_xy  # noqa: E402
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
+from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model.section_analysis import SectionAnalysis  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter,  # noqa: E402
                                                                      section_analysis_derivative)
@@ -56,8 +58,8 @@ from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E4
 from laminate_constitutive_model import HygrothermalProperties  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
-GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
-CARBON = PlyMaterial(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
+GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
+CARBON = card_from_constants(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
 EXPANSION = HygrothermalProperties(-0.5e-6, 30e-6)        # every ply: fibre and transverse expansion [1/K]
 Z, DZ = 1.0, 1e-3                                         # the cut, and the half-gap of the cuts either side [m]
 ELEMENT_SIZE = 0.08                                       # [m] along the walls
@@ -75,14 +77,14 @@ FIELDS = ("stiffness", "classical_stiffness", "mass_matrix", "free_strains", "fo
 def laminates(kind=None, h=0.0):
     """Skin, web and cap laminates (each as thick as the kernel's wall); the cap's
     ``CAP_PLY`` changed by ``h`` in ``kind``."""
-    cap = [Ply(CARBON, a, 2e-3) for a in (0.0, 30.0, 0.0, 0.0)]
+    cap = [Ply(CARBON, 2e-3, a) for a in (0.0, 30.0, 0.0, 0.0)]
     p = cap[CAP_PLY]
     if kind == "angle":
-        cap[CAP_PLY] = Ply(CARBON, p.angle_deg + h, p.thickness)
+        cap[CAP_PLY] = Ply(CARBON, p.thickness, p.angle + h)
     elif kind == "thickness":
-        cap[CAP_PLY] = Ply(CARBON, p.angle_deg, p.thickness + h)
-    return by_kind({"skin": WallLaminate([Ply(GLASS, a, 1e-3) for a in (45.0, 0.0, -45.0)]),
-                    "web": WallLaminate([Ply(GLASS, a, 1e-3) for a in (45.0, -45.0)]),
+        cap[CAP_PLY] = Ply(CARBON, p.thickness + h, p.angle)
+    return by_kind({"skin": WallLaminate([Ply(GLASS, 1e-3, a) for a in (45.0, 0.0, -45.0)]),
+                    "web": WallLaminate([Ply(GLASS, 1e-3, a) for a in (45.0, -45.0)]),
                     "cap": WallLaminate(cap)})
 
 

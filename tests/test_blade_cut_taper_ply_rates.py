@@ -17,22 +17,25 @@ pytest.importorskip("implicit_geometry_kernel")
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
 from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
 
+from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
+
 from anisotropic_section_model.solid import SectionMesh  # noqa: E402
 from anisotropic_section_model.solid.from_kernel import kernel_layer_split  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
 from anisotropic_section_model.thin_walled.taper import section_taper_from_geometry  # noqa: E402
 from laminate_binding import by_kind  # noqa: E402
 
-GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
-CARBON = PlyMaterial(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
+GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
+CARBON = card_from_constants(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
 Z, STEP = 1.0, 1e-3
 
 
 def lam(mat, angles, t=0.5e-3):
-    return WallLaminate([Ply(mat, a, t) for a in angles])
+    return WallLaminate([Ply(mat, t, a) for a in angles])
 
 
 def _laminates(change=None):
@@ -40,12 +43,12 @@ def _laminates(change=None):
               "cap": (CARBON, [0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])}
     out = {}
     for name, (mat, a) in angles.items():
-        plies = [Ply(mat, ang, 0.5e-3) for ang in a]
+        plies = [Ply(mat, 0.5e-3, ang) for ang in a]
         if change is not None and change[0] == name:
             k, kind, h = change[1:]
             p = plies[k]
-            plies[k] = Ply(mat, p.angle_deg + h, p.thickness) if kind == "angle" else Ply(mat, p.angle_deg,
-                                                                                            p.thickness + h)
+            plies[k] = Ply(mat, p.thickness, p.angle + h) if kind == "angle" else Ply(mat, p.thickness + h,
+                                                                                            p.angle)
         out[name] = WallLaminate(plies)
     return by_kind(out)
 

@@ -5,13 +5,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.solid.elements import quadrature, shape
-from anisotropic_section_model.solid.material import SolidMaterial, bond_matrix, material_axes
+from anisotropic_section_model.solid.material import SolidMaterial, material_axes
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 NODES = {"Q8": np.array([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]], float),
          "T6": np.array([[0, 0], [1, 0], [0, 1], [0.5, 0], [0.5, 0.5], [0, 0.5]], float),
          "Q4": np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]], float)}
@@ -73,7 +75,7 @@ def test_material_rotation_conventions():
     np.testing.assert_allclose(iso.stiffness_in_section(37, -71), iso.stiffness(), rtol=1e-10, atol=1e-3)
     # bond matrix of a composition is the composition of bond matrices
     R2 = material_axes(-15, 100)
-    np.testing.assert_allclose(bond_matrix(R @ R2), bond_matrix(R) @ bond_matrix(R2), atol=1e-12)
+    np.testing.assert_allclose(bond_matrix_3d(R @ R2), bond_matrix_3d(R) @ bond_matrix_3d(R2), atol=1e-12)
 
 
 @pytest.mark.parametrize("theta,alpha", [(0, 0), (30, 0), (-45, 60), (90, 135)])
@@ -83,11 +85,11 @@ def test_plane_stress_of_the_3d_material_is_the_ply_stiffness(theta, alpha):
     C = SolidMaterial.from_ply(CFRP).stiffness_in_section(theta, alpha)
     al = np.deg2rad(alpha)
     wall = np.column_stack([[1, 0, 0], [0, np.cos(al), np.sin(al)], [0, -np.sin(al), np.cos(al)]])  # x, s, n
-    Ti = np.linalg.inv(bond_matrix(wall))
+    Ti = np.linalg.inv(bond_matrix_3d(wall))
     Cw = Ti @ C @ Ti.T                                     # stiffness in wall axes [xx, ss, nn, sn, xn, xs]
     keep, drop = [0, 1, 5], [2, 3, 4]
     Q = Cw[np.ix_(keep, keep)] - Cw[np.ix_(keep, drop)] @ np.linalg.solve(Cw[np.ix_(drop, drop)], Cw[np.ix_(drop, keep)])
-    np.testing.assert_allclose(Q, Ply(CFRP, theta, 1e-3).rotated_stiffness(), rtol=1e-9, atol=1e-3)
+    np.testing.assert_allclose(Q, Ply(CFRP, 1e-3, theta).Q_bar, rtol=1e-9, atol=1e-3)
 
 
 # ------------------------------------------------------------------ meshes
@@ -105,8 +107,8 @@ def test_rectangle_properties():
 def _i_section():
     pts = {1: (-0.075, 0.15), 2: (0.0, 0.15), 3: (0.075, 0.15), 4: (-0.075, -0.15), 5: (0.0, -0.15), 6: (0.075, -0.15)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 4, 5, 1), MidlineWall(4, 5, 6, 1), MidlineWall(5, 5, 2, 2)]
-    lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (0, 45, -45, 0, 0, -45, 45, 0)]),
-            2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3, a) for a in (0, 45, -45, 0, 0, -45, 45, 0)]),
+            2: WallLaminate([Ply(CFRP, 1e-3, a) for a in (45, -45, -45, 45)])}
     return MidlineGeometry(pts, walls), lams
 
 
@@ -215,8 +217,8 @@ def _l_section():
     """An L of two walls with different thicknesses: its corner cannot be mitred."""
     pts = {1: (0.1, 0.0), 2: (0.0, 0.0), 3: (0.0, 0.15)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)]
-    lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (0, 45, -45, 0, 0, -45, 45, 0)]),
-            2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3, a) for a in (0, 45, -45, 0, 0, -45, 45, 0)]),
+            2: WallLaminate([Ply(CFRP, 1e-3, a) for a in (45, -45, -45, 45)])}
     return MidlineGeometry(pts, walls), lams
 
 
@@ -225,8 +227,8 @@ def _two_cell_box():
     pts = {1: (-0.2, -0.05), 2: (0.0, -0.05), 3: (0.2, -0.05), 4: (0.2, 0.05), 5: (0.0, 0.05), 6: (-0.2, 0.05)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 5, 1), MidlineWall(5, 5, 6, 1),
              MidlineWall(6, 6, 1, 1), MidlineWall(7, 2, 5, 2)]
-    lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45)]),
-            2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (0, 90, 90, 0)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3, a) for a in (45, -45, -45, 45)]),
+            2: WallLaminate([Ply(CFRP, 1e-3, a) for a in (0, 90, 90, 0)])}
     return MidlineGeometry(pts, walls), lams
 
 
@@ -287,7 +289,7 @@ def _rounded_box(plies=12, t=1e-3, rho=3e-3, n_arc=4):
     P = [np.array([-0.1, -0.05]), np.array([0.1, -0.05])] + arc + [np.array([-0.1, 0.05])]
     n = len(P)
     walls = [MidlineWall(i + 1, i + 1, i + 2 if i + 1 < n else 1, 1) for i in range(n)]
-    lam = WallLaminate([Ply(CFRP, a, t) for a in ([0, 45, -45, 90] * 3)[:plies]])
+    lam = WallLaminate([Ply(CFRP, t, a) for a in ([0, 45, -45, 90] * 3)[:plies]])
     return MidlineGeometry({i + 1: tuple(p) for i, p in enumerate(P)}, walls), {1: lam}, np.array(P)
 
 
@@ -354,7 +356,7 @@ def test_a_filled_turn_moves_with_its_ply_thicknesses():
         h = 1e-7
 
         def rebuilt(dt):
-            changed = WallLaminate([Ply(CFRP, a, 1e-3 + (dt if k == ply else 0.0))
+            changed = WallLaminate([Ply(CFRP, 1e-3 + (dt if k == ply else 0.0), a)
                                     for k, a in enumerate([0, 45, -45, 90] * 3)])
             return SectionMesh.from_thin_walled(sec, {1: changed}, elements_along=4).nodes
 
@@ -366,7 +368,7 @@ def test_a_fold_at_the_end_of_an_open_run_is_refused():
     re-placed between uncrossed mitre lines: the mesher refuses and names the walls."""
     pts = {1: (0.0, 0.0), 2: (0.1, 0.0), 3: (0.1, 0.002)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1)]
-    lam = WallLaminate([Ply(CFRP, 0.0, 1e-3) for _ in range(12)])
+    lam = WallLaminate([Ply(CFRP, 1e-3, 0.0) for _ in range(12)])
     with pytest.raises(ValueError, match=r"walls \[1, 2\].*thicker than the turn"):
         SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), {1: lam}, elements_along=2)
 

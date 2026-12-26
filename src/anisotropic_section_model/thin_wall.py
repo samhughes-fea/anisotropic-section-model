@@ -129,8 +129,7 @@ class ThinWalledSection:
         stretch and shear with no curvature of their own, so Et = 1 / (A^-1)_11 and Gt = 1 / (A^-1)_66. ``"free"``: each
         wall also bends freely, Et = 1 / a11, Gt = 1 / a66 from the full ABD inverse,
         which is too soft for an unsymmetric wall (a sandwich panel with one thick
-        face, a cap on one side of a core): at r = 44 m on the IEA 15 MW blade it
-        reads GJ 16% low. The two are the same for symmetric walls. The classical values
+        face, a cap on one side of a core), whose GJ it reads low. The two are the same for symmetric walls. The classical values
         (``classical``) of a deformable section are those of ``"restrained"``.
 
     Notes
@@ -333,10 +332,9 @@ class ThinWalledSection:
 
         Walls follow the cut's wall midlines, one wall per midline segment, and take
         their laminate from ``laminates``, by full label (``"skin_suction_surface:bay_0"``)
-        or from a callable ``laminates(wall)``; the fallback to the region
-        (``"skin_suction_surface"``) and then the kind (``"skin"``, ``"web"``, ``"cap"``) is
-        deprecated, removal in 0.22.0 (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the
-        skin it is bonded to: along the bond the wall is the skin and cap stacked (cap
+        or from a callable ``laminates(wall)``
+        (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the skin it
+        is bonded to: along the bond the wall is the skin and cap stacked (cap
         plies inside, skin plies outside), named after the cap, as a cap laid on a skin
         is in a shell model. The wall stays on the skin mid-surface and the stacked
         laminate has an offset of half the cap thickness inward. Laminates list their plies
