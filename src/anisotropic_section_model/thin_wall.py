@@ -417,7 +417,8 @@ class ThinWalledSection:
         ``laminate_for(keys, thicknesses, z)`` gives each segment's whole stack, bottom
         ply first (``thin_walled.from_geometry.segment_laminates``, which places it:
         skins and caps keep their outer face on the outer mould line, webs stay
-        centred). Walls follow the cut's midline segments, named as in
+        centred, and passes the fibre angles of ``layers.layer_angles`` on as
+        ``angles=``). Walls follow the cut's midline segments, named as in
         :meth:`from_geometry`.
         """
         from anisotropic_section_model.thin_walled.from_geometry import segment_laminates
