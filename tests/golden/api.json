@@ -198,7 +198,7 @@
    "tension_centre": "",
    "timoshenko_stiffness": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'"
   },
-  "signature": "(mesh, initial_curvature=None, taper_rates=None, *, node_rates=None, node_accelerations=None, taper_order: 'int' = 1) -> 'None'"
+  "signature": "(mesh, initial_curvature=None, *, node_rates=None, node_accelerations=None, taper_order: 'int' = 1) -> 'None'"
  },
  "anisotropic_section_model.ThinWalledSection": {
   "kind": "class",
@@ -218,8 +218,8 @@
    "contour": "(self) -> 'List[Tuple[np.ndarray, np.ndarray]]'",
    "decay_length": "",
    "from_blade_mesh": "(cls, blade, z: 'Optional[float]' = None, tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
-   "from_geometry": "(cls, cut, laminates, thickness_tol: 'float' = 0.01, **options) -> \"'ThinWalledSection'\"",
-   "from_layered_cut": "(cls, cut, layers, laminate_for, thickness_tol: 'Optional[float]' = 0.01, **options) -> \"'ThinWalledSection'\"",
+   "from_geometry": "(cls, cut, laminates, thickness_tol: 'float' = 0.01, trailing_edge_bond: 'Optional[str]' = None, **options) -> \"'ThinWalledSection'\"",
+   "from_layered_cut": "(cls, cut, layers, laminate_for, thickness_tol: 'Optional[float]' = 0.01, trailing_edge_bond: 'Optional[str]' = None, **options) -> \"'ThinWalledSection'\"",
    "from_section_jet": "(cls, jet, laminates, thickness_tol: 'float' = 0.01, **options) -> \"'ThinWalledSection'\"",
    "from_segments": "(cls, segments: 'Sequence', tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
    "hygrothermal": "(self, load, reference=(0.0, 0.0))",
@@ -568,21 +568,17 @@
   "kind": "function",
   "signature": "(benscoter_stiffness: 'npt.ArrayLike', scale: 'float' = 1.0) -> 'npt.NDArray[np.complex128]'"
  },
- "anisotropic_section_model.solid.bond_matrix": {
-  "kind": "function",
-  "signature": "(R: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'"
- },
  "anisotropic_section_model.solid.compare_analyses": {
   "kind": "function",
   "signature": "(solid, thin_walled, published: 'Optional[Mapping[str, Any]]' = None, *, role: 'str' = 'root', z: 'Optional[float]' = None, has_caps: 'Optional[bool]' = None) -> 'StationComparison'"
  },
  "anisotropic_section_model.solid.compare_cut": {
   "kind": "function",
-  "signature": "(cut, laminates: 'Mapping[str, Any]', published: 'Optional[Mapping[str, Any]]' = None, *, role: 'str' = 'root', element_size: 'Optional[float]' = None, rows_per_ply: 'int' = 1, thickness_tol: 'float' = 0.01, origin: 'str' = 'pitch_axis') -> 'StationComparison'"
+  "signature": "(cut, laminates: 'Mapping[str, Any]', published: 'Optional[Mapping[str, Any]]' = None, *, role: 'str' = 'root', element_size: 'Optional[float]' = None, rows_per_ply: 'int' = 1, thickness_tol: 'float' = 0.01, origin: 'str' = 'pitch_axis', mesh: 'Any' = None) -> 'StationComparison'"
  },
  "anisotropic_section_model.solid.compare_thick_stations": {
   "kind": "function",
-  "signature": "(stations: 'Iterable', laminates: 'Mapping[str, object]', published_by_role: 'Optional[Mapping[str, Mapping[str, Any]]]' = None, **kwargs) -> 'Tuple[StationComparison, ...]'"
+  "signature": "(stations: 'Iterable', laminates: 'Mapping[str, object]', published_by_role: 'Optional[Mapping[str, Mapping[str, Any]]]' = None, meshes: 'Optional[Sequence[Any]]' = None, **kwargs) -> 'Tuple[StationComparison, ...]'"
  },
  "anisotropic_section_model.solid.corner_field": {
   "kind": "function",
@@ -638,7 +634,7 @@
  },
  "anisotropic_section_model.solid.prestress_stiffness": {
   "kind": "function",
-  "signature": "(analysis, fields: 'npt.ArrayLike', stresses: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'"
+  "signature": "(analysis, fields: 'npt.ArrayLike', stresses: 'npt.ArrayLike', fields_rate: 'Optional[npt.NDArray[np.float64]]' = None) -> 'npt.NDArray[np.float64]'"
  },
  "anisotropic_section_model.solid.published_from_record": {
   "kind": "function",
@@ -712,33 +708,10 @@
   "members": {},
   "signature": "(wall_id: 'int', start: 'int', end: 'int', laminate_id: 'int') -> None"
  },
- "anisotropic_section_model.thin_walled.Ply": {
-  "kind": "class",
-  "members": {
-   "angle_rad": "",
-   "rotated_stiffness": "(self) -> 'npt.NDArray[np.float64]'",
-   "rotated_transverse_shear_stiffness": "(self) -> 'npt.NDArray[np.float64]'",
-   "to_lcm": "(self) -> 'LcmPly'"
-  },
-  "signature": "(material: 'PlyMaterial', angle_deg: 'float', thickness: 'float') -> None"
- },
  "anisotropic_section_model.thin_walled.PlyField": {
   "kind": "class",
   "members": {},
   "signature": "(wall_ids: 'np.ndarray', s: 'Array', ply: 'np.ndarray', n: 'Array', strain_wall: 'Array', stress_wall: 'Array', strain_ply: 'Array', stress_ply: 'Array', tau_xn: 'Array', tau_sn: 'Array', sigma_nn: 'Array', tau_13: 'Array', tau_23: 'Array') -> None"
- },
- "anisotropic_section_model.thin_walled.PlyMaterial": {
-  "kind": "class",
-  "members": {
-   "from_elastic": "(cls, elastic, rho: 'float' = 0.0) -> \"'PlyMaterial'\"",
-   "from_material_card": "(cls, card) -> \"'PlyMaterial'\"",
-   "isotropic": "(cls, E: 'float', nu: 'float', rho: 'float' = 0.0) -> \"'PlyMaterial'\"",
-   "nu21": "",
-   "reduced_stiffness": "(self) -> 'npt.NDArray[np.float64]'",
-   "to_material_card": "(self) -> 'MaterialCard'",
-   "transverse_shear_stiffness": "(self) -> 'npt.NDArray[np.float64]'"
-  },
-  "signature": "(E1: 'float', E2: 'float', G12: 'float', nu12: 'float', G13: 'float', G23: 'float', rho: 'float' = 0.0) -> None"
  },
  "anisotropic_section_model.thin_walled.STRAINS": {
   "kind": "tuple",

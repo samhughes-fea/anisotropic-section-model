@@ -129,8 +129,7 @@ class ThinWalledSection:
         stretch and shear with no curvature of their own, so Et = 1 / (A^-1)_11 and Gt = 1 / (A^-1)_66. ``"free"``: each
         wall also bends freely, Et = 1 / a11, Gt = 1 / a66 from the full ABD inverse,
         which is too soft for an unsymmetric wall (a sandwich panel with one thick
-        face, a cap on one side of a core): at r = 44 m on the IEA 15 MW blade it
-        reads GJ 16% low. The two are the same for symmetric walls. The classical values
+        face, a cap on one side of a core), whose GJ it reads low. The two are the same for symmetric walls. The classical values
         (``classical``) of a deformable section are those of ``"restrained"``.
 
     Notes
@@ -328,15 +327,15 @@ class ThinWalledSection:
         return section
 
     @classmethod
-    def from_geometry(cls, cut, laminates, thickness_tol: float = 0.01, **options) -> "ThinWalledSection":
+    def from_geometry(cls, cut, laminates, thickness_tol: float = 0.01, trailing_edge_bond: Optional[str] = None,
+                      **options) -> "ThinWalledSection":
         """The section of an ``implicit_geometry_kernel.SectionCut`` (``BladeGeometry.section_at(z)``).
 
         Walls follow the cut's wall midlines, one wall per midline segment, and take
         their laminate from ``laminates``, by full label (``"skin_suction_surface:bay_0"``)
-        or from a callable ``laminates(wall)``; the fallback to the region
-        (``"skin_suction_surface"``) and then the kind (``"skin"``, ``"web"``, ``"cap"``) is
-        deprecated, removal in 0.22.0 (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the
-        skin it is bonded to: along the bond the wall is the skin and cap stacked (cap
+        or from a callable ``laminates(wall)``
+        (``thin_walled.from_geometry.laminate_lookup``). A spar cap is merged with the skin it
+        is bonded to: along the bond the wall is the skin and cap stacked (cap
         plies inside, skin plies outside), named after the cap, as a cap laid on a skin
         is in a shell model. The wall stays on the skin mid-surface and the stacked
         laminate has an offset of half the cap thickness inward. Laminates list their plies
@@ -346,7 +345,20 @@ class ThinWalledSection:
         The cut's skin and cap thicknesses place the walls, so each skin and cap
         laminate must be within ``thickness_tol`` of them (webs end on the skin
         midlines whatever their thickness, so a web laminate may differ).
+
+        A medial trailing edge (the geometry kernel's default from 0.9.15) adds the
+        cut's trailing-edge bond as walls from the ring's trailing-edge vertex aft, named
+        ``"trailing_edge_bond"``, whose laminate is both skin stacks pressed into the
+        bond's thickness (``trailing_edge_bond="pressed"``, the default;
+        ``thin_walled.trailing_edge_bond``). Ahead of the bond, where the two skins'
+        stacks would overlap, each skin wall's stack is pressed into its available depth
+        the same way, so the trailing edge's material is counted once.
+        ``trailing_edge_bond="omit"`` keeps the walls as before this rule: no bond, full
+        stacks.
         """
+        from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
+
+        rule = bond_rule(trailing_edge_bond)
         mid = cut.mid_surface()
         chosen: Dict[str, Laminate] = {}
 
@@ -374,7 +386,12 @@ class ThinWalledSection:
                     offset=parts[-1].offset - 0.5 * sum(part.thickness for part in parts[:-1]))
                 stacks[seg.layers] = lam
             walls.append(Wall(seg.start, seg.end, lam, seg.name))
-        P = mid.points  # the kernel's Cartesian order
+        # the kernel's Cartesian order, with the trailing-edge bond's points after the mid-surface's;
+        # trailing-edge skins pressed into their depth (thin_walled.trailing_edge_bond)
+        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule)
+        P = te.points
+        walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
+        walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
         section = cls(point_from_swapped(P), walls, **options)
         section.z = float(getattr(cut, "z", 0.0))
         return section
@@ -409,7 +426,7 @@ class ThinWalledSection:
 
     @classmethod
     def from_layered_cut(cls, cut, layers, laminate_for, thickness_tol: Optional[float] = 0.01,
-                         **options) -> "ThinWalledSection":
+                         trailing_edge_bond: Optional[str] = None, **options) -> "ThinWalledSection":
         """The section of a ``SectionCut`` with one laminate per wall segment from its own layers.
 
         ``layers`` is the kernel section jet's ``layer_assignment(extents)`` for ``cut = jet.cut``
@@ -418,14 +435,21 @@ class ThinWalledSection:
         ply first (``thin_walled.from_geometry.segment_laminates``, which places it:
         skins and caps keep their outer face on the outer mould line, webs stay
         centred). Walls follow the cut's midline segments, named as in
-        :meth:`from_geometry`.
+        :meth:`from_geometry`. A trailing-edge bond is added as there
+        (``trailing_edge_bond``): the stacks it presses are the two segments' that meet it.
         """
         from anisotropic_section_model.thin_walled.from_geometry import segment_laminates
+        from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
+        rule = bond_rule(trailing_edge_bond)
         mid = cut.mid_surface()
         stacks = segment_laminates(cut, layers, laminate_for, thickness_tol)
         walls = [Wall(seg.start, seg.end, lam, seg.name) for seg, (_keys, lam) in zip(mid.segments, stacks)]
-        section = cls(point_from_swapped(mid.points), walls, **options)
+        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule)
+        P = te.points
+        walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
+        walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
+        section = cls(point_from_swapped(P), walls, **options)
         section.z = float(getattr(cut, "z", 0.0))
         return section
 

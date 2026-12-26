@@ -460,6 +460,29 @@ walls share $\mathbf{u}$ and one rotation vector, $\mathbf{b} = \boldsymbol\omeg
 the corner stays rigid. A rotation about a wall's own normal strains nothing in that wall: where
 all the walls at a point run in one line, the point has $\beta_x$ and no third rotation.
 
+**Curves drawn as straight walls.** Let two walls that turn by $\delta$ meet with their own normals.
+A rotation $\omega_n$ about the mean normal gives them the turns $\beta_x = \pm\omega_n\sin(\delta/2)$, and
+nothing but the walls' twisting moments resists it, so those moments vanish at the point however
+small $\delta$ is. Each vertex of a polygon that stands for a curve would then cost the walls about a
+thickness of their twisting stiffness, and more vertices cost more. So where a wall runs on into
+another with a turn below 30° (`solid.wall_mesh.SMOOTH`), both take one normal vector, on the line
+that halves the turn:
+
+\begin{equation*}
+\mathbf{d} = \mathbf{n} + \tau\,\mathbf{t},
+\qquad
+\tau = \mp\tan(\delta/2) \text{ at the ends, linear in } s \text{ between them,}
+\tag{R2.18a}
+\end{equation*}
+
+with $\mathbf{d}$ in place of $\mathbf{n}$ in (R2.19) and $\mathbf{b} = \beta_x\mathbf{e}_x + \omega_x\,\mathbf{e}_x\times\mathbf{d}$.
+$\mathbf{d}\cdot\mathbf{n} = 1$, so $\zeta$ is still the height above the wall, each ply stays a straight
+strip of its own thickness, and the strips meet on the halving line with no gap or overlap. The two
+walls share $\beta_x$ and pass their twisting moment on. A web that meets the curve there keeps its
+own normal. Sharper turns are corners. A wall keeps its own normal at both ends where the tilted ones would
+leave one of its faces shorter than a fifth of its length: a wall thicker than the curve's radius
+allows, or a very short one beside a turn.
+
 **Ply law.** A ply's 3D stiffness in wall axes, with $\sigma_{nn} = 0$:
 
 \begin{equation*}
@@ -492,7 +515,7 @@ The wall's free thickening is a displacement the unknowns of (R2.18) cannot make
 added as known:
 
 \begin{equation*}
-\mathbf{g}_T = w(\zeta)\,\mathbf{n},
+\mathbf{g}_T = w(\zeta)\,\mathbf{d},
 \qquad
 w(\zeta) = \int_0^{\zeta} \varepsilon_{T,nn}\,\mathrm{d}\zeta',
 \qquad
@@ -500,8 +523,9 @@ w(\zeta) = \int_0^{\zeta} \varepsilon_{T,nn}\,\mathrm{d}\zeta',
 \tag{R2.21}
 \end{equation*}
 
-On a straight beam $\boldsymbol\varepsilon(\mathbf{g}_T)$ is the normal strain alone and changes
-nothing. On a twisted or curved beam the normal turns along the beam, and the thickening shears
+On a straight beam with flat walls ($\mathbf{d} = \mathbf{n}$) $\boldsymbol\varepsilon(\mathbf{g}_T)$ is the
+normal strain alone and changes nothing. Where $\mathbf{d}$ turns along the wall the thickening also
+stretches it round the contour, by $w/R$ on a curve of radius $R$. On a twisted or curved beam the normal turns along the beam, and the thickening shears
 and stretches the wall at first order in $\mathbf{k}$.
 
 **Decaying modes and mode bases.** The strains hold first derivatives along the beam only, so
@@ -510,6 +534,16 @@ fields $\boldsymbol\phi\,e^{\lambda x}$ meet the pencil of the 2D section
 same kind, and the mode bases built from them ([R5](R5_gbt.md)) carry over unchanged. A field
 here moves a wall's reference line and turns its normal: the wall-level end effects of a 2D
 mesh, which decay over a thickness, are not among them.
+
+**Loads along the beam.** Forces per unit length ([R15](R15_section_loads.md)) enter the same
+pencil through (R2.19): a body force by the points inside each ply, and a pressure by the walls'
+outline. The outline is both faces of every wall and the end faces of walls that end free, each
+turned so that the material lies to its left, and a node's share of a traction on it goes to
+$\mathbf{u}_j$ with $N_j$ and to $\mathbf{b}_j$ with $\zeta N_j$. Where walls run
+smoothly on into each other their faces meet, so the inner face of a curve is the shorter one, as it
+is. At a corner a face is as long as the reference line: two inner faces overlap and two outer ones
+leave a gap, each half a thickness.
+Thermal end zones ([R14](R14_hygrothermal_sections.md), section 3c) use the walls' own decaying modes.
 
 **Elements.** Lagrange elements of order 4 along each wall, with their nodes closer together
 towards the ends, $2$ Gauss points through each ply and $5$ along. One element per wall changes a
@@ -561,9 +595,11 @@ restrained warping, the 3D stresses at any point of a ply and the section contra
 moisture change (`hygrothermal`; `WallMesh.free_stretch` is (R2.21)). `solid.node_map.NodeMap`
 holds how the walls' unknowns make the nodal field. `solid.SectionSpectrum` and
 `solid.mode_basis.solid_mode_basis` (`"beam"` and `"spectral"`, with thermal load vectors) run on
-it, and `SectionAnalysis.from_thin_walled(mode_basis=)` builds the walls from a
-`ThinWalledSectionAnalysis` and returns the section with its basis. Tapered sections, loads
-distributed along the beam, thermal end zones, spectra at a frequency or under a spin or
+it, as do `solid.SectionLoads` (`WallMesh.outline` gives the edges a pressure acts on), the
+thermal end zones (`solid.hygrothermal.HygrothermalEndZone`) and the strength checks that
+superpose either (`SectionStrength.from_solid(loads=)`).
+`SectionAnalysis.from_thin_walled(mode_basis=)` builds the walls from a
+`ThinWalledSectionAnalysis` and returns the section with its basis. Tapered sections, spectra at a frequency or under a spin or
 prestress, a basis' geometric stiffness, solid GBT, damping and layup derivatives raise `NotImplementedError` for these walls until they are
 checked ([D9](../d/D9_roadmap.md)).
 
@@ -601,6 +637,18 @@ checked ([D9](../d/D9_roadmap.md)).
   and a wall's corner is rigid, so the slowest mode of a box with 20 mm foam cores decays 17 to 19 %
   faster than on the 2D mesh (12 % with 5 mm cores). A basis of a few modes misses the same
   part of a wave in both engines; modes of nearly equal rate may enter it in another order.
+- **Pressure on a box with off-axis plies.** A pressure bends a flat wall, and in a laminate
+  whose bending and twisting are coupled ($D_{16}, D_{26}$) that bending makes a twisting moment
+  $M_{xs}$. A solid corner passes it on to the next wall; on these walls it stops there, for the
+  same reason as the torsional stiffness above. The section's own strains then miss a part that
+  does *not* fall with the wall thickness. On a 0.4 m x 0.2 m box at 1 bar inside, the twist is
+  −3e-6 rad/m against the 2D mesh's −134e-6 with [20/−20]s walls of 4 mm, −5e-6 against −66e-6
+  with [45/−45]s, and −540e-6 against −773e-6 with one 20° ply; the axial strain is 30 to 40 % larger
+  on the two angle-ply boxes, whose corners also change angle as the walls strain along and through
+  their thickness differently. (The 2D mesh needs elements of about a quarter of the thickness at
+  the corners here: with elements three times the thickness its own twist is 20 to 80 % off.) Use the 2D mesh for pressure on such
+  sections. Aluminium boxes are within 5 %, round tubes meet Lamé's membrane limit, and weight
+  and centrifugal loads, which hardly bend the walls, agree on coupled boxes too.
 - **Corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall
   expands across the thickness of the other, and the corner's angle changes with temperature
   by about the difference between the walls' in-plane and through-thickness free strains,
@@ -615,7 +663,9 @@ checked ([D9](../d/D9_roadmap.md)).
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
   so does a joint that would leave a wall less than a fifth of its length.
-- **Straight walls.** Curved walls are represented by several straight ones.
+- **Straight walls.** Curved walls are represented by several straight ones. Shear-deformable walls
+  (3.12) take a turn below 30° as part of a curve; draw a curve with enough walls to stay below it.
+  A tube of 0.4 m x 0.2 m needs 24: with 16 its sharpest turns count as corners.
 - **The rigid section's hoop options.** `"free"` lets every wall bend round on its own and
   `"restrained"` not at all. The section decides between them itself when it is deformable: in a
   closed cell of unsymmetric walls the walls cannot curl under a torque, and `"free"` is a third too
@@ -649,10 +699,17 @@ torsional stiffness at an open section's corners, and the refusals.
 channel against the 2D mesh of the same walls (within 7 % of the change), mass, restrained
 warping and stress resultants on a curved and twisted box, the free strains of straight
 sections against Kirchhoff walls (1e-4), a twisted box that shrinks as one body (exact: no
-twist, no stress), and a curved box's free strains against the 2D mesh (3 %).
+twist, no stress), and a curved box's free strains against the 2D mesh (3 %). Pretwisted
+elliptical tubes drawn with 32, 64 and 128 walls converge at second order, to within 1 % of the 2D
+mesh in every flexibility; a heated tube with a web, straight and twisted, keeps its shape exactly.
 `tests/test_wall_mesh_modes.py`: decay rates, waves and cut-on frequencies of two boxes, a
 channel and a tube against 2D meshes, straight and curved; the mode bases' uniform states,
 thermal load vector and projected roots; the contract's `mode_basis`; and the sandwich corner.
+`tests/test_wall_mesh_loads.py`: tubes under pressure against $pR_i/t$ (0.22 % with 64 walls), the
+outline's resultants, weight, spin and pressure on boxes against 2D meshes, straight and curved,
+the off-axis corner limit, the axial force in a wall of a cooled box from its free or clamped end
+(within 4 % of the far value from one wall depth on), and a strength check that adds pressure to an
+axial force.
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 

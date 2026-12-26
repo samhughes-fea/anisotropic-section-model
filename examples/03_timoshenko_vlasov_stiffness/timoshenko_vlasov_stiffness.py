@@ -21,10 +21,10 @@ cantilevers, and on six stations of the IEA 15 MW blade against the published 6 
 Run with ``--reuse`` to redraw the figures from ``data/results.json`` without solving.
 
 The IEA 15 MW stations come from the private blade data (see
-``_shared/private_data.py``). Without it the box spar part runs on its own and the
-IEA 15 MW results already in ``data/results.json`` are kept. The published 6 x 6 is blade
-input data, so it is not written to ``data/results.json``; it is read from the
-catalogue whenever the IEA 15 MW figures are drawn.
+``_shared/private_data.py``). Without it the box spar part runs on its own. What is computed
+from that data is never committed (guidelines decision G-0026): the results go to
+``data/iea15mw_results.json`` and the figures to ``figures/iea15mw_*.png``, all git-ignored.
+The published 6 x 6 is read from the catalogue whenever the figures are drawn.
 """
 
 import json
@@ -55,6 +55,7 @@ from shell_fem import (BoundaryConditions, Laminate, LoadCase,
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "data" / "results.json"
+IEA_RESULTS = HERE / "data" / "iea15mw_results.json"  # from private data: git-ignored
 WIDTH, HEIGHT, LENGTH = 0.5, 0.25, 4.0
 LENGTHS = [0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0]  # cantilevers for the shear deflection check
 LABELS = ["γX", "γY", "ε", "κX", "κY", "κZ"]  # frame B (axes); shell results are converted to it
@@ -398,7 +399,8 @@ def report(box, rows):
         f = (0, 1, 0, 0, 0, 0)
         print(f"  {L:4.2f} m  {beam_tip_displacement(Cs, L, f)[1] / row[4]:.4f}  {beam_tip_displacement(Ct, L, f)[1] / row[4]:.4f}"
               f"  {beam_tip_displacement(C_eb, L, f)[1] / row[4]:.4f}")
-    print("\nIEA 15 MW (shell / thin-wall / published):")
+    if rows:
+        print("\nIEA 15 MW (shell / thin-wall / published):")
     for r in rows:
         v = {k: at_centres(np.asarray(r[f"{k}_K6"])) for k in ("shell", "thin", "pub")}
         line = f"  r = {r['r']:5.1f} m"
@@ -437,20 +439,23 @@ def with_published(rows):
 
 
 def main():
-    saved = json.loads(RESULTS.read_text()) if RESULTS.exists() else None
-    if "--reuse" in sys.argv and saved:
-        data = saved
+    reuse = "--reuse" in sys.argv
+    if reuse and RESULTS.exists():
+        data = json.loads(RESULTS.read_text())
     else:
-        lib = create_default_library()
-        data = {"box": solve_box(lib),
-                "iea": solve_iea() if IEA_MISSING is None else (saved or {}).get("iea", [])}
+        data = {"box": solve_box(create_default_library())}
         RESULTS.parent.mkdir(exist_ok=True)
         RESULTS.write_text(json.dumps(data, indent=1))
-    if IEA_MISSING is None and data["iea"]:
-        data["iea"] = with_published(data["iea"])
-    else:
+    data["iea"] = []
+    if IEA_MISSING is not None:
         print(f"IEA 15 MW part skipped: {IEA_MISSING}")
-        data["iea"] = []
+    elif reuse and not IEA_RESULTS.exists():
+        print("IEA 15 MW part skipped: no saved results on this machine; run without --reuse")
+    else:
+        rows = json.loads(IEA_RESULTS.read_text()) if reuse else solve_iea()
+        if not reuse:
+            IEA_RESULTS.write_text(json.dumps(rows, indent=1))
+        data["iea"] = with_published(rows)
     report(data["box"], data["iea"])
     figure_box(data["box"])
     figure_deflection(data["box"])

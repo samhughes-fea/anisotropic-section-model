@@ -18,6 +18,7 @@ import pytest
 from laminate_constitutive_model import AnisotropicProperties3D, HygrothermalProperties
 from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import axes
 from anisotropic_section_model.solid import (GeneralSolidMaterial, SolidMaterial, SolidSectionAnalysis, material_axes,
                                              material_from_card)
@@ -25,12 +26,12 @@ from anisotropic_section_model.solid.layup_sensitivity import (TiltParameter, ma
                                                                point_stress_derivative, solid_section_derivative)
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, laminate_derivative
 
 from test_solid_layup_sensitivity import _check, _exact, _values
 
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 ORTHO = SolidMaterial(135e9, 10e9, 9e9, 5e9, 4.5e9, 3.8e9, 0.3, 0.28, 0.45, 1550.0)
 
 
@@ -46,7 +47,7 @@ def _random_spd(seed: int = 3) -> np.ndarray:
 def _box():
     pts = {1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)}
     walls = [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)]
-    lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (30, -30, 0, 30)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3, a) for a in (30, -30, 0, 30)])}
     return MidlineGeometry(pts, walls), lams
 
 

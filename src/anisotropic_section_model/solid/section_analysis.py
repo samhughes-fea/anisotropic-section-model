@@ -1468,16 +1468,42 @@ class SolidSectionAnalysis:
     # ------------------------------------------------------------------ #
     # 3D stresses over the section
     # ------------------------------------------------------------------ #
+    def _mode_strain(self, p, mode_basis, modes: npt.ArrayLike) -> npt.NDArray[np.float64]:
+        """Strain (6,) at a point under ``[q'; q]`` of a basis: ``N_x Phi q' + B Phi q``, and
+        ``N_x Phi_x q`` where the basis' fields change along the beam (``fields_rate``)."""
+        Phi = getattr(mode_basis, "fields", None)
+        if Phi is None:
+            raise ValueError("mode_basis carries no nodal fields: build it with solid_mode_basis or "
+                             "SectionAnalysis.from_solid(mode_basis=)")
+        if Phi.shape[0] != self.n_full:
+            raise ValueError(f"mode_basis fields have {Phi.shape[0]} rows; the analysis has {self.n_full} "
+                             "nodal values: it is the basis of another section")
+        z = np.asarray(modes, dtype=np.float64).ravel()
+        n = Phi.shape[1]
+        if z.size != 2 * n:
+            raise ValueError(f"modes must have {2 * n} amplitudes [q'; q], got {z.size}")
+        Pe = Phi[p.dofs]
+        Phi_x = getattr(mode_basis, "fields_rate", None)
+        u_x = Pe @ z[:n]                        # U' = Phi q' + Phi_x q
+        if Phi_x is not None:
+            u_x = u_x + Phi_x[p.dofs] @ z[n:]
+        return p.Nx @ u_x + p.B @ (Pe @ z[n:])
+
     def _state(self, p, forces: Optional[npt.ArrayLike], benscoter: Optional[npt.ArrayLike],
-               hygrothermal=None, free_strain: Optional[npt.NDArray[np.float64]] = None) -> PointStress:
+               hygrothermal=None, free_strain: Optional[npt.NDArray[np.float64]] = None,
+               mode_basis=None, modes: Optional[npt.ArrayLike] = None) -> PointStress:
+        if (mode_basis is None) != (modes is None):
+            raise ValueError("a mode-basis state needs both mode_basis and modes ([q'; q])")
         if hygrothermal is not None:
             if hygrothermal.analysis is not self:
                 raise ValueError("the hygrothermal response is of another analysis")
-            if forces is None and benscoter is None:
+            if forces is None and benscoter is None and modes is None:
                 forces = np.zeros(6)
-        if (forces is None) == (benscoter is None):
-            raise ValueError("give either section forces (6,) or Benscoter strains (8,)")
-        if benscoter is not None:
+        if sum(v is not None for v in (forces, benscoter, modes)) != 1:
+            raise ValueError("give either section forces (6,), Benscoter strains (8,) or a mode-basis state (2n,)")
+        if modes is not None:
+            eps = self._mode_strain(p, mode_basis, modes)
+        elif benscoter is not None:
             eps = self._benscoter_operator(p) @ np.asarray(benscoter, dtype=np.float64)
         else:
             sol = self._solution
@@ -1485,7 +1511,9 @@ class SolidSectionAnalysis:
         e = p.element
         C = p.C
         if hygrothermal is not None:
-            if hygrothermal.warping_rate is None:
+            if modes is not None:
+                pass            # the beam's amplitudes already hold the thermal expansion
+            elif hygrothermal.warping_rate is None:
                 eps = eps + p.Z @ hygrothermal.free_strains + p.B @ hygrothermal.warping[p.dofs]
             else:   # tapered: the free beam's whole displacement and its rate
                 eps = eps + p.B @ hygrothermal.warping[p.dofs] + p.Nx @ hygrothermal.warping_rate[p.dofs]
@@ -1502,7 +1530,8 @@ class SolidSectionAnalysis:
         return PointStress(e, float(p.y), float(p.z), eps, sig, s_mat, s_wall)
 
     def point_stresses(self, forces: Optional[npt.ArrayLike] = None,
-                       benscoter: Optional[npt.ArrayLike] = None, hygrothermal=None) -> List[PointStress]:
+                       benscoter: Optional[npt.ArrayLike] = None, hygrothermal=None,
+                       mode_basis=None, modes: Optional[npt.ArrayLike] = None) -> List[PointStress]:
         """3D state at every quadrature point (``PointStress``).
 
         Give the right-handed section forces ``forces`` (6,), order ``FORCES``, for the
@@ -1513,14 +1542,27 @@ class SolidSectionAnalysis:
         With ``hygrothermal`` (a ``hygrothermal`` response of this analysis) the free beam's
         state is added and the stress is ``C (eps - eps_T)``; ``strain`` is then the total
         strain. Without forces it is the residual (self-equilibrated) state of the free beam.
+
+        On a beam of a mode basis give ``mode_basis`` (a ``solid.ModeBasis`` of this analysis with
+        its ``fields``, in any frame, turned or not) and ``modes`` (2n,), its amplitudes
+        ``[q'; q]`` at the station, instead of forces: the strain is ``N_x Phi q' + B Phi q``
+        (plus ``N_x Phi_x q`` on a ``"rebuilt"`` basis of a tapered section).
+        ``hygrothermal`` then takes off its free strain only, since the amplitudes of a beam
+        loaded with ``ModeBasis.loads`` already hold the expansion. That is exact where the
+        basis can take the free beam's warping (an isotropic section's does). On a laminated
+        section it cannot in general: superpose instead the amplitudes less the free beam's
+        (``free_strains`` as the rates of the first six, ``warping`` projected on ``fields``)
+        and the free beam's own state (``hygrothermal`` alone).
         """
         if hygrothermal is None:
-            return [self._state(p, forces, benscoter) for p in self._points]
+            return [self._state(p, forces, benscoter, mode_basis=mode_basis, modes=modes) for p in self._points]
         eps_T = hygrothermal.free_strain_points
-        return [self._state(p, forces, benscoter, hygrothermal, eps_T[k]) for k, p in enumerate(self._points)]
+        return [self._state(p, forces, benscoter, hygrothermal, eps_T[k], mode_basis, modes)
+                for k, p in enumerate(self._points)]
 
     def stress_at(self, element: int, xi: float, eta: float, forces: Optional[npt.ArrayLike] = None,
-                  benscoter: Optional[npt.ArrayLike] = None, hygrothermal=None) -> PointStress:
+                  benscoter: Optional[npt.ArrayLike] = None, hygrothermal=None,
+                  mode_basis=None, modes: Optional[npt.ArrayLike] = None) -> PointStress:
         """3D state at natural coordinates ``(xi, eta)`` of a mesh element (as ``point_stresses``).
 
         On a ``SectionMesh.from_thin_walled`` mesh ``eta`` runs through the thickness, so a
@@ -1531,7 +1573,7 @@ class SolidSectionAnalysis:
         p = _Point(q, dofs, self.mesh.element_stiffness(element), self._rates)
         if self.taper_rates is not None:
             _taper_point(p, self.taper_rates[q.nodes])
-        return self._state(p, forces, benscoter, hygrothermal)
+        return self._state(p, forces, benscoter, hygrothermal, mode_basis=mode_basis, modes=modes)
 
     def hygrothermal(self, load):
         """Free beam strains, thermal section forces and residual state under a temperature
@@ -1599,7 +1641,8 @@ class SolidSectionAnalysis:
         nb = self._row_neighbours
         return sorted((e, f) for (e, side), f in nb.items() if side == +1 and not self._same_ply(e, f))
 
-    def _side_fit(self, e: int, eta_edge: float, xi: float, forces, benscoter, hygrothermal=None) -> Tuple[np.ndarray, np.ndarray]:
+    def _side_fit(self, e: int, eta_edge: float, xi: float, forces, benscoter, hygrothermal=None,
+                  mode_basis=None, modes=None) -> Tuple[np.ndarray, np.ndarray]:
         """Interlaminar stresses (3,) of the ply below or above an interface, at the interface:
         a quadratic in the distance from it through the values at the Gauss lines of the two
         rows of that ply nearest the interface (a linear fit with one row), and the point."""
@@ -1607,13 +1650,14 @@ class SolidSectionAnalysis:
         f = self._row_neighbours.get((e, -int(eta_edge)))
         if f is not None and self._same_ply(e, f):
             rows.append(f)
-        p0 = self.stress_at(e, xi, eta_edge, forces=forces, benscoter=benscoter, hygrothermal=hygrothermal)
+        state = dict(forces=forces, benscoter=benscoter, hygrothermal=hygrothermal, mode_basis=mode_basis, modes=modes)
+        p0 = self.stress_at(e, xi, eta_edge, **state)
         x0 = np.array([p0.y, p0.z])
         g = 1.0 / np.sqrt(3.0)
         d, v = [], []
         for r in rows:
             for eta in (-g, g):
-                q = self.stress_at(r, xi, eta, forces=forces, benscoter=benscoter, hygrothermal=hygrothermal)
+                q = self.stress_at(r, xi, eta, **state)
                 d.append(float(np.hypot(q.y - x0[0], q.z - x0[1])))
                 v.append(q.interlaminar)
         d_arr, v_arr = np.asarray(d), np.asarray(v)
@@ -1622,29 +1666,32 @@ class SolidSectionAnalysis:
 
     def interface_stress(self, below: int, above: int, xi: float = 0.0, forces: Optional[npt.ArrayLike] = None,
                          benscoter: Optional[npt.ArrayLike] = None,
-                         hygrothermal=None) -> Tuple[float, float, np.ndarray]:
+                         hygrothermal=None, mode_basis=None,
+                         modes: Optional[npt.ArrayLike] = None) -> Tuple[float, float, np.ndarray]:
         """``(y, z, [sigma_nn, tau_sn, tau_xn])`` on the interface between elements ``below`` and
         ``above`` (``ply_interfaces``) at ``xi`` along it, in the wall axes of ``below``.
 
         Each ply's stresses are fitted through its two rows nearest the interface and taken to
         the interface; the two plies' values are averaged. With two rows per ply this is exact
         for the quadratic shear of a layered beam, where the raw edge values of the elements
-        need six rows per ply for 2 %. ``hygrothermal`` adds the free beam's state (as
-        ``point_stresses``).
+        need six rows per ply for 2 %. ``hygrothermal`` adds the free beam's state, and
+        ``mode_basis`` with ``modes`` replaces the forces (as ``point_stresses``).
         """
-        a, x0 = self._side_fit(below, 1.0, xi, forces, benscoter, hygrothermal)
+        a, x0 = self._side_fit(below, 1.0, xi, forces, benscoter, hygrothermal, mode_basis, modes)
         same = int(self.mesh.elements[below][3]) == int(self.mesh.elements[above][0])
-        b, _ = self._side_fit(above, -1.0, xi if same else -xi, forces, benscoter, hygrothermal)
+        b, _ = self._side_fit(above, -1.0, xi if same else -xi, forces, benscoter, hygrothermal, mode_basis, modes)
         return float(x0[0]), float(x0[1]), 0.5 * (a + b)
 
     def interface_stresses(self, forces: Optional[npt.ArrayLike] = None, benscoter: Optional[npt.ArrayLike] = None,
                            xi: Sequence[float] = (0.0,),
-                           hygrothermal=None) -> List[Tuple[int, int, float, float, np.ndarray]]:
+                           hygrothermal=None, mode_basis=None,
+                           modes: Optional[npt.ArrayLike] = None) -> List[Tuple[int, int, float, float, np.ndarray]]:
         """``interface_stress`` on every ply interface: ``(below, above, y, z, stresses)``."""
         out = []
         for e, f in self.ply_interfaces():
             for x in xi:
-                y, z, s = self.interface_stress(e, f, x, forces=forces, benscoter=benscoter, hygrothermal=hygrothermal)
+                y, z, s = self.interface_stress(e, f, x, forces=forces, benscoter=benscoter, hygrothermal=hygrothermal,
+                                                 mode_basis=mode_basis, modes=modes)
                 out.append((e, f, y, z, s))
         return out
 

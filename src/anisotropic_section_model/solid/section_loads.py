@@ -80,8 +80,7 @@ import numpy.typing as npt
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
-from anisotropic_section_model.solid.elements import quadrature, shape
-from anisotropic_section_model.solid.mesh import SectionMesh
+from anisotropic_section_model.solid.mesh import OutlineEdge, SectionMesh
 from anisotropic_section_model.solid.spectrum import SectionSpectrum
 from anisotropic_section_model.stage_log import stage
 
@@ -113,6 +112,29 @@ def boundary_edges(mesh: SectionMesh) -> List[Tuple[int, Tuple[int, ...]]]:
             edges.append((e, nodes, key))
     tied = set(mesh.ties)
     return [(e, nodes) for e, nodes, key in edges if count[key] == 1 and not set(nodes) <= tied]
+
+
+def _outline(mesh: SectionMesh) -> List[OutlineEdge]:
+    """The outline as edges to integrate over: ``(nodes, mid-point, [(w, N, dN), ...])`` with
+    ``N`` the shape functions of ``nodes`` at a Gauss point and ``dN`` their derivatives
+    counter-clockwise round the material (``boundary_edges``; ``WallMesh.outline``)."""
+    own = mesh.outline()
+    if own is not None:
+        return own
+    out: List[OutlineEdge] = []
+    for _, nodes in boundary_edges(mesh):
+        X = mesh.nodes[list(nodes)]
+        points: List[Tuple[float, npt.NDArray[np.float64], npt.NDArray[np.float64]]] = []
+        for s, w in zip(_GAUSS_S, _GAUSS_W):
+            if len(nodes) == 3:
+                N = np.array([0.5 * s * (s - 1.0), 0.5 * s * (s + 1.0), 1.0 - s * s])
+                dN = np.array([s - 0.5, s + 0.5, -2.0 * s])
+            else:
+                N = np.array([0.5 * (1.0 - s), 0.5 * (1.0 + s)])
+                dN = np.array([-0.5, 0.5])
+            points.append((float(w), N, dN))
+        out.append((np.array(nodes, dtype=np.int64), X[2] if len(nodes) == 3 else 0.5 * (X[0] + X[1]), points))
+    return out
 
 
 def _engine_rates(initial_curvature: Optional[Sequence[float]]) -> Tuple[float, float, float]:
@@ -197,9 +219,7 @@ class SectionLoad:
         wide end), and the load's ``rate`` is its change as the outline moves (R15 section
         6b)."""
         picked = []
-        for i, (_, nodes) in enumerate(boundary_edges(mesh)):
-            X = mesh.nodes[list(nodes)]
-            mid = X[2] if len(nodes) == 3 else 0.5 * (X[0] + X[1])
+        for i, (_, mid, _) in enumerate(_outline(mesh)):
             if where is None or where(float(mid[0]), float(mid[1])):
                 picked.append(i)
         if taper_rates is not None:
@@ -212,18 +232,12 @@ class SectionLoad:
         k1, k2, k3 = _engine_rates(initial_curvature)
         f = np.zeros((mesh.nodes.shape[0], 3))
         chosen = set(picked)
-        for i, (_, nodes) in enumerate(boundary_edges(mesh)):
+        for i, (nodes, _, points) in enumerate(_outline(mesh)):
             if i not in chosen:
                 continue
-            X = mesh.nodes[list(nodes)]
-            Vn = None if rates is None else rates[list(nodes)]
-            for s, w in zip(_GAUSS_S, _GAUSS_W):
-                if len(nodes) == 3:
-                    N = np.array([0.5 * s * (s - 1.0), 0.5 * s * (s + 1.0), 1.0 - s * s])
-                    dN = np.array([s - 0.5, s + 0.5, -2.0 * s])
-                else:
-                    N = np.array([0.5 * (1.0 - s), 0.5 * (1.0 + s)])
-                    dN = np.array([-0.5, 0.5])
+            X = mesh.nodes[nodes]
+            Vn = None if rates is None else rates[nodes]
+            for w, N, dN in points:
                 y, z = N @ X
                 ty, tz = dN @ X
                 # outward normal times the surface's Jacobian: t x X_x, the tangent turned
@@ -234,7 +248,7 @@ class SectionLoad:
                     vy, vz = N @ Vn
                     axial += ty * vz - tz * vy
                 traction = -float(_value(p, y, z)) * np.array([axial, sg * tz, -sg * ty])
-                f[list(nodes)] += w * np.outer(N, traction)
+                f[nodes] += w * np.outer(N, traction)
         return cls(f)
 
     @classmethod
@@ -244,11 +258,10 @@ class SectionLoad:
         _, k2, k3 = _engine_rates(initial_curvature)
         f = np.zeros((mesh.nodes.shape[0], 3))
         r = np.zeros_like(f)
-        for e, (conn, kind) in enumerate(zip(mesh.elements, mesh.kinds)):
+        for e, conn in enumerate(mesh.elements):
             X = mesh.nodes[conn]
-            pts, wts = quadrature(kind)
-            for pt, w in zip(pts, wts):
-                N, dN = shape(kind, *pt)
+            for pt, w in zip(*mesh.element_quadrature(e)):
+                N, dN = mesh.element_shape(e, *pt)
                 y, z = N @ X
                 wj = w * np.linalg.det(dN @ X) * (1.0 - y * k3 + z * k2)      # dA sqrt(g)
                 f[conn] += wj * np.outer(N, density(e, y, z))
@@ -356,7 +369,6 @@ class SectionLoads:
     """
 
     def __init__(self, analysis) -> None:
-        analysis.mesh.require("a load distributed along the beam")
         self.analysis = analysis
         self._spectrum = SectionSpectrum(analysis, n_modes=1)
         #: the prismatic station the pencil is built on (``analysis`` unless tapered)

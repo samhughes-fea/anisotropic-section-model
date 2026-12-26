@@ -142,7 +142,7 @@ def write_becas(mesh: SectionMesh, folder, theta_sign: Optional[float] = None, a
     BECAS's 2D input has no ties, so a mesh with ties (``mesh.ties``, as
     ``SectionMesh.from_thin_walled`` makes at butt joints and web feet) is refused: written
     without them, its tied walls would come apart in BECAS. Write a conforming mesh, such as
-    one from ``solid.from_geometry.section_mesh_from_cut``, instead."""
+    one from ``SectionMesh.from_kernel``, instead."""
     if mesh.ties:
         tied = sorted(int(n) for n in mesh.ties)
         shown = ", ".join(str(n) for n in tied[:10]) + (", ..." if len(tied) > 10 else "")
