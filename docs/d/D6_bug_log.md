@@ -47,7 +47,7 @@ requests.
 | [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | 0.22.0 |
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
-| [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #PRNUMF | next |
+| [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1342,7 +1342,7 @@ fields; with its depth scaled by 0.96 to 0.999 or 1.001 to 1.04 it has 30. The `
 **Workaround.** The `"beam"` or `"spectral"` basis, or a slightly different mesh.
 ### SM-029
 
-**Status:** Fixed in #PRNUMF, found 2026-12-26 ([#456](https://github.com/samhughes-fea/anisotropic-section-model/issues/456)).
+**Status:** Fixed in #457, found 2026-12-26 ([#456](https://github.com/samhughes-fea/anisotropic-section-model/issues/456)).
 
 **Symptom.** The free strains of a tapered section (`SolidSectionAnalysis(taper_rates=)`, `hygrothermal`) under
 heat, moisture or a residual strain hold a false twist where the section's nodes turn about the beam axis.
