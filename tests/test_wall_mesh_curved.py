@@ -1,0 +1,121 @@
+"""Shear-deformable walls on curved and twisted beams, and their thermal response
+(``solid.WallMesh``, R2 section 3.12)."""
+
+import numpy as np
+import pytest
+from laminate_constitutive_model import HygrothermalProperties, HygrothermalState, create_default_library
+
+from anisotropic_section_model.section_analysis import SectionAnalysis
+from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
+                                                   WallLaminate)
+from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
+
+T300 = create_default_library().get("T300/5208")
+G_ALU = 70e9 / 2.6
+ALU = card_from_constants(70e9, 70e9, G_ALU, 0.3, G_ALU, G_ALU, 2700.0, hygrothermal=HygrothermalProperties(23e-6, 23e-6))
+COLD = HygrothermalState(delta_temperature=-100.0)
+BOX = [(-0.2, -0.1), (0.2, -0.1), (0.2, 0.1), (-0.2, 0.1)]
+CHANNEL = [(0.1, -0.1), (0.0, -0.1), (0.0, 0.1), (0.1, 0.1)]
+#: (k_X, k_Y, k_Z) in 1/m: a twist, a curvature, and both
+RATES = {"twisted": (0.0, 0.0, 0.05), "curved": (0.05, 0.0, 0.0), "curved and twisted": (0.02, 0.03, 0.05)}
+
+
+def lam(card, thickness, *angles):
+    return WallLaminate([make_ply(card, thickness, a) for a in angles])
+
+
+def loop(points, ids=(1,), closed=True):
+    n = len(points)
+    return MidlineGeometry({i + 1: p for i, p in enumerate(points)},
+                           [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, ids[i % len(ids)])
+                            for i in range(n if closed else n - 1)])
+
+
+SECTIONS = {
+    "aluminium box": (loop(BOX), {1: lam(ALU, 4e-3, 0)}),
+    "coupled box": (loop(BOX, (1, 2, 3, 2)), {1: lam(T300, 2e-3, -20, -20), 3: lam(T300, 2e-3, 20, 20),
+                                              2: lam(T300, 1e-3, 20, -20, -20, 20)}),
+    "channel": (loop(CHANNEL, closed=False), {1: lam(ALU, 4e-3, 0)}),
+}
+
+
+def walls(name, **kw):
+    geo, laminates = SECTIONS[name]
+    return SolidSectionAnalysis(WallMesh.from_thin_walled(geo, laminates), **kw)
+
+
+def solid(name, **kw):
+    geo, laminates = SECTIONS[name]
+    return SolidSectionAnalysis(SectionMesh.from_thin_walled(geo, laminates, elements_along=24, rows_per_ply=2), **kw)
+
+
+@pytest.mark.parametrize("name", list(SECTIONS))
+@pytest.mark.parametrize("geometry", list(RATES))
+def test_curvature_and_twist_change_the_stiffness_as_on_the_solid_section(name, geometry):
+    """What an initial curvature and twist do to the 6 x 6, against the 2D mesh of the same walls."""
+    rates = RATES[geometry]
+    ws, ss = walls(name).stiffness, solid(name).stiffness
+    scale = np.sqrt(np.outer(np.diag(ss), np.diag(ss)))
+    dw = (walls(name, initial_curvature=rates).stiffness - ws) / scale
+    ds = (solid(name, initial_curvature=rates).stiffness - ss) / scale
+    assert np.abs(ds).max() > 0.05
+    assert np.abs(dw - ds).max() < 0.07 * np.abs(ds).max()
+
+
+def test_curved_section_gives_mass_restrained_warping_stresses_and_the_contract():
+    an = walls("coupled box", initial_curvature=RATES["curved and twisted"])
+    ref = solid("coupled box", initial_curvature=RATES["curved and twisted"])
+    for a, b in zip(an.mass_properties.values(), ref.mass_properties.values()):
+        assert np.allclose(a, b, rtol=2e-2, atol=2e-2 * np.abs(np.asarray(b)).max() + 1e-12)
+    B, Bs = an.benscoter_stiffness, ref.benscoter_stiffness
+    assert np.abs(B - Bs).max() < 2e-2 * np.abs(Bs).max()
+    F = np.array([1e4, 2e3, -3e3, 500.0, -800.0, 300.0])
+    got = sum(p.weight * p.Z.T @ s.stress for p, s in zip(an._points, an.point_stresses(forces=F)))
+    assert np.allclose(got, F, rtol=1e-8, atol=1e-6)
+    record = SectionAnalysis.from_solid(an)
+    assert record.initial_curvature == pytest.approx(RATES["curved and twisted"])
+
+
+@pytest.mark.parametrize("angles, state", [
+    ((0, 90, 90, 0), COLD),
+    ((30, 30, 30, 30), HygrothermalState(delta_temperature=-100.0, delta_moisture=0.005)),
+    ((0, 90), COLD),
+    ((45, 0), COLD),
+])
+def test_free_strains_of_a_straight_section_are_the_thin_walled_engines(angles, state):
+    for points, closed in ((BOX, True), (CHANNEL, False)):
+        geo, laminates = loop(points, closed=closed), {1: lam(T300, 0.5e-3, *angles)}
+        thin = ThinWalledSectionAnalysis(geo, laminates).hygrothermal(state)
+        an = SolidSectionAnalysis(WallMesh.from_thin_walled(geo, laminates))
+        r = an.hygrothermal(state)
+        assert np.abs(r.free_strains - thin.free_strains).max() < 1e-4 * np.abs(thin.free_strains).max()
+        # the residual state carries no section force
+        F = sum(p.weight * p.Z.T @ s.stress for p, s in zip(an._points, an.point_stresses(hygrothermal=r)))
+        assert np.abs(F).max() < 1e-8 * (np.abs(r.forces).max() + 1.0)
+
+
+@pytest.mark.parametrize("card, strain", [(ALU, 23e-6 * -100.0), (T300, 2e-8 * -100.0)])
+def test_a_twisted_section_that_shrinks_as_one_body_stays_twisted(card, strain):
+    """Aluminium, and plies along the beam whose two transverse expansions are equal: the free
+    state is the body's own uniform strain, with no twist and no stress. The walls' thickening
+    is part of it (``WallMesh.free_stretch``); without it the axial strain is 11 % out."""
+    geo, laminates = loop(BOX), {1: lam(card, 2e-3, 0)}
+    an = SolidSectionAnalysis(WallMesh.from_thin_walled(geo, laminates), initial_curvature=(0.0, 0.0, 0.1))
+    r = an.hygrothermal(COLD)
+    assert r.free_strains[0] == pytest.approx(strain, rel=1e-6)
+    assert np.abs(r.free_strains[1:]).max() < 1e-6 * abs(strain)
+    peak = max(np.abs(s.stress).max() for s in an.point_stresses(hygrothermal=r))
+    assert peak < 1e-6 * 70e9 * 2.3e-3
+
+
+def test_curved_free_strains_follow_the_solid_section():
+    name, rates = "coupled box", (0.0, -0.1, 0.0)
+    r, ref = walls(name, initial_curvature=rates).hygrothermal(COLD), solid(name, initial_curvature=rates).hygrothermal(COLD)
+    assert np.abs(r.free_strains - ref.free_strains).max() < 0.03 * np.abs(ref.free_strains).max()
+
+
+def test_what_is_still_refused_by_name():
+    an = walls("aluminium box")
+    with pytest.raises(NotImplementedError, match="tapered section is not available for shear-deformable walls"):
+        SolidSectionAnalysis(an.mesh, taper_rates=0.01 * an.mesh.nodes)
