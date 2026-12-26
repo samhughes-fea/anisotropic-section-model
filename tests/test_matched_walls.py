@@ -101,12 +101,14 @@ def test_a_web_that_starts_between_two_cuts():
     assert not any("web" in name for g in out for name in g.wall_names.values())
 
 
-def test_a_corner_stays_a_corner():
-    """A pointed outline: the point is paired with the next cut's, wherever the walls start."""
-    cuts = [cut(z, 1.0 + 0.1 * z, 0.5, n=n, start=s, web=None, corner=True) for z, n, s in ((0, 90, 11), (1, 60, 3), (2, 74, 40))]
+@pytest.mark.parametrize("rate", [0.1, 0.35])
+def test_a_corner_stays_a_corner(rate):
+    """A pointed outline: the point is paired with the next cut's, wherever the walls start, also
+    where it moves by 8 % of the outline."""
+    cuts = [cut(z, 1.0 + rate * z, 0.5, n=n, start=s, web=None, corner=True) for z, n, s in ((0, 90, 11), (1, 60, 3), (2, 74, 40))]
     for g in matched_sections(cuts):
         ends = np.array(list(g.section.points.values()))
-        assert np.linalg.norm(ends - [1.0 + 0.1 * g.z, 0.0], axis=1).min() < 1e-9
+        assert np.linalg.norm(ends - [1.0 + rate * g.z, 0.0], axis=1).min() < 1e-9
 
 
 def test_matched_cuts_make_a_section_that_changes_shape():

@@ -37,7 +37,7 @@ from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGe
 #: a turn of the outline sharper than this (degrees) is a corner
 CORNER = 30.0
 #: a corner is paired with another cut's corner within this fraction of the outline, else with the nearest point
-CORNER_REACH = 0.05
+CORNER_REACH = 0.1
 #: an edge of the layers is paired when it moves less than this fraction of the outline; one that jumps is another edge
 EDGE_REACH = 0.02
 
