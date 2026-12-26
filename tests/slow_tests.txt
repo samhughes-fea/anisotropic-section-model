@@ -63,3 +63,4 @@ tests/test_solid_taper_second_order.py::test_sandwich_strip_second_order_has_the
 tests/test_solid_taper_second_order.py::test_second_order_error_is_third_order
 tests/test_strength_checks.py::test_solid_recovery_agrees_with_thin_walled
 tests/test_turning_points.py::test_the_group_amplitudes_match_the_tapered_body
+tests/test_wall_mesh_loads.py::test_thermal_end_zone_of_the_coupled_box
