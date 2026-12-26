@@ -587,6 +587,41 @@ $\varphi$ and $\beta$ of the walls less those of (R2.22), held near zero by a st
 the walls' own bending stiffness over a thickness. Nothing else changes, so loads, decaying modes,
 mode bases, curved and twisted beams and free strains all take it.
 
+### 3.14 Walls of a tapered beam
+
+Along a tapered beam the section's operators change with $x$ at fixed material point, and the solver
+takes that to first order ([R9](R9_pretwist_taper.md)). Two things are particular to walls. The normals'
+turns are $\mathbf{b} = \boldsymbol\omega\times\mathbf{n}$ (3.12), and a wall that turns along the beam
+turns its $\mathbf{n}$ with it. With $\mathbf{T}$ the map from the unknowns $\mathbf{q}$ to the nodal field and
+$\mathbf{L}$ its left inverse,
+
+\begin{equation*}
+\mathbf{g} = \mathbf{T}(x)\,\mathbf{q}
+\quad\Rightarrow\quad
+\mathbf{g}' = \mathbf{T}\mathbf{q}' + \mathbf{S}\,\mathbf{g},
+\qquad
+\mathbf{S} = \mathbf{T}'\mathbf{L},
+\tag{R2.25}
+\end{equation*}
+
+so every strain gains $\mathbf{N}_x\mathbf{S}\,\mathbf{g}$, and the rates of $\mathbf{B}$ and $\mathbf{N}_x$ along
+the beam gain $\mathbf{B}\mathbf{S}$ and $\mathbf{N}_x\mathbf{S}$. A thickness that changes lengthens
+$\mathbf{n}$. `WallMesh.taper_rates` makes the rates of the mesh's rows from those of the section
+points and the laminates.
+
+The corners' law (3.13) moves with the section too: its angle changes, and its map with the angle. A
+corner's strain $\varepsilon$ is held near zero by a large stiffness $C$, so terms of second order in the
+taper, which the first-order solution leaves out, are not small once multiplied by $C$. What stays
+finite is the reaction $\mathbf{r} = C\varepsilon$. The corner's part of the equation along the beam,
+
+\begin{equation*}
+\left(\mathbf{N}_x^\top\mathbf{r}\right)' = \mathbf{N}_x'^\top\,\mathbf{r} + \mathbf{N}_x^\top\,\mathbf{r}' ,
+\tag{R2.26}
+\end{equation*}
+
+is therefore taken with $\mathbf{r}'$ from the station's own prismatic solution and its change along the
+beam, where the large parts cancel exactly. The result then does not depend on $C$.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -637,7 +672,9 @@ it, as do `solid.SectionLoads` (`WallMesh.outline` gives the edges a pressure ac
 thermal end zones (`solid.hygrothermal.HygrothermalEndZone`) and the strength checks that
 superpose either (`SectionStrength.from_solid(loads=)`).
 `SectionAnalysis.from_thin_walled(mode_basis=)` builds the walls from a
-`ThinWalledSectionAnalysis` and returns the section with its basis. Tapered sections, spectra at a frequency or under a spin or
+`ThinWalledSectionAnalysis` and returns the section with its basis. `SolidSectionAnalysis(WallMesh, taper_rates=)`
+gives the 6 x 6 and stresses of a tapered section (3.14). Thermal loads, loads along the beam and spectra on a tapered
+section, a second-order taper, spectra at a frequency or under a spin or
 prestress, a basis' geometric stiffness, solid GBT, damping and layup derivatives raise `NotImplementedError` for these walls until they are
 checked ([D9](../d/D9_roadmap.md)).
 
@@ -704,6 +741,12 @@ checked ([D9](../d/D9_roadmap.md)).
   open sections' loss of torsional stiffness at sharp corners stays, and so does the stiff corner of
   a sandwich. Joints of three or more walls stay rigid, and so do walls that
   carry on in one line. A free strain that varies through a ply counts at the corner by its mean.
+- **Tapered beams (3.14).** Compared by the part of the 6 x 6 that is odd in the taper, plies turning with
+  their walls, on 4 mm walls of a 0.4 m x 0.2 m box whose corners move by up to 10 mm per metre: within
+  2 % of the largest such term of the 2D mesh for section points that move at will, 6 % for walls that turn
+  against each other (rigid corners: 20 %) and 5 % on a two-cell box, whose web joints stay rigid. At four times the rates the two differ
+  by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
+  out, are as large.
 - **Walls in separate pieces** have nothing to hold them in place in the section plane, so a
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
@@ -734,6 +777,7 @@ the layup derivatives.
 `tests/test_wall_corner.py`: (R2.23) for one ply against $a(\varepsilon_{ss} - \varepsilon_{nn})$, both boxes of
 example 64 against 2D meshes under pressure and cooled, the aluminium box that shrinks as one body, the free
 end of a cooled box, and stiffness, decaying modes and mode bases with straining corners.
+`tests/test_wall_mesh_tapered.py`: boxes of one and two cells that taper, against tapered 2D meshes.
 
 `tests/test_wall_mesh.py` and `tests/test_benchmark_opensg.py` (shear-deformable walls, 3.12): a
 strip in torsion against the exact rectangle, closed boxes against Kirchhoff walls (stiffness,

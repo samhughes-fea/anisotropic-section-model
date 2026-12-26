@@ -160,7 +160,7 @@ class _Point:
     """
 
     __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G",
-                 "k", "Rk", "q_weight", "C0", "Cd", "Tb", "C_x", "C0_x", "Cd_x")
+                 "k", "Rk", "q_weight", "C0", "Cd", "Tb", "C_x", "C0_x", "Cd_x", "S", "own_rates")
 
     def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
@@ -182,6 +182,11 @@ class _Point:
         self.C_x: Optional[npt.NDArray[np.float64]] = None
         self.C0_x: Optional[npt.NDArray[np.float64]] = None
         self.Cd_x: Optional[npt.NDArray[np.float64]] = None
+        #: the rate of the nodal field that the unknowns' own turning along a tapered beam makes,
+        #: ``g' = S g`` (``SectionMesh.taper_turns``), or None
+        self.S: Optional[npt.NDArray[np.float64]] = None
+        #: rates given with the point (``mesh.corner_points``) in place of ``_taper_rates``
+        self.own_rates: Optional[Tuple[Any, Any, Any, float]] = None
         self.sqrt_g = 1.0
         self.q_weight = q.weight
         self.k = rates
@@ -263,7 +268,8 @@ def _tilt(C: npt.NDArray[np.float64], rate: npt.NDArray[np.float64]) -> npt.NDAr
     return 0.5 * (out + out.T)
 
 
-def _taper_point(p: "_Point", rates_el: npt.NDArray[np.float64]) -> None:
+def _taper_point(p: "_Point", rates_el: npt.NDArray[np.float64],
+                 turn: Optional[npt.NDArray[np.float64]] = None) -> None:
     """Make ``p`` a point of a tapered section whose element nodes move at ``rates_el``
     (n, 2) = ``dr/dx``: the fibre tilt in ``C`` and ``B~ = B - R_t / sqrt(g)``, with ``R_t``
     the in-plane drift ``r' . grad`` of the warping in the rows that carry ``d/dx`` (divided
@@ -286,13 +292,17 @@ def _taper_point(p: "_Point", rates_el: npt.NDArray[np.float64]) -> None:
     Rt[_XY, 1::3] = drift
     Rt[_XZ, 2::3] = drift
     p.B = p.B0 - Rt / p.sqrt_g
+    p.S = turn
+    if turn is not None:
+        # the nodal field of unknowns whose map turns along the beam has the rate S g of its own
+        p.B = p.B + p.Nx @ turn
 
 
 def _untapered(p: "_Point") -> "_Point":
     """A copy of a tapered section's point as its prismatic station's: the material stiffness
     before the fibre tilt and ``B`` before the drift (the other operators are the station's)."""
     q = copy.copy(p)
-    q.C, q.B, q.Tb, q.rate, q.G, q.C_x = p.C0, p.B0, None, None, None, p.C0_x
+    q.C, q.B, q.Tb, q.rate, q.G, q.C_x, q.S = p.C0, p.B0, None, None, None, p.C0_x, None
     return q
 
 
@@ -303,7 +313,7 @@ def _material_rate(p: "_Point", untilted: bool = False):
     return p.C0_x if untilted else p.C_x
 
 
-def _taper_rates(p: "_Point"):
+def _taper_rates(p: Any):
     """``d/dx`` along the tapered beam of ``Z``, ``B`` (before the drift), ``N_x`` and the
     weight at a point, at fixed material point: ``Z`` follows the point (``Z`` at ``r'``
     less its constant part), the in-plane gradient turns as ``-G^T grad`` and the area grows
@@ -311,6 +321,8 @@ def _taper_rates(p: "_Point"):
     with the point too, ``sqrt(g)' = z' k2 - y' k3``, and so does the twist's gradient term
     of ``R_k``; the operators are ``Z / sqrt(g)``, ``B + R_k / sqrt(g)`` and
     ``N_x / sqrt(g)``. Returns ``(Z_x, B_x, Nx_x, w_x)``; ``Nx_x`` is zero when straight."""
+    if p.own_rates is not None:
+        return p.own_rates
     assert p.rate is not None and p.G is not None
     yp, zp = float(p.rate[0]), float(p.rate[1])
     Zp_x = np.zeros((6, 6))
@@ -321,7 +333,10 @@ def _taper_rates(p: "_Point"):
     Bp_x = _operators(p.y, p.z, p.N, dN_x)[1]
     area_x = float(np.trace(p.G))
     if p.k is None:
-        return Zp_x, Bp_x, np.zeros_like(p.Nx), p.weight * area_x
+        Nx_x = np.zeros_like(p.Nx)
+        if p.S is not None:
+            Bp_x, Nx_x = Bp_x + p.B0 @ p.S, p.Nx @ p.S
+        return Zp_x, Bp_x, Nx_x, p.weight * area_x
     k1, k2, k3 = p.k
     sg = p.sqrt_g
     sg_x = zp * k2 - yp * k3
@@ -334,6 +349,8 @@ def _taper_rates(p: "_Point"):
     B_x = Bp_x + R_x / sg - p.Rk * sg_x / sg ** 2
     Nx_x = -Nxp * sg_x / sg ** 2
     w_x = p.q_weight * (area_x * sg + sg_x)
+    if p.S is not None:
+        B_x, Nx_x = B_x + p.B0 @ p.S, Nx_x + p.Nx @ p.S
     return Z_x, B_x, Nx_x, w_x
 
 
@@ -623,8 +640,9 @@ class SolidSectionAnalysis:
             if kX or kY or kZ:
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
-        if self.taper_rates is not None:
-            mesh.require("a tapered section")
+        if self.taper_order != 1:
+            mesh.require("a second-order taper")
+        self._turns = {} if self.taper_rates is None else mesh.taper_turns(self.taper_rates)
         self.section_id = mesh.section_id
         #: complex for the twin solved with complex moduli ``C + i C''`` (``_loss_twin``)
         self._dtype: Any = np.float64
@@ -669,7 +687,7 @@ class SolidSectionAnalysis:
                 pt.C0_x = Ce
                 pt.C_x = Ce
             if self.taper_rates is not None:
-                _taper_point(pt, self.taper_rates[q.nodes])
+                _taper_point(pt, self.taper_rates[q.nodes], self._turns.get(q.element))
             out.append(pt)
         return out
 
@@ -677,7 +695,7 @@ class SolidSectionAnalysis:
     def _energy_points(self) -> List[Any]:
         """What the strain energy is summed over: the quadrature points, then the mesh's
         ``corner_points``."""
-        return [*self._points, *self.mesh.corner_points(self._rates)]
+        return [*self._points, *self.mesh.corner_points(self._rates, self.taper_rates, self._turns)]
 
     @property
     def has_material_rates(self) -> bool:
@@ -947,7 +965,7 @@ class SolidSectionAnalysis:
         R0, R_x, L_x = (np.zeros((nf, 6), dtype=self._dtype) for _ in range(3))
         A_x = np.zeros((6, 6), dtype=self._dtype)
         by_element: Dict[int, list] = {}
-        for p in self._points:
+        for p in self._energy_points:
             by_element.setdefault(p.element, []).append(p)
         for pts in by_element.values():
             d = pts[0].dofs
@@ -965,7 +983,7 @@ class SolidSectionAnalysis:
                 R0[d] += w * B.T @ CZ
                 R_x[d] += w_x * B.T @ CZ + w * (B_x.T @ CZ + CB.T @ Z_x)
                 L_x[d] += w_x * Nx.T @ CZ + w * CN.T @ Z_x
-                if p.k is not None:                      # N_x / sqrt(g) moves with the point
+                if p.k is not None or p.S is not None:   # N_x / sqrt(g) moves with the point
                     blk["Cx_x"] += w * CB.T @ Nx_x
                     blk["Mx_x"] += w * (Nx_x.T @ CN + CN.T @ Nx_x)
                     L_x[d] += w * Nx_x.T @ CZ
@@ -1014,6 +1032,45 @@ class SolidSectionAnalysis:
             vals.append((p.weight * np.kron(np.outer(p.N, p.N), np.eye(3))).ravel())
         return sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(nf, nf))
 
+    def _corner_terms(self, X0, Xx, Tk, n_tot: int):
+        """What the mesh's further points of the strain energy (``corner_points``) change in
+        ``_tapered_solution``: ``(K0, K1, rhs)`` to add.
+
+        Their strain is held near zero by a large stiffness ``C``, so the reaction
+        ``r = C eps`` is what stays finite, and terms of second order in the taper times
+        ``C`` are not small. Along the beam ``(N_x^T r)' = N_x'^T r + N_x^T r'``, with ``r``
+        the unknown solution's and ``r'`` that of the station's own prismatic solution ``X0``
+        and its change ``Xx``, where the two large parts cancel exactly.
+        """
+        nd = X0.shape[0] - 6
+        T = self.T.tocsr()
+        rhs = np.zeros((n_tot, 6), dtype=self._dtype)
+        G0, P0, Gx = X0[:nd], X0[nd:], Xx[:nd]
+        K0 = sp.csr_matrix((n_tot, n_tot), dtype=self._dtype)
+        K1 = K0.copy()
+
+        def full(a, Z):                                      # (6, n_tot): on (g, psi)
+            return sp.hstack([sp.csr_matrix(a), sp.csr_matrix(Z), sp.csr_matrix((6, n_tot - nd - 6))], format="csr")
+
+        for p in self._energy_points[len(self._points):]:
+            Z_x, B_x, N_x, _ = _taper_rates(p)
+            t = T[p.dofs]
+            b, b0, bx, n, nx = (sp.csr_matrix(op) @ t for op in (p.B, p.B0, B_x, p.Nx, N_x))
+            C, Cr = p.weight * p.C, p.weight * _material_rate(p)
+            zero = np.zeros((6, 6))
+            left, turn = (sp.vstack([a.T, sp.csr_matrix((n_tot - nd, 6))], format="csr") for a in (n, nx))
+            # take the reaction's rate off the unknown solution ...
+            K0 = K0 + left @ sp.csr_matrix(C) @ full(bx, Z_x) + left @ sp.csr_matrix(Cr) @ full(b0, p.Z)
+            K1 = K1 - left @ sp.csr_matrix(C) @ full(nx, zero) - left @ sp.csr_matrix(Cr) @ full(n, zero)
+            # ... and give it as known
+            e = b0 @ G0 + p.Z @ P0 + n @ G0 @ Tk
+            ex = bx @ G0 + Z_x @ P0 + nx @ G0 @ Tk
+            rhs += left @ (C @ ex + Cr @ e) - left @ (C @ ((b - b0) @ Gx))
+            # the turning of N_x acts on the reaction as it is
+            K0 = K0 - turn @ sp.csr_matrix(C) @ full(b - b0, zero)
+            rhs += turn @ (C @ (n @ Gx))
+        return K0, K1, rhs
+
     def _tapered_solution(self, D: npt.NDArray[np.float64]):
         """Warping and strains per unit section force of a tapered section, to first order in
         the taper (``taper_rates``).
@@ -1060,6 +1117,9 @@ class SolidSectionAnalysis:
                       [None, None, csr((nD, nD))]], format="csr")
         K1 = second(t["Mx_x"])
         rhs = J + N1 @ Xx + 2.0 * N2 @ Xx @ Tk
+        if len(self._energy_points) > len(self._points):
+            dK0, dK1, drhs = self._corner_terms(X0[:nd + 6], Xx[:nd + 6], Tk, n_tot)
+            K0, K1, rhs = K0 + dK0, K1 + dK1, rhs + drhs
         X = _solve_rate_system(S + K0, N1 + K1, N2, Tk, rhs)
         G, P = X[:nd], X[nd:nd + 6]
         return G, P, G @ Tk + Xx[:nd], P @ Tk + Xx[nd:nd + 6]
@@ -1572,7 +1632,7 @@ class SolidSectionAnalysis:
         dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
         p = _Point(q, dofs, self.mesh.element_stiffness(element), self._rates)
         if self.taper_rates is not None:
-            _taper_point(p, self.taper_rates[q.nodes])
+            _taper_point(p, self.taper_rates[q.nodes], self._turns.get(element))
         return self._state(p, forces, benscoter, hygrothermal, mode_basis=mode_basis, modes=modes)
 
     def hygrothermal(self, load):

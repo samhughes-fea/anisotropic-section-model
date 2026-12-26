@@ -7,6 +7,7 @@ from laminate_constitutive_model import HygrothermalProperties, HygrothermalStat
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.solid.spectrum import SectionSpectrum
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
                                                    WallLaminate)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -116,6 +117,8 @@ def test_curved_free_strains_follow_the_solid_section():
 
 
 def test_what_is_still_refused_by_name():
-    an = walls("aluminium box")
-    with pytest.raises(NotImplementedError, match="tapered section is not available for shear-deformable walls"):
-        SolidSectionAnalysis(an.mesh, taper_rates=0.01 * an.mesh.nodes)
+    mesh = walls("aluminium box").mesh
+    an = SolidSectionAnalysis(mesh, taper_rates=0.01 * mesh.nodes)
+    for name, call in (("thermal load", lambda: an.hygrothermal(COLD)), ("spectrum", lambda: SectionSpectrum(an))):
+        with pytest.raises(NotImplementedError, match=f"{name}.* on a tapered section is not available for shear-def"):
+            call()

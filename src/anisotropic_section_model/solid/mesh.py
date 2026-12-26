@@ -225,7 +225,9 @@ class SectionMesh:
         the field (n, 3) and its gradients along ``y`` and ``z`` (n, 2, 3)."""
         return None
 
-    def corner_points(self, rates: Optional[Tuple[float, float, float]] = None) -> List[Any]:
+    def corner_points(self, rates: Optional[Tuple[float, float, float]] = None,
+                      taper: Optional[npt.NDArray[np.float64]] = None,
+                      turns: Optional[Dict[int, npt.NDArray[np.float64]]] = None) -> List[Any]:
         """Further points of the strain energy, after the quadrature points in the solver's sums
         (none for a 2D mesh; ``WallMesh``: corners whose angle changes as the walls strain)."""
         return []
@@ -239,6 +241,12 @@ class SectionMesh:
         """The edges a pressure acts on, for a mesh whose elements' own edges are not its
         surface (None for a 2D mesh: ``section_loads.boundary_edges``)."""
         return None
+
+    def taper_turns(self, rates: npt.NDArray[np.float64]) -> Dict[int, npt.NDArray[np.float64]]:
+        """``{element: S}`` (3n, 3n): the part ``S g`` of the rate along a tapered beam of an
+        element's nodal field ``g`` that comes from the unknowns' map changing along the beam
+        (``node_map().T``). None for a 2D mesh, whose map does not change."""
+        return {}
 
     def require(self, what: str) -> None:
         """Raise ``NotImplementedError`` when this kind of mesh does not give ``what`` (a 2D

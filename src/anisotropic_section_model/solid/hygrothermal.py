@@ -382,6 +382,7 @@ def _loads(analysis: "SolidSectionAnalysis", tau: Array) -> Tuple[Array, Array, 
 def solve(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
     """Free beam strains, thermal section forces and warping of ``analysis`` under ``load``."""
     if analysis.taper_rates is not None:
+        analysis.mesh.require("a thermal load on a tapered section")
         return _solve_tapered(analysis, load)
     eps, tau = eigenstresses(analysis, load)
     _, rw, f0 = _work(analysis, tau, _corner_strains(analysis, load))

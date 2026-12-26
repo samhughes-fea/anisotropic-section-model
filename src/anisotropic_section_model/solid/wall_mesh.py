@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -90,6 +90,19 @@ def _corner_mesh(turn: float, leg: float, laminates, forward, materials) -> Sect
                                         materials=materials)
 
 
+def _law(A: Sequence[WallPly], B: Sequence[WallPly], shallow: bool, laminates, forward,
+         materials) -> Callable[[float], CornerLaw]:
+    """The law of a corner of walls ``A`` and ``B`` as a function of its angle."""
+    @lru_cache(maxsize=None)
+    def law(turn: float) -> CornerLaw:
+        if shallow:
+            return corner_law(turn, A, B)
+        leg = _LEG * max(sum(p.high - p.low for p in w) for w in (A, B))
+        return sharp_corner(_corner_mesh(turn, leg, laminates, forward, materials), turn, leg, A, B)
+
+    return law
+
+
 class CornerPoint:
     """A corner in the solver's sums over points: strain operators and stiffness like those of
     a quadrature point, with no mass, no material and no stress to report."""
@@ -98,6 +111,12 @@ class CornerPoint:
         self.element, self.dofs, self.Z, self.B, self.Nx, self.C, self.N = element, dofs, Z, B, Nx, C, N
         self.weight = 1.0
         self.Cd: Optional[Array] = None
+        # as a point of a tapered section (``_Point``): the law moves with the section
+        self.k, self.Tb, self.rate, self.C0, self.B0 = None, None, None, C, B
+        self.S: Optional[Array] = None
+        self.own_rates: Optional[Tuple[Array, Array, Array, float]] = None
+        self.C_x: Optional[Array] = None
+        self.C0_x: Optional[Array] = None
 
 
 @dataclass
@@ -124,7 +143,8 @@ class WallMesh(SectionMesh):
     Notes
     -----
     So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, loads
-    along the beam, static spectrum and mode bases of straight, curved and twisted sections. Other outputs raise
+    along the beam, static spectrum and mode bases of straight, curved and twisted sections, and
+    the 6 x 6 and stresses of tapered ones. Other outputs raise
     ``NotImplementedError``. The ply stresses in the wall's plane are those of laminate theory.
     The transverse shears have the right resultant but not the right shape through the wall,
     and ``strain`` leaves out the thickness change.
@@ -134,6 +154,14 @@ class WallMesh(SectionMesh):
     joints: npt.NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     shear_scale: Dict[int, Array] = field(default_factory=dict)
     corner_laws: Dict[int, CornerLaw] = field(default_factory=dict)
+    #: per wall node: the wall's two section points, how far along the wall the node is (0 to 1)
+    #: and the wall's laminate id
+    spans: List[Tuple[int, int, float, int]] = field(default_factory=list)
+    #: per element, how many of its rows are its own (a position and a normal per wall node);
+    #: the rest are the normals of the other walls at its joints, which take no part in its
+    #: shape functions (``taper_turns`` needs them)
+    own: List[int] = field(default_factory=list)
+    _law_of: Dict[int, Callable[[float], CornerLaw]] = field(default_factory=dict, repr=False)
 
     # ------------------------------------------------------------------ builder
     @classmethod
@@ -164,6 +192,7 @@ class WallMesh(SectionMesh):
                 count[pid] = count.get(pid, 0) + 1
         nodes: List[Array] = []
         joints: List[int] = []
+        spans: List[Tuple[int, int, float, int]] = []
         out: Dict[str, List[Any]] = {k: [] for k in ("elements", "ids", "theta", "alpha", "plies", "heights", "stations")}
         ids: Dict[object, int] = {}
         mats: Dict[int, Any] = {}
@@ -178,6 +207,7 @@ class WallMesh(SectionMesh):
                 e, k = divmod(j, order)
                 u = 1.0 if j == last else (e + 0.5 * (1.0 + line[k])) / elements_along
                 nodes += [a + u * (b - a), n]
+                spans.append((int(w.start), int(w.end), float(u), int(w.laminate_id)))
                 end = {0: w.start, last: w.end}.get(j)
                 joints.append(end if end is not None and count[end] > 1 else -1)
             z = lam.interfaces
@@ -197,13 +227,14 @@ class WallMesh(SectionMesh):
                 station += 1
         mesh = cls(np.array(nodes), out["elements"], ["wall"] * len(out["elements"]), out["ids"], out["theta"],
                    out["alpha"], mats, section_id=getattr(section, "section_id", None), plies=out["plies"],
-                   stations=out["stations"], heights=out["heights"], joints=np.array(joints, dtype=np.int64),
+                   stations=out["stations"], heights=out["heights"], joints=np.array(joints, dtype=np.int64), spans=spans,
                    shear_scale={int(i): _shear_scale(laminates[i], materials)
                                 for i in sorted({w.laminate_id for w in section.walls})})
         if mesh.n_parts() > 1:
             raise ValueError(f"section {mesh.section_id}: its walls are not joined into one piece")
         if corners == "straining":
-            mesh.corner_laws = mesh._corner_laws(laminates, materials)
+            mesh._corner_laws(laminates, materials)
+        mesh._add_joint_rows()
         return mesh
 
     # ------------------------------------------------------------------ corners
@@ -218,7 +249,7 @@ class WallMesh(SectionMesh):
         out: Dict[int, List[Tuple[int, List[int], float]]] = {}
         for stack in stacks.values():
             for row, xi in ((0, -1.0), (-2, 1.0)):
-                j = int(self.elements[stack[0]][row]) // 2
+                j = int(self.elements[stack[0]][:self._own(stack[0])][row]) // 2
                 if self.joints[j] >= 0:
                     out.setdefault(int(self.joints[j]), []).append((j, stack, xi))
         return out
@@ -232,18 +263,16 @@ class WallMesh(SectionMesh):
         return [WallPly(np.asarray(self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], 0.0)),
                         *self.heights[e]) for e in stack]
 
-    def _corner_laws(self, laminates: Mapping[int, Any], materials) -> Dict[int, CornerLaw]:
+    def _corner_laws(self, laminates: Mapping[int, Any], materials) -> None:
         """The law of every corner of two walls that turns: the path runs along the first wall
         into the corner and along the second out of it."""
         assert self.plies is not None
-        out: Dict[int, CornerLaw] = {}
-        known: Dict[Tuple[Any, ...], CornerLaw] = {}
+        known: Dict[Tuple[Any, ...], Callable[[float], CornerLaw]] = {}
         for point, ends in self._wall_ends().items():
             if len(ends) != 2:
                 continue
             (_, sa, xa), (_, sb, xb) = ends
-            into, away = self._direction(sa[0]) * np.sign(xa), -self._direction(sb[0]) * np.sign(xb)
-            turn = float(np.arctan2(into[0] * away[1] - into[1] * away[0], into @ away))
+            turn = self._turn(ends)
             if abs(np.sin(turn)) < _IN_LINE:
                 continue                                      # in one line, or folded back on itself
             la, lb = self.plies[sa[0]][0], self.plies[sb[0]][0]  # type: ignore[index]
@@ -251,17 +280,14 @@ class WallMesh(SectionMesh):
             if key not in known:
                 A = self._wall_plies(sa) if xa > 0.0 else [p.reversed() for p in self._wall_plies(sa)]
                 B = self._wall_plies(sb) if xb < 0.0 else [p.reversed() for p in self._wall_plies(sb)]
-                if abs(turn) < SHALLOW:
-                    known[key] = corner_law(turn, A, B)
-                else:
-                    t = max(sum(p.high - p.low for p in w) for w in (A, B))
-                    known[key] = sharp_corner(_corner_mesh(turn, _LEG * t, (laminates[la], laminates[lb]),
-                                                           (xa > 0.0, xb < 0.0), materials), turn, _LEG * t, A, B)
-            out[point] = known[key]
-        return out
+                known[key] = _law(A, B, abs(turn) < SHALLOW, (laminates[la], laminates[lb]), (xa > 0.0, xb < 0.0),
+                                  materials)
+            self._law_of[point] = known[key]
+            self.corner_laws[point] = known[key](turn)
 
-    def _end_strains(self, stack: Sequence[int], xi: float, rates) -> Tuple[Array, Array, Array]:
-        """``(Z, B, N_x)`` rows (3, ...) of a wall's mean strains ``(xx, ss, xs)`` at its end."""
+    def _end_strains(self, stack: Sequence[int], xi: float, rates, taper=None) -> Tuple[Array, Array, Array]:
+        """``(Z, B, N_x)`` rows (3, ...) of a wall's mean strains ``(xx, ss, xs)`` at its end.
+        With ``taper`` the strains take in the points' drift along the beam (``_taper_point``)."""
         from anisotropic_section_model.solid.section_analysis import _curved, _operators
 
         total, height = [np.zeros((3, 6)), np.zeros(0), np.zeros(0)], 0.0
@@ -274,14 +300,62 @@ class WallMesh(SectionMesh):
                 N, dN = self.element_shape(e, xi, eta)
                 y, z = N @ X
                 dN = np.linalg.solve(dN @ X, dN)
-                Z, B, Nx = _operators(y, z, N, dN)
+                (Z, B, Nx), sg = _operators(y, z, N, dN), 1.0
                 if rates is not None:
-                    Z, B, Nx = _curved(y, z, N, dN, Z, B, Nx, rates)[:3]
+                    Z, B, Nx, sg = _curved(y, z, N, dN, Z, B, Nx, rates)[:4]
+                if taper is not None:
+                    drift = (N @ taper[self.elements[e]]) @ dN / sg
+                    B = B.copy()
+                    B[0, 0::3] -= drift
+                    B[5, 1::3] -= drift
+                    B[4, 2::3] -= drift
                 total = [w * to_wall @ op if not t.size else t + w * to_wall @ op for t, op in zip(total, (Z, B, Nx))]
                 height += w
         return total[0] / height, total[1] / height, total[2] / height
 
-    def corner_points(self, rates=None) -> List["CornerPoint"]:
+    def _moved(self, rates: Array, step: float) -> "WallMesh":
+        """The mesh a distance ``step`` further along a tapered beam, its corners' laws with it."""
+        from dataclasses import replace
+
+        nodes = self.nodes + step * rates
+        alpha = [float(np.degrees(np.arctan2(*(nodes[conn[self._own(e) - 2]] - nodes[conn[0]])[::-1])))
+                 for e, conn in enumerate(self.elements)]
+        out = replace(self, nodes=nodes, alpha=alpha, corner_laws=dict(self.corner_laws))
+        for point, law_of in self._law_of.items():
+            out.corner_laws[point] = law_of(out._turn(out._wall_ends()[point]))
+        return out
+
+    def _turn(self, ends) -> float:
+        (_, sa, xa), (_, sb, xb) = ends
+        into, away = self._direction(sa[0]) * np.sign(xa), -self._direction(sb[0]) * np.sign(xb)
+        return float(np.arctan2(into[0] * away[1] - into[1] * away[0], into @ away))
+
+    def corner_points(self, rates=None, taper=None, turns=None) -> List["CornerPoint"]:
+        """The corners as points of the strain energy (``_corners``). On a tapered section with the
+        rates of their operators along the beam, from the sections a small step either side."""
+        out = self._corners(rates, taper)
+        if taper is None or not out:
+            return out
+        step = 1e-3 / max(float(np.abs(taper).max()), 1e-300)
+        for p, station, q, r in zip(out, self._corners(rates), self._moved(taper, step)._corners(rates),
+                                    self._moved(taper, -step)._corners(rates)):
+            ends = self._wall_ends()[list(self.corner_laws)[p.element - len(self.elements)]]
+            p.S = np.zeros((p.dofs.size, p.dofs.size))
+            at = 0
+            for _, stack, _ in ends:
+                block = (turns or {}).get(stack[0])
+                n = 3 * self.elements[stack[0]].size
+                if block is not None:
+                    p.S[at:at + n, at:at + n] = block
+                at += n
+            p.B0 = station.B
+            p.B = p.B + p.Nx @ p.S
+            Z_x, B_x, N_x, C_x = ((getattr(q, k) - getattr(r, k)) / (2.0 * step) for k in ("Z", "B", "Nx", "C"))
+            p.own_rates = (Z_x, B_x + p.B0 @ p.S, N_x + p.Nx @ p.S, 0.0)
+            p.C_x = p.C0_x = C_x
+        return out
+
+    def _corners(self, rates=None, taper=None) -> List["CornerPoint"]:
         """The corners as points of the strain energy (R2 (R2.23)): the ``ss`` strain of each is
         the turn at the corner less what the walls' strains give it, the ``xs`` strain the
         same for the walls' normals, both held to zero by a stiffness."""
@@ -289,28 +363,29 @@ class WallMesh(SectionMesh):
         out = []
         for count, (point, law) in enumerate(self.corner_laws.items()):
             pair = ends[point]
-            size = self.elements[pair[0][1][0]].size
-            nodes = np.concatenate([self.elements[stack[0]] for _, stack, _ in pair])
+            conns = [self.elements[stack[0]] for _, stack, _ in pair]
+            nodes = np.concatenate(conns)
             Z, B, Nx = np.zeros((6, 6)), np.zeros((6, 3 * nodes.size)), np.zeros((6, 3 * nodes.size))
             bend = shear = 0.0
             for k, ((j, stack, xi), G) in enumerate(zip(pair, (law.A, law.B))):
                 e0 = stack[0]
                 out_of = 1.0 if k else -1.0                   # B less A
                 along = -np.sign(xi) * out_of                 # the wall against the path
-                at = 3 * (k * size + (size - 1 if xi > 0.0 else 1))                       # the end's director
+                size, base = self._own(e0), k * conns[0].size                              # the wall's own rows
+                at = 3 * (base + (size - 1 if xi > 0.0 else 1))                            # the end's director
                 ny, nz = self.nodes[2 * j + 1]
                 B[1, at + 1:at + 3] += out_of * np.array([-nz, ny])
                 if law.normals:
                     order = size // 2 - 1
                     powers = np.arange(order + 1)
                     slope = (powers * xi ** np.maximum(powers - 1, 0)) @ _line(order)[1]
-                    X = self.nodes[self.elements[e0][0::2]]
+                    X = self.nodes[self.elements[e0][0:size:2]]
                     slope *= 2.0 / float(np.linalg.norm(X[-1] - X[0]))
                     B[5, at] += out_of * along
-                    B[5, 3 * k * size:3 * (k + 1) * size:6] += np.tan(0.5 * law.angle) * along * slope
+                    B[5, 3 * base:3 * (base + size):6] += np.tan(0.5 * law.angle) * along * slope
                 H = 0.5 * G * np.array([1.0, 1.0, along])
-                Zs, Bs, Ns = self._end_strains(stack, xi, rates)
-                part = slice(3 * k * size, 3 * (k + 1) * size)
+                Zs, Bs, Ns = self._end_strains(stack, xi, rates, taper)
+                part = slice(3 * base, 3 * (base + conns[k].size))
                 for row, h in ((1, H[0]), (5, H[1])):
                     Z[row] -= h @ Zs
                     B[row, part] -= h @ Bs
@@ -339,22 +414,38 @@ class WallMesh(SectionMesh):
             for k, ((_, stack, xi), own) in enumerate(zip(ends[point], (law.free_A, law.free_B))):
                 along = np.sign(xi) * (-1.0 if k else 1.0)    # the wall against the path
                 for i, e in enumerate(stack):
-                    at = first[e] + (2 * (self.elements[e].size // 2 - 1) if xi > 0.0 else 0)
+                    at = first[e] + (2 * (self._own(e) // 2 - 1) if xi > 0.0 else 0)
                     to_wall = bond_matrix_3d(material_axes(0.0, self.alpha[e], 0.0)).T[FREE]
                     strain = to_wall @ free_strains[at:at + 2].mean(axis=0)
                     row[[1, 5]] += own[:, i] @ (strain * [1.0, 1.0, 1.0, along])
         return out
 
     # ------------------------------------------------------------------ elements
+    def _own(self, e: int) -> int:
+        return self.own[e] if self.own else int(self.elements[e].size)
+
+    def _add_joint_rows(self) -> None:
+        """Give each element the normals of the other walls at its joints (``own``)."""
+        at: Dict[int, List[int]] = {}
+        for j, joint in enumerate(self.joints):
+            if joint >= 0 and int(joint) not in self.corner_laws:
+                at.setdefault(int(joint), []).append(j)
+        self.own = [int(conn.size) for conn in self.elements]
+        for e, conn in enumerate(self.elements):
+            mine = [int(r) // 2 for r in conn[0::2]]
+            more = [2 * j + 1 for m in mine for j in at.get(int(self.joints[m]), []) if j not in mine]
+            if more:
+                self.elements[e] = np.concatenate([conn, np.array(sorted(set(more)), dtype=conn.dtype)])
+
     def element_nodes(self, e: int) -> int:
         """Rows an element must have: a position and a director for each of at least 3 wall nodes."""
-        n = int(self.elements[e].size)
-        return n if n % 2 == 0 and n >= 6 else -1
+        n = self._own(e)
+        return int(self.elements[e].size) if n % 2 == 0 and n >= 6 else -1
 
     def element_shape(self, e: int, xi: float, eta: float) -> Tuple[Array, Array]:
         """``N`` (n,) and its natural derivatives (2, n): ``N_j`` for the positions and
         ``zeta N_j`` for the directors."""
-        order = self.elements[e].size // 2 - 1
+        order = self._own(e) // 2 - 1
         _, V = _line(order)
         k = np.arange(order + 1)
         N = xi ** k @ V
@@ -362,15 +453,16 @@ class WallMesh(SectionMesh):
         lo, hi = self.heights[e]
         zeta, half = 0.5 * (lo + hi) + 0.5 * eta * (hi - lo), 0.5 * (hi - lo)
         # xi runs along s and eta along n
-        out, grad = np.zeros(2 * order + 2), np.zeros((2, 2 * order + 2))
-        out[0::2], out[1::2] = N, zeta * N
-        grad[0, 0::2], grad[0, 1::2], grad[1, 1::2] = dN, zeta * dN, half * N
+        own, rows = 2 * order + 2, int(self.elements[e].size)
+        out, grad = np.zeros(rows), np.zeros((2, rows))
+        out[0:own:2], out[1:own:2] = N, zeta * N
+        grad[0, 0:own:2], grad[0, 1:own:2], grad[1, 1:own:2] = dN, zeta * dN, half * N
         return out, grad
 
     def element_quadrature(self, e: int) -> Tuple[Array, Array]:
         """Gauss points: ``order + 1`` along the wall, two through the ply (exact on a
         straight section)."""
-        x, wx = np.polynomial.legendre.leggauss(self.elements[e].size // 2)
+        x, wx = np.polynomial.legendre.leggauss(self._own(e) // 2)
         z, wz = np.polynomial.legendre.leggauss(2)
         return np.array([(a, b) for a in x for b in z]), np.array([p * q for p in wx for q in wz])
 
@@ -410,20 +502,20 @@ class WallMesh(SectionMesh):
         first = 0
         for members in groups.values():
             normals = self.nodes[2 * np.array(members) + 1]
-            normals = normals / np.linalg.norm(normals, axis=1)[:, None]
-            ref = normals[0]
-            in_line = bool(np.all(np.abs(ref[0] * normals[:, 1] - ref[1] * normals[:, 0]) < _IN_LINE))
             own = int(self.joints[members[0]]) in self.corner_laws       # each wall turns on its own
+            units = normals / np.linalg.norm(normals, axis=1)[:, None]
+            ref = units[0]
+            in_line = bool(np.all(np.abs(ref[0] * units[:, 1] - ref[1] * units[:, 0]) < _IN_LINE))
             size = 7 if own else 5 if in_line else 6
             block = np.zeros((6 * len(members), size))
             for i, (ny, nz) in enumerate(normals):
                 block[6 * i:6 * i + 3, :3] = np.eye(3)
                 if own:
                     block[6 * i + 4, 3 + i], block[6 * i + 5, 3 + i] = -nz, ny
-                    block[6 * i + 3, 5 + i] = 1.0
+                    block[6 * i + 3, 5 + i] = np.hypot(ny, nz)
                     continue
                 block[6 * i + 4, 3], block[6 * i + 5, 3] = -nz, ny                    # omega_x (x cross n)
-                block[6 * i + 3, 4:] = [np.sign(ref @ (ny, nz))] if in_line else [nz, -ny]
+                block[6 * i + 3, 4:] = [np.sign(ref @ (ny, nz)) * np.hypot(ny, nz)] if in_line else [nz, -ny]
             full = np.concatenate([np.arange(6 * j, 6 * j + 6) for j in members])
             for target, M, r, c in ((None, block, full, first + np.arange(size)),
                                     (left, np.linalg.pinv(block), first + np.arange(size), full)):
@@ -459,6 +551,74 @@ class WallMesh(SectionMesh):
     def element_loss_stiffness(self, e: int) -> Array:
         return np.zeros((6, 6))                              # damping_matrix refuses (``require``)
 
+    def taper_rates(self, point_rates: Mapping[int, Sequence[float]],
+                    thickness_rates: Optional[Mapping[int, float]] = None) -> Array:
+        """Rates along the beam of the mesh's rows, for ``SolidSectionAnalysis(taper_rates=)``.
+
+        Parameters
+        ----------
+        point_rates : {point id: (dy/dx, dz/dx)}
+            How each section point moves along the beam. The walls stay straight between them.
+        thickness_rates : {laminate id: rate}, optional
+            ``(dh/dx) / h`` of each laminate, every ply thickening in proportion and the
+            reference line staying where it is in the laminate. Zero if left out.
+
+        Returns
+        -------
+        ndarray (n_rows, 2)
+            A position's rate, and for a normal its turning with the wall plus its relative
+            lengthening (the normal carries the wall's thickness).
+        """
+        if not self.spans:
+            raise ValueError("this mesh does not know its section points: build it with from_thin_walled")
+        missing = sorted({p for a, b, _, _ in self.spans for p in (a, b)} - set(point_rates))
+        if missing:
+            raise ValueError(f"no rate given for section points {missing}")
+        thickness_rates = thickness_rates or {}
+        out = np.zeros_like(self.nodes)
+        for j, (a, b, u, laminate) in enumerate(self.spans):
+            va, vb = (np.asarray(point_rates[p], dtype=np.float64) for p in (a, b))
+            n = self.nodes[2 * j + 1]
+            t = np.array([n[1], -n[0]])
+            first, last = self._ends(j)
+            length = float(np.linalg.norm(self.nodes[2 * last] - self.nodes[2 * first]))
+            turn = float((vb - va) @ n) / length                 # the wall's rate of turning
+            out[2 * j] = (1.0 - u) * va + u * vb
+            out[2 * j + 1] = -turn * t + float(thickness_rates.get(laminate, 0.0)) * n
+        return out
+
+    def _ends(self, j: int) -> Tuple[int, int]:
+        """The first and last wall node of the wall that wall node ``j`` is on."""
+        first = j
+        while self.spans[first][2] != 0.0:
+            first -= 1
+        last = j
+        while self.spans[last][2] != 1.0:
+            last += 1
+        return first, last
+
+    def taper_turns(self, rates: Array) -> Dict[int, Array]:
+        """What the turning of the walls along a tapered beam adds to each element's strains.
+
+        The unknowns make the normals' turns as ``b = omega x n``, and ``n`` changes along the
+        beam with the rows' ``rates``: the nodal field is ``T(x) q`` and its rate has the part
+        ``T' q = S (T q)``, ``S = T' L`` with ``L`` the left inverse of ``T``. Returns
+        ``{element: S}`` on the element's own unknowns, (3n, 3n); it couples a normal to the
+        normals of the other walls at the same joint, which is why elements carry those rows.
+        """
+        from dataclasses import replace
+
+        step = 1e-3 / max(float(np.abs(rates).max()), 1e-300)
+        ahead, behind = (replace(self, nodes=self.nodes + s * step * rates).node_map().T for s in (1.0, -1.0))
+        S = sp.csr_matrix((ahead - behind) / (2.0 * step) @ self.node_map().left)
+        out: Dict[int, Array] = {}
+        for e, conn in enumerate(self.elements):
+            dofs = (3 * conn[:, None] + np.arange(3)[None, :]).ravel()
+            block = S[dofs][:, dofs].toarray()
+            if np.abs(block).max() > 0.0:
+                out[e] = block
+        return out
+
     def free_stretch(self, free_strains: Array, points: Sequence[Any]):
         """The walls' free thickening: ``g = w(zeta) n`` with ``dw/dzeta`` the free strain along
         the normal, zero on the reference line. The walls' unknowns keep the normal's length, so
@@ -468,7 +628,7 @@ class WallMesh(SectionMesh):
         first: Dict[int, int] = {}
         for k, p in enumerate(points):
             first.setdefault(p.element, k)
-        along = {e: self.elements[e].size // 2 for e in first}
+        along = {e: self._own(e) // 2 for e in first}
         # the free normal strain of each ply at each Gauss station along its wall element
         e_n = {e: np.array([[normal[e] @ _in_plane(free_strains[first[e] + 2 * i + j]) @ normal[e] for j in (0, 1)]
                             for i in range(along[e])]).mean(axis=1) for e in first}
@@ -508,7 +668,7 @@ class WallMesh(SectionMesh):
             stacks.setdefault(int(station), []).append(e)
         ends: Dict[int, int] = {}
         for stack in stacks.values():
-            for j in self.elements[stack[0]][[0, -2]] // 2:
+            for j in self.elements[stack[0]][:self._own(stack[0])][[0, -2]] // 2:
                 ends[int(j)] = ends.get(int(j), 0) + 1
         out: List[OutlineEdge] = []
 
@@ -518,14 +678,14 @@ class WallMesh(SectionMesh):
             conn = self.elements[e]
             out.append((conn, middle @ self.nodes[conn], [(w, N, sign * dN[along]) for w, N, dN in shapes]))
 
-        x, wx = np.polynomial.legendre.leggauss(self.elements[0].size // 2)
+        x, wx = np.polynomial.legendre.leggauss(self._own(0) // 2)
         for stack in stacks.values():
             low = min(stack, key=lambda e: self.heights[e][0])
             top = max(stack, key=lambda e: self.heights[e][1])
             edge(low, [(w, a, -1.0) for a, w in zip(x, wx)], 0, 1.0)
             edge(top, [(w, a, 1.0) for a, w in zip(x, wx)], 0, -1.0)
             for row, xi in ((0, -1.0), (-2, 1.0)):
-                j = int(self.elements[low][row]) // 2
+                j = int(self.elements[low][:self._own(low)][row]) // 2
                 if self.joints[j] < 0 and ends[j] == 1:
                     for e in stack:
                         edge(e, [(w, xi, b) for b, w in zip(x, wx)], 1, xi)
