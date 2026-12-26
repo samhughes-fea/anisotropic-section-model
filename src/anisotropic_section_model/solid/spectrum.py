@@ -471,7 +471,7 @@ class SectionSpectrum:
         else:
             nf = an.n_full
             rows, cols, vals = [], [], []
-            for p in an._points:
+            for p in an._energy_points:
                 k = p.weight * p.Nx.T @ p.C @ p.Nx
                 rr, cc = np.meshgrid(p.dofs, p.dofs, indexing="ij")
                 rows.append(rr.ravel())
@@ -651,7 +651,7 @@ class SectionSpectrum:
         Vd = an.T @ V[n:] / self.length
         F = np.zeros((6, V.shape[1]))
         U = np.zeros((V.shape[1], V.shape[1]))
-        for p in an._points:
+        for p in an._energy_points:
             eps = p.B @ Vf[p.dofs] + p.Nx @ Vd[p.dofs]
             sig = p.C @ eps
             F += p.weight * p.Z.T @ sig
@@ -1189,7 +1189,6 @@ class SectionSpectrum:
     def _fractions(self, full: npt.NDArray[np.complex128], lam: complex) -> Tuple[float, float, float]:
         """``(in_plane_fraction, wall_fraction, int |g|^2 dA)`` of a mode (module notes)."""
         an = self.analysis
-        mesh = an.mesh
         norm = e_ss = e_wall = e_tot = 0.0
         for p in an._points:
             d = p.dofs
@@ -1197,7 +1196,7 @@ class SectionSpectrum:
             norm += p.weight * float(np.sum(np.abs(u) ** 2))
             eps = p.B @ full[d] + lam * (p.Nx @ full[d])
             sig = p.C @ eps
-            al = np.deg2rad(mesh.alpha[p.element])
+            al = np.deg2rad(p.alpha)
             cs, sn = np.cos(al), np.sin(al)
             R = np.array([[1.0, 0.0, 0.0], [0.0, cs, sn], [0.0, -sn, cs]])
             e = R @ _tensor(eps, engineering=True) @ R.T

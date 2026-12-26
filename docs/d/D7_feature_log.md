@@ -86,6 +86,7 @@ release.
 | FD-078 | Decaying modes and mode bases on shear-deformable walls (phase 3, T1.4): `SectionSpectrum` and `solid_mode_basis` on `WallMesh`, straight, curved and twisted; `SectionAnalysis.from_thin_walled(mode_basis=, mode_basis_modes=)`; contract 3.22 | [R2](../r/R2_coupled_thin_walled.md) §3.12 | `test_wall_mesh_modes.py` | #410 | 0.22.0 |
 | FD-079 | 3D stresses from a mode-basis state: `SolidSectionAnalysis.point_stresses(mode_basis=, modes=)`, `stress_at`, `interface_stresses` | [R7](../r/R7_stress_recovery_failure.md) §5 | `test_mode_basis_stresses.py` | #407 | 0.22.0 |
 | FD-080 | Loads along the beam on shear-deformable walls (phase 3, T2): `SectionLoads` (pressure, weight, centrifugal, any body force), `HygrothermalEndZone` and `SectionStrength.from_solid(loads=)` on `WallMesh`, straight, curved and twisted; `SectionMesh.outline`, `WallMesh.outline` | [R2](../r/R2_coupled_thin_walled.md) §3.12, [R15](../r/R15_section_loads.md) | `test_wall_mesh_loads.py` | #415 | 0.22.0 |
+| FD-081 | Corners of shear-deformable walls that change their angle as the plies strain, under loads and temperature (phase 3): `WallMesh.from_thin_walled(corners="straining")`, `solid.wall_corner` (`CornerLaw`, `turn_map`, `turn_free`, `JointLaw`) | [R2](../r/R2_coupled_thin_walled.md) §3.13, §3.14 | `test_wall_corner.py`, [example 64](../../examples/64_corner_boxes/) | #452 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
