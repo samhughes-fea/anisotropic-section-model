@@ -43,6 +43,7 @@ requests.
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
 | [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Open | – | – |
+| [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | next |
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | next |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
@@ -135,6 +136,7 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+
 ### TW-006
 
 **Status:** Fixed 2026-12-24 ([#385](https://github.com/samhughes-fea/anisotropic-section-model/issues/385), [#386](https://github.com/samhughes-fea/anisotropic-section-model/pull/386)).
@@ -1172,6 +1174,28 @@ contract field, checked by the span test above.
 
 **Workaround.** 1d-fem uses a prismatic section per element with `align_mode_basis` between
 them, which leaves the taper's first-order tilt and drift out of mode-basis beams.
+
+### SM-025
+
+**Status:** Fixed in #418, found 2026-12-26 ([#417](https://github.com/samhughes-fea/anisotropic-section-model/issues/417)).
+
+**Symptom.** On a section of shear-deformable walls (`solid.WallMesh`), a state that varies
+through the wall is read at the wrong height: an aluminium tube with +25 K on its outer face and
+−25 K on its inner one extends as if it were cooled by 25 K (−5.9e-4 where the 2D mesh gives
+5e-6). States uniform through each ply are right.
+
+**Evidence.** shell-fem's reference case R4 (heated elliptical tubes) and the 2D mesh of the same
+walls.
+
+**Root cause.** `PlyCoordinates` took a ply's faces from the extent of its elements' nodes along
+the wall normal. The rows of a `WallMesh` are reference points and unit normals in turn, so the
+extent is not the ply's thickness.
+
+**Fix.** On a mesh with `heights`, the faces are those heights above the wall's reference line.
+
+**Regression test.** `tests/test_wall_mesh_curved.py::test_a_temperature_gradient_through_the_walls_is_read_at_each_plys_own_height`
+(free strains equal to the thin-walled engine's within 1e-4, symmetric, unsymmetric and off-axis
+walls, on and off their reference lines).
 
 ### SM-026
 
