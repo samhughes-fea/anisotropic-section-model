@@ -21,6 +21,7 @@ The geometry kernel is not imported. Cuts are read by duck typing, as
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple, Union
 
@@ -290,20 +291,36 @@ def compare_cut(
     rows_per_ply: int = 1,
     thickness_tol: float = 0.01,
     origin: str = "pitch_axis",
+    mesh: Any = None,
 ) -> StationComparison:
     """Solid 2D mesh and thin-walled 6 x 6 of the same implicit-geometry cut.
 
-    The cut is duck-typed (``section_mesh_from_cut`` / ``thin_walled_from_cut``).
+    ``mesh`` is the geometry kernel's own solid section mesh of the cut
+    (``implicit_geometry_kernel.mesh.section_solid_mesh`` with ``order=2`` and
+    ``split=solid.from_kernel.kernel_layer_split(cut, laminates)``), bound here with
+    ``SectionMesh.from_kernel``; ``element_size`` and ``rows_per_ply`` are then the
+    kernel's to take. Without it the cut is meshed by ASM's own section mesher, which is
+    deprecated and goes in 1.0 (a ``DeprecationWarning``). The cut is duck-typed.
     """
-    from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut
+    from anisotropic_section_model.solid.from_geometry import _section_mesh_from_cut
+    from anisotropic_section_model.solid.mesh import SectionMesh
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
     from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut
 
-    mesh = section_mesh_from_cut(
-        cut, laminates, element_size=element_size, rows_per_ply=rows_per_ply,
-        thickness_tol=thickness_tol, origin=origin,
-    )
-    solid = SolidSectionAnalysis(mesh)
+    if origin not in ("pitch_axis", "blade"):
+        raise ValueError(f"origin must be 'pitch_axis' or 'blade', got {origin!r}")
+    if mesh is not None:
+        section_mesh = SectionMesh.from_kernel(
+            mesh, laminates, origin=np.asarray(cut.offset, float) if origin == "pitch_axis" else np.zeros(2))
+    else:
+        warnings.warn("compare_cut without mesh= uses ASM's own section mesher, which is deprecated and will be "
+                      "removed in 1.0: pass the geometry kernel's solid section mesh of the cut as mesh=",
+                      DeprecationWarning, stacklevel=2)
+        section_mesh = _section_mesh_from_cut(
+            cut, laminates, element_size=element_size, rows_per_ply=rows_per_ply,
+            thickness_tol=thickness_tol, origin=origin,
+        )
+    solid = SolidSectionAnalysis(section_mesh)
     thin = thin_walled_from_cut(
         cut, laminates, thickness_tol=thickness_tol, origin=origin,
     ).analysis()
@@ -326,6 +343,7 @@ def compare_thick_stations(
     stations: Iterable,
     laminates: Mapping[str, object],
     published_by_role: Optional[Mapping[str, Mapping[str, Any]]] = None,
+    meshes: Optional[Sequence[Any]] = None,
     **kwargs,
 ) -> Tuple[StationComparison, ...]:
     """Solid 2D versus thin-walled 6 x 6 at labelled root and cap stations.
@@ -339,11 +357,27 @@ def compare_thick_stations(
         Passed to ``compare_cut``.
     published_by_role : mapping, optional
         Published record for a role when the station tuple has no third item.
+    meshes : sequence, optional
+        The geometry kernel's solid section mesh of each station's cut, in the stations'
+        order (``compare_cut``'s ``mesh``). Without it each cut is meshed by ASM's own
+        section mesher, which is deprecated.
     """
     held_by_role = published_by_role or {}
+    items = list(stations)
+    if meshes is not None and len(meshes) != len(items):
+        raise ValueError(f"meshes has {len(meshes)} entries for {len(items)} stations")
     out = []
-    for item in stations:
+    for i, item in enumerate(items):
         role, cut, published = _station_parts(item)
         record = published if published is not None else held_by_role.get(role)
-        out.append(compare_cut(cut, laminates, record, role=role, **kwargs))
+        if meshes is not None:
+            out.append(compare_cut(cut, laminates, record, role=role, mesh=meshes[i], **kwargs))
+        else:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)   # said once, below, at the caller's line
+                out.append(compare_cut(cut, laminates, record, role=role, **kwargs))
+    if meshes is None and items:
+        warnings.warn("compare_thick_stations without meshes= uses ASM's own section mesher, which is deprecated "
+                      "and will be removed in 1.0: pass the geometry kernel's solid section meshes as meshes=",
+                      DeprecationWarning, stacklevel=2)
     return tuple(out)
