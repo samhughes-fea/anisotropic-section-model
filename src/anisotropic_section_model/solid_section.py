@@ -74,10 +74,11 @@ class SolidSection:
         return cls(_section_mesh_from_cut(cut, laminates, **options), initial_curvature=initial_curvature)
 
     @classmethod
-    def from_kernel_mesh(cls, mesh, laminates, initial_curvature=None, **options) -> "SolidSection":
+    def from_kernel_mesh(cls, mesh, laminates=None, initial_curvature=None, **options) -> "SolidSection":
         """The geometry kernel's own solid section mesh
         (``implicit_geometry_kernel.mesh.section_solid_mesh``), bound to laminates by
-        ``solid.SectionMesh.from_kernel`` (other keywords go to it)."""
+        ``solid.SectionMesh.from_kernel`` (other keywords go to it, ``laminate_for=`` for
+        walls whose layers end part-way among them)."""
         from .solid.mesh import SectionMesh
 
         return cls(SectionMesh.from_kernel(mesh, laminates, **options), initial_curvature=initial_curvature)

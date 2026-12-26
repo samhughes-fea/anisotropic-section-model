@@ -86,6 +86,7 @@ release.
 | FD-078 | Decaying modes and mode bases on shear-deformable walls (phase 3, T1.4): `SectionSpectrum` and `solid_mode_basis` on `WallMesh`, straight, curved and twisted; `SectionAnalysis.from_thin_walled(mode_basis=, mode_basis_modes=)`; contract 3.22 | [R2](../r/R2_coupled_thin_walled.md) §3.12 | `test_wall_mesh_modes.py` | #410 | next |
 | FD-079 | 3D stresses from a mode-basis state: `SolidSectionAnalysis.point_stresses(mode_basis=, modes=)`, `stress_at`, `interface_stresses` | [R7](../r/R7_stress_recovery_failure.md) §5 | `test_mode_basis_stresses.py` | #407 | next |
 | FD-080 | Loads along the beam on shear-deformable walls (phase 3, T2): `SectionLoads` (pressure, weight, centrifugal, any body force), `HygrothermalEndZone` and `SectionStrength.from_solid(loads=)` on `WallMesh`, straight, curved and twisted; `SectionMesh.outline`, `WallMesh.outline` | [R2](../r/R2_coupled_thin_walled.md) §3.12, [R15](../r/R15_section_loads.md) | `test_wall_mesh_loads.py` | #415 | next |
+| FD-084 | Solid sections whose plies end inside a wall: `SectionMesh.from_kernel(laminate_for=)`, `SolidSection.from_kernel_mesh(laminate_for=)` and `solid.from_kernel.kernel_stack_split` bind a laminate to each stack of layers of a kernel mesh built with `extents` | [U3](../u/U3_how_to.md) | `test_solid_section_layer_extents.py` | #238 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

@@ -17,6 +17,12 @@ Two steps, because the kernel places layers in metres and knows no plies:
 2. ``SectionMesh.from_kernel(mesh, laminates)`` gives each element the material and
    angle of the ply its sub-layer is.
 
+Where layers end inside a wall (the kernel's ``extents``), a wall has no one laminate.
+``laminate_for(keys, thicknesses, z)`` then gives the laminate of each stack of layers the
+mesh has, as for ``ThinWalledSection.from_layered_cut``, and takes the place of
+``laminates`` in both steps: ``kernel_stack_split(mesh, laminate_for)``, read from the mesh
+without a split, and ``SectionMesh.from_kernel(mesh, laminate_for=...)``.
+
 Conventions, the same as ``solid.from_geometry``: plies are listed from the inside of
 the section out on skins and caps and along the web's stacking direction on webs (from
 the leading-edge face to the trailing-edge face), which is the kernel's sub-layer
@@ -29,15 +35,18 @@ from __future__ import annotations
 
 import inspect
 from types import SimpleNamespace
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
-from anisotropic_section_model.thin_walled.laminate import material_lookup
+from anisotropic_section_model.thin_walled.laminate import WallLaminate, make_ply, material_lookup
 
-__all__ = ["kernel_layer_split", "kernel_mesh_fields", "kernel_thickness_velocities"]
+__all__ = ["kernel_layer_split", "kernel_mesh_fields", "kernel_stack_split", "kernel_thickness_velocities"]
+
+#: two ply interfaces this close, as a fraction of their layer, are one mesh line
+_SAME_LINE = 1e-6
 
 
 def _kind_of(key: str) -> str:
@@ -87,6 +96,108 @@ def kernel_layer_split(cut, laminates: Any, library: Optional[Mapping[int, Any]]
     return out
 
 
+class _LayerPlies(NamedTuple):
+    """The plies through one layer of one stack, in the kernel's sub-layer order."""
+
+    plies: Tuple[Any, ...]         #: laminate-constitutive-model plies, cut to the layer
+    ends: np.ndarray               #: each ply's far end, as a fraction of the layer
+
+
+def _cut_into_layers(plies: Sequence[Any], thicknesses: Sequence[float], tol: float,
+                     cards: Dict[Any, Any]) -> List[_LayerPlies]:
+    """The plies of a whole stack shared out to its layers, both innermost first.
+
+    The laminate is taken in proportion to the stack, as the kernel splits a layer. A ply
+    interface within ``tol`` of the stack of a layer's face is that face (never past a
+    quarter of a layer beside it); a ply that crosses a face otherwise is cut there.
+    """
+    total = float(sum(thicknesses))
+    share = np.asarray(thicknesses, float) / total
+    at = np.concatenate([[0.0], np.cumsum([float(p.thickness) for p in plies])])
+    at /= at[-1]
+    faces = np.concatenate([[0.0], np.cumsum(share)])
+    faces[-1] = 1.0
+    for i in range(1, len(faces) - 1):
+        near = float(at[int(np.argmin(np.abs(at - faces[i])))])
+        if abs(near - faces[i]) <= min(max(tol, _SAME_LINE), 0.25 * share[i - 1], 0.25 * share[i]):
+            faces[i] = near
+    out = []
+    for a, b, t in zip(faces[:-1], faces[1:], thicknesses):
+        own, ends = [], []
+        for p, p0, p1 in zip(plies, at[:-1], at[1:]):
+            part = (min(p1, b) - max(p0, a)) / (b - a)
+            if part > _SAME_LINE:
+                own.append(make_ply(cards.setdefault(p.material, p.material), part * float(t), p.angle))
+                ends.append((min(p1, b) - a) / (b - a))
+        out.append(_LayerPlies(tuple(own), np.asarray(ends)))
+    return out
+
+
+def _stack_plies(mesh, laminate_for: Callable, thickness_tol: Optional[float]
+                 ) -> Tuple[List[List[_LayerPlies]], Dict[str, List[float]]]:
+    """The plies of every layer of every stack of ``mesh.wall_stacks``, and the split of each
+    layer key that puts every one of their interfaces on a mesh line."""
+    stacks = tuple(getattr(mesh, "wall_stacks", ()))
+    if not stacks:
+        raise ValueError("laminate_for needs the stacks of the kernel mesh's walls; build the mesh with "
+                         "section_solid_mesh(cut, extents=...) (an empty list when no layer ends inside a wall)")
+    z = float(mesh.z)
+    placed = []
+    cards: Dict[Any, Any] = {}                 # equal materials are one, whichever stack they came with
+    lines: Dict[str, List[float]] = {}
+    for stack in stacks:
+        keys = tuple(str(k) for k, _ in stack)
+        thicknesses = tuple(float(t) for _, t in stack)
+        lam = laminate_for(keys, thicknesses, z)
+        plies = getattr(lam, "lcm_plies", None) or getattr(lam, "plies", None)
+        if not plies:
+            raise TypeError(f"laminate_for returned {type(lam).__name__}, not a Laminate, for {keys}")
+        total, own = sum(thicknesses), float(sum(p.thickness for p in plies))
+        if thickness_tol is not None and abs(own - total) > thickness_tol * total:
+            raise ValueError(f"layers {', '.join(map(repr, keys))} are {total * 1e3:.4g} mm thick at z = {z:g} "
+                             f"in the geometry but their laminate is {own * 1e3:.4g} mm")
+        placed.append(_cut_into_layers(plies, thicknesses, thickness_tol or 0.0, cards))
+        for key, layer in zip(keys, placed[-1]):
+            lines.setdefault(key, []).extend(float(x) for x in layer.ends[:-1])
+    split: Dict[str, List[float]] = {}
+    for key, found in lines.items():
+        cuts = [0.0]
+        for x in sorted(found):
+            if x - cuts[-1] > _SAME_LINE:
+                cuts.append(x)
+        split[key] = [float(v) for v in np.diff([*cuts, 1.0])]
+    return placed, split
+
+
+def kernel_stack_split(mesh, laminate_for: Callable, thickness_tol: Optional[float] = 0.01
+                       ) -> Dict[str, List[float]]:
+    """``{layer key: ply shares}`` for ``section_solid_mesh(cut, extents=..., split=...)``,
+    when the layers of a wall end part-way along it.
+
+    Parameters
+    ----------
+    mesh : SectionSolidMesh
+        The kernel's mesh of the same cut with the same ``extents`` and element size, and no
+        ``split``. Its ``wall_stacks`` say which stacks of layers the walls have.
+    laminate_for : callable
+        ``laminate_for(keys, thicknesses, z)``: the laminate of a whole stack, from the inside
+        out on skins and caps and from the first face on webs, given its layer keys and
+        thicknesses in that order. A laminate-constitutive-model ``Laminate`` or a
+        ``WallLaminate``; the callable ``ThinWalledSection.from_layered_cut`` takes. Where
+        no extent reaches, the keys are the wall's own labels (a capped skin: cap, then skin).
+    thickness_tol : float or None
+        Allowed relative difference between a laminate and its stack; ``None`` skips the check.
+        The laminate is scaled to the stack.
+
+    Returns
+    -------
+    dict
+        Each layer key's sub-layers, as shares of the layer. Where a layer has other plies in
+        another stack, its sub-layers carry the interfaces of both.
+    """
+    return _stack_plies(mesh, laminate_for, thickness_tol)[1]
+
+
 def _stations(mesh, wall: np.ndarray, region: List[str], region_kind: List[str],
               nodes: np.ndarray) -> Optional[List[Optional[int]]]:
     """The wall station of each element: one id per column of elements across the wall.
@@ -110,7 +221,10 @@ def _stations(mesh, wall: np.ndarray, region: List[str], region_kind: List[str],
         if region_kind[e] == "web":
             own = [(i, x) for i, x in zip(corners, names) if x is not None and x[0] == "web"]
             columns = frozenset(x[3] for _, x in own)
-            if len(columns) == 1 and len(own) < len(corners):
+            if not columns:
+                # a wedge at a web's end, wholly on the skin's nodes
+                key = ("web", region[e], frozenset(x[1] for x in names if x is not None and x[0] == "loop"))
+            elif len(columns) == 1 and len(own) < len(corners):
                 # an end element: its other corners are the skin's nodes; the two ends of a
                 # web with one column of its own differ by the side the skin is on
                 at = np.mean([nodes[i] for i, _ in own], axis=0)
@@ -166,13 +280,82 @@ def kernel_thickness_velocities(mesh, laminate_ids: Mapping[str, int], n_sub: Ma
     return out
 
 
+class _Bound(NamedTuple):
+    """The laminates of a kernel mesh's wall elements."""
+
+    laminates: Dict[int, Any]                 #: ``{laminate_id: WallLaminate}``
+    tags: Dict[int, Tuple[int, int]]          #: ``{wall element: (laminate_id, ply)}``
+    ids: Optional[Dict[str, int]]             #: ``{layer key: laminate_id}``; None when a key has several
+
+
+def _bind_keys(layer: List[str], sub: np.ndarray, wall: np.ndarray, n_sub: Dict[str, int], laminates: Any,
+               library: Optional[Mapping[int, Any]]) -> _Bound:
+    """One laminate for each layer key, the same wherever the layer is."""
+    lam_ids: Dict[int, int] = {id(v): int(k) for k, v in (library or {}).items()}
+    lam_by_id: Dict[int, Any] = {}
+    next_id = max((int(k) for k in (library or {})), default=0) + 1
+    ids: Dict[str, int] = {}
+    for key in sorted(n_sub):
+        lam = laminate_lookup(SimpleNamespace(label=key, kind=_kind_of(key)), laminates, library)
+        n_plies = len(lam.lcm_plies)
+        if n_sub[key] != n_plies:
+            raise ValueError(f"layer '{key}' has {n_sub[key]} sub-layer(s) in the mesh but its laminate has {n_plies} "
+                             "plies; build the kernel mesh with split=kernel_layer_split(cut, laminates)")
+        if id(lam) not in lam_ids:
+            lam_ids[id(lam)] = next_id
+            next_id += 1
+        ids[key] = lam_ids[id(lam)]
+        lam_by_id[ids[key]] = lam
+    return _Bound(lam_by_id, {e: (ids[layer[e]], int(sub[e])) for e in range(len(layer)) if wall[e]}, ids)
+
+
+def _bind_stacks(mesh, wall: np.ndarray, layer: List[str], sub: np.ndarray, n_sub: Dict[str, int],
+                 laminate_for: Callable, thickness_tol: Optional[float]) -> _Bound:
+    """One laminate for each layer key and each set of plies ``laminate_for`` gives it."""
+    placed, split = _stack_plies(mesh, laminate_for, thickness_tol)
+    for key in sorted(n_sub):
+        if n_sub[key] != len(split[key]):
+            raise ValueError(f"layer '{key}' has {n_sub[key]} sub-layer(s) in the mesh but the plies of its stacks need "
+                             f"{len(split[key])}; build the kernel mesh with split=kernel_stack_split(mesh, laminate_for)")
+    middles = {key: np.cumsum(parts) - 0.5 * np.asarray(parts) for key, parts in split.items()}
+    # a layer's plies are the same in two stacks when their materials, angles and shares are
+    ids: Dict[Tuple[str, Tuple], int] = {}
+    lam_by_id: Dict[int, Any] = {}
+    of_layer: List[List[int]] = []
+    repeated = False
+    for stack, layers in zip(mesh.wall_stacks, placed):
+        keys = [str(k) for k, _ in stack]
+        repeated = repeated or len(set(keys)) < len(keys)
+        of_layer.append([])
+        for key, own in zip(keys, layers):
+            name = (key, tuple((id(p.material), float(p.angle), round(float(x), 6))
+                               for p, x in zip(own.plies, own.ends)))
+            if name not in ids:
+                ids[name] = len(ids) + 1
+                lam_by_id[ids[name]] = WallLaminate(own.plies)
+            of_layer[-1].append(ids[name])
+    tags: Dict[int, Tuple[int, int]] = {}
+    for e in np.flatnonzero(wall):
+        s, at = int(mesh.element_stack[e]), int(mesh.stack_position[e])
+        keys = [str(k) for k, _ in mesh.wall_stacks[s]]
+        if not (0 <= at < len(keys) and keys[at] == layer[e]):
+            at = keys.index(layer[e])        # a trailing-edge bond: the position is in the bond's own layers
+        ply = int(np.searchsorted(placed[s][at].ends[:-1], middles[layer[e]][int(sub[e])]))
+        tags[int(e)] = (of_layer[s][at], ply)
+    # the kernel moves a layer in every stack at once, so its plies must be the same in all
+    one_each = len({key for key, _ in ids}) == len(ids) and not repeated
+    return _Bound(lam_by_id, tags, {key: i for (key, _), i in ids.items()} if one_each else None)
+
+
 def kernel_mesh_fields(
     mesh,
-    laminates: Any,
+    laminates: Any = None,
     library: Optional[Mapping[int, Any]] = None,
     materials: Optional[Mapping[object, SolidMaterial]] = None,
     fill: Optional[Any] = None,
     origin: Sequence[float] = (0.0, 0.0),
+    laminate_for: Optional[Callable] = None,
+    thickness_tol: Optional[float] = 0.01,
 ) -> Dict[str, Any]:
     """The fields of a ``SectionMesh`` on the geometry kernel's solid section mesh
     (``SectionMesh.from_kernel`` builds the mesh from them).
@@ -196,6 +379,15 @@ def kernel_mesh_fields(
     origin : (float, float)
         The point of the kernel's plane the section's coordinates are measured from
         (``cut.offset`` for the pitch-axis point).
+    laminate_for : callable, optional
+        In place of ``laminates``, for a mesh built with ``extents``: the laminate of each
+        stack of layers, see ``kernel_stack_split``, whose split the mesh must have. Each
+        layer key is then a laminate of its own, with the plies ``laminate_for`` gives it, so
+        a ply that runs through several stacks is one ``(laminate_id, ply)``. A layer with
+        other plies in another stack has one laminate for each, and the mesh then has no
+        ``velocities``.
+    thickness_tol : float or None
+        With ``laminate_for``: as for ``kernel_stack_split``; use the same value.
 
     Returns
     -------
@@ -218,6 +410,8 @@ def kernel_mesh_fields(
     KeyError
         A layer with no laminate.
     """
+    if (laminates is None) == (laminate_for is None):
+        raise TypeError("SectionMesh.from_kernel takes laminates or laminate_for, one of the two")
     nodes = np.asarray(mesh.nodes, float)[:, :2] - np.asarray(origin, float)
     n_el = len(mesh.elements)
     kinds = [str(k) for k in mesh.kinds]
@@ -237,21 +431,10 @@ def kernel_mesh_fields(
         if wall[e]:
             n_sub[layer[e]] = max(n_sub.get(layer[e], 0), int(sub[e]) + 1)
 
-    lam_ids: Dict[int, int] = {id(v): int(k) for k, v in (library or {}).items()}
-    lam_by_id: Dict[int, Any] = {}
-    next_id = max((int(k) for k in (library or {})), default=0) + 1
-    lam_of: Dict[str, Any] = {}
-    for key in sorted(n_sub):
-        lam = laminate_lookup(SimpleNamespace(label=key, kind=_kind_of(key)), laminates, library)
-        n_plies = len(lam.lcm_plies)
-        if n_sub[key] != n_plies:
-            raise ValueError(f"layer '{key}' has {n_sub[key]} sub-layer(s) in the mesh but its laminate has {n_plies} "
-                             "plies; build the kernel mesh with split=kernel_layer_split(cut, laminates)")
-        if id(lam) not in lam_ids:
-            lam_ids[id(lam)] = next_id
-            next_id += 1
-        lam_by_id[lam_ids[id(lam)]] = lam
-        lam_of[key] = lam
+    if laminate_for is not None:
+        bound = _bind_stacks(mesh, wall, layer, sub, n_sub, laminate_for, thickness_tol)
+    else:
+        bound = _bind_keys(layer, sub, wall, n_sub, laminates, library)
 
     mat_ids: Dict[int, int] = {}
     mats: Dict[int, AnySolidMaterial] = {}
@@ -281,13 +464,13 @@ def kernel_mesh_fields(
     for e in range(n_el):
         conn = np.asarray(mesh.elements[e], int)
         if wall[e]:
-            lam = lam_of[layer[e]]
-            ply = lam.lcm_plies[int(sub[e])]
+            tag = bound.tags[e]
+            ply = bound.laminates[tag[0]].lcm_plies[tag[1]]
             mids.append(material_id(ply.material))
             thetas.append(float(ply.angle))
             alphas.append(float(np.degrees(np.arctan2(tangent[e, 1], tangent[e, 0]))))
             labels.append(layer[e])
-            plies.append((lam_ids[id(lam)], int(sub[e])))
+            plies.append(tag)
         else:
             solid = fill_material(region[e], region_kind[e])
             mids.append(material_id(solid, solid))
@@ -298,7 +481,7 @@ def kernel_mesh_fields(
         elements.append(conn)
 
     return {"nodes": nodes, "elements": elements, "stations": _stations(mesh, wall, region, region_kind, nodes),
-            "velocities": kernel_thickness_velocities(mesh, {k: lam_ids[id(v)] for k, v in lam_of.items()}, n_sub),
-             "kinds": kinds, "material_ids": mids, "theta": thetas,
+            "velocities": None if bound.ids is None else kernel_thickness_velocities(mesh, bound.ids, n_sub),
+            "kinds": kinds, "material_ids": mids, "theta": thetas,
             "alpha": alphas, "materials": mats, "plies": plies, "labels": labels, "regions": region,
-            "laminates": dict(sorted(lam_by_id.items()))}
+            "laminates": dict(sorted(bound.laminates.items()))}
