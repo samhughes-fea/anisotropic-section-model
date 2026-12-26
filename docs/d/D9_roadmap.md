@@ -124,10 +124,12 @@ R2 section 3.12): straight sections' 6 x 6, mass, restrained warping, ply stress
 section contract, with every other output refused by name until its step. T1.3 part 1 adds
 curved and twisted sections and the free strains and residual stresses of thermal and moisture
 loads. T1.4 adds the static spectrum and the mode bases, and a mode basis in the thin-walled
-contract (`SectionAnalysis.from_thin_walled(mode_basis=)`, v3.22). Next: loads distributed along
-the beam and thermal end zones (T2), which the spectrum carries, and tapered sections on these
+contract (`SectionAnalysis.from_thin_walled(mode_basis=)`, v3.22). T2 adds loads distributed along
+the beam, thermal end zones and the strength checks that superpose them. Next: tapered sections on these
 walls (T1.3 part 2: walls that turn along the beam change how the unknowns make the nodal field,
-which the solver does not yet take).
+which the solver does not yet take). Before the exit test the walls' corners need a stiffness of their
+own, from a small 2D problem of the corner: as points they drop the twisting moment of one wall
+at the next (R2 section 6).
 
 ```{mermaid}
 flowchart TB
