@@ -460,6 +460,56 @@ decays as $e^{(-0.22\pm0.17i)x}$ per metre) is within 5 % with the rule, upright
 leaning 24°, and 15 % too slow with the walls run to the section points. The faster ones are
 not helped: the second is 21 to 32 % off either way.
 
+**On a section that changes along the beam** (§3.12) the walls tilt by the rate of their own
+ends, $\mathbf r'_{end} = \mathbf r' + \mathbf v_{,x}$, and the relief $Y_k$ starts at the ends
+too. The arm between joint and end is a piece of the same tilted surface, rigid and free of shear.
+Setting its shear strain (R5.13) to zero along the arm, with the tilt linear over it, gives
+
+$$
+Y_{end} = Y - \tfrac12(\mathbf r'_{end}+\mathbf r')\cdot(\mathbf d_{end}-\mathbf d)
+ - \mathbf v\cdot\mathbf d_{,x} + \sigma ,
+\tag{R5.18}
+$$
+
+where $\sigma$ is the slip of a buried end (zero elsewhere). The slips are unknowns of the
+minimisation that gives $Y_k$, with their own energy added to the walls', and enter the section
+matrix with the slips of the warping modes. The links that hang an end from its joint change along the
+beam as well, and their rate gives the wall strains a term in the walls' shear strains
+$\mathbf S\boldsymbol\gamma$ (§3.14). The stations have to agree on which wall carries on through a joint
+and where a foot has a node under it, so all five take the middle station's answer; each keeps its
+own faces and lengths. Between two beam elements that answer may change, as it may on prismatic ones.
+
+### 3.14 The walls' own moments in the shear force (thin-walled modes)
+
+The bending moment of a section is $M = \int N_{zz}\,\mathbf r\,ds + \int M_{zz}\,\mathbf n\,ds$,
+the walls' axial force at their reference lines and their own bending moment. Its slope is
+the shear force, so
+
+\begin{equation*}
+\mathbf V = \int N_{zs}\,\mathbf t\,ds + \int M_{zz}'\,\mathbf n\,ds .
+\tag{R5.16}
+\end{equation*}
+
+The second part is small for thin walls. It is not where a wall's material sits a distance
+$e$ off its line, a spar cap inside the skin: $M_{zz} = N_{zz}e$, and the webs' shear flow is
+$V$ over the distance between the caps, not between the lines. The Saint-Venant solution of
+R1 has it through the rate of the shear strain, $\kappa_{zz} \ni -\mathbf n\cdot\boldsymbol\gamma'$.
+The GBT strains hold no such rate. `CrossSectionModes` keeps the work instead. For a constant
+shear force the Saint-Venant solution gives the second part as $-\mathbf G\mathbf V$, with a
+moment about the axis in its third row, so the shear flow has the resultant
+$(\mathbf I + \mathbf G)\mathbf V$, and the strains conjugate to it are
+
+\begin{equation*}
+\hat{\boldsymbol\gamma} = \mathbf S\,\boldsymbol\gamma,\qquad
+\mathbf S = (\mathbf I + \mathbf G)^{-\mathsf T},\qquad
+\boldsymbol\gamma = (\gamma_{xz}, \gamma_{yz}, \kappa_z) .
+\tag{R5.17}
+\end{equation*}
+
+With all $b_j$ and $a_k$ free the GBT section then has the $6 \times 6$ of the thin-walled section
+it is built on. On a box of depth $H$ with caps $e$ inside their lines, $S \to 1 - 2e/H$. The
+layup derivatives carry $d\mathbf S = -\mathbf S\,d\mathbf G^{\mathsf T}\mathbf S$.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -503,8 +553,7 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   station's, and layup derivatives do not see it. The five stations need the same points and walls.
   Where a web starts or stops the modes of the two sides do not match, and the shared amplitudes
   approximate the joint.
-- With `junctions="faces"` (§3.13) the tapered GBT modes (§3.12) and the layup derivatives of
-  the GBT matrices are refused for now.
+- With `junctions="faces"` (§3.13) the layup derivatives of the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
   between twist and distortion is approximate, while the energy is exact.
@@ -551,7 +600,16 @@ strains' share on a box that tapers in depth, in closed form, and none from poin
 walls; a torque loads a tapered box's distortion, with the taper's sign; and a circle that turns into an
 ellipse against its shell model. `benchmarks/gbt_changing_tube` has three such tubes. Beam over shell at
 the tip in flap, edge and twist: 0.71, 0.84 and 0.70 with rigid sections on the steepest one, 0.98, 0.93 and
-0.98 with six modes on changing sections; on the two gentler ones all are within 2.5 %.
+0.98 with six modes on changing sections; on the two gentler ones all are within 2.5 %. For walls that end
+at each other's faces (§3.13): equal stations give the prismatic stiffness; five stations whose webs pass
+through upright take one set of joints; and a clamped box with 70 mm caps, described with the caps' lines on
+their outer faces and through their middle, deflects the same within 0.2 % in flap and edge, with the same
+effect of the taper on all three tip results within 0.6 %.
+
+`tests/test_gbt_shear_reach.py` checks §3.14: on a box with thick caps on, inside and outside their
+lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
+times it in shear without $\mathbf S$, for caps half and one thickness inside), $S = 1 - 2e/H$ within 2 %, and
+the layup derivatives against rebuilt sections.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 
