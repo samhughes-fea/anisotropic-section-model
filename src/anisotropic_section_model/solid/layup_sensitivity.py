@@ -559,6 +559,10 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
     motion of the axial quadrature points. A parameter that tags no element of the mesh
     gives zeros.
 
+    A thickness moves the nodes as the mesh's ``velocities`` say. ``SectionMesh.from_thin_walled``
+    holds each laminate's mid-plane by default, which is the wrong derivative for skins and caps
+    whose outer shape is fixed: build the mesh with its ``fixed_surfaces`` there.
+
     The mesh must carry ``plies`` tags (``SectionMesh.from_thin_walled`` or a
     ``[Section_Element_Ply]`` block); a thickness needs ``velocities`` (and ``tie_points``
     where nodes are tied), which ``SectionMesh.from_thin_walled`` fills. A ``taper``

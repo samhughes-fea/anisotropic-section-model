@@ -75,8 +75,9 @@ class LayupParameter:
     ``"mid-plane"`` (the default: the laminate's ``offset`` is held), ``"top"`` (the face its
     last ply ends on) or ``"bottom"``. A skin or cap cut from a blade lists its plies from the
     inside out and keeps its outer face on the outer mould line, which is ``"top"``
-    (``ThinWalledSection.fixed_surfaces`` says which a section's walls keep). An angle moves no
-    surface, so there it changes nothing."""
+    (``ThinWalledSection.fixed_surfaces`` says which a section's walls keep). With the default,
+    the thickness derivatives of such a wall are wrong: they let its outer face move out by half
+    the change. An angle moves no surface, so there it changes nothing."""
 
     laminate_id: int
     ply: int
@@ -304,6 +305,10 @@ def section_derivative(an, param: LayupParameter, benscoter: bool = False,
                        geometric: bool = False, taper=None, *,
                        hygrothermal: Optional[Mapping[str, Any]] = None) -> SectionDerivative:
     """Exact derivatives of the section stiffness, flexibility and mass for ``param``.
+
+    By default a thickness holds the mid-plane of the wall's laminate in place. Where the outer
+    shape is fixed instead, as on the skins and caps of a blade, that is the wrong derivative
+    until ``param.fixed_surface`` is set (``"top"`` there: ``ThinWalledSection.fixed_surfaces``).
 
     ``an`` is a ``ThinWalledSectionAnalysis``, straight or solved with ``initial_curvature``.
     A parameter of a laminate the section does not use gives zeros. ``benscoter=True`` adds

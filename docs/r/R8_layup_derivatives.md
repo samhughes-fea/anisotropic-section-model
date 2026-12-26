@@ -620,7 +620,8 @@ with `gbt_section_derivative` (R8.25).
 ## 6. Limits
 
 - A1: a thickness parameter holds the laminate's mid-plane unless its `fixed_surface` says
-  otherwise. `ThinWalledSection.fixed_surfaces` gives the surface each laminate of a section
+  otherwise. On skins and caps with a fixed outer shape the default is therefore the wrong
+  derivative, until `fixed_surface` is set. `ThinWalledSection.fixed_surfaces` gives the surface each laminate of a section
   cut from a blade keeps. On a section with 8 mm caps the two differ by 8 % in the flapwise
   bending stiffness's derivative and by 29 % in the torsional one's for a cap ply. A 2D mesh
   carries the choice in its node velocities (`SectionMesh.from_thin_walled(fixed_surfaces=)`),
