@@ -15,17 +15,17 @@
 from __future__ import annotations
 
 import math
-import warnings
 
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.section_analysis import SECTION_API_VERSION, SectionAnalysis, _D6, _K2, _T6
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
 from anisotropic_section_model.solid import section_dynamics as dyn
 from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
 CARBON = SolidMaterial.transversely_isotropic(140e9, 10e9, 5e9, 0.3, 3.5e9, rho=1500.0)
 
@@ -40,10 +40,8 @@ def _walls(points, laminate, elements_along=1) -> SolidSectionAnalysis:
 
 def _laminate(E, nu, t, angle=0.0, n_plies=1):
     G = E / (2.0 * (1.0 + nu))
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        mat = PlyMaterial(E1=E, E2=0.1 * E if angle else E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
-        return WallLaminate([Ply(mat, angle, t / n_plies) for _ in range(n_plies)])
+    mat = card_from_constants(E1=E, E2=0.1 * E if angle else E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
+    return WallLaminate([Ply(mat, t / n_plies, angle) for _ in range(n_plies)])
 
 
 @pytest.fixture(scope="module", params=[0.0, 30.0], ids=["isotropic", "coupled"])

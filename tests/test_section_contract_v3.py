@@ -7,24 +7,25 @@ import dataclasses
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import SECTION_API_VERSION, axes
 from anisotropic_section_model.section_analysis import MASS_KEYS, SECTION_CONSTANTS, SectionAnalysis, _convert
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, ThinWalledSectionAnalysis, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, SectionAnalysisDerivative,
                                                                      section_analysis_derivative, section_derivative)
 
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 
 
 def _box(d_angle=0.0, d_thickness=0.0):
     """An off-centre, unbalanced CFRP box: every coupling is non-zero, kappa_y included."""
     pts = {1: (-0.08, -0.03), 2: (0.12, -0.03), 3: (0.12, 0.07), 4: (-0.08, 0.07)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 2)]
-    lams = {1: WallLaminate([Ply(CFRP, 30.0 + d_angle, 1e-3 + d_thickness), Ply(CFRP, 0.0, 1e-3)]),
-            2: WallLaminate([Ply(CFRP, 45.0, 1.5e-3), Ply(CFRP, -45.0, 1.5e-3)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3 + d_thickness, 30.0 + d_angle), Ply(CFRP, 1e-3, 0.0)]),
+            2: WallLaminate([Ply(CFRP, 1.5e-3, 45.0), Ply(CFRP, 1.5e-3, -45.0)])}
     return ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), lams)
 
 

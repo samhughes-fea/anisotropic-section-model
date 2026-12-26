@@ -72,7 +72,7 @@ code that takes a basis at each station and shares the amplitudes between them
     B = Phi^T K_xs Phi + Phi^T K_xx Phi_x
     C = Phi^T K_ss Phi + Phi_x^T K_xs Phi + Phi^T K_xs^T Phi_x + Phi_x^T K_xx Phi_x
 
-(R5 section 3.15). Its first six fields are plane-section motions everywhere: a rigid motion
+(R5 section 3.16). Its first six fields are plane-section motions everywhere: a rigid motion
 of the beam strains nothing.
 
 Public API
@@ -755,7 +755,7 @@ def _fields(analysis, ops: _Operators, kind: str, n_modes: int):
 def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDArray[np.float64]
                  ) -> npt.NDArray[np.float64]:
     """``Phi_x`` (n_full, n): the rate along a tapered beam, at fixed material point, of the
-    fields each station's own basis has (R5 section 3.15).
+    fields each station's own basis has (R5 section 3.16).
 
     The plane-section motions follow the nodes. The others are a central difference of the
     bases of the stations a small step either side, each first turned onto ``E`` by the

@@ -51,14 +51,16 @@ python examples/06_blade_from_implicit_geometry/blade_from_implicit_geometry.py 
    of the tapered segment above, while chord-normal (`-CN`) webs turn with the chord.
 
 2. **The thin-walled section, from the cut.** Laminates are bound to the walls by
-   label (`"skin_suction_surface:bay_0"`), region (`"skin_suction_surface"`) or kind
-   (`"skin"`, `"cap"`, `"web"`). A spar cap is merged with the skin it is bonded to.
+   exact label (`"skin_suction_surface:bay_0"`) or by a callable `laminates(wall)`; here
+   it picks them by kind (`"skin"`, `"cap"`, `"web"`).
+   A spar cap is merged with the skin it is bonded to.
    Along the bond the wall is the cap and skin stacked on their combined
    mid-surface, as a cap laid on a skin is.
 
    ```python
    from anisotropic_section_model import ThinWalledSection
-   section = ThinWalledSection.from_geometry(cut, {"skin": skin, "cap": cap, "web": web})
+   by_kind = {"skin": skin, "cap": cap, "web": web}
+   section = ThinWalledSection.from_geometry(cut, lambda wall: by_kind[wall.kind])
    section.GJ, section.EI_YY, section.shear_centre   # frame B: EI_YY = ∫E X² is flapwise
    ```
 

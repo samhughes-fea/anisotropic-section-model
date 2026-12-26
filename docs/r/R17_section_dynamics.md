@@ -269,7 +269,7 @@ $\sum_i E_{F,i}\mathbf T_i = \mathbf K_{\sigma,F}$ of section 3.2, so the tensor
 `geometric`. On a tapered section the basis keeps the station's fields, which miss the
 taper's first-order share of those states (it lives in `stiffness_rate`), and `geometric`
 stays the better route for the section forces. (A basis rebuilt at every station, R5 section
-3.15, counts its fields' own rate in every state and in the displacement gradient.) Its size is $8(2n)^3$ bytes: 4 MB at
+3.16, counts its fields' own rate in every state and in the displacement gradient.) Its size is $8(2n)^3$ bytes: 4 MB at
 $n = 40$, 64 MB at $n = 100$; `solid_mode_basis` warns above `TENSOR_WARN_BYTES` (100 MB).
 
 **Brazier flattening.** Under a finite bending curvature $\boldsymbol\kappa$ a field that

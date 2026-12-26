@@ -1,5 +1,5 @@
 """Mode bases of tapered sections for a beam that takes a basis at each station
-(``solid_mode_basis(description="rebuilt")``, R5 section 3.15; bug SM-024).
+(``solid_mode_basis(description="rebuilt")``, R5 section 3.16; bug SM-024).
 
 - a rigid motion of the beam strains nothing (a carried basis' frozen station strains it);
 - along a span, one basis per element gives the response of the whole tapered body (every

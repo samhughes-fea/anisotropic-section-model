@@ -272,7 +272,7 @@ on their own are not a beam either: the drift breaks the 12-fold central root at
 roots of the frozen pencil $\mathbf K$ move from $\lambda$ by 0.2 to 0.3 of `lam_shift`
 (the Jordan chains are sensitive); only with $\mathbf K_x$ does a beam meet R13's first order,
 and only near the station: over a member the moved rigid rotations gather spurious energy
-(D6 SM-024). A beam with a basis per element takes the rebuilt description of §3.15.
+(D6 SM-024). A beam with a basis per element takes the rebuilt description of §3.16.
 
 Checks (`tests/test_mode_basis_tapered.py`):
 
@@ -478,8 +478,9 @@ minimisation that gives $Y_k$, with their own energy added to the walls', and en
 matrix with the slips of the warping modes. The links that hang an end from its joint change along the
 beam as well, and their rate gives the wall strains a term in the walls' shear strains
 $\mathbf S\boldsymbol\gamma$ (§3.14). The stations have to agree on which wall carries on through a joint
-and where a foot has a node under it, so all five take the middle station's answer; each keeps its
-own faces and lengths. Between two beam elements that answer may change, as it may on prismatic ones.
+and where a foot has a node under it, so all five take the middle station's answer. A joint where one
+station has no room to cut its walls back is left as it is at all five, the middle one included: a wall
+long enough at one can be a sliver at the next. Each station keeps its own faces and lengths. Between two beam elements that answer may change, as it may on prismatic ones.
 
 ### 3.14 The walls' own moments in the shear force (thin-walled modes)
 
@@ -512,7 +513,29 @@ With all $b_j$ and $a_k$ free the GBT section then has the $6 \times 6$ of the t
 it is built on. On a box of depth $H$ with caps $e$ inside their lines, $S \to 1 - 2e/H$. The
 layup derivatives carry $d\mathbf S = -\mathbf S\,d\mathbf G^{\mathsf T}\mathbf S$.
 
-### 3.15 Mode bases rebuilt at every station of a tapered beam
+### 3.15 Walls that bend where the twist rate changes (thin-walled modes)
+
+A twisted Kirchhoff wall warps through its thickness too: $u_x = w - n\,u_n'$ with $u_n' = r_n\varphi +
+\mathbf n\cdot\boldsymbol\gamma$. Where the twist rate changes along the beam the wall bends,
+
+$$
+\kappa_{xx} = -\,r_n^{c}\,\varphi',
+\tag{R5.19}
+$$
+
+with $r_n^c$ taken about the axis on which a torque turns the section. The Benscoter stiffness
+([R4](R4_restrained_torsion.md)) has this secondary warping. The GBT strains hold no $\varphi'$, but the
+warping amplitudes follow a twist and vanish with it at a clamped end. A warping field $w$ stands for the
+twist rate $\varphi = \mathbf q\cdot\mathbf w$, where $\mathbf q$ is 1 on the warping of a torque and 0 on
+those of the shear forces through the shear centre, by projection in the walls' shear energy. So
+$\kappa_{xx} = -r_n^c\,(\mathbf q\cdot\Omega_j)\,b_j'$. The bending that a changing shear strain brings is
+left out here, because $\mathbf S$ (§3.14) counts its work. On a section that changes along the beam
+(§3.12) $\varphi' = (\mathbf q\cdot\Omega_j)\,b_j' + (\mathbf q\cdot\Omega_j)_{,x}\,b_j$.
+
+The term is small for thin centred walls. Where a laminate sits off its line, its membrane and
+bending strains couple and it is not.
+
+### 3.16 Mode bases rebuilt at every station of a tapered beam
 
 The basis of §3.8 is carried: its fields are the station's nodal values on the material
 points, so they are plane-section motions at the station only. That is right for the local
@@ -522,7 +545,7 @@ amplitudes between them (§3.11) uses each station's own fields, $\mathbf U(x) =
 
 $$
 \mathbf U' = \boldsymbol\Phi\,\mathbf q' + \boldsymbol\Phi_x\,\mathbf q .
-\tag{R5.19}
+\tag{R5.20}
 $$
 
 The strain $\tilde{\mathbf B}\mathbf U + \mathbf N_x\mathbf U'$ then gains
@@ -537,7 +560,7 @@ $$
  + \boldsymbol\Phi^{\mathsf T}\mathbf K_{xs}^{\mathsf T}\boldsymbol\Phi_x
  + \boldsymbol\Phi_x^{\mathsf T}\mathbf K_{xx}\boldsymbol\Phi_x
 \end{aligned}
-\tag{R5.20}
+\tag{R5.21}
 $$
 
 (`solid_mode_basis(description="rebuilt")`). For the plane-section motions $\boldsymbol\Phi_x$
@@ -559,7 +582,7 @@ rate $\mathbf W$ of
 $$
 \mathbf W\mathbf P + \mathbf P\mathbf W = \mathbf S\mathbf S_x^{\mathsf T} - \mathbf S_x\mathbf S^{\mathsf T},
 \qquad \mathbf P = \mathbf S\mathbf S^{\mathsf T} + \epsilon\mathbf I .
-\tag{R5.21}
+\tag{R5.22}
 $$
 
 If the fields a step away do not span the station's (a mode that leaves the kept set, or a
@@ -629,6 +652,9 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   station's, and layup derivatives do not see it. The five stations need the same points and walls.
   Where a web starts or stops the modes of the two sides do not match, and the shared amplitudes
   approximate the joint.
+- With `junctions="faces"` a web that passes upright along the beam changes sides at its foot, and the
+  modes of the two elements there do not match (cosines down to 0.3): the twist of such a beam is 3 to 5 %
+  too small (section 7).
 - With `junctions="faces"` (§3.13) the layup derivatives of the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
@@ -676,18 +702,30 @@ strains' share on a box that tapers in depth, in closed form, and none from poin
 walls; a torque loads a tapered box's distortion, with the taper's sign; and a circle that turns into an
 ellipse against its shell model. `benchmarks/gbt_changing_tube` has three such tubes. Beam over shell at
 the tip in flap, edge and twist: 0.71, 0.84 and 0.70 with rigid sections on the steepest one, 0.98, 0.93 and
-0.98 with six modes on changing sections; on the two gentler ones all are within 2.5 %. For walls that end
+0.97 with six modes on changing sections; on the two gentler ones all are within 2.5 %. For walls that end
 at each other's faces (§3.13): equal stations give the prismatic stiffness; five stations whose webs pass
 through upright take one set of joints; and a clamped box with 70 mm caps, described with the caps' lines on
 their outer faces and through their middle, deflects the same within 0.2 % in flap and edge, with the same
-effect of the taper on all three tip results within 0.6 %.
+effect of the taper on all three tip results within 0.6 % (1 % where webs pass upright).
 
 `tests/test_gbt_shear_reach.py` checks §3.14: on a box with thick caps on, inside and outside their
 lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
 times it in shear without $\mathbf S$, for caps half and one thickness inside), $S = 1 - 2e/H$ within 2 %, and
 the layup derivatives against rebuilt sections.
 
-`tests/test_mode_basis_rebuilt.py` checks §3.15: rigid motions of the beam free of energy,
+The term of §3.15 is checked in the same file: the axis of twist and the strains do not depend on the section's
+axes, a shear force brings none, and its layup derivative matches rebuilt sections. Four clamped 12 m boxes with 70 mm caps
+and a rigid plate at the tip were solved in CalculiX (C3D20R). Beam over solid with `junctions="faces"`, three modes and 16 elements,
+the caps' lines on their outer faces / through their middle:
+
+| Box | Flap | Edge | Twist | Twist without §3.15 |
+|---|---:|---:|---:|---:|
+| constant | 1.000 / 1.000 | 1.000 / 1.000 | 1.004 / 0.987 | 1.043 / 0.991 |
+| tapered in depth and width | 0.994 / 0.995 | 1.000 / 1.000 | 0.998 / 0.986 | 1.040 / 0.992 |
+| webs that lean less along the beam (coarse solid) | 0.998 / 0.998 | 1.000 / 1.000 | 0.989 / 0.977 | 1.029 / 0.981 |
+| tapered in depth, webs that pass upright | 0.992 / 0.992 | 1.000 / 0.999 | 0.968 / 0.951 | 1.004 / 0.956 |
+
+`tests/test_mode_basis_rebuilt.py` checks §3.16: rigid motions of the beam free of energy,
 stress and thermal work ($10^{-10}$; straight, and curved and twisted, the three kinds); the
 cantilever of its table; the fields' rate against a difference of aligned neighbours; the
 stiffness, thermal load vector and geometric tensor against integrals of the recovered

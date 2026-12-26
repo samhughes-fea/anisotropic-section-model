@@ -63,11 +63,9 @@ the Brazier terms of a basis are `ModeBasis.geometric_tensor` and `brazier`
 .. autoclass:: anisotropic_section_model.thin_walled.WallLaminate
    :members:
 
-.. autoclass:: anisotropic_section_model.thin_walled.Ply
-   :members:
+.. autofunction:: anisotropic_section_model.thin_walled.laminate.card_from_constants
 
-.. autoclass:: anisotropic_section_model.thin_walled.PlyMaterial
-   :members:
+.. autofunction:: anisotropic_section_model.thin_walled.laminate.make_ply
 
 .. autoclass:: anisotropic_section_model.thin_walled.layup_sensitivity.LayupParameter
    :members:
