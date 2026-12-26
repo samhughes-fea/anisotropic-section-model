@@ -54,7 +54,8 @@ from laminate_constitutive_model.laminate_materials_3d import StrengthProperties
 from laminate_constitutive_model.laminate_ply_exposure import MaterialStrength, PuckParameters
 
 __all__ = ["Strength", "is_strength", "material_strength", "CRITERIA", "GRADIENT_CRITERIA", "DEFAULT_GRADIENT_CRITERIA", "max_stress", "tsai_wu", "hashin", "puck", "exposures",
-           "exposure_gradients"]
+           "exposure_gradients",
+           "ply_stress_from_wall"]
 
 #: criteria in output order
 CRITERIA = ("max_stress", "tsai_wu", "hashin", "puck")

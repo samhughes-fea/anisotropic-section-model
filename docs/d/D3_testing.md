@@ -36,7 +36,6 @@ example 03.
 | `test_section_contract_v2`, `test_section_matrices`, `test_section_mesh_2d_velocities` | the section contract, [D10](D10_package_boundary.md) |
 | `test_axes`, `test_deprecated_names` | frames and the deprecation path, [U4](../u/U4_conventions.md), [U6](../u/U6_stability.md) |
 | `test_import_boundary`, `test_package_boundary` | the import and package boundaries, [D1](D1_architecture.md) |
-| `test_api_snapshot` | the public API against `tests/golden/api.json` (below) |
 | `test_examples` | every example re-checks its saved results (`--reuse`) |
 
 ## Running them
@@ -48,22 +47,28 @@ ruff check . && mypy
 pytest -q tests/test_closed_form.py          # one file while working on it
 MPLBACKEND=Agg python examples/run_all.py 08 # one example, full solve
 python scripts/validation.py --check         # the V manual's checks
-python scripts/snapshots.py                  # the public-API snapshot (--update after a deliberate change)
+python ../repository-guidelines/shared/public_api.py . --repo anisotropic-section-model   # the API record (below)
 ```
 
-## Public-API snapshot
+## API record
 
-`tests/golden/api.json` lists every public name with its call signature and its
-public methods' signatures: the `__all__` of the package root, of `solid` and of
-`thin_walled`, and the public classes and functions of `external`, which is what the
-[API reference](../api/index.md) documents (`API_MODULES` in `scripts/snapshots.py`).
-`test_api_snapshot` compares the package with it. Adding a name or an optional
-parameter after the existing ones passes; removing or changing one fails until it has
-been deprecated for a release
-([API stability](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/api-stability.md)).
-A new public name goes into the snapshot in the pull request that adds it. After a
-deliberate change, run `python scripts/snapshots.py --update`, label the pull request
-`golden-change` and say why in `CHANGELOG.md`.
+`tests/golden/public-api.json` records every name that the package, and each directory
+in it, lists in its `__all__`: a function's signature, a class's members and
+attributes, a constant's value. `tests/golden/doors.txt`, where there is one, lists the
+imports that still go past a directory's `__all__`; it only shrinks. The suite's shared
+check compares both with the code and with `main`
+([API stability](https://github.com/samhughes-fea/repository-guidelines/blob/main/standards/api-stability.md#checks)).
+Adding a name or an optional last parameter passes. Removing or changing a public name
+needs a deprecation first, then the `breaking` label; a name that only an inner
+directory lists needs the `internal-breaking` label.
+
+A pull request that adds or changes such a name rewrites the record. With a checkout
+of the guidelines beside this one, on Python 3.11 (the version CI checks with):
+
+```bash
+pip install pyyaml
+python ../repository-guidelines/shared/public_api.py . --repo anisotropic-section-model --update
+```
 
 ## Typing
 

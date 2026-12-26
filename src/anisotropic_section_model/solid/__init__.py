@@ -22,6 +22,7 @@ from anisotropic_section_model.solid.jump import (
     interface_length,
     ply_end_field,
 )
+from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut, write_section_mesh_2d  # noqa: F401
 from anisotropic_section_model.solid.material import (GeneralSolidMaterial, SolidMaterial, material_axes,
                                                       material_from_card)
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
@@ -81,4 +82,8 @@ __all__ = [
     "solid_section_derivative",
     "solid_section_taper",
     "solid_taper_derivative",
+    "write_section_mesh_2d",
 ]
+
+# not in __all__: it goes in 0.23.0 (docs/u/U6_stability.md)
+__deprecated__ = {"section_mesh_from_cut": "SectionMesh.from_kernel"}
