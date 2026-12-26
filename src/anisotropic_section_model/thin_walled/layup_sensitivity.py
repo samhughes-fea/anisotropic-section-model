@@ -54,7 +54,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, WallLaminate
+from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, WallLaminate, _interface_derivative
 from anisotropic_section_model.thin_walled.wall_stiffness import WALL_RESULTANTS, WALL_STRAINS  # noqa: F401
 
 __all__ = ["LayupParameter", "laminate_derivative", "wall_law_derivative", "SectionDerivative", "section_derivative",
@@ -103,12 +103,6 @@ def _dT(theta: float) -> np.ndarray:
     ])
 
 
-def _interface_derivative(lam: WallLaminate, ply: int, fixed_surface: str = "mid-plane") -> np.ndarray:
-    """``d n_j / d t_ply`` for every interface ``j``, with ``fixed_surface`` in place."""
-    n = len(lam.plies)
-    return np.array([(1.0 if j > ply else 0.0) - 0.5 for j in range(n + 1)]) + _OFFSET_RATE[fixed_surface]
-
-
 def laminate_derivative(lam: WallLaminate, param: LayupParameter) -> Tuple[np.ndarray, np.ndarray]:
     """``d ABD`` (6, 6) and ``d [m0, m1, m2]`` (the mass moments ``int rho n^p dn``, p = 0, 1, 2)."""
     from anisotropic_section_model.thin_walled.laminate import ply_angle_rad, ply_density, strain_rotation
@@ -131,7 +125,7 @@ def laminate_derivative(lam: WallLaminate, param: LayupParameter) -> Tuple[np.nd
         for i, power in enumerate((1, 2, 3)):
             dM[i] = dQ * (z[k + 1] ** power - z[k] ** power) / power
     else:
-        dz = _interface_derivative(lam, k, param.fixed_surface)
+        dz = _interface_derivative(len(lam.plies), k, param.fixed_surface)
         for i, power in enumerate((1, 2, 3)):
             for j, p in enumerate(lam.lcm_plies):
                 dM[i] += np.array(p.Q_bar, dtype=np.float64) * (z[j + 1] ** (power - 1) * dz[j + 1] - z[j] ** (power - 1) * dz[j])
@@ -577,7 +571,7 @@ def _curved_mass_derivative(an, param: LayupParameter) -> Dict[str, float]:
     if param.kind != "thickness":
         return tot
     z = lam.interfaces
-    dz = _interface_derivative(lam, int(param.ply), param.fixed_surface)
+    dz = _interface_derivative(len(lam.plies), int(param.ply), param.fixed_surface)
     rho = [ply_density(p) for p in lam.lcm_plies]
     dmom = np.array([sum(r * (z[j + 1] ** q * dz[j + 1] - z[j] ** q * dz[j]) for j, r in enumerate(rho))
                      for q in range(4)])

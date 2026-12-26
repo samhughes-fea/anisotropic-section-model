@@ -37,7 +37,7 @@ import numpy as np
 import numpy.typing as npt
 from numpy.polynomial import polynomial as P
 
-from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, WallLaminate, ply_angle_rad, strain_rotation
+from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, WallLaminate, _interface_derivative, ply_angle_rad, strain_rotation
 from anisotropic_section_model.thin_walled.stress_recovery import _KEPT, _s_stencil
 
 __all__ = ["wall_point_stress_derivative"]
@@ -153,9 +153,7 @@ class _Layup:
             T, Q, dT = self.T[k], self.Q[k], self.dT[k]
             self.dQb[k] = dT.T @ Q @ T + T.T @ Q @ dT
         elif kind == "thickness" and ply is not None:
-            from anisotropic_section_model.thin_walled.layup_sensitivity import _interface_derivative
-
-            self.dz = _interface_derivative(lam, ply, fixed_surface)
+            self.dz = _interface_derivative(len(lam.plies), ply, fixed_surface)
 
     def polys(self, e6: Array, de6: Array, free=None, dfree=None) -> Tuple[List[Array], List[Array]]:
         """Per ply: ``sigma_wall(n) = Q_bar (e0 + n e1 - f(n))`` coefficients (3, q) and their

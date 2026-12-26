@@ -38,7 +38,7 @@ import numpy.typing as npt
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
-from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, material_lookup
+from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, _interface_derivative, material_lookup
 
 
 #: an edge of the outline: ``(nodes, mid-point, [(weight, N, dN), ...])`` with ``N`` the shape
@@ -1065,11 +1065,6 @@ def _rows(bounds: np.ndarray, rows_per_ply: int) -> np.ndarray:
         rows += list(np.linspace(bounds[k], bounds[k + 1], rows_per_ply + 1)[:-1])
     rows.append(bounds[-1])
     return np.array(rows)
-
-
-def _interface_derivative(n_plies: int, ply: int, fixed_surface: str = "mid-plane") -> np.ndarray:
-    """``d n_j / d t_ply`` of every interface of a stack that keeps ``fixed_surface`` in place."""
-    return np.array([(1.0 if j > ply else 0.0) - 0.5 for j in range(n_plies + 1)]) + _OFFSET_RATE[fixed_surface]
 
 
 def _butt_extension_rates(section, laminates, corners) -> Dict[Tuple[int, int, int], float]:

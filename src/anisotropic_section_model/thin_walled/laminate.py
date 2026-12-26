@@ -62,6 +62,11 @@ DEFAULT_SHEAR_CORRECTION = 5.0 / 6.0
 _SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
 
 
+def _interface_derivative(n_plies: int, ply: int, fixed_surface: str = "mid-plane") -> np.ndarray:
+    """``d n_j / d t_ply`` of every interface of a stack that keeps ``fixed_surface`` in place."""
+    return np.array([(1.0 if j > ply else 0.0) - 0.5 for j in range(n_plies + 1)]) + _OFFSET_RATE[fixed_surface]
+
+
 def card_from_constants(E1: float, E2: float, G12: float, nu12: float, G13: float, G23: float,
                         rho: float = 0.0, name: str = "ply", hygrothermal: Any = None) -> MaterialCard:
     """An LCM ``MaterialCard`` from the in-plane and transverse shear constants of a ply.
