@@ -477,6 +477,30 @@ $\mathbf{H}$, that of laminate-constitutive-model's first-order theory with shea
 equilibrium through the stack. In one ply $\mathbf{G} = \sqrt{5/6}$; in a sandwich $\mathbf{H}$ is
 close to the core's.
 
+**Curved and twisted beams.** The strains of a beam whose frame turns at the rates
+$\mathbf{k}$ are exact for any displacement field ([R12](R12_initial_curvature.md), (R12.3)), so
+(R2.19) goes through the same operators: the wall's reference line and its normal turn with the section, and no term is
+dropped in $\mathbf{k}$ times the section size.
+
+**Free strains.** A ply's free strain $\boldsymbol\varepsilon_T$ loads the walls as it loads a 2D
+mesh ([R14](R14_hygrothermal_sections.md), (R14.7)), through
+$\bar{\mathbf{C}}\boldsymbol\varepsilon_T$, which takes no part of its component along the normal.
+The wall's free thickening is a displacement the unknowns of (R2.18) cannot make, so it is
+added as known:
+
+\begin{equation*}
+\mathbf{g}_T = w(\zeta)\,\mathbf{n},
+\qquad
+w(\zeta) = \int_0^{\zeta} \varepsilon_{T,nn}\,\mathrm{d}\zeta',
+\qquad
+\boldsymbol\varepsilon_T \to \boldsymbol\varepsilon_T - \boldsymbol\varepsilon(\mathbf{g}_T).
+\tag{R2.21}
+\end{equation*}
+
+On a straight beam $\boldsymbol\varepsilon(\mathbf{g}_T)$ is the normal strain alone and changes
+nothing. On a twisted or curved beam the normal turns along the beam, and the thickening shears
+and stretches the wall at first order in $\mathbf{k}$.
+
 **Elements.** Lagrange elements of order 4 along each wall, with their nodes closer together
 towards the ends, $2$ Gauss points through each ply and $5$ along. One element per wall changes a
 closed box's stiffnesses by less than 1e-4 against four.
@@ -520,10 +544,12 @@ reports its results in B by (R0.6).
 Shear-deformable walls (3.12) are opt-in: `solid.WallMesh.from_thin_walled(geometry, laminates)`
 is a mesh for `solid.SolidSectionAnalysis`, which gives the 6 x 6, the centres, the mass, the
 restrained warping, the 3D stresses at any point of a ply and the section contract
-(`SectionAnalysis.from_solid`), on straight sections. `solid.node_map.NodeMap` holds how the
-walls' unknowns make the nodal field. Curved, twisted and tapered sections, thermal loads, the
-spectrum, mode bases, GBT, damping and layup derivatives raise `NotImplementedError` for these
-walls until they are checked ([D9](../d/D9_roadmap.md)).
+(`SectionAnalysis.from_solid`), on straight, curved and twisted sections
+(`initial_curvature`), with the free strains and residual stresses of a temperature or
+moisture change (`hygrothermal`; `WallMesh.free_stretch` is (R2.21)). `solid.node_map.NodeMap`
+holds how the walls' unknowns make the nodal field. Tapered sections, the spectrum, mode bases,
+GBT, damping and layup derivatives raise `NotImplementedError` for these walls until they are
+checked ([D9](../d/D9_roadmap.md)).
 
 ## 6. Limits
 
@@ -552,6 +578,16 @@ walls until they are checked ([D9](../d/D9_roadmap.md)).
   nothing. Second, the ply stresses in the wall's plane are laminate theory's, but the
   transverse shear stresses are uniform through each ply: right in resultant, not in shape.
   Third, the thickness does not change (`strain` has no $\varepsilon_{nn}$).
+- **Corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall
+  expands across the thickness of the other, and the corner's angle changes with temperature
+  by about the difference between the walls' in-plane and through-thickness free strains,
+  whatever the thickness. The walls bow, and a pretwisted closed section untwists: an
+  aluminium-stiff 0.4 m x 0.2 m box whose walls only thicken, pretwisted at $k$, changes its
+  twist rate by $0.49\,k\,\varepsilon_{T,nn}$ on the 2D mesh ($0.32$ for a square box, $1.0$ at
+  4 to 1). Shear-deformable walls and Kirchhoff walls give none of it: their corners are
+  points. For carbon/epoxy cooled by 100 K at a pretwist of 0.05 rad/m that is 5e-5 rad/m.
+  The size of the effect depends on how the corner is built, which a thin-walled section does
+  not say.
 - **Walls in separate pieces** have nothing to hold them in place in the section plane, so a
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
@@ -586,6 +622,11 @@ centres, mass, restrained warping), a sandwich box against the solid section, Op
 shell-wall sections ([V10](../v/V10_opensg.md)), ply stresses against laminate theory, stress
 resultants against the section forces, a turned section, a wall cut in two, the loss of
 torsional stiffness at an open section's corners, and the refusals.
+`tests/test_wall_mesh_curved.py`: what curvature and twist do to the 6 x 6 of two boxes and a
+channel against the 2D mesh of the same walls (within 7 % of the change), mass, restrained
+warping and stress resultants on a curved and twisted box, the free strains of straight
+sections against Kirchhoff walls (1e-4), a twisted box that shrinks as one body (exact: no
+twist, no stress), and a curved box's free strains against the 2D mesh (3 %).
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 

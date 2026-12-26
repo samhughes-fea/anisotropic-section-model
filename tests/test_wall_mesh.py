@@ -175,12 +175,10 @@ def test_section_contract_and_what_is_refused_by_name():
     record = SectionAnalysis.from_solid(an)
     assert record.stiffness.shape == (6, 6) and record.benscoter_stiffness.shape == (8, 8)
     refused = {
-        "curved": lambda: SolidSectionAnalysis(an.mesh, initial_curvature=(0.0, 0.0, 0.1)),
         "tapered": lambda: SolidSectionAnalysis(an.mesh, taper_rates=0.01 * an.mesh.nodes),
         "spectrum": lambda: SectionSpectrum(an),
         "mode basis": lambda: solid_mode_basis(an, "beam"),
         "GBT": lambda: SolidCrossSectionModes(an),
-        "thermal": lambda: an.hygrothermal(None),
         "derivative": lambda: solid_section_derivative(an, LayupParameter(1, 0, "angle")),
     }
     for name, call in refused.items():
