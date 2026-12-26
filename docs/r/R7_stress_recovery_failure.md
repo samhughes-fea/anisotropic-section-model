@@ -262,8 +262,9 @@ amplitude is $\partial f_i/\partial a_k = \mathbf{T}_{ik}\cdot\partial f_i/\part
 `SaintVenantRecovery` (R7.1). `solid.SolidSectionAnalysis.point_stresses` (R7.7),
 and with `mode_basis=` and `modes=` the state $[q'; q]$ of a mode-basis beam in place of the forces
 (also `stress_at`, `interface_stresses`; `hygrothermal=` then takes off the free strain only,
-which needs a basis that can take the free beam's warping. For any other, superpose the state less
-$e_T$, $K e_T = f_T$ (`ModeBasis.loads`), and the free beam's own state).
+which needs a basis that can take the free beam's warping. For any other, superpose the state
+less the free beam's amplitudes ($\psi_T$ as the rates of the first six, its warping projected on
+$\Phi$) and the free beam's own state).
 `SectionStrength.from_thin_walled`, `from_solid` (R7.8), `evaluate`, `stresses`;
 `section_strength.to_analysis_forces` (R7.10); `SectionStrengthResult.critical`.
 Superposed loads: `from_thin_walled(loads=)`, `from_solid(loads=, mode_basis=)`,
