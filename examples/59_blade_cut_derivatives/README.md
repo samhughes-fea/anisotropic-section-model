@@ -46,9 +46,9 @@ thermal free beam, which CI's BLAS once reached where this machine measured 5e-7
 
 ## How to read the results
 
-- **The mode basis is the well-conditioned route.** Its matrices agree with the rebuilt
-  stations to 2e-5 or better at both steps. A beam code that builds its element from the basis
-  gets derivatives at that accuracy.
+- **The mode basis and the 6 × 6 are both safe to use.** Their derivatives agree with the
+  rebuilt stations to 3e-5 or better at both steps, also on the cut that is prebent,
+  pretwisted and tapered at once.
 - **The thermal free strains are the noisiest check.** They change by only 2e-4 of themselves
   per degree of ply angle, so a difference over a small step sees the stations' round-off. The
   derivatives are exact. The rebuilt stations are what is noisy.
