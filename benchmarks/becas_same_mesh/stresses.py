@@ -6,8 +6,8 @@
 The stiffness check (``run.py``) shows the two codes solve the same section problem. This one
 compares what is recovered from it: the 3D stresses at the element centres, in section axes and
 in material axes, and BECAS's Tsai-Wu failure index there, for a general load (all six section
-forces) on the built composite cases of ``becas_cases.py`` and on a composite blade cut meshed by
-``solid.from_geometry.section_mesh_from_cut`` from an implicit-geometry-kernel cut. Every case is
+forces) on the built composite cases of ``becas_cases.py`` and on the stored mesh of a composite
+blade cut (``blade_cut_mesh.npz``). Every case is
 written to BECAS's input with ASM's adapter (``write_becas``, ``write_failmat``) and run with its
 driver ``run_becas.m``.
 
@@ -72,6 +72,7 @@ sys.path[:] = _path        # run.py puts its folder first on sys.path; keep the 
 fingerprints_match, input_fingerprint = _same_mesh.fingerprints_match, _same_mesh.input_fingerprint
 
 REFERENCE = HERE / "becas_stress_reference.json"
+BLADE_CUT_MESH = HERE / "blade_cut_mesh.npz"
 WORK = HERE / "_work" / "stresses"        # generated BECAS input and output (git-ignored)
 #: the general load, BECAS order ``[Vx, Vy, N, Mx, My, Mz]``, scaled per case (``load_for``)
 LOAD_SHAPE = (0.3, -0.2, 1.0, 0.25, -0.4, 0.15)
@@ -148,36 +149,20 @@ def strengths_for(mesh) -> Dict[object, StrengthProperties3D]:
 
 # ------------------------------------------------------------------------ the blade cut
 def blade_cut(n: int = 1):
-    """A composite box-spar blade section from the geometry kernel: NACA 0024, chord 1 m, two
-    shear webs, glass skins and webs, carbon caps, one element row per ply, as in
-    ``tests/test_solid_section_from_geometry.py``."""
-    from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
-
-    from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut
-    from laminate_constitutive_model.laminate_mechanics import Ply
-    from anisotropic_section_model.thin_walled import WallLaminate
+    """A composite box-spar blade section: NACA 0024, chord 1 m, two shear webs, glass skins
+    and webs, carbon caps, one ``Q8`` row per ply. The mesh is stored (``blade_cut_mesh.npz``),
+    because the check needs the very mesh BECAS solved. It was made by ASM 0.21's own section
+    mesher, which is on its way out."""
+    from anisotropic_section_model.solid import SectionMesh, SolidMaterial
     from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
+    if n != 1:
+        raise ValueError("the blade cut's mesh is stored at one refinement")
     glass = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
     carbon = card_from_constants(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
-
-    def lam(mat, angles, t=0.5e-3):
-        return WallLaminate([Ply(mat, t, a) for a in angles])
-
-    by_kind = {"skin": lam(glass, [0, 45, -45, -45, 45, 0]), "web": lam(glass, [45, -45, -45, 45]),
-               "cap": lam(carbon, [0] * 16)}
-
-    def laminates(wall):
-        for key in (wall.label, wall.label.split(":")[0], wall.kind):
-            if key in by_kind:
-                return by_kind[key]
-        raise KeyError(wall.label)
-
-    af = Airfoil.naca4("0024")
-    stations = [Station(0.0, 1.0, af, pitch_axis=0.3), Station(6.0, 1.0, af, pitch_axis=0.3)]
-    cut = BladeGeometry(stations, "2D-F-LC-0R", 0.003, 0.008, 0.002, web_positions=(0.18, 0.48),
-                        pitch_axis=0.3, trailing_edge="pinch").section_at(3.0)
-    return section_mesh_from_cut(cut, laminates, element_size=0.02 / n, velocities=False)
+    with np.load(BLADE_CUT_MESH) as d:
+        return SectionMesh(d["nodes"], list(d["elements"]), ["Q8"] * len(d["elements"]), d["material_ids"], d["theta"],
+                           d["alpha"], {1: SolidMaterial.from_ply(glass), 2: SolidMaterial.from_ply(carbon)})
 
 
 CASES: Dict[str, Tuple[Callable, str]] = {
@@ -185,7 +170,7 @@ CASES: Dict[str, Tuple[Callable, str]] = {
     "box_cus": (BUILT["box_cus"], "CUS box beam, AS4/3501-6, [15]6"),
     "box_cas": (BUILT["box_cas"], "CAS box beam, AS4/3501-6, [15]6 / [-15]6"),
     "mh104": (BUILT["mh104"], "MH104-style airfoil: glass skins and webs, foam cores"),
-    "blade_cut": (blade_cut, "kernel blade cut: NACA 0024 box spar, glass and carbon, Q8 one row per ply"),
+    "blade_cut": (blade_cut, "blade cut: NACA 0024 box spar, glass and carbon, Q8 one row per ply"),
 }
 
 

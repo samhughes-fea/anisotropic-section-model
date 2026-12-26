@@ -198,7 +198,7 @@ def section_mesh_from_cut(
     """Layered ``Q8`` mesh of an implicit-geometry-kernel ``SectionCut``.
 
     .. deprecated:: 0.22.0
-       ASM builds no section geometry of its own from 1.0. Mesh the cut with the geometry
+       ASM builds no section geometry of its own from 0.23.0. Mesh the cut with the geometry
        kernel (``implicit_geometry_kernel.mesh.section_solid_mesh``, with
        ``split=solid.from_kernel.kernel_layer_split(cut, laminates)``) and bind it with
        ``SectionMesh.from_kernel``. The two differ: the kernel's mesh is on the regions
@@ -235,7 +235,7 @@ def section_mesh_from_cut(
         ply-thickness sensitivities; see ``_thickness_velocities``) and an empty
         ``tie_points`` (the mesh conforms, so it has no ties).
     """
-    warnings.warn("solid.from_geometry.section_mesh_from_cut is deprecated and will be removed in 1.0: mesh the cut "
+    warnings.warn("solid.from_geometry.section_mesh_from_cut is deprecated and will be removed in 0.23.0: mesh the cut "
                   "with implicit_geometry_kernel.mesh.section_solid_mesh (split=solid.from_kernel."
                   "kernel_layer_split(cut, laminates)) and bind it with SectionMesh.from_kernel",
                   DeprecationWarning, stacklevel=2)

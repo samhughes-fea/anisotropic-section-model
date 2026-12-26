@@ -15,9 +15,12 @@ import pytest
 pytest.importorskip("implicit_geometry_kernel")
 
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
+from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
 
 from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
-from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut  # noqa: E402
+
+from anisotropic_section_model.solid import SectionMesh  # noqa: E402
+from anisotropic_section_model.solid.from_kernel import kernel_layer_split  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
@@ -61,7 +64,9 @@ def _geometry():
 def cut():
     geo = _geometry()
     lams = _laminates()
-    mesh = section_mesh_from_cut(geo.section_at(Z), lams, element_size=0.04)
+    at = geo.section_at(Z)
+    mesh = SectionMesh.from_kernel(section_solid_mesh(at, element_size=0.04, order=2, regions="walls",
+                                                      split=kernel_layer_split(at, lams)), lams, origin=at.offset)
     taper = section_taper_from_geometry(geo, Z, lams, STEP, ply_laminates=mesh.laminates)
     return geo, lams, mesh, taper
 
