@@ -23,6 +23,7 @@ from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
+from laminate_binding import by_kind
 
 E, NU = 70e9, 0.3
 
@@ -136,11 +137,11 @@ def kernel_cuts():
     def lam(mat, angles, t=0.5e-3):
         return WL([Ply(mat, t, a) for a in angles])
 
-    laminates = {
+    laminates = by_kind({
         "skin": lam(glass, [0, 45, -45, -45, 45, 0]),
         "web": lam(glass, [45, -45, -45, 45]),
         "cap": lam(carbon, [0] * 16),
-    }
+    })
     af = Airfoil.naca4("0024")
     geo = BladeGeometry(
         [Station(0.0, 1.0, af, pitch_axis=0.3), Station(6.0, 1.0, af, pitch_axis=0.3)],
