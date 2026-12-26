@@ -85,5 +85,5 @@ __all__ = [
     "write_section_mesh_2d",
 ]
 
-# not in __all__: it goes in 0.23.0 (docs/u/U6_stability.md)
+# still offered, but not in __all__ (docs/u/U6_stability.md)
 __deprecated__ = {"section_mesh_from_cut": "SectionMesh.from_kernel"}

@@ -40,24 +40,11 @@ from anisotropic_section_model.thin_walled.wall_stiffness import (
     condensed_wall_stiffness,
     gbt_wall_stiffness,
 )
-from anisotropic_section_model.thin_walled.cross_section_modes import (
-    CrossSectionModes,
-)
-from anisotropic_section_model.thin_walled.from_geometry import (
-    thin_walled_from_cut,
-)
-from anisotropic_section_model.thin_walled.hygrothermal import (
-    LinearSectionField,
-)
-from anisotropic_section_model.thin_walled.layup_sensitivity import (
-    LayupParameter,
-    gbt_section_derivative,
-    section_analysis_derivative,
-    section_derivative,
-)
-from anisotropic_section_model.thin_walled.matched_walls import (
-    matched_sections,
-)
+from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut
+from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
+from anisotropic_section_model.thin_walled.matched_walls import matched_sections
 from anisotropic_section_model.thin_walled.stress_recovery import (
     SaintVenantRecovery,
     WallPointStress,
@@ -96,9 +83,6 @@ __all__ = [
     "thin_walled_from_cut",
     "LinearSectionField",
     "LayupParameter",
-    "gbt_section_derivative",
-    "section_analysis_derivative",
-    "section_derivative",
     "matched_sections",
     "SaintVenantRecovery",
     "WallPointStress",

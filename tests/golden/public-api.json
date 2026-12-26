@@ -1766,10 +1766,6 @@
    "kind": "function",
    "signature": "(laminate: 'WallLaminate', released: 'Iterable[str]' = ('N_ss', 'M_ss')) -> 'WallStiffness'"
   },
-  "anisotropic_section_model.thin_walled.gbt_section_derivative": {
-   "kind": "function",
-   "signature": "(modes, d: 'SectionDerivative', n_modes: 'int', n_shear: 'int' = 0)"
-  },
   "anisotropic_section_model.thin_walled.gbt_wall_stiffness": {
    "kind": "function",
    "signature": "(laminate: 'WallLaminate') -> 'WallStiffness'"
@@ -1781,14 +1777,6 @@
   "anisotropic_section_model.thin_walled.matched_sections": {
    "kind": "function",
    "signature": "(sections: 'Sequence[GeometrySection]', n_around: 'Optional[int]' = None) -> 'List[GeometrySection]'"
-  },
-  "anisotropic_section_model.thin_walled.section_analysis_derivative": {
-   "kind": "function",
-   "signature": "(sa, d: 'SectionDerivative') -> 'SectionAnalysisDerivative'"
-  },
-  "anisotropic_section_model.thin_walled.section_derivative": {
-   "kind": "function",
-   "signature": "(an, param: 'LayupParameter', benscoter: 'bool' = False, geometric: 'bool' = False, taper=None, *, hygrothermal: 'Optional[Mapping[str, Any]]' = None) -> 'SectionDerivative'"
   },
   "anisotropic_section_model.thin_walled.section_taper_from_geometry": {
    "kind": "function",
