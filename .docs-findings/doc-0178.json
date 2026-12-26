@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0178",
+  "module": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+  "domain": "documentation",
+  "subclass": "test_mirror_missing",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "test_mirror(module)",
+      "result": {
+        "expected": "tests/anisotropic_section_model/thin_walled/test_cross_section_modes.py"
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/cross_section_modes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:bf09712c6cbf0cbd76b943f3316f5c4b0d8ad8f4d62949de673499a49fcfadd0",
+    "tokens": 5383,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "test_fix",
+  "status": "open",
+  "severity": "low"
+}

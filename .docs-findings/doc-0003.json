@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0003",
+  "module": "src/anisotropic_section_model/beamdyn.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.beamdyn.BeamDynBlade.from_sections",
+          "anisotropic_section_model.beamdyn.BeamDynBlade.from_windio",
+          "anisotropic_section_model.beamdyn.BeamDynBlade.key_point_eta",
+          "anisotropic_section_model.beamdyn.BeamDynBlade.length",
+          "anisotropic_section_model.beamdyn.BeamDynBlade.read",
+          "anisotropic_section_model.beamdyn.BeamDynBlade.read_blade",
+          "anisotropic_section_model.beamdyn.BeamDynBlade.station_values",
+          "anisotropic_section_model.beamdyn.BeamDynBlade.to_windio",
+          "anisotropic_section_model.beamdyn.BeamDynBlade.write_blade",
+          "anisotropic_section_model.beamdyn.__getattr__",
+          "anisotropic_section_model.beamdyn.section_matrices",
+          "anisotropic_section_model.beamdyn.stiffness_proportional_damping"
+        ],
+        "coverage": 0.319,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/beamdyn.py, max_tokens=8000)",
+    "bundle_hash": "sha256:4013a3e25b57320c68737c81e96450cedd875e8cf29f2ea3d378f85938a1ea0b",
+    "tokens": 2906,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

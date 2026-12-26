@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0127",
+  "module": "src/anisotropic_section_model/external/anba4.py",
+  "domain": "documentation",
+  "subclass": "name_content_mismatch",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "import_vs_path(module)",
+      "result": {
+        "directory": "src/anisotropic_section_model/external",
+        "siblings_shared": 0,
+        "depends_with": "src/anisotropic_section_model/solid",
+        "modules": [
+          "anisotropic_section_model.solid"
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external/anba4.py, max_tokens=8000)",
+    "bundle_hash": "sha256:dda988dab31ae2210cd7c9cf6d483b11c2f63c21d57b07890892ea77cf0a6005",
+    "tokens": 1194,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

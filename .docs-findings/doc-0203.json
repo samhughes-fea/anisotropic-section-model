@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0203",
+  "module": "src/anisotropic_section_model/solid/operator_derivative.py",
+  "domain": "documentation",
+  "subclass": "boundary_leak",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "hierarchy_conformance() where leak",
+      "result": [
+        {
+          "from": "anisotropic_section_model.solid.operator_derivative",
+          "to": "anisotropic_section_model.solid.section_analysis",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.section_analysis._frame_turning"
+        },
+        {
+          "from": "anisotropic_section_model.solid.operator_derivative",
+          "to": "anisotropic_section_model.solid.section_analysis",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.section_analysis._gradient_rows"
+        },
+        {
+          "from": "anisotropic_section_model.solid.operator_derivative",
+          "to": "anisotropic_section_model.solid.section_analysis",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.section_analysis._operators"
+        }
+      ],
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/operator_derivative.py, max_tokens=8000)",
+    "bundle_hash": "sha256:13933168cde8f529f37691b690e2080b8aded0f7eac9867f0a5925c241f06496",
+    "tokens": 6164,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

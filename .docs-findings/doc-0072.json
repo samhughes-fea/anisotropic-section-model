@@ -1,0 +1,222 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0072",
+  "module": "src/anisotropic_section_model/axes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/d/D7_feature_log.md)",
+      "result": {
+        "doc": "docs/d/D7_feature_log.md",
+        "broken": [
+          {
+            "ref": "solid.SectionSpectrum",
+            "line": 29
+          },
+          {
+            "ref": "solid.SectionLoads",
+            "line": 32
+          },
+          {
+            "ref": "solid.SectionLoad",
+            "line": 32
+          },
+          {
+            "ref": "SectionAnalysis.mode_basis",
+            "line": 34
+          },
+          {
+            "ref": "ModeBasis.rates",
+            "line": 39
+          },
+          {
+            "ref": "SpectralMode.lam_rate",
+            "line": 40
+          },
+          {
+            "ref": "SpectralMode.lam_shift",
+            "line": 42
+          },
+          {
+            "ref": "ModeBasis.loads",
+            "line": 43
+          },
+          {
+            "ref": "ModeBasis.damping",
+            "line": 45
+          },
+          {
+            "ref": "SectionAnalysis.damping",
+            "line": 45
+          },
+          {
+            "ref": "SolidMaterial.damping",
+            "line": 45
+          },
+          {
+            "ref": "SectionAnalysis.hygrothermal",
+            "line": 46
+          },
+          {
+            "ref": "SectionMesh.tilt",
+            "line": 47
+          },
+          {
+            "ref": "ModeBasis.fields",
+            "line": 48
+          },
+          {
+            "ref": "external.becas.write_failmat",
+            "line": 51
+          },
+          {
+            "ref": "external.anba4",
+            "line": 52
+          },
+          {
+            "ref": "solid.hygrothermal_rate.hygrothermal_gradient",
+            "line": 54
+          },
+          {
+            "ref": "ModeBasis.stiffness_rate",
+            "line": 56
+          },
+          {
+            "ref": "SectionAnalysis.gbt_stiffness_rate",
+            "line": 57
+          },
+          {
+            "ref": "solid.operator_derivative",
+            "line": 61
+          },
+          {
+            "ref": "solid.mode_basis_derivative",
+            "line": 62
+          },
+          {
+            "ref": "SpectrumDerivative.lam_rate",
+            "line": 63
+          },
+          {
+            "ref": "SectionDerivative.mode_basis",
+            "line": 64
+          },
+          {
+            "ref": "SectionAnalysisDerivative.mode_basis",
+            "line": 64
+          },
+          {
+            "ref": "thin_walled.initial_curvature.curved_stiffness_derivative",
+            "line": 65
+          },
+          {
+            "ref": "thin_walled.hygrothermal_derivative",
+            "line": 65
+          },
+          {
+            "ref": "ModeBasis.geometric",
+            "line": 67
+          },
+          {
+            "ref": "SpectralMode.propagating",
+            "line": 68
+          },
+          {
+            "ref": "ModeBasis.cut_on",
+            "line": 68
+          },
+          {
+            "ref": "solid.corner",
+            "line": 70
+          },
+          {
+            "ref": "structured.graded",
+            "line": 70
+          },
+          {
+            "ref": "solid.jump",
+            "line": 71
+          },
+          {
+            "ref": "solid.from_kernel.kernel_layer_split",
+            "line": 73
+          },
+          {
+            "ref": "SpectralMode.coupled",
+            "line": 75
+          },
+          {
+            "ref": "solid.from_kernel.kernel_thickness_velocities",
+            "line": 76
+          },
+          {
+            "ref": "ModeBasis.geometric_tensor",
+            "line": 77
+          },
+          {
+            "ref": "solid.section_dynamics.mode_stresses",
+            "line": 77
+          },
+          {
+            "ref": "external.opensg.write_opensg_walls",
+            "line": 78
+          },
+          {
+            "ref": "external.solid_beam",
+            "line": 78
+          },
+          {
+            "ref": "external.vabs",
+            "line": 78
+          },
+          {
+            "ref": "thin_walled.in_plane",
+            "line": 79
+          },
+          {
+            "ref": "mode_basis_alignment.align_mode_basis",
+            "line": 80
+          },
+          {
+            "ref": "solid.mode_basis.mode_moments",
+            "line": 80
+          },
+          {
+            "ref": "thin_walled.junctions",
+            "line": 81
+          },
+          {
+            "ref": "solid.WallMesh.from_thin_walled",
+            "line": 82
+          },
+          {
+            "ref": "thin_walled.gbt_taper",
+            "line": 83
+          },
+          {
+            "ref": "thin_walled.matched_walls.matched_sections",
+            "line": 84
+          },
+          {
+            "ref": "section_analysis.field_strain",
+            "line": 85
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/d/D7_feature_log.md#L29"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/axes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:f5c40746db333dd0c5eb679023985577db6cade989f8661c14a9c48e26ff1857",
+    "tokens": 5074,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

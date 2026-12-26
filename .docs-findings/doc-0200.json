@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0200",
+  "module": "src/anisotropic_section_model/solid/hygrothermal_derivative.py",
+  "domain": "documentation",
+  "subclass": "boundary_leak",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "hierarchy_conformance() where leak",
+      "result": [
+        {
+          "from": "anisotropic_section_model.solid.hygrothermal_derivative",
+          "to": "anisotropic_section_model.solid.hygrothermal",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.hygrothermal._coords"
+        }
+      ],
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/hygrothermal_derivative.py, max_tokens=8000)",
+    "bundle_hash": "sha256:a392bc5c9e88c15ce1e59993527c3bf9ed76aa94cebaf79724210514a9ee4281",
+    "tokens": 1848,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

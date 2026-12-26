@@ -1,0 +1,114 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0071",
+  "module": "src/anisotropic_section_model/closed_form.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/d/D6_bug_log.md)",
+      "result": {
+        "doc": "docs/d/D6_bug_log.md",
+        "broken": [
+          {
+            "ref": "external.becas.write_becas",
+            "line": 29
+          },
+          {
+            "ref": "stress_recovery._field_rates",
+            "line": 173
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 309
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 350
+          },
+          {
+            "ref": "external.becas.write_becas",
+            "line": 384
+          },
+          {
+            "ref": "mesh.ties",
+            "line": 384
+          },
+          {
+            "ref": "mesh.ties",
+            "line": 393
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 400
+          },
+          {
+            "ref": "mode_basis._in_span",
+            "line": 518
+          },
+          {
+            "ref": "mode_basis._eigenspace",
+            "line": 520
+          },
+          {
+            "ref": "SectionMesh.ties",
+            "line": 568
+          },
+          {
+            "ref": "section_strength._to_material",
+            "line": 682
+          },
+          {
+            "ref": "PointStress.stress_material",
+            "line": 684
+          },
+          {
+            "ref": "SectionMesh.stations",
+            "line": 831
+          },
+          {
+            "ref": "cross_section_modes._refined",
+            "line": 939
+          },
+          {
+            "ref": "junctions.shared_joints",
+            "line": 980
+          },
+          {
+            "ref": "external.precomp.PrecompResult",
+            "line": 1028
+          },
+          {
+            "ref": "precomp.properties",
+            "line": 1031
+          },
+          {
+            "ref": "Path.read_text()",
+            "line": 1047
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 1182
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 1204
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/d/D6_bug_log.md#L29"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/closed_form.py, max_tokens=8000)",
+    "bundle_hash": "sha256:1f599e08124e543c6a3c1ae55f6551c5f4f244e2234c37c252d674b7bfee4f86",
+    "tokens": 1322,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0006",
+  "module": "src/anisotropic_section_model/external/opensg.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.external.opensg.input_sha256",
+          "anisotropic_section_model.external.opensg.opensg_python",
+          "anisotropic_section_model.external.opensg.read_opensg",
+          "anisotropic_section_model.external.opensg.run_opensg",
+          "anisotropic_section_model.external.opensg.to_engine_classical",
+          "anisotropic_section_model.external.opensg.to_engine_vector",
+          "anisotropic_section_model.external.opensg.write_opensg_section",
+          "anisotropic_section_model.external.opensg.write_opensg_segment",
+          "anisotropic_section_model.external.opensg.write_opensg_walls"
+        ],
+        "coverage": 0.319,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external/opensg.py, max_tokens=8000)",
+    "bundle_hash": "sha256:c188b3bf8f55bf057d19fa94f5ffafdf3d37f56eb7be36dadd44f9e94f761282",
+    "tokens": 2468,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

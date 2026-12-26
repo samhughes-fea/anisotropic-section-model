@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0128",
+  "module": "src/anisotropic_section_model/external/solid_beam.py",
+  "domain": "documentation",
+  "subclass": "name_content_mismatch",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "import_vs_path(module)",
+      "result": {
+        "directory": "src/anisotropic_section_model/external",
+        "siblings_shared": 0,
+        "depends_with": "src/anisotropic_section_model/solid",
+        "modules": [
+          "anisotropic_section_model.solid.material",
+          "anisotropic_section_model.solid.mesh",
+          "anisotropic_section_model.solid.section_analysis"
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external/solid_beam.py, max_tokens=8000)",
+    "bundle_hash": "sha256:ee41b5ce8589eddb346026cf7c02fc3dbdda3b5def305e10b38f2ac2823dfde9",
+    "tokens": 2009,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

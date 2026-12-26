@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0073",
+  "module": "src/anisotropic_section_model/solid/__init__.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/d/D9_roadmap.md)",
+      "result": {
+        "doc": "docs/d/D9_roadmap.md",
+        "broken": [
+          {
+            "ref": "solid.bond_matrix",
+            "line": 23
+          },
+          {
+            "ref": "SectionAnalysis.hygrothermal",
+            "line": 54
+          },
+          {
+            "ref": "solid.SectionSpectrum",
+            "line": 67
+          },
+          {
+            "ref": "solid.SectionLoads",
+            "line": 71
+          },
+          {
+            "ref": "solid.operator_derivative",
+            "line": 99
+          },
+          {
+            "ref": "solid.node_map.NodeMap",
+            "line": 120
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 121
+          },
+          {
+            "ref": "solid.corner",
+            "line": 194
+          },
+          {
+            "ref": "solid.jump",
+            "line": 197
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/d/D9_roadmap.md#L23"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/__init__.py, max_tokens=8000)",
+    "bundle_hash": "sha256:22ff2ec115b2e11ba2b5d608b0e5b5f93e800286682c492ad0dff35b2ed1e49c",
+    "tokens": 4508,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

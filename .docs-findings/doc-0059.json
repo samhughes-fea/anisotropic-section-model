@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0059",
+  "module": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.thin_walled.layup_sensitivity.LayupParameter.label",
+          "anisotropic_section_model.thin_walled.layup_sensitivity.derivative_to_b"
+        ],
+        "coverage": 0.319,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled/layup_sensitivity.py, max_tokens=8000)",
+    "bundle_hash": "sha256:7a4fc32406cd440b44644055632859aa134e207a9a519c358e3c3abfb1d2d463",
+    "tokens": 7665,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

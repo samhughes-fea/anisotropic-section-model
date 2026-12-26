@@ -1,0 +1,169 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0216",
+  "module": "src/anisotropic_section_model/external",
+  "domain": "documentation",
+  "subclass": "directory_cohesion",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "cohesion(src/anisotropic_section_model/external)",
+      "result": {
+        "cohesion": 0,
+        "threshold": 0.2,
+        "pairs": [
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/becas.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/precomp.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/run_anba4.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/solid_beam.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/anba4.py",
+            "b": "src/anisotropic_section_model/external/vabs.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/precomp.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/run_anba4.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/solid_beam.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/becas.py",
+            "b": "src/anisotropic_section_model/external/vabs.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/opensg.py",
+            "b": "src/anisotropic_section_model/external/precomp.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/opensg.py",
+            "b": "src/anisotropic_section_model/external/run_anba4.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/opensg.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/opensg.py",
+            "b": "src/anisotropic_section_model/external/solid_beam.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/opensg.py",
+            "b": "src/anisotropic_section_model/external/vabs.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/precomp.py",
+            "b": "src/anisotropic_section_model/external/run_anba4.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/precomp.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/precomp.py",
+            "b": "src/anisotropic_section_model/external/solid_beam.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/precomp.py",
+            "b": "src/anisotropic_section_model/external/vabs.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/run_anba4.py",
+            "b": "src/anisotropic_section_model/external/run_opensg.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/run_anba4.py",
+            "b": "src/anisotropic_section_model/external/solid_beam.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/run_anba4.py",
+            "b": "src/anisotropic_section_model/external/vabs.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/run_opensg.py",
+            "b": "src/anisotropic_section_model/external/solid_beam.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/run_opensg.py",
+            "b": "src/anisotropic_section_model/external/vabs.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/external/solid_beam.py",
+            "b": "src/anisotropic_section_model/external/vabs.py",
+            "jaccard": 0
+          }
+        ]
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external, max_tokens=8000)",
+    "bundle_hash": "sha256:9b32e5a35d92d7bd186adb964b5967c39dd2eb7204eaeb2f406843c9aeb8083d",
+    "tokens": 7804
+  },
+  "proposed_resolution": "design_note",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0223",
+  "module": "src/anisotropic_section_model",
+  "domain": "documentation",
+  "subclass": "context_bloat",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "graphify(scope=src/anisotropic_section_model, max_tokens=8000)",
+      "result": {
+        "budget_used": 11466,
+        "budget_max": 8000
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    },
+    "measurement": {
+      "metric": "budget_used",
+      "value": 11466,
+      "unit": "tokens",
+      "threshold": 8000
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model, max_tokens=8000)",
+    "bundle_hash": "sha256:ddaf2d5f59ce3315d938b1511c322e5bef6191ac56da9d57df0f3186053c5f3a",
+    "tokens": 11466
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

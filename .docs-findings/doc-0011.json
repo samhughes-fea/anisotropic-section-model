@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0011",
+  "module": "src/anisotropic_section_model/external/vabs.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.external.vabs.find_vabs",
+          "anisotropic_section_model.external.vabs.read_vabs_matrix",
+          "anisotropic_section_model.external.vabs.read_vabs_stresses",
+          "anisotropic_section_model.external.vabs.run_vabs",
+          "anisotropic_section_model.external.vabs.write_vabs",
+          "anisotropic_section_model.external.vabs.write_vabs_loads"
+        ],
+        "coverage": 0.319,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external/vabs.py, max_tokens=8000)",
+    "bundle_hash": "sha256:212e328ba951c8cab3301bd82c4e721d16b0d312458150fc5b066e058c01a9e0",
+    "tokens": 1673,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0078",
+  "module": "src/anisotropic_section_model/closed_form.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R1_thin_wall.md)",
+      "result": {
+        "doc": "docs/r/R1_thin_wall.md",
+        "broken": [
+          {
+            "ref": "thin_walled.trailing_edge_bond",
+            "line": 262
+          },
+          {
+            "ref": "section.classical_summary()",
+            "line": 303
+          },
+          {
+            "ref": "section.classical_timoshenko_stiffness()",
+            "line": 304
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R1_thin_wall.md#L262"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/closed_form.py, max_tokens=8000)",
+    "bundle_hash": "sha256:1f599e08124e543c6a3c1ae55f6551c5f4f244e2234c37c252d674b7bfee4f86",
+    "tokens": 1322,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}
