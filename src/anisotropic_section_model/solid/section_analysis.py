@@ -1542,7 +1542,10 @@ class SolidSectionAnalysis:
         its ``fields``, in any frame, turned or not) and ``modes`` (2n,), its amplitudes
         ``[q'; q]`` at the station, instead of forces: the strain is ``N_x Phi q' + B Phi q``.
         ``hygrothermal`` then takes off its free strain only, since the amplitudes of a beam
-        loaded with ``ModeBasis.loads`` already hold the expansion.
+        loaded with ``ModeBasis.loads`` already hold the expansion. That is exact where the
+        basis can take the free beam's warping (an isotropic section's does). On a laminated
+        section it cannot in general: superpose instead the amplitudes less ``e_T``, with
+        ``stiffness @ e_T = loads[name]``, and the free beam's state (``hygrothermal`` alone).
         """
         if hygrothermal is None:
             return [self._state(p, forces, benscoter, mode_basis=mode_basis, modes=modes) for p in self._points]
