@@ -74,7 +74,7 @@ class BondSegment:
     start, end : int
         Indices of its two points in the section's point list (the mid-surface's
         points, then the bond's own points appended after them).
-    laminate : Laminate
+    laminate : laminate_constitutive_model.Laminate
         Both skin stacks pressed into ``thickness`` (``pressed_bond_laminate``).
     thickness : float
         The bond's thickness on this segment [m], the mean of its ends'.
@@ -102,10 +102,10 @@ def pressed_bond_laminate(top: Any, bottom: Any, thickness: float, name: str = B
 
     Parameters
     ----------
-    top : Laminate or WallLaminate
+    top : laminate_constitutive_model.Laminate or WallLaminate
         The skin on the bond's ``+e_n`` face, plies listed inside first (its own
         order: its outward normal is the bond's ``e_n``).
-    bottom : Laminate or WallLaminate
+    bottom : laminate_constitutive_model.Laminate or WallLaminate
         The skin on the bond's ``-e_n`` face, plies listed inside first in its own
         frame, which is the bond's turned half a turn about the beam axis.
     thickness : float
@@ -114,7 +114,7 @@ def pressed_bond_laminate(top: Any, bottom: Any, thickness: float, name: str = B
 
     Returns
     -------
-    Laminate
+    laminate_constitutive_model.Laminate
         Bottom ply first: ``bottom``'s plies reversed with their angles negated, then
         ``top``'s plies, each ply's thickness times ``h / (T_top + T_bottom)``. Centred.
 
@@ -155,9 +155,9 @@ class MedialTrailingEdge:
 
     Attributes
     ----------
-    points : (m, 2) array
+    points : ndarray (m, 2)
         The mid-surface's points, then the bonds' own points after their first.
-    pressed : dict int -> Laminate
+    pressed : dict int -> laminate_constitutive_model.Laminate
         Mid-surface segment index to its stack pressed into its available depth, for
         the trailing-edge skin segments that have less depth than their stack.
     bond : list of BondSegment
@@ -215,11 +215,11 @@ def medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any],
 
     Parameters
     ----------
-    cut : SectionCut
-        The kernel's cut; its ``shell_graph()`` gives the bonds (branches of kind
+    cut : object
+        The kernel's SectionCut; its ``shell_graph()`` gives the bonds (branches of kind
         ``"trailing_edge_bond"``) and the skins' available depths. A cut with no shell
         graph, or a pinched trailing edge, has neither.
-    points : (n, 2) array
+    points : ndarray (n, 2)
         The mid-surface's points, in the kernel's plane (``cut.mid_surface().points``).
     segments : sequence
         The mid-surface's segments (``start``, ``end``), in the order the walls are made.
