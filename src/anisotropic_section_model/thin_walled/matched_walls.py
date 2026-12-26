@@ -40,6 +40,8 @@ CORNER = 30.0
 CORNER_REACH = 0.1
 #: an edge of the layers is paired when it moves less than this fraction of the outline; one that jumps is another edge
 EDGE_REACH = 0.02
+#: a corner or layer edge is left out where a piece beside it would shrink to less than this of its share
+SHRINK = 0.1
 
 
 class _Chain(NamedTuple):
@@ -160,18 +162,26 @@ def _nearest(skin: _Chain, p: np.ndarray) -> float:
     return float(skin.arc[k] + t[k] * (skin.arc[k + 1] - skin.arc[k]))
 
 
-def _in_order(marks: Sequence[Tuple[float, float]], reach: float) -> bool:
-    """Whether the pairs ``(middle, other)`` come in one order round both outlines (``reach`` long)."""
-    b = np.array([m[1] for m in sorted(marks)])
-    a = np.array([m[0] for m in sorted(marks)])
-    return bool(b.size == 0 or (np.all(np.diff(a) > 0.0) and np.all(np.diff(np.mod(b - b[0], reach)) > 0.0)))
+def _in_order(marks: Sequence[Tuple[float, float]], length: float, reach: float, least: float = 0.0) -> bool:
+    """Whether the pairs ``(middle, other)`` come in one order round both outlines (``length`` and ``reach``
+    long).
+
+    Two pairs alone come in one order whichever way they are read, so no piece between neighbouring pairs may
+    differ by half an outline; and none may shrink below ``least`` times its share of the outline."""
+    if len(marks) < 2:
+        return True
+    a, b = np.array(sorted(marks)).T
+    da = np.diff(np.r_[a, a[0] + length]) / length
+    db = np.mod(np.diff(np.r_[b, b[0]]), reach) / reach
+    return bool(np.all(da > 0.0) and np.all(db > least * da) and np.all(np.abs(db - da) < 0.5)
+                and abs(db.sum() - 1.0) < 1e-6)
 
 
 def _pair(mid: _Outline, other: _Outline, s: np.ndarray) -> np.ndarray:
     """Arc lengths on ``other``'s outline paired with ``s`` on the middle one's (module notes)."""
     length, reach = float(mid.skin.arc[-1]), float(other.skin.arc[-1])
     marks = [(a, b) for name in mid.feet if name in other.feet for a, b in zip(mid.feet[name], other.feet[name])]
-    if not _in_order(marks, reach):
+    if not _in_order(marks, length, reach):
         raise ValueError("the web feet of two neighbouring cuts do not come in the same order round the outline: "
                          "take shorter steps between the cuts")
     corners = _corners(other.skin)
@@ -190,7 +200,7 @@ def _pair(mid: _Outline, other: _Outline, s: np.ndarray) -> np.ndarray:
             if abs(moved) < EDGE_REACH * reach:
                 pairs.append((c, d))
     for pair in pairs:
-        if pair not in marks and _in_order([*marks, pair], reach):
+        if pair not in marks and _in_order([*marks, pair], length, reach, SHRINK):
             marks.append(pair)
     if not marks:
         marks.append((0.0, _nearest(other.skin, mid.skin.at(0.0))))

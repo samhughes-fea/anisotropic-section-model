@@ -111,6 +111,30 @@ def test_a_corner_stays_a_corner(rate):
         assert np.linalg.norm(ends - [1.0 + rate * g.z, 0.0], axis=1).min() < 1e-9
 
 
+@pytest.mark.parametrize("hook", [0.001, -0.001])
+def test_two_close_corners_beside_a_round_cut(hook):
+    """A hooked tip: its two corners fall on nearly one point of a round neighbour, in the order of
+    the walls or against it, and the neighbour still keeps its whole outline."""
+    t = 2.0 * np.pi * (np.arange(60) + 0.5) / 60
+    ring = np.c_[np.cos(t), 0.6 * np.sin(t)]
+    hooked = np.r_[[[1.13, -hook]], ring[4:56], [[1.1, hook]]]
+
+    def tube(z, p):
+        n = len(p)
+        walls = [MidlineWall(k + 1, k + 1, (k + 1) % n + 1, 1) for k in range(n)]
+        section = MidlineGeometry({k + 1: tuple(q) for k, q in enumerate(p)}, walls, {1: SKIN})
+        every = range(1, n + 1)
+        return GeometrySection(section, {1: SKIN}, {k: "skin" for k in every}, {k: ("skin",) for k in every},
+                               {1: "skin"}, (0.0, 0.0), z)
+
+    def around(g):
+        return sum(g.section.length(w) for w in g.section.walls)
+
+    cuts = [tube(0.0, ring), tube(1.0, hooked), tube(2.0, ring)]
+    for g, was in zip(matched_sections(cuts, n_around=30), cuts):
+        assert around(g) == pytest.approx(around(was), rel=0.02)
+
+
 def test_matched_cuts_make_a_section_that_changes_shape():
     cuts = [cut(z, 1.0 + 0.1 * z, 0.6 - 0.05 * z, n=n) for z, n in ((0, 90), (1, 64), (2, 120), (3, 70), (4, 80))]
     a = [g.analysis("restrained") for g in matched_sections(cuts, n_around=30)]
