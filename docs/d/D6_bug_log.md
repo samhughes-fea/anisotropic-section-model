@@ -47,7 +47,7 @@ requests.
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | next |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | next |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | next |
-| [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Fixed | #PRNUM | next |
+| [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Fixed | #438 | next |
 | [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | next |
 | [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | next |
 | [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | next |
@@ -864,7 +864,7 @@ on 64 and 128 before the fix.
 
 ### GB-005
 
-**Status:** Fixed (#PRNUM), found 2026-12-08 (#125).
+**Status:** Fixed (#438), found 2026-12-08 (#125).
 
 **Symptom.** `CrossSectionModes` returned wrong distortional modes, with no warning, on a
 section with a wall far shorter than its neighbours. On a 0.3 x 0.2 m aluminium box with
