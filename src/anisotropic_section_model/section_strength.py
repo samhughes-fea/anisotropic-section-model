@@ -769,6 +769,7 @@ class SectionStrength:
         The section forces are held fixed: ``d stress = influence_derivative(p) @ F``. A
         thickness keeps every sampling point at its fraction through its ply, so the point
         moves with the ply (``n`` changes; ``position`` does not, the mid-lines being held).
+        The parameter's ``fixed_surface`` says which surface of the laminate stays in place.
         On a solid check (``from_solid``) each quadrature point moves with its element
         (``solid.layup_sensitivity.point_stress_derivative``); a thickness needs the mesh's
         node velocities, as ``solid_section_derivative`` does.
@@ -819,7 +820,8 @@ class SectionStrength:
 
                 _, ds, _, _ = wall_point_stress_derivative(lam, field, dfield, s, span, an.hoop, ppp,
                                                            ply=param.ply if own else None,
-                                                           kind=param.kind if own else None)
+                                                           kind=param.kind if own else None,
+                                                           fixed_surface=param.fixed_surface if own else "mid-plane")
                 cols.append(ds)
             block = np.stack(cols, axis=-1)
             for r in kept_rows:
@@ -944,7 +946,8 @@ class SectionStrength:
 
             _, ds, _, _ = wall_point_stress_derivative(lam, field, dfield, s, span, an.hoop, ppp,
                                                        ply=param.ply if own else None,
-                                                       kind=param.kind if own else None, state_field=state)
+                                                       kind=param.kind if own else None, state_field=state,
+                                                       fixed_surface=param.fixed_surface if own else "mid-plane")
             for r in kept_rows:
                 out[row] = ds[r]
                 row += 1

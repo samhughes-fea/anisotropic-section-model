@@ -29,6 +29,20 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.24 (next): the surface a thicker ply keeps in place
+
+Theory in [R8](../r/R8_layup_derivatives.md) section 2 (A1). `LayupParameter` takes one more optional
+field:
+
+- `fixed_surface`: `"mid-plane"` (the default: the laminate's offset is held, as before), `"top"`
+  or `"bottom"`. A blade's skins and caps keep `"top"`, their outer face on the outer mould line.
+
+`ThinWalledSection.fixed_surfaces` and `GeometrySection.fixed_surfaces` give each laminate's, and
+`SectionMesh.from_thin_walled(fixed_surfaces=)` the node velocities that go with it. Derivatives
+of parameters that do not name a surface are unchanged, and no field of the derivative changes
+shape. A solver that keeps a laminate's offset as a number should hold it with the default, and
+move it by minus half the thickness change with `"top"`.
+
 ### v3.23 (next): a tapered section's mode basis for one basis per element
 
 Theory in [R5](../r/R5_gbt.md) section 3.16. `SectionAnalysis.from_solid` takes one more keyword

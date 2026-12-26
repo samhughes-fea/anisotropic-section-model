@@ -66,7 +66,7 @@ def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:
     """``d`` of a ``solid_section_taper`` coupling for a ply ``param`` (``LayupParameter`` or
     ``TiltParameter``)."""
     from anisotropic_section_model.solid.layup_sensitivity import (_axial_modulus_derivative, _point_rates,
-                                                                   material_derivative)
+                                                                   check_fixed_surface, material_derivative)
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 
     if taper.source is None:
@@ -92,6 +92,7 @@ def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:
         for m in (start, end):
             if m.velocities is None:
                 raise ValueError("a thickness derivative needs both meshes' SectionMesh.velocities")
+            check_fixed_surface(m, param)
             vel.append(np.asarray(m.velocities.get(tag, np.zeros_like(m.nodes)), dtype=float))
         rates = _point_rates(an, {}, 0.5 * (vel[0] + vel[1])) if elems else None
         drate = (vel[1] - vel[0]) / distance

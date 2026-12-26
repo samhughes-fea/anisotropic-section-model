@@ -187,6 +187,19 @@ dd = check.derivative(p, forces)                            # exposures and thei
 dd.critical()                                               # CriticalDerivative at the most exposed point
 ```
 
+A thickness keeps the laminate's mid-plane in place unless the parameter says otherwise. A
+blade built again with a thicker skin or cap ply keeps its outer mould line, so for a section
+cut from a blade take the surface from the section:
+
+```python
+held = section.fixed_surfaces                               # {laminate id: "top" or "mid-plane"}
+t = LayupParameter(0, 0, "thickness", fixed_surface=held[0])
+```
+
+`"top"` is the face the last ply ends on (skins and caps list their plies from the inside
+out); webs keep their mid-plane. For a 2D mesh of the same walls pass
+`SectionMesh.from_thin_walled(..., fixed_surfaces=held)`.
+
 Laminate ids follow the order in which each laminate first appears in the walls; in
 the box, `skin` is 0 and `web` is 1. The exposure derivative is exact at fixed section forces, by default for maximum stress
 and Tsai–Wu; pass `criteria=("hashin",)` or `("puck",)` for the others (they need

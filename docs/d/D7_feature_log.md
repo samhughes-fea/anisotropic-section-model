@@ -88,6 +88,7 @@ release.
 | FD-080 | Loads along the beam on shear-deformable walls (phase 3, T2): `SectionLoads` (pressure, weight, centrifugal, any body force), `HygrothermalEndZone` and `SectionStrength.from_solid(loads=)` on `WallMesh`, straight, curved and twisted; `SectionMesh.outline`, `WallMesh.outline` | [R2](../r/R2_coupled_thin_walled.md) §3.12, [R15](../r/R15_section_loads.md) | `test_wall_mesh_loads.py` | #415 | 0.22.0 |
 | FD-081 | Comparison with shell-fem's reference cases R1 to R7: the 6 × 6 and the spectral mode basis against whole shell models (`benchmarks/shell_reference_cases`) | [R13](../r/R13_section_spectrum.md) | [V14](../v/V14_shell_reference_cases.md), `test_benchmark_shell_reference_cases.py` | #449 | next |
 | FD-083 | Mode bases of tapered sections for one basis per element: `solid_mode_basis(description="rebuilt")`, `ModeBasis.description`, `fields_rate`, `SectionAnalysis.from_solid(mode_basis_description=)`; contract 3.23 | [R5](../r/R5_gbt.md) §3.16 | `test_mode_basis_rebuilt.py` | #433 | next |
+| FD-085 | Ply-thickness derivatives that keep a face of the laminate in place: `LayupParameter(fixed_surface=)`, `ThinWalledSection.fixed_surfaces`, `SectionMesh.from_thin_walled(fixed_surfaces=)`; contract 3.24 | [R8](../r/R8_layup_derivatives.md) §2 | `test_fixed_surface.py`, `test_thin_walled_derivatives.py` | #461 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
