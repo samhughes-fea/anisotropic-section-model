@@ -85,6 +85,10 @@
 - The geometry kernel is pinned at its v0.9.13 release (`requirements/geometry.txt`; was v0.9.12). 0.9.13 adds the section jet's regions and wall-gauge rates and deprecates `section_normal_at` and `cut_layer_assignment` (removed in 0.9.14), which this package does not call. The floor is unchanged (#267).
 - The layered-cut tests and the `from_layered_cut` and `segment_laminates` docs take a cut's layers from the geometry kernel's section jet (`blade.probe(field, s).layer_assignment(extents)` on `jet.cut`) instead of `cut_layer_assignment`, which the kernel deprecated in 0.9.13 and removes in 0.9.14. The tests no longer skip when that function is missing. No change to the API or to any number (#265).
 
+### Removed
+
+- The names deprecated for this release (#421): `thin_walled.PlyMaterial` and `thin_walled.Ply` (laminate-constitutive-model's `MaterialCard` and `Ply`, whose order is material, thickness, angle; `thin_walled.laminate.card_from_constants` takes `PlyMaterial`'s arguments), `ply_failure.PlyStrength` (`material_strength`, same arguments), `solid.bond_matrix` (laminate-constitutive-model's `bond_matrix_3d`), the fallback from a wall's label to its region and kind when laminates are bound to a cut (key them by full label or pass a callable `laminates(wall)`), and `SolidSection(taper_rates=)` (`node_rates=`, in frame B; `solid.SolidSectionAnalysis(taper_rates=)` stays). U6 has the table. Names due to go in 1.0 are unchanged (#422).
+
 ### Fixed
 
 - The GBT section of a thin-walled section keeps the section's shear stiffness where walls sit off their reference lines: the slope of the walls' own bending moments was missing from the shear force, so a box or aerofoil with thick caps inside the skin line was up to 1.5 times too stiff in shear in `SectionAnalysis.from_thin_walled(gbt_modes=)`. The stiffness, wall strains, geometric and Brazier terms, sections that change shape and layup derivatives follow (R5 section 3.14, bug log GB-008) (#413).

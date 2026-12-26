@@ -12,17 +12,18 @@ import dataclasses
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.section_analysis import _FIELD_MAPS, SectionAnalysis
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.solid.mesh import SectionMesh, _merge_nodes
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, section_analysis_derivative,
                                                                      section_derivative)
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 
 
 def _box(two_laminates=False):
@@ -30,8 +31,8 @@ def _box(two_laminates=False):
     pts = {1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)}
     web = 2 if two_laminates else 1
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, web), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, web)]
-    lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (30, -30, 0, 30)]),
-            2: WallLaminate([Ply(CFRP, a, 1.5e-3) for a in (45, -45, 0)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3, a) for a in (30, -30, 0, 30)]),
+            2: WallLaminate([Ply(CFRP, 1.5e-3, a) for a in (45, -45, 0)])}
     return MidlineGeometry(pts, walls), lams
 
 
@@ -40,15 +41,15 @@ def _two_cell():
     pts = {1: (-0.2, -0.05), 2: (0.0, -0.05), 3: (0.2, -0.05), 4: (0.2, 0.05), 5: (0.0, 0.05), 6: (-0.2, 0.05)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 5, 1), MidlineWall(5, 5, 6, 1),
              MidlineWall(6, 6, 1, 1), MidlineWall(7, 2, 5, 2)]
-    lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45)]),
-            2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (0, 90, 90, 0)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3, a) for a in (45, -45, -45, 45)]),
+            2: WallLaminate([Ply(CFRP, 1e-3, a) for a in (0, 90, 90, 0)])}
     return MidlineGeometry(pts, walls), lams
 
 
 def _changed(lams, lid, ply, d_angle=0.0, d_thickness=0.0):
     out = dict(lams)
-    out[lid] = WallLaminate([Ply(p.material, p.angle_deg + (d_angle if j == ply else 0.0),
-                                 p.thickness + (d_thickness if j == ply else 0.0))
+    out[lid] = WallLaminate([Ply(p.material, p.thickness + (d_thickness if j == ply else 0.0),
+                                 p.angle + (d_angle if j == ply else 0.0))
                              for j, p in enumerate(lams[lid].plies)])
     return out
 
@@ -157,8 +158,8 @@ def _butt_box(web_plies):
     """A 400 x 200 mm box whose 1 mm-ply webs butt into 0.5 mm-ply flanges (issue #155)."""
     pts = {1: (-0.2, -0.1), 2: (0.2, -0.1), 3: (0.2, 0.1), 4: (-0.2, 0.1)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 2)]
-    lams = {1: WallLaminate([Ply(CFRP, 0.0, 0.5e-3) for _ in range(3)]),
-            2: WallLaminate([Ply(CFRP, a, 1e-3) for a in (45, -45, -45, 45, 0)[:web_plies]])}
+    lams = {1: WallLaminate([Ply(CFRP, 0.5e-3, 0.0) for _ in range(3)]),
+            2: WallLaminate([Ply(CFRP, 1e-3, a) for a in (45, -45, -45, 45, 0)[:web_plies]])}
     return MidlineGeometry(pts, walls), lams
 
 
@@ -187,7 +188,7 @@ def test_solid_and_thin_walled_thickness_derivatives_agree():
     shear and torsion rates differ more, through the walls' bending-extension coupling,
     which the two models treat differently)."""
     sec, _ = _box()
-    lams = {1: WallLaminate([Ply(CFRP, a, 1e-3) for a in (30, -30, -30, 30)])}
+    lams = {1: WallLaminate([Ply(CFRP, 1e-3, a) for a in (30, -30, -30, 30)])}
     an = SolidSectionAnalysis(SectionMesh.from_thin_walled(sec, lams, elements_along=8))
     tw = ThinWalledSectionAnalysis(sec, lams)
     for ply in range(4):

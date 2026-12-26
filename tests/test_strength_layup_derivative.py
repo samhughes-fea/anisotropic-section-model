@@ -5,16 +5,17 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import axes
 from anisotropic_section_model.ply_failure import material_strength
 from anisotropic_section_model.section_strength import SectionStrength
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
 
-CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
 #: an off-centre box with unbalanced, unsymmetric walls: every coupling is non-zero
 LAYUPS = {1: [(30.0, 1e-3), (0.0, 1e-3), (-60.0, 0.8e-3)], 2: [(45.0, 1.5e-3), (-45.0, 1.5e-3)]}
@@ -34,9 +35,9 @@ def _check(param=None, h=0.0, hoop="free", walls=None):
         for j, (angle, t) in enumerate(plies):
             if param is not None and (param.laminate_id, param.ply) == (lid, j):
                 angle, t = (angle + h, t) if param.kind == "angle" else (angle, t + h)
-            out.append(Ply(CFRP, angle, t))
+            out.append(Ply(CFRP, t, angle))
         lams[lid] = WallLaminate(out)
-    lams[3] = WallLaminate([Ply(CFRP, 0.0, 2e-3)])  # not used by any wall
+    lams[3] = WallLaminate([Ply(CFRP, 2e-3, 0.0)])  # not used by any wall
     pts = {1: (-0.08, -0.03), 2: (0.12, -0.03), 3: (0.12, 0.07), 4: (-0.08, 0.07)}
     geometry = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 1),
                                      MidlineWall(4, 4, 1, 2)])
@@ -101,7 +102,7 @@ def _mitred_box(param=None, h=0.0):
     for j, (angle, t) in enumerate(plies):
         if param is not None and param.ply == j:
             angle, t = (angle + h, t) if param.kind == "angle" else (angle, t + h)
-        out.append(Ply(CFRP, angle, t))
+        out.append(Ply(CFRP, t, angle))
     pts = {1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)}
     geometry = MidlineGeometry(pts, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1),
                                      MidlineWall(4, 4, 1, 1)])
