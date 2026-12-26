@@ -259,7 +259,9 @@ amplitude is $\partial f_i/\partial a_k = \mathbf{T}_{ik}\cdot\partial f_i/\part
 
 `thin_walled.stress_recovery`: `mid_surface_strains` (R7.2), `wall_resultants`,
 `through_thickness` (R7.4)–(R7.6), `wall_point_stress` (the stencil and (R7.3)),
-`SaintVenantRecovery` (R7.1). `solid.SolidSectionAnalysis.point_stresses` (R7.7).
+`SaintVenantRecovery` (R7.1). `solid.SolidSectionAnalysis.point_stresses` (R7.7),
+and with `mode_basis=` and `modes=` the state $[q'; q]$ of a mode-basis beam in place of the forces
+(also `stress_at`, `interface_stresses`; `hygrothermal=` then takes off the free strain only).
 `SectionStrength.from_thin_walled`, `from_solid` (R7.8), `evaluate`, `stresses`;
 `section_strength.to_analysis_forces` (R7.10); `SectionStrengthResult.critical`.
 Superposed loads: `from_thin_walled(loads=)`, `from_solid(loads=, mode_basis=)`,
@@ -323,3 +325,8 @@ The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 laminate-constitutive-model's
 [R8](https://samhughes-fea.github.io/laminate-constitutive-model/r/R8_ply_recovery.html) and
 [R9](https://samhughes-fea.github.io/laminate-constitutive-model/r/R9_failure.html).
+
+`tests/test_mode_basis_stresses.py`: the stresses of a mode-basis state in section, material and
+wall axes and on the ply interfaces, against the recovery of the six unit forces on the beam basis
+(to $10^{-7}$), the ply check's `mode_influence`, the basis in frame B and turned, and a heated free
+beam, which is stress free.
