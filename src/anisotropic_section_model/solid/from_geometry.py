@@ -183,6 +183,10 @@ def _medial_depth(origin, direction, outer: np.ndarray, gap: float, ccw: bool) -
 
 
 # ----------------------------------------------------------------------------- the mesher
+#: how far a cap edge ends beyond the foot of a web it reaches under, as a fraction of the cap's thickness
+_CAP_MARGIN = 0.02
+
+
 def section_mesh_from_cut(
     cut,
     laminates: Mapping[str, Any],
@@ -398,8 +402,11 @@ def _section_mesh_from_cut(
                         elif centre < lo:
                             cr[k] = hi
                             moved_edges.add((id(cr), k))
-    # a cap that reaches under a web must cover its whole foot: push the edge out until
-    # every web row meets the cap face strictly inside the cap
+    # a cap that reaches under a web must cover its whole foot, and end at least a fiftieth of
+    # its own thickness beyond it: push the edge out until it does. An edge that lands closer
+    # leaves a column of elements a few micrometres wide through the skin and cap, whose
+    # round-off spoils a tapered section's 6 x 6 (SM-020)
+    pushed = {}                                               # (cap, 1 or 2): that margin's rate per cap thickness
     for wi in web_info:
         for end in (0, 1):
             for cr in cap_ranges:
@@ -409,13 +416,15 @@ def _section_mesh_from_cut(
                     lo, hi = f.min(), f.max()
                     if not (cr[1] <= hi + 1e-9 and cr[2] >= lo - 1e-9):
                         break                                 # this cap is not under this web
-                    step = 0.02 * cr[3].thickness
-                    if centre > hi and cr[1] >= lo - 1e-3 * step:
-                        cr[1] = min(cr[1], lo) - step
+                    step = _CAP_MARGIN * cr[3].thickness
+                    if centre > hi and cr[1] > lo - 0.999 * step:
+                        cr[1] = lo - step
                         moved_edges.add((id(cr), 1))
-                    elif centre < lo and cr[2] <= hi + 1e-3 * step:
-                        cr[2] = max(cr[2], hi) + step
+                        pushed[id(cr), 1] = -_CAP_MARGIN
+                    elif centre < lo and cr[2] < hi + 0.999 * step:
+                        cr[2] = hi + step
                         moved_edges.add((id(cr), 2))
+                        pushed[id(cr), 2] = _CAP_MARGIN
                     else:
                         break
     for wi in web_info:
@@ -634,7 +643,7 @@ def _section_mesh_from_cut(
         return k
 
     # a cap edge carried to a web's far face follows that face's foot (the nearest end row)
-    edge_links = []                                           # (edge station, foot station)
+    edge_links = []                                           # (edge station, foot station, cap laminate id, margin rate)
     for cr in cap_ranges:
         for k in (1, 2):
             if (id(cr), k) not in moved_edges:
@@ -647,7 +656,8 @@ def _section_mesh_from_cut(
                     if best is None or dist < best[0]:
                         best = (dist, x)
             if best is not None:
-                edge_links.append((station_index(cr[k]), station_index(best[1])))
+                edge_links.append((station_index(cr[k]), station_index(best[1]), lam_ids[id(cr[3])],
+                                   pushed.get((id(cr), k), 0.0)))
 
     web_station0 = M                                          # web columns after the skin's M
     for wn, wi in enumerate(web_info):
@@ -731,8 +741,9 @@ def _thickness_velocities(n_nodes, meta, lam_by_id, lam_ids, skin_lam, skin_elem
     station where a web ply interface meets the inner face slides along the face, so the
     interface still lands on it; its column slides with it, and the mid-side nodes beside
     it by half as much. A cap edge the mesher carried to a web's far face slides with that
-    face's foot. A column on a station between two skin laminates moves with their
-    mean, and web nodes with the interpolation of their end nodes.
+    face's foot, less or plus its margin beyond it (``_CAP_MARGIN`` of the cap's thickness).
+    A column on a station between two skin laminates moves with their mean, and web nodes
+    with the interpolation of their end nodes.
     """
     keys = [(lid, j) for lid in sorted(lam_by_id) for j in range(len(lam_by_id[lid].plies))]
     col = {key: i for i, key in enumerate(keys)}
@@ -795,9 +806,11 @@ def _thickness_velocities(n_nodes, meta, lam_by_id, lam_ids, skin_lam, skin_elem
                 for j in range(len(lam.plies)):
                     dq[col[(lid, j)]] += dp[j] - 0.5
                 sigma[st] = sigma.get(st, np.zeros(P)) - (V[face] @ m - dq) / dg_ds
-    for edge, foot in edge_links:
+    for edge, foot, lid, margin in edge_links:
         if edge != foot and foot in sigma:
-            sigma[edge] = sigma[foot]
+            sigma[edge] = sigma[foot].copy()
+            for j in range(len(lam_by_id[lid].plies)):        # the margin grows with the cap
+                sigma[edge][col[(lid, j)]] += margin
     if sigma:
         for k, m in meta.items():
             if m[0] == "web":

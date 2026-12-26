@@ -5,22 +5,22 @@
   "stored_cells": 97,
   "same_input": true,
   "same_text": true,
-  "stress_global": 5.857442996209485e-06,
-  "stress_material": 8.07280456743429e-06,
-  "index": 5.6566034216905205e-06,
-  "exposure": 4.264471973405004e-06,
-  "stress_as_becas": 3.859857927588694e-08,
-  "exposure_as_becas": 3.717010984928371e-08,
-  "lcm_vs_formula": 2.220446049250393e-16,
+  "stress_global": 5.857443053488558e-06,
+  "stress_material": 8.072804668162475e-06,
+  "index": 5.656603402937192e-06,
+  "exposure": 4.264471934658055e-06,
+  "stress_as_becas": 3.8598592068597164e-08,
+  "exposure_as_becas": 3.717007110233492e-08,
+  "lcm_vs_formula": 2.2204460492504787e-16,
   "worst": {
    "element": 79,
    "becas_exposure": 0.4999978677730882,
-   "asm_exposure": 0.49999999999998207,
+   "asm_exposure": 0.4999999999999627,
    "asm_worst_element": 79,
-   "asm_max_exposure": 0.49999999999998207
+   "asm_max_exposure": 0.4999999999999627
   },
-  "asm_seconds": 1.9561854609999898,
-  "becas_seconds": 27.710435000015423
+  "asm_seconds": 2.697673900052905,
+  "becas_seconds": 29.277679699938744
  },
  "box_cus": {
   "description": "CUS box beam, AS4/3501-6, [15]6",
@@ -28,22 +28,22 @@
   "stored_cells": 96,
   "same_input": true,
   "same_text": true,
-  "stress_global": 7.745967973165615e-11,
-  "stress_material": 9.404873106788048e-11,
-  "index": 1.075792607884878e-10,
-  "exposure": 7.054568040809447e-11,
-  "stress_as_becas": 9.404873106788048e-11,
-  "exposure_as_becas": 7.054568040809447e-11,
-  "lcm_vs_formula": 2.220446049250773e-16,
+  "stress_global": 7.734137613643015e-11,
+  "stress_material": 9.390787181972691e-11,
+  "index": 1.081235828468551e-10,
+  "exposure": 7.067380014513561e-11,
+  "stress_as_becas": 9.390787181972691e-11,
+  "exposure_as_becas": 7.067380014513561e-11,
+  "lcm_vs_formula": 2.2204460492507184e-16,
   "worst": {
    "element": 455,
    "becas_exposure": 0.5000000000023727,
-   "asm_exposure": 0.4999999999998964,
+   "asm_exposure": 0.49999999999990874,
    "asm_worst_element": 455,
-   "asm_max_exposure": 0.4999999999998964
+   "asm_max_exposure": 0.49999999999990874
   },
-  "asm_seconds": 1.2459990800000185,
-  "becas_seconds": 17.215695500024594
+  "asm_seconds": 1.7039339998736978,
+  "becas_seconds": 19.35277649993077
  },
  "box_cas": {
   "description": "CAS box beam, AS4/3501-6, [15]6 / [-15]6",
@@ -51,22 +51,22 @@
   "stored_cells": 96,
   "same_input": true,
   "same_text": true,
-  "stress_global": 5.948241823341695e-11,
-  "stress_material": 6.588687956414995e-11,
-  "index": 1.4975455856747083e-10,
-  "exposure": 1.2454448583431012e-10,
-  "stress_as_becas": 6.588687956414995e-11,
-  "exposure_as_becas": 1.2454448583431012e-10,
-  "lcm_vs_formula": 2.2204460492506774e-16,
+  "stress_global": 5.997792331385629e-11,
+  "stress_material": 6.63921273300129e-11,
+  "index": 1.505159971825291e-10,
+  "exposure": 1.2475609434280158e-10,
+  "stress_as_becas": 6.63921273300129e-11,
+  "exposure_as_becas": 1.2475609434280158e-10,
+  "lcm_vs_formula": 2.2204460492505867e-16,
   "worst": {
    "element": 233,
    "becas_exposure": 0.5000000000049483,
-   "asm_exposure": 0.499999999999918,
+   "asm_exposure": 0.49999999999993844,
    "asm_worst_element": 233,
-   "asm_max_exposure": 0.499999999999918
+   "asm_max_exposure": 0.49999999999993844
   },
-  "asm_seconds": 1.120103303999997,
-  "becas_seconds": 17.355638900015038
+  "asm_seconds": 1.7238485000561923,
+  "becas_seconds": 19.227804499911144
  },
  "mh104": {
   "description": "MH104-style airfoil: glass skins and webs, foam cores",
@@ -74,44 +74,44 @@
   "stored_cells": 97,
   "same_input": true,
   "same_text": true,
-  "stress_global": 0.00031651215803417664,
-  "stress_material": 0.0004019701068499109,
-  "index": 0.0010282385299689653,
-  "exposure": 0.0004952830918725836,
-  "stress_as_becas": 1.61532667143234e-06,
-  "exposure_as_becas": 1.8403854976880519e-06,
-  "lcm_vs_formula": 2.2204460492469693e-16,
+  "stress_global": 0.00031651215839083606,
+  "stress_material": 0.00040197010800318385,
+  "index": 0.001028238525949307,
+  "exposure": 0.0004952830903143913,
+  "stress_as_becas": 1.6153284856385639e-06,
+  "exposure_as_becas": 1.8403870552138114e-06,
+  "lcm_vs_formula": 2.2204460492504275e-16,
   "worst": {
    "element": 243,
    "becas_exposure": 0.4997524810467691,
-   "asm_exposure": 0.500000000000753,
+   "asm_exposure": 0.49999999999997424,
    "asm_worst_element": 243,
-   "asm_max_exposure": 0.500000000000753
+   "asm_max_exposure": 0.49999999999997424
   },
-  "asm_seconds": 1.805173021999991,
-  "becas_seconds": 23.276230800023768
+  "asm_seconds": 2.2412978000938892,
+  "becas_seconds": 25.126216400181875
  },
  "blade_cut": {
   "description": "kernel blade cut: NACA 0024 box spar, glass and carbon, Q8 one row per ply",
   "elements": 1690,
   "stored_cells": 97,
   "same_input": true,
-  "same_text": false,
-  "stress_global": 6.279275921835525e-05,
-  "stress_material": 6.279275921835525e-05,
-  "index": 0.0005621848376293029,
-  "exposure": 0.00029978639251826064,
-  "stress_as_becas": 2.285197315882209e-07,
-  "exposure_as_becas": 7.596923075541836e-07,
-  "lcm_vs_formula": 2.220446049208929e-16,
+  "same_text": true,
+  "stress_global": 6.275496625618236e-05,
+  "stress_material": 6.275496625618236e-05,
+  "index": 0.000561768767773661,
+  "exposure": 0.0002995742804580187,
+  "stress_as_becas": 2.2830033281229413e-07,
+  "exposure_as_becas": 7.588439035397819e-07,
+  "lcm_vs_formula": 2.2204460492504063e-16,
   "worst": {
    "element": 804,
-   "becas_exposure": 0.4998501517355304,
-   "asm_exposure": 0.5000000000093189,
+   "becas_exposure": 0.4998502577186862,
+   "asm_exposure": 0.499999999999979,
    "asm_worst_element": 804,
-   "asm_max_exposure": 0.5000000000093189
+   "asm_max_exposure": 0.499999999999979
   },
-  "asm_seconds": 3.9603600599999993,
-  "becas_seconds": 62.32368570001563
+  "asm_seconds": 5.864813599968329,
+  "becas_seconds": 68.1655683000572
  }
 }

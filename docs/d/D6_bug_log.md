@@ -38,7 +38,7 @@ requests.
 | [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | next |
 | [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | next |
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | next |
-| [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
+| [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Fixed | #440 | next |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | next |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | next |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | next |
@@ -687,7 +687,7 @@ Found while differentiating distributed loads (B3.3, #340).
 
 ### SM-020
 
-**Status:** Open, found 2026-12-17 ([#348](https://github.com/samhughes-fea/anisotropic-section-model/issues/348)).
+**Status:** Fixed (#440), found 2026-12-17 ([#348](https://github.com/samhughes-fea/anisotropic-section-model/issues/348)).
 
 **Symptom.** A blade cut from `section_mesh_from_cut` (a 2 m tapered NACA 0024 segment,
 734 nodes, worked example 59) solved with `initial_curvature=(0, -0.05, -0.052)` and its
@@ -697,14 +697,25 @@ Found while differentiating distributed loads (B3.3, #340).
 taper 1e-8. Differences of rebuilt stations cannot check a derivative of that 6 × 6 below
 about 1e-3. The coverage grid's box, whose rates are large for its size, does not show it.
 
-**Root cause (suspected).** `_tapered_solution` chains two shifted solves of
-`_solve_rate_system` (`X0`, then `Xx` from `X0`). At the Schur shifts `±i|k|` of a small rate
-`k`, near the Saint-Venant cluster at 0, each solve is nearly singular, and the chain
-amplifies twice. Refining the whole chain brings the round-off to 4e-7, while each solve's
-residual stays at 3e-9 of its right-hand side. Refining each column's solve, or scaling the
-saddle's rows and columns, does not help.
+**Root cause.** The mesh, not the solver. `section_mesh_from_cut` pushes a cap edge out from
+under a web until the web's foot lies inside the cap, and stopped as soon as the edge was
+0.16 µm past it. On this cut it landed 3 µm past, so a column of elements 2 mm long and 3 µm
+wide ran through the skin and cap. Their stiffness entries are hundreds of times their
+neighbours' and more than double over a centimetre of span, and round-off in the operators'
+rates acts as a load on the section's soft distortion. The round-off follows the column's width
+along the blade: 1e-7 at 107 µm (z = 0.7 m), 6e-7 at 33 µm, 2e-6 at 7 µm.
 
-**Fix.** Not yet. Example 59 leaves this combination out and measures it.
+The first suspicion, solves near the Saint-Venant cluster at the shifts `±i|k|`, was wrong: the
+shifted system is as well conditioned as the unshifted one (smallest singular values within
+3 %), and solving every step in extended precision at best halves the round-off.
+
+**Fix.** The edge ends at least 2 % of the cap's thickness beyond the web's foot (`_CAP_MARGIN`,
+0.16 mm here), always, so the column also keeps its width along the blade. The ply-thickness
+velocities carry the margin's own rate. Meshes of cuts whose caps reach under a web move by up
+to that margin.
+
+**Regression test.** `tests/test_solid_cut_cap_edges.py`: the narrowest column at four stations,
+and the 6 × 6 of this cut within 1e-6 when the nodes move by 1e-13 m (3e-8 now).
 
 ### SM-021
 
