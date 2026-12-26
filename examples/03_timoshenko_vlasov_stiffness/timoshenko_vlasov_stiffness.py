@@ -47,7 +47,7 @@ else:
 from _shared.checks import Checks
 from _shared.plotting import DIVERGING, REFERENCE, SERIES, TEXT_SECONDARY, plt, save
 from _shared.frames import add_load, mesh_twist, section_displacement
-from _shared.torsion import add_rib, box_spar, section_nodes
+from _shared.torsion import add_rib, box_spar
 from anisotropic_section_model import RestrainedTorsionBeam, ThinWalledSection, axes
 from laminate_constitutive_model import Laminate, create_default_library
 from shell_fem import (BoundaryConditions, LoadCase, StructuralGlobalSolver, add_reference_node,
@@ -75,9 +75,7 @@ def laminates(lib, cap_angle=0.0):
 
 
 def make_box(lib, length=LENGTH, cap_angle=0.0, per_metre=8):
-    box = box_spar(WIDTH, HEIGHT, length, laminates(lib, cap_angle), 6, 3, max(12, int(round(per_metre * length))))
-    box.section_nodes = lambda z: section_nodes(box.mesh, z)
-    return box
+    return box_spar(WIDTH, HEIGHT, length, laminates(lib, cap_angle), 6, 3, max(12, int(round(per_metre * length))))
 
 
 def beam_tip_displacement(C6, length, force):

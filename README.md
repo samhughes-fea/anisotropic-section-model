@@ -70,7 +70,7 @@ later, whose top-level names this package imports):
 pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.14.0"
 # for the tests and examples (the kernel needs the system GEOS library: libgeos-dev):
 pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.16"
-pip install "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@v0.2.0"
+pip install "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@5cc060e1d9a9fb00f782b106c7937825c78f2829"
 pip install -e .             # NumPy and the constitutive model
 pip install -e ".[sparse]"   # + SciPy sparse solves for GBT
 pip install -e ".[examples]" # + SciPy and matplotlib for the examples

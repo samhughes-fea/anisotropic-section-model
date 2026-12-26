@@ -1,14 +1,12 @@
 """Timoshenko 6 x 6 and Timoshenko-Vlasov 7 x 7 beam stiffness: thin-wall theory and the shell model."""
 
-from types import SimpleNamespace
-
 import numpy as np
 import pytest
 
 from anisotropic_section_model import ThinWalledSection, axes
 from laminate_constitutive_model import (ElasticProperties3D, FSDTModel, Laminate, MaterialCard, Ply,
                                          StrengthProperties3D, create_default_library)
-from shell_fem import FEAMesh, beam_section_properties, transform_beam_stiffness
+from shell_fem import BladeMesh, FEAMesh, beam_section_properties, transform_beam_stiffness
 
 E, NU, T = 68.9e9, 0.33, 0.004
 G = E / (2 * (1 + NU))
@@ -115,8 +113,7 @@ def shell_box(lam, b=0.5, h=0.25, L=3.0, nb=6, nh=3, nz=24):
                              material_axis=(0, 0, 1))
     at = lambda z: [m for m in mesh.node_ids if abs(mesh.node_coordinates(m)[2] - z) < 1e-9]  # noqa: E731
     sets = {"root": at(0.0), "tip": at(L)}
-    return SimpleNamespace(mesh=mesh, span_positions=zs[::2], nodes=lambda name: sets[name], section_nodes=at,
-                           element_sets={})
+    return BladeMesh(mesh, node_sets=sets, span_positions=zs[::2])
 
 
 def test_shell_6x6_and_7x7_match_thin_wall_theory():
