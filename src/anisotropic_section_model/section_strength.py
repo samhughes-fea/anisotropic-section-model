@@ -435,11 +435,15 @@ def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loa
         if Phi.shape[0] != analysis.n_full:
             raise ValueError(f"mode_basis fields have {Phi.shape[0]} rows; the analysis has {analysis.n_full} "
                              "nodal values: it is the basis of another section")
+        Phi_x = getattr(mode_basis, "fields_rate", None)
         blocks = []
         for r in keep:
             p = pts[r]
             Pp = Phi[p.dofs]
-            sig = p.C @ np.hstack([p.Nx @ Pp, p.B @ Pp])        # (6, 2n) section axes
+            on_q = p.B @ Pp
+            if Phi_x is not None:                                # fields rebuilt along a taper
+                on_q = on_q + p.Nx @ Phi_x[p.dofs]
+            sig = p.C @ np.hstack([p.Nx @ Pp, on_q])             # (6, 2n) section axes
             blocks.append(_to_material(analysis, p.element, sig))
         out._mode_influence = np.array(blocks)
 

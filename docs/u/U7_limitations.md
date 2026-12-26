@@ -17,6 +17,8 @@
   is 1d-fem's ([D10](../d/D10_package_boundary.md)). On solid sections `with_taper`'s
   Resal coupling overstates the first-order taper (about twice, on a tapered strip);
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
+  A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
+  when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.15).
   `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).

@@ -84,6 +84,7 @@ release.
 | FD-076 | The same walls on neighbouring blade cuts, for GBT sections that change shape (`thin_walled.matched_walls.matched_sections`) | [R5](../r/R5_gbt.md) §3.12 | `test_matched_walls.py` | #406 | next |
 | FD-077 | Shear-deformable walls on curved and twisted beams, with thermal and moisture loads (phase 3, T1.3 part 1): `WallMesh` with `initial_curvature` and `hygrothermal`; the walls' free thickening as a known field (`WallMesh.free_stretch`, `SectionMesh.free_stretch`, `section_analysis.field_strain`) | [R2](../r/R2_coupled_thin_walled.md) §3.12 (R2.21) | `test_wall_mesh_curved.py` | #405 | next |
 | FD-078 | Decaying modes and mode bases on shear-deformable walls (phase 3, T1.4): `SectionSpectrum` and `solid_mode_basis` on `WallMesh`, straight, curved and twisted; `SectionAnalysis.from_thin_walled(mode_basis=, mode_basis_modes=)`; contract 3.22 | [R2](../r/R2_coupled_thin_walled.md) §3.12 | `test_wall_mesh_modes.py` | #410 | next |
+| FD-083 | Mode bases of tapered sections for one basis per element: `solid_mode_basis(description="rebuilt")`, `ModeBasis.description`, `fields_rate`, `SectionAnalysis.from_solid(mode_basis_description=)`; contract 3.23 | [R5](../r/R5_gbt.md) §3.15 | `test_mode_basis_rebuilt.py` | #PRN | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

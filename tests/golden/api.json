@@ -638,7 +638,7 @@
  },
  "anisotropic_section_model.solid.prestress_stiffness": {
   "kind": "function",
-  "signature": "(analysis, fields: 'npt.ArrayLike', stresses: 'npt.ArrayLike') -> 'npt.NDArray[np.float64]'"
+  "signature": "(analysis, fields: 'npt.ArrayLike', stresses: 'npt.ArrayLike', fields_rate: 'Optional[npt.NDArray[np.float64]]' = None) -> 'npt.NDArray[np.float64]'"
  },
  "anisotropic_section_model.solid.published_from_record": {
   "kind": "function",

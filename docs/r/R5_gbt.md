@@ -270,7 +270,9 @@ and the drift strains it. The rates carry that, so the two must be used together
 frozen station (the rates left out) is a leading-order model. The tapered station's matrices
 on their own are not a beam either: the drift breaks the 12-fold central root at 0, and the
 roots of the frozen pencil $\mathbf K$ move from $\lambda$ by 0.2 to 0.3 of `lam_shift`
-(the Jordan chains are sensitive); only with $\mathbf K_x$ does a beam meet R13's first order.
+(the Jordan chains are sensitive); only with $\mathbf K_x$ does a beam meet R13's first order,
+and only near the station: over a member the moved rigid rotations gather spurious energy
+(D6 SM-024). A beam with a basis per element takes the rebuilt description of §3.15.
 
 Checks (`tests/test_mode_basis_tapered.py`):
 
@@ -510,6 +512,80 @@ With all $b_j$ and $a_k$ free the GBT section then has the $6 \times 6$ of the t
 it is built on. On a box of depth $H$ with caps $e$ inside their lines, $S \to 1 - 2e/H$. The
 layup derivatives carry $d\mathbf S = -\mathbf S\,d\mathbf G^{\mathsf T}\mathbf S$.
 
+### 3.15 Mode bases rebuilt at every station of a tapered beam
+
+The basis of §3.8 is carried: its fields are the station's nodal values on the material
+points, so they are plane-section motions at the station only. That is right for the local
+equation about the station, but a beam that takes a basis at each station and continues the
+amplitudes between them (§3.11) uses each station's own fields, $\mathbf U(x) =
+\boldsymbol\Phi(x)\,\mathbf q(x)$, and at fixed material point
+
+$$
+\mathbf U' = \boldsymbol\Phi\,\mathbf q' + \boldsymbol\Phi_x\,\mathbf q .
+\tag{R5.19}
+$$
+
+The strain $\tilde{\mathbf B}\mathbf U + \mathbf N_x\mathbf U'$ then gains
+$\mathbf N_x\boldsymbol\Phi_x\mathbf q$. The block on $\mathbf q'\mathbf q'$ stays, and the others are
+
+$$
+\begin{aligned}
+\mathbf B &= \boldsymbol\Phi^{\mathsf T}\mathbf K_{xs}\boldsymbol\Phi
+ + \boldsymbol\Phi^{\mathsf T}\mathbf K_{xx}\boldsymbol\Phi_x ,\\
+\mathbf C &= \boldsymbol\Phi^{\mathsf T}\mathbf K_{ss}\boldsymbol\Phi
+ + \boldsymbol\Phi_x^{\mathsf T}\mathbf K_{xs}\boldsymbol\Phi
+ + \boldsymbol\Phi^{\mathsf T}\mathbf K_{xs}^{\mathsf T}\boldsymbol\Phi_x
+ + \boldsymbol\Phi_x^{\mathsf T}\mathbf K_{xx}\boldsymbol\Phi_x
+\end{aligned}
+\tag{R5.20}
+$$
+
+(`solid_mode_basis(description="rebuilt")`). For the plane-section motions $\boldsymbol\Phi_x$
+is the motion of the nodes' own positions, and it cancels the drift: a rigid motion of the
+beam strains nothing, to round-off, which no frozen carried basis meets. The loss stiffness,
+the load vectors ($\mathbf f_q = \boldsymbol\Phi^{\mathsf T}\mathbf r_s +
+\boldsymbol\Phi_x^{\mathsf T}\mathbf r_x$), the geometric stiffness and tensor, the Brazier
+terms and the recovered stresses take the same strain. `ModeBasis.fields_rate` is
+$\boldsymbol\Phi_x$; the carried rates (`stiffness_rate` and the like) are not given.
+
+The rate of the other fields is a central difference of the bases a small step (1e-3 of
+the section's size) either side, each turned onto the station's by the nearest orthogonal
+matrix, since an eigensolver's signs, order and phases are arbitrary. What is left free is a
+turn of the fields among themselves along the beam, and it has to be the one the beam code
+uses. `align_mode_basis` makes $\mathbf S_\mathrm{ref}\mathbf S^{\mathsf T} + \epsilon\mathbf I$
+symmetric (R5.12), so with $\mathbf S_x$ the rate of the signatures the fields turn at the skew
+rate $\mathbf W$ of
+
+$$
+\mathbf W\mathbf P + \mathbf P\mathbf W = \mathbf S\mathbf S_x^{\mathsf T} - \mathbf S_x\mathbf S^{\mathsf T},
+\qquad \mathbf P = \mathbf S\mathbf S^{\mathsf T} + \epsilon\mathbf I .
+\tag{R5.21}
+$$
+
+If the fields a step away do not span the station's (a mode that leaves the kept set, or a
+different number of fields), the basis has no rate and the call is refused.
+
+Which one to use:
+
+| The beam code | Description |
+|---|---|
+| takes a basis per element and continues it with `align_mode_basis` | `"rebuilt"` |
+| solves the equation close to one station (R13 §6d) with $\mathbf K + (x - x_s)\mathbf K_x$ | `"carried"` |
+
+A 4 m cantilever box (0.3 × 0.12 m, 2 mm aluminium walls, depth falling by 4 %/m, 8 elements)
+against the whole tapered body, every nodal motion of the section kept along the beam;
+errors of the tip flexibility:
+
+| One basis per element (solid GBT, 2 modes) | flap | flap rotation | twist |
+|---|---|---|---|
+| carried | −10.9 % | −14.0 % | −3.4 % |
+| prismatic | 0.0 % | −0.3 % | +2.0 % |
+| rebuilt | −0.1 % | −0.3 % | −0.1 % |
+
+The twist is the distortion that a torque drives on a tapered box (§3.12): a prismatic
+basis has the modes but not the taper that loads them, and the `"beam"` basis has no modes
+to load (−2.7 % either way).
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -610,6 +686,12 @@ effect of the taper on all three tip results within 0.6 %.
 lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
 times it in shear without $\mathbf S$, for caps half and one thickness inside), $S = 1 - 2e/H$ within 2 %, and
 the layup derivatives against rebuilt sections.
+
+`tests/test_mode_basis_rebuilt.py` checks §3.15: rigid motions of the beam free of energy,
+stress and thermal work ($10^{-10}$; straight, and curved and twisted, the three kinds); the
+cantilever of its table; the fields' rate against a difference of aligned neighbours; the
+stiffness, thermal load vector and geometric tensor against integrals of the recovered
+stresses; and the contract in frame B.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 
