@@ -317,6 +317,11 @@ reproduces its stresses (1e-7), and the free beam's state with its eigenstress i
 free; the exposure gradient with respect to a load's amplitude against a central
 difference.
 
+`tests/test_mode_basis_stresses.py`: the stresses of a mode-basis state in section, material and
+wall axes and on the ply interfaces, against the recovery of the six unit forces on the beam basis
+(to $10^{-7}$), the ply check's `mode_influence`, the basis in frame B and turned, and a heated free
+beam, which is stress free.
+
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 
 ## 8. References
@@ -325,8 +330,3 @@ The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 laminate-constitutive-model's
 [R8](https://samhughes-fea.github.io/laminate-constitutive-model/r/R8_ply_recovery.html) and
 [R9](https://samhughes-fea.github.io/laminate-constitutive-model/r/R9_failure.html).
-
-`tests/test_mode_basis_stresses.py`: the stresses of a mode-basis state in section, material and
-wall axes and on the ply interfaces, against the recovery of the six unit forces on the beam basis
-(to $10^{-7}$), the ply check's `mode_influence`, the basis in frame B and turned, and a heated free
-beam, which is stress free.
