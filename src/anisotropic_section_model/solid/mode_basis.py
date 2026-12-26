@@ -453,7 +453,6 @@ class ModeBasis:
 # ---------------------------------------------------------------------- #
 class _Operators:
     def __init__(self, analysis) -> None:
-        analysis.mesh.require("a mode basis")
         self.analysis = analysis
         self.tapered = getattr(analysis, "taper_rates", None) is not None
 
@@ -676,6 +675,8 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
+    if geometric or prestress_loads or geometric_tensor or brazier:
+        analysis.mesh.require("a mode basis' geometric stiffness")
     ops = _Operators(analysis)
     G = ops.metric
     P = ops.plane

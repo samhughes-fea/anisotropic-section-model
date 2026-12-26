@@ -121,9 +121,13 @@ puts what the solver knows of a section's unknowns behind one interface
 (`solid.node_map.NodeMap`), with every solid result unchanged. T1.2 adds the walls as a mesh for
 the solid engine's solver (`solid.WallMesh`, [0011](../decisions/0011-shear-deformable-walls.md),
 R2 section 3.12): straight sections' 6 x 6, mass, restrained warping, ply stresses and the
-section contract, with every other output refused by name until its step. Next: curved, twisted
-and tapered sections and thermal loads on these walls (T1.3), then the spectrum and mode bases
-(T1.4).
+section contract, with every other output refused by name until its step. T1.3 part 1 adds
+curved and twisted sections and the free strains and residual stresses of thermal and moisture
+loads. T1.4 adds the static spectrum and the mode bases, and a mode basis in the thin-walled
+contract (`SectionAnalysis.from_thin_walled(mode_basis=)`, v3.22). Next: loads distributed along
+the beam and thermal end zones (T2), which the spectrum carries, and tapered sections on these
+walls (T1.3 part 2: walls that turn along the beam change how the unknowns make the nodal field,
+which the solver does not yet take).
 
 ```{mermaid}
 flowchart TB

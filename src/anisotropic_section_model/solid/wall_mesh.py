@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -89,16 +89,16 @@ class WallMesh(SectionMesh):
 
     Notes
     -----
-    So far it gives a straight section's 6 x 6, mass, restrained warping and stresses. Other
-    outputs raise ``NotImplementedError``. The ply stresses in the wall's plane are those of
-    laminate theory. The transverse shears have the right resultant but not the right shape
-    through the wall, and ``strain`` leaves out the thickness change.
+    So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, static
+    spectrum and mode bases of straight, curved and twisted sections. Other outputs raise
+    ``NotImplementedError``. The ply stresses in the wall's plane are those of laminate theory.
+    The transverse shears have the right resultant but not the right shape through the wall,
+    and ``strain`` leaves out the thickness change.
     """
 
     heights: List[Tuple[float, float]] = field(default_factory=list)
     joints: npt.NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     shear_scale: Dict[int, Array] = field(default_factory=dict)
-
     # ------------------------------------------------------------------ builder
     @classmethod
     def from_thin_walled(cls, section, laminates: Mapping[int, Any], elements_along: int = 1,  # type: ignore[override]
@@ -266,9 +266,52 @@ class WallMesh(SectionMesh):
     def element_loss_stiffness(self, e: int) -> Array:
         return np.zeros((6, 6))                              # damping_matrix refuses (``require``)
 
+    def free_stretch(self, free_strains: Array, points: Sequence[Any]):
+        """The walls' free thickening: ``g = w(zeta) n`` with ``dw/dzeta`` the free strain along
+        the normal, zero on the reference line. The walls' unknowns keep the normal's length, so
+        this field is added as known; on a curved or twisted beam it strains the wall (R2
+        section 3.12)."""
+        normal = np.array([[-np.sin(a), np.cos(a)] for a in np.radians(self.alpha)])
+        first: Dict[int, int] = {}
+        for k, p in enumerate(points):
+            first.setdefault(p.element, k)
+        along = {e: self.elements[e].size // 2 for e in first}
+        # the free normal strain of each ply at each Gauss station along its wall element
+        e_n = {e: np.array([[normal[e] @ _in_plane(free_strains[first[e] + 2 * i + j]) @ normal[e] for j in (0, 1)]
+                            for i in range(along[e])]).mean(axis=1) for e in first}
+        stacks: Dict[int, List[int]] = {}
+        assert self.stations is not None
+        for e in first:
+            station = self.stations[e]
+            assert station is not None
+            stacks.setdefault(int(station), []).append(e)
+        g = np.zeros((len(points), 3))
+        grad = np.zeros((len(points), 2, 3))
+        for stack in stacks.values():
+            for e in stack:
+                n, origin = normal[e], self.nodes[self.elements[e][0]]
+                for i in range(along[e]):
+                    for j in (0, 1):
+                        k = first[e] + 2 * i + j
+                        zeta = float((np.array([points[k].y, points[k].z]) - origin) @ n)
+                        w = 0.0
+                        for other in stack:                  # the plies between the reference line and the point
+                            lo, hi = self.heights[other]
+                            a, b = (max(lo, 0.0), min(hi, zeta)) if zeta > 0.0 else (max(lo, zeta), min(hi, 0.0))
+                            if b > a:
+                                w += (1.0 if zeta > 0.0 else -1.0) * (b - a) * e_n[other][i]
+                        g[k, 1:] = w * n
+                        grad[k, :, 1:] = e_n[e][i] * np.outer(n, n)
+        return g, grad
+
     def require(self, what: str) -> None:
         raise NotImplementedError(f"{what} is not available for shear-deformable walls (WallMesh) yet; mesh the walls "
                                   "with SectionMesh.from_thin_walled")
+
+
+def _in_plane(strain: Array) -> Array:
+    """The section-plane part (2, 2) of a strain in Voigt order ``VOIGT`` (engineering shear)."""
+    return np.array([[strain[1], 0.5 * strain[3]], [0.5 * strain[3], strain[2]]])
 
 
 def _condensed(C: Array, scale: Array) -> Array:

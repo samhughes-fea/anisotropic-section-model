@@ -338,6 +338,12 @@ def _is_section_load(load) -> bool:
     return isinstance(load, SectionLoad)
 
 
+def _ply_rows(st) -> Array:
+    """A wall point's ply stresses (points through the wall, 6), in the checks' order."""
+    return np.array([[p.stress_ply[0], p.stress_ply[1], p.sigma_nn, p.tau_23, p.tau_13, p.stress_ply[2]]
+                     for p in st.plies])
+
+
 def _hygro_response(analysis, load, convert: Optional[Callable[[Any], Any]] = None):
     """The engine response of a thermal load: given (``HygrothermalBeamLoad`` or the
     analysis' own response) or solved here."""
@@ -782,7 +788,8 @@ class SectionStrength:
         from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
 
         an, plan, ppp = self._recovery
-        d = _engine_section_derivative(an, param)
+        faces = getattr(an, "junctions", "points") != "points"
+        d = _engine_section_derivative(an, param, ends=not faces)     # the ends' share: _ends_share
         nd = an.n_law_dof
         if d.warping_fields is None or d.beam_strains is None:  # a laminate the section does not use
             dW0 = dW1 = np.zeros((nd, 6))
@@ -816,7 +823,61 @@ class SectionStrength:
             for r in kept_rows:
                 out[row] = block[r]
                 row += 1
-        return out
+        return out + self._ends_share(param) if faces and d.warping_fields is not None else out
+
+    def _ends_share(self, param, key: Optional[str] = None) -> Array:
+        """The share of a layup derivative that comes from the faces the walls end at
+        (``junctions="faces"``, R8 section 3.20): the difference of the stresses of the section
+        with its laws held and its ends moved (``layup_sensitivity._moved_ends``). Each sampling
+        point keeps its fraction of its wall's own span, as it keeps its fraction through its
+        ply, so a point at a wall's end stays at the end. Under the section forces, or under
+        the superposed load ``key``."""
+        from anisotropic_section_model.thin_walled.layup_sensitivity import _moved_ends, _rate
+        from anisotropic_section_model.thin_walled.section_analysis import T_RATE
+        from anisotropic_section_model.thin_walled.stress_recovery import wall_point_stress
+
+        assert self._recovery is not None
+        an, plan, ppp = self._recovery
+        geometry = an.section
+
+        def stresses(c) -> Array:
+            resp = None if key is None else c.hygrothermal(self._load_of[key].load)
+            rows: List[Array] = []
+            for wid, s, _, kept_rows in plan:
+                w = geometry.wall(wid)
+                lam = an.laminates[w.laminate_id]
+                s0, s1 = an.wall_span(wid)
+                c0, c1 = c.wall_span(wid)
+                sc = c0 + (s - s0) / (s1 - s0) * (c1 - c0)
+                ends = c.element_ends(wid)
+                j = int(np.clip(np.searchsorted(ends, sc, side="right") - 1, 0, len(ends) - 2))
+                span = (float(ends[j]), float(ends[j + 1]))
+                pos = c.point_at(wid, float(sc)).position
+                if resp is None:
+                    cols = []
+                    for i in range(6):
+                        f = np.zeros(6)
+                        f[i] = 1.0
+                        fx = T_RATE @ f
+                        field = (lambda ss, f=f, fx=fx: (c.law_strains_at(wid, ss, f), c.law_strains_at(wid, ss, fx)))
+                        st = wall_point_stress(lam, field, wid, float(sc), pos, span, c.hoop, ppp)
+                        cols.append(_ply_rows(st))
+                    block = np.stack(cols, axis=-1)
+                else:
+                    a, _ = geometry.endpoints(w)
+                    t = geometry.tangent(w)
+
+                    def load_field(ss):
+                        e = resp.law_strains_at(wid, ss)
+                        return e, np.zeros_like(e)
+
+                    st = wall_point_stress(lam, load_field, wid, float(sc), pos, span, c.hoop, ppp,
+                                           lambda si: resp.state_at(wid, a + si * t))
+                    block = _ply_rows(st)
+                rows.extend(block[r] for r in kept_rows)
+            return np.array(rows)
+
+        return _rate(_moved_ends(an, param), stresses)
 
     def load_influence_derivative(self, param, names: Optional[Sequence[str]] = None) -> Dict[str, Array]:
         """Exact derivative of ``load_influence`` (name -> (m, 6)) for one layup parameter, the
@@ -854,7 +915,9 @@ class SectionStrength:
         assert self._recovery is not None
         an, plan, ppp = self._recovery
         resp = self._load_of[key]
-        dr = hygrothermal_derivative(an, resp.load, param)
+        faces = getattr(an, "junctions", "points") != "points"
+        used = any(w.laminate_id == param.laminate_id for w in an.section.walls)
+        dr = hygrothermal_derivative(an, resp.load, param, ends=not faces)
         geometry = an.section
         out = np.empty_like(self._load_influence[key])
         row = 0
@@ -883,7 +946,7 @@ class SectionStrength:
             for r in kept_rows:
                 out[row] = ds[r]
                 row += 1
-        return out
+        return out + self._ends_share(param, key) if faces and used else out
 
     def stress_derivative(self, param, forces: npt.ArrayLike, reference: Sequence[float] = (0.0, 0.0),
                           order: str = "beam", *, loads: Optional[Mapping[str, float]] = None) -> Array:

@@ -25,8 +25,13 @@
   foam or balsa cores. The cross-section modes can take Mindlin walls instead
   (`gbt_wall_theory="mindlin"`), which shear in ring bending. Shear-deformable walls for the
   section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
-  [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight sections only for now; on open
-  sections they are 2 to 4 % soft in torsion. Curved walls
+  [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved and twisted sections,
+  with thermal and moisture loads, decaying modes and mode bases
+  (`from_thin_walled(mode_basis=)`); tapered sections and loads along the beam are not built on
+  them yet. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  a sandwich box, whose corners give. On open sections
+  they are 2 to 4 % soft in torsion, and their corners do not spring in with temperature as a
+  solid corner does. Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in

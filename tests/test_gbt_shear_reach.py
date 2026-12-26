@@ -1,4 +1,4 @@
-"""The GBT section's shear stiffness where walls sit off their reference line (R5 section 3.13, D6 GB-008).
+"""The GBT section's shear stiffness where walls sit off their reference line (R5 section 3.14, D6 GB-008).
 
 A box with thick caps on the inner side of its lines: the webs reach between the caps, so they carry more
 shear flow than the shear force spread over the lines' distance.

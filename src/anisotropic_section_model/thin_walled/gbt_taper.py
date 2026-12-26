@@ -90,6 +90,9 @@ class TaperedCrossSectionModes:
             raise ValueError(f"need five stations (two either side of the section), got {len(stations)}")
         if not step > 0.0:
             raise ValueError("step must be positive")
+        if any(getattr(s.analysis, "junctions", "points") != "points" for s in stations):
+            raise NotImplementedError('GBT modes of a tapered section are not built for junctions="faces" yet: '
+                                      "the faces the walls end at change along the beam with the layups")
         self.stations: Tuple[CrossSectionModes, ...] = tuple(stations)
         self.step = float(step)
         self.modes = self.stations[2]

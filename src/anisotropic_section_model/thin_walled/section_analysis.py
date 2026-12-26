@@ -315,8 +315,9 @@ class ThinWalledSectionAnalysis:
         the wall it meets (``thin_walled.junctions``). The mid-lines stay where they are; the
         part of a wall between its section point and its own material has no stiffness or mass of
         its own and carries the wall's shear flow with the transverse shear of the wall it stands
-        on. Needs ``hoop="deformable"``. Not built yet for ``initial_curvature``, GBT
-        sections (which keep ``"points"``) and the layup derivatives.
+        on. Not with ``hoop="free"``. Not built yet: the layup derivatives of the
+        Benscoter and second-order terms, of a taper coupling, of a curved section and of the GBT
+        matrices.
 
     Attributes
     ----------
@@ -356,11 +357,10 @@ class ThinWalledSectionAnalysis:
             raise ValueError(f"junctions must be one of {JUNCTION_OPTIONS}, got {junctions!r}")
         self.junctions = junctions
         if junctions == "faces":
-            if hoop != "deformable":
-                raise NotImplementedError('junctions="faces" needs hoop="deformable": a section rigid in its plane '
-                                          "is textbook shear flow, whose walls run to the section points")
-            if initial_curvature is not None and any(initial_curvature):
-                raise NotImplementedError('junctions="faces" is not built for initial_curvature yet')
+            if hoop == "free":
+                raise NotImplementedError('junctions="faces" needs hoop="deformable" (or "restrained", the section '
+                                          'under the GBT modes): with hoop="free" a section rigid in its plane is '
+                                          "textbook shear flow, whose walls run to the section points")
             from anisotropic_section_model.thin_walled.junctions import wall_ends
 
             self._ends = wall_ends(section, self.laminates)
@@ -417,11 +417,13 @@ class ThinWalledSectionAnalysis:
         self._slip_dofs: Dict[Tuple[int, int], int] = {}
         if self.deformable:
             n = self._build_in_plane_dofs(n)
-            for w in sec.walls:
-                for k, end in enumerate(self._ends[w.wall_id]):
-                    if end.shear is not None:
-                        self._slip_dofs[(w.wall_id, k)] = n
-                        n += 1
+        for w in sec.walls:
+            for k, end in enumerate(self._ends[w.wall_id]):
+                if end.shear is not None:
+                    self._slip_dofs[(w.wall_id, k)] = n
+                    n += 1
+        if not self.deformable:                   # the slips are warpings of a section rigid in its plane
+            self.n_dof = n
         self.n_law_dof = n
 
     def wall_span(self, wall_id: int) -> Tuple[float, float]:
@@ -552,18 +554,25 @@ class ThinWalledSectionAnalysis:
         Nx[0] = Nsh
         dofs = np.asarray(dof, dtype=np.int64)
         thickness = self.laminates[w.laminate_id].thickness
+        slips = [(j, self._slip_dofs[(w.wall_id, e)]) for j, e, at in ((0, 0, k == 0), (3, 1, k == last))
+                 if at and (w.wall_id, e) in self._slip_dofs]
+        if not self.deformable:
+            if slips:                             # the end's warping is its joint's plus its slip
+                B = np.hstack([B, np.zeros((4, len(slips)))])
+                Nx = np.hstack([Nx, np.zeros((4, len(slips)))])
+                for c, (j, d) in enumerate(slips, start=4):
+                    B[1, c], Nx[0, c] = dNs[j], Nsh[j]
+                dofs = np.append(dofs, [d for _, d in slips])
+            return _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
+                               w.wall_id, p, nrm, thickness, Nx[:1])
         point = _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
                             w.wall_id, p, nrm, thickness, Nx[:1])
-        if not self.deformable:
-            return point
         # the same point with all six wall strains: the four above, and those of the wall's
         # movement in the section plane (thin_walled.in_plane)
         from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rigid, ring_rotation, ring_shapes
 
         ring = ring_shapes(0.5 * (1.0 + xg), le)
         R, V = ring_rotation(t, nrm)
-        slips = [(j, self._slip_dofs[(w.wall_id, e)]) for j, e, at in ((0, 0, k == 0), (3, 1, k == last))
-                 if at and (w.wall_id, e) in self._slip_dofs]
         ne = 4 + RING_DOFS + len(slips)
         kept = list(KEPT_ROWS)
         Z6, Y6 = np.zeros((6, 6)), np.zeros((6, 6))
@@ -639,6 +648,14 @@ class ThinWalledSectionAnalysis:
             wd = self._wall_dofs[wall_id]
             dofs = np.asarray(wd[:4] if e == 0 else wd[-4:], dtype=np.int64)
             p = a + 0.5 * d * t if e == 0 else b - 0.5 * d * t
+            if not self.deformable:
+                B4, K4 = np.zeros((4, 5)), np.zeros((4, 4))
+                B4[1, 4] = (1.0 if e == 0 else -1.0) / d
+                K4[1, 1] = float(end.shear) * d
+                z4 = np.zeros((4, 6))
+                out.append(_GaussPoint(z4, z4, B4, np.zeros((4, 5)), np.append(dofs, slip), self.n_dof, K4, d, wall_id,
+                                       p, nrm, 0.0, np.zeros((1, 5))))
+                continue
             B = np.zeros((6, 5))
             B[2, 4] = (1.0 if e == 0 else -1.0) / d
             K = np.zeros((6, 6))
@@ -1458,6 +1475,9 @@ class ThinWalledSectionAnalysis:
             rho = [ply_density(p) for p in lam.lcm_plies]
             a, b = sec.endpoints(w)
             L = sec.length(w)
+            if self.junctions != "points":        # the wall's own material
+                s0, s1 = self.wall_span(w.wall_id)
+                a, b, L = a + s0 * (b - a) / L, a + s1 * (b - a) / L, s1 - s0
             nrm = np.asarray(sec.normal(w), dtype=np.float64)
             for xs, ws in zip(xg, wg):
                 mid = a + 0.5 * (1.0 + xs) * (b - a)

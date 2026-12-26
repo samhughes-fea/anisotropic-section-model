@@ -437,7 +437,30 @@ when the middle one has it, and left out when it does not, so a web starts at an
 of its own plane only. `section_taper` also counts the fibres of a wall whose points slide along it, such
 as the webs of a box that tapers in depth; a wall that slides along itself is the same surface.
 
-### 3.13 The walls' own moments in the shear force (thin-walled modes)
+### 3.13 Walls that end at each other's faces
+
+With `junctions="faces"` ([R2](R2_coupled_thin_walled.md) §3.11) the GBT section follows the
+same rule in both of its parts. The section under the modes, rigid in its plane
+(`hoop="restrained"`), ends its walls at the faces, hangs each end from its joint by a rigid
+arm and lets a buried end slip against the wall it stands on; the slips are warping unknowns,
+so the warping modes $\Omega_j$ carry them and the slip's energy enters the $b$ block. The
+frame of the distortional modes has its elements on each wall's own material. The part
+between a joint and a wall's end is rigid and free of shear, which is what the Vlasov
+hypotheses already ask of every wall, so an end with the arm $\mathbf v$ from its joint moves
+as
+
+$$
+\mathbf d_{end} = \mathbf d + \beta\,\mathbf e_x\times\mathbf v,\qquad
+\beta_{end} = \beta,\qquad u_{end} = u - \mathbf v\cdot\mathbf d .
+\tag{R5.15}
+$$
+
+On a two-cell box with 70 mm caps the slowest end effect of the 2D section (a distortion that
+decays as $e^{(-0.22\pm0.17i)x}$ per metre) is within 5 % with the rule, upright or with webs
+leaning 24°, and 15 % too slow with the walls run to the section points. The faster ones are
+not helped: the second is 21 to 32 % off either way.
+
+### 3.14 The walls' own moments in the shear force (thin-walled modes)
 
 The bending moment of a section is $M = \int N_{zz}\,\mathbf r\,ds + \int M_{zz}\,\mathbf n\,ds$,
 the walls' axial force at their reference lines and their own bending moment. Its slope is
@@ -445,7 +468,7 @@ the shear force, so
 
 \begin{equation*}
 \mathbf V = \int N_{zs}\,\mathbf t\,ds + \int M_{zz}'\,\mathbf n\,ds .
-\tag{R5.15}
+\tag{R5.16}
 \end{equation*}
 
 The second part is small for thin walls. It is not where a wall's material sits a distance
@@ -461,7 +484,7 @@ $(\mathbf I + \mathbf G)\mathbf V$, and the strains conjugate to it are
 \hat{\boldsymbol\gamma} = \mathbf S\,\boldsymbol\gamma,\qquad
 \mathbf S = (\mathbf I + \mathbf G)^{-\mathsf T},\qquad
 \boldsymbol\gamma = (\gamma_{xz}, \gamma_{yz}, \kappa_z) .
-\tag{R5.16}
+\tag{R5.17}
 \end{equation*}
 
 With all $b_j$ and $a_k$ free the GBT section then has the $6 \times 6$ of the thin-walled section
@@ -511,6 +534,8 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   station's, and layup derivatives do not see it. The five stations need the same points and walls.
   Where a web starts or stops the modes of the two sides do not match, and the shared amplitudes
   approximate the joint.
+- With `junctions="faces"` (§3.13) the tapered GBT modes (§3.12) and the layup derivatives of
+  the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
   between twist and distortion is approximate, while the energy is exact.
@@ -559,7 +584,7 @@ ellipse against its shell model. `benchmarks/gbt_changing_tube` has three such t
 the tip in flap, edge and twist: 0.71, 0.84 and 0.70 with rigid sections on the steepest one, 0.98, 0.93 and
 0.98 with six modes on changing sections; on the two gentler ones all are within 2.5 %.
 
-`tests/test_gbt_shear_reach.py` checks §3.13: on a box with thick caps on, inside and outside their
+`tests/test_gbt_shear_reach.py` checks §3.14: on a box with thick caps on, inside and outside their
 lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
 times it in shear without $\mathbf S$, for caps half and one thickness inside), $S = 1 - 2e/H$ within 2 %, and
 the layup derivatives against rebuilt sections.

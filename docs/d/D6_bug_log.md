@@ -955,7 +955,7 @@ so the second part was missing and the webs reached between the reference lines 
 between the caps.
 
 **Fix.** `CrossSectionModes._shear_reach` turns the shear strains so that the shear flow has the
-resultant the Saint-Venant solution gives it (R5 section 3.13). It enters the stiffness, the wall
+resultant the Saint-Venant solution gives it (R5 section 3.14). It enters the stiffness, the wall
 strains, the geometric and Brazier terms, the stiffness of sections that change shape and the
 layup derivatives. Sections of thin centred walls change little.
 
