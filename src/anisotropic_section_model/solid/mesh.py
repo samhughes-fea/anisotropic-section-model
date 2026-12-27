@@ -242,6 +242,10 @@ class SectionMesh:
         surface (None for a 2D mesh: ``section_loads.boundary_edges``)."""
         return None
 
+    def _for_taper(self) -> "SectionMesh":
+        """The mesh that the analysis of a tapered section takes: this one, but for walls (``WallMesh``)."""
+        return self
+
     def taper_turns(self, rates: npt.NDArray[np.float64]) -> Dict[int, npt.NDArray[np.float64]]:
         """``{element: S}`` (3n, 3n): the part ``S g`` of the rate along a tapered beam of an
         element's nodal field ``g`` that comes from the unknowns' map changing along the beam

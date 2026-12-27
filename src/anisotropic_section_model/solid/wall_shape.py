@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
-from typing import Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, Iterator, List, Mapping, Optional, Self, Sequence, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -110,9 +110,9 @@ class WallShape(SectionMesh):
     thickens: bool = False
     #: each wall of the section: its two section points and its laminate id
     walls: List[Tuple[int, int, int]] = field(default_factory=list)
-    #: per element, how many of its rows are its own (a position and a normal per wall node);
-    #: the rest are the normals of the other walls at its joints, which take no part in its
-    #: shape functions (``taper_turns`` needs them)
+    #: in the mesh of a tapered section's analysis (``taper_turns``), how many rows of each element
+    #: are its own (a position and a normal per wall node): the rest are the normals of the other
+    #: walls at its joints, which take no part in its shape functions. Empty: all are its own
     own: List[int] = field(default_factory=list)
     #: the wall ends that share a director (``_smooth_pairs``)
     smooth: List[Tuple[_End, _End]] = field(default_factory=list)
@@ -201,18 +201,20 @@ class WallShape(SectionMesh):
     def _own(self, e: int) -> int:
         return self.own[e] if self.own else int(self.elements[e].size)
 
-    def _add_joint_rows(self) -> None:
-        """Give each element the normals of the other walls at its joints (``own``)."""
+    def _for_taper(self) -> Self:
+        """This mesh with the normals of the other walls at its joints in each element (``own``)."""
+        if self.own:
+            return self
         at: Dict[int, List[int]] = {}
         for j, joint in enumerate(self.joints):
             if joint >= 0 and not self._free(int(joint)):
                 at.setdefault(int(joint), []).append(j)
-        self.own = [int(conn.size) for conn in self.elements]
-        for e, conn in enumerate(self.elements):
+        elements: List[npt.NDArray[np.int64]] = []
+        for conn in self.elements:
             mine = [int(r) // 2 for r in conn[0::2]]
             more = [2 * j + 1 for m in mine for j in at.get(int(self.joints[m]), []) if j not in mine]
-            if more:
-                self.elements[e] = np.concatenate([conn, np.array(sorted(set(more)), dtype=conn.dtype)])
+            elements.append(np.concatenate([conn, np.array(sorted(set(more)), dtype=conn.dtype)]) if more else conn)
+        return replace(self, elements=elements, own=[int(conn.size) for conn in self.elements])
 
     def element_nodes(self, e: int) -> int:
         """Rows an element must have: a position and a director for each of at least 3 wall nodes."""

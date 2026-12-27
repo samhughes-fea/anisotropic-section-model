@@ -242,5 +242,4 @@ class WallMesh(WallThickening):
             mesh._corner_laws(laminates, materials, {_point(section, a) for a, _ in smooth})
         mesh.smooth = smooth
         mesh._tilt(_tilts(mesh.smooth, lines))
-        mesh._add_joint_rows()
         return mesh

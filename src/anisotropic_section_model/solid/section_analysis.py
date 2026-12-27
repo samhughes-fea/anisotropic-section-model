@@ -648,6 +648,8 @@ class SolidSectionAnalysis:
                 self._rates = (-kZ, -kY, -kX)
         if self.taper_order != 1:
             mesh.require("a second-order taper")
+        if self.taper_rates is not None:
+            self.mesh = mesh = mesh._for_taper()
         self._turns = {} if self.taper_rates is None else mesh.taper_turns(self.taper_rates)
         self.section_id = mesh.section_id
         #: complex for the twin solved with complex moduli ``C + i C''`` (``_loss_twin``)

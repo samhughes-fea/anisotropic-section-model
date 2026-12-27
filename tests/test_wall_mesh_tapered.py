@@ -110,6 +110,15 @@ def test_point_rates_are_the_moving_meshs():
         mesh.taper_rates({1: (0.0, 0.0)})
 
 
+def test_an_element_of_the_given_mesh_has_the_rows_of_its_own_wall_only():
+    """What a taper needs of the other walls at a joint is added to the analysis's mesh, not to the one given."""
+    mesh = section(BOX, MOVING, lambda x: lam(T300, 20.0, -20.0), "rigid")
+    assert not mesh.own and {conn.size for conn in mesh.elements} == {2 * (4 + 1)}
+    tapered = SolidSectionAnalysis(mesh, taper_rates=mesh.taper_rates(MOVING)).mesh
+    assert not mesh.own and set(tapered.own) == {10} and max(conn.size for conn in tapered.elements) > 10
+    assert SolidSectionAnalysis(mesh).mesh is mesh
+
+
 def test_the_stiffness_that_holds_a_corner_drops_out(monkeypatch):
     """The corner's law is held by a stiffness: a tenfold one gives the same tapered section."""
     def laminate(x):
