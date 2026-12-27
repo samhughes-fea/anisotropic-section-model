@@ -91,6 +91,7 @@ release.
 | FD-083 | Mode bases of tapered sections for one basis per element: `solid_mode_basis(description="rebuilt")`, `ModeBasis.description`, `fields_rate`, `SectionAnalysis.from_solid(mode_basis_description=)`; contract 3.23 | [R5](../r/R5_gbt.md) §3.16 | `test_mode_basis_rebuilt.py` | #433 | 0.23.0 |
 | FD-086 | Tapered sections on shear-deformable walls (phase 3, T1.3 part 2): `SolidSectionAnalysis(WallMesh, taper_rates=, stiffness_rates=)`, walls and corners that turn along the beam; `WallMesh.taper_rates`, `SectionMesh.taper_turns` | [R2](../r/R2_coupled_thin_walled.md) §3.15 | `test_wall_mesh_tapered.py` | #469 | next |
 | FD-087 | Shear-deformable walls that end at each other's faces (phase 3): `WallMesh.from_thin_walled(junctions="faces")`; a web hangs from the normal of the wall it stands on, `thin_walled.junctions.WallEnd.grip` for the width of its foot | [R2](../r/R2_coupled_thin_walled.md) §3.16 | `test_wall_mesh_faces.py` | #474 | next |
+| FD-088 | Joints of three walls that change their angles as the plies strain (phase 3): `WallMesh.from_thin_walled(corners="straining")` gives a web's joint its law, `solid.wall_corner.joint_law` | [R2](../r/R2_coupled_thin_walled.md) §3.17 | `test_wall_joint.py` | #476 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
