@@ -5,12 +5,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply, bond_matrix_3d
 from anisotropic_section_model.solid.elements import quadrature, shape
 from anisotropic_section_model.solid.material import SolidMaterial, material_axes
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
-from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
 CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)

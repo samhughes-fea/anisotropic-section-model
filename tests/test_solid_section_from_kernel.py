@@ -17,7 +17,7 @@ from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E4
 from implicit_geometry_kernel.blade import solid_regions  # noqa: E402
 from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
 
-from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import SolidSection  # noqa: E402
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut  # noqa: E402

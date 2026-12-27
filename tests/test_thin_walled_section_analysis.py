@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from numpy.polynomial.legendre import leggauss
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.section_analysis import (

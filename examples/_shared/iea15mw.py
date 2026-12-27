@@ -18,16 +18,9 @@ from implicit_geometry_kernel import BladeGeometry
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
 from implicit_geometry_kernel.mesh import assign_sub_partitions
 from implicit_geometry_kernel.structure import SubPartition
-from shell_fem import (
-    Airfoil,
-    BladeBuilder,
-    FSDTModel,
-    Laminate,
-    Ply,
-    Station,
-)
-from laminate_constitutive_model.laminate_materials import MaterialCard
-from laminate_constitutive_model.laminate_materials_3d import ElasticProperties3D, StrengthProperties3D
+from laminate_constitutive_model import (ElasticProperties3D, FSDTModel, Laminate, MaterialCard, Ply,
+                                         StrengthProperties3D)
+from shell_fem import Airfoil, BladeBuilder, Station
 
 from .kernel_blade import mould_line_assignments
 from .private_data import private_data_file

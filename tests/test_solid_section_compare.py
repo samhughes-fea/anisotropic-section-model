@@ -127,7 +127,7 @@ def kernel_cuts():
     pytest.importorskip("implicit_geometry_kernel")
     from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 
-    from laminate_constitutive_model.laminate_mechanics import Ply
+    from laminate_constitutive_model import Ply
     from anisotropic_section_model.thin_walled import WallLaminate as WL
     from anisotropic_section_model.thin_walled.laminate import card_from_constants
 

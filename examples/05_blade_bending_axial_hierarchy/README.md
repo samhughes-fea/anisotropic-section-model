@@ -48,16 +48,16 @@ python examples/05_blade_bending_axial_hierarchy/blade_bending_axial_hierarchy.p
 
 | Model | Tip [mm] | / shell |
 |---|---:|---:|
-| Euler-Bernoulli | 3.911 | 0.756 |
-| Timoshenko, thin-wall 6 × 6 | 5.189 | 1.002 |
-| Timoshenko, shell 6 × 6 | 5.095 | 0.984 |
-| GBT, plane sections | 5.054 | 0.976 |
+| Euler-Bernoulli | 3.913 | 0.756 |
+| Timoshenko, thin-wall 6 × 6 | 5.192 | 1.003 |
+| Timoshenko, shell 6 × 6 | 5.093 | 0.984 |
+| GBT, plane sections | 5.053 | 0.976 |
 | GBT + all shear-lag modes | 5.170 | 0.999 |
 | GBT + distortion | 5.175 | 1.000 |
-| Shell | 5.177 | |
+| Shell | 5.176 | |
 
 - At L/chord = 3 the shear deflection is a quarter of the total, and Euler-Bernoulli
-  misses all of it. Thin-wall theory's 6 × 6 lands within 0.2%, and the shell's own
+  misses all of it. Thin-wall theory's 6 × 6 lands within 0.3%, and the shell's own
   6 × 6 is 1.6% stiff (its GA, measured on this short segment, is 8% higher: the Poisson
   effect of example 03 and the segment's ends, but it only changes a quarter of the
   answer).
@@ -85,10 +85,10 @@ python examples/05_blade_bending_axial_hierarchy/blade_bending_axial_hierarchy.p
 
 | Ribs | Shell: skin / webs | GBT, all modes | GBT, rigid section |
 |---|---:|---:|---:|
-| none | 3.824 / 2.276 | 3.823 / 2.389 | 2.789 / 2.659 |
-| every 0.75 m | 2.750 / 2.483 | 2.850 / 2.599 | 2.789 / 2.659 |
+| none | 3.823 / 2.275 | 3.823 / 2.389 | 2.789 / 2.659 |
+| every 0.75 m | 2.749 / 2.482 | 2.850 / 2.598 | 2.788 / 2.659 |
 
-(Timoshenko gives 2.660 mm.)
+(Timoshenko gives 2.661 mm.)
 
 - Unlike the box of example 04, the blade section's beam deflection and its distortion
   are the same order: the skin moves 44% more than the beam does and the webs 14% less,

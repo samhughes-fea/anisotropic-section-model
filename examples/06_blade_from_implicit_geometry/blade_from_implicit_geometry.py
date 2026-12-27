@@ -36,7 +36,8 @@ from _shared.binding import by_kind  # noqa: E402
 from anisotropic_section_model import ThinWalledSection
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
-from shell_fem import BladeBuilder, FSDTModel, Laminate, beam_section_properties, create_default_library
+from laminate_constitutive_model import FSDTModel, Laminate, create_default_library
+from shell_fem import BladeBuilder, beam_section_properties
 
 DATA = Path(__file__).resolve().parent / "data" / "results.json"
 SKIN_T, CAP_T, WEB_T = 0.003, 0.008, 0.002  # m: wall thicknesses, which place the walls

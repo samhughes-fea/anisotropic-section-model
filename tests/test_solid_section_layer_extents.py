@@ -15,7 +15,7 @@ from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E4
 from implicit_geometry_kernel.blade.skeleton import run_t  # noqa: E402
 from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
 from implicit_geometry_kernel.structure import LayerExtent  # noqa: E402
-from laminate_constitutive_model.laminate_mechanics import Laminate  # noqa: E402
+from laminate_constitutive_model import Laminate  # noqa: E402
 from scipy.interpolate import CubicSpline  # noqa: E402
 
 from anisotropic_section_model import SolidSection  # noqa: E402

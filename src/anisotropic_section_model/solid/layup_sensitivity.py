@@ -58,7 +58,7 @@ import numpy.typing as npt
 import scipy.sparse as sp
 
 from anisotropic_section_model.solid.elements import shape
-from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+from laminate_constitutive_model import bond_matrix_3d
 
 from anisotropic_section_model.solid.material import material_axes
 from anisotropic_section_model.solid.operator_derivative import (STILL, PointRate, _bond_pair, constraint_rate,

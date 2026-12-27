@@ -39,7 +39,7 @@ from itertools import product
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
-from laminate_constitutive_model.laminate_kinematics import FSDTModel
+from laminate_constitutive_model import FSDTModel
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.wall_line import WallLine

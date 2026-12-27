@@ -10,8 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties
-from shell_fem import Laminate, create_default_library
+from laminate_constitutive_model import HygrothermalProperties, Laminate, create_default_library
 
 from anisotropic_section_model import ThinWalledSection
 from anisotropic_section_model.section_analysis import SectionAnalysis

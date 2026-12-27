@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import (
     FORMULATION_CSV_SCHEMA,
     FormulationWriter,

@@ -41,7 +41,6 @@ from _shared.binding import by_kind  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.frames import mesh_xy  # noqa: E402
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
-from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model.section_analysis import SectionAnalysis  # noqa: E402
 from anisotropic_section_model.solid import SectionMesh  # noqa: E402
 from anisotropic_section_model.solid.from_kernel import kernel_layer_split  # noqa: E402
@@ -54,7 +53,7 @@ from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParame
                                                                      section_analysis_derivative)
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
 from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
-from laminate_constitutive_model import HygrothermalProperties  # noqa: E402
+from laminate_constitutive_model import HygrothermalProperties, Ply  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
 GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)

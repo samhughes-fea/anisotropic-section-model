@@ -105,7 +105,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
+from laminate_constitutive_model import PuckParameters
 
 from anisotropic_section_model.ply_failure import (CRITERIA, DEFAULT_GRADIENT_CRITERIA, GRADIENT_CRITERIA, Strength,
                                                    exposure_gradients, exposures, is_strength)
@@ -388,7 +388,7 @@ def _thin_responses(section, analysis, loads: Optional[Mapping[str, Any]]) -> Di
 def _to_material(analysis, element: int, sig: Array) -> Array:
     """Section-axes Voigt stresses (..., 6) of ``element`` in its material axes, the fibre
     tilt included (as ``PointStress.stress_material``; SM-019)."""
-    from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+    from laminate_constitutive_model import bond_matrix_3d
 
     from anisotropic_section_model.solid.material import material_axes
 

@@ -74,41 +74,6 @@ private solid/layup_sensitivity.py -> thin_walled.layup_sensitivity:_wall_axial_
 private solid_section.py -> solid.from_geometry:_section_mesh_from_cut
 private thin_walled/initial_curvature.py -> solid.section_analysis:_rate_map
 private thin_walled/initial_curvature.py -> solid.section_analysis:_solve_rate_system
-sibling gbt.py -> laminate_constitutive_model.laminate_kinematics
-sibling gbt.py -> laminate_constitutive_model.laminate_mechanics
-sibling ply_failure.py -> laminate_constitutive_model.laminate_materials_3d
-sibling ply_failure.py -> laminate_constitutive_model.laminate_ply_exposure
-sibling section_strength.py -> laminate_constitutive_model.laminate_materials_3d
-sibling section_strength.py -> laminate_constitutive_model.laminate_ply_exposure
-sibling solid/corner.py -> laminate_constitutive_model.laminate_materials_3d
-sibling solid/hygrothermal.py -> laminate_constitutive_model.laminate_hygrothermal
-sibling solid/hygrothermal.py -> laminate_constitutive_model.laminate_hygrothermal_profile
-sibling solid/hygrothermal_derivative.py -> laminate_constitutive_model.laminate_materials_3d
-sibling solid/jump.py -> laminate_constitutive_model.laminate_materials_3d
-sibling solid/layup_sensitivity.py -> laminate_constitutive_model.laminate_materials_3d
-sibling solid/material.py -> laminate_constitutive_model.laminate_damping
-sibling solid/material.py -> laminate_constitutive_model.laminate_hygrothermal
-sibling solid/material.py -> laminate_constitutive_model.laminate_materials_3d
-sibling solid/operator_derivative.py -> laminate_constitutive_model.laminate_materials_3d
-sibling solid/section_analysis.py -> laminate_constitutive_model.laminate_materials_3d
-sibling solid/wall_corner.py -> laminate_constitutive_model.laminate_materials_3d
-sibling solid/wall_mesh.py -> laminate_constitutive_model.laminate_kinematics
-sibling thin_wall.py -> laminate_constitutive_model.laminate_kinematics
-sibling thin_wall.py -> laminate_constitutive_model.laminate_mechanics
-sibling thin_walled/cross_section_modes.py -> laminate_constitutive_model.laminate_kinematics
-sibling thin_walled/from_geometry.py -> laminate_constitutive_model.laminate_mechanics
-sibling thin_walled/hygrothermal.py -> laminate_constitutive_model.laminate_hygrothermal
-sibling thin_walled/hygrothermal.py -> laminate_constitutive_model.laminate_hygrothermal_profile
-sibling thin_walled/hygrothermal_derivative.py -> laminate_constitutive_model.laminate_derivatives
-sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_hygrothermal
-sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_kinematics
-sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_materials
-sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_materials_3d
-sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_mechanics
-sibling thin_walled/layup_sensitivity.py -> laminate_constitutive_model.laminate_derivatives
-sibling thin_walled/stress_derivative.py -> laminate_constitutive_model.laminate_derivatives
-sibling thin_walled/stress_derivative.py -> laminate_constitutive_model.laminate_mechanics
-sibling thin_walled/trailing_edge_bond.py -> laminate_constitutive_model.laminate_mechanics
 two-way .: (modules) <-> solid
 two-way .: (modules) <-> thin_walled
 two-way .: solid <-> thin_walled

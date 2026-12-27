@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model import GeneralizedBeam, RestrainedTorsionBeam, ThinWalledSection, TimoshenkoBeam
-from shell_fem import (BoundaryConditions, Laminate, LoadCase, StructuralGlobalSolver, add_reference_node,
-    create_default_library, rigid_link)
+from laminate_constitutive_model import Laminate, create_default_library
+from shell_fem import BoundaryConditions, LoadCase, StructuralGlobalSolver, add_reference_node, rigid_link
 
 from test_torsion import _shell_box, box
 
