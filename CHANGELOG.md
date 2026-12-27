@@ -6,6 +6,10 @@
 
 - `ThinWalledSectionAnalysis.benscoter_wall_strains_at(wall_id, s)`: the wall strains per unit Benscoter strain, beside `third_order_wall_strains_at`, for a beam code's stress recovery. No result changes; `tests/golden/api.json` gains the name (#459) (#460).
 
+### Fixed
+
+- The thin-walled Benscoter stiffness bends the walls where the warping amplitude changes along the beam (R4.1, D6 GB-011, #464), so `benscoter_stiffness[7, 7]` is `warping_constant`, and `warping_inertia` takes the warping through the walls' thickness. It matters where laminates sit off their lines: on a box with caps inside their lines and `junctions="faces"`, `K[7, 7]` goes from 0.88 to 1.005 of the solid section's with 20 mm caps and from 0.60 to 0.994 with 70 mm. On centred thin walls it moves by the thickness squared (4e-5 on an I-beam with 2 mm walls). `benscoter_wall_strains_at`, `benscoter_geometric_terms` and the layup derivatives change with it; the 6 × 6, the Vlasov stiffness, GBT and the solid section do not. The 0.23.0 entry on GBT walls (#453) says that the Benscoter stiffness already bent its walls; it did not.
+
 ## [0.23.0] - 2026-12-26
 
 ### Added
