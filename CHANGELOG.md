@@ -4,6 +4,7 @@
 
 ### Added
 
+- Corners of shear-deformable walls that change their angle (phase 3 of the parity plan; no contract change). `WallMesh.from_thin_walled(corners="straining")` lets the angle between two walls follow the strains of their plies, along the wall and through it, under loads and under temperature or moisture (spring-in). Where walls turn gradually the plies' thickening stretches them round the contour (R2 section 3.14), and a sharp corner takes its law from a small 2D solve of that corner (R2 section 3.13). A pressurised box with off-axis plies, whose twist rigid corners all but lose, is within 3 % of the 2D mesh with sharp corners, 6 % where a 4 mm wall meets a 10 mm one, and 1.5 % with curved ones (4 % with [30/−10]), and a cooled pretwisted box within 3 %. The default stays `"rigid"`. New example 64, corner boxes (#452).
 - `ThinWalledSectionAnalysis.benscoter_wall_strains_at(wall_id, s)`: the wall strains per unit Benscoter strain, beside `third_order_wall_strains_at`, for a beam code's stress recovery. No result changes; `tests/golden/api.json` gains the name (#459) (#460).
 
 ### Fixed
