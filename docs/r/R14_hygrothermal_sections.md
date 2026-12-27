@@ -318,10 +318,14 @@ to first order in the taper, as `SectionLoads` solves a load on a tapered beam
 first-order terms acting on it, with the section force held at zero on the station and
 on the tapered section (`int Z^T tau_T` is the eigenstress's share of the force map). The
 rates `r_s'`, `r_x'` are central differences over the station's mesh moved at its node
-rates. The response carries the whole displacement `g` and its rate `g'`
+rates. The prismatic solution takes the prismatic station's `r_s` alone. All that the taper changes of
+the load (`r_s(0)` less that, `-r_x'(0)`, `x r_s'(0)`) belongs to the first order and enters its
+equation together with the operators' rates. `x r_s'` and `x (E_x g + G_x g')` have large torques
+that cancel, where a section turns along the beam, so neither may reach the next order alone. The solution is strictly of first order (R15 section 6b): no product of two first-order terms is kept. The section forces are therefore zero to first order. The response carries the whole displacement `g` and its rate `g'`
 (`warping_rate`), so the free beam's strain is `B g + N_x g'`. `psi_T` is the strain of
 the state's rigid fit (the gauge of section 3a), so it tends to the prismatic `psi_T`,
-straight or curved, as the taper goes to zero.
+straight or curved, as the taper goes to zero. The fit is weighted by area, so its rate along the
+beam includes that of its weights as the points move.
 
 Checks (`tests/test_hygrothermal_tapered.py`):
 
@@ -330,6 +334,9 @@ Checks (`tests/test_hygrothermal_tapered.py`):
   and curved;
 - a nearly prismatic taper gives the prismatic section's response (straight and curved,
   1e-5), and `stress_at` agrees with `point_stresses`;
+- a fibre block whose stations turn by `k` per length, its fibres along the material lines,
+  twists by `2 (alpha_1 - alpha_2) dT k` when heated (0.1 % at 0.02 rad/m, a 0.3 m wide strip, also when it
+  grows by 5 % per metre);
 - mid-span of a 2 m tapered 30 degree carbon block, half heated, solved along its span:
   the first-order free beam's stresses are within 2.4e-2 (taper scale 0.5) and 7.4e-3
   (scale 0.25) of the body's, where the station taken as prismatic misses by 7.5e-2 and
@@ -511,7 +518,7 @@ point on demand.
   basis along the beam).
 - **End zones from a truncated spectrum.** The slowest modes carry a section-level end
   zone; the stresses within a few wall thicknesses of the end need the fast modes too
-  (the residuals say how much is left). Straight, curved and twisted sections. The free beam's `psi_T`
+  (the residuals say how much is left). The free beam's `psi_T`
   and `F_T` and the mode-basis load vectors reach the section contract from 3.7
   (`SectionAnalysis.hygrothermal`, D10).
 - **The net thermal twist of a CAS box is a small difference.** Its caps' thermal torques
@@ -542,8 +549,10 @@ point on demand.
 - **Tapered end zones** (section 3h) are exact at the end to first order in the taper;
   along the zone the modes are frozen, an error of order taper times distance times the
   end zone.
-- **Not yet:** layup derivatives of the thermal forces and residual stresses (plan
-  extension E3).
+- **Layup derivatives** of the free beam, its forces and the residual stresses are in
+  [R8](R8_layup_derivatives.md): sections 3.11 and 3.15 on the 2D mesh, on every geometry, and
+  section 3.18 on straight thin-walled sections. A load that varies along the beam
+  (section 3e) has none.
 
 ## 7. Verification
 

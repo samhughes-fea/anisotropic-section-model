@@ -1,0 +1,34 @@
+# Synced from the shared development standard 0.2.1. Edit it there, not here.
+name: api
+
+# The public API is what its record says, a name that any
+# directory offers changes only with a label, and other tools and directories are entered through their
+# doors. The check is shared (standards/api-stability.md#checks).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A label the check does not read gets a group of its own, so it cancels nothing.
+  group: api-${{ github.ref }}${{ endsWith(github.event.action, 'labeled') && !endsWith(github.event.label.name, 'breaking') && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  api:
+    # A label the check does not read starts no new run.
+    if: ${{ !endsWith(github.event.action, 'labeled') || endsWith(github.event.label.name, 'breaking') }}
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-api.yml@b823667b778d742f70b7d4df4bf680e1006a6ffb # pinned by the sync
+    with:
+      guidelines-ref: "b823667b778d742f70b7d4df4bf680e1006a6ffb"
+      package: "anisotropic_section_model"
+      doors: '["anisotropic_section_model", "anisotropic_section_model.axes", "anisotropic_section_model.external", "anisotropic_section_model.gbt_alignment", "anisotropic_section_model.ply_failure", "anisotropic_section_model.section_analysis", "anisotropic_section_model.solid", "anisotropic_section_model.thin_walled"]'
+      siblings: '{"bem": ["bem"], "laminate_constitutive_model": ["laminate_constitutive_model"], "plybook": ["plybook"], "shell_fem": ["shell_fem", "shell_fem.post_processing.plots", "shell_fem.pre_processing.load_library.blade_loads", "shell_fem.processing.diagnostics.gci", "shell_fem.processing.nonlinear", "shell_fem.processing.static.results.ply_failure", "shell_fem.processing.static.results.section_loads", "shell_fem.simulation_runner.blade.blade_static_simulation", "shell_fem.simulation_runner.convergence.mesh_convergence_study", "shell_fem.verification.blade_benchmarks", "shell_fem.verification.buckling_benchmarks", "shell_fem.verification.isogeometric_benchmarks", "shell_fem.verification.nonlinear_benchmarks", "shell_fem.verification.shell_benchmarks"], "onedfem": ["onedfem", "onedfem.sections"], "rotor_dynamics": ["rotor_dynamics"]}'
+      python: '["3.11", "3.12"]'
+      system-packages: "libgeos-dev"
+      setup: "pip install -r requirements/geometry.txt -r requirements/suite.txt"
+      install: "pip install -e \".[dev]\""

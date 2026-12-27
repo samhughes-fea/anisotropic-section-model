@@ -20,6 +20,7 @@ import scipy.linalg as sl
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid.material import SolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
@@ -27,7 +28,6 @@ from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysi
 from anisotropic_section_model.solid.structured import rectangle_patch, structured_mesh
 from anisotropic_section_model.solid.taper import solid_section_taper
 from anisotropic_section_model.thin_walled import WallLaminate
-from anisotropic_section_model.thin_walled.laminate import Ply
 from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -220,7 +220,7 @@ def test_thin_box_coupling_is_first_order_and_near_resal():
     same share of Resal's at two depth rates) and near Resal's closed form (R9.5). Its caps
     couple extension and shear, which Resal's fibre model leaves out (R9 A2), so the two part
     by about 7 % here (example 42 has the other boxes)."""
-    lams = {k: WallLaminate([Ply(p.material, p.angle_deg, 0.25 * p.thickness) for p in v.plies])
+    lams = {k: WallLaminate([Ply(p.material, 0.25 * p.thickness, p.angle) for p in v.plies])
             for k, v in tt._lams().items()}
     x, dx = 0.8, 1e-3
     ratios = []
@@ -277,7 +277,7 @@ def test_contract_field_and_refusals():
 
 def test_solid_section_takes_node_rates_in_b():
     """``SolidSection(node_rates=)`` takes ``(dX/dZ, dY/dZ)`` per node in B, the mesh's
-    ``(z, y)``; the deprecated ``taper_rates`` in the mesh's axes gives the same section."""
+    ``(z, y)``."""
     from anisotropic_section_model.solid_section import SolidSection
 
     mat = SolidMaterial.isotropic(70e9, 0.3, 2700.0)
@@ -287,8 +287,3 @@ def test_solid_section_takes_node_rates_in_b():
     b = SolidSection(mesh, node_rates=rates[:, ::-1])                               # B: (X, Y) = (z, y)
     np.testing.assert_array_equal(b.analysis.taper_rates, rates)
     np.testing.assert_array_equal(b.analysis.stiffness, ref.stiffness)
-    with pytest.warns(DeprecationWarning, match="node_rates"):
-        old = SolidSection(mesh, taper_rates=rates)
-    np.testing.assert_array_equal(old.analysis.stiffness, ref.stiffness)
-    with pytest.raises(ValueError, match="not both"):
-        SolidSection(mesh, taper_rates=rates, node_rates=rates)

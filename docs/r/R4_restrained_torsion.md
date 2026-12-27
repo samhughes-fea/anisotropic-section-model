@@ -40,11 +40,19 @@ deviation shears the walls and its gradient stretches them:
 \begin{equation*}
 \Delta\gamma_{xs} = \partial_s\omega\;d,
 \qquad
-\Delta\varepsilon_{xx} = \omega\;\varphi' .
+\Delta\varepsilon_{xx} = \omega\;\varphi' ,
+\qquad
+\Delta\kappa_{xx} = \omega_{,n}\;\varphi' ,
+\qquad
+\omega_{,n} = -r_n .
 \tag{R4.1}
 \end{equation*}
 
-With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma},\ \omega\,\mathbf{e}_{\varepsilon}]$
+The last is the secondary warping: a wall's normals stay normal, so the warping at a distance $n$
+from the reference line is $\omega + n\,\omega_{,n}$, with $r_n$ the tangential distance from the shear
+centre.
+
+With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
 for the eight strains $[\boldsymbol\psi, d, \varphi']$, the section stiffness is
 
 \begin{equation*}
@@ -52,11 +60,17 @@ for the eight strains $[\boldsymbol\psi, d, \varphi']$, the section stiffness is
 \qquad
 S = K_{8,66},
 \qquad
-E\Gamma_{\text{primary}} = K_{8,77} .
+E\Gamma = K_{8,77} .
 \tag{R4.2}
 \end{equation*}
 
-Its leading $6 \times 6$ block is $\mathbf{K}$. $S$ is the stiffness of the warping
+$E\Gamma$ is (R2.14). With the axial entries $A$, $B$, $D$ of an uncoupled wall it is
+$\int (A\,\omega^2 - 2B\,\omega r_n + D\,r_n^2)\,ds$. In a centred thin wall the last two terms are
+negligible; where the laminate sits off its line $B$ and $D$ carry the offset, and on a box with 70 mm
+caps inside their lines $\int A\,\omega^2 ds$ alone is 0.60 of the solid section's $E\Gamma$ (D6 GB-011).
+The warping inertia $\int\rho\,\omega^2 dA$ takes the same linear warping through the wall.
+
+The leading $6 \times 6$ block is $\mathbf{K}$. $S$ is the stiffness of the warping
 deviation in shear; for uncoupled walls it is $I_p^G - J_m$ of (R1.12). The
 `ThinWalledSection` reports $S$ as `S_warping`, and $I_p = S + J_m$ as `Ip`.
 
@@ -218,7 +232,9 @@ leading-order model in the taper.
   more, 1d-fem.
 - On a tapered section the restrained warping (its $\mathbf K_8$ blocks and their stresses)
   is the prismatic station's: leading order in the taper (§5).
-- $\mathbf{K}_8$ leaves out the secondary (through-thickness) warping in $K_{8,77}$; $\mathbf{K}_7$ includes it.
+- The secondary (through-thickness) warping follows the twist rate $\theta'$, but $\mathbf{K}_8$ lets it
+  follow the warping amplitude $\varphi$ with the primary one, as the solid section does. The two are the
+  same in Vlasov's limit ($d = 0$).
 - On a mesh of thin walls without wall stations the solid section's $S$ includes the
   secondary warping's through-thickness shear (§5); mesh the walls with
   `SectionMesh.from_thin_walled` or `section_mesh_from_cut`.
@@ -236,6 +252,10 @@ length $\sqrt{E\Gamma/S}$ on a thin box meshed wall by wall against the thin-wal
 (within 2.5 to 6 % and 1 %, the gap growing with the wall thickness as $E\Gamma$'s does), and
 the same mesh without walls against $S + G t \oint r_t^2\,ds$;
 `tests/test_solid_benscoter.py` checks the same on a box and an I-section.
+
+`tests/test_thin_walled_junctions.py` checks $K_{8,77}$ and the warping inertia of boxes whose caps sit
+inside their reference lines against the solid section
+(`test_the_benscoter_warping_of_caps_off_their_lines_is_the_solid_sections`).
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 

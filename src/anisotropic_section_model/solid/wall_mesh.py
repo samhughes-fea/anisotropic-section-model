@@ -19,49 +19,40 @@ Its stiffness is the ply's 3D one with ``sigma_nn = 0``, its transverse shear pa
 that the laminate has the transverse shear stiffness of laminate-constitutive-model's
 ``FSDTModel("equilibrium")`` (parabolic shear in one ply, the core's shear in a sandwich).
 
-At a section point walls share one displacement and one rotation, so corners stay rigid. The
+At a section point walls share one displacement and one rotation, so corners stay rigid unless
+they are given a law of their own (``corners="straining"``, ``solid.wall_corner``). Two walls
+that turn by less than ``SMOOTH`` there are one smooth wall drawn straight: they share one
+director, on the line that halves the turn, and its height above each wall is still ``zeta``. The
 rotation about a wall's own normal strains nothing in a single wall: a point where every wall
 runs in one line, or that ends a wall, has no such unknown.
 
 See Also
 --------
-docs/r/R2_coupled_thin_walled.md, section 3.12
+solid.wall_shape, solid.wall_joints, solid.wall_thickening : the parts ``WallMesh`` is built on
+docs/r/R2_coupled_thin_walled.md, sections 3.12 and 3.13
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from functools import lru_cache
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+from dataclasses import dataclass
+from itertools import product
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
-import numpy.typing as npt
-import scipy.sparse as sp
 from laminate_constitutive_model.laminate_kinematics import FSDTModel
-from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
 
-from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_axes, material_from_card
-from anisotropic_section_model.solid.mesh import OutlineEdge, SectionMesh
-from anisotropic_section_model.solid.node_map import NodeMap
+from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
+from anisotropic_section_model.solid.wall_line import WallLine
+from anisotropic_section_model.solid.wall_shape import _SHEAR, Array, _End, _condensed, _line, _through, _tilts
+from anisotropic_section_model.solid.wall_thickening import WallThickening
 from anisotropic_section_model.thin_walled.laminate import material_lookup, ply_angle_rad
 
 __all__ = ["WallMesh"]
 
-Array = npt.NDArray[np.float64]
-
-#: walls whose directions differ by less than this sine run on in one line: the rotation about
-#: their common normal, which only the turn between them holds, is left out
-_IN_LINE = 1e-4
-#: transverse shears in wall axes, ``(tau_sn, tau_xn)``, in the order of ``VOIGT``
-_SHEAR = [3, 4]
-
-
-@lru_cache(maxsize=None)
-def _line(order: int) -> Tuple[Array, Array]:
-    """Nodes on ``[-1, 1]`` (denser at the ends) and the monomial coefficients (power, node) of
-    their Lagrange polynomials."""
-    x = np.cos(np.pi * np.arange(order, -1, -1) / order)
-    return x, np.linalg.inv(np.vander(x, order + 1, increasing=True))
+#: two walls that turn by less than this (degrees) where they meet stand for one smooth wall
+SMOOTH = 30.0
+#: the least share of a wall's length that must be left on its shorter face between tilted directors
+_SHORTEST = 0.2
 
 
 def _sqrt(A: Array) -> Array:
@@ -69,292 +60,134 @@ def _sqrt(A: Array) -> Array:
     return np.asarray((V * np.sqrt(w)) @ V.T)
 
 
-@dataclass
-class WallMesh(SectionMesh):
-    """Shear-deformable walls for ``SolidSectionAnalysis`` (build with ``from_thin_walled``).
+def _smooth_pairs(section, laminates: Mapping[int, Any], lines: Sequence[WallLine]) -> List[Tuple[_End, _End]]:
+    """The wall ends that meet as one smooth wall: they share a director there.
 
-    Rows ``2 j`` and ``2 j + 1`` of ``nodes`` are wall node ``j``: its position and its
-    director, the unit wall normal ``n = x cross s``. An element is one ply over one wall
-    element; its natural coordinates run along the wall (``xi``) and up through the ply
-    (``eta``).
-
-    Attributes
-    ----------
-    heights : list of (float, float)
-        The ply's lower and upper face above the reference line, per element.
-    joints : ndarray of int
-        Per wall node, the section point it stands at when walls meet there, or -1.
-    shear_scale : dict
-        ``{laminate_id: (2, 2)}``: the factor on the plies' transverse shear strains.
-
-    Notes
-    -----
-    So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, loads
-    along the beam, static spectrum and mode bases of straight, curved and twisted sections. Other outputs raise
-    ``NotImplementedError``. The ply stresses in the wall's plane are those of laminate theory.
-    The transverse shears have the right resultant but not the right shape through the wall,
-    and ``strain`` leaves out the thickness change.
+    At a point of several walls the pair with the smallest turn is taken first. A wall whose
+    shorter face would keep less than ``_SHORTEST`` of its length (thicker than the curve's
+    radius allows, or very short beside a turn) keeps its own normal at both ends, and so do the
+    walls it meets there.
     """
-
-    heights: List[Tuple[float, float]] = field(default_factory=list)
-    joints: npt.NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
-    shear_scale: Dict[int, Array] = field(default_factory=dict)
-    # ------------------------------------------------------------------ builder
-    @classmethod
-    def from_thin_walled(cls, section, laminates: Mapping[int, Any], elements_along: int = 1,  # type: ignore[override]
-                         order: int = 4, materials: Optional[Mapping[object, SolidMaterial]] = None) -> "WallMesh":
-        """The walls of a ``thin_walled.MidlineGeometry`` with ``WallLaminate`` s, each wall
-        ``elements_along`` elements of the given ``order``. Ply materials become
-        ``SolidMaterial.from_ply`` unless ``materials`` maps a ply's material to one."""
-        if elements_along < 1 or order < 2:
-            raise ValueError("elements_along must be at least 1 and order at least 2")
-        missing = sorted({w.laminate_id for w in section.walls} - set(laminates))
-        if missing:
-            raise ValueError(f"no laminate given for laminate ids {missing}")
-        line, _ = _line(order)
-        count: Dict[int, int] = {}
-        for w in section.walls:
-            for pid in (w.start, w.end):
-                count[pid] = count.get(pid, 0) + 1
-        nodes: List[Array] = []
-        joints: List[int] = []
-        out: Dict[str, List[Any]] = {k: [] for k in ("elements", "ids", "theta", "alpha", "plies", "heights", "stations")}
-        ids: Dict[object, int] = {}
-        mats: Dict[int, Any] = {}
-        station = 0
-        for w in section.walls:
-            a, b = (np.asarray(p, dtype=np.float64) for p in section.endpoints(w))
-            n = np.asarray(section.normal(w), dtype=np.float64)
-            t = np.asarray(section.tangent(w), dtype=np.float64)
-            lam = laminates[w.laminate_id]
-            first, last = len(joints), elements_along * order
-            for j in range(last + 1):
-                e, k = divmod(j, order)
-                u = 1.0 if j == last else (e + 0.5 * (1.0 + line[k])) / elements_along
-                nodes += [a + u * (b - a), n]
-                end = {0: w.start, last: w.end}.get(j)
-                joints.append(end if end is not None and count[end] > 1 else -1)
-            z = lam.interfaces
-            for e in range(elements_along):
-                conn = 2 * (first + e * order + np.repeat(np.arange(order + 1), 2)) + np.tile([0, 1], order + 1)
-                for k, ply in enumerate(lam.lcm_plies):
-                    if ply.material not in ids:
-                        ids[ply.material] = len(ids) + 1
-                        mats[ids[ply.material]] = _material(ply, materials)
-                    out["elements"].append(conn)
-                    out["ids"].append(ids[ply.material])
-                    out["theta"].append(float(np.degrees(ply_angle_rad(ply))))
-                    out["alpha"].append(float(np.degrees(np.arctan2(t[1], t[0]))))
-                    out["plies"].append((int(w.laminate_id), k))
-                    out["heights"].append((float(z[k]), float(z[k + 1])))
-                    out["stations"].append(station)
-                station += 1
-        mesh = cls(np.array(nodes), out["elements"], ["wall"] * len(out["elements"]), out["ids"], out["theta"],
-                   out["alpha"], mats, section_id=getattr(section, "section_id", None), plies=out["plies"],
-                   stations=out["stations"], heights=out["heights"], joints=np.array(joints, dtype=np.int64),
-                   shear_scale={int(i): _shear_scale(laminates[i], materials)
-                                for i in sorted({w.laminate_id for w in section.walls})})
-        if mesh.n_parts() > 1:
-            raise ValueError(f"section {mesh.section_id}: its walls are not joined into one piece")
-        return mesh
-
-    # ------------------------------------------------------------------ elements
-    def element_nodes(self, e: int) -> int:
-        """Rows an element must have: a position and a director for each of at least 3 wall nodes."""
-        n = int(self.elements[e].size)
-        return n if n % 2 == 0 and n >= 6 else -1
-
-    def element_shape(self, e: int, xi: float, eta: float) -> Tuple[Array, Array]:
-        """``N`` (n,) and its natural derivatives (2, n): ``N_j`` for the positions and
-        ``zeta N_j`` for the directors."""
-        order = self.elements[e].size // 2 - 1
-        _, V = _line(order)
-        k = np.arange(order + 1)
-        N = xi ** k @ V
-        dN = (k * xi ** np.maximum(k - 1, 0)) @ V
-        lo, hi = self.heights[e]
-        zeta, half = 0.5 * (lo + hi) + 0.5 * eta * (hi - lo), 0.5 * (hi - lo)
-        # xi runs along s and eta along n
-        out, grad = np.zeros(2 * order + 2), np.zeros((2, 2 * order + 2))
-        out[0::2], out[1::2] = N, zeta * N
-        grad[0, 0::2], grad[0, 1::2], grad[1, 1::2] = dN, zeta * dN, half * N
-        return out, grad
-
-    def element_quadrature(self, e: int) -> Tuple[Array, Array]:
-        """Gauss points: ``order + 1`` along the wall, two through the ply (exact on a
-        straight section)."""
-        x, wx = np.polynomial.legendre.leggauss(self.elements[e].size // 2)
-        z, wz = np.polynomial.legendre.leggauss(2)
-        return np.array([(a, b) for a in x for b in z]), np.array([p * q for p in wx for q in wz])
-
-    def _wall_stiffness(self, e: int) -> Array:
-        """The ply's stiffness in wall axes ``(x, s, n)``: ``sigma_nn = 0`` and the transverse
-        shear part scaled to the laminate's."""
-        mat = self.materials[self.material_ids[e]]
-        plies = self.plies
-        assert plies is not None and plies[e] is not None
-        return _condensed(mat.stiffness_in_section(self.theta[e], 0.0), self.shear_scale[plies[e][0]])  # type: ignore
-
-    def element_stiffness(self, e: int) -> Array:
-        """Stiffness (6, 6) of the ply in section axes, as a wall carries it (class notes)."""
-        T = bond_matrix_3d(material_axes(0.0, self.alpha[e], 0.0))
-        C = T @ self._wall_stiffness(e) @ T.T
-        return np.asarray(0.5 * (C + C.T))
-
-    def axial_modulus(self, e: int) -> float:
-        """Axial modulus with ``sigma_ss = sigma_nn = 0`` and the shear strains held."""
-        C = self._wall_stiffness(e)
-        return float(C[0, 0] - C[0, 1] ** 2 / C[1, 1])
-
-    # ------------------------------------------------------------------ what the solver reads
-    def node_map(self) -> NodeMap:
-        """Unknowns ``(u_x, u_y, u_z, omega_x)`` and the turn of the normal along the beam:
-        ``beta_x`` at a wall node, ``(omega_y, omega_z)`` at a joint of walls that do not run
-        in one line."""
-        groups: Dict[object, List[int]] = {}
-        for j, joint in enumerate(self.joints):
-            groups.setdefault(("node", j) if joint < 0 else ("joint", int(joint)), []).append(j)
-        rows: List[int] = []
-        cols: List[int] = []
-        vals: List[float] = []
-        left: Tuple[List[int], List[int], List[float]] = ([], [], [])
-        axial: List[int] = []
-        in_plane: List[int] = []
-        first = 0
-        for members in groups.values():
-            normals = self.nodes[2 * np.array(members) + 1]
-            normals = normals / np.linalg.norm(normals, axis=1)[:, None]
-            ref = normals[0]
-            in_line = bool(np.all(np.abs(ref[0] * normals[:, 1] - ref[1] * normals[:, 0]) < _IN_LINE))
-            size = 5 if in_line else 6
-            block = np.zeros((6 * len(members), size))
-            for i, (ny, nz) in enumerate(normals):
-                block[6 * i:6 * i + 3, :3] = np.eye(3)
-                block[6 * i + 4, 3], block[6 * i + 5, 3] = -nz, ny                    # omega_x (x cross n)
-                block[6 * i + 3, 4:] = [np.sign(ref @ (ny, nz))] if in_line else [nz, -ny]
-            full = np.concatenate([np.arange(6 * j, 6 * j + 6) for j in members])
-            for target, M, r, c in ((None, block, full, first + np.arange(size)),
-                                    (left, np.linalg.pinv(block), first + np.arange(size), full)):
-                at, to = np.nonzero(np.abs(M) > 1e-15)
-                R, C, V = (rows, cols, vals) if target is None else target
-                R.extend(r[at])
-                C.extend(c[to])
-                V.extend(M[at, to])
-            axial += [first, *range(first + 4, first + size)]
-            in_plane += [first + 1, first + 2, first + 3]
-            first += size
-        nf = 3 * self.nodes.shape[0]
-        return NodeMap(sp.csr_matrix((vals, (rows, cols)), shape=(nf, first)), np.array(axial, dtype=np.int64),
-                       np.array(in_plane, dtype=np.int64),
-                       left=sp.csr_matrix((left[2], (left[0], left[1])), shape=(first, nf)))
-
-    @property
-    def translation(self) -> Array:
-        return np.tile([1.0, 0.0], self.nodes.shape[0] // 2)
-
-    @property
-    def size(self) -> float:
-        """The larger extent of the walls' reference lines [m]."""
-        return float(np.ptp(self.nodes[0::2], axis=0).max())
-
-    def _links(self) -> Iterator[Tuple[int, int]]:
-        seen: Dict[int, int] = {}
-        for j, joint in enumerate(self.joints):
-            if joint >= 0:
-                yield 2 * j, 2 * seen.setdefault(int(joint), j)
-
-    def element_loss_stiffness(self, e: int) -> Array:
-        return np.zeros((6, 6))                              # damping_matrix refuses (``require``)
-
-    def free_stretch(self, free_strains: Array, points: Sequence[Any]):
-        """The walls' free thickening: ``g = w(zeta) n`` with ``dw/dzeta`` the free strain along
-        the normal, zero on the reference line. The walls' unknowns keep the normal's length, so
-        this field is added as known; on a curved or twisted beam it strains the wall (R2
-        section 3.12)."""
-        normal = np.array([[-np.sin(a), np.cos(a)] for a in np.radians(self.alpha)])
-        first: Dict[int, int] = {}
-        for k, p in enumerate(points):
-            first.setdefault(p.element, k)
-        along = {e: self.elements[e].size // 2 for e in first}
-        # the free normal strain of each ply at each Gauss station along its wall element
-        e_n = {e: np.array([[normal[e] @ _in_plane(free_strains[first[e] + 2 * i + j]) @ normal[e] for j in (0, 1)]
-                            for i in range(along[e])]).mean(axis=1) for e in first}
-        stacks: Dict[int, List[int]] = {}
-        assert self.stations is not None
-        for e in first:
-            station = self.stations[e]
-            assert station is not None
-            stacks.setdefault(int(station), []).append(e)
-        g = np.zeros((len(points), 3))
-        grad = np.zeros((len(points), 2, 3))
-        for stack in stacks.values():
-            for e in stack:
-                n, origin = normal[e], self.nodes[self.elements[e][0]]
-                for i in range(along[e]):
-                    for j in (0, 1):
-                        k = first[e] + 2 * i + j
-                        zeta = float((np.array([points[k].y, points[k].z]) - origin) @ n)
-                        w = 0.0
-                        for other in stack:                  # the plies between the reference line and the point
-                            lo, hi = self.heights[other]
-                            a, b = (max(lo, 0.0), min(hi, zeta)) if zeta > 0.0 else (max(lo, zeta), min(hi, 0.0))
-                            if b > a:
-                                w += (1.0 if zeta > 0.0 else -1.0) * (b - a) * e_n[other][i]
-                        g[k, 1:] = w * n
-                        grad[k, :, 1:] = e_n[e][i] * np.outer(n, n)
-        return g, grad
-
-    def outline(self) -> List[OutlineEdge]:
-        """Both faces of every wall element, and the end faces of walls that end free, each
-        counter-clockwise round the wall. Faces run the length of the reference line: at a
-        corner they overlap inside it and leave a gap outside."""
-        assert self.stations is not None
-        stacks: Dict[int, List[int]] = {}
-        for e, station in enumerate(self.stations):
-            assert station is not None
-            stacks.setdefault(int(station), []).append(e)
-        ends: Dict[int, int] = {}
-        for stack in stacks.values():
-            for j in self.elements[stack[0]][[0, -2]] // 2:
-                ends[int(j)] = ends.get(int(j), 0) + 1
-        out: List[OutlineEdge] = []
-
-        def edge(e: int, at: List[Tuple[float, float, float]], along: int, sign: float) -> None:
-            shapes = [(w, *self.element_shape(e, xi, eta)) for w, xi, eta in at]
-            middle = self.element_shape(e, *((0.0, at[0][2]) if along == 0 else (at[0][1], 0.0)))[0]
-            conn = self.elements[e]
-            out.append((conn, middle @ self.nodes[conn], [(w, N, sign * dN[along]) for w, N, dN in shapes]))
-
-        x, wx = np.polynomial.legendre.leggauss(self.elements[0].size // 2)
-        for stack in stacks.values():
-            low = min(stack, key=lambda e: self.heights[e][0])
-            top = max(stack, key=lambda e: self.heights[e][1])
-            edge(low, [(w, a, -1.0) for a, w in zip(x, wx)], 0, 1.0)
-            edge(top, [(w, a, 1.0) for a, w in zip(x, wx)], 0, -1.0)
-            for row, xi in ((0, -1.0), (-2, 1.0)):
-                j = int(self.elements[low][row]) // 2
-                if self.joints[j] < 0 and ends[j] == 1:
-                    for e in stack:
-                        edge(e, [(w, xi, b) for b, w in zip(x, wx)], 1, xi)
-        return out
-
-    def require(self, what: str) -> None:
-        raise NotImplementedError(f"{what} is not available for shear-deformable walls (WallMesh) yet; mesh the walls "
-                                  "with SectionMesh.from_thin_walled")
+    walls = list(section.walls)
+    at: Dict[int, List[_End]] = {}
+    for i, w in enumerate(walls):
+        at.setdefault(w.start, []).append((i, 0))
+        at.setdefault(w.end, []).append((i, 1))
+    pairs: List[Tuple[_End, _End]] = []
+    for ends in at.values():
+        turns = []
+        for m, a in enumerate(ends):
+            for b in ends[m + 1:]:
+                ta, tb = _through(a, b, lines)
+                turn = float(np.arctan2(ta[0] * tb[1] - ta[1] * tb[0], ta @ tb))
+                if abs(turn) < np.radians(SMOOTH):
+                    turns.append((abs(turn), a, b))
+        taken = set()
+        for _, a, b in sorted(turns):
+            if a not in taken and b not in taken:
+                taken |= {a, b}
+                pairs.append((a, b))
+    while True:
+        tilts = _tilts(pairs, lines)
+        folded = {i for i, _ in tilts if _folds(laminates[walls[i].laminate_id].interfaces, lines[i],
+                                                tilts.get((i, 0), 0.0), tilts.get((i, 1), 0.0))}
+        if not folded:
+            return pairs
+        pairs = [(a, b) for a, b in pairs if a[0] not in folded and b[0] not in folded]
 
 
-def _in_plane(strain: Array) -> Array:
-    """The section-plane part (2, 2) of a strain in Voigt order ``VOIGT`` (engineering shear)."""
-    return np.array([[strain[1], 0.5 * strain[3]], [0.5 * strain[3], strain[2]]])
+def _folds(z: Sequence[float], line: WallLine, first: float, last: float) -> bool:
+    """Whether a face of a wall is left shorter than ``_SHORTEST`` of the wall by directors with
+    these tilts at its ends."""
+    turn = 0.0
+    if line.curve is not None:
+        at = [line.tangent(u) for u in np.linspace(0.0, 1.0, 17)]
+        turn = sum(float(np.arctan2(a[0] * b[1] - a[1] * b[0], a @ b)) for a, b in zip(at, at[1:]))
+    spread = last - first - turn
+    return min(float(z[0]) * spread, float(z[-1]) * spread) < (_SHORTEST - 1.0) * line.length
 
 
-def _condensed(C: Array, scale: Array) -> Array:
-    """``C`` in wall axes with ``sigma_nn = 0`` and its transverse shear strains scaled."""
-    C = C - np.outer(C[:, 2], C[2]) / C[2, 2]
-    C[2], C[:, 2] = 0.0, 0.0
-    Q = np.eye(6)
-    Q[np.ix_(_SHEAR, _SHEAR)] = scale
-    return np.asarray(Q.T @ C @ Q)
+def _point(section, end: _End) -> int:
+    w = section.walls[end[0]]
+    return int((w.start, w.end)[end[1]])
+
+
+def _ends_at_faces(section, laminates, lines: Sequence[WallLine]):
+    """``thin_walled.junctions.wall_ends``; with curved walls, point by point on the walls' tangents there."""
+    from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, wall_ends
+
+    if all(line.curve is None for line in lines):
+        return wall_ends(section, laminates)
+    out: Dict[int, List[Any]] = {w.wall_id: [None, None] for w in section.walls}
+    for pid, place in section.points.items():
+        points: Dict[int, Any] = {0: tuple(place)}
+        walls: List[Any] = []
+        sides: List[Tuple[int, int]] = []
+        for w, line in zip(section.walls, lines):
+            for side in (0, 1):
+                if (w.start, w.end)[side] == pid:
+                    k = len(walls) + 1
+                    away = (1.0 - 2.0 * side) * line.length * line.tangent(float(side))
+                    points[k] = tuple(np.asarray(place, dtype=np.float64) + away)
+                    walls.append(MidlineWall(k, *((k, 0) if side else (0, k)), w.laminate_id))
+                    sides.append((w.wall_id, side))
+        if len(walls) < 2:
+            continue
+        ids = {k + 1: wall_id for k, (wall_id, _) in enumerate(sides)}
+        local = wall_ends(MidlineGeometry(points, walls), laminates)
+        for k, (wall_id, side) in enumerate(sides):
+            end = local[k + 1][side]
+            out[wall_id][side] = end if end.host is None else end._replace(host=ids[end.host])
+    return out
+
+
+def _wall_cuts(section, laminates, lines: Sequence[WallLine], smooth: Sequence[Tuple[_End, _End]],
+               straining: bool) -> Tuple[Dict[int, List[Tuple[float, int]]], Dict[int, Array], Dict[int, Tuple[Tuple[float, float], float]]]:
+    """Where each wall's own part starts, ends and carries another wall (``junctions="faces"``).
+
+    Returns ``{wall id: [(fraction of the wall, joint), ...]}`` in order along the wall,
+    ``{joint: its place}`` and the feet's ``WallMesh.grips``. A joint is a section point, the point
+    where two mid-planes meet, or, under a wall that leans, the foot of the normal through its end
+    (numbered on from the points). ``smooth`` walls carry on through their section point.
+    With ``straining`` corners, whose laws read the walls' strains at the joint, a foot within the
+    host's thickness of the section point stands at it: the part of the host in between would be
+    too short to have strains of its own.
+    """
+    ends = _ends_at_faces(section, laminates, lines)
+    walls = {w.wall_id: (w, line) for w, line in zip(section.walls, lines)}
+    places = {int(p): np.asarray(x, dtype=np.float64) for p, x in section.points.items()}
+    cuts: Dict[int, List[Tuple[float, int]]] = {i: [] for i in walls}
+    feet: Dict[Tuple[int, float], int] = {}
+    grips: Dict[int, Tuple[Tuple[float, float], float]] = {}
+    carries_on = {end for pair in smooth for end in pair}
+    for number, (i, (w, line)) in enumerate(walls.items()):
+        for side, (pid, end) in enumerate(zip((w.start, w.end), ends[i])):
+            joint = int(pid)
+            if end is None or (number, side) in carries_on or (end.host is None and end.rise == 0.0):
+                cuts[i].append((float(side), joint))          # walls that carry on meet at the section point
+                continue
+            clear = float(end.clear)
+            if end.host is None:
+                sign = 1.0 if side == 0 else -1.0
+                at = float(side)
+                places[joint] = (np.asarray(section.points[pid], dtype=np.float64) + sign * clear * line.tangent(at)
+                                 + end.rise * line.normal(at))
+            else:
+                host, under = walls[end.host]
+                foot = 0.0 if host.start == pid else 1.0
+                near = np.ptp(laminates[host.laminate_id].interfaces) if straining else 1e-9 * line.length
+                if abs(end.lean) > near:
+                    foot += (1.0 - 2.0 * foot) * float(end.lean) / under.length
+                    key = (end.host, round(foot, 9))
+                    if key not in feet:
+                        feet[key] = joint = max(places) + 1
+                        places[joint] = under.at(foot)
+                        cuts[end.host].append((foot, joint))
+                    joint = feet[key]
+                n_y, n_z = under.normal(foot)
+                grips[joint] = ((float(n_y), float(n_z)), max(float(end.grip), grips.get(joint, ((0.0, 0.0), 0.0))[1]))
+            cuts[i].append((side + (1.0 - 2.0 * side) * clear / line.length, joint))
+    return {i: sorted(c) for i, c in cuts.items()}, places, grips
 
 
 def _material(ply, materials: Optional[Mapping[object, SolidMaterial]]) -> AnySolidMaterial:
@@ -374,3 +207,138 @@ def _shear_scale(lam, materials: Optional[Mapping[object, SolidMaterial]]) -> Ar
     r = _sqrt(P)
     ri = np.linalg.inv(r)
     return ri @ _sqrt(r @ H @ r) @ ri
+
+
+@dataclass
+class WallMesh(WallThickening):
+    """Shear-deformable walls for ``SolidSectionAnalysis`` (build with ``from_thin_walled``).
+
+    Rows ``2 j`` and ``2 j + 1`` of ``nodes`` are wall node ``j``: its position and its
+    director: the unit wall normal ``n = x cross s``, or ``n`` tilted along the wall where it runs
+    smoothly on into the next wall (``SMOOTH``). The part of a director along ``n`` is always 1.
+    An element is one ply over one wall element; its natural coordinates run along the wall
+    (``xi``) and up through the ply (``eta``).
+
+    Attributes
+    ----------
+    heights : list of (float, float)
+        The ply's lower and upper face above the reference line, per element.
+    joints : ndarray of int
+        Per wall node, the section point it stands at when walls meet there, or -1.
+    shear_scale : dict
+        ``{laminate_id: (2, 2)}``: the factor on the plies' transverse shear strains.
+    corner_laws : dict
+        ``{section point: CornerLaw}``: the corners whose angle changes as the walls strain
+        (``solid.wall_corner``). The others are rigid.
+    joint_laws : dict
+        ``{section point: JointLaw}``: the same for joints of three or more walls.
+
+    Notes
+    -----
+    So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, loads
+    along the beam, static spectrum and mode bases of straight, curved and twisted sections, and
+    the 6 x 6 and stresses of tapered ones. Other outputs raise
+    ``NotImplementedError``. The ply stresses in the wall's plane are those of laminate theory.
+    The transverse shears have the right resultant but not the right shape through the wall,
+    and ``strain`` leaves out the thickness change.
+    """
+
+    # ------------------------------------------------------------------ builder
+    @classmethod
+    def from_thin_walled(cls, section, laminates: Mapping[int, Any],  # type: ignore[override]
+                         elements_along: int = 1, order: int = 4, materials: Optional[Mapping[object, SolidMaterial]] = None,
+                         corners: str = "rigid", junctions: str = "points") -> "WallMesh":
+        """The walls of a ``thin_walled.MidlineGeometry`` with ``WallLaminate`` s, each wall
+        ``elements_along`` elements of the given ``order``. Ply materials become
+        ``SolidMaterial.from_ply`` unless ``materials`` maps a ply's material to one.
+
+        Two walls that turn by less than 30 degrees where they meet are one smooth wall.
+        ``corners="rigid"`` keeps the angle between the others.
+        ``corners="straining"`` lets a corner of two walls change it as the plies strain along
+        and through the walls (R2 section 3.13): each different corner is solved once as a small
+        2D section. That section has the corner
+        ``SectionMesh.from_thin_walled`` gives walls drawn this way: mitred if one wall ends and
+        the other starts there with the same ply thicknesses, else one standing on the other.
+        A point where three walls meet, two of them nearly in line, takes its law from a small
+        2D section too (R2 section 3.17). Other joints stay rigid. Smooth walls bend by the same
+        effect where they are curved (R2 section 3.14).
+
+        ``junctions="points"`` runs every wall to its section points. ``"faces"`` ends a wall
+        at the face of the wall it stands on, and two walls at a corner where their mid-planes
+        meet (``thin_walled.junctions``, R2 section 3.11). A wall's end then hangs from the normal of
+        the wall it stands on, which shears, so the foot slips as far as that wall lets it."""
+        if junctions not in ("points", "faces"):
+            raise ValueError(f"junctions must be 'points' or 'faces', got {junctions!r}")
+        if corners not in ("rigid", "straining"):
+            raise ValueError(f"corners must be 'rigid' or 'straining', got {corners!r}")
+        if elements_along < 1 or order < 2:
+            raise ValueError("elements_along must be at least 1 and order at least 2")
+        missing = sorted({w.laminate_id for w in section.walls} - set(laminates))
+        if missing:
+            raise ValueError(f"no laminate given for laminate ids {missing}")
+        line, _ = _line(order)
+        count: Dict[int, int] = {}
+        for w in section.walls:
+            for pid in (w.start, w.end):
+                count[pid] = count.get(pid, 0) + 1
+        lines = [WallLine(section.points[w.start], section.points[w.end]) for w in section.walls]
+        smooth = _smooth_pairs(section, laminates, lines)
+        cuts, places, grips = _wall_cuts(section, laminates, lines, smooth, corners == "straining") if junctions == "faces" else ({}, {}, {})
+        nodes: List[Array] = []
+        joints: List[int] = []
+        offsets: List[Array] = []
+        spans: List[Tuple[int, float]] = []
+        out: Dict[str, List[Any]] = {k: [] for k in ("elements", "ids", "theta", "alpha", "plies", "heights", "stations", "curved")}
+        ids: Dict[object, int] = {}
+        mats: Dict[int, Any] = {}
+        station = 0
+        for number, (wall, w) in enumerate(zip(lines, section.walls)):
+            lam = laminates[w.laminate_id]
+            # the wall's own part, cut where another wall stands on it: (fraction, joint) of each cut
+            at = cuts.get(w.wall_id, [(0.0, w.start), (1.0, w.end)])
+            n_elements = elements_along * (len(at) - 1)
+            first, last = len(joints), elements_along * order
+            # each part has its own nodes, so that the wall can bend sharply under a foot
+            for piece, j in product(range(len(at) - 1), range(last + 1)):
+                within, k = divmod(j, order)
+                part = (within + 0.5 * (1.0 + line[k])) / elements_along if j < last else 1.0
+                u = at[piece][0] + part * (at[piece + 1][0] - at[piece][0])
+                nodes += [wall.at(u), wall.normal(u)]
+                spans.append((number, float(u)))
+                end = at[piece + 1][1] if j == last else at[piece][1] if j == 0 else -1
+                joints.append(end if end >= 0 and count.get(end, 2) > 1 else -1)
+                away = nodes[-2] - places[end] if joints[-1] in places else np.zeros(2)
+                offsets.append(away if np.linalg.norm(away) > 1e-12 * wall.length else np.zeros(2))
+            z = lam.interfaces
+            for e in range(n_elements):
+                start = first + e * order + e // elements_along
+                t = nodes[2 * (start + order)] - nodes[2 * start]
+                conn = 2 * (start + np.repeat(np.arange(order + 1), 2)) + np.tile([0, 1], order + 1)
+                for k, ply in enumerate(lam.lcm_plies):
+                    if ply.material not in ids:
+                        ids[ply.material] = len(ids) + 1
+                        mats[ids[ply.material]] = _material(ply, materials)
+                    out["elements"].append(conn)
+                    out["ids"].append(ids[ply.material])
+                    out["theta"].append(float(np.degrees(ply_angle_rad(ply))))
+                    out["alpha"].append(float(np.degrees(np.arctan2(t[1], t[0]))))
+                    out["plies"].append((int(w.laminate_id), k))
+                    out["heights"].append((float(z[k]), float(z[k + 1])))
+                    out["stations"].append(station)
+                    out["curved"].append(wall.curve is not None)
+                station += 1
+        mesh = cls(np.array(nodes), out["elements"], ["wall"] * len(out["elements"]), out["ids"], out["theta"],
+                   out["alpha"], mats, section_id=getattr(section, "section_id", None), plies=out["plies"],
+                   stations=out["stations"], heights=out["heights"], joints=np.array(joints, dtype=np.int64), spans=spans,
+                   walls=[(int(w.start), int(w.end), int(w.laminate_id)) for w in section.walls],
+                   offsets=np.array(offsets), grips=grips, curved=out["curved"], thickens=corners == "straining",
+                   shear_scale={int(i): _shear_scale(laminates[i], materials)
+                                for i in sorted({w.laminate_id for w in section.walls})})
+        if mesh.n_parts() > 1:
+            raise ValueError(f"section {mesh.section_id}: its walls are not joined into one piece")
+        if corners == "straining":
+            mesh._corner_laws(laminates, materials, {_point(section, a) for a, _ in smooth})
+            mesh._find_joint_laws(laminates, materials)
+        mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
+        mesh._tilt(_tilts(mesh.smooth, lines))
+        return mesh

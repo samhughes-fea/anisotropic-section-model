@@ -41,6 +41,7 @@ sys.path.insert(0, str(HERE.parent))
 
 import numpy as np  # noqa: E402
 
+from _shared.binding import by_kind  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
 from anisotropic_section_model import ThinWalledSection  # noqa: E402
@@ -132,7 +133,7 @@ def blade_section(lib, n_points):
     geo = BladeGeometry(stations, "2D-F-LC-0R", lams["skin"].thickness, spar_cap_thickness=lams["cap"].thickness,
                         shear_web_thickness=lams["web"].thickness, web_positions=WEBS, pitch_axis=PITCH_AXIS,
                         n_airfoil_points=n_points, trailing_edge="pinch")
-    return ThinWalledSection.from_geometry(geo.section_at(0.5 * LENGTH), lams)
+    return ThinWalledSection.from_geometry(geo.section_at(0.5 * LENGTH), by_kind(lams))
 
 
 def blade_results(lib):

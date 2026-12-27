@@ -239,13 +239,42 @@ def _fit(F, dF, V, dV, P, dP, target=None, dtarget=None, dH=None):
     return a, dA.T @ y + A.T @ dy - dH @ (A.T @ y)
 
 
+def _stress_rate(p, q, g, gd, dg, dgd):
+    """The stress at a point under the nodal warping ``g`` and its slope ``gd``, and its derivative."""
+    eps = p.B @ g[p.dofs] + p.Nx @ gd[p.dofs]
+    deps = p.B @ dg[p.dofs] + p.Nx @ dgd[p.dofs]
+    if q.dB is not None:
+        deps = deps + q.dB @ g[p.dofs]
+    if q.dNx is not None:
+        deps = deps + q.dNx @ gd[p.dofs]
+    return p.C @ eps, p.C @ deps + (q.dC @ eps if q.dC is not None else 0.0)
+
+
+def _offset_rate(an, rates, dT, fields, dfields, z, dz, L):
+    """The derivative of ``SectionLoads._strain_map @ z``."""
+    from anisotropic_section_model.solid.layup_sensitivity import _dphi
+
+    n = z.size // 2
+    g, gd = an.T @ z[:n], an.T @ z[n:] / L
+    dg, dgd = an.T @ dz[:n], an.T @ dz[n:] / L
+    if dT is not None:
+        dg, dgd = dg + dT @ z[:n], dgd + dT @ z[n:] / L
+    psi = np.zeros(6)
+    for p, q in zip(an._points, rates):
+        sig, dsig = _stress_rate(p, q, g, gd, dg, dgd)
+        unit = an._phi(p, *fields)                         # Saint-Venant strains per unit force
+        dunit = _dphi(an, p, q, fields, dfields)
+        psi += np.real((q.dw or 0.0) * unit.T @ sig + p.weight * (dunit.T @ sig + unit.T @ dsig))
+    return psi
+
+
 def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDerivative:
     """Exact derivative of ``SectionLoads(analysis).response(load)`` for a ply angle, tilt or
     thickness ``param`` (module docstring); ``dload`` (a ``SectionLoad``) is the derivative of
     the load's nodal forces and rates, zero when ``None``. Every geometry."""
-    from anisotropic_section_model.solid.layup_sensitivity import _dphi, _fields_rate, _parameter_rates
+    from anisotropic_section_model.solid.layup_sensitivity import _fields_rate, _parameter_rates
     from anisotropic_section_model.solid.operator_derivative import STILL, constraint_rate
-    from anisotropic_section_model.solid.section_loads import SectionLoads
+    from anisotropic_section_model.solid.section_loads import _SLIGHT, SectionLoads, _extrapolate
 
     an = analysis
     sl = SectionLoads(an)
@@ -254,7 +283,7 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
     if _parameter_rates(an, param) is None and dload is None:
         z = np.zeros((npts, 6))
         return LoadResponseDerivative(np.zeros(6), np.zeros(6), np.zeros((nn, 3)), z, z.copy())
-    S = _Station(sl, param, dload)
+    S = _Station(sl._slight if sl.tapered else sl, param, dload)
     n, L = S.n, S.L
     if sl.tapered:
         got = _parameter_rates(an, param)
@@ -262,10 +291,23 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
             dC, V, rates, dT = {}, None, [STILL] * npts, None
         else:
             dC, V, rates, dT = got
-        _, fields, dfields = _fields_rate(an, rates, dT, dC, V)
-        z0, dz0, zr, dzr, Fz, dFz = _tapered_state(S, an, rates, dT, load, dload)
-        Fx, dFx = _force_map_rate(an, rates, dT, L)
-        force_rate = (dFz @ zr + Fz @ dzr) / L + dFx @ z0 + Fx @ dz0
+        near = an._slight
+        got = _parameter_rates(near, param)
+        near_rates = [STILL] * npts if got is None else got[2]
+        still, part = load._parts()
+        dstill, dpart = (None, (0.0 * load.force,) * 2) if dload is None else dload._parts()
+        _, fields, dfields = _fields_rate(near, near_rates, dT, dC, V)
+        base, first, (Fz, dFz), (F0, dF0) = _tapered_state(
+            S, near, near_rates, dT, still, dstill, first=tuple(_SLIGHT * f for f in part),
+            dfirst=tuple(_SLIGHT * f for f in dpart))
+        z0, dz0, zr, dzr = (a + b / _SLIGHT for a, b in zip(base, first))
+        zs, dzs, zrs, dzrs = (a + b for a, b in zip(base, first))
+        Fx, dFx = _force_map_rate(near, near_rates, dT, L)
+        force_rate = _extrapolate((dF0 @ base[2] + F0 @ base[3]) / L,
+                                  (dFz @ zrs + Fz @ dzrs) / L + dFx @ zs + Fx @ dzs)
+        psi = _extrapolate(
+            _offset_rate(S.st, S.rates, S.dT, S.fields, S.dfields, base[0], base[1], L),
+            _offset_rate(near, near_rates, dT, fields, dfields, zs, dzs, L))
     else:
         dC, V, rates, dT = S.dC, S.V, S.rates, S.dT
         fields, dfields = S.fields, S.dfields
@@ -286,6 +328,7 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
         z0, dz0 = S.Vc @ a0 + p0, S.dV @ a0 + S.Vc @ da0 + dp0
         zr, dzr = S.Vc @ a1 + p1, S.dV @ a1 + S.Vc @ da1 + dp1
         force_rate = dFz @ zr / L + Fz @ dzr / L
+        psi = _offset_rate(an, rates, dT, fields, dfields, z0, dz0, L)
 
     # outputs at the analysis' points
     T = an.T
@@ -297,21 +340,10 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
 
     stresses = np.zeros((npts, 6))
     material = np.zeros((npts, 6))
-    psi = np.zeros(6)
     for k, (p, q) in enumerate(zip(an._points, rates)):
-        eps = p.B @ g[p.dofs] + p.Nx @ gd[p.dofs]
-        deps = p.B @ dg[p.dofs] + p.Nx @ dgd[p.dofs]
-        if q.dB is not None:
-            deps = deps + q.dB @ g[p.dofs]
-        if q.dNx is not None:
-            deps = deps + q.dNx @ gd[p.dofs]
-        sig = p.C @ eps
-        dsig = p.C @ deps + (q.dC @ eps if q.dC is not None else 0.0)
+        sig, dsig = _stress_rate(p, q, g, gd, dg, dgd)
         stresses[k] = np.real(dsig)
         material[k] = _material_rate(an, param, dC, k, p, np.real(sig), np.real(dsig))
-        unit = an._phi(p, *fields)                         # Saint-Venant strains per unit force
-        dunit = _dphi(an, p, q, fields, dfields)
-        psi += np.real((q.dw or 0.0) * unit.T @ sig + p.weight * (dunit.T @ sig + unit.T @ dsig))
     # the displacement less its mass-weighted rigid fit (SectionLoads._rigid_fit)
     D = an._matrices["D_modes"]
     dD, _ = constraint_rate(an, rates, V, dT)
@@ -324,10 +356,13 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
     return LoadResponseDerivative(np.real(force_rate), psi, np.real(ddisp).reshape(-1, 3), stresses, material)
 
 
-def _tapered_state(S: _Station, tp, rates, dT, load, dload, targets=None, dtargets=None):
+def _tapered_state(S: _Station, tp, rates, dT, load, dload, targets=None, dtargets=None, first=None, dfirst=None):
     """``SectionLoads._tapered_solve`` (first order in the taper, R15 section 6b) with its
-    tangent: ``(z, dz, z', dz', F, dF)`` at the station, ``F`` the tapered force map.
-    ``targets`` ``(t_0, t)`` and their rates ``dtargets`` as there (default zero)."""
+    tangent: ``(z_0, dz_0, z_0', dz_0')`` and the same of ``z_1`` at the station, and the force maps with
+    their rates, ``(F, dF)`` tapered and ``(F_0, dF_0)`` prismatic. ``S`` is the station of the slightly
+    tapered section ``tp`` (``SectionLoads._first_order``).
+    ``targets`` ``(t_0, t)`` and ``first`` (two terms) with their rates ``dtargets`` and
+    ``dfirst`` as there (default zero)."""
     from anisotropic_section_model.solid.operator_derivative import matrices_rate
 
     s, st = S.s, S.st
@@ -381,6 +416,9 @@ def _tapered_state(S: _Station, tp, rates, dT, load, dload, targets=None, dtarge
             dg, dgd, dgdd = part(dz0, k - 1)
             r = r + k * L * (E_x @ g + G_x @ gd - M_x @ gdd)
             dr = dr + k * L * (dE_x @ g + E_x @ dg + dG_x @ gd + G_x @ dgd - dM_x @ gdd - M_x @ dgdd)
+        if first is not None and k < 2:
+            f, df = S.forces(first[k], dfirst[k], sT, sdT, *((L,) if k else ()))
+            r, dr = r - f, dr - df
         c1.append(np.concatenate([zn, r]))
         dc1.append(np.concatenate([zn, dr]))
     # trailing zero terms add nothing (SectionLoads drops them), but a power of the central
@@ -391,13 +429,13 @@ def _tapered_state(S: _Station, tp, rates, dT, load, dload, targets=None, dtarge
     P1, dP1, Ph1, dPh1, Q1, dQ1 = S.series(c1, dc1, nt)
     Ft, dFt = _state_maps(tp, lambda k, p: p.weight * p.Z.T @ p.C,
                           lambda k, p, q: _force_rows_rate(p, q), rates, dT, L)
-    # b0 = lstsq(Ft V, -Ft P1_0 - (Ft - F0) z0_0)
+    # b0 = lstsq(Ft V, t - t0 - Ft P1_0 - (Ft - F0) z0_0)
     b0, db0 = _fit(Ft, dFt, Vc, dV, P1[0] + z0[0], dP1[0] + dz0[0], target=tt - t0 + F0 @ z0[0],
                    dtarget=dtt_ - dt0 + dF0 @ z0[0] + F0 @ dz0[0], dH=S.dH)
     z1 = [Vc @ (Pk @ b0 + q) + p for p, Pk, q in zip(P1[:2], Ph1[:2], Q1[:2])]
     dz1 = [dV @ (Pk @ b0 + q) + Vc @ (dPk @ b0 + Pk @ db0 + dq) + dp
            for p, dp, Pk, dPk, q, dq in zip(P1[:2], dP1[:2], Ph1[:2], dPh1[:2], Q1[:2], dQ1[:2])]
-    return z0[0] + z1[0], dz0[0] + dz1[0], z0[1] + z1[1], dz0[1] + dz1[1], Ft, dFt
+    return (z0[0], dz0[0], z0[1], dz0[1]), (z1[0], dz1[0], z1[1], dz1[1]), (Ft, dFt), (F0, dF0)
 
 
 

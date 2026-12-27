@@ -53,7 +53,7 @@ docs/r/R14_hygrothermal_sections.md
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Dict, Mapping, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -107,7 +107,8 @@ class PlyCoordinates:
     their nodes' extent along the normal gives the ply's bottom and top there, and
     ``zeta = (2 n - n_b - n_t) / (n_t - n_b)`` with ``n`` the point's coordinate along the
     normal. This is LCM's ply coordinate (``ThroughThicknessProfile``), so a profile is read
-    as on the wall.
+    as on the wall. A ``WallMesh`` holds its plies' faces as ``heights`` above the walls'
+    reference lines, and its nodes are not on them.
     """
 
     def __init__(self, mesh) -> None:
@@ -118,12 +119,17 @@ class PlyCoordinates:
         for e, (tag, st) in enumerate(zip(mesh.plies, mesh.stations)):
             if tag is not None and st is not None:
                 groups.setdefault((st, tag[0], tag[1]), []).append(e)
+        heights = getattr(mesh, "heights", None)
         self._of: Dict[int, Tuple[Array, float, float]] = {}
         for elems in groups.values():
             al = np.deg2rad(mesh.alpha[elems[0]])
             n = np.array([-np.sin(al), np.cos(al)])
-            proj = np.concatenate([mesh.nodes[mesh.elements[e]] @ n for e in elems])
-            lo, hi = float(proj.min()), float(proj.max())
+            if heights:
+                line = float(mesh.nodes[mesh.elements[elems[0]][0]] @ n)
+                lo, hi = (line + z for z in heights[elems[0]])
+            else:
+                proj = np.concatenate([mesh.nodes[mesh.elements[e]] @ n for e in elems])
+                lo, hi = float(proj.min()), float(proj.max())
             for e in elems:
                 self._of[e] = (n, lo, hi)
 
@@ -241,11 +247,12 @@ def _values(st, coords: Optional[PlyCoordinates], e: int, y: float,
 
 
 def free_strain_at(mesh, at: Callable[[int, float, float], PointState], e: int, y: float,
-                   z: float, coords: Optional[PlyCoordinates] = None) -> Array:
+                   z: float, coords: Optional[PlyCoordinates] = None, alpha: Optional[float] = None) -> Array:
     """Free strain (6,) in section axes at ``(y, z)`` of element ``e`` (order ``VOIGT``).
 
     ``alpha dT + beta dC + eps*`` in the material's axes (``SolidMaterial.free_strain_in_section``).
-    ``coords`` (``PlyCoordinates``) is needed only for a ``PlyProfile`` that varies across its ply.
+    ``coords`` (``PlyCoordinates``) is needed only for a ``PlyProfile`` that varies across its ply;
+    ``alpha`` is the wall's direction there if it is not the element's (a curved wall).
     """
     st = at(e, y, z)
     if isinstance(st, HygrothermalState) and st.is_null:
@@ -254,7 +261,8 @@ def free_strain_at(mesh, at: Callable[[int, float, float], PointState], e: int, 
     if dT == 0.0 and dC == 0.0 and eig is None:
         return np.zeros(6)
     mat = mesh.materials[mesh.material_ids[e]]
-    return mat.free_strain_in_section(dT, dC, mesh.theta[e], mesh.alpha[e], eig, mesh.tilt_of(e))
+    return mat.free_strain_in_section(dT, dC, mesh.theta[e], mesh.alpha[e] if alpha is None else alpha, eig,
+                                      mesh.tilt_of(e))
 
 
 def _coords(mesh) -> Optional[PlyCoordinates]:
@@ -297,11 +305,13 @@ class SolidHygrothermalResponse:
     eigenstress_points: Array = field(repr=False)
     warping_rate: Optional[Array] = field(default=None, repr=False)
 
-    def free_strain_at(self, element: int, y: float, z: float) -> Array:
+    def free_strain_at(self, element: int, y: float, z: float, alpha: Optional[float] = None) -> Array:
         """``eps_T`` (6,) at ``(y, z)`` of ``element``, section axes (before a taper's fibre
-        tilt, which ``SolidSectionAnalysis.stress_at`` applies at the point)."""
+        tilt, which ``SolidSectionAnalysis.stress_at`` applies at the point); ``alpha`` as in
+        ``solid.hygrothermal.free_strain_at``."""
         an = self.analysis
-        return free_strain_at(an.mesh, point_state_function(self.load, an.mesh), element, y, z, _coords(an.mesh))
+        return free_strain_at(an.mesh, point_state_function(self.load, an.mesh), element, y, z, _coords(an.mesh),
+                              alpha)
 
 
 def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad):
@@ -310,10 +320,8 @@ def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     tapered section the material's free strain turns with the fibre tilt, as its stiffness
     does: ``eps_T = Tb^-T eps_T0`` and ``tau_T = Tb C0 eps_T0``."""
     mesh = analysis.mesh
-    at = point_state_function(load, mesh)
-    coords = _coords(mesh)
-    eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords) for p in analysis._points]).reshape(-1, 6)
-    stretch = mesh.free_stretch(eps0, analysis._points) if analysis._rates is not None else None
+    eps0 = _free_strains(analysis, load)
+    stretch = mesh.free_stretch(eps0, analysis._points)
     if stretch is not None:
         # what the section's unknowns cannot follow of the free strains is taken off them
         from anisotropic_section_model.solid.section_analysis import field_strain
@@ -321,6 +329,32 @@ def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
         for k, p in enumerate(analysis._points):
             eps0[k] -= field_strain(p.y, p.z, stretch[0][k], stretch[1][k], analysis._rates)
     return _tilted(analysis, eps0)
+
+
+def _free_strains(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> Array:
+    mesh = analysis.mesh
+    at = point_state_function(load, mesh)
+    coords = _coords(mesh)
+    return np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords, p.alpha) for p in analysis._points]).reshape(-1, 6)
+
+
+def _corner_strains(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> List[Tuple[Any, Array]]:
+    """``(point, eps_T)`` of the mesh's further points of the strain energy (``corner_points``)."""
+    corners = analysis._energy_points[len(analysis._points):]
+    if not corners:
+        return []
+    return list(zip(corners, analysis.mesh.corner_free_strains(_free_strains(analysis, load), analysis._points)))
+
+
+def _work(analysis: "SolidSectionAnalysis", tau: Array, corners: List[Tuple[Any, Array]]) -> Tuple[Array, Array, Array]:
+    """``_loads`` with the work of the corners' own turns."""
+    rx, rs, fz = _loads(analysis, tau)
+    for p, e in corners:
+        t = p.weight * (p.C @ e)
+        np.add.at(rx, p.dofs, p.Nx.T @ t)
+        np.add.at(rs, p.dofs, p.B.T @ t)
+        fz += p.Z.T @ t
+    return rx, rs, fz
 
 
 def _tilted(analysis: "SolidSectionAnalysis", eps0: Array) -> Tuple[Array, Array]:
@@ -358,15 +392,10 @@ def _loads(analysis: "SolidSectionAnalysis", tau: Array) -> Tuple[Array, Array, 
 def solve(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> SolidHygrothermalResponse:
     """Free beam strains, thermal section forces and warping of ``analysis`` under ``load``."""
     if analysis.taper_rates is not None:
+        analysis.mesh.require("a thermal load on a tapered section")
         return _solve_tapered(analysis, load)
     eps, tau = eigenstresses(analysis, load)
-    rw = np.zeros(analysis.n_full)
-    f0 = np.zeros(6)
-    for p, t in zip(analysis._points, tau):
-        if not t.any():
-            continue
-        np.add.at(rw, p.dofs, p.weight * (p.B.T @ t))
-        f0 += p.weight * (p.Z.T @ t)
+    _, rw, f0 = _work(analysis, tau, _corner_strains(analysis, load))
     m = analysis._matrices
     nd = analysis.n_dof
     D = analysis._independent(m["D_modes"])
@@ -388,7 +417,7 @@ def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     mesh = analysis.mesh
     at = point_state_function(load, mesh)
     coords = _coords(mesh)
-    eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords)
+    eps0 = np.array([free_strain_at(mesh, at, p.element, p.y, p.z, coords, p.alpha)
                      for p in analysis._points]).reshape(-1, 6)
     eps, tau = _tilted(analysis, eps0)
     here = _loads(analysis, tau)
@@ -398,7 +427,7 @@ def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
         an = analysis._moved(sgn * h)
         e0 = eps0
         if analysis.angle_rates is not None:             # a steered ply's free strain turns with it
-            e0 = np.array([free_strain_at(an.mesh, at, p.element, p.y, p.z, coords)
+            e0 = np.array([free_strain_at(an.mesh, at, p.element, p.y, p.z, coords, p.alpha)
                            for p in analysis._points]).reshape(-1, 6)
         moved.append(_loads(an, _tilted(an, e0)[1]))
     rx1, rs1, fz1 = ((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))
@@ -411,16 +440,18 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
     eigenstress is a distributed load ``f = r_s - r_x'`` on the beam equation, with
     ``r_s = int B^T tau``, ``r_x = int N_x^T tau`` changing along the beam as the section
     and its fibres move; it is solved as ``SectionLoads`` solves a load on a tapered beam,
-    with the section force ``int Z^T (C eps - tau)`` zero at the station."""
+    with the section force ``int Z^T (C eps - tau)`` zero at the station. What the taper changes
+    of the load is first order, so it enters that order's equation with the operators' rates."""
     from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
 
-    eps0, eps, tau, (rx0, rs0, fz), (rx1, rs1, _) = _tapered_load(analysis, load)
+    eps0, _, _, (_, rs0, fz), (rx1, rs1, _) = _tapered_load(analysis._slight, load)
+    eps, tau = _tilted(analysis, eps0)
     loads = SectionLoads(analysis)
     station = loads._station
     tau_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, eps0)])
-    fz0 = _loads(station, tau_station)[2]
-    f = SectionLoad((rs0 - rx1).reshape(-1, 3), rs1.reshape(-1, 3))
-    z0, dz0 = loads._tapered_solve(f, targets=(fz0, fz))
+    _, rs_station, fz0 = _loads(station, tau_station)
+    f = SectionLoad(rs_station.reshape(-1, 3), np.zeros((rs0.size // 3, 3)))
+    (z0, dz0), _, _ = loads._first_order(f, targets=(fz0, fz), first=(rs0 - rs_station - rx1, rs1))
     n, L = loads._spectrum.n, loads._spectrum.length
     g = np.asarray(analysis.T @ z0[:n], dtype=np.float64)
     gd = np.asarray(analysis.T @ z0[n:], dtype=np.float64) / L
@@ -433,11 +464,16 @@ def _solve_tapered(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad
 def _beam_strains(analysis: "SolidSectionAnalysis", rigid_fit: Array, g: Array, gd: Array) -> Array:
     """The beam strains ``psi`` (6,) of a state ``(g, g')`` (free coordinates): those of its
     rigid fit ``c = rigid_fit g`` and ``c' = rigid_fit g'`` (the gauge of the zeroth-order
-    system, so a prismatic section's ``psi`` is the one ``solve`` gives). A rigid motion
+    system, so a prismatic section's ``psi`` is the one ``solve`` gives); on a tapered section
+    ``c'`` is the rate of all of ``rigid_fit g``, whose weights follow the points. A rigid motion
     that changes along the beam strains the section as ``Z psi`` does, so ``psi`` is the
     least-squares fit of ``Z psi`` to its strains at the points (exact to round-off)."""
     R = analysis._full_modes
-    u, ud = R @ (rigid_fit @ g), R @ (rigid_fit @ gd)
+    c, cd = rigid_fit @ g, rigid_fit @ gd
+    u, ud = R @ c, R @ cd
+    if analysis.taper_rates is not None:                 # the fit and the rigid motion follow the points
+        fit_x, R_x = analysis._rigid_rates
+        ud = ud + R @ (fit_x @ g) + R_x @ c
     Zs = np.vstack([p.Z for p in analysis._points])
     eps = np.concatenate([p.B @ u[p.dofs] + p.Nx @ ud[p.dofs] for p in analysis._points])
     return np.asarray(np.linalg.lstsq(Zs, eps, rcond=None)[0], dtype=np.float64)
@@ -451,13 +487,7 @@ def eigenstress_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLo
     ``r_x = int N_x^T tau_T dA`` (on ``g'``) and ``r_s = int B^T tau_T dA`` (on ``g``), so the
     load's energy per unit length is ``-(g'^T r_x + g^T r_s)`` (R14 section 3c)."""
     _, tau = eigenstresses(analysis, load)
-    rx = np.zeros(analysis.n_full)
-    rs = np.zeros(analysis.n_full)
-    for p, t in zip(analysis._points, tau):
-        if t.any():
-            np.add.at(rx, p.dofs, p.weight * (p.Nx.T @ t))
-            np.add.at(rs, p.dofs, p.weight * (p.B.T @ t))
-    return rx, rs
+    return _work(analysis, tau, _corner_strains(analysis, load))[:2]
 
 
 
@@ -650,6 +680,12 @@ class HygrothermalEndZone:
             sm = p.C @ (p.B @ ph + (p.Nx @ ph) * self.lams[None, :])
             self._sigma_modes[k] = sm
             tr[p.dofs] += p.weight * (p.Nx.T @ sm)
+        g0 = self.response.warping
+        for p, e in _corner_strains(analysis, load):
+            state = p.Z @ self.response.free_strains + p.B @ g0[p.dofs]
+            np.add.at(p_T, p.dofs, p.weight * (p.Nx.T @ (p.C @ (state - e))))
+            ph = self._phi[p.dofs]
+            tr[p.dofs] += p.weight * (p.Nx.T @ (p.C @ (p.B @ ph + (p.Nx @ ph) * self.lams[None, :])))
         Tt = analysis.T.T
         self.rigid = np.zeros(6)
         self.traction_residual = float("nan")
@@ -667,7 +703,6 @@ class HygrothermalEndZone:
             ops = _Operators(analysis)
             Gm = ops.full["A"]
             X = np.hstack([ops.plane, self._phi])
-            g0 = self.response.warping
             sol = np.linalg.solve(X.conj().T @ (Gm @ X), -(X.conj().T @ (Gm @ g0)))
             self.rigid = np.real(sol[:6])
             self.amplitudes = sol[6:]

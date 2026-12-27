@@ -17,9 +17,9 @@ from anisotropic_section_model.thin_walled.fields import (
 )
 from anisotropic_section_model.thin_walled.laminate import (
     DEFAULT_SHEAR_CORRECTION,
-    Ply,
-    PlyMaterial,
     WallLaminate,
+    card_from_constants,
+    make_ply,
 )
 from anisotropic_section_model.thin_walled.section_analysis import (
     FORCES,
@@ -40,15 +40,33 @@ from anisotropic_section_model.thin_walled.wall_stiffness import (
     condensed_wall_stiffness,
     gbt_wall_stiffness,
 )
+from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut
+from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
+from anisotropic_section_model.thin_walled.junctions import wall_ends
+from anisotropic_section_model.thin_walled.layup_sensitivity import (
+    LayupParameter,
+    gbt_section_derivative,
+    section_analysis_derivative,
+    section_derivative,
+)
+from anisotropic_section_model.thin_walled.matched_walls import matched_sections
+from anisotropic_section_model.thin_walled.stress_recovery import (
+    SaintVenantRecovery,
+    WallPointStress,
+    wall_point_stress,
+)
+from anisotropic_section_model.thin_walled.taper import (
+    SectionTaper,
+    section_taper_from_geometry,
+)
 
 __all__ = [
     "DEFAULT_SHEAR_CORRECTION",
     "FORMULATION_CSV_SCHEMA",
     "FormulationWriter",
     "GaussField",
-    "Ply",
     "PlyField",
-    "PlyMaterial",
     "SectionField",
     "WallField",
     "WallLaminate",
@@ -65,7 +83,26 @@ __all__ = [
     "condense",
     "condensed_wall_stiffness",
     "gbt_wall_stiffness",
+    "card_from_constants",
+    "make_ply",
+    "CrossSectionModes",
+    "thin_walled_from_cut",
+    "LinearSectionField",
+    "LayupParameter",
+    "gbt_section_derivative",
+    "section_analysis_derivative",
+    "section_derivative",
+    "matched_sections",
+    "wall_ends",
+    "SaintVenantRecovery",
+    "WallPointStress",
+    "wall_point_stress",
+    "SectionTaper",
+    "section_taper_from_geometry",
 ]
+
+# the names before 0.9.0, gone in 1.0 (docs/u/U6_stability.md)
+__deprecated__ = {"ThinWalledSection": "MidlineGeometry", "Wall": "MidlineWall"}
 
 
 def __getattr__(name: str):

@@ -121,6 +121,7 @@ GEOMETRIC_TERMS: Tuple[str, ...] = ("N", "S_y", "S_z", "W", "V_y", "V_z", "Q_r")
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.thin_walled.hygrothermal import HygrothermalSectionResponse
+    from anisotropic_section_model.thin_walled.junctions import Joints
 
 #: ``hoop`` options: a section that deforms in its own plane, or one rigid in its plane whose
 #: walls are free of hoop resultants or held against hoop curvature (``wall_law``)
@@ -277,6 +278,14 @@ class _GaussPoint:
     def Nx(self) -> npt.NDArray[np.float64]:
         """(n, ndof) strains from their x-derivatives."""
         return self._dense(self.Nx_local)
+
+
+def _mass_moments(lam: WallLaminate) -> Tuple[float, float, float]:
+    """``int rho n^k dn``, ``k = 0, 1, 2``, of a wall about its reference line."""
+    n = lam.interfaces
+    rho = np.array([ply_density(p) for p in lam.lcm_plies])
+    m0, m1, m2 = (float(rho @ np.diff(n ** (k + 1))) / (k + 1) for k in range(3))
+    return m0, m1, m2
 
 
 class ThinWalledSectionAnalysis:
@@ -474,16 +483,21 @@ class ThinWalledSectionAnalysis:
             even = np.linspace(ends[0], ends[-1], self.n_sub + 1)
             self._foot_nodes[under] = [i for i, s in enumerate(ends) if np.min(np.abs(even - s)) > 1e-12 * ends[-1]]
 
-    def _joined_as(self, other: "ThinWalledSectionAnalysis") -> "ThinWalledSectionAnalysis":
-        """This section with its joints of the kind they are in ``other``, a section with the same
-        points and walls (``junctions="faces"``): the same walls carry on, the same feet have a node
-        under them, on the same wall and in the same element. Two stations of a beam need that to be
-        compared unknown by unknown (``thin_walled.gbt_taper``); each keeps its own faces and lengths."""
+    def _joined_as(self, joints: "Joints", other: Optional["ThinWalledSectionAnalysis"] = None
+                   ) -> "ThinWalledSectionAnalysis":
+        """This section (``junctions="faces"``) with the ``joints`` it shares with its neighbours along a
+        beam (``thin_walled.junctions.shared_joints``): the same walls carry on. With ``other``, a
+        neighbour that has them already, the same feet have a node under them too, on the same wall and
+        in the same element. Two stations of a beam need that to be compared unknown by unknown
+        (``thin_walled.gbt_taper``); each keeps its own faces and lengths."""
         from anisotropic_section_model.thin_walled.junctions import wall_ends
 
         sec = self.section
         c = type(self)(sec, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
-        c._ends = wall_ends(sec, self.laminates, (other.section, other.laminates))
+        c._ends = wall_ends(sec, self.laminates, joints)
+        if other is None:
+            c._build_dofs()
+            return c
         breaks: Dict[int, npt.NDArray[np.float64]] = {}
         for w in sec.walls:
             s0, s1 = c.wall_span(w.wall_id)
@@ -1168,6 +1182,12 @@ class ThinWalledSectionAnalysis:
         om_s = float(g.B_local[1] @ omega[g.dofs]) - (c[1] * t_z - c[2] * t_y)
         return om, om_s
 
+    def _omega_slope_at(self, g: _GaussPoint) -> float:
+        """``d omega / dn`` through the wall at a Gauss point (secondary warping, ``-r_n`` about the
+        shear centre): the warping at ``n`` from the reference line is ``omega + n`` times it."""
+        _, c = self._torsion_warping
+        return float(self._torsion_axial_field(g)[2, 0] - self._rigid_axial_field(g)[2] @ c)
+
     def _benscoter_wall_strains(self, g: _GaussPoint) -> npt.NDArray[np.float64]:
         """Wall strains (4 or 6, 8) at a Gauss point per unit Benscoter strain ``[psi6, d, psi']``,
         as the wall law takes them (``law_strains_at``)."""
@@ -1184,6 +1204,7 @@ class ThinWalledSectionAnalysis:
         warp = np.zeros((4, 2))
         warp[1, 0] = om_s   # d = psi - phi shears the walls
         warp[0, 1] = om     # psi' stretches them
+        warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp
 
     @cached_property
@@ -1205,11 +1226,13 @@ class ThinWalledSectionAnalysis:
         inertia = 0.0
         for g in self._law_points:
             G = self._benscoter_wall_strains(g)
-            om, _ = self._omega_at(g)
             K8 += g.weight * G.T @ g.law.K @ G
             lam = self.laminates[self.section.wall(g.wall_id).laminate_id]
             if g.thickness:                       # a buried end's mass is the wall's it stands on
-                inertia += g.weight * lam.mass_per_area * om * om
+                om, _ = self._omega_at(g)
+                w = np.array([om, self._omega_slope_at(g)])
+                m0, m1, m2 = _mass_moments(lam)
+                inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
         return K8, float(inertia)
@@ -1221,12 +1244,17 @@ class ThinWalledSectionAnalysis:
         Strains ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi, d, psi']`` where the
         warping is the Saint-Venant warping of ``psi[:6]`` plus ``omega * d`` with
         ``d = psi - phi`` (``psi`` the warping amplitude, ``omega`` the torsional warping
-        about the shear centre). Then ``eps_xx += omega psi'`` and ``gamma_xs += omega_s d``.
+        about the shear centre). Then ``eps_xx += omega psi'``, ``kappa_xx += -r_n psi'`` (the
+        warping through the wall's thickness) and ``gamma_xs += omega_s d``.
         The leading 6 x 6 block is ``stiffness``; ``K[6, 6]`` is the warping shear stiffness
-        (``G (I_p - J)``-like) and ``K[7, 7]`` the primary ``E Gamma``. Secondary
-        (through-thickness) warping is not included.
+        (``G (I_p - J)``-like) and ``K[7, 7]`` is ``warping_constant``.
         """
         return self._benscoter[0].copy()
+
+    def benscoter_wall_strains_at(self, wall_id: int, s: float) -> npt.NDArray[np.float64]:
+        """Wall strains (4 or 6, 8, as ``law_strains_at``) at ``s`` along a wall per unit Benscoter
+        strain ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi, d, psi']`` of ``benscoter_stiffness``."""
+        return self._benscoter_wall_strains(self.point_at(wall_id, s))
 
     # ------------------------------------------------------------------ #
     # Third-order shear (Reddy, Levinson): shear warping slaved to the shear strain
@@ -1307,7 +1335,8 @@ class ThinWalledSectionAnalysis:
 
     @property
     def warping_inertia(self) -> float:
-        """Mass moment of the warping amplitude, ``int rho_A omega^2 ds`` per length."""
+        """Mass moment of the warping amplitude, ``int rho omega^2 dA`` per length, with the warping
+        through the walls' thickness."""
         return self._benscoter[1]
 
     def wall_load_resultant(self, loads: Mapping[int, Tuple[float, float, float]]) -> npt.NDArray[np.float64]:
@@ -1470,11 +1499,7 @@ class ThinWalledSectionAnalysis:
         tot = dict(m=0.0, my=0.0, mz=0.0, yy=0.0, zz=0.0, yz=0.0)
         for w in sec.walls:
             lam = self.laminates[w.laminate_id]
-            n_if = lam.interfaces
-            rho = [ply_density(p) for p in lam.lcm_plies]
-            m0 = sum(r * (n_if[k + 1] - n_if[k]) for k, r in enumerate(rho))
-            m1 = sum(r * (n_if[k + 1] ** 2 - n_if[k] ** 2) / 2 for k, r in enumerate(rho))
-            m2 = sum(r * (n_if[k + 1] ** 3 - n_if[k] ** 3) / 3 for k, r in enumerate(rho))
+            m0, m1, m2 = _mass_moments(lam)
             s0, s1 = self.wall_span(w.wall_id)
             a = sec.endpoints(w)[0] + s0 * sec.tangent(w)
             b = a + (s1 - s0) * sec.tangent(w)

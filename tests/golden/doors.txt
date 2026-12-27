@@ -1,0 +1,114 @@
+# Door problems still to fix (the development standard, api-stability). This list only shrinks.
+long-file section_analysis.py
+long-file section_strength.py
+long-file solid/mesh.py
+long-file solid/mode_basis.py
+long-file solid/section_analysis.py
+long-file solid/spectrum.py
+long-file thin_walled/layup_sensitivity.py
+long-file thin_walled/section_analysis.py
+past-door __init__.py -> thin_walled.fields
+past-door axes.py -> thin_walled.section_analysis
+past-door external/becas.py -> solid.elements
+past-door external/becas.py -> solid.material
+past-door external/opensg.py -> solid.material
+past-door external/opensg.py -> thin_walled.laminate
+past-door external/solid_beam.py -> solid.material
+past-door external/solid_beam.py -> solid.mesh
+past-door external/solid_beam.py -> solid.section_analysis
+past-door external/vabs.py -> solid.material
+past-door external/vabs.py -> solid.mesh
+past-door ply_failure.py -> thin_walled.laminate
+past-door section_analysis.py -> solid.cross_section_modes
+past-door section_analysis.py -> solid.mode_basis
+past-door section_analysis.py -> solid.section_analysis
+past-door section_analysis.py -> solid.wall_mesh
+past-door section_analysis.py -> thin_walled.cross_section_modes
+past-door section_analysis.py -> thin_walled.gbt_taper
+past-door section_analysis.py -> thin_walled.section_analysis
+past-door section_strength.py -> solid.hygrothermal_derivative
+past-door section_strength.py -> solid.layup_sensitivity
+past-door section_strength.py -> solid.material
+past-door section_strength.py -> solid.section_loads
+past-door section_strength.py -> solid.section_loads_derivative
+past-door section_strength.py -> thin_walled.hygrothermal
+past-door section_strength.py -> thin_walled.hygrothermal_derivative
+past-door section_strength.py -> thin_walled.layup_sensitivity
+past-door section_strength.py -> thin_walled.section_analysis
+past-door section_strength.py -> thin_walled.stress_derivative
+past-door section_strength.py -> thin_walled.stress_recovery
+past-door solid/compare.py -> thin_walled.from_geometry
+past-door solid/compare.py -> thin_walled.section_analysis
+past-door solid/cross_section_modes.py -> thin_walled.cross_section_modes
+past-door solid/from_geometry.py -> thin_walled.from_geometry
+past-door solid/from_geometry.py -> thin_walled.laminate
+past-door solid/from_kernel.py -> thin_walled.from_geometry
+past-door solid/from_kernel.py -> thin_walled.laminate
+past-door solid/hygrothermal.py -> thin_walled.hygrothermal
+past-door solid/jump.py -> thin_walled.section_analysis
+past-door solid/layup_sensitivity.py -> thin_walled.layup_sensitivity
+past-door solid/layup_sensitivity.py -> thin_walled.taper
+past-door solid/mesh.py -> thin_walled.laminate
+past-door solid/section_analysis.py -> thin_walled.section_analysis
+past-door solid/taper.py -> thin_walled.taper
+past-door solid/wall_mesh.py -> thin_walled.laminate
+past-door solid_section.py -> solid.from_geometry
+past-door solid_section.py -> solid.mesh
+past-door solid_section.py -> solid.section_analysis
+past-door solid_section.py -> thin_walled.hygrothermal
+past-door thin_wall.py -> thin_walled.from_geometry
+past-door thin_wall.py -> thin_walled.hygrothermal
+past-door thin_wall.py -> thin_walled.laminate
+past-door thin_wall.py -> thin_walled.section_analysis
+past-door thin_wall.py -> thin_walled.thin_walled_geometry
+past-door thin_wall.py -> thin_walled.trailing_edge_bond
+past-door thin_walled/initial_curvature.py -> solid.section_analysis
+past-door thin_walled/taper.py -> solid.taper
+private section_strength.py -> thin_walled.layup_sensitivity:_engine_section_derivative
+private section_strength.py -> thin_walled.layup_sensitivity:_moved_ends
+private section_strength.py -> thin_walled.layup_sensitivity:_rate
+private solid/cross_section_modes.py -> thin_walled.cross_section_modes:_box
+private solid/cross_section_modes.py -> thin_walled.cross_section_modes:_monomials
+private solid/layup_sensitivity.py -> thin_walled.layup_sensitivity:_mass_matrix
+private solid/layup_sensitivity.py -> thin_walled.layup_sensitivity:_wall_axial_derivative
+private solid_section.py -> solid.from_geometry:_section_mesh_from_cut
+private thin_walled/initial_curvature.py -> solid.section_analysis:_rate_map
+private thin_walled/initial_curvature.py -> solid.section_analysis:_solve_rate_system
+sibling gbt.py -> laminate_constitutive_model.laminate_kinematics
+sibling gbt.py -> laminate_constitutive_model.laminate_mechanics
+sibling ply_failure.py -> laminate_constitutive_model.laminate_materials_3d
+sibling ply_failure.py -> laminate_constitutive_model.laminate_ply_exposure
+sibling section_strength.py -> laminate_constitutive_model.laminate_materials_3d
+sibling section_strength.py -> laminate_constitutive_model.laminate_ply_exposure
+sibling solid/corner.py -> laminate_constitutive_model.laminate_materials_3d
+sibling solid/hygrothermal.py -> laminate_constitutive_model.laminate_hygrothermal
+sibling solid/hygrothermal.py -> laminate_constitutive_model.laminate_hygrothermal_profile
+sibling solid/hygrothermal_derivative.py -> laminate_constitutive_model.laminate_materials_3d
+sibling solid/jump.py -> laminate_constitutive_model.laminate_materials_3d
+sibling solid/layup_sensitivity.py -> laminate_constitutive_model.laminate_materials_3d
+sibling solid/material.py -> laminate_constitutive_model.laminate_damping
+sibling solid/material.py -> laminate_constitutive_model.laminate_hygrothermal
+sibling solid/material.py -> laminate_constitutive_model.laminate_materials_3d
+sibling solid/operator_derivative.py -> laminate_constitutive_model.laminate_materials_3d
+sibling solid/section_analysis.py -> laminate_constitutive_model.laminate_materials_3d
+sibling solid/wall_corner.py -> laminate_constitutive_model.laminate_materials_3d
+sibling solid/wall_mesh.py -> laminate_constitutive_model.laminate_kinematics
+sibling thin_wall.py -> laminate_constitutive_model.laminate_kinematics
+sibling thin_wall.py -> laminate_constitutive_model.laminate_mechanics
+sibling thin_walled/cross_section_modes.py -> laminate_constitutive_model.laminate_kinematics
+sibling thin_walled/from_geometry.py -> laminate_constitutive_model.laminate_mechanics
+sibling thin_walled/hygrothermal.py -> laminate_constitutive_model.laminate_hygrothermal
+sibling thin_walled/hygrothermal.py -> laminate_constitutive_model.laminate_hygrothermal_profile
+sibling thin_walled/hygrothermal_derivative.py -> laminate_constitutive_model.laminate_derivatives
+sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_hygrothermal
+sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_kinematics
+sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_materials
+sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_materials_3d
+sibling thin_walled/laminate.py -> laminate_constitutive_model.laminate_mechanics
+sibling thin_walled/layup_sensitivity.py -> laminate_constitutive_model.laminate_derivatives
+sibling thin_walled/stress_derivative.py -> laminate_constitutive_model.laminate_derivatives
+sibling thin_walled/stress_derivative.py -> laminate_constitutive_model.laminate_mechanics
+sibling thin_walled/trailing_edge_bond.py -> laminate_constitutive_model.laminate_mechanics
+two-way .: (modules) <-> solid
+two-way .: (modules) <-> thin_walled
+two-way .: solid <-> thin_walled

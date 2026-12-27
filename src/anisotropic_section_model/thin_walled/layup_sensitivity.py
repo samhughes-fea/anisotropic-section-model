@@ -25,7 +25,8 @@ differentiated exactly, with no finite differences:
    solve with the same wall-law matrices, and its rigid part is removed by a 3 x 3 solve in
    the walls' axial stiffness; both are differentiated. The 8 x 8 stiffness
    ``sum w G^T K G`` (``G`` the wall strains of the beam strains, ``omega_s d`` and
-   ``omega psi'``) and the warping inertia ``sum w m omega^2`` then follow by the product rule.
+   of ``psi'``, which stretches the walls by ``omega`` and bends them by its slope through the
+   thickness) and the warping inertia ``int rho omega^2 dA`` then follow by the product rule.
 6. **Second-order terms** (``geometric=True``). ``geometric_terms`` sums the wall
    resultants of the Saint-Venant wall strains against the section geometry, linear in
    the wall law and in the strain fields, so ``dH`` takes the derivative law and fields.
@@ -444,7 +445,7 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
         dmass = {key: value + float(shift[i]) for i, (key, value) in enumerate(dmass.items())}
     dK8, dI = None, 0.0
     if benscoter:
-        dK8, dI = _benscoter_derivative(an, param.laminate_id, dlaw, dmx, dm[0], (P0, P1, W0, W1),
+        dK8, dI = _benscoter_derivative(an, param.laminate_id, dlaw, dmx, dm, (P0, P1, W0, W1),
                                         (dP0, dP1, dW0, dW1), dK)
     dH = None
     if geometric:
@@ -619,9 +620,9 @@ def _wall_points(an):
     return [(walls[g.wall_id], g) for g in an._gauss_points]
 
 
-def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm0, sol, dsol, dKs):
+def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
     """``(d benscoter_stiffness, d warping_inertia)``, right-handed (module docstring, step 5)."""
-    from anisotropic_section_model.thin_walled.section_analysis import _bordered, _solve
+    from anisotropic_section_model.thin_walled.section_analysis import _bordered, _mass_moments, _solve
 
     nd, nl = an.n_dof, an.n_law_dof
     m = an._matrices
@@ -655,12 +656,13 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm0, sol, dsol, dKs):
     dc = np.linalg.solve(G3, db - dG3 @ c)
 
     def dfield(g):
-        """``d`` of ``an._benscoter_field(g)``: ``omega`` and ``d omega / ds`` in their places."""
+        """``d`` of ``an._benscoter_field(g)``: ``omega`` and its slopes along and through the wall."""
         t_y, t_z = g.normal[1], -g.normal[0]
         y, z = g.position
         out = np.zeros((4, 2))
         out[1, 0] = float(g.B_local[1] @ domega[g.dofs]) - (dc[1] * t_z - dc[2] * t_y)
         out[0, 1] = float(g.Nx_local[0] @ domega[g.dofs]) - (dc[0] + dc[1] * z - dc[2] * y)
+        out[2, 1] = -float(an._rigid_axial_field(g)[2] @ dc)
         return out
 
     U = an._benscoter_response
@@ -680,11 +682,13 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm0, sol, dsol, dKs):
         dGm = np.hstack([law.strains(dP0, dP1, dW0, dW1) @ Ks + Phi @ dKs, an._field_strains(g, dfield(g), dU)])
         KdG = law.K @ dGm
         dK8 += g.weight * (dGm.T @ law.K @ Gm + Gm.T @ KdG)
-        om, dom = an._benscoter_field(g)[0, 1], dfield(g)[0, 1]
-        dI += g.weight * 2.0 * an.laminates[w.laminate_id].mass_per_area * om * dom
+        # the warping and its slope through the wall, against the wall's mass moments
+        om, dom = an._benscoter_field(g)[[0, 2], 1], dfield(g)[[0, 2], 1]
+        m0, m1, m2 = _mass_moments(an.laminates[w.laminate_id])
+        dI += g.weight * 2.0 * float(om @ np.array([[m0, m1], [m1, m2]]) @ dom)
         if own:
             dK8 += g.weight * Gm.T @ dlaw @ Gm
-            dI += g.weight * dm0 * om * om
+            dI += g.weight * float(om @ np.array([[dm[0], dm[1]], [dm[1], dm[2]]]) @ om)
     dK8 = 0.5 * (dK8 + dK8.T)
     dK8[:6, :6] = dKs
     return dK8, float(dI)
@@ -772,47 +776,43 @@ def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: floa
     within the block), so they are left out.
     """
     lam_all, X_all = modes._modes
-    nf = modes.n_frame_dof
-    dC, dB = np.zeros((nf, nf)), np.zeros((nf, nf))
+    X, rest, R = X_all[:, :n_modes], X_all[:, n_modes:], modes._rigid
+    W = np.hstack([rest, R])
+    # W^T dC X and W^T dB X from the strains at each point: the entries of dB itself go as
+    # 1 / le^3 and would drown a section with a very short wall in round-off (D6 GB-005)
+    dC, dB = np.zeros((W.shape[1], n_modes)), np.zeros((W.shape[1], n_modes))
+
+    def add(e, wt, f, g, law, S):
+        """The energies of the strains ``f`` (of ``W``) and ``g`` (of ``X``) with ``law`` and ``S``."""
+        d = modes._element_dofs(e)
+        w, x = W[d], X[d]
+        dC[:] += wt * np.vstack([f["u"] @ w, -f["w"] @ w]).T @ law[np.ix_([0, 2], [0, 2])] @ np.vstack(
+            [g["u"] @ x, -g["w"] @ x])
+        dB[:] += wt * (law[3, 3] * np.outer(f["th_s"] @ w, g["th_s"] @ x) + S * np.outer(f["gam"] @ w, g["gam"] @ x))
+
     xg, wg = np.polynomial.legendre.leggauss(5)
     for e, f, wt, l in modes._gauss():
-        if l != lid:
-            continue
-        d = modes._element_dofs(e)
-        E2 = np.vstack([f["u"], np.zeros(8), -f["w"], np.zeros(8), np.zeros(8)])
-        E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["th_s"], np.zeros(8)])
-        dC[np.ix_(d, d)] += wt * E2.T @ dlaw @ E2
-        dB[np.ix_(d, d)] += wt * (E0.T @ dlaw @ E0 + dS * np.outer(f["gam"], f["gam"]))
+        if l == lid:
+            add(e, wt, f, f, dlaw, dS)
     if dphi:
         # Mindlin walls: the frame element's interpolation moves with phi = 6 D / S
         for e in modes._elements:
             if e["wall"].laminate_id != lid:
                 continue
-            d = modes._element_dofs(e)
             K, S = modes._laws[lid], modes._shear[lid]
             for x, w in zip(xg, wg):
                 xi = 0.5 * (1.0 + x)
                 wt = 0.5 * w * e["le"]
                 f, r = modes._fields(e, xi), modes._field_rates(e, xi, dphi)
-                E2 = np.vstack([f["u"], np.zeros(8), -f["w"], np.zeros(8), np.zeros(8)])
-                dE2 = np.vstack([np.zeros(8), np.zeros(8), -r["w"], np.zeros(8), np.zeros(8)])
-                E0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -f["th_s"], np.zeros(8)])
-                dE0 = np.vstack([np.zeros(8), np.zeros(8), np.zeros(8), -r["th_s"], np.zeros(8)])
-                sym = dE2.T @ K @ E2
-                dC[np.ix_(d, d)] += wt * (sym + sym.T)
-                sym = dE0.T @ K @ E0 + S * np.outer(r["gam"], f["gam"])
-                dB[np.ix_(d, d)] += wt * (sym + sym.T)
-    C = modes._frame_matrices["C"]
-    R = modes._rigid
-    RCR = R.T @ C @ R
-    rest = X_all[:, n_modes:]
-    cj = np.einsum("ik,ij,jk->k", rest, C, rest)
-    out = np.zeros((nf, n_modes))
+                add(e, wt, f, r, K, S)
+                add(e, wt, r, f, K, S)
+    n_rest = rest.shape[1]
+    YR, Yr = modes._strains(R)[0], modes._strains(rest)[0]
+    cj = np.einsum("ik,ik->k", Yr, Yr)
+    out = np.zeros((modes.n_frame_dof, n_modes))
     for k in range(n_modes):
-        x = X_all[:, k]
-        r = dB @ x - lam_all[k] * (dC @ x)
-        c = -(rest.T @ r) / ((lam_all[n_modes:] - lam_all[k]) * cj)
-        out[:, k] = rest @ c + R @ np.linalg.solve(RCR, -(R.T @ (dC @ x)))
+        c = -(dB[:n_rest, k] - lam_all[k] * dC[:n_rest, k]) / ((lam_all[n_modes:] - lam_all[k]) * cj)
+        out[:, k] = rest @ c + R @ np.linalg.solve(YR.T @ YR, -dC[n_rest:, k])
     return out
 
 
@@ -889,6 +889,37 @@ def gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: i
             _FIELD_MAPS["gbt_geometric"](dG, True))
 
 
+def _twist_carried_derivative(modes, dmx, d_reach, dflex, dOm) -> Tuple[np.ndarray, np.ndarray]:
+    """``(dq, dt)`` of ``CrossSectionModes._twist_carried``. ``dmx``: the rates of the section's matrices,
+    ``d_reach`` that of ``_shear_reach``, ``dflex`` of the flexibility, ``dOm`` of the warping modes."""
+    an = modes.analysis
+    W, _, A, kept = modes._twist_warping
+    F, dF = np.asarray(an._solution["flexibility"])[3:6, 3:6], dflex[3:6, 3:6]
+    # Psi = F U with U the forces: the torque per unit twist, and the shears with the torque that undoes theirs
+    r, dr = F[2] / F[2, 2], dF[2] / F[2, 2] - F[2] * dF[2, 2] / F[2, 2] ** 2
+    Psi = np.column_stack([F[:, 2] / F[2, 2], F[:, :2] - np.outer(F[:, 2], r[:2])])
+    dPsi = np.column_stack([dF[:, 2] / F[2, 2] - F[:, 2] * dF[2, 2] / F[2, 2] ** 2,
+                            dF[:, :2] - np.outer(dF[:, 2], r[:2]) - np.outer(F[:, 2], dr[:2])])
+    dt = dPsi[:, 0]
+    if not W.shape[1]:
+        return np.zeros(an.n_dof), dt
+    E, dE = an._matrices["E"], dmx["E"]
+    R, dR = an._matrices["R"][:, 3:6], np.asarray(dmx["R"])[:, 3:6]
+    reach = modes._shear_reach
+    Om, dOm = modes._check_warping(0), dOm[:, :modes.n_sv_warping]
+    f = R @ reach @ Psi[:, kept]
+    df = dR @ reach @ Psi[:, kept] + R @ d_reach @ Psi[:, kept] + R @ reach @ dPsi[:, kept]
+    G = Om.T @ (E @ Om)
+    dG = dOm.T @ (E @ Om) + Om.T @ (dE @ Om) + Om.T @ (E @ dOm)
+    c = -np.linalg.solve(G, Om.T @ f)
+    dc = -np.linalg.solve(G, dG @ c + dOm.T @ f + Om.T @ df)
+    dW = dOm @ c + Om @ dc
+    a = np.linalg.solve(A, np.eye(len(A))[0])
+    dA = dW.T @ (E @ W) + W.T @ (dE @ W) + W.T @ (E @ dW)
+    da = -np.linalg.solve(A, dA @ a)
+    return dE @ (W @ a) + E @ (dW @ a + W @ da), dt
+
+
 def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: int = 0):
     """``gbt_section_derivative`` in the engine frame (the layout of ``modes.stiffness``,
     ``modes.mass`` and ``modes.geometric_tensor``, right-handed). Each is an integral of the mode fields against the GBT wall law
@@ -920,6 +951,8 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     dG[:, :2] = (dmx["Q"].T @ sol["P1"] + mx["Q"].T @ d.beam_strains[1]
                  + dmx["Ly"].T @ sol["W1"] + mx["Ly"].T @ d.warping_fields[1])[3:6, 3:5]
     d_reach = -dG.T @ modes._shear_reach
+    twist, turn = modes._twist_carried
+    dtwist, dturn = _twist_carried_derivative(modes, dmx, modes._shear_reach @ d_reach, np.asarray(d.flexibility), dOm)
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
     iq = np.r_[1, 2, 3, 6 + p:6 + p + m]
     o_a = 6 + 2 * p + 2 * m
@@ -937,6 +970,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dH, _ = modes._strain_map(g, dX, dOm)
         dH[:, :6] = 0.0                                   # the rigid fields do not change
         dH[:, 3:6] = H[:, 3:6] @ d_reach
+        dH[2, 6:6 + p] += (g.Y[2, 3:6] @ turn) * (dtwist @ Om) + (g.Y[2, 3:6] @ dturn) * (twist @ Om)
         xi = modes._locate(g.wall_id, g.position)[1]
         q = X[modes._element_dofs(ex)]
         rates = modes._field_rates(ex, xi, dphi if own else 0.0)

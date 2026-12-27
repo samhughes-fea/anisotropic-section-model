@@ -109,7 +109,6 @@ from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
 
 from anisotropic_section_model.ply_failure import (CRITERIA, DEFAULT_GRADIENT_CRITERIA, GRADIENT_CRITERIA, Strength,
                                                    exposure_gradients, exposures, is_strength)
-from anisotropic_section_model.thin_walled.laminate import source_material
 
 __all__ = ["SectionStrength", "SectionStrengthResult", "CriticalPoint", "SectionStrengthDerivative",
            "CriticalDerivative", "ANALYSIS_FROM_BEAM", "to_analysis_forces"]
@@ -435,11 +434,15 @@ def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loa
         if Phi.shape[0] != analysis.n_full:
             raise ValueError(f"mode_basis fields have {Phi.shape[0]} rows; the analysis has {analysis.n_full} "
                              "nodal values: it is the basis of another section")
+        Phi_x = getattr(mode_basis, "fields_rate", None)
         blocks = []
         for r in keep:
             p = pts[r]
             Pp = Phi[p.dofs]
-            sig = p.C @ np.hstack([p.Nx @ Pp, p.B @ Pp])        # (6, 2n) section axes
+            on_q = p.B @ Pp
+            if Phi_x is not None:                                # fields rebuilt along a taper
+                on_q = on_q + p.Nx @ Phi_x[p.dofs]
+            sig = p.C @ np.hstack([p.Nx @ Pp, on_q])             # (6, 2n) section axes
             blocks.append(_to_material(analysis, p.element, sig))
         out._mode_influence = np.array(blocks)
 
@@ -562,9 +565,8 @@ class SectionStrength:
             The strength of each ply (laminate-constitutive-model's ``StrengthProperties3D``,
             or its ``MaterialStrength`` with criterion parameters of its own). ``None`` takes it from the laminate-constitutive-model
             ply material's ``strength`` (``ThinWalledSection`` walls are LCM laminates). A
-            mapping or callable is keyed by the ply's material: the LCM material card for a
-            ``ThinWalledSection``, the ``PlyMaterial`` for an analysis. Plies with no
-            strength are left out.
+            mapping or callable is keyed by the ply's material: the LCM material card.
+            Plies with no strength are left out.
         points_per_wall : int
             Points along each wall, both ends included.
         points_per_ply : int
@@ -608,7 +610,7 @@ class SectionStrength:
             ends = analysis.element_ends(wid)
             ply_strength = []
             for k, ply in enumerate(lam.plies):
-                key = cards[wid][k] if wid in cards else (source_material(ply.material) or ply.material)
+                key = cards[wid][k] if wid in cards else ply.material
                 ply_strength.append(lookup(key))
             if all(st is None for st in ply_strength):
                 continue

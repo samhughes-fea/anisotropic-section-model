@@ -4,13 +4,9 @@ import numpy as np
 import pytest
 from numpy.polynomial.legendre import leggauss
 
-from anisotropic_section_model.thin_walled import (
-    Ply,
-    PlyMaterial,
-    MidlineGeometry,
-    MidlineWall,
-    WallLaminate,
-)
+from laminate_constitutive_model.laminate_mechanics import Ply
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.section_analysis import (
     ThinWalledSectionAnalysis,
     stiffness_about,
@@ -20,8 +16,8 @@ from anisotropic_section_model.thin_walled.section_analysis import (
 
 E, NU = 70e9, 0.3
 G = E / (2 * (1 + NU))
-CFRP = PlyMaterial(E1=140e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.5e9, rho=1600.0)
-UNSYM = WallLaminate([Ply(CFRP, 30.0, 1e-3), Ply(CFRP, -10.0, 2e-3), Ply(CFRP, 75.0, 1e-3)])
+CFRP = card_from_constants(E1=140e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.5e9, rho=1600.0)
+UNSYM = WallLaminate([Ply(CFRP, 1e-3, 30.0), Ply(CFRP, 2e-3, -10.0), Ply(CFRP, 1e-3, 75.0)])
 
 
 def iso(t, rho=0.0):
@@ -134,7 +130,7 @@ def test_channel_shear_centre():
 def test_cus_tube_extension_twist_coupling():
     """Circumferentially uniform off-axis walls: closed-form Bredt with A16 coupling."""
     R, n = 0.3, 96
-    lam = WallLaminate([Ply(CFRP, 20.0, 0.25e-3), Ply(CFRP, 20.0, 0.25e-3)])
+    lam = WallLaminate([Ply(CFRP, 0.25e-3, 20.0), Ply(CFRP, 0.25e-3, 20.0)])
     sa = ThinWalledSectionAnalysis(polygon_tube(R, n), {1: lam})
     K4 = sa.classical_stiffness
     Kw = wall_law(lam)
@@ -196,13 +192,13 @@ def test_rotation_consistency():
 
 
 def test_symmetric_section_and_layup_has_no_couplings():
-    cross = WallLaminate([Ply(CFRP, a, 0.25e-3) for a in (0, 90, 90, 0)])
+    cross = WallLaminate([Ply(CFRP, 0.25e-3, a) for a in (0, 90, 90, 0)])
     K = ThinWalledSectionAnalysis(box(0.4, 0.2), {1: cross, 2: iso(2e-3)}).stiffness
     assert np.max(np.abs(normalised(K) - np.eye(6))) < 1e-10
 
 
 def test_hoop_options():
-    sym = WallLaminate([Ply(CFRP, a, 0.25e-3) for a in (30, -30, -30, 30)])
+    sym = WallLaminate([Ply(CFRP, 0.25e-3, a) for a in (30, -30, -30, 30)])
     sec = box(0.4, 0.2)
     a = ThinWalledSectionAnalysis(sec, {1: sym, 2: sym}, hoop="restrained").stiffness
     b = ThinWalledSectionAnalysis(sec, {1: sym, 2: sym}, hoop="free").stiffness
@@ -256,6 +252,11 @@ def test_full_thin_walled_section_exports_principal_axes():
     assert ell.principal_angle == pytest.approx(theta)
     assert ell.principal_moments == moments
     assert abs(ell.principal_angle) > 0.05
+    mp = ell.mass_properties                          # the axis at the angle carries the larger moment
+    c, s = np.cos(theta), np.sin(theta)
+    about = (c * c * mp["I_yy"] + s * s * mp["I_zz"] - 2 * s * c * mp["I_yz"]
+             - mp["m"] * (c * mp["z_m"] - s * mp["y_m"]) ** 2)
+    assert about == pytest.approx(moments[0], rel=1e-9)
     assert ell.principal_moments[0] > ell.principal_moments[1]
 
 
@@ -269,7 +270,9 @@ def test_mass_properties():
     assert mp["I_yy"] == pytest.approx(mp["I_zz"], rel=1e-12)
     assert mp["I_p"] == pytest.approx(rho * t * P * R * R * np.cos(np.pi / n) ** 2, rel=2e-3)
     # an unsymmetric laminate moves the mass off the mid-surface
-    lam = WallLaminate([Ply(PlyMaterial.isotropic(E, NU, 4000.0), 0.0, 1e-3), Ply(PlyMaterial.isotropic(E, NU, 0.0), 0.0, 1e-3)])
+    G = E / (2.0 * (1.0 + NU))
+    dense, light = (card_from_constants(E, E, G, NU, G, G, rho) for rho in (4000.0, 0.0))
+    lam = WallLaminate([Ply(dense, 1e-3, 0.0), Ply(light, 1e-3, 0.0)])
     flat = MidlineGeometry({1: (0.0, 0.0), 2: (1.0, 0.0)}, [MidlineWall(1, 1, 2, 1)])
     mp = ThinWalledSectionAnalysis(flat, {1: lam}).mass_properties
     assert mp["z_m"] == pytest.approx(-0.5e-3)
@@ -291,3 +294,38 @@ def test_flat_strip_has_classical_but_no_timoshenko_stiffness():
     assert K4[3, 3] == pytest.approx(G * b * t**3 / 3)
     with pytest.raises(ValueError, match="cannot shear"):
         sa.stiffness
+
+
+@pytest.mark.parametrize("hoop", ["deformable", "free"])
+def test_the_benscoter_wall_strains_do_the_work_of_the_benscoter_stiffness(hoop):
+    """``benscoter_wall_strains_at``: its first six columns are the Saint-Venant strains, and the walls'
+    strain energy with all eight is ``benscoter_stiffness``."""
+    sec = ThinWalledSectionAnalysis(box(0.4, 0.2), {1: UNSYM, 2: iso(3e-3)}, hoop=hoop)
+    psi = np.array([1e-3, 2e-3, -1e-3, 5e-4, 3e-4, 2e-3])
+    np.testing.assert_allclose(sec.benscoter_wall_strains_at(2, 0.05)[:, :6] @ psi,
+                               sec.law_strains_at(2, 0.05, sec.stiffness @ psi), rtol=1e-9, atol=1e-12)
+    K = np.zeros((8, 8))
+    x, w = leggauss(5)
+    for wall in sec.section.walls:
+        L = sec.section.length(wall)
+        law = wall_law(sec.laminates[wall.laminate_id], hoop)
+        ends = np.linspace(0.0, L, 65)
+        for a, b in zip(ends[:-1], ends[1:]):
+            for xi, wi in zip(x, w):
+                B = sec.benscoter_wall_strains_at(wall.wall_id, 0.5 * (a + b) + 0.5 * (b - a) * xi)
+                K += 0.5 * (b - a) * wi * B.T @ law @ B
+    d = np.sqrt(np.diag(sec.benscoter_stiffness))
+    np.testing.assert_allclose(K / np.outer(d, d), sec.benscoter_stiffness / np.outer(d, d), atol=1e-9)
+
+
+@pytest.mark.parametrize("t", [2e-3, 10e-3])
+def test_the_benscoter_warping_stiffness_of_an_i_beam_has_the_secondary_warping(t):
+    """``E t b^3 h^2 / 24`` of the flanges' own plane plus ``E t^3 / 12`` times ``int r_n^2 ds``."""
+    b, h = 0.2, 0.3
+    points = {1: (-b / 2, h / 2), 2: (0.0, h / 2), 3: (b / 2, h / 2),
+              4: (-b / 2, -h / 2), 5: (0.0, -h / 2), 6: (b / 2, -h / 2)}
+    walls = [MidlineWall(i + 1, *p, 1) for i, p in enumerate([(1, 2), (2, 3), (4, 5), (5, 6), (5, 2)])]
+    an = ThinWalledSectionAnalysis(MidlineGeometry(points, walls), {1: iso(t)})
+    primary = E * t * b**3 * h**2 / 24
+    secondary = E * t**3 / 12 * (2 * b**3 + h**3) / 12
+    assert an.benscoter_stiffness[7, 7] - primary == pytest.approx(secondary, rel=1e-6)

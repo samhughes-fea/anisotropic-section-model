@@ -5,16 +5,18 @@
 The public API is:
 
 - the names in `anisotropic_section_model.__all__`, which the package's `__init__.py`
-  imports, and the module `axes`;
-- the section contract that a beam code reads, `section_analysis.SectionAnalysis` and
+  imports, and those of the module `axes`;
+- the section contract that a beam code reads, the `__all__` of `section_analysis`, and
   the functions listed in [D10](../d/D10_package_boundary.md), versioned by
   `SECTION_API_VERSION`;
 - the engine subpackages `thin_walled` and `solid`, through their own `__all__`, and
   `ply_failure` and `gbt_alignment`;
-- the optional adapters to external section codes in `external` (BECAS), through each
-  module's `__all__`.
+- the optional adapters to external section codes, the modules in the `__all__` of
+  `external`.
 
-The [API reference](../api/index.md) documents them. Any other module path, such as
+A check on every pull request compares these names with `main` ([D3](../d/D3_testing.md)).
+The [API reference](../api/index.md) documents them. Import a name from the package that
+lists it (`solid.SolidSectionAnalysis`), not from the module it is written in. Any other module path, such as
 `anisotropic_section_model.thin_wall`, and any name that starts with an underscore
 are internal and may change without notice. Import the top-level names from the
 package:
@@ -48,7 +50,20 @@ from its own ([D10](../d/D10_package_boundary.md)).
 | `SectionAnalysis.from_isotropic(I_y=, I_z=, y_sc=, z_sc=)` | 0.12.0 | `I_YY=`, `I_XX=`, `Y_sc=`, `X_sc=` (frame B) | 1.0 |
 | `SectionAnalysis.from_matrices(frame="engine")` | 0.12.0 | `frame="public"` (the default), matrices in B | 1.0 |
 | `SectionStrength` `order="analysis"` | 0.12.0 | B forces (`order="beam"`, the default) | 1.0 |
-| `solid.from_geometry.section_mesh_from_cut`, `SolidSection.from_cut`, `solid.compare.compare_cut` without `mesh=` (ASM's own section mesher) | 0.22.0 | the geometry kernel's solid section mesh (`implicit_geometry_kernel.mesh.section_solid_mesh` with `split=solid.from_kernel.kernel_layer_split(cut, laminates)`), bound by `SectionMesh.from_kernel`, `SolidSection.from_kernel_mesh` or `compare_cut(mesh=)` | 1.0 |
+| `solid.from_geometry.section_mesh_from_cut`, `SolidSection.from_cut`, `solid.compare.compare_cut` without `mesh=` (ASM's own section mesher) | 0.22.0 | the geometry kernel's solid section mesh (`implicit_geometry_kernel.mesh.section_solid_mesh` with `split=solid.from_kernel.kernel_layer_split(cut, laminates)`), bound by `SectionMesh.from_kernel`, `SolidSection.from_kernel_mesh` or `compare_cut(mesh=)` | once the kernel's mesher handles the sections this one does, not before 0.24.0 |
+
+## Removed in 0.22.0
+
+Deprecated since 0.17.0 to 0.19.0 and now gone:
+
+| Name | Use instead |
+|---|---|
+| `thin_walled.PlyMaterial(E1, E2, G12, nu12, G13, G23, rho)` | laminate-constitutive-model's `MaterialCard`, or `thin_walled.laminate.card_from_constants` with the same arguments |
+| `thin_walled.Ply(material, angle_deg, thickness)` | laminate-constitutive-model's `Ply(material, thickness, angle)`, or `thin_walled.laminate.make_ply`; **the order of thickness and angle is swapped** |
+| `ply_failure.PlyStrength(...)` | `ply_failure.material_strength(...)`, the same arguments, which gives laminate-constitutive-model's `MaterialStrength` |
+| `solid.bond_matrix(R)` | laminate-constitutive-model's `bond_matrix_3d(R)` |
+| laminates keyed by a wall's region or kind (`{"skin": ...}`) | the full wall label, or a callable `laminates(wall)` |
+| `SolidSection(taper_rates=)`, in the mesh's axes `(y, z)` | `node_rates=`, in B: the two columns swapped. `solid.SolidSectionAnalysis(taper_rates=)` is unchanged |
 
 ## Migrating to frame B
 

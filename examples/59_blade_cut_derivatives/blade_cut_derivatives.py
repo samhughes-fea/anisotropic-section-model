@@ -4,8 +4,8 @@ A beam code takes a station's section through the contract (``SectionAnalysis``,
 and its layup derivatives through ``section_analysis_derivative`` (contract 3.17, R8
 section 3.16). This example cuts a tapered blade from the geometry kernel at mid-span and
 meshes the cut in 2D. The nodes' taper rates are the central difference of the cuts either
-side. The cut is solved on its beam twice: tapered and prebent (curvature 0.05 1/m, a
-20 m bend radius), and tapered and pretwisted (3 degrees per metre).
+side. The cut is solved on its beam twice: tapered and pretwisted (3 degrees per metre),
+and tapered, pretwisted and prebent (curvature 0.05 1/m, a 20 m bend radius).
 ``SectionAnalysis.from_solid`` builds the station with its beam mode basis and a temperature
 field across the section; ``solid_section_derivative`` with the same arguments gives the
 derivative of every field, which ``section_analysis_derivative`` turns into the station's.
@@ -16,14 +16,12 @@ meshed again, the section solved and the station built. For the thickness of tha
 cut's nodes move by the mesh's ply velocities (``SectionMesh.velocities``, the motion the
 derivative differentiates) with the taper rates held (the ply changes by the same amount
 along the beam, R8 limits). Re-running the mesher for a thicker ply slides web feet and cap
-edges by other amounts; the example reports that gap (0.2 to 1.7 % on the 6 x 6 diagonal;
+edges by other amounts; the example reports that gap (0.2 to 4 % on the 6 x 6 diagonal;
 ``tests/test_solid_section_from_geometry_thickness.py`` holds it to 0.5 % on a straight cut)
 without checking it.
 
 Each check allows 1e-4 plus the rebuilt stations' own round-off, measured by moving every
-node 1e-13 m. A cut both prebent and pretwisted as well as tapered is left out: its 6 x 6
-carries a round-off of about 2e-5 of itself (SM-020), which differences of rebuilt cuts
-cannot see past. The example measures it.
+node 1e-13 m.
 """
 
 from __future__ import annotations
@@ -44,11 +42,13 @@ from _shared.binding import by_kind  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.frames import mesh_xy  # noqa: E402
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
+from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model.section_analysis import SectionAnalysis  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_walled import Ply, PlyMaterial, WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter,  # noqa: E402
                                                                      section_analysis_derivative)
@@ -56,14 +56,14 @@ from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E4
 from laminate_constitutive_model import HygrothermalProperties  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
-GLASS = PlyMaterial(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
-CARBON = PlyMaterial(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
+GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
+CARBON = card_from_constants(E1=181e9, E2=10.3e9, G12=7.17e9, nu12=0.28, G13=7.17e9, G23=3.679e9, rho=1600.0)
 EXPANSION = HygrothermalProperties(-0.5e-6, 30e-6)        # every ply: fibre and transverse expansion [1/K]
 Z, DZ = 1.0, 1e-3                                         # the cut, and the half-gap of the cuts either side [m]
 ELEMENT_SIZE = 0.08                                       # [m] along the walls
 #: the beams the cut is solved on: (k_X, k_Y, k_Z) [1/m] in frame B, with the taper rates
-CASES = {"tapered and prebent": (0.0, -0.05, 0.0), "tapered and pretwisted": (0.0, 0.0, np.radians(-3.0))}
-BOTH = (0.0, -0.05, np.radians(-3.0))
+CASES = {"tapered, prebent and pretwisted": (0.0, -0.05, np.radians(-3.0)),
+         "tapered and pretwisted": (0.0, 0.0, np.radians(-3.0))}
 HOT = LinearSectionField(50.0, (30.0, -80.0))             # a temperature change [K] varying across the section
 STATION = {"mode_basis": "beam", "hygrothermal": {"hot": HOT}}
 CAP_PLY = 1                                               # the cap's 30 degree ply
@@ -75,14 +75,14 @@ FIELDS = ("stiffness", "classical_stiffness", "mass_matrix", "free_strains", "fo
 def laminates(kind=None, h=0.0):
     """Skin, web and cap laminates (each as thick as the kernel's wall); the cap's
     ``CAP_PLY`` changed by ``h`` in ``kind``."""
-    cap = [Ply(CARBON, a, 2e-3) for a in (0.0, 30.0, 0.0, 0.0)]
+    cap = [Ply(CARBON, 2e-3, a) for a in (0.0, 30.0, 0.0, 0.0)]
     p = cap[CAP_PLY]
     if kind == "angle":
-        cap[CAP_PLY] = Ply(CARBON, p.angle_deg + h, p.thickness)
+        cap[CAP_PLY] = Ply(CARBON, p.thickness, p.angle + h)
     elif kind == "thickness":
-        cap[CAP_PLY] = Ply(CARBON, p.angle_deg, p.thickness + h)
-    return by_kind({"skin": WallLaminate([Ply(GLASS, a, 1e-3) for a in (45.0, 0.0, -45.0)]),
-                    "web": WallLaminate([Ply(GLASS, a, 1e-3) for a in (45.0, -45.0)]),
+        cap[CAP_PLY] = Ply(CARBON, p.thickness + h, p.angle)
+    return by_kind({"skin": WallLaminate([Ply(GLASS, 1e-3, a) for a in (45.0, 0.0, -45.0)]),
+                    "web": WallLaminate([Ply(GLASS, 1e-3, a) for a in (45.0, -45.0)]),
                     "cap": WallLaminate(cap)})
 
 
@@ -210,11 +210,6 @@ def solve():
         out["cases"][label] = rows
     out.update(nodes=int(an.mesh.nodes.shape[0]), elements=len(an.mesh.elements), outline=an.mesh.nodes.tolist(),
                rate_max=float(np.abs(an.taper_rates).max()))
-    # SM-020: prebent, pretwisted and tapered, the 6 x 6 moves by 3e-5 when the nodes move by 1e-13 m
-    mesh, V = an.mesh, an.taper_rates
-    K0, K1 = (SolidSectionAnalysis(moved(mesh, e, np.ones_like(V)), initial_curvature=BOTH, taper_rates=V).stiffness
-              for e in (0.0, 1e-13))
-    out["round_off_both"] = float(np.abs(K1 - K0).max() / np.abs(K0).max())
     out["seconds"] = time.time() - t0
     return out
 
@@ -230,8 +225,6 @@ def report(r):
                       f"(round-off {r['noise'][label][k]:.0e} of the field; derivative {row[k]['size']:.1e} of it)")
             if "rebuilt" in row:
                 print(f"  6 x 6 diagonal against cuts rebuilt by the mesher (not checked): {row['rebuilt']:.1e}")
-    print(f"\nprebent, pretwisted and tapered: the 6 x 6 moves by {r['round_off_both']:.1e} of itself when the "
-          "nodes move by 1e-13 m (SM-020)")
 
 
 def check(r) -> Checks:
