@@ -332,6 +332,23 @@ removes extension and bending from $\omega$, the section relaxes in its plane:
 $\int\mathbf{B}_u^\top\mathbf{K}_L\mathbf{e}\,ds = \mathbf{0}$ for every movement. These are the 2D section's
 definitions ([R3](R3_solid_section.md)).
 
+**Short walls.** A wall of length $\ell$ holds its ends' relative deflection with a stiffness of
+order $D/\ell^3$. Written on unknowns the ends share with longer walls, it swamps their stiffness once
+$(\ell/L)^3$ nears round-off, with $L$ the section's size. So the far end $j$ of an element shorter
+than $10^{-3}L$ takes as unknowns its movement relative to the near end $i$ carried rigidly, along and
+across the element:
+
+\begin{equation*}
+\mathbf{u}_j = \mathbf{u}_i + \theta_i\,\mathbf{e}_x\times(\mathbf{x}_j-\mathbf{x}_i)
+  + \delta_s\mathbf{t} + \delta_n\mathbf{n},\qquad \theta_j = \theta_i + \delta_\theta .
+\tag{R2.17a}
+\end{equation*}
+
+The element's strains then have no terms in $\mathbf{u}_i$ and $\theta_i$, which are left out and not
+computed as a difference, and its stiffness stands on $\delta$ alone. The solution is the same; only the
+round-off goes (`thin_walled.in_plane.FrameNodes`). The curved beam's ring
+([R12](R12_initial_curvature.md) §8) does the same.
+
 ### 3.11 Where a wall's own material ends
 
 The mid-lines meet at the section points and stay there, wherever the geometry puts them: a cap

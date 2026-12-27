@@ -17,6 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | Unreleased |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | 0.22.0 |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | 0.22.0 |
 | [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | 0.22.0 |
@@ -167,6 +168,32 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+
+### TW-007
+
+**Status:** Fixed 2026-12-27 ([#498](https://github.com/samhughes-fea/anisotropic-section-model/issues/498), [#499](https://github.com/samhughes-fea/anisotropic-section-model/pull/499)).
+
+**Symptom.** A 1 m round cut of the geometry kernel with two walls of 5.2e-9 m had an `EA` of 2.21e6 N with
+`wall_bending="deformable"`, the default, and 4.83e8 N with the rigid options. No warning. The strains go
+wrong before the stiffness: with a wall of 1e-6 of the chord beside the trailing edge of an aerofoil section,
+the stiffness was within 0.05 % while the skin's strains were 6 % off and the web's 54 %. With
+`initial_curvature`, whatever `wall_bending`, the stiffness was 1.5 % off from a wall of 1e-5 of the section.
+
+**Root cause.** Round-off. The section moves in its plane as a frame, and a frame element's bending stiffness
+grows as `1 / length^3`. On the unknowns its ends share with longer walls it swamped their stiffness. The
+solver only looked for a singular matrix. The frame came with #382 (0.22.0), and with the curved
+sections' ring before that.
+
+**Fix.** The far end of an element shorter than 1e-3 of the section takes as unknowns its movement relative to
+the near end carried rigidly (`thin_walled.in_plane.FrameNodes`, R2 (R2.17a)), so nothing large stands on a
+shared unknown. The curved section's system is also scaled before it is factored. Sections without such walls keep
+their results to round-off.
+
+**What is left.** The through-thickness stresses `tau_sn` and `sigma_nn` *inside* a wall of a few nanometres are
+still round-off, with every `wall_bending`: they are `s` rates of the wall's strains. At 1e-6 of the section they are
+right to 1e-4 of the in-plane stress. The walls beside it are not affected.
+
+**Regression tests.** `tests/test_thin_walled_tiny_walls.py`; all but its check of the 2D section fail before the fix.
 
 ### TW-006
 
