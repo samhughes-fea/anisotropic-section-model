@@ -26,6 +26,7 @@
 
 ### Fixed
 
+- `SectionMesh.from_kernel` and `SolidSection.from_kernel_mesh` warn when a layer's fibres follow a rule in the geometry (`LayerExtent.fibre`), and name the layers (D6 SM-030, #494). The solid engine does not read those angles: the plies keep the angles of their laminates. No result changes (#NNN).
 - The thin-walled Benscoter stiffness bends the walls where the warping amplitude changes along the beam (R4.1, D6 GB-011, #464), so `benscoter_stiffness[7, 7]` is `warping_constant`, and `warping_inertia` takes the warping through the walls' thickness. It matters where laminates sit off their lines: on a box with caps inside their lines and `junctions="faces"`, `K[7, 7]` goes from 0.88 to 1.005 of the solid section's with 20 mm caps and from 0.60 to 0.994 with 70 mm. On centred thin walls it moves by the thickness squared (4e-5 on an I-beam with 2 mm walls). `benscoter_wall_strains_at`, `benscoter_geometric_terms` and the layup derivatives change with it; the 6 × 6, the Vlasov stiffness, GBT and the solid section do not. The 0.23.0 entry on GBT walls (#453) says that the Benscoter stiffness already bent its walls; it did not (#467).
 
 ## [0.23.0] - 2026-12-26

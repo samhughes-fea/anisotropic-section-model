@@ -48,6 +48,7 @@ requests.
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
+| [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #NNN | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -810,6 +811,28 @@ thicker one under a web, joints of four or more walls, and joints with no room f
 **Verification.** `tests/test_wall_feet.py`: the shear stiffnesses are those of an independent
 tensor-grid mesh within 1 %, with 4 mm and with 30 mm flanges; the order of the walls no
 longer matters; the corner's angle in closed form.
+
+### SM-030
+
+**Status:** Fixed in #NNN by a warning, found 2026-12-27 ([#494](https://github.com/samhughes-fea/anisotropic-section-model/issues/494)).
+Reading the angles is [#493](https://github.com/samhughes-fea/anisotropic-section-model/issues/493).
+
+**Symptom.** `SectionMesh.from_kernel` gives a ply its laminate's angle where the layer's fibres follow a rule
+in the geometry (`LayerExtent.fibre`), and says nothing. A NACA 0024 section with 8 mm carbon caps laid 30° off the span by a
+rule, whose laminate says 0°, has 2.7 times the right EA, 3.3 times the flapwise EI and 0.87 of GJ.
+
+**Root cause.** The kernel's solid section mesh reports no fibre angles, as its shell mesh and its section cuts do, and
+ASM did not look at the rule.
+
+**Fix.** A `UserWarning` names the layers. It is not an error: such calls ran before, the rest of the section is right,
+and a laminate may hold the rule's angle at this section on purpose. No result changes.
+
+**What the full fix needs.** From the kernel: an angle for each wall element of `section_solid_mesh`, and its rates along the
+span and with the layup. Here: that angle in `SectionMesh.theta`, `laminate_for(..., angles=)` for each column of
+elements as in `segment_laminates`, and every reader of a ply's angle (stresses, failure, eigenstrains,
+ply-angle derivatives, exports) taking the element's instead of the laminate's.
+
+**Regression test.** `tests/test_solid_section_layer_extents.py::test_a_fibre_rule_is_not_ignored_in_silence`.
 
 ## GBT and restrained torsion (GB)
 
