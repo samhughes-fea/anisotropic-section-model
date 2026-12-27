@@ -124,6 +124,9 @@ class WallShape(SectionMesh):
     grips: Dict[int, Tuple[Tuple[float, float], float]] = field(default_factory=dict)
     joint_laws: Dict[int, JointLaw] = field(default_factory=dict)
     _joint_law_of: Dict[int, Callable[[Tuple[float, ...]], Optional[JointLaw]]] = field(default_factory=dict, repr=False)
+    slopes: List[Tuple[float, float]] = field(default_factory=list)
+    #: per station of a wall whose laminate changes: the shear factor of the laminate in its middle
+    _station_scale: Dict[int, Array] = field(default_factory=dict, repr=False)
 
     def _wall_of(self) -> List[int]:
         """Per wall node, the place of its wall in the section's list."""
@@ -190,11 +193,22 @@ class WallShape(SectionMesh):
             xi, height = xi + float(step[0]), height + float(step[1])
             if np.abs(step).max() < 1e-13:
                 break
-        lo, hi = self.heights[e]
+        lo, hi = self._faces(e, xi)
         return (2.0 * height - lo - hi) / (hi - lo)
 
     def alpha_at(self, e: int, N: Array) -> float:
         return self._angle(e, self._place(e, N)[0]) if self.curved and self.curved[e] else self.alpha[e]
+
+    def _faces(self, e: int, xi: float) -> Tuple[float, float]:
+        """The heights of a ply's faces at ``xi`` along its element."""
+        lo, hi = self.heights[e]
+        if not self.slopes:
+            return lo, hi
+        a, b = self.slopes[e]
+        return lo + xi * a, hi + xi * b
+
+    def _thickness(self, stack: Sequence[int], xi: float) -> float:
+        return self._faces(stack[-1], xi)[1] - self._faces(stack[0], xi)[0]
 
     def _out(self, stack: Sequence[int], xi: float) -> float:
         """The angle [rad] at which a wall leaves the joint at its end ``xi``."""
@@ -263,13 +277,16 @@ class WallShape(SectionMesh):
         k = np.arange(order + 1)
         N = xi ** k @ V
         dN = (k * xi ** np.maximum(k - 1, 0)) @ V
-        lo, hi = self.heights[e]
+        lo, hi = self._faces(e, xi)
         zeta, half = 0.5 * (lo + hi) + 0.5 * eta * (hi - lo), 0.5 * (hi - lo)
         # xi runs along s and eta along n
         own, rows = 2 * order + 2, int(self.elements[e].size)
         out, grad = np.zeros(rows), np.zeros((2, rows))
         out[0:own:2], out[1:own:2] = N, zeta * N
         grad[0, 0:own:2], grad[0, 1:own:2], grad[1, 1:own:2] = dN, zeta * dN, half * N
+        if self.slopes:
+            a, b = self.slopes[e]
+            grad[0, 1:own:2] += (0.5 * (a + b) + 0.5 * eta * (b - a)) * N
         return out, grad
 
     def element_quadrature(self, e: int) -> Tuple[Array, Array]:
@@ -283,9 +300,11 @@ class WallShape(SectionMesh):
         """The ply's stiffness in wall axes ``(x, s, n)``: ``sigma_nn = 0`` and the transverse
         shear part scaled to the laminate's."""
         mat = self.materials[self.material_ids[e]]
-        plies = self.plies
-        assert plies is not None and plies[e] is not None
-        return _condensed(mat.stiffness_in_section(self.theta[e], 0.0), self.shear_scale[plies[e][0]])  # type: ignore
+        assert self.plies is not None and self.stations is not None
+        scale = self._station_scale.get(self.stations[e])  # type: ignore[arg-type]
+        if scale is None:
+            scale = self.shear_scale[self.plies[e][0]]  # type: ignore[index]
+        return _condensed(mat.stiffness_in_section(self.theta[e], 0.0), scale)
 
     def element_stiffness(self, e: int, alpha: Optional[float] = None) -> Array:
         """Stiffness (6, 6) of the ply in section axes, as a wall carries it (class notes); on a

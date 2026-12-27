@@ -63,10 +63,10 @@ class WallThickening(WallJoints):
                 if key not in known:
                     own = np.repeat([normal[ply][i] for ply in stack], 2)
                     known[key] = np.linalg.solve(self._feedback(stack, xi, points[k].k), own) if self._bent(e) else own
-                w = float(self._heights_moved(stack, zeta) @ known[key])
+                w = float(self._heights_moved(stack, xi, zeta) @ known[key])
                 d, round_, across = self._stretching(e, xi, points[k].N)
                 g[k, 1:] = w * d
-                grad[k, :, 1:] = w * round_ + self._here(stack, e, zeta) @ known[key] * across
+                grad[k, :, 1:] = w * round_ + self._here(stack, e, xi, zeta) @ known[key] * across
         return g, grad
 
     def _thickness_law(self, e: int) -> Array:
@@ -133,7 +133,7 @@ class WallThickening(WallJoints):
             if key not in known:
                 known[key] = self._normal_strains(stack, xi, rates, taper)
             round_, across = self._moving_strains(e, xi, p.N, rates)
-            row = np.outer(round_, self._heights_moved(stack, zeta) @ known[key]) + np.outer(across, self._here(stack, e, zeta) @ known[key])
+            row = np.outer(round_, self._heights_moved(stack, xi, zeta) @ known[key]) + np.outer(across, self._here(stack, e, xi, zeta) @ known[key])
             n = p.dofs.size
             out.append((row[:, :6], row[:, 6:6 + n], row[:, 6 + n:]))
         return out
@@ -159,23 +159,24 @@ class WallThickening(WallJoints):
                 N = self.element_shape(ply, xi, eta)[0]
                 round_, across = (float(law @ to_wall @ e) for e in self._moving_strains(ply, xi, N, rates))
                 # ``across`` has the unit normal strain that is being sought
-                back.append(round_ * self._heights_moved(stack, self._place(ply, N)[1])
+                back.append(round_ * self._heights_moved(stack, xi, self._place(ply, N)[1])
                             + (across + 1.0) * np.eye(size)[len(back)])
         return np.eye(len(back)) - np.array(back)
 
-    def _heights_moved(self, stack: Sequence[int], zeta: float) -> Array:
+    def _heights_moved(self, stack: Sequence[int], xi: float, zeta: float) -> Array:
         """``w(zeta) = int eps_nn`` from the reference line, as a row on ``eps_nn`` at the plies'
         Gauss points."""
         out = []
         for ply in stack:
-            (lo, hi), (a, b) = self.heights[ply], _between(self.heights[ply], zeta)
+            lo, hi = self._faces(ply, xi)
+            a, b = _between((lo, hi), zeta)
             x = np.sqrt(3.0) * (a + b - lo - hi) / (hi - lo)  # the middle of the part, in the ply
             out += [0.5 * (b - a) * (1.0 - x), 0.5 * (b - a) * (1.0 + x)]
         return np.array(out)
 
-    def _here(self, stack: Sequence[int], e: int, zeta: float) -> Array:
+    def _here(self, stack: Sequence[int], e: int, xi: float, zeta: float) -> Array:
         """``eps_nn`` at height ``zeta`` in ply ``e``, as a row on its values at the plies' Gauss points."""
-        lo, hi = self.heights[e]
+        lo, hi = self._faces(e, xi)
         x, k, row = np.sqrt(3.0) * (2.0 * zeta - lo - hi) / (hi - lo), 2 * stack.index(e), np.zeros(2 * len(stack))
         row[k:k + 2] = 0.5 * (1.0 - x), 0.5 * (1.0 + x)
         return row

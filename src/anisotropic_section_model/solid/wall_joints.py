@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import Any, Callable, Dict, List, Mapping, Optional, Self, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Self, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -106,21 +106,21 @@ def _joint_stiffness(flow: Array, give: Array, jumps: Array, bend: float) -> Arr
 class WallJoints(WallShape):
     """The corners and joints of a ``WallMesh``."""
 
-    def _wall_plies(self, stack: Sequence[int], above: float = 0.0) -> List[WallPly]:
-        """The plies of a wall, with their heights from the line ``above`` its reference line."""
+    def _wall_plies(self, stack: Sequence[int], xi: float = 0.0, above: float = 0.0) -> List[WallPly]:
+        """The plies of a wall at ``xi``, with their heights from the line ``above`` its reference line."""
         return [WallPly(np.asarray(self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], 0.0)),
-                        *(z - above for z in self.heights[e])) for e in stack]
+                        *(z - above for z in self._faces(e, xi))) for e in stack]
 
     def _rise(self, j: int) -> float:
         """Height of the joint of wall node ``j`` above the wall's reference line."""
         return float(-self.offsets[j] @ self.nodes[2 * j + 1]) if self.offsets.size else 0.0
 
-    def _corner_laws(self, laminates: Mapping[int, Any], materials, smooth) -> None:
+    def _corner_laws(self, laminates: Sequence[Tuple[Any, Any]], materials, smooth) -> None:
         """The law of every corner of two walls that turns: the path runs along the first wall
         into the corner and along the second out of it."""
         from anisotropic_section_model.thin_walled import WallLaminate
 
-        assert self.plies is not None
+        wall_of = self._wall_of()
         known: Dict[Tuple[Any, ...], Callable[[float], Union[CornerLaw, JointLaw]]] = {}
         for point, ends in self._wall_ends().items():
             if len(ends) != 2 or point in smooth:
@@ -129,36 +129,36 @@ class WallJoints(WallShape):
             turn = self._turn(ends)
             if abs(np.sin(turn)) < _IN_LINE:
                 continue                                      # in one line, or folded back on itself
-            la, lb = self.plies[sa[0]][0], self.plies[sb[0]][0]  # type: ignore[index]
+            la, lb = laminates[wall_of[ja]][int(xa > 0.0)], laminates[wall_of[jb]][int(xb > 0.0)]
             # walls that end where their mid-planes meet have the law of a corner drawn by those
             up = self._rise(ja), self._rise(jb)
-            key = (la, xa, lb, xb, round(turn, 9), up)
+            key = (id(la), xa, id(lb), xb, round(turn, 9), up)
             if key not in known:
-                A, B = self._wall_plies(sa, up[0]), self._wall_plies(sb, up[1])
+                A, B = self._wall_plies(sa, xa, up[0]), self._wall_plies(sb, xb, up[1])
                 A = A if xa > 0.0 else [p.reversed() for p in A]
                 B = B if xb < 0.0 else [p.reversed() for p in B]
                 drawn = [WallLaminate(lam.lcm_plies, lam.shear_correction, lam.offset - h) if h else lam
-                         for lam, h in ((laminates[la], up[0]), (laminates[lb], up[1]))]
+                         for lam, h in ((la, up[0]), (lb, up[1]))]
                 known[key] = _law(A, B, abs(turn) < SHALLOW, drawn, (xa > 0.0, xb < 0.0), materials)
             self._law_of[point] = known[key]
             self.corner_laws[point] = known[key](turn)
 
-    def _find_joint_laws(self, laminates: Mapping[int, Any], materials) -> None:
+    def _find_joint_laws(self, laminates: Sequence[Tuple[Any, Any]], materials) -> None:
         """The law of every joint of three walls, each from the joint solved as a small 2D section.
         A joint whose 2D section does not mesh without ties stays rigid."""
-        assert self.plies is not None
+        wall_of = self._wall_of()
         known: Dict[Tuple[Any, ...], Callable[[Tuple[float, ...]], Optional[JointLaw]]] = {}
         for point, ends in self._wall_ends().items():
             if len(ends) != 3:
                 continue
-            ids = tuple(self.plies[stack[0]][0] for _, stack, _ in ends)  # type: ignore[index]
+            here = [laminates[wall_of[j]][int(xi > 0.0)] for j, _, xi in ends]
             inward = tuple(xi > 0.0 for _, _, xi in ends)
             starts = tuple(self._start(j, -np.sign(xi) * self._direction(stack[0], xi)) for j, stack, xi in ends)
-            key = (ids, inward, starts)
+            key = (tuple(id(lam) for lam in here), inward, starts)
             if key not in known:
-                plies = [[p.reversed() for p in self._wall_plies(stack)] if xi > 0.0 else self._wall_plies(stack)
+                plies = [[p.reversed() for p in self._wall_plies(stack, xi)] if xi > 0.0 else self._wall_plies(stack, xi)
                          for _, stack, xi in ends]
-                known[key] = self._joint_law(plies, inward, starts, [laminates[i] for i in ids], materials)
+                known[key] = self._joint_law(plies, inward, starts, here, materials)
             law = known[key](self._angles(ends))
             if law is not None:
                 self._joint_law_of[point] = known[key]
@@ -192,7 +192,7 @@ class WallJoints(WallShape):
         With ``taper`` the strains take in the points' drift along the beam (``_taper_point``)."""
         total, height = [np.zeros((3, 6)), np.zeros(0), np.zeros(0)], 0.0
         for e in stack:
-            lo, hi = self.heights[e]
+            lo, hi = self._faces(e, xi)
             w = 0.5 * (hi - lo)
             read = (self._wall_stiffness(e) if flow else np.eye(6))[[1, 5]]
             for eta in _TWO:
@@ -234,10 +234,10 @@ class WallJoints(WallShape):
             k, r = self._wall_part(s)
             K[np.ix_(at, at)] += k[:3 * size, :3 * size]
             load[at, 0] += r[:3 * size]
-        middle = 0.5 * (self.heights[stack[0]][0] + self.heights[stack[-1]][1])
         # the loads act on the far end, and back on this one
-        for node, normal, sign in ((rows[0], rows[1], xi), (rows[-2], rows[-1], -xi)):
-            d = self.nodes[normal]
+        for at_end, node, normal, end in ((stacks[0], rows[0], rows[1], -1.0), (stacks[-1], rows[-2], rows[-1], 1.0)):
+            d, sign = self.nodes[normal], -xi * end
+            middle = 0.5 * (self._faces(at_end[0], end)[0] + self._faces(at_end[-1], end)[1])
             load[[where[node], where[normal]], 1] = sign * np.array([1.0, middle])
             load[where[normal] + 1:where[normal] + 3, 2] = sign * np.array([-d[1], d[0]]) / (d @ d)
         # the same wall with normals that all turn alike
@@ -332,7 +332,7 @@ class WallJoints(WallShape):
                 Z[row] -= h @ Zs
                 B[row, part] -= h @ Bs
                 Nx[row, part] -= h @ Ns
-            t = self.heights[stack[-1]][1] - self.heights[stack[0]][0]
+            t = self._thickness(stack, xi)
             C = self._wall_stiffness(e0)
             bend, shear = max(bend, C[1, 1] * t * t), max(shear, C[5, 5] * t * t)
         stiffness = np.zeros((6, 6))
@@ -375,7 +375,7 @@ class WallJoints(WallShape):
                 to[hoops] += np.outer(law.slips[:, k], op[1])
             G = np.vstack([np.outer(to_flow[:, k] * away, ops[1][2]), np.outer(law.slips[:, k], ops[1][1])])
             jumps += G @ np.linalg.pinv(self._wall_part(stack)[0], rcond=1e-11, hermitian=True) @ G.T
-            t = self.heights[stack[-1]][1] - self.heights[stack[0]][0]
+            t = self._thickness(stack, xi)
             C = self._wall_stiffness(stack[0])
             bend, shear = max(bend, C[1, 1] * t * t), max(shear, C[5, 5] * t * t)
 
@@ -461,7 +461,7 @@ class WallJoints(WallShape):
 
         def forces(stack: Sequence[int], xi: float) -> Array:
             """``(N_ss, N_xs)`` that would hold the free strains of the wall's plies at its end, going out."""
-            return sum((self._wall_stiffness(e)[np.ix_([1, 5], FREE)] @ ply(e, xi, 1.0) * float(np.ptp(self.heights[e]))
+            return sum((self._wall_stiffness(e)[np.ix_([1, 5], FREE)] @ ply(e, xi, 1.0) * float(np.ptp(self._faces(e, xi)))
                         for e in stack), np.zeros(2)) * [1.0, -np.sign(xi)]
 
         for at, (point, law) in zip(np.cumsum([0, *size]), held):
