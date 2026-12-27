@@ -882,6 +882,45 @@ taken anew for each, so their losses are in.
 **Second-order taper.** `taper_order=2` ([R9](R9_pretwist_taper.md) section 3.6) needs only the section moved along the beam, which 3.15 already
 gives. The corners' laws are held as they are at the station.
 
+### 3.20 Loads, heat and decaying modes on tapered walls
+
+A load along a tapered beam, a temperature and the decaying modes all use the rates of 3.15. Three things are added.
+
+**Forces on unknowns that turn.** The nodal forces $\mathbf f$ do work on the nodal field, whose unknowns change along the beam
+as (R2.25) says. A force that stands still in space therefore has the rate
+
+\begin{equation*}
+\frac{d\mathbf f}{dx} = \mathbf f_{,x} + \mathbf S^\top\mathbf f .
+\tag{R2.33}
+\end{equation*}
+
+It is of first order in the taper, so it enters the first-order equation with the operators' rates
+([R14](R14_hygrothermal_sections.md) section 3f). In the zeroth-order equation its large torques would cancel only up to higher orders of the taper.
+
+**What holds a corner does no work.** The corner's stiffness $C$ (3.13) is a constraint. Its parts of the mass matrix of a decaying mode's rate, and of
+a load's rate, are taken off as in (R2.26), with the reaction from the station's own solution.
+
+**Modes close to each other.** A thermal end zone needs the decaying modes of the tapered station's own operators, found by
+Newton's method from the prismatic ones. Thin walls have modes of nearly the same rate, which mix at once with the taper.
+Where the iteration fails or finds a mode twice, it starts again from the tapered operators on the span of the station's modes.
+
+**Plies that turn with their walls.** Where a wall turns along the beam at the rate $\alpha'$, its material turns too. Its stiffness, loss
+stiffness and free strains then have the rates of a turn about the beam axis,
+
+\begin{equation*}
+\mathbf C_{,x} = \alpha'\left(\mathbf J\mathbf C + \mathbf C\mathbf J^\top\right),
+\tag{R2.34}
+\end{equation*}
+
+with $\mathbf J$ the generator of that turn for stresses in Voigt order. `mesh.wall_rates(taper_rates)` reads $\alpha'$ of each element from the nodes, and
+`SolidSectionAnalysis(wall_rates=)` applies it, on walls and on 2D meshes. Without it the plies keep their directions in space, which is
+right for walls that do not turn.
+
+On a coupled $\pm 20^\circ$ box whose four points all move, the taper's part of the response is within these bounds of the 2D mesh: free
+curvatures of cooling $1.2\times10^{-6}$ per metre beside a shortening of $170\times10^{-6}$, strains under pressure 7 % of the largest, the slowest
+decay rate 3 % and its change along the beam 5 %. A box whose stations turn at 0.002 rad/m has the twisted beam's change of twist
+under pressure to $10^{-3}$. The thermal end zone's rates are within 1 % of the largest. The terms are of first order: at 0.02 rad/m that change is 3 % low.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -933,8 +972,8 @@ thermal end zones (`solid.hygrothermal.HygrothermalEndZone`) and the strength ch
 superpose either (`SectionStrength.from_solid(loads=)`).
 `SectionAnalysis.from_thin_walled(mode_basis=)` builds the walls from a
 `ThinWalledSectionAnalysis` and returns the section with its basis. `SolidSectionAnalysis(WallMesh, taper_rates=)`
-gives the 6 x 6 and stresses of a tapered section (3.15), and a second-order taper (3.19). Thermal loads, loads along
-the beam and spectra on a tapered section, spectra at a frequency or under a spin or
+gives the 6 x 6 and stresses of a tapered section (3.15), its free strains, loads, decaying modes and thermal end zones
+(3.20), and a second-order taper (3.19). Spectra at a frequency or under a spin or
 prestress, a basis' geometric stiffness, solid GBT and layup derivatives raise `NotImplementedError` for these walls until they are
 checked ([D9](../d/D9_roadmap.md)).
 

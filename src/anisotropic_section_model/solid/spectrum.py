@@ -380,7 +380,6 @@ class SectionSpectrum:
         self.tapered = None
         if getattr(analysis, "taper_rates", None) is not None:
             self.tapered = analysis
-            analysis.mesh.require("a spectrum, a mode basis or a load on a tapered section")
             analysis = analysis._straight
         if omega != 0.0 or spin is not None or prestress is not None:
             analysis.mesh.require("a spectrum at a frequency, under a spin or a prestress")
@@ -849,7 +848,8 @@ class SectionSpectrum:
         E, G, M = self._base_ops
         L = self.length
         G0, M0 = G * L, M * L ** 2
-        dE = (mt["E"] - E).tocsr()
+        # a corner is held by a large stiffness, so its second order is taken off
+        dE = (mt["E"] - E - T.T @ tp._corner_squares @ T).tocsr()
         dG = ((mt["Cx"] - mt["Cx"].T) - G0).tocsr()
         dM = (mt["Mx"] - M0).tocsr()
         t = tp._taper_matrices(untilted=True)

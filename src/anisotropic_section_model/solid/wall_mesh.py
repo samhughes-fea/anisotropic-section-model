@@ -269,8 +269,8 @@ class WallMesh(WallThickening):
     Notes
     -----
     So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, loads
-    along the beam, static spectrum and mode bases of straight, curved and twisted sections, and
-    the 6 x 6 and stresses of tapered ones. Other outputs raise
+    along the beam, static spectrum and mode bases of straight, curved, twisted and tapered
+    sections. Other outputs raise
     ``NotImplementedError``. The ply stresses in the wall's plane are those of laminate theory.
     The transverse shears have the right resultant but not the right shape through the wall,
     and ``strain`` leaves out the thickness change.

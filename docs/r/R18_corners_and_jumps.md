@@ -278,7 +278,8 @@ $\mathbf C(x) = \mathbf C + x\,\mathbf C_{,x} + O(x^2)$, with
 where $\theta'$ and $\alpha_t'$ are the rates of the element's ply angle and tilt along the
 beam (`angle_rates`, deg/m), the derivatives are the material derivatives of the layup
 sensitivities (R8, `layup_sensitivity.material_derivative`), and $\mathbf S$ is any other
-rate of the element's stiffness (`stiffness_rates`, a graded material). A damped material's
+rate of the element's stiffness (`stiffness_rates`, a graded material, and `wall_rates`, plies
+that turn about the beam with their walls, R2 section 3.20). A damped material's
 loss stiffness has the same rate, turned with the angle, plus `loss_stiffness_rates`. Under
 a taper's fibre tilt $\mathbf T_b$ the rate turns with the stiffness,
 $\mathbf T_b\mathbf C_{,x}\mathbf T_b^{\mathsf T}$ (the tilt's own rate is of second order).
@@ -357,8 +358,8 @@ toward an edge, so a coupon mesh can be refined at its corners.
 `singular_stress`). The fit is the one `CornerField` uses (`corner._fit_intensities`).
 
 `solid/section_analysis.py`: `SolidSectionAnalysis` keywords `angle_rates` (per element,
-deg/m: one column for the ply angle or two for angle and tilt), `stiffness_rates` and
-`loss_stiffness_rates` (per element, $6\times6$ symmetric, section axes, per metre), and
+deg/m: one column for the ply angle or two for angle and tilt), `wall_rates` (per element, deg/m, about the
+beam), `stiffness_rates` and `loss_stiffness_rates` (per element, $6\times6$ symmetric, section axes, per metre), and
 `has_material_rates`; per point `C0_x`, `C_x` and `Cd_x`.
 
 ## 6. Limits

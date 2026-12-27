@@ -197,19 +197,17 @@ def _gradient_tapered(an, load: SolidHygrothermalLoad, rate: SolidHygrothermalLo
     their rates with the section's motion. It is solved as ``_solve_tapered`` solves a
     uniform load (the prismatic station's part of ``f`` first, the rest with the taper's first
     order), the section force of ``tau_0`` held at the station."""
-    from anisotropic_section_model.solid.hygrothermal import _loads, _tapered_load, _tilted
+    from anisotropic_section_model.solid.hygrothermal import _corners_free, _held, _tapered_load
     from anisotropic_section_model.solid.section_analysis import _taper_rates
     from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads, _extrapolate
 
     e00, _, _, (_, rs0, fz), (rx0x, rs0x, fz0x) = _tapered_load(an._slight, load)
     e10, _, _, (rx1, rs1, fz1), (rx1x, rs1x, _) = _tapered_load(an._slight, rate)
-    tau0, tau1 = _tilted(an, e00)[1], _tilted(an, e10)[1]
+    tau0, tau1 = (_tapered_load(an, x)[2] for x in (load, rate))
     sl = SectionLoads(an)
     station = sl._station
-    tau_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, e00)])
-    _, rs0_s, fz_station = _loads(station, tau_station)
-    tau1_station = np.array([p.C @ e if e.any() else np.zeros(6) for p, e in zip(station._points, e10)])
-    rx1_s, rs1_s, fz1_s = _loads(station, tau1_station)
+    _, rs0_s, fz_station = _work(station, _held(station, e00)[1], _corners_free(station, e00))
+    rx1_s, rs1_s, fz1_s = _work(station, _held(station, e10)[1], _corners_free(station, e10))
     f = SectionLoad((rs0_s - rx1_s).reshape(-1, 3), rs1_s.reshape(-1, 3))
     (z0, z1, _), base, near = sl._first_order(f, targets=(fz_station, fz), n_out=3, first=(
         rs0 - rs0_s - rx0x - (rx1 - rx1_s), rs0x + rs1 - rs1_s - 2.0 * rx1x, rs1x))

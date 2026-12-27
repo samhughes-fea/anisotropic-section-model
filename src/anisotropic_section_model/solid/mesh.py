@@ -253,6 +253,24 @@ class SectionMesh:
         (``node_map().T``). None for a 2D mesh, whose map does not change."""
         return {}
 
+    def wall_rates(self, rates: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """How fast each element's wall angle turns [degrees/m] when the nodes move at ``rates``
+        (n_nodes, 2) along the beam: the turn of the line that lies along ``alpha`` at the element's middle.
+        For ``SolidSectionAnalysis(wall_rates=)``."""
+        out, area = np.zeros(len(self.elements)), np.zeros(len(self.elements))
+        V = np.asarray(rates, dtype=np.float64)
+        for q in self.quadrature_points():
+            a = np.radians(self.alpha[q.element])
+            along, normal = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+            out[q.element] += q.weight * float(normal @ V[q.nodes].T @ q.dN.T @ along)
+            area[q.element] += q.weight
+        return np.asarray(np.degrees(out / area), dtype=np.float64)
+
+    def map_rate(self, rates: npt.NDArray[np.float64]):
+        """``S`` (n_full, n_full), sparse: the same rate ``S g`` for the whole nodal field, or None
+        for a 2D mesh."""
+        return None
+
     def require(self, what: str) -> None:
         """Raise ``NotImplementedError`` when this kind of mesh does not give ``what`` (a 2D
         mesh gives everything)."""

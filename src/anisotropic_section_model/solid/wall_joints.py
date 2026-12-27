@@ -506,3 +506,9 @@ class WallJoints(WallShape):
                 out[at, n - 1:2 * n - 2] += np.linalg.pinv(shares(n))[:, k] * flow
                 out[at, 2 * n - 2:3 * n - 3] += law.slips[:, k] * hoop
         return out
+
+    def wall_rates(self, rates: Array) -> Array:
+        step = 1e-3 / max(float(np.abs(rates).max()), 1e-300)
+        ahead, behind = (self._moved(rates, s * step).alpha for s in (1.0, -1.0))
+        turn = np.subtract(ahead, behind)
+        return np.asarray((turn - 360.0 * np.round(turn / 360.0)) / (2.0 * step), dtype=np.float64)
