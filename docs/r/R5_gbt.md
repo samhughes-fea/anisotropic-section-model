@@ -626,8 +626,17 @@ instead of its walls' shear, and misses the slowest end effect of the exact spec
 `CrossSectionModes(cell_modes=True)` adds them, ahead of the shear-free modes. For each:
 
 1. **In the plane**, among the motions that keep the walls' lengths, the one of least ring-bending
-   energy for its circulations, with the rigid rotation taken out in the mean of
-   $\int \mathbf d\cdot\mathbf d\,ds$ over the walls.
+   energy for its circulations. The rigid rotation is taken out so that the shear flows of a torque
+   do no work on the mode: with the section in Saint-Venant's state under a unit torque (uniform
+   beam strains, the warping amplitudes relaxed), the force on the mode's slope $a_k'$ is zero,
+   $\sum_c q_c\,\Gamma_c = 0$ over the cells' shear flows $q_c$. A torque on a prismatic beam then
+   twists it without racking its cells, as Saint-Venant's solution has it, and the mode's own shear
+   flows carry no torque. The mode therefore keeps a share of the rigid rotation in the sense of a
+   mean over the walls, which depends on the walls' shear stiffness: the twist of a section is its
+   fitted rotation, the beam's torsional rotation plus the modes' shares, and not the beam's
+   rotation alone. Taking the rotation out in the mean over the walls instead leaves a torque
+   working on the mode, and a free-ended two-cell beam under an end torque then twists up to
+   1.75 times Saint-Venant's value.
 2. **Along the beam**, the warping $u_k$ that minimises the membrane shear energy
    $\int A_{66}\,(u_{k,s} + v_k)^2\,ds$, less its plane part in the warping stiffness as for the
    other modes. What is left is in balance at every joint: one constant shear flow round each
@@ -767,7 +776,7 @@ field continues the other's node by node (cosine above 0.99), in the engine fram
 through the section contract in B.
 
 `tests/test_gbt_cell_modes.py` checks §3.17: one mode fewer than the cells and none on one cell,
-whose matrices do not change; each mode keeps the walls' lengths, has no mean rotation and leaves
+whose matrices do not change; each mode keeps the walls' lengths, takes no work from a torque's shear flows and leaves
 shear flows in balance at every joint; on a laminated two-cell box the slowest exact decay rate
 ($-0.113$ 1/m, real) is matched within 2 % with the cell mode and missed by more than 90 % with six
 shear-free modes; the stiffness without the cell modes is a block of the stiffness with them,
