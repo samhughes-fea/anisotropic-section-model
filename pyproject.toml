@@ -118,7 +118,3 @@ markers = [
     "private_data: needs a checkout of a private database repository; skipped without it",
     "external: needs an external program (BECAS through BECAS_HOME, PreComp through WISDEM); skipped without it",
 ]
-
-[tool.public-api]
-# The section contract's version rises with every addition to the contract (D10), so a new value is not a break.
-provisional = ["anisotropic_section_model.SECTION_API_VERSION", "anisotropic_section_model.section_analysis.SECTION_API_VERSION"]

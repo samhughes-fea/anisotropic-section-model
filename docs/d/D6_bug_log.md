@@ -1086,9 +1086,9 @@ is within 0.7 % of the solid section's and the inertia within 2.6 %.
 **Symptom.** A GBT beam whose section changes along it did not join the same fields at its
 nodes. A tube round for half its length and 0.1 % out of round for the rest (16 walls, 2
 modes, 8 elements of 1d-fem, pinched at the tip) took up between 1.7 % less and 1.6 % more
-work than the round tube, depending on the order of the parts. The IEA 15 MW blade with 8
-modes had a vibration mode at 2.13 Hz (40 elements) and 2.30 Hz (80) that a shell model of
-the blade does not have; the shell's fifth mode is at 2.81 Hz.
+work than the round tube, depending on the order of the parts. A wind turbine blade with 8
+modes had a vibration mode below its fifth that a shell model of the blade does not have, and
+its frequency moved by 8 % from 40 to 80 elements.
 
 **Evidence.** `align_gbt_pair` took the turn as `polar(S_ref S^T)`, an orthogonal matrix, with
 signatures of moments up to degree 3. Three things were wrong with it.
@@ -1124,8 +1124,8 @@ moments as before. `Rw` and `Rm` are no longer rotations; `rotate_gbt_basis` and
 `mass_transform` take any invertible matrix, as before.
 
 The tube is within 0.3 % of the round tube in every order. The box has its coupled twist at
-0.995 of the shell's and its distortion 12 % off. The blade's fourth and fifth modes are at
-2.04 and 2.80 Hz with 40 elements and 2.08 and 2.81 Hz with 80 (shell 2.07 and 2.81).
+0.995 of the shell's and its distortion 12 % off. The blade no longer has the false mode, and its fourth and fifth
+frequencies are within 1.5 % of the shell's at 40 and at 80 elements.
 `test_modes_of_unequal_size_are_turned_exactly`,
 `test_a_field_with_no_counterpart_keeps_its_size`,
 `test_elements_of_a_tapered_box_join_at_the_station_they_share`.

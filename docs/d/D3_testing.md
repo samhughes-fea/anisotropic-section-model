@@ -61,8 +61,6 @@ check compares both with the code and with `main`
 Adding a name or an optional last parameter passes. Removing or changing a public name
 needs a deprecation first, then the `breaking` label; a name that only an inner
 directory lists needs the `internal-breaking` label.
-`SECTION_API_VERSION` is listed as provisional in `[tool.public-api]` of `pyproject.toml`:
-its value rises with every addition to the section contract ([D10](D10_package_boundary.md)), which is not a break.
 
 A pull request that adds or changes such a name rewrites the record. With a checkout
 of the guidelines beside this one, on Python 3.11 (the version CI checks with):
