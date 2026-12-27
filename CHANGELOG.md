@@ -24,6 +24,10 @@
 - Worked example 59 (layup derivatives of a blade cut) solves the geometry kernel's section mesh, not the one of the deprecated `section_mesh_from_cut`. Its checks and limits are the same (#480).
 - Geometry kernel pin moved to v0.9.18, whose section meshes take layers that end inside a wall. The tests on kernel meshes now use the kernel's default bonded trailing edge instead of asking for the pinched one (#443) (#479).
 
+### Deprecated
+
+- ASM's own section mesher stays past 0.24.0 (#496). `solid.from_geometry.section_mesh_from_cut`, `SolidSection.from_cut` and `solid.compare.compare_cut` without `mesh=` are still deprecated, and go once the geometry kernel's mesher handles the sections they do, not before 0.25.0. The warnings, U3 and U6 say so (#497).
+
 ### Fixed
 
 - The thin-walled Benscoter stiffness bends the walls where the warping amplitude changes along the beam (R4.1, D6 GB-011, #464), so `benscoter_stiffness[7, 7]` is `warping_constant`, and `warping_inertia` takes the warping through the walls' thickness. It matters where laminates sit off their lines: on a box with caps inside their lines and `junctions="faces"`, `K[7, 7]` goes from 0.88 to 1.005 of the solid section's with 20 mm caps and from 0.60 to 0.994 with 70 mm. On centred thin walls it moves by the thickness squared (4e-5 on an I-beam with 2 mm walls). `benscoter_wall_strains_at`, `benscoter_geometric_terms` and the layup derivatives change with it; the 6 × 6, the Vlasov stiffness, GBT and the solid section do not. The 0.23.0 entry on GBT walls (#453) says that the Benscoter stiffness already bent its walls; it did not (#467).
