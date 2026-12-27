@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Worked example 59 (layup derivatives of a blade cut) solves the geometry kernel's section mesh, not the one of the deprecated `section_mesh_from_cut`. Its checks and limits are the same (#480).
 - Geometry kernel pin moved to v0.9.18, whose section meshes take layers that end inside a wall. The tests on kernel meshes now use the kernel's default bonded trailing edge instead of asking for the pinched one (#443) (#479).
 
 ### Fixed
