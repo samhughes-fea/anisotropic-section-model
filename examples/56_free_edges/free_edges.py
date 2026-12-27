@@ -30,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 import numpy as np  # noqa: E402
-from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties, HygrothermalState  # noqa: E402
+from laminate_constitutive_model import HygrothermalProperties, HygrothermalState
 from scipy.optimize import brentq  # noqa: E402
 
 from _shared.checks import Checks  # noqa: E402

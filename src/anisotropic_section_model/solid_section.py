@@ -43,7 +43,7 @@ class SolidSection:
         ``taper_order=2`` solves the tapered section to second order in the taper (R9
         section 3.6), with ``node_accelerations`` ``(n_nodes, 2)``, ``(d2X/dZ2, d2Y/dZ2)`` of
         each node in B, if the taper itself changes at the station."""
-        from .solid.section_analysis import SolidSectionAnalysis
+        from anisotropic_section_model.solid import SolidSectionAnalysis
 
         taper_rates = None if node_rates is None else point_to_swapped(np.asarray(node_rates, dtype=float))
         self.mesh = mesh
@@ -60,7 +60,7 @@ class SolidSection:
            Use ``from_kernel_mesh`` with the geometry kernel's own solid section mesh; this
            goes with ``section_mesh_from_cut``, once the kernel's mesher handles the sections
            this one does and not before 0.24.0."""
-        from .solid.from_geometry import _section_mesh_from_cut
+        from anisotropic_section_model.solid.from_geometry import _section_mesh_from_cut
 
         warnings.warn("SolidSection.from_cut is deprecated and will be removed once the geometry kernel's mesher "
                       "handles the sections this one does, not before 0.24.0: mesh the cut with "
@@ -69,11 +69,12 @@ class SolidSection:
         return cls(_section_mesh_from_cut(cut, laminates, **options), initial_curvature=initial_curvature)
 
     @classmethod
-    def from_kernel_mesh(cls, mesh, laminates, initial_curvature=None, **options) -> "SolidSection":
+    def from_kernel_mesh(cls, mesh, laminates=None, initial_curvature=None, **options) -> "SolidSection":
         """The geometry kernel's own solid section mesh
         (``implicit_geometry_kernel.mesh.section_solid_mesh``), bound to laminates by
-        ``solid.SectionMesh.from_kernel`` (other keywords go to it)."""
-        from .solid.mesh import SectionMesh
+        ``solid.SectionMesh.from_kernel`` (other keywords go to it, ``laminate_for=`` for
+        walls whose layers end part-way among them)."""
+        from anisotropic_section_model.solid import SectionMesh
 
         return cls(SectionMesh.from_kernel(mesh, laminates, **options), initial_curvature=initial_curvature)
 
@@ -154,7 +155,7 @@ class SolidSection:
             (``solid.hygrothermal.SolidHygrothermalResponse``, engine frame) gives the residual
             3D stresses through ``analysis.point_stresses(hygrothermal=response)``.
         """
-        from .thin_walled.hygrothermal import beam_load, load_to_engine
+        from anisotropic_section_model.thin_walled.hygrothermal import beam_load, load_to_engine
 
         return beam_load(self.analysis.hygrothermal(load_to_engine(load)), reference)
 

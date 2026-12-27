@@ -132,17 +132,17 @@ def solve_cantilever(sections, modes: int):
 
 def shell(case: str, n_around: int = 24, n_along: int = 36):
     """The same tip displacements from shell-fem's curved 8-node shell."""
-    from shell_fem.pre_processing.element_library.connectors import add_reference_node, rigid_link
-    from shell_fem.pre_processing.mesh_library.builders import _structured
-    from shell_fem.verification.shell_benchmarks import (DOF, BoundaryConditions, FSDTModel, LoadCase,
-                                                         StructuralGlobalSolver, isotropic_laminate)
+    from laminate_constitutive_model import FSDTModel
+    from shell_fem import (DOF, BoundaryConditions, LoadCase, StructuralGlobalSolver, add_reference_node, rigid_link,
+                           structured_mesh)
+    from shell_fem.verification.shell_benchmarks import isotropic_laminate
 
     def point(s, t):
         y, x = contour(case, 2.0 * np.pi * s, t * LENGTH)
         return np.array([x, y, t * LENGTH])
 
-    named = _structured(n_around, n_along, point, isotropic_laminate(E, NU, WALL), FSDTModel(), "quad8_curved",
-                        ("", "", "root", "tip"), {}, periodic_u=True)
+    named = structured_mesh(n_around, n_along, point, isotropic_laminate(E, NU, WALL), FSDTModel(), "quad8_curved",
+                            ("", "", "root", "tip"), periodic_u=True)
     bcs = BoundaryConditions()
     bcs.clamp(named.nodes("root"))
     tip = add_reference_node(named.mesh, (0.0, 0.0, LENGTH))

@@ -8,7 +8,7 @@ import pytest
 
 from anisotropic_section_model import ThinWalledSection
 from anisotropic_section_model.thin_walled.from_geometry import segment_laminates
-from shell_fem import Laminate, create_default_library
+from laminate_constitutive_model import Laminate, create_default_library
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 
 blade = pytest.importorskip("implicit_geometry_kernel.blade")

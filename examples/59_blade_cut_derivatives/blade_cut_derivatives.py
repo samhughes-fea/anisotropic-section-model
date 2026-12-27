@@ -3,22 +3,20 @@
 A beam code takes a station's section through the contract (``SectionAnalysis``, frame B)
 and its layup derivatives through ``section_analysis_derivative`` (contract 3.17, R8
 section 3.16). This example cuts a tapered blade from the geometry kernel at mid-span and
-meshes the cut in 2D. The nodes' taper rates are the central difference of the cuts either
-side. The cut is solved on its beam twice: tapered and pretwisted (3 degrees per metre),
-and tapered, pretwisted and prebent (curvature 0.05 1/m, a 20 m bend radius).
+has the kernel mesh the cut's material, with the plies bound by ``SectionMesh.from_kernel``.
+The nodes' taper rates are the central difference of the cuts either side. The cut is solved
+on its beam twice: tapered and pretwisted (3 degrees per metre), and tapered, pretwisted and prebent (curvature 0.05 1/m, a 20 m bend radius).
 ``SectionAnalysis.from_solid`` builds the station with its beam mode basis and a temperature
 field across the section; ``solid_section_derivative`` with the same arguments gives the
 derivative of every field, which ``section_analysis_derivative`` turns into the station's.
 
 Each derivative is checked against five-point differences of the station rebuilt. For the
-angle of the spar cap's 30 degree ply, the laminates are changed and the blade cut and
-meshed again, the section solved and the station built. For the thickness of that ply, the
+angle of the spar cap's 30 degree ply, the laminates are changed and bound to the cut's
+mesh, the section solved and the station built. For the thickness of that ply, the
 cut's nodes move by the mesh's ply velocities (``SectionMesh.velocities``, the motion the
 derivative differentiates) with the taper rates held (the ply changes by the same amount
-along the beam, R8 limits). Re-running the mesher for a thicker ply slides web feet and cap
-edges by other amounts; the example reports that gap (0.2 to 4 % on the 6 x 6 diagonal;
-``tests/test_solid_section_from_geometry_thickness.py`` holds it to 0.5 % on a straight cut)
-without checking it.
+along the beam, R8 limits). A blade built with the thicker cap and meshed again also has other
+taper rates; the example reports that gap on the 6 x 6 diagonal without checking it.
 
 Each check allows 1e-4 plus the rebuilt stations' own round-off, measured by moving every
 node 1e-13 m.
@@ -28,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import functools
 import json
 import sys
 import time
@@ -42,9 +41,9 @@ from _shared.binding import by_kind  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.frames import mesh_xy  # noqa: E402
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
-from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model.section_analysis import SectionAnalysis  # noqa: E402
-from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut  # noqa: E402
+from anisotropic_section_model.solid import SectionMesh  # noqa: E402
+from anisotropic_section_model.solid.from_kernel import kernel_layer_split  # noqa: E402
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
@@ -53,7 +52,8 @@ from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionFiel
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter,  # noqa: E402
                                                                      section_analysis_derivative)
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
-from laminate_constitutive_model import HygrothermalProperties  # noqa: E402
+from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
+from laminate_constitutive_model import HygrothermalProperties, Ply  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
 GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
@@ -86,16 +86,28 @@ def laminates(kind=None, h=0.0):
                     "cap": WallLaminate(cap)})
 
 
-def blade() -> BladeGeometry:
-    """A 2 m segment whose chord, thickness and twist all change along the span."""
+@functools.lru_cache
+def blade(thicker=0.0) -> BladeGeometry:
+    """A 2 m segment whose chord, thickness and twist all change along the span; its cap
+    ``thicker`` [m] than 8 mm."""
     af = Airfoil.naca4("0024")
     return BladeGeometry([Station(0.0, 1.2, af, twist=8.0, pitch_axis=0.3),
                           Station(2.0, 0.8, af, twist=2.0, pitch_axis=0.3)],
-                         "2D-F-LC-0R", 0.003, 0.008, 0.002, web_positions=(0.18, 0.48), pitch_axis=0.3, trailing_edge="pinch")
+                         "2D-F-LC-0R", 0.003, 0.008 + thicker, 0.002, web_positions=(0.18, 0.48), pitch_axis=0.3, trailing_edge="pinch")
+
+
+@functools.lru_cache
+def kernel_mesh(geo, z, split):
+    """The kernel's cut at ``z`` and its solid mesh, each wall layer split into its plies. It
+    knows no ply angles, so stations that differ by an angle share it."""
+    at = geo.section_at(z)
+    return at, section_solid_mesh(at, element_size=ELEMENT_SIZE, order=2, regions="walls", split=dict(split))
 
 
 def cut(geo, lams, z):
-    return section_mesh_from_cut(geo.section_at(z), lams, element_size=ELEMENT_SIZE)
+    split = kernel_layer_split(geo.section_at(z), lams)
+    at, mesh = kernel_mesh(geo, z, tuple((key, tuple(t)) for key, t in split.items()))
+    return SectionMesh.from_kernel(mesh, lams, origin=at.offset)
 
 
 def taper_rates(geo, lams):
@@ -190,9 +202,9 @@ def case(geo, k):
             row[key] = {"error": float(np.abs(np.asarray(d[key]) - fd).max() / scale),
                         "size": float(np.abs(fd).max() / np.abs(base[key]).max()), "allowed": allowed}
         if kind == "thickness":
-            # the cuts rebuilt with the thicker ply (the mesher re-run, the taper rates the
-            # rebuilt cuts' own): the diagonal of the 6 x 6
-            own = {s: solved(geo, laminates(kind, s * h), k)[0].stiffness for s in (-1, 1)}
+            # the blade built with the thicker cap and meshed again (the taper rates the rebuilt
+            # cuts' own): the diagonal of the 6 x 6
+            own = {s: solved(blade(s * h), laminates(kind, s * h), k)[0].stiffness for s in (-1, 1)}
             fd = np.diag(own[1] - own[-1]) / (2.0 * h)
             ex = np.diag(_engine_stiffness(d["stiffness"]))
             row["rebuilt"] = float(np.abs(ex - fd).max() / np.abs(fd).max())

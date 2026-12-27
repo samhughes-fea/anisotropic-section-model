@@ -64,8 +64,7 @@ For thick walls, solid sections, or to check thin-wall theory, mesh the section 
 use `SolidSection`, which reports in B like `ThinWalledSection`:
 
 ```python
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial
-from anisotropic_section_model.solid.structured import rectangle_patch, structured_mesh
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial, rectangle_patch, structured_mesh
 
 # the box's walls as layered strips, one element row per ply
 mesh = SectionMesh.from_thin_walled(section.geometry, section.analysis.laminates)
@@ -92,7 +91,7 @@ metres and knows no plies, so the plies go to it as the split of each layer:
 
 ```python
 from implicit_geometry_kernel.mesh import section_solid_mesh
-from anisotropic_section_model.solid.from_kernel import kernel_layer_split
+from anisotropic_section_model.solid import kernel_layer_split
 from anisotropic_section_model.thin_walled import WallLaminate
 
 by_kind = {kind: WallLaminate.from_laminate(lam)          # the solid mesh binds WallLaminates
@@ -120,6 +119,30 @@ ASM then builds no section geometry of its own.
 What the solid engine does beyond the 6 × 6 is in [U8](U8_solid_how_to.md): curved, twisted and
 tapered beams, thermal and distributed loads, end effects, mode bases, frequencies, corners,
 ply drops, and their layup derivatives.
+
+### Plies that end inside a wall
+
+When plies drop around the arc, a wall's laminate changes along it. The kernel takes such
+layers as `extents` (a kernel with `section_solid_mesh(extents=)`), and
+`laminate_for(keys, thicknesses, z)` gives the laminate of each stack of layers, innermost
+first: the callable that `ThinWalledSection.from_layered_cut` takes, so one ply book serves
+both engines. The mesh is made twice, once to learn which stacks the walls have and once
+with their plies:
+
+```python
+from anisotropic_section_model.solid import kernel_stack_split
+
+stacks = section_solid_mesh(cut, order=2, regions="walls", extents=extents)
+kernel_mesh = section_solid_mesh(cut, order=2, regions="walls", extents=extents,
+                                 split=kernel_stack_split(stacks, laminate_for))
+solid = SolidSection.from_kernel_mesh(kernel_mesh, laminate_for=laminate_for, origin=cut.offset)
+```
+
+Each layer key is a laminate of its own on the mesh, so a ply that runs through several
+stacks is one `(laminate_id, ply)` and one design variable. Where `laminate_for` gives a
+layer other plies in one stack than in another, the mesh carries the interfaces of both and
+has no ply-thickness derivatives. With `extents=[]` the section is the one `laminates`
+gives, to 1e-9.
 
 ## Give a section to 1d-fem
 

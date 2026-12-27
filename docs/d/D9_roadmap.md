@@ -127,7 +127,7 @@ contract (`SectionAnalysis.from_thin_walled(mode_basis=)`, v3.22). T2 adds loads
 the beam, thermal end zones and the strength checks that superpose them. A corner term
 (`WallMesh.from_thin_walled(corners="straining")`, R2 section 3.13) lets the angle between two walls
 change as their plies strain, by laminate theory in a gradual turn and from a small 2D problem
-of the corner in a sharp one; the curved walls of T3.1 need the same law. T1.3 part 2 adds the 6 x 6 and stresses of tapered
+of the corner in a sharp one. T3.1 adds curved elements (`curves=`, R2 section 3.14). T1.3 part 2 adds the 6 x 6 and stresses of tapered
 sections, whose walls and corners may turn along the beam (R2 section 3.15). `junctions="faces"` ends the walls at each other's faces
 (R2 section 3.16), as the Kirchhoff walls' option does. The default stays rigid
 until the exit test. A joint of three walls takes its law from a small 2D

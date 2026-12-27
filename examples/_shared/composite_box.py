@@ -120,7 +120,7 @@ def shell(lib, layup, length: float, n_width: int = 8, n_depth: int = 4, n_span:
     the outward one, and the stack is read from the inside out: the shell gets
     ``[-a for a in reversed(angles)]``. ``ThinWalledSection.from_blade_mesh`` of it gives
     the same section as ``thin``."""
-    from shell_fem import Laminate
+    from laminate_constitutive_model import Laminate
 
     from _shared.torsion import box_spar
 

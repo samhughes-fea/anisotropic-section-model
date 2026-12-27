@@ -17,7 +17,7 @@ from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E4
 from implicit_geometry_kernel.blade import solid_regions  # noqa: E402
 from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
 
-from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import SolidSection  # noqa: E402
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import section_mesh_from_cut  # noqa: E402
@@ -44,7 +44,7 @@ LAMINATES = by_kind({"skin": lam(GLASS, [0, 45, -45, -45, 45, 0]), "web": lam(GL
 def cut_of(layout: str, twist: float = 0.0):
     af = Airfoil.naca4("0024")
     stations = [Station(0.0, 1.0, af, twist=twist, pitch_axis=0.3), Station(6.0, 1.0, af, twist=twist, pitch_axis=0.3)]
-    geo = BladeGeometry(stations, layout, 0.003, 0.008, 0.002, pitch_axis=0.3, trailing_edge="pinch")
+    geo = BladeGeometry(stations, layout, 0.003, 0.008, 0.002, pitch_axis=0.3)
     return geo.section_at(3.0)
 
 
@@ -155,15 +155,19 @@ def test_stations_are_the_kernels_columns_across_the_wall(built):
         if st is not None:
             columns.setdefault(st, []).append(e)
     assert sorted(columns) == list(range(len(columns)))
-    full = 0
+    full = walls = 0
     for els in columns.values():
         assert len({source.element_run[e] for e in els}) == 1
         rows = [(mesh.labels[e], mesh.plies[e][1], int(source.row[e])) for e in els]
         assert len(set(rows)) == len(rows)
         plies = sum(len(mesh.laminates[i].lcm_plies) for i in {mesh.plies[e][0] for e in els})
+        if source.element_run[els[0]] == "trailing_edge_bond":
+            continue                         # the bond joins two skins: it is not a wall's column
+        walls += 1
         # a ply may take two rows of elements where a run of the skin ends inside the web's foot
         full += len({mesh.plies[e] for e in els}) == plies
-    assert full > 0.95 * len(columns)        # all but the trailing-edge tip's triangles
+    # all but the last of the pressure skin, whose inner row stands on the suction skin's nodes
+    assert full > 0.95 * walls
 
 
 def test_the_gbt_modes_release_the_hoop_force_on_the_kernel_mesh():
@@ -230,8 +234,6 @@ def test_a_thicker_skin_ply_grows_inward_from_the_outer_mould_line():
     hull = ConvexHull(mesh.nodes).vertices  # a NACA 0024 is convex: these lie on the outer mould line
     assert len(hull) > 20
     for tag, V in mesh.velocities.items():
-        # at the pinched trailing edge the rows close onto the tip: a node a rounding
-        # error inside the outline there can be a hull vertex, and moves by that depth's share
         assert np.abs(V[hull]).max() < 1e-7
         assert np.abs(V).max() > 0.5
 

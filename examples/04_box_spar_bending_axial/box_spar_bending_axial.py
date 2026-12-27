@@ -44,8 +44,8 @@ from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save
 from _shared.frames import add_load, section_displacement, section_xy, yx
 from _shared.torsion import add_rib, box_spar, contour_coordinate, loop_order, shell_section_motion
 from anisotropic_section_model import GeneralizedBeam, ThinWalledSection, TimoshenkoBeam
-from shell_fem import (BoundaryConditions, Laminate, LoadCase, ResultsExtractor,
-    StructuralGlobalSolver, create_default_library)
+from laminate_constitutive_model import Laminate, create_default_library
+from shell_fem import BoundaryConditions, LoadCase, ResultsExtractor, StructuralGlobalSolver
 
 WIDTH, HEIGHT = 0.5, 0.25
 N_WIDTH, N_HEIGHT = 8, 4

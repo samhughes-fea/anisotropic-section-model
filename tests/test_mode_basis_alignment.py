@@ -17,7 +17,7 @@ import logging
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model.mode_basis_alignment import MIN_MATCH, align_mode_basis, mode_basis_signature
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis

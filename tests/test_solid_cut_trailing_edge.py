@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model.solid.from_geometry import _bisector, section_mesh_from_cut
 from anisotropic_section_model.thin_walled import WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants

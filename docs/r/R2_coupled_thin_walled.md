@@ -682,6 +682,20 @@ strains in the unknowns, so the work of the hoop stress that presses the plies o
 $\varepsilon_{T,nn}$ counts (`WallMesh.free_stretch`). A body that shrinks alike in all directions then
 stays free of stress on any smooth section.
 
+**Curved elements.** `WallMesh.from_thin_walled(curves={wall: points})` draws a wall as a curve: the cubic spline
+through its section points and the points given between them, measured by its own length. The nodes stand on it
+and their directors are its normals, so (R2.19) needs nothing new. The direction of the wall, by which the plies
+and the shear factors turn, is that of the reference line at each point. Walls over exact, aluminium ring of
+$R/t = 12.5$, three points given on each wall:
+
+| Walls round the ring | $EA$ | $EI$ |
+|---|---|---|
+| 3 | $1 + 9\times10^{-4}$ | $1 + 2.5\times10^{-3}$ |
+| 4 | $1 + 3\times10^{-4}$ | $1 + 8\times10^{-4}$ |
+| 8 | $1 + 2\times10^{-5}$ | $1 + 5\times10^{-5}$ |
+
+A curved wall that meets its neighbour with a turn below 30° shares its director (R2.18a); a sharper one is a corner.
+
 ### 3.15 Walls of a tapered beam
 
 Along a tapered beam the section's operators change with $x$ at fixed material point, and the solver
@@ -928,6 +942,10 @@ checked ([D9](../d/D9_roadmap.md)).
   against each other (rigid corners: 20 %) and 1 % on a two-cell box. At four times the rates the two differ
   by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
   out, are as large.
+- **Curved walls (3.14).** One curved wall for each corner of the 0.4 m x 0.2 m box gives the twist under pressure within
+  1.5 %, and 3 % with [30/−10], where the error falls with the thickness over the radius. The points of a curve come from
+  the caller: a cut of the kernel's quadratic mesh gives the chords of its elements only. How a curved wall changes along
+  a tapered beam cannot be told from its section points, so `WallMesh.taper_rates` refuses it.
 - **Shear-deformable walls that end at faces (3.16)** are for sections that do not change along the
   beam; a tapered one is refused by name. A wall's elements must be short enough to follow the turn
   of its normal beside a foot: one element along each wall of the thick-cap boxes gives $GA$ and $GJ$ within 1 % of
@@ -975,6 +993,9 @@ torsional stiffness at an open section's corners, and the refusals.
 `tests/test_wall_mesh_faces.py`: walls that end at faces (3.16) against the 2D solid section with thin,
 thick, sandwich and leaning joints, mass, a twisted beam, weight, free growth, and a box drawn
 by its outer faces against the same box drawn by its mid-lines, to round-off.
+`tests/test_wall_mesh_curves.py`: curved elements (3.14) against the exact ring, 2D meshes of laminated tubes and of a box
+with rounded corners under pressure, a cooled oval with a web, a gradient read through a curved wall, a strength
+check and the decay rates of a laminated tube (within 0.6 %).
 `tests/test_wall_joint.py`: joints of three walls (3.17) against a fine 2D mesh of a box with a web:
 pressure in one cell, shear stiffness, cooling at a pretwist, and a web drawn either way.
 `tests/test_wall_mesh_curved.py`: what curvature and twist do to the 6 x 6 of two boxes and a

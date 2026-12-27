@@ -22,7 +22,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model.section_analysis import SECTION_API_VERSION, SectionAnalysis, _D6, _T6
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
 from anisotropic_section_model.solid.mode_basis import solid_mode_basis

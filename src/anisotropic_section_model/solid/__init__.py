@@ -35,6 +35,16 @@ from anisotropic_section_model.solid.spectrum import (CoupledModes, SectionSpect
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.solid.taper import solid_section_taper, solid_taper_derivative
 
+from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
+from anisotropic_section_model.solid.from_kernel import kernel_layer_split, kernel_stack_split
+from anisotropic_section_model.solid.hygrothermal import HygrothermalEndZone
+from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative
+from anisotropic_section_model.solid.hygrothermal_rate import hygrothermal_gradient
+from anisotropic_section_model.solid.layup_sensitivity import TiltParameter, point_stress_derivative
+from anisotropic_section_model.solid.mode_basis import ModeBasis, solid_mode_basis
+from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative
+from anisotropic_section_model.solid.structured import arc_patch, graded, rectangle_patch, structured_mesh
+
 __all__ = [
     "ABSENT",
     "CornerField",
@@ -83,6 +93,21 @@ __all__ = [
     "solid_section_taper",
     "solid_taper_derivative",
     "write_section_mesh_2d",
+    "HygrothermalEndZone",
+    "ModeBasis",
+    "SolidCrossSectionModes",
+    "TiltParameter",
+    "arc_patch",
+    "graded",
+    "hygrothermal_derivative",
+    "hygrothermal_gradient",
+    "kernel_layer_split",
+    "kernel_stack_split",
+    "point_stress_derivative",
+    "rectangle_patch",
+    "section_load_derivative",
+    "solid_mode_basis",
+    "structured_mesh",
 ]
 
 # still offered, but not in __all__ (docs/u/U6_stability.md)

@@ -95,16 +95,16 @@ and compared with the one from the cut; the shell models' own stiffness
 |---|---|---|---|---|
 | Thin wall from the curved mesh, against the thin wall from the cut | 0.0% | −0.1% | 0.0% | −0.1% |
 | Thin wall from the flat mesh, against the same | 0.0% | −0.3% | −0.1% | −0.4% |
-| Shell (`beam_section_properties`), flat mesh against curved mesh | +0.7% | +0.4% | +0.3% | −0.1% |
+| Shell (`beam_section_properties`), flat mesh against curved mesh | +0.7% | +0.4% | +0.3% | −0.2% |
 
 The curved mesh follows the section: its mid-side nodes lie on the skin, so the section
 it gives is the cut's to 0.1%. The flat mesh cuts the corners of the airfoil and reads
 0.4% low in torsion. The shell on the curved mesh agrees with the thin wall from the cut
-within 0.2% in EA, flapwise EI and GJ.
+within 0.1% in EA and flapwise EI and 0.3% in GJ.
 
 The thin-walled section's edgewise stiffness is about 11% below the shell's (2.13
 against 2.39 × 10⁷ N m²). The gap is between the two methods, not the meshes, and it is not
-investigated here. Flapwise, the two methods agree: 1.152 against 1.151 × 10⁷ N m².
+investigated here. Flapwise, the two methods agree: 1.1509 against 1.1509 × 10⁷ N m².
 
 Along the tapered segment, the thin-walled section from the curved shell mesh matches
 `from_geometry` to within 0.08% at every element-edge section. The root is 17

@@ -57,10 +57,9 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, 
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model.laminate_hygrothermal import HygrothermalState
-from laminate_constitutive_model.laminate_hygrothermal_profile import PlyProfile, ThroughThicknessProfile
+from laminate_constitutive_model import NULL_STATE, HygrothermalState, PlyProfile, ThroughThicknessProfile
 
-from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
+from anisotropic_section_model.thin_walled import LinearSectionField
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
@@ -84,7 +83,6 @@ SolidHygrothermalLoad = Union[
     Callable[[int, Array], PointState],
 ]
 
-_NULL = HygrothermalState()
 _ZERO = np.zeros(2)
 _POINT = (HygrothermalState, PlyProfile)
 
@@ -120,6 +118,9 @@ class PlyCoordinates:
             if tag is not None and st is not None:
                 groups.setdefault((st, tag[0], tag[1]), []).append(e)
         heights = getattr(mesh, "heights", None)
+        #: elements whose plies' faces are not straight lines
+        self._bent = {e for e, bent in enumerate(getattr(mesh, "curved", ())) if bent}
+        self._mesh = mesh
         self._of: Dict[int, Tuple[Array, float, float]] = {}
         for elems in groups.values():
             al = np.deg2rad(mesh.alpha[elems[0]])
@@ -139,6 +140,8 @@ class PlyCoordinates:
             n, lo, hi = self._of[int(element)]
         except KeyError:
             raise ValueError(f"element {element} has no ply tag") from None
+        if int(element) in self._bent:
+            return float(self._mesh.ply_coordinate(int(element), y, z))
         return float((2.0 * (n @ np.array([y, z])) - lo - hi) / (hi - lo))
 
 
@@ -184,7 +187,7 @@ def point_state_function(load: SolidHygrothermalLoad,
         if unknown:
             raise KeyError(f"the mesh has no material ids {sorted(unknown)}")
         ids = mesh.material_ids
-        return lambda e, y, z: states.get(int(ids[e]), _NULL)
+        return lambda e, y, z: states.get(int(ids[e]), NULL_STATE)
     if callable(load):
         def at(e, y, z):
             st = load(int(e), np.array([y, z], dtype=np.float64))
@@ -207,10 +210,10 @@ def _profiles(profile_of: Callable[[int], Optional[ThroughThicknessProfile]],
     def at(e, y, z):
         tag = mesh.plies[e]
         if tag is None:
-            return _NULL
+            return NULL_STATE
         prof = profile_of(tag[0])
         if prof is None:
-            return _NULL
+            return NULL_STATE
         if tag[1] >= prof.n_plies:
             raise ValueError(f"the profile for laminate {tag[0]} has {prof.n_plies} plies; element {e} "
                              f"is in ply {tag[1]}")

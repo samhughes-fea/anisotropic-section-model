@@ -75,7 +75,8 @@ def blade_model(lib):
     """
     from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
     from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
-    from shell_fem import BladeBuilder, FSDTModel
+    from laminate_constitutive_model import FSDTModel
+    from shell_fem import BladeBuilder
 
     lams = laminates(lib)
     skin, web, cap = lams["skin"], lams["web"], lams["cap"]
@@ -90,7 +91,7 @@ def blade_model(lib):
 
 def laminates(lib):
     """Glass skins and webs, carbon spar caps (stacked on the skin by the kernel)."""
-    from shell_fem import Laminate
+    from laminate_constitutive_model import Laminate
 
     glass, carbon = lib.get("E-glass/epoxy"), lib.get("T300/5208")
     return {"skin": Laminate.from_angles(glass, list(SKIN_ANGLES), 0.5e-3),
