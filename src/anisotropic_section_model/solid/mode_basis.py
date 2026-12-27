@@ -533,7 +533,8 @@ class _Operators:
         an = self.analysis
         nf = an.n_full
         mesh = an.mesh
-        damped = bool(mesh.has_damping)
+        walls = an._loss_neighbours if mesh.has_damping else None
+        damped = bool(mesh.has_damping) and walls is None
         keys = ("xx", "xs", "ss", "M", "A") + (("xx_d", "xs_d", "ss_d") if damped else ())
         rows, cols = [], []
         vals: Dict[str, list] = {k: [] for k in keys}
@@ -565,7 +566,12 @@ class _Operators:
             for k in keys:
                 vals[k].append(blk[k].ravel())
         r, c = np.concatenate(rows), np.concatenate(cols)
-        return {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
+        out = {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
+        if walls is not None:
+            h = walls[0]
+            plus, minus = (_Operators(x).full for x in walls[1:])
+            out.update({f"{k}_d": (plus[k] - minus[k]) / (2.0 * h) for k in ("xx", "xs", "ss")})
+        return out
 
     @cached_property
     def metric(self) -> sp.csr_matrix:

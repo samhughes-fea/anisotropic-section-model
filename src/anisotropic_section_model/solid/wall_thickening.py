@@ -9,13 +9,13 @@ docs/r/R2_coupled_thin_walled.md, sections 3.12 and 3.14
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from anisotropic_section_model.solid.wall_corner import _to_wall
+from anisotropic_section_model.solid.wall_corner import _PLANE, WallPly, _to_wall
 from anisotropic_section_model.solid.wall_joints import _TWO, WallJoints
-from anisotropic_section_model.solid.wall_shape import Array
+from anisotropic_section_model.solid.wall_shape import _SHEAR, Array
 
 __all__ = ["WallThickening"]
 
@@ -76,8 +76,7 @@ class WallThickening(WallJoints):
         a = np.zeros(6)
         a[2] = 1.0
         if self._bent(e):
-            C = np.asarray(self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], 0.0))
-            a = C[2] / C[2, 2]
+            a[_PLANE] = -WallPly(self._ply_stiffness(e), *self.heights[e]).plane[1]
         return a
 
     def _stretching(self, e: int, xi: float, N: Array) -> Tuple[Array, Array, Array]:
@@ -90,17 +89,16 @@ class WallThickening(WallJoints):
         J = np.linalg.inv(np.array([along @ X[0::2] + zeta * d_xi, d]))
         return d, np.outer(J[:, 0], d_xi), np.outer(J[:, 1], d)
 
-    def thicken(self, points: Sequence[Any], rates=None, taper=None, turns=None) -> None:
-        """Add to the points' operators what the walls' thickness does where they are curved: a
+    def thicken(self, points: Sequence[Any], rates=None, taper=None, turns=None, angles=None) -> None:
+        """Add to the points' operators what the plies do on their own. Where a wall is curved, a
         layer at height ``zeta`` moves out by ``w = int eps_nn``, which stretches it round the
-        contour (R2 section 3.14)."""
-        if not self.thickens:
+        contour (R2 section 3.14). Plies whose fibres are tilted shear under the strains in the wall's plane
+        (R2 section 3.19)."""
+        more = {e for e in {p.element for p in points} if self._bent(e) or self._leans(e)}
+        if not more:
             return
-        bent = {e for e in {p.element for p in points} if self._bent(e)}
-        if not bent:
-            return
-        at = [p for p in points if p.element in bent]
-        added = self._thickening(at, rates, taper)
+        at = [p for p in points if p.element in more]
+        added = self._added(at, rates, taper)
         if taper is None:
             for p, (Z, B, Nx) in zip(at, added):
                 p.Z, p.B, p.Nx = p.Z + Z, p.B + B, p.Nx + Nx
@@ -108,9 +106,9 @@ class WallThickening(WallJoints):
             return
         from anisotropic_section_model.solid.section_analysis import _taper_rates
 
-        step = 1e-3 / max(float(np.abs(taper).max()), 1e-300)
-        station = self._thickening(at, rates)
-        ahead, behind = (self._moved(taper, s * step)._thickening(at, rates) for s in (1.0, -1.0))
+        step = self._step(taper, angles)
+        station = self._added(at, rates)
+        ahead, behind = (self._moved(taper, s * step, angles)._added(at, rates) for s in (1.0, -1.0))
         for p, (Z, B, Nx), (_, B0, _), q, r in zip(at, added, station, ahead, behind):
             Z_x, B_x, N_x, w_x = _taper_rates(p)
             dZ, dB, dN = ((a - b) / (2.0 * step) for a, b in zip(q, r))
@@ -119,7 +117,7 @@ class WallThickening(WallJoints):
             p.own_rates = (Z_x + dZ, B_x + dB, N_x + dN, w_x)
             p.Z, p.B, p.B0, p.Nx = p.Z + Z, p.B + B, p.B0 + B0, p.Nx + Nx
 
-    def _thickening(self, points: Sequence[Any], rates, taper=None) -> List[Tuple[Array, Array, Array]]:
+    def _added(self, points: Sequence[Any], rates, taper=None) -> List[Tuple[Array, Array, Array]]:
         """``(Z, B, N_x)`` of ``thicken`` at each point, in section axes."""
         stacks = self._stacks()
         known: Dict[Tuple[int, float], Array] = {}
@@ -130,12 +128,77 @@ class WallThickening(WallJoints):
             xi, zeta = self._place(e, p.N)
             stack = stacks[int(self.stations[e])]
             key = (stack[0], round(xi, 12))
-            if key not in known:
-                known[key] = self._normal_strains(stack, xi, rates, taper)
-            round_, across = self._moving_strains(e, xi, p.N, rates)
-            row = np.outer(round_, self._heights_moved(stack, xi, zeta) @ known[key]) + np.outer(across, self._here(stack, e, xi, zeta) @ known[key])
             n = p.dofs.size
+            row = np.zeros((6, 6 + 2 * n))
+            if self._bent(e):
+                if key not in known:
+                    known[key] = self._normal_strains(stack, xi, rates, taper)
+                row = self._moved_out(stack, e, xi, zeta, p.N, known[key], rates)
+            if self._leans(e):
+                lean = self._lean(stack, e, xi, zeta, rates, taper, known.get(key))
+                row = row + self._sliding_strains(e, xi, p.N, rates) @ lean
             out.append((row[:, :6], row[:, 6:6 + n], row[:, 6 + n:]))
+        return out
+
+    def _moved_out(self, stack: Sequence[int], e: int, xi: float, zeta: float, N: Array, normal: Array, rates) -> Array:
+        """The strains (6, ...) in section axes of a layer that moves out with the plies' ``normal`` strains."""
+        round_, across = self._moving_strains(e, xi, N, rates)
+        return np.asarray(np.outer(round_, self._heights_moved(stack, xi, zeta) @ normal)
+                          + np.outer(across, self._here(stack, e, xi, zeta) @ normal))
+
+    def _shear_law(self, e: int) -> Tuple[Array, Array]:
+        """``(G, F)``: the transverse shear stiffness of a ply with ``sigma_nn = 0`` (2, 2), and the shear
+        strains ``-F e`` (2, 3) that the strains ``e`` in the wall's plane make in it alone."""
+        C = self._ply_stiffness(e)
+        C = C - np.outer(C[:, 2], C[2]) / C[2, 2]
+        G = C[np.ix_(_SHEAR, _SHEAR)]
+        return G, np.linalg.solve(G, C[np.ix_(_SHEAR, _PLANE)])
+
+    def _shared(self, stack: Sequence[int]) -> List[Array]:
+        """Each ply's share (2, 2) of the wall's transverse shear."""
+        assert self.stations is not None
+        scale = self._station_scale[int(self.stations[stack[0]])]  # type: ignore[arg-type]
+        parts = [float(np.ptp(self.heights[e])) * scale.T @ self._shear_law(e)[0] @ scale for e in stack]
+        return [np.linalg.solve(np.sum(parts, axis=0), part) for part in parts]
+
+    def _lean(self, stack: Sequence[int], e: int, xi: float, zeta: float, rates, taper, normal: Optional[Array]) -> Array:
+        """What the transverse shear strains (2, ...) of a ply at height ``zeta`` are more than the wall's: the
+        wall's shear is the mean of what its plies do under the strains in its plane, and what each does
+        beyond that is its own."""
+        def strains(ply: int, eta: float) -> Array:
+            out = np.hstack(self._ply_strains(ply, xi, eta, rates, taper))
+            if normal is not None:
+                N = self.element_shape(ply, xi, eta)[0]
+                to_wall = _to_wall(self._angle(ply, xi))
+                out = out + to_wall @ self._moved_out(stack, ply, xi, self._place(ply, N)[1], N, normal, rates)
+            return np.asarray(out)
+
+        assert self.stations is not None
+        mean = sum((0.5 * share @ self._shear_law(ply)[1] @ strains(ply, eta)[_PLANE]
+                    for ply, share in zip(stack, self._shared(stack)) for eta in _TWO), np.zeros(1))
+        lo, hi = self._faces(e, xi)
+        here = strains(e, (2.0 * zeta - lo - hi) / (hi - lo))
+        scale = self._station_scale[int(self.stations[e])]  # type: ignore[arg-type]
+        return np.asarray(scale @ (here[_SHEAR] + mean) - self._shear_law(e)[1] @ here[_PLANE] - here[_SHEAR])
+
+    def free_shear(self, free_strains: Array, points: Sequence[Any]) -> Array:
+        first: Dict[int, int] = {}
+        for k, p in enumerate(points):
+            first.setdefault(p.element, k)
+        out = free_strains.copy()
+        for stack in self._stacks().values():
+            if not self._leans(stack[0]):
+                continue
+            shares, laws = self._shared(stack), [self._shear_law(e)[1] for e in stack]
+            scale = self._station_scale[int(self.stations[stack[0]])]  # type: ignore[index, arg-type]
+            for i in range(self._own(stack[0]) // 2):
+                T = _to_wall(self.alpha_at(stack[0], points[first[stack[0]] + 2 * i].N))
+                own = [[T @ free_strains[first[e] + 2 * i + j] for j in (0, 1)] for e in stack]
+                mean = np.sum([0.5 * share @ (F @ e[_PLANE] + e[_SHEAR]) for share, F, both in zip(shares, laws, own) for e in both], axis=0)
+                for ply, F, both in zip(stack, laws, own):
+                    for j, e in enumerate(both):
+                        e[_SHEAR] = scale @ mean - F @ e[_PLANE]
+                        out[first[ply] + 2 * i + j] = np.linalg.solve(T, e)
         return out
 
     def _normal_strains(self, stack: Sequence[int], xi: float, rates, taper) -> Array:
@@ -191,3 +254,16 @@ class WallThickening(WallJoints):
         zero = np.zeros((2, 1))
         return (field_strain(y, z, np.array([0.0, *d]), np.hstack([zero, round_]), rates),
                 field_strain(y, z, np.zeros(3), np.hstack([zero, across]), rates))
+
+    def _sliding_strains(self, e: int, xi: float, N: Array, rates) -> Array:
+        """The strains (6, 2), in section axes, at a point of element ``e`` whose layers slide over each other
+        round the contour and along the beam, per unit of slide over height. Down a twisted beam a layer
+        that moves across a fixed point brings its slide with it, as strain in the wall's plane."""
+        from anisotropic_section_model.solid.section_analysis import field_strain
+
+        y, z = N @ self.nodes[self.elements[e]]
+        angle = np.radians(self._angle(e, xi))
+        s, n = np.array([np.cos(angle), np.sin(angle)]), np.array([-np.sin(angle), np.cos(angle)])
+        none = np.zeros((2, 1))
+        return np.column_stack([field_strain(y, z, np.zeros(3), np.hstack([none, np.outer(n, s)]), rates),
+                                field_strain(y, z, np.zeros(3), np.outer(n, [1.0, 0.0, 0.0]), rates)])

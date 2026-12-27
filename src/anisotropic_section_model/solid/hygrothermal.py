@@ -332,7 +332,7 @@ def eigenstresses(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
 
         for k, p in enumerate(analysis._points):
             eps0[k] -= field_strain(p.y, p.z, stretch[0][k], stretch[1][k], analysis._rates)
-    return _tilted(analysis, eps0)
+    return _tilted(analysis, mesh.free_shear(eps0, analysis._points))
 
 
 def _free_strains(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> Array:

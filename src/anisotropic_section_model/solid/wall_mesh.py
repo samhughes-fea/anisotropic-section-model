@@ -40,11 +40,10 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model import FSDTModel
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.wall_line import WallLine
-from anisotropic_section_model.solid.wall_shape import _SHEAR, Array, _End, _condensed, _line, _through, _tilts
+from anisotropic_section_model.solid.wall_shape import Array, _End, _line, _through, _tilts
 from anisotropic_section_model.solid.wall_thickening import WallThickening
 from anisotropic_section_model.thin_walled.laminate import material_lookup, ply_angle_rad
 
@@ -54,11 +53,6 @@ __all__ = ["WallMesh"]
 SMOOTH = 30.0
 #: the least share of a wall's length that must be left on its shorter face between tilted directors
 _SHORTEST = 0.2
-
-
-def _sqrt(A: Array) -> Array:
-    w, V = np.linalg.eigh(A)
-    return np.asarray((V * np.sqrt(w)) @ V.T)
 
 
 def _smooth_pairs(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine]) -> List[Tuple[_End, _End]]:
@@ -223,20 +217,6 @@ def _material(ply, materials: Optional[Mapping[object, SolidMaterial]]) -> AnySo
     return material_from_card(ply.material) if given is None else given
 
 
-def _shear_scale(lam, materials: Optional[Mapping[object, SolidMaterial]]) -> Array:
-    """``G`` with ``sum_k t_k G^T C_k G = H``, the laminate's transverse shear stiffness:
-    ``G = P^-1/2 (P^1/2 H P^1/2)^1/2 P^-1/2`` with ``P`` the plain sum (5/6 in one ply gives
-    ``G = sqrt(5/6)``)."""
-    P = np.zeros((2, 2))
-    for ply in lam.lcm_plies:
-        C = _condensed(_material(ply, materials).stiffness_in_section(float(np.degrees(ply_angle_rad(ply))), 0.0), np.eye(2))
-        P += ply.thickness * C[np.ix_(_SHEAR, _SHEAR)]
-    H = np.asarray(FSDTModel("equilibrium").transverse_shear_matrix(lam.laminate), dtype=np.float64)
-    r = _sqrt(P)
-    ri = np.linalg.inv(r)
-    return ri @ _sqrt(r @ H @ r) @ ri
-
-
 @dataclass
 class WallMesh(WallThickening):
     """Shear-deformable walls for ``SolidSectionAnalysis`` (build with ``from_thin_walled``).
@@ -257,7 +237,8 @@ class WallMesh(WallThickening):
     joints : ndarray of int
         Per wall node, the section point it stands at when walls meet there, or -1.
     shear_scale : dict
-        ``{laminate_id: (2, 2)}``: the factor on the plies' transverse shear strains.
+        ``{laminate_id: (2, 2)}``: the factor on the plies' transverse shear strains, from the first station
+        that has the laminate.
     corner_laws : dict
         ``{section point: CornerLaw}``: the corners whose angle changes as the walls strain
         (``solid.wall_corner``). The others are rigid.
@@ -338,7 +319,6 @@ class WallMesh(WallThickening):
         ids: Dict[object, int] = {}
         mats: Dict[int, Any] = {}
         station = 0
-        scales: Dict[int, Array] = {}
         for number, (wall, w, (lam, far)) in enumerate(zip(lines, section.walls, ends)):
             # the wall's own part, cut where another wall stands on it: (fraction, joint) of each cut
             at = cuts.get(w.wall_id, [(0.0, w.start), (1.0, w.end)])
@@ -360,8 +340,6 @@ class WallMesh(WallThickening):
                 u, v = (spans[start + k][1] for k in (0, order))
                 z = lam.interfaces if far is lam else _between_laminates(lam, far, 0.5 * (u + v)).interfaces
                 rise = np.zeros_like(z) if far is lam else 0.5 * (v - u) * (far.interfaces - lam.interfaces)
-                if far is not lam:
-                    scales[station] = _shear_scale(_between_laminates(lam, far, 0.5 * (u + v)), materials)
                 t = nodes[2 * (start + order)] - nodes[2 * start]
                 conn = 2 * (start + np.repeat(np.arange(order + 1), 2)) + np.tile([0, 1], order + 1)
                 for k, ply in enumerate(lam.lcm_plies):
@@ -381,16 +359,16 @@ class WallMesh(WallThickening):
         mesh = cls(np.array(nodes), out["elements"], ["wall"] * len(out["elements"]), out["ids"], out["theta"],
                    out["alpha"], mats, section_id=getattr(section, "section_id", None), plies=out["plies"],
                    stations=out["stations"], heights=out["heights"], slopes=out["slopes"] if ramps else [],
-                   _station_scale=scales, joints=np.array(joints, dtype=np.int64), spans=spans,
+                   joints=np.array(joints, dtype=np.int64), spans=spans,
                    walls=[(int(w.start), int(w.end), int(w.laminate_id)) for w in section.walls],
                    offsets=np.array(offsets), grips=grips, curved=out["curved"], thickens=corners == "straining",
-                   shear_scale={int(i): _shear_scale(laminates[i], materials)
-                                for i in sorted({w.laminate_id for w in section.walls})})
+                   ends=ends)
         if mesh.n_parts() > 1:
             raise ValueError(f"section {mesh.section_id}: its walls are not joined into one piece")
+        mesh._find_shear_scales()
         if corners == "straining":
-            mesh._corner_laws(ends, materials, {_point(section, a) for a, _ in smooth})
-            mesh._find_joint_laws(ends, materials)
+            mesh._find_joint_laws()
+            mesh._corner_laws({_point(section, a) for a, _ in smooth})
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
         mesh._tilt(_tilts(mesh.smooth, lines))
         return mesh
