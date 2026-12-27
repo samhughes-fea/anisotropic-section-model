@@ -29,6 +29,41 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.25 (next): GBT fields at points of the walls
+
+New optional field on `SectionAnalysis`, set by `from_thin_walled` on a section with GBT
+modes or warping fields:
+
+- `gbt_shapes`: `{"at": view}` and, on a section built with `gbt_neighbours`, `"before"` and
+  `"after"` (its two outer stations, turned as its matrices assume). A view is what
+  `CrossSectionModes.mode_shapes` returns: `points` (N, 2), `segments` (E, 2) pairs of
+  points, `values` (N, 2, `gbt_modes`) the modes' in-plane displacement, `warping_points`
+  (G, 2) and `warping` (G, warping fields).
+
+`align_gbt_pair` fits its turn to these where both sections carry them (GB-012), and
+`rotate_gbt_basis` turns them with the matrices. A beam code passes the field through and
+does not read it; a section given a warping field it does not have (1d-fem pads a round
+root) is turned by its moments. Nothing changes for a provider that does not set it.
+
+### v3.24 (next): cell shear-flow modes of thin-walled GBT sections
+
+Theory in [R5](../r/R5_gbt.md) section 3.17. `SectionAnalysis.from_thin_walled` takes one more
+keyword argument:
+
+- `gbt_cell_modes` (default `False`): put the cell shear-flow modes of a section with more than one
+  cell first among its `gbt_modes`, one fewer than its cells. `gbt_modes` stays the number of modes
+  carried, and every `gbt_*` matrix keeps its shape and order.
+
+New optional field on `SectionAnalysis`:
+
+- `gbt_cell_modes`: how many of the `gbt_modes`, the first ones, are cell modes (0 by default, and on
+  a section with one cell or none).
+
+`align_gbt_pair` turns the cell modes that both sections carry among themselves, and the rest among
+themselves. A beam code that builds `CrossSectionModes` itself (for wall loads or stress recovery)
+passes `cell_modes=True` for a section whose `gbt_cell_modes` is not zero. Nothing changes for a
+caller that does not ask.
+
 ### v3.23 (0.23.0): a tapered section's mode basis for one basis per element
 
 Theory in [R5](../r/R5_gbt.md) section 3.16. `SectionAnalysis.from_solid` takes one more keyword

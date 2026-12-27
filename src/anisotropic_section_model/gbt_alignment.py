@@ -208,10 +208,12 @@ def _isometry(A: np.ndarray, B: np.ndarray) -> np.ndarray:
     return Ai @ (U @ Vt) @ Bh
 
 
-def _shape_turn(reference, section, warping: bool, n: int) -> Optional[Tuple[np.ndarray, float]]:
+def _shape_turn(reference, section, warping: bool, n: int, first: int = 0,
+                last: Optional[int] = None) -> Optional[Tuple[np.ndarray, float]]:
     """The turn of the ``n`` modes (or warping fields) of ``section`` and its match, from the
     fields at the walls' points, or ``None`` when either section has none (``gbt_shapes``) or
-    not ``n`` of them (a section given a field it does not have).
+    not ``n`` of them (a section given a field it does not have). ``first`` and ``last`` keep
+    the turn to those of the ``n`` fields, among themselves.
 
     The turned fields of ``section`` are fitted to those of ``reference`` at the same points of
     the walls. A section built with its neighbours along the beam holds the reference's place
@@ -253,7 +255,7 @@ def _shape_turn(reference, section, warping: bool, n: int) -> Optional[Tuple[np.
     keep = gap <= near
     if A.shape[1] * int(keep.sum()) < 2 * n:
         return None
-    A, B = A[keep].reshape(-1, n), B[keep].reshape(-1, n)
+    A, B = A[keep].reshape(-1, n)[:, first:last], B[keep].reshape(-1, n)[:, first:last]
     X = _isometry(A, B)                                  # the turned fields are A X
     fit = A @ X
     size = np.linalg.norm(fit, axis=0) * np.linalg.norm(B, axis=0)
@@ -278,7 +280,17 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
                                                                         gbt_signature(section))
     p, m = _blocks(section)
     Rw, cw = _shape_turn(reference, section, True, p) or _procrustes(Sw_r, Sw)
-    Rm, cm = _shape_turn(reference, section, False, m) or _procrustes(Sm_r, Sm)
+    # cell shear-flow modes (contract 3.24) continue cell modes: a share of one in a shear-free mode
+    # would shear the walls where two elements meet
+    # Where a web starts or ends the two differ in their cell modes: those both have are turned
+    # among themselves, the rest with the shear-free modes.
+    c = min(int(getattr(section, "gbt_cell_modes", 0) or 0), int(getattr(reference, "gbt_cell_modes", 0) or 0))
+    Rm, cm = np.zeros((m, m)), 1.0
+    for a, b in ((0, c), (c, m)):
+        if b > a:
+            Rm[a:b, a:b], cos = (_shape_turn(reference, section, False, m, a, b)
+                                 or _procrustes(Sm_r[a:b], Sm[a:b]))
+            cm = min(cm, cos)
     match = min(cw, cm)
     if match < MIN_MATCH:
         log.warning("GBT bases do not continue those of the reference section (match %.2f): "

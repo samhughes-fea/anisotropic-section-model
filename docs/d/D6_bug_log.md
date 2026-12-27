@@ -59,7 +59,7 @@ requests.
 | [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
 | [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | Unreleased |
-| [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size and loose for modes with many waves | Fixed | #471 | Unreleased |
+| [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT fields by a rotation fitted to moments, which is inexact for modes of unequal size and compares different material points where the walls' proportions change | Fixed | #471 | Unreleased |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1091,24 +1091,44 @@ modes had a vibration mode at 2.13 Hz (40 elements) and 2.30 Hz (80) that a shel
 the blade does not have; the shell's fifth mode is at 2.81 Hz.
 
 **Evidence.** `align_gbt_pair` took the turn as `polar(S_ref S^T)`, an orthogonal matrix, with
-signatures of moments up to degree 3. A section scales each distortional mode to a unit
-largest displacement, so the rows of a signature are not orthonormal: the two modes of a
-round tube's pair come out with different sizes and at any angle, and the neighbour's pair
-is a turn and a re-scaling of them. The orthogonal turn left the turned modes' stiffness
-3 % off the reference's. Modes with several waves round the section have few moments of
-low degree, so their signatures were small and alike.
+signatures of moments up to degree 3. Three things were wrong with it.
 
-**Fix.** The turn is orthogonal in the signatures' own metric,
-`A = L_r polar((L_r^-1 S_ref)(L^-1 S)^T) L^-1` with `S S^T = L L^T`: the exact change of
-basis where the two sets of fields span one space, whatever their scaling. The signature
-gains the harmonics 2 to 16 of the angle about the section's centre (`gbt_moments` has 120
-columns, was 30) and is taken per unit of the section's size. `Rw` and `Rm` of
-`align_gbt_pair` are no longer rotations; `rotate_gbt_basis` and `mass_transform` take any
-invertible matrix, as before. The tube is within 0.3 % of the round tube in every order,
-and the blade's fifth mode is at 2.80 Hz (40 elements) and 2.82 Hz (80).
-`test_modes_of_unequal_size_are_turned_exactly`, `test_fields_with_many_waves_have_a_signature`.
+1. A section scales each distortional mode to a unit largest displacement, so the two modes
+   of a round tube's pair come out with different sizes and at any angle, and the
+   neighbour's pair is a turn and a re-scaling of them. The orthogonal turn left the turned
+   modes' stiffness 3 % off the reference's.
+2. A moment weighs each wall by its length, in an outline scaled to its own extent. Where
+   the walls' proportions change along the beam (a box whose depth falls) the moments of
+   two neighbours compare different material points. A turn that is exact in the moments'
+   metric cured the tube and the blade but took the coupled twist of a laminated two-cell
+   tapered box from 0.992 to 0.980 of a shell model's, and its distortion from 19 % to 46 %
+   off. A tapered section (`gbt_taper`) joins its five stations at matched points of the
+   walls; the turn between two elements has to agree with that.
+3. Where the blade's webs end near its tip a warping field of one section has no counterpart
+   in the next. A least-squares fit at points shrinks the field fitted to it (cosine 0.45),
+   and a section turned by a shrunk field is softer than it is: the false mode stayed, as a
+   twist of the last elements.
 
-## Closed forms (CF)
+**Fix.** The turned fields are fitted to the neighbour's at the same points of the walls
+(`gbt_alignment._shape_turn`): the modes at the nodes of the walls, the warping fields at
+the integration points. `SectionAnalysis.gbt_shapes` carries them (contract v3.25,
+`CrossSectionModes.mode_shapes`), for the section and, on a tapered section, for its two
+outer stations, which are its neighbours' middles in its own points and turned as its
+matrices assume. Points with no wall of the neighbour within 2 % of its size (a web that
+starts) are left out. The fit keeps the inner products of the neighbour's fields
+(`_isometry`: the orthogonal Procrustes turn between the two sets, each made orthonormal at
+the points), so it is the exact change of basis where the two sets span one space and
+leaves a field with no counterpart its size. Cell shear-flow modes are turned among
+themselves, the rest among themselves. A section without `gbt_shapes` is turned by its
+moments as before. `Rw` and `Rm` are no longer rotations; `rotate_gbt_basis` and
+`mass_transform` take any invertible matrix, as before.
+
+The tube is within 0.3 % of the round tube in every order. The box has its coupled twist at
+0.995 of the shell's and its distortion 12 % off. The blade's fourth and fifth modes are at
+2.04 and 2.80 Hz with 40 elements and 2.08 and 2.81 Hz with 80 (shell 2.07 and 2.81).
+`test_modes_of_unequal_size_are_turned_exactly`,
+`test_a_field_with_no_counterpart_keeps_its_size`,
+`test_elements_of_a_tapered_box_join_at_the_station_they_share`.
 
 ### CF-001
 

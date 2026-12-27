@@ -64,7 +64,7 @@ __all__ = ["B_FRAME", "CLASSICAL_INDEX", "MASS_KEYS", "SECTION_API_VERSION", "SE
            "SectionHygrothermal"]
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 23)
+SECTION_API_VERSION: Tuple[int, int] = (3, 25)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -345,6 +345,10 @@ class SectionAnalysis:
     gbt_sv_modes : int
         Warping modes spanning the Saint-Venant warping, ``n_sv`` (always carried by a GBT
         section; 0 without GBT matrices).
+    gbt_cell_modes : int
+        How many of the ``gbt_modes``, the first ones, are cell shear-flow modes (contract v3.24):
+        modes of a section with more than one cell that shear the walls. ``align_gbt_pair`` turns
+        them among themselves. 0 unless ``from_thin_walled`` was asked for them.
     third_order_stiffness : ndarray (8, 8) or None
         Third-order shear stiffness (Reddy, Levinson) for ``[axes.STRAINS, chi_X, chi_Y]``,
         where ``chi = gamma' - third_order_rate @ psi6`` stretches the walls through the
@@ -497,7 +501,6 @@ class SectionAnalysis:
     axial_points: Optional[npt.NDArray[np.float64]] = None
     gbt_geometric: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
     gbt_moments: Optional[npt.NDArray[np.float64]] = None
-    gbt_shapes: Optional[Dict[str, Dict[str, npt.NDArray]]] = None
     tapered: bool = False
     taper_parts: Optional[Dict[int, npt.NDArray[np.float64]]] = None
     gbt_brazier: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
@@ -512,6 +515,8 @@ class SectionAnalysis:
     pretwist: Optional[float] = None
     gbt_stiffness_rate: Optional[npt.NDArray[np.float64]] = None
     gbt_mass_rate: Optional[npt.NDArray[np.float64]] = None
+    gbt_cell_modes: int = 0
+    gbt_shapes: Optional[Dict[str, Dict[str, npt.NDArray[np.float64]]]] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -786,6 +791,7 @@ class SectionAnalysis:
         *,
         mode_basis: Optional[str] = None,
         mode_basis_modes: int = 0,
+        gbt_cell_modes: bool = False,
     ) -> "SectionAnalysis":
         """From a ``ThinWalledSectionAnalysis`` (its engine-frame matrices, converted to B).
 
@@ -796,6 +802,13 @@ class SectionAnalysis:
         rebuilt that way first. ``gbt_wall_theory="mindlin"`` lets the walls' ring bending
         shear (``CrossSectionModes``, for sandwich walls), with the transverse shear stiffness of
         ``gbt_shear_model`` (an LCM section model); the beam matrices do not change.
+
+        ``gbt_cell_modes=True`` (contract v3.24) puts the cell shear-flow modes of a section with
+        more than one cell first among the ``gbt_modes``: one fewer than its cells, in which the
+        cells rack against each other and the walls shear (``CrossSectionModes``, R5 section 3.17).
+        The shear-free modes follow, so ``gbt_modes`` stays the number of modes carried, and
+        ``SectionAnalysis.gbt_cell_modes`` says how many of them are cell modes. A section with
+        one cell or none has no such mode and is unchanged.
 
         ``hygrothermal`` (name -> load, any load ``ThinWalledSectionAnalysis.hygrothermal``
         takes) fills ``SectionAnalysis.hygrothermal`` with each load's free beam (contract
@@ -820,7 +833,7 @@ class SectionAnalysis:
         ``WallMesh`` and use ``from_solid``.
         """
         if mode_basis is not None:
-            if gbt or gbt_modes or gbt_shear_modes or gbt_neighbours is not None:
+            if gbt or gbt_modes or gbt_shear_modes or gbt_cell_modes or gbt_neighbours is not None:
                 raise ValueError("a thin-walled section carries GBT matrices or a mode_basis, not both: they are "
                                  "built on different walls")
             return dataclasses.replace(
@@ -863,7 +876,7 @@ class SectionAnalysis:
         except ValueError:
             XB = X3 = None
         K_gbt = M_gbt = G_gbt = mom = brazier = shapes = None
-        n_sv = 0
+        n_sv = n_cell = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
         if curved and (gbt or gbt_modes or gbt_shear_modes):
@@ -873,16 +886,18 @@ class SectionAnalysis:
         if gbt or gbt_modes or gbt_shear_modes:
             from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 
-            modes = CrossSectionModes(analysis, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
+            modes = CrossSectionModes(analysis, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model,
+                                      cell_modes=gbt_cell_modes)
             tapered = None
             if gbt_neighbours is not None and gbt_step is not None:
                 from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
 
-                near = [CrossSectionModes(a, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
-                        for a in gbt_neighbours]
+                near = [CrossSectionModes(a, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model,
+                                          cell_modes=gbt_cell_modes) for a in gbt_neighbours]
                 tapered = TaperedCrossSectionModes([*near[:2], modes, *near[2:]], gbt_step)
                 modes = tapered.modes           # every matrix on one basis
             n_sv = modes.n_sv_warping
+            n_cell = min(int(gbt_modes), modes.n_cell_modes)
             K_gbt = (modes if tapered is None else tapered).stiffness(gbt_modes, gbt_shear_modes)
             M_gbt = modes.mass(gbt_modes, gbt_shear_modes)
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
@@ -927,6 +942,7 @@ class SectionAnalysis:
             initial_curvature=rates if curved else None,
             hygrothermal=hygro,
             tapered=gbt_neighbours is not None,
+            gbt_cell_modes=n_cell,
         )
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()

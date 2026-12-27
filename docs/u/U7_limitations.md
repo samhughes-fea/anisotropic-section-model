@@ -27,14 +27,15 @@
   foam or balsa cores. The cross-section modes can take Mindlin walls instead
   (`gbt_wall_theory="mindlin"`), which shear in ring bending. Shear-deformable walls for the
   section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
-  [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved and twisted sections,
+  [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved, twisted and tapered sections,
   with thermal and moisture loads, loads along the beam, decaying modes and mode bases
-  (`from_thin_walled(mode_basis=)`); tapered sections are not built on them yet. Webs run to the middle
-  of thick caps there, up to 56 % too soft in shear; the Kirchhoff walls have `junctions="faces"` for that. Pressure on
+  (`from_thin_walled(mode_basis=)`); on tapered sections they give the 6 x 6 and stresses only. Thick caps under
+  webs need `junctions="faces"` there too (R2 section 3.16; not on tapered sections yet). Pressure on
   a box with off-axis plies needs corners that change their angle (`corners="straining"`, R2
   section 3.13, [example 64](../../examples/64_corner_boxes/)): the default rigid ones lose most of the twist it gives. With straining
-  corners the twist is within 4 % of a 2D mesh's on thin walls, 6 % where a 4 mm wall meets a 10 mm one. Joints of
-  three or more walls stay rigid: a two-cell box with ±45° walls loses 15 % of its shear stiffness and half of the pressure twist there. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  corners the twist is within 4 % of a 2D mesh's on thin walls, 6 % where a 4 mm wall meets a 10 mm one, and up to about 15 % on
+  a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
+  box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
   a sandwich box, whose corners give. On open sections
   they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
@@ -95,19 +96,42 @@
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
   thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
   `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
-  GBT matrices of a curved section and the wall strains of a curved thin-walled section are
-  not available yet. Both engines' curved sections have their layup derivatives (R8
-  sections 3.9 and 3.17).
-- **Thermal and moisture loads.** Thin-walled and 2D-meshed sections
-  (`ThinWalledSection.hygrothermal`, `SolidSection.hygrothermal`,
-  [R14](../r/R14_hygrothermal_sections.md)), on straight sections (not with
-  `initial_curvature` or taper), with temperature-independent ply properties. Free-edge
-  interlaminar stresses on a 2D mesh are singular: their peaks grow with the mesh. The
-  results are those of a long free beam, whose section deforms with its walls. A clamp or rib
+  The thin-walled engine gives no wall strains, stresses or thermal loads on a curved section; the
+  solid engine does, on a 2D mesh or on shear-deformable walls (`solid.WallMesh`). Neither engine gives GBT matrices there, by design in the solid one, since GBT's
+  kinematics over-stiffen a curved beam ([R5](../r/R5_gbt.md) section 3.10): use its spectral mode
+  basis. Both engines' curved sections have their layup derivatives (R8 sections 3.9 and 3.17).
+- **Thermal and moisture loads** ([R14](../r/R14_hygrothermal_sections.md)) have
+  temperature-independent ply properties. 2D-meshed sections (`SolidSection.hygrothermal`) take them
+  on straight, curved, twisted and tapered beams, also when they vary linearly along the beam, and
+  give the zone near a free or clamped end (`HygrothermalEndZone`). Thin-walled sections
+  (`ThinWalledSection.hygrothermal`) take them on straight beams, uniform along the beam. The
+  station modifiers refuse a section that carries a thermal load: solve it with its rates instead.
+  Free-edge interlaminar stresses on a 2D mesh are singular, so their peaks grow with the mesh; use
+  the average over a distance ([U8](U8_solid_how_to.md#read-stresses-at-free-edges-and-corners)). The
+  free beam's results are those of a long beam, whose section deforms with its walls. A clamp or rib
   stops that movement, so walls with thermal twisting moments (antisymmetric angle-ply webs)
   distort the section near it, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
   The contract carries each named load's free beam (3.7) and its layup derivatives (3.17,
   R8 sections 3.11 and 3.18).
+- **What the solid engine leaves out.** On a 2D mesh everything it gives is available on straight, curved,
+  twisted and tapered sections, checked by a test that runs every output on every geometry, except:
+  - GBT matrices of curved and twisted sections (above);
+  - corners, ply drops and web ends: `SectionJump` and `delamination_release` take straight,
+    prismatic sections with conforming meshes. The jump is a dense solve whose cost grows with the
+    cube of the nodes, so mesh a strip of a blade's wall, not the whole section
+    ([R18](../r/R18_corners_and_jumps.md) section 6);
+  - materials that change along the beam (`angle_rates`, `stiffness_rates`): first order only, and
+    without layup derivatives;
+  - layup derivatives of a mode basis' geometric tensor and Brazier terms
+    ([R17](../r/R17_section_dynamics.md) section 6), and of a thermal load that varies along the beam.
+
+  Taper is solved to first order, or to second order for the 6 × 6, stresses and their derivatives
+  (`taper_order=2`, [R9](../r/R9_pretwist_taper.md) section 3.6). Prestress and spin act on the
+  undeformed section: centrifugal untwist is the beam code's.
+- **Known defects.** The [bug log](../d/D6_bug_log.md) lists the open ones. One matters when you
+  give a tapered blade to a beam code: a `"solid_gbt"` mode basis can change its number of fields
+  between neighbouring stations, and `align_mode_basis` then refuses the pair
+  ([SM-028](../d/D6_bug_log.md#sm-028)). Use the `"beam"` or `"spectral"` basis there.
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).

@@ -882,6 +882,9 @@ def gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: i
     from anisotropic_section_model.section_analysis import _FIELD_MAPS
 
     _points_only(modes.analysis, "the layup derivatives of the GBT matrices")
+    if getattr(modes, "n_cell_modes", 0):
+        raise NotImplementedError("the layup derivatives of the GBT matrices are not built for cell shear-flow "
+                                  "modes (cell_modes=True) yet")
     dK, dM, dG = _engine_gbt_section_derivative(modes, _derivative_to_engine(d), n_modes, n_shear)
     if d.frame == "engine":
         return dK, dM, dG

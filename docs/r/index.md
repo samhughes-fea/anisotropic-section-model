@@ -23,11 +23,11 @@ other manuals cite these documents by key, [R2], and their equations by number,
 | [R11](R11_second_order_terms.md) | Second-order, buckling and Brazier terms for beam codes | `SectionAnalysis.geometric_terms`, `axial_points`, `gbt_geometric_terms`, `gbt_brazier_terms` | Written |
 | [R12](R12_initial_curvature.md) | Initial twist and curvature: the section on a curved beam | `solid.SolidSectionAnalysis(initial_curvature=)`, `ThinWalledSectionAnalysis(initial_curvature=)` | Written |
 | [R13](R13_section_spectrum.md) | The decaying spectrum of a section (straight, curved, twisted; tapered to leading order) | `solid.SectionSpectrum` | Written |
-| [R14](R14_hygrothermal_sections.md) | Thermal and moisture loads: free beam strains, thermal section forces, residual wall and ply stresses | `ThinWalledSectionAnalysis.hygrothermal`, `ThinWalledSection.hygrothermal`, `thin_walled.hygrothermal` | Written (thin-walled) |
+| [R14](R14_hygrothermal_sections.md) | Thermal and moisture loads: free beam strains, thermal section forces, residual wall and ply stresses, end zones | `ThinWalledSection.hygrothermal`, `SolidSection.hygrothermal`, `solid.hygrothermal`, `solid.hygrothermal_rate` | Written |
 | [R15](R15_section_loads.md) | Lateral loads and body forces: Giavotto's load-dependent solutions | `solid.SectionLoads`, `solid.SectionLoad` | Written |
 | [R16](R16_section_damping.md) | Section damping from ply loss factors: the complex section, the mode basis, BeamDyn's coefficients | `solid.SolidSectionAnalysis.damping_matrix`, `ModeBasis.damping`, `beamdyn.stiffness_proportional_damping` | Written (solid engine) |
-| [R17](R17_section_dynamics.md) | Section dynamics: prestress, spin softening and Coriolis terms of the mode basis | `solid.section_dynamics`, `ModeBasis.geometric`, `load_geometric`, `mass_blocks`, `SectionAnalysis.mass_blocks` | Part 1 written (solid engine) |
-| [R18](R18_corners_and_jumps.md) | Singular fields at corners, free edges and jumps: exponents, intensities, averaged stress, matched spectra at a ply drop | `solid.corner`, `solid.jump` | Written (corners, free edges, jumps; layup changes to come) |
+| [R17](R17_section_dynamics.md) | Section dynamics: prestress, spin softening and Coriolis terms, waves and frequency limits | `solid.section_dynamics`, `ModeBasis.geometric`, `load_geometric`, `mass_blocks`, `SectionAnalysis.mass_blocks`, `SectionSpectrum(omega=, spin=, prestress=)` | Written (solid engine) |
+| [R18](R18_corners_and_jumps.md) | Singular fields at corners, free edges and jumps: exponents, intensities, averaged stress, matched spectra at a ply drop, material that changes along the span | `solid.corner`, `solid.jump` | Written (solid engine) |
 
 ## Document template
 

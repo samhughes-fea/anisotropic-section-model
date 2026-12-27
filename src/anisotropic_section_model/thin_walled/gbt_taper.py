@@ -165,7 +165,11 @@ class TaperedCrossSectionModes:
                 out.append(_Station(s, X0, Om0))
                 continue
             X = s._check(n_modes)
-            X = X @ _polar(X.T @ (in_plane[:, None] * X0))
+            # the cell modes among themselves: a turn that gave a shear-free mode a share of one would
+            # shear its walls along the step, and no warping relieves a shear flow round a cell
+            c = min(n_modes, s.n_cell_modes)
+            X = np.hstack([X[:, a:b] @ _polar(X[:, a:b].T @ (in_plane[:, None] * X0[:, a:b]))
+                           for a, b in ((0, c), (c, n_modes))])
             # a section may lose a Saint-Venant warping field (a circle has none in torsion): there
             # the field is held along the step
             Om = s._warping_basis[0][:, :s.n_sv_warping + min(n_shear, s.n_shear_modes)]
@@ -281,7 +285,8 @@ class TaperedCrossSectionModes:
             H[0, 6 + p:o_a] += g.Nx_local[0] @ dOm[g.dofs] - tau * H[1, 6 + p:o_a]
             H[2, 6 + p:o_a] += (g.Y[2, 3:6] @ turn) * d_twist
             du = (after.warping(k, xi) - before.warping(k, xi)) / d
-            H[0, o_a + m:o_a + 2 * m] += r @ at.in_plane(k, xi) + du + (1.0 - xi) * Y[k, 0] + xi * Y[k, 1]
+            H[0, o_a + m:o_a + 2 * m] += (r @ at.in_plane(k, xi) + du + (1.0 - xi) * Y[k, 0] + xi * Y[k, 1]
+                                          - tau * H[1, o_a + m:o_a + 2 * m])     # the cell modes shear the walls
             dd = (after.in_plane(k, xi) - before.in_plane(k, xi)) / d
             H[0, o_a + 2 * m:] += r @ dd + (1.0 - xi) * dY[k, 0] + xi * dY[k, 1] - tau * g_k[k]
             H[1, o_a + 2 * m:] += g_k[k]
