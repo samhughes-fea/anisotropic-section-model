@@ -50,9 +50,9 @@ thermal free beam, which CI's BLAS once reached where this machine measured 5e-7
 - **The mode basis and the 6 × 6 are both safe to use.** Their derivatives agree with the
   rebuilt stations to 1.4e-5 or better at both steps, also on the cut that is prebent,
   pretwisted and tapered at once.
-- **The thermal free strains are the noisiest check.** They change by only 2e-4 of themselves
-  per degree of ply angle, so a difference over a small step sees the stations' round-off. The
-  derivatives are exact. The rebuilt stations are what is noisy.
+- **The thermal free strains are the noisiest check.** They carry the most round-off of the
+  ten fields, and a difference over a small step magnifies it. The derivatives are exact. The
+  rebuilt stations are what is noisy.
 - **A sliver of an element spoils a tapered 6 × 6.** An earlier mesh of this cut had a column of
   elements 3 µm wide beside a web, and the prebent, pretwisted and tapered 6 × 6
   moved by 3e-5 when the nodes moved by 1e-13 m (SM-020,
