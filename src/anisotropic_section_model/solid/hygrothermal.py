@@ -118,6 +118,9 @@ class PlyCoordinates:
             if tag is not None and st is not None:
                 groups.setdefault((st, tag[0], tag[1]), []).append(e)
         heights = getattr(mesh, "heights", None)
+        #: elements whose plies' faces are not straight lines
+        self._bent = {e for e, bent in enumerate(getattr(mesh, "curved", ())) if bent}
+        self._mesh = mesh
         self._of: Dict[int, Tuple[Array, float, float]] = {}
         for elems in groups.values():
             al = np.deg2rad(mesh.alpha[elems[0]])
@@ -137,6 +140,8 @@ class PlyCoordinates:
             n, lo, hi = self._of[int(element)]
         except KeyError:
             raise ValueError(f"element {element} has no ply tag") from None
+        if int(element) in self._bent:
+            return float(self._mesh.ply_coordinate(int(element), y, z))
         return float((2.0 * (n @ np.array([y, z])) - lo - hi) / (hi - lo))
 
 

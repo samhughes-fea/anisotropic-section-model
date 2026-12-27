@@ -385,16 +385,16 @@ def _thin_responses(section, analysis, loads: Optional[Mapping[str, Any]]) -> Di
     return out
 
 
-def _to_material(analysis, element: int, sig: Array) -> Array:
-    """Section-axes Voigt stresses (..., 6) of ``element`` in its material axes, the fibre
+def _to_material(analysis, point, sig: Array) -> Array:
+    """Section-axes Voigt stresses (..., 6) at ``point`` of the section in its ply's material axes, the fibre
     tilt included (as ``PointStress.stress_material``; SM-019)."""
     from laminate_constitutive_model import bond_matrix_3d
 
     from anisotropic_section_model.solid import material_axes
 
     mesh = analysis.mesh
-    th, al = mesh.theta[element], mesh.alpha[element]
-    return np.linalg.solve(bond_matrix_3d(material_axes(th, al, mesh.tilt_of(element))), sig)
+    axes = material_axes(mesh.theta[point.element], point.alpha, mesh.tilt_of(point.element))
+    return np.linalg.solve(bond_matrix_3d(axes), sig)
 
 
 def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loads: Optional[Mapping[str, Any]],
@@ -412,7 +412,7 @@ def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loa
 
                     section_loads = SectionLoads(analysis)
                 stresses = section_loads.response(load).stresses
-                out._load_influence[key] = np.array([_to_material(analysis, stresses[r][0], stresses[r][3])
+                out._load_influence[key] = np.array([_to_material(analysis, pts[r], stresses[r][3])
                                                      for r in keep])
                 out._load_kind[key] = "distributed"
                 out._load_of[key] = load
@@ -423,7 +423,7 @@ def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loa
             out._load_kind[key] = "hygrothermal"
             out._load_of[key] = resp.load
             eps_T = resp.free_strain_points
-            out._eigenstress[key] = np.array([_to_material(analysis, pts[r].element, -pts[r].C @ eps_T[r])
+            out._eigenstress[key] = np.array([_to_material(analysis, pts[r], -pts[r].C @ eps_T[r])
                                               for r in keep])
     if mode_basis is not None:
         Phi = getattr(mode_basis, "fields", None)
@@ -443,7 +443,7 @@ def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loa
             if Phi_x is not None:                                # fields rebuilt along a taper
                 on_q = on_q + p.Nx @ Phi_x[p.dofs]
             sig = p.C @ np.hstack([p.Nx @ Pp, on_q])             # (6, 2n) section axes
-            blocks.append(_to_material(analysis, p.element, sig))
+            blocks.append(_to_material(analysis, p, sig))
         out._mode_influence = np.array(blocks)
 
 

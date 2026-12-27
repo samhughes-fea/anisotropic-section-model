@@ -39,6 +39,7 @@ from itertools import product
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+import numpy.typing as npt
 from laminate_constitutive_model import FSDTModel
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
@@ -247,10 +248,15 @@ class WallMesh(WallThickening):
     @classmethod
     def from_thin_walled(cls, section, laminates: Mapping[int, Any],  # type: ignore[override]
                          elements_along: int = 1, order: int = 4, materials: Optional[Mapping[object, SolidMaterial]] = None,
-                         corners: str = "rigid", junctions: str = "points") -> "WallMesh":
+                         corners: str = "rigid", junctions: str = "points",
+                         curves: Optional[Mapping[int, npt.ArrayLike]] = None) -> "WallMesh":
         """The walls of a ``thin_walled.MidlineGeometry`` with ``WallLaminate`` s, each wall
         ``elements_along`` elements of the given ``order``. Ply materials become
         ``SolidMaterial.from_ply`` unless ``materials`` maps a ply's material to one.
+
+        ``curves`` gives the walls that are curved: ``{wall id: points}``, one or more points
+        ``(y, z)`` on the wall's reference line between its section points, in order from
+        its start. The wall follows the cubic spline through them, with elements as curved (R2 section 3.14).
 
         Two walls that turn by less than 30 degrees where they meet are one smooth wall.
         ``corners="rigid"`` keeps the angle between the others.
@@ -281,7 +287,11 @@ class WallMesh(WallThickening):
         for w in section.walls:
             for pid in (w.start, w.end):
                 count[pid] = count.get(pid, 0) + 1
-        lines = [WallLine(section.points[w.start], section.points[w.end]) for w in section.walls]
+        curves = dict(curves or {})
+        unknown = sorted(set(curves) - {w.wall_id for w in section.walls})
+        if unknown:
+            raise ValueError(f"curves given for walls {unknown} that the section does not have")
+        lines = [WallLine(section.points[w.start], section.points[w.end], curves.get(w.wall_id)) for w in section.walls]
         smooth = _smooth_pairs(section, laminates, lines)
         cuts, places, grips = _wall_cuts(section, laminates, lines, smooth, corners == "straining") if junctions == "faces" else ({}, {}, {})
         nodes: List[Array] = []
