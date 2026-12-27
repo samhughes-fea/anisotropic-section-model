@@ -328,7 +328,7 @@ sections ([R8](../r/R8_layup_derivatives.md) sections 3.9 to 3.16):
 
 ```python
 from anisotropic_section_model.solid.layup_sensitivity import TiltParameter
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_analysis_derivative
+from anisotropic_section_model.thin_walled import LayupParameter, section_analysis_derivative
 
 p = LayupParameter(laminate_id=0, ply=0, kind="angle")          # per degree; "thickness" is per metre
 d = solid_section_derivative(an, p, mode_basis="spectral", mode_basis_modes=4,

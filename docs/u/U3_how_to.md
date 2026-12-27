@@ -190,7 +190,7 @@ runs both at every cut of a blade.
 A layup parameter is one ply's angle (per degree) or thickness (per metre):
 
 ```python
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_derivative
+from anisotropic_section_model.thin_walled import LayupParameter, section_derivative
 
 p = LayupParameter(laminate_id=0, ply=0, kind="angle")     # the skin's bottom ply
 d = section_derivative(section.analysis, p)                 # d.stiffness: dK/dθ, frame B
