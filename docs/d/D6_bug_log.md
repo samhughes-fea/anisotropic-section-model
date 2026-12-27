@@ -1094,7 +1094,7 @@ out at any angle and in other sizes on the next section. The same turn was used 
 belong together: re-scaling at the joints alone makes the amplitudes drift from the fields the
 element's rates are for (0.2 of a mode over a laminated two-cell box, at 20, 40 and 80 elements).
 
-**Fix.** One turn for both, `gbt_alignment.metric_turn` (R5.24), exact where two sets of modes span
+**Fix.** One turn for both, `gbt_alignment.metric_turn` (R5.23), exact where two sets of modes span
 one space. Two elements are joined at the station they share, where both hold the same modes
 (`SectionAnalysis.gbt_ends`, contract 3.24), so what one element's rates assume is what its neighbour
 takes over.

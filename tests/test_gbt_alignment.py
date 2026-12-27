@@ -156,9 +156,9 @@ def test_fields_with_many_waves_have_a_signature():
     assert np.linalg.cond(Sm @ Sm.T / np.outer(size, size)) < 50.0
 
 
-def _laminated_box(s, split=False):
+def _laminated_box(s, split=False, web=True):
     """Two-cell laminated box at ``s`` in 0..1 along a beam: the depth goes down by 75 %, the width stays.
-    ``split`` draws one cap as two walls, with a point at its middle."""
+    ``split`` draws one cap as two walls, with a point at its middle; without ``web`` it has one cell."""
     from laminate_constitutive_model import Ply
 
     from anisotropic_section_model.thin_walled.laminate import card_from_constants
@@ -171,14 +171,16 @@ def _laminated_box(s, split=False):
     pts = {i + 1: (y, z * (1.0 - 0.75 * s)) for i, (y, z) in enumerate(points)}
     walls = [MidlineWall(*w) for w in ((1, 1, 2, 2), (2, 2, 3, 2), (3, 3, 4, 3), (4, 4, 5, 1), (5, 5, 6, 1), (6, 6, 1, 3),
                                        (7, 2, 5, 3))]
+    if not web:
+        walls = walls[:6]
     if split:
         pts[7] = (0.5 * (pts[4][0] + pts[5][0]), 0.5 * (pts[4][1] + pts[5][1]))
         walls[3:4] = [MidlineWall(4, 4, 7, 1), MidlineWall(8, 7, 5, 1)]
     return ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), lams, hoop="restrained", n_sub=2)
 
 
-def _elements(n, length=10.0, modes=6, split=False):
-    cuts = [_laminated_box(k / (2 * n), split) for k in range(2 * n + 1)]
+def _elements(n, length=10.0, modes=6, split=False, web=True):
+    cuts = [_laminated_box(k / (2 * n), split, web) for k in range(2 * n + 1)]
     at = lambda k: cuts[min(max(k, 0), 2 * n)]                                            # noqa: E731
     return [SectionAnalysis.from_thin_walled(at(k), gbt_modes=modes, gbt_neighbours=[at(k + o) for o in (-2, -1, 1, 2)],
                                              gbt_step=0.5 * length / n) for k in range(1, 2 * n, 2)]
@@ -223,6 +225,30 @@ def test_elements_drawn_on_different_walls_are_joined_by_their_moments():
         off = np.abs(by_moments.gbt_stiffness - by_points.gbt_stiffness) / np.outer(d, d)
         assert off[:6, :6].max() < 1e-3 and off[6:n, 6:n].max() < 0.02 and off[n:, n:].max() < 0.06
         assert (np.abs(split[k + 1].gbt_stiffness - by_points.gbt_stiffness) / np.outer(d, d))[n:, n:].max() > 0.3
+
+
+@pytest.mark.parametrize("starts, met", [(True, 3), (False, 4)])
+def test_where_a_web_starts_or_ends_the_fields_that_continue_are_joined(starts, met, caplog):
+    """Two elements of the tapered box, one with its web and one without: the walls truly differ, as
+    where a blade's web starts or ends. The six modes of the two do not span each other, so no turn
+    joins them all and the match is low, which is reported. The turn stays bounded, each turned field
+    has the size of the one it stands for, and the modes that do continue (three where the web starts,
+    four where it ends) are joined to their own."""
+    from anisotropic_section_model.gbt_alignment import MIN_MATCH, _blocks, _moment_rows
+
+    webbed, plain = _elements(8), _elements(8, web=False)
+    reference, section = (plain[3], webbed[4]) if starts else (webbed[3], plain[4])
+    assert reference.gbt_sv_modes == section.gbt_sv_modes
+    with caplog.at_level("WARNING"):
+        turned, info = align_gbt_pair(reference, section)
+    assert info["match"] < MIN_MATCH and "starts or ends" in caplog.text
+    assert np.linalg.cond(info["Rm"]) < 10.0 and np.linalg.cond(info["Rw"]) < 10.0
+    theirs = _moment_rows(reference.gbt_ends[1].moments, *_blocks(reference))[1]
+    ours = _moment_rows(turned.gbt_ends[0].moments, *_blocks(reference))[1]
+    size = np.linalg.norm(ours, axis=1) / np.linalg.norm(theirs, axis=1)
+    cosine = np.einsum("ij,ij->i", ours, theirs) / (np.linalg.norm(ours, axis=1) * np.linalg.norm(theirs, axis=1))
+    np.testing.assert_allclose(size, 1.0, atol=0.05)
+    assert (cosine > 0.98).sum() >= met
 
 
 def test_a_beam_does_not_depend_on_the_bases_its_sections_were_built_with(box_elements):

@@ -729,6 +729,10 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 - Where a web starts or ends the modes of the two elements do not span each other, and no turn
   joins them (§3.17): the warning "GBT bases do not continue" stays there however short the elements
   are. Put a node at the web's end, and short elements beyond a web that ends before the tip.
+- Two elements drawn on different walls are joined by the moments of their fields (§3.17), which
+  tell fewer fields apart than the walls' points do. With two strips per wall (`n_sub`; the default is one) the
+  first three modes of a two-cell box are joined at a match of 0.9997 and six at 0.90; four strips
+  give 0.9995 with six. Keep more strips per wall where many modes are kept.
 - The beam's twist unknown is not the section's mean turn where the section distorts: the modes
   carry a share of the turn. Compare with a shell model by a rigid fit to the wall points of both.
 

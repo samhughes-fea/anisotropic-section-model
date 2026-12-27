@@ -324,8 +324,10 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
     Rm, cm = metric_turn(Sm_r, Sm)
     match = min(cw, cm, *(f.match for f in shared or ()))
     if match < MIN_MATCH:
-        log.warning("GBT bases do not continue those of the reference section (match %.2f): "
-                    "refine the elements or change the number of modes", match)
+        log.warning("GBT bases do not continue those of the reference section (match %.2f): the two "
+                    "sections' fields differ. Where a web or another wall starts or ends, put a node "
+                    "there and expect this; elsewhere refine the elements or change the number of modes",
+                    match)
     out = section
     if not (np.allclose(Rw, np.eye(Rw.shape[0]), atol=1e-12) and np.allclose(Rm, np.eye(Rm.shape[0]), atol=1e-12)):
         out = rotate_gbt_basis(section, Rw, Rm)

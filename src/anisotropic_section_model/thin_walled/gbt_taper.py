@@ -193,7 +193,7 @@ class TaperedCrossSectionModes:
         worst = min(s.match for s in out)
         if worst < MIN_MATCH:
             log.warning("the GBT modes of a tapered section's stations do not continue each other (match %.2f): "
-                        "refine the elements or change the number of modes", worst)
+                        "shorten the element or change the number of modes", worst)
         self._turned[n_modes, n_shear] = out
         return out
 
