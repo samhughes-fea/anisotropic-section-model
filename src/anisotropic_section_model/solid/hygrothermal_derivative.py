@@ -232,12 +232,12 @@ def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
     section force at the station as its targets; all of it differentiated by the load
     solver's tangent (``section_loads_derivative``) and the load's own derivative
     (``mode_basis_derivative._load_rate``)."""
-    from anisotropic_section_model.solid.hygrothermal import _loads, _tapered_load
+    from anisotropic_section_model.solid.hygrothermal import _loads, _tapered_load, _tilted
     from anisotropic_section_model.solid.layup_sensitivity import (_fields_rate, _parameter_rates,
                                                                    _stiffness_rate)
     from anisotropic_section_model.solid.mode_basis_derivative import _eigenstress_rate, _load_rate, _work_rate
     from anisotropic_section_model.solid.operator_derivative import constraint_rate
-    from anisotropic_section_model.solid.section_loads import SectionLoad, SectionLoads
+    from anisotropic_section_model.solid.section_loads import _SLIGHT, SectionLoad, SectionLoads
     from anisotropic_section_model.solid.section_loads_derivative import _Station, _tapered_state
 
     resp = an.hygrothermal(load)
@@ -247,19 +247,26 @@ def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
         z = np.zeros((n_pts, 6))
         return HygrothermalDerivative(np.zeros(6), np.zeros(6), np.zeros(an.n_full), z, z.copy(), z.copy())
     dC, V, rates, dT = got
-    eps0, eps_T, _, (_, rs0, fz), (rx1, rs1, _) = _tapered_load(an, load)
-    (_, drs0, dfz), drate = _load_rate(an, load, param, rates, V, dC, {})
+    near = an._slight                                    # the first order of the taper (SectionLoads._first_order)
+    near_rates = _parameter_rates(near, param)[2]
+    eps0, _, _, (_, rs0, fz), (rx1, rs1, _) = _tapered_load(near, load)
+    eps_T = _tilted(an, eps0)[0]
+    (_, drs0, dfz), drate = _load_rate(near, load, param, near_rates, V, dC, {})
     drx1, drs1 = drate[0], drate[1]
     deps0 = free_strain_derivative(an, load, param, V)
     sl = SectionLoads(an)
-    S = _Station(sl, param, None)
+    S = _Station(sl._slight, param, None)
     st = sl._station
     tau_st, dtau_st = _eigenstress_rate(st, S.rates, eps0, deps0)
-    fz0 = _loads(st, tau_st)[2]
-    dfz0 = _work_rate(st, S.rates, tau_st, dtau_st)[2]
-    f = SectionLoad((rs0 - rx1).reshape(-1, 3), rs1.reshape(-1, 3))
-    df = SectionLoad((drs0 - drx1).reshape(-1, 3), drs1.reshape(-1, 3))
-    z0, dz0, _, _, _, _ = _tapered_state(S, an, rates, dT, f, df, targets=(fz0, fz), dtargets=(dfz0, dfz))
+    _, rs_st, fz0 = _loads(st, tau_st)
+    _, drs_st, dfz0 = _work_rate(st, S.rates, tau_st, dtau_st)
+    still = np.zeros((rs0.size // 3, 3))
+    first, dfirst = (tuple(v.reshape(-1, 3) for v in (a - b - c, d)) for a, b, c, d in
+                     ((rs0, rs_st, rx1, rs1), (drs0, drs_st, drx1, drs1)))
+    base, one, _, _ = _tapered_state(
+        S, near, near_rates, dT, SectionLoad(rs_st.reshape(-1, 3), still), SectionLoad(drs_st.reshape(-1, 3), still),
+        targets=(fz0, fz), dtargets=(dfz0, dfz), first=first, dfirst=dfirst)
+    z0, dz0 = (a + b / _SLIGHT for a, b in zip(base[:2], one[:2]))
 
     n, L, T = S.n, S.L, an.T
     g, gd = T @ z0[:n], T @ z0[n:] / L
@@ -270,15 +277,22 @@ def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
     # (hygrothermal._beam_strains)
     free = an.node_map.restrict
     D = an._matrices["D_modes"]
-    dD, _ = constraint_rate(an, rates, V, dT)
+    dD, dD_x = constraint_rate(an, rates, V, dT)
     R, dR = an._full_modes, S.dmodes
     Xf = np.linalg.inv(D.T @ free(R))
     dXf = -Xf @ (dD.T @ free(R) + D.T @ free(dR)) @ Xf
     c, cd = Xf @ (D.T @ z0[:n]), Xf @ (D.T @ z0[n:]) / L
     dc = dXf @ (D.T @ z0[:n]) + Xf @ (dD.T @ z0[:n] + D.T @ dz0[:n])
     dcd = (dXf @ (D.T @ z0[n:]) + Xf @ (dD.T @ z0[n:] + D.T @ dz0[n:])) / L
-    u, ud = R @ c, R @ cd
-    du, dud = dR @ c + R @ dc, dR @ cd + R @ dcd
+    # the fit's own change along the beam, whose weights and rigid motions follow the points
+    D_x, R_x = an._taper_matrices()["D_modes_x"], an._rigid_rates[1]
+    N_x = D_x.T @ free(R) + D.T @ free(R_x)
+    dN_x = dD_x.T @ free(R) + D_x.T @ free(dR) + dD.T @ free(R_x)
+    own = D_x.T @ z0[:n] - N_x @ c
+    cd = cd + Xf @ own
+    dcd = dcd + dXf @ own + Xf @ (dD_x.T @ z0[:n] + D_x.T @ dz0[:n] - dN_x @ c - N_x @ dc)
+    u, ud = R @ c, R @ cd + R_x @ c
+    du, dud = dR @ c + R @ dc, dR @ cd + R @ dcd + R_x @ dc
     ZtZ = np.zeros((6, 6))
     Zte = np.zeros(6)
     pts_eps = []

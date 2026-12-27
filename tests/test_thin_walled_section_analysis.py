@@ -294,3 +294,25 @@ def test_flat_strip_has_classical_but_no_timoshenko_stiffness():
     assert K4[3, 3] == pytest.approx(G * b * t**3 / 3)
     with pytest.raises(ValueError, match="cannot shear"):
         sa.stiffness
+
+
+@pytest.mark.parametrize("hoop", ["deformable", "free"])
+def test_the_benscoter_wall_strains_do_the_work_of_the_benscoter_stiffness(hoop):
+    """``benscoter_wall_strains_at``: its first six columns are the Saint-Venant strains, and the walls'
+    strain energy with all eight is ``benscoter_stiffness``."""
+    sec = ThinWalledSectionAnalysis(box(0.4, 0.2), {1: UNSYM, 2: iso(3e-3)}, hoop=hoop)
+    psi = np.array([1e-3, 2e-3, -1e-3, 5e-4, 3e-4, 2e-3])
+    np.testing.assert_allclose(sec.benscoter_wall_strains_at(2, 0.05)[:, :6] @ psi,
+                               sec.law_strains_at(2, 0.05, sec.stiffness @ psi), rtol=1e-9, atol=1e-12)
+    K = np.zeros((8, 8))
+    x, w = leggauss(5)
+    for wall in sec.section.walls:
+        L = sec.section.length(wall)
+        law = wall_law(sec.laminates[wall.laminate_id], hoop)
+        ends = np.linspace(0.0, L, 65)
+        for a, b in zip(ends[:-1], ends[1:]):
+            for xi, wi in zip(x, w):
+                B = sec.benscoter_wall_strains_at(wall.wall_id, 0.5 * (a + b) + 0.5 * (b - a) * xi)
+                K += 0.5 * (b - a) * wi * B.T @ law @ B
+    d = np.sqrt(np.diag(sec.benscoter_stiffness))
+    np.testing.assert_allclose(K / np.outer(d, d), sec.benscoter_stiffness / np.outer(d, d), atol=1e-9)

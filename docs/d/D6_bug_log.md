@@ -15,7 +15,7 @@ requests.
 |---|---|---|---|---|---|
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
-| [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | next |
+| [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | 0.22.0 |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | 0.22.0 |
@@ -39,22 +39,25 @@ requests.
 | [SM-017](#sm-017) | solid engine | `SectionSpectrum` grew a straight section's central space past 12 dimensions on thin composite and high-contrast sections, and returned no modes | Fixed | #325 | 0.22.0 |
 | [SM-018](#sm-018) | solid engine | `damping_matrix` of a section with `taper_order=2` is the first-order taper's | Fixed | #331 | 0.22.0 |
 | [SM-019](#sm-019) | strength | Superposed ply-failure stresses of distributed loads, eigenstresses and mode states ignore the fibre tilt | Fixed | #341 | 0.22.0 |
-| [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Open | – | – |
+| [SM-020](#sm-020) | solid engine | A prebent, pretwisted and tapered blade cut's 6 × 6 carries round-off of 3e-5 of itself | Fixed | #440 | 0.23.0 |
 | [SM-021](#sm-021) | solid engine | `SectionSpectrum(omega=)` raises when its Newton refinement factors an exactly singular pencil | Fixed | #355 | 0.22.0 |
 | [SM-022](#sm-022) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where webs are tied to the skins | Fixed | #387 | 0.22.0 |
 | [SM-023](#sm-023) | solid mesh | `SectionMesh.from_thin_walled` is too stiff in shear where a thin wall listed first carries on into a thicker one | Fixed | #394 | 0.22.0 |
-| [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Fixed | #433 | next |
+| [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Fixed | #433 | 0.23.0 |
 | [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | 0.22.0 |
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
+| [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
 | [GB-004](#gb-004) | GBT | Thin-walled warping modes kept round-off as a Saint-Venant mode on a circular tube, absorbing one of the n = 2 shear-lag pair | Fixed | #117 | 0.19.0 |
-| [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Open | – | – |
+| [GB-005](#gb-005) | GBT | Thin-walled distortion modes are wrong, unordered or fail on a section with very short walls | Fixed | #438 | 0.23.0 |
 | [GB-006](#gb-006) | restrained torsion | Since GB-003 the solid section's Benscoter stiffness couples the twist rate with the warping deviation (0.4 GJ on an isotropic I-beam) | Fixed | #208 | 0.21.0 |
 | [GB-007](#gb-007) | GBT | The 2D section's distortional modes were Ritz approximations on a curved section (3e-5) and changed sign from run to run | Fixed | #346 | 0.22.0 |
 | [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | 0.22.0 |
+| [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
+| [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -717,7 +720,7 @@ Found while differentiating distributed loads (B3.3, #340).
 
 ### SM-020
 
-**Status:** Open, found 2026-12-17 ([#348](https://github.com/samhughes-fea/anisotropic-section-model/issues/348)).
+**Status:** Fixed (#440), found 2026-12-17 ([#348](https://github.com/samhughes-fea/anisotropic-section-model/issues/348)).
 
 **Symptom.** A blade cut from `section_mesh_from_cut` (a 2 m tapered NACA 0024 segment,
 734 nodes, worked example 59) solved with `initial_curvature=(0, -0.05, -0.052)` and its
@@ -727,14 +730,25 @@ Found while differentiating distributed loads (B3.3, #340).
 taper 1e-8. Differences of rebuilt stations cannot check a derivative of that 6 × 6 below
 about 1e-3. The coverage grid's box, whose rates are large for its size, does not show it.
 
-**Root cause (suspected).** `_tapered_solution` chains two shifted solves of
-`_solve_rate_system` (`X0`, then `Xx` from `X0`). At the Schur shifts `±i|k|` of a small rate
-`k`, near the Saint-Venant cluster at 0, each solve is nearly singular, and the chain
-amplifies twice. Refining the whole chain brings the round-off to 4e-7, while each solve's
-residual stays at 3e-9 of its right-hand side. Refining each column's solve, or scaling the
-saddle's rows and columns, does not help.
+**Root cause.** The mesh, not the solver. `section_mesh_from_cut` pushes a cap edge out from
+under a web until the web's foot lies inside the cap, and stopped as soon as the edge was
+0.16 µm past it. On this cut it landed 3 µm past, so a column of elements 2 mm long and 3 µm
+wide ran through the skin and cap. Their stiffness entries are hundreds of times their
+neighbours' and more than double over a centimetre of span, and round-off in the operators'
+rates acts as a load on the section's soft distortion. The round-off follows the column's width
+along the blade: 1e-7 at 107 µm (z = 0.7 m), 6e-7 at 33 µm, 2e-6 at 7 µm.
 
-**Fix.** Not yet. Example 59 leaves this combination out and measures it.
+The first suspicion, solves near the Saint-Venant cluster at the shifts `±i|k|`, was wrong: the
+shifted system is as well conditioned as the unshifted one (smallest singular values within
+3 %), and solving every step in extended precision at best halves the round-off.
+
+**Fix.** The edge ends at least 2 % of the cap's thickness beyond the web's foot (`_CAP_MARGIN`,
+0.16 mm here), always, so the column also keeps its width along the blade. The ply-thickness
+velocities carry the margin's own rate. Meshes of cuts whose caps reach under a web move by up
+to that margin.
+
+**Regression test.** `tests/test_solid_cut_cap_edges.py`: the narrowest column at four stations,
+and the 6 × 6 of this cut within 1e-6 when the nodes move by 1e-13 m (3e-8 now).
 
 ### SM-021
 
@@ -894,7 +908,7 @@ on 64 and 128 before the fix.
 
 ### GB-005
 
-**Status:** Open, found 2026-12-08 (#125).
+**Status:** Fixed (#438), found 2026-12-08 (#125).
 
 **Symptom.** `CrossSectionModes` returned wrong distortional modes, with no warning, on a
 section with a wall far shorter than its neighbours. On a 0.3 x 0.2 m aluminium box with
@@ -914,11 +928,20 @@ the tolerance and vectors that violate the constraints get in (residual $6\times
 entries about $10^{15}$ times the lowest mode's energy into $B$ and the low eigenvalues are
 lost to round-off, even with exact constraints.
 
-**Intended fix.** Scale the constraint rows to unit length, and refuse or warn on a wall
-shorter than a set fraction of the section, naming it. Workaround: cut kernel sections at
-41 aerofoil points, or use a kernel with SG-042 fixed. Shorter walls (0.343 mm and 0.180 mm, at 81 and 161 points)
-remain where the cap-skin bond spills past the aft web foot; that is kernel SG-043
-(issue #242 there).
+**Fix.** Both parts, so such walls are solved rather than refused. The constraint rows have unit
+length, and so does the test of which rigid motions are admissible. The modes come from the walls'
+strains instead of their energies: the singular values of the ring-bending strains over the axial
+ones, whose entries grow only as the square root of the energies', and the layup derivative of the
+modes projects strains in the same way. A frame element shorter than $10^{-6}$ of the section is
+refused with a `ValueError` that names its wall.
+
+On the box above the lowest five eigenvalues are now within $10^{-6}$ of the plain box's with
+extra segments of 0.1 mm, 0.01 mm and 0.001 mm. On example 19's blade cut the lowest is
+2.3877 at 41, 81 and 161 aerofoil points (2.3944 at 161 before, walls down to 0.19 mm).
+
+**Regression test.** `tests/test_gbt_short_walls.py`: eigenvalues, their order, the GBT stiffness and
+the modes' layup derivative on closed boxes, Kirchhoff and Mindlin walls, and the eigenvalues
+on an open one.
 
 ### GB-006
 
@@ -1319,3 +1342,41 @@ fields; with its depth scaled by 0.96 to 0.999 or 1.001 to 1.04 it has 30. The `
 1e-10 of the largest; at that depth one falls below it, and its Poisson companion with it.
 
 **Workaround.** The `"beam"` or `"spectral"` basis, or a slightly different mesh.
+### SM-029
+
+**Status:** Fixed in #457, found 2026-12-26 ([#456](https://github.com/samhughes-fea/anisotropic-section-model/issues/456)).
+
+**Symptom.** The free strains of a tapered section (`SolidSectionAnalysis(taper_rates=)`, `hygrothermal`) under
+heat, moisture or a residual strain hold a false twist where the section's nodes turn about the beam axis.
+Free twist (1e-6 rad/m) of a 0.3 m x 0.02 m fibre block, 100 K, whose stations turn along the beam:
+
+| Turn [rad/m] | before | fixed | exact `2 (a1 - a2) k` |
+|---|---|---|---|
+| 0.002 | -4.1 | -12.2 | -12.2 |
+| 0.02 | 2015 | -122.0 | -122.0 |
+| 0.05 | 31717 | -305.0 | -305.0 |
+| 0.02, growing by 5 % per metre | 1994 | -122.0 | -122.0 |
+
+The residual stress of the second row was 5.6 MPa, and is 0.01 MPa now (exact: none). Tapers whose
+sections grow or shrink without turning change little.
+
+**Evidence.** Shear-deformable walls and the 2D mesh disagreed by a factor of 3.5 on a cooled box that turns.
+
+**Root cause.** Three, all in the first-order solution of R14 section 3f. (a) The growth of the eigenstress's
+work along the beam, `x r_s'`, was given to the zeroth-order equation, and what balances it, `x E_x g`, to the
+first. Each has a large torque. The state that the first one makes was carried on through `E_x`, which left a
+term of higher order in the taper times a factor of 1e2 to 1e4. (b) The free beam strains are those of the
+state's mass-weighted rigid fit, and the rate of its weights as the points move was left out (first order).
+(c) The first-order state's section forces were taken with the tapered station's operators, while its equation has the
+prismatic ones, and the lean of a pressed surface was solved with the zeroth order. Each leaves products of two
+first-order terms without the rest of their order. They are torques of the fibres' stiffness against a small `GJ`: a block that
+turns and grows kept a false twist of 1500e-6 with (a) and (b) alone. `SectionLoads` had it too: under pressure the twist of
+the block that turns and grows was 32 % low, and 11 % high without growth.
+
+**Fix.** The zeroth order takes the prismatic station's load alone, and all the taper changes of the load goes with
+the operators' rates. The fit's rate is included. The solution is strictly of first order, from a hundredth of the taper scaled
+up (R15 section 6b). The same in `hygrothermal_gradient`, `SectionLoads` and the layup derivatives.
+
+**Regression tests.** `tests/test_hygrothermal_tapered.py::test_a_section_that_turns_along_the_beam_keeps_its_fibres_in_place`,
+`tests/test_hygrothermal_derivative.py::test_free_strain_derivative_of_a_section_that_turns_and_tapers`
+and `tests/test_section_loads_tapered.py::test_pressure_on_a_fibre_block_that_turns_along_the_beam`.
