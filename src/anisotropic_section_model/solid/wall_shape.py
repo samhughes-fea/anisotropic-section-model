@@ -117,6 +117,11 @@ class WallShape(SectionMesh):
     #: the wall ends that share a director (``_smooth_pairs``)
     smooth: List[Tuple[_End, _End]] = field(default_factory=list)
     _law_of: Dict[int, Callable[[float], Union[CornerLaw, JointLaw]]] = field(default_factory=dict, repr=False)
+    #: where each wall node stands from its joint (zero unless the wall ends short of it)
+    offsets: Array = field(default_factory=lambda: np.zeros((0, 2)))
+    #: ``{joint: ((n_y, n_z), grip)}``, where a wall's foot stiffens the wall under it, whose
+    #: normal is ``n``, against transverse shear (``thin_walled.junctions.WallEnd.grip``)
+    grips: Dict[int, Tuple[Tuple[float, float], float]] = field(default_factory=dict)
 
     def _wall_of(self) -> List[int]:
         """Per wall node, the place of its wall in the section's list."""
@@ -270,6 +275,13 @@ class WallShape(SectionMesh):
         """Whether the walls at a joint may turn against each other."""
         return joint in self.corner_laws
 
+    def _hangs_from(self, i: int, members: Sequence[int]) -> int:
+        """Which of the wall nodes at a joint carries the end of its member ``i``: the node of the
+        wall it stands on, or itself at a corner of two walls."""
+        v = self.offsets[members[i]]
+        on = [k for k, j in enumerate(members) if not self.offsets[j].any()]
+        return max(on, key=lambda k: abs(float(v @ self.nodes[2 * members[k] + 1]))) if on else i
+
     def node_map(self) -> NodeMap:
         """Unknowns ``(u_x, u_y, u_z, omega_x)`` and the turn of the normal along the beam:
         ``beta_x`` at a wall node, ``(omega_y, omega_z)`` at a joint of walls that do not share
@@ -295,6 +307,15 @@ class WallShape(SectionMesh):
             block = np.zeros((6 * len(members), size))
             for i, (ny, nz) in enumerate(normals):
                 block[6 * i:6 * i + 3, :3] = np.eye(3)
+                vy, vz = self.offsets[members[i]] if self.offsets.size else (0.0, 0.0)
+                if vy or vz:                                  # hung from the joint: u + turn x offset
+                    if own:
+                        k = self._hangs_from(i, members)
+                        block[6 * i + 1:6 * i + 3, 3 + k] = -vz, vy
+                        block[6 * i, 3 + many + k] = vy * units[k, 0] + vz * units[k, 1]
+                    else:
+                        block[6 * i + 1:6 * i + 3, 3] = -vz, vy
+                        block[6 * i, 4:] = [vy * ref[0] + vz * ref[1]] if in_line else [vz, -vy]
                 if own:
                     block[6 * i + 4, 3 + i], block[6 * i + 5, 3 + i] = -nz, ny
                     block[6 * i + 3, 3 + many + i] = np.hypot(ny, nz)
@@ -356,6 +377,8 @@ class WallShape(SectionMesh):
         """
         if not self.spans:
             raise ValueError("this mesh does not know its section points: build it with from_thin_walled")
+        if self.offsets.any():
+            self.require("a tapered section whose walls end at each other's faces")
         if any(self.curved):
             raise NotImplementedError("section points do not say how a curved wall changes along the beam: give "
                                       "SolidSectionAnalysis the rate of every row of the mesh as taper_rates")

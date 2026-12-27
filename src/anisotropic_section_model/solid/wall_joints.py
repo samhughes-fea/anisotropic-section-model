@@ -106,29 +106,40 @@ def _joint_stiffness(flow: Array, give: Array, jumps: Array, bend: float) -> Arr
 class WallJoints(WallShape):
     """The corners and joints of a ``WallMesh``."""
 
-    def _wall_plies(self, stack: Sequence[int]) -> List[WallPly]:
+    def _wall_plies(self, stack: Sequence[int], above: float = 0.0) -> List[WallPly]:
+        """The plies of a wall, with their heights from the line ``above`` its reference line."""
         return [WallPly(np.asarray(self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], 0.0)),
-                        *self.heights[e]) for e in stack]
+                        *(z - above for z in self.heights[e])) for e in stack]
+
+    def _rise(self, j: int) -> float:
+        """Height of the joint of wall node ``j`` above the wall's reference line."""
+        return float(-self.offsets[j] @ self.nodes[2 * j + 1]) if self.offsets.size else 0.0
 
     def _corner_laws(self, laminates: Mapping[int, Any], materials, smooth) -> None:
         """The law of every corner of two walls that turns: the path runs along the first wall
         into the corner and along the second out of it."""
+        from anisotropic_section_model.thin_walled import WallLaminate
+
         assert self.plies is not None
         known: Dict[Tuple[Any, ...], Callable[[float], Union[CornerLaw, JointLaw]]] = {}
         for point, ends in self._wall_ends().items():
             if len(ends) != 2 or point in smooth:
                 continue
-            (_, sa, xa), (_, sb, xb) = ends
+            (ja, sa, xa), (jb, sb, xb) = ends
             turn = self._turn(ends)
             if abs(np.sin(turn)) < _IN_LINE:
                 continue                                      # in one line, or folded back on itself
             la, lb = self.plies[sa[0]][0], self.plies[sb[0]][0]  # type: ignore[index]
-            key = (la, xa, lb, xb, round(turn, 9))
+            # walls that end where their mid-planes meet have the law of a corner drawn by those
+            up = self._rise(ja), self._rise(jb)
+            key = (la, xa, lb, xb, round(turn, 9), up)
             if key not in known:
-                A = self._wall_plies(sa) if xa > 0.0 else [p.reversed() for p in self._wall_plies(sa)]
-                B = self._wall_plies(sb) if xb < 0.0 else [p.reversed() for p in self._wall_plies(sb)]
-                known[key] = _law(A, B, abs(turn) < SHALLOW, (laminates[la], laminates[lb]), (xa > 0.0, xb < 0.0),
-                                  materials)
+                A, B = self._wall_plies(sa, up[0]), self._wall_plies(sb, up[1])
+                A = A if xa > 0.0 else [p.reversed() for p in A]
+                B = B if xb < 0.0 else [p.reversed() for p in B]
+                drawn = [WallLaminate(lam.lcm_plies, lam.shear_correction, lam.offset - h) if h else lam
+                         for lam, h in ((laminates[la], up[0]), (laminates[lb], up[1]))]
+                known[key] = _law(A, B, abs(turn) < SHALLOW, drawn, (xa > 0.0, xb < 0.0), materials)
             self._law_of[point] = known[key]
             self.corner_laws[point] = known[key](turn)
 
@@ -208,8 +219,12 @@ class WallJoints(WallShape):
     def corner_points(self, rates=None, taper=None, turns=None) -> List["CornerPoint"]:
         """The corners as points of the strain energy (``_corners``). On a tapered section with the
         rates of their operators along the beam, from the sections a small step either side."""
+        if taper is not None and self.offsets.any():
+            self.require("a tapered section whose walls end at each other's faces")
         out = self._corners(rates, taper)
-        if taper is None or not out:
+        if taper is None:
+            return out + self._feet(rates, len(self.elements) + len(out))
+        if not out:
             return out
         step = 1e-3 / max(float(np.abs(taper).max()), 1e-300)
         for p, station, q, r in zip(out, self._corners(rates), self._moved(taper, step)._corners(rates),
@@ -318,21 +333,51 @@ class WallJoints(WallShape):
 
     def _normal_turn(self, row: Array, end, out_of: float, along: float, angle: float) -> None:
         """Add a wall's part of the turn of the normals along the beam at a corner (R2.23)."""
-        _, stack, xi = end
+        j, stack, xi = end
         size = self._own(stack[0])
         powers = np.arange(size // 2)
         slope = (powers * xi ** np.maximum(powers - 1, 0)) @ _line(size // 2 - 1)[1]
         X = self.nodes[self.elements[stack[0]][0:size:2]]
         slope /= float(np.linalg.norm(slope @ X))
         row[3 * (size - 1 if xi > 0.0 else 1)] += out_of * along
-        row[0:3 * size:6] += np.tan(0.5 * angle) * along * slope
+        slope = np.tan(0.5 * angle) * along * slope
+        row[0:3 * size:6] += slope
+        row[3:3 * size:6] += self._rise(j) * slope
+
+    def _feet(self, rates, first: int) -> List["CornerPoint"]:
+        """The feet of walls that end on a face, as points of the strain energy numbered on from
+        ``first``: under its width a foot keeps the wall it stands on from shearing (``grips``)."""
+        from anisotropic_section_model.solid.section_analysis import _curved, _operators
+
+        out: List[CornerPoint] = []
+        under: Dict[int, Tuple[int, float]] = {}
+        for joint, wall_ends in (self._wall_ends() if self.grips else {}).items():
+            if joint in self.grips:
+                n = np.array(self.grips[joint][0])
+                under[joint] = next((stack[0], xi) for j, stack, xi in wall_ends
+                                    if abs(n @ self.nodes[2 * j + 1]) > 1.0 - 1e-9)
+        for joint, (normal, grip) in self.grips.items():
+            e, xi = under[joint]
+            conn = self.elements[e]
+            N, dN = self.element_shape(e, xi, 0.0)
+            y, z = N @ self.nodes[conn]
+            dN = np.linalg.solve(dN @ self.nodes[conn], dN)
+            Z, B, Nx = _operators(y, z, N, dN)
+            if rates is not None:
+                Z, B, Nx = _curved(y, z, N, dN, Z, B, Nx, rates)[:3]
+            across = np.array([normal[1], normal[0]])              # gamma_xn of (gamma_xz, gamma_xy)
+            C = np.zeros((6, 6))
+            C[4:, 4:] = grip * np.outer(across, across)
+            dofs = (3 * conn[:, None] + np.arange(3)[None, :]).ravel()
+            out.append(CornerPoint(first + len(out), dofs, Z, B, Nx, C, np.zeros(conn.size)))
+        return out
 
     def corner_free_strains(self, free_strains: Array, points: Sequence[Any]) -> Array:
         """The corners' own turn under the plies' free strains, each ply's mean through its
         thickness at the wall's end (R2 (R2.24)), as the free strain of ``corner_points``."""
         ends = self._wall_ends()
         held = list(self.corner_laws.items())
-        out = np.zeros((len(held), 6))
+        out = np.zeros((len(held) + len(self.grips), 6))
         if not held:
             return out
         first: Dict[int, int] = {}
