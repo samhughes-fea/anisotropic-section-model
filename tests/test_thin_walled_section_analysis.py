@@ -316,3 +316,16 @@ def test_the_benscoter_wall_strains_do_the_work_of_the_benscoter_stiffness(hoop)
                 K += 0.5 * (b - a) * wi * B.T @ law @ B
     d = np.sqrt(np.diag(sec.benscoter_stiffness))
     np.testing.assert_allclose(K / np.outer(d, d), sec.benscoter_stiffness / np.outer(d, d), atol=1e-9)
+
+
+@pytest.mark.parametrize("t", [2e-3, 10e-3])
+def test_the_benscoter_warping_stiffness_of_an_i_beam_has_the_secondary_warping(t):
+    """``E t b^3 h^2 / 24`` of the flanges' own plane plus ``E t^3 / 12`` times ``int r_n^2 ds``."""
+    b, h = 0.2, 0.3
+    points = {1: (-b / 2, h / 2), 2: (0.0, h / 2), 3: (b / 2, h / 2),
+              4: (-b / 2, -h / 2), 5: (0.0, -h / 2), 6: (b / 2, -h / 2)}
+    walls = [MidlineWall(i + 1, *p, 1) for i, p in enumerate([(1, 2), (2, 3), (4, 5), (5, 6), (5, 2)])]
+    an = ThinWalledSectionAnalysis(MidlineGeometry(points, walls), {1: iso(t)})
+    primary = E * t * b**3 * h**2 / 24
+    secondary = E * t**3 / 12 * (2 * b**3 + h**3) / 12
+    assert an.benscoter_stiffness[7, 7] - primary == pytest.approx(secondary, rel=1e-6)

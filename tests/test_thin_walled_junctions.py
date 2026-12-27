@@ -12,6 +12,7 @@ from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.junctions import WallEnd, wall_ends
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, _engine_section_derivative
 
 CARBON = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
 GLASS = card_from_constants(40e9, 10e9, 4e9, 0.28, 4e9, 3.5e9, 1900.0)
@@ -111,6 +112,41 @@ def test_a_leaning_web_does_not_depend_on_where_the_cap_has_its_reference_line()
                                       junctions="faces")
     np.testing.assert_allclose(_diagonal(inner.stiffness), _diagonal(outer.stiffness), rtol=2e-3)
     assert inner.mass_properties["m"] == pytest.approx(outer.mass_properties["m"], rel=1e-9)
+
+
+@pytest.mark.parametrize("cap", [0.02, 0.07])
+def test_the_benscoter_warping_of_caps_off_their_lines_is_the_solid_sections(cap):
+    """A changing warping amplitude also bends the walls (D6 GB-011): without that a 70 mm cap inside
+    its line had 0.60 of the solid section's warping stiffness and inertia."""
+    section, laminates = _box(), {1: _cap(cap), 2: _web(20e-3)}
+    solid = _solid(section, laminates)
+    thin = ThinWalledSectionAnalysis(section, laminates, junctions="faces")
+    K = thin.benscoter_stiffness
+    assert K[7, 7] == pytest.approx(thin.warping_constant, rel=1e-9)
+    assert K[7, 7] == pytest.approx(solid.benscoter_stiffness[7, 7], rel=0.01)
+    assert thin.warping_inertia == pytest.approx(solid.warping_inertia, rel=0.03)
+
+
+@pytest.mark.parametrize("kind, h, size", [("angle", 1e-2, 0.01), ("thickness", 1e-5, 100.0)])
+def test_layup_derivatives_of_the_benscoter_warping_of_caps_off_their_lines(kind, h, size):
+    def rebuilt(step=0.0):
+        angle, t = (10.0 + step, 0.02) if kind == "angle" else (10.0, 0.02 + step)
+        cap = WallLaminate([make_ply(CARBON, t, angle)], offset=0.01)
+        return ThinWalledSectionAnalysis(_box(), {1: cap, 2: _web(4e-3)})
+
+    an = rebuilt()
+    d = _engine_section_derivative(an, LayupParameter(1, 0, kind), benscoter=True)
+    a, b, c, e = (rebuilt(k * h) for k in (-2, -1, 1, 2))
+
+    def difference(get):
+        return (get(a) - 8.0 * get(b) + 8.0 * get(c) - get(e)) / (12.0 * h)
+
+    scale = np.sqrt(np.diag(an.benscoter_stiffness))
+    scale = size * np.outer(scale, scale)
+    np.testing.assert_allclose(d.benscoter_stiffness / scale, difference(lambda x: x.benscoter_stiffness) / scale,
+                               atol=1e-6)
+    np.testing.assert_allclose(d.warping_inertia, difference(lambda x: x.warping_inertia),
+                               atol=1e-6 * size * an.warping_inertia)
 
 
 def test_walls_that_run_to_the_section_points_are_too_soft_in_shear_under_thick_caps():

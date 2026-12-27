@@ -58,6 +58,7 @@ requests.
 | [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | 0.22.0 |
 | [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
 | [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
+| [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | Unreleased |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1044,7 +1045,8 @@ under a torque than its 3D solid model, with flap and edge within 0.1 %. With th
 middle it was within 1 %.
 
 **Root cause.** The GBT wall strains left out the bending of a wall where the twist rate changes along
-the beam, $\kappa_{xx} = -r_n\varphi'$, which the Benscoter stiffness has.
+the beam, $\kappa_{xx} = -r_n\varphi'$. (This entry first said that the Benscoter stiffness has it. It did not:
+[GB-011](#gb-011).)
 
 **Fix.** The warping amplitudes carry it (`CrossSectionModes._twist_carried`, R5 section 3.15), with its
 rate on sections that change along the beam and its layup derivative.
@@ -1052,6 +1054,29 @@ rate on sections that change along the beam and its layup derivative.
 **Verification.** `tests/test_gbt_shear_reach.py`
 (`test_a_changing_twist_rate_bends_the_walls_about_the_axis_of_twist`,
 `test_layup_derivative_of_the_axis_of_twist`); R5 section 7 has the solid models.
+
+### GB-011
+
+**Status:** Fixed, found 2026-12-27 ([#464](https://github.com/samhughes-fea/anisotropic-section-model/issues/464)).
+
+**Symptom.** After GB-010 a GBT cantilever of a thin isotropic I-beam twisted 4.2e-5 less under a torque
+than a Benscoter one. On a box with caps inside their reference lines (`junctions="faces"`) the thin-walled
+Benscoter `K[7, 7]` was 0.88 (20 mm caps) and 0.60 (70 mm) of the solid section's, and `warping_inertia`
+0.92 and 0.60.
+
+**Root cause.** The Benscoter wall strains stretched the walls by $\omega\varphi'$ but left out their bending,
+$\kappa_{xx} = -r_n\varphi'$. R4 listed it as a limit, true to the wall thickness squared for centred walls
+only: a laminate off its line brings its offset into $B$ and $D$.
+
+**Fix.** `_benscoter_field` has the bending, so `K[7, 7]` is `warping_constant`, and the warping inertia takes
+the wall's first and second mass moments; the layup derivatives follow.
+
+**Verification.** `tests/test_thin_walled_junctions.py`
+(`test_the_benscoter_warping_of_caps_off_their_lines_is_the_solid_sections`,
+`test_layup_derivatives_of_the_benscoter_warping_of_caps_off_their_lines`) and
+`tests/test_thin_walled_section_analysis.py`
+(`test_the_benscoter_warping_stiffness_of_an_i_beam_has_the_secondary_warping`). On the boxes the stiffness
+is within 0.7 % of the solid section's and the inertia within 2.6 %.
 
 ## Closed forms (CF)
 

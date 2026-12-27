@@ -43,6 +43,7 @@ from anisotropic_section_model.thin_walled.wall_stiffness import (
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
+from anisotropic_section_model.thin_walled.junctions import wall_ends
 from anisotropic_section_model.thin_walled.layup_sensitivity import (
     LayupParameter,
     gbt_section_derivative,
@@ -92,6 +93,7 @@ __all__ = [
     "section_analysis_derivative",
     "section_derivative",
     "matched_sections",
+    "wall_ends",
     "SaintVenantRecovery",
     "WallPointStress",
     "wall_point_stress",
