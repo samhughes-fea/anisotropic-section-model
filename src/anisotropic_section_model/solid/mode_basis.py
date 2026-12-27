@@ -848,8 +848,6 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
-    if geometric or prestress_loads or geometric_tensor or brazier:
-        analysis.mesh.require("a mode basis' geometric stiffness")
     if description not in DESCRIPTIONS:
         raise ValueError(f"unknown description {description!r}; expected one of {DESCRIPTIONS}")
     if kind != "beam" and analysis.taper_rates is not None:
@@ -915,6 +913,7 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
             r = solver.response(load)
             S = np.array([np.real(st[3]) for st in r.stresses])
             load_geo[str(name)] = dyn.prestress_stiffness(analysis, Phi, S, Phi_x)[0]
+            load_geo[str(name)][Phi.shape[1]:, Phi.shape[1]:] += Phi.T @ dyn.load_operator(analysis.mesh, load.force) @ Phi
     tensor = brazier_terms = None
     if geometric_tensor:
         size = (2 * Phi.shape[1]) ** 3 * 8

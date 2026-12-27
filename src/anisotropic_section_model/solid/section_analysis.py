@@ -164,7 +164,8 @@ class _Point:
     """
 
     __slots__ = ("element", "y", "z", "weight", "dofs", "Z", "B", "Nx", "C", "N", "dN", "sqrt_g", "B0", "rate", "G",
-                 "k", "Rk", "q_weight", "C0", "Cd", "Tb", "C_x", "C0_x", "Cd_x", "S", "own_rates", "alpha")
+                 "k", "Rk", "q_weight", "C0", "Cd", "Tb", "C_x", "C0_x", "Cd_x", "S", "own_rates", "alpha",
+                 "plain")
 
     def __init__(self, q, dofs, C, rates: Optional[Tuple[float, float, float]] = None):
         self.element, self.y, self.z, self.weight = q.element, q.y, q.z, q.weight
@@ -191,6 +192,8 @@ class _Point:
         self.S: Optional[npt.NDArray[np.float64]] = None
         #: rates given with the point (``mesh.corner_points``) in place of ``_taper_rates``
         self.own_rates: Optional[Tuple[Any, Any, Any, float]] = None
+        #: ``(B, N_x)`` before what a wall's plies do on their own (``WallMesh.thicken``), or None
+        self.plain: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
         #: direction [degrees] of the element's wall at the point (``SectionMesh.alpha_at``)
         self.alpha = 0.0
         self.sqrt_g = 1.0
