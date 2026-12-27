@@ -5,16 +5,18 @@
 The public API is:
 
 - the names in `anisotropic_section_model.__all__`, which the package's `__init__.py`
-  imports, and the module `axes`;
-- the section contract that a beam code reads, `section_analysis.SectionAnalysis` and
+  imports, and those of the module `axes`;
+- the section contract that a beam code reads, the `__all__` of `section_analysis`, and
   the functions listed in [D10](../d/D10_package_boundary.md), versioned by
   `SECTION_API_VERSION`;
 - the engine subpackages `thin_walled` and `solid`, through their own `__all__`, and
   `ply_failure` and `gbt_alignment`;
-- the optional adapters to external section codes in `external` (BECAS), through each
-  module's `__all__`.
+- the optional adapters to external section codes, the modules in the `__all__` of
+  `external`.
 
-The [API reference](../api/index.md) documents them. Any other module path, such as
+A check on every pull request compares these names with `main` ([D3](../d/D3_testing.md)).
+The [API reference](../api/index.md) documents them. Import a name from the package that
+lists it (`solid.SolidSectionAnalysis`), not from the module it is written in. Any other module path, such as
 `anisotropic_section_model.thin_wall`, and any name that starts with an underscore
 are internal and may change without notice. Import the top-level names from the
 package:
