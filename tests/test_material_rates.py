@@ -189,21 +189,18 @@ def test_a_graded_face_has_the_plane_stress_energy(g):
     assert abs(strip._beam_slab_energy(prismatic) / ref - 1) > 5e-5
 
 
-def test_uniform_heating_of_a_graded_section_is_stress_free_to_second_order():
+def test_uniform_heating_of_a_graded_section_is_stress_free():
     """Free expansion is the exact body solution whatever the stiffness does along the beam;
-    the first-order section leaves stresses of second order in the grading."""
+    its rates of change are linear in the grading, so the first-order section has it exactly."""
     mesh = SectionMesh.rectangle(0.04, 0.02, 8, 4, ALU)
     top = np.array([mesh.nodes[c][:, 1].mean() > 0 for c in mesh.elements])
-    left = []
     for a in (0.3, 0.15):
         S = np.array([a * mesh.element_stiffness(e) if top[e] else np.zeros((6, 6)) for e in range(len(top))])
         an = SolidSectionAnalysis(mesh, stiffness_rates=S)
         r = an.hygrothermal(HygrothermalState(delta_temperature=100.0))
         assert r.free_strains[0] == pytest.approx(23e-6 * 100.0, rel=1e-6)
         s = np.array([q.stress for q in an.point_stresses(np.zeros(6), hygrothermal=r)])
-        left.append(np.abs(s).max() / (70e9 * 23e-6 * 100.0))
-    assert left[0] < 1e-4
-    assert left[0] / left[1] == pytest.approx(4.0, rel=0.1)
+        assert np.abs(s).max() < 1e-9 * 70e9 * 23e-6 * 100.0
 
 
 def test_one_loss_factor_gives_stiffness_proportional_damping(steered, graded):

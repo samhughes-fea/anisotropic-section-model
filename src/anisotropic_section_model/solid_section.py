@@ -58,10 +58,12 @@ class SolidSection:
 
         .. deprecated:: 0.22.0
            Use ``from_kernel_mesh`` with the geometry kernel's own solid section mesh; this
-           goes in 0.23.0 with ``section_mesh_from_cut``."""
+           goes with ``section_mesh_from_cut``, once the kernel's mesher handles the sections
+           this one does and not before 0.24.0."""
         from .solid.from_geometry import _section_mesh_from_cut
 
-        warnings.warn("SolidSection.from_cut is deprecated and will be removed in 0.23.0: mesh the cut with "
+        warnings.warn("SolidSection.from_cut is deprecated and will be removed once the geometry kernel's mesher "
+                      "handles the sections this one does, not before 0.24.0: mesh the cut with "
                       "implicit_geometry_kernel.mesh.section_solid_mesh and use SolidSection.from_kernel_mesh",
                       DeprecationWarning, stacklevel=2)
         return cls(_section_mesh_from_cut(cut, laminates, **options), initial_curvature=initial_curvature)
