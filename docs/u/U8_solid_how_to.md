@@ -25,6 +25,11 @@ solid = SolidSection(mesh)            # the public class, in frame B
 an = solid.analysis                   # the engine, a SolidSectionAnalysis
 ```
 
+Walls that are thin but shear through their thickness, such as sandwich panels, can go to the
+same engine without a 2D mesh, as `WallMesh.from_thin_walled(section.geometry, section.analysis.laminates)`.
+Its options for corners, web joints and wall ends (`corners=`, `junctions=`), and what it does not
+do yet, are in [U7](U7_limitations.md#limitations).
+
 ## Know which axes a call takes
 
 `SolidSection`, `SectionStrength` and `SectionAnalysis` work in the public frame B

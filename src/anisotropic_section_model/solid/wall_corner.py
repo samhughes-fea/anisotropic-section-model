@@ -18,7 +18,8 @@ they carry into the joint.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Sequence, Tuple
+from functools import lru_cache
+from typing import Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -40,6 +41,14 @@ FREE = [0, 1, 2, 5]
 _REVERSED = np.array([1.0, 1.0, 1.0, 1.0, -1.0, -1.0])
 #: corners that turn by less than this are part of a gradual turn [rad]
 SHALLOW = np.radians(30.0)
+
+
+@lru_cache(maxsize=4096)
+def _to_wall(alpha_deg: float) -> Array:
+    """Strains in section axes -> in the axes of a wall at ``alpha_deg`` (read only: the points of a wall share it)."""
+    turn = bond_matrix_3d(material_axes(0.0, alpha_deg, 0.0)).T
+    turn.flags.writeable = False
+    return np.asarray(turn)
 
 
 @dataclass(frozen=True)
@@ -164,10 +173,11 @@ def _leg(plies: Sequence[WallPly]) -> Tuple[Array, Array]:
 @dataclass(frozen=True)
 class CellWall:
     """A wall of a 2D joint: its direction out of the joint [rad], and its plies in the mesh's
-    order, as seen going out."""
+    order, as seen going out. It starts at the distance ``start`` from the joint."""
 
     out: float
     plies: Sequence[WallPly]
+    start: float = 0.0
 
     @property
     def faces(self) -> Tuple[float, float]:
@@ -234,7 +244,7 @@ def _cell(mesh, leg: float, walls: Sequence[CellWall]) -> Tuple[Array, Array]:
     free = np.zeros((nf, first[-1]))
     for p in an._points:
         k, ply = mesh.plies[p.element][0] - 1, mesh.plies[p.element][1]
-        strain = np.linalg.inv(bond_matrix_3d(material_axes(0.0, float(np.degrees(walls[k].out)), 0.0)).T)[:, FREE]
+        strain = np.linalg.inv(_to_wall(float(np.degrees(walls[k].out))))[:, FREE]
         at = first[k] + 4 * ply
         free[p.dofs, at:at + 4] += p.weight * (p.B.T @ (p.C @ strain))
     pairs = (pull[:, 1:] - pull[:, :1]).reshape(nf, -1)      # out of each of the others, back through the first
@@ -254,28 +264,35 @@ def _cell(mesh, leg: float, walls: Sequence[CellWall]) -> Tuple[Array, Array]:
         own = np.zeros(turns.shape[1])
         own[0], own[1:1 + others], own[1 + others:first[0]] = kappa[1], kappa[0] * share, -kappa[2] * share
         own[first[k]:first[k + 1]] = kappa[4:]
-        turns[k] += 0.5 * leg * own                       # the leg's own bending (b_s = -turn)
+        turns[k] += (0.5 * leg - w.start) * own               # the leg's own bending (b_s = -turn)
         N_ss, Q = np.outer(share, t).ravel(), np.outer(share, [-t[1], t[0]]).ravel()
         hoop[k] = N_ss
         # a moment that grows from the joint as Q s, about the mid-plane the force acts in
-        l1, l2 = 0.5 * leg, 0.125 * leg ** 2
+        l1, l2 = 0.5 * leg - w.start, 0.5 * (0.25 * leg ** 2 - w.start ** 2)
         slips[k] -= shear[3] * N_ss * l1 + shear[2] * (Q * l2 - 0.5 * sum(w.faces) * N_ss * l1)
-    return turns, slips @ np.linalg.pinv(hoop)
+    # every wall counts alike in the fit, whichever is the first
+    length, Q = np.linalg.eigh(np.eye(others) + 1.0)
+    even = np.kron(Q / np.sqrt(length), np.eye(2))
+    return turns, slips @ even @ np.linalg.pinv(hoop @ even)
 
 
 @dataclass(frozen=True)
 class JointLaw:
-    """What a sharp corner adds to the walls that meet there (R2 (R2.24a)). With
+    """What a sharp corner or a joint of three walls adds to the walls that meet there (R2 (R2.24a)). With
     ``q`` the shear flow in through the first wall and out through each of the others, ``M`` the moments
     that turn the others against the first and ``N`` the hoop force of each wall, the others turn
     against the first by ``axial eps_xx + flow @ q + compliance @ M``, plus ``sum_j free[j][k]`` on the
-    ``FREE`` strains of the plies of wall ``j``, and slip along the beam by ``slips @ N``."""
+    ``FREE`` strains of the plies of wall ``j``, and slip along the beam by ``slips @ N``.
+
+    ``through`` is the pair of walls that run on through the joint, whose normals stay
+    continuous along the beam, and the angle they turn by; None if no two do."""
 
     axial: Array
     flow: Array
     compliance: Array
     slips: Array
     free: Tuple[Array, ...]
+    through: Optional[Tuple[int, int, float]] = None
 
 
 def shares(n: int) -> Array:
@@ -284,8 +301,8 @@ def shares(n: int) -> Array:
     return np.vstack([-np.ones(n - 1), np.eye(n - 1)])
 
 
-def joint_law(mesh, leg: float, walls: Sequence[CellWall]) -> JointLaw:
-    """The law of a sharp corner from its 2D ``mesh`` with legs of length
+def joint_law(mesh, leg: float, walls: Sequence[CellWall], through: Optional[Tuple[int, int, float]] = None) -> JointLaw:
+    """The law of a sharp corner or of a joint of three walls from its 2D ``mesh`` with legs of length
     ``leg`` (``_cell``), with the smallest numbers on the walls' hoop forces that give the mesh's slips."""
     turns, slips = _cell(mesh, leg, walls)
     n = len(walls)
@@ -293,7 +310,7 @@ def joint_law(mesh, leg: float, walls: Sequence[CellWall]) -> JointLaw:
     compliance = kinks[:, n:2 * n - 1]
     cuts = np.cumsum([4 * len(w.plies) for w in walls])[:-1]
     free = tuple(part.reshape(n - 1, -1, 4) for part in np.split(kinks[:, 2 * n - 1:], cuts, axis=1))
-    return JointLaw(kinks[:, 0], kinks[:, 1:n], 0.5 * (compliance + compliance.T), slips[1:] - slips[:1], free)
+    return JointLaw(kinks[:, 0], kinks[:, 1:n], 0.5 * (compliance + compliance.T), slips[1:] - slips[:1], free, through)
 
 
 def corner_law(angle: float, A: Sequence[WallPly], B: Sequence[WallPly]) -> CornerLaw:

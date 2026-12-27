@@ -27,14 +27,15 @@
   foam or balsa cores. The cross-section modes can take Mindlin walls instead
   (`gbt_wall_theory="mindlin"`), which shear in ring bending. Shear-deformable walls for the
   section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
-  [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved and twisted sections,
+  [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved, twisted and tapered sections,
   with thermal and moisture loads, loads along the beam, decaying modes and mode bases
-  (`from_thin_walled(mode_basis=)`); tapered sections are not built on them yet. Webs run to the middle
-  of thick caps there, up to 56 % too soft in shear; the Kirchhoff walls have `junctions="faces"` for that. Pressure on
+  (`from_thin_walled(mode_basis=)`); on tapered sections they give the 6 x 6 and stresses only. Thick caps under
+  webs need `junctions="faces"` there too (R2 section 3.16; not on tapered sections yet). Pressure on
   a box with off-axis plies needs corners that change their angle (`corners="straining"`, R2
   section 3.13, [example 64](../../examples/64_corner_boxes/)): the default rigid ones lose most of the twist it gives. With straining
-  corners the twist is within 4 % of a 2D mesh's on thin walls, 6 % where a 4 mm wall meets a 10 mm one. Joints of
-  three or more walls stay rigid: a two-cell box with ±45° walls loses 15 % of its shear stiffness and half of the pressure twist there. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  corners the twist is within 4 % of a 2D mesh's on thin walls, 6 % where a 4 mm wall meets a 10 mm one, and up to about 15 % on
+  a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
+  box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
   a sandwich box, whose corners give. On open sections
   they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
@@ -112,7 +113,7 @@
   distort the section near it, over metres on a 0.4 m box ([example 47](../../examples/47_thermal_and_moisture/)).
   The contract carries each named load's free beam (3.7) and its layup derivatives (3.17,
   R8 sections 3.11 and 3.18).
-- **What the solid engine leaves out.** Everything it gives is available on straight, curved,
+- **What the solid engine leaves out.** On a 2D mesh everything it gives is available on straight, curved,
   twisted and tapered sections, checked by a test that runs every output on every geometry, except:
   - GBT matrices of curved and twisted sections (above);
   - corners, ply drops and web ends: `SectionJump` and `delamination_release` take straight,
