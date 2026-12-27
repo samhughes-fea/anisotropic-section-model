@@ -16,6 +16,7 @@
 
 ### Changed
 
+- Worked example 07 (BeamDyn and windIO export) has its results stored again, with OpenFAST 5.0's BeamDyn. They were older than the thin-walled section that deforms in its own plane (#382), which lowers the tapered blade's flapwise stiffness by 1.8 % at the root and 0.25 % at the tip (#483) (#485).
 - laminate-constitutive-model 0.14.0 is now the lowest version ASM accepts, and every name of it that ASM uses comes from its top-level package (guidelines decision G-0031). The stored results of examples 05 and 14 are regenerated with shell-fem at 5cc060e, whose curved shells no longer bend or shear under a uniform stretch: shell stresses in 14 move by up to 1.5 %. No result of ASM itself changes (#477) (#481).
 - Worked example 59 (layup derivatives of a blade cut) solves the geometry kernel's section mesh, not the one of the deprecated `section_mesh_from_cut`. Its checks and limits are the same (#480).
 - Geometry kernel pin moved to v0.9.18, whose section meshes take layers that end inside a wall. The tests on kernel meshes now use the kernel's default bonded trailing edge instead of asking for the pinched one (#443) (#479).
