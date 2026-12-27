@@ -726,6 +726,11 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   out: on example 40's sandwich box the lowest distortion mode stays 7 to 81 % stiff,
   against 4 % on a sandwich ring with no corners. Layup derivatives of Mindlin modes
   come from `gbt_section_derivative` ([R8](R8_layup_derivatives.md) section 3.19).
+- Where a web starts or ends the modes of the two elements do not span each other, and no turn
+  joins them (§3.17): the warning "GBT bases do not continue" stays there however short the elements
+  are. Put a node at the web's end, and short elements beyond a web that ends before the tip.
+- The beam's twist unknown is not the section's mean turn where the section distorts: the modes
+  carry a share of the turn. Compare with a shell model by a rigid fit to the wall points of both.
 
 ## 7. Verification
 
@@ -768,7 +773,7 @@ through upright take one set of joints; and a clamped box with 70 mm caps, descr
 their outer faces and through their middle, deflects the same within 0.2 % in flap and edge, with the same
 effect of the taper on all three tip results within 0.6 % (1.2 % where webs pass upright).
 
-`tests/test_gbt_alignment.py` checks §3.18: the turn is the exact change of basis where two sets of fields span
+`tests/test_gbt_alignment.py` checks §3.17: the turn is the exact change of basis where two sets of fields span
 one space; at every node of a tapered laminated two-cell box the two elements hold one field, walked either way; and
 neither the elements nor the stations inside them depend on the bases their sections came with.
 

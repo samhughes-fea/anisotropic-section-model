@@ -156,8 +156,9 @@ def test_fields_with_many_waves_have_a_signature():
     assert np.linalg.cond(Sm @ Sm.T / np.outer(size, size)) < 50.0
 
 
-def _laminated_box(s):
-    """Two-cell laminated box at ``s`` in 0..1 along a beam: the depth goes down by 75 %, the width stays."""
+def _laminated_box(s, split=False):
+    """Two-cell laminated box at ``s`` in 0..1 along a beam: the depth goes down by 75 %, the width stays.
+    ``split`` draws one cap as two walls, with a point at its middle."""
     from laminate_constitutive_model import Ply
 
     from anisotropic_section_model.thin_walled.laminate import card_from_constants
@@ -170,11 +171,14 @@ def _laminated_box(s):
     pts = {i + 1: (y, z * (1.0 - 0.75 * s)) for i, (y, z) in enumerate(points)}
     walls = [MidlineWall(*w) for w in ((1, 1, 2, 2), (2, 2, 3, 2), (3, 3, 4, 3), (4, 4, 5, 1), (5, 5, 6, 1), (6, 6, 1, 3),
                                        (7, 2, 5, 3))]
+    if split:
+        pts[7] = (0.5 * (pts[4][0] + pts[5][0]), 0.5 * (pts[4][1] + pts[5][1]))
+        walls[3:4] = [MidlineWall(4, 4, 7, 1), MidlineWall(8, 7, 5, 1)]
     return ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), lams, hoop="restrained", n_sub=2)
 
 
-def _elements(n, length=10.0, modes=6):
-    cuts = [_laminated_box(k / (2 * n)) for k in range(2 * n + 1)]
+def _elements(n, length=10.0, modes=6, split=False):
+    cuts = [_laminated_box(k / (2 * n), split) for k in range(2 * n + 1)]
     at = lambda k: cuts[min(max(k, 0), 2 * n)]                                            # noqa: E731
     return [SectionAnalysis.from_thin_walled(at(k), gbt_modes=modes, gbt_neighbours=[at(k + o) for o in (-2, -1, 1, 2)],
                                              gbt_step=0.5 * length / n) for k in range(1, 2 * n, 2)]
@@ -200,6 +204,25 @@ def test_tapered_elements_are_joined_without_drift(box_elements, backwards):
         a, b = (b, a) if backwards else (a, b)
         np.testing.assert_allclose(b.gbt_ends[0].motion, a.gbt_ends[1].motion, atol=1e-7)
         np.testing.assert_allclose(b.gbt_ends[0].warping, a.gbt_ends[1].warping, atol=1e-7)
+
+
+def test_elements_drawn_on_different_walls_are_joined_by_their_moments():
+    """Two elements of the tapered box, the second with one cap drawn as two walls. At the station they
+    share the two hold the same section on different points, so their fields cannot be compared point
+    by point and are compared by their moments there. The second element comes out as it does when it
+    is drawn on the first one's walls and joined point by point: the warping fields within 2 %, the
+    modes within 6 % (untouched, its modes are 50 % off: other signs and sizes)."""
+    plain, split = _elements(8, modes=3), _elements(8, modes=3, split=True)
+    for k in (0, 5):
+        assert not plain[k].gbt_ends[1].same_points(split[k + 1].gbt_ends[0])
+        by_points, _ = align_gbt_pair(plain[k], plain[k + 1])
+        by_moments, info = align_gbt_pair(plain[k], split[k + 1])
+        assert info["match"] > 0.99
+        n = 6 + 2 * by_points.gbt_sv_modes
+        d = np.sqrt(np.abs(np.diag(by_points.gbt_stiffness)))
+        off = np.abs(by_moments.gbt_stiffness - by_points.gbt_stiffness) / np.outer(d, d)
+        assert off[:6, :6].max() < 1e-3 and off[6:n, 6:n].max() < 0.02 and off[n:, n:].max() < 0.06
+        assert (np.abs(split[k + 1].gbt_stiffness - by_points.gbt_stiffness) / np.outer(d, d))[n:, n:].max() > 0.3
 
 
 def test_a_beam_does_not_depend_on_the_bases_its_sections_were_built_with(box_elements):
