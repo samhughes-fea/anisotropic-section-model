@@ -18,6 +18,7 @@ they carry into the joint.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Sequence, Tuple
 
 import numpy as np
@@ -40,6 +41,14 @@ FREE = [0, 1, 2, 5]
 _REVERSED = np.array([1.0, 1.0, 1.0, 1.0, -1.0, -1.0])
 #: corners that turn by less than this are part of a gradual turn [rad]
 SHALLOW = np.radians(30.0)
+
+
+@lru_cache(maxsize=4096)
+def _to_wall(alpha_deg: float) -> Array:
+    """Strains in section axes -> in the axes of a wall at ``alpha_deg`` (read only: the points of a wall share it)."""
+    turn = bond_matrix_3d(material_axes(0.0, alpha_deg, 0.0)).T
+    turn.flags.writeable = False
+    return np.asarray(turn)
 
 
 @dataclass(frozen=True)
@@ -234,7 +243,7 @@ def _cell(mesh, leg: float, walls: Sequence[CellWall]) -> Tuple[Array, Array]:
     free = np.zeros((nf, first[-1]))
     for p in an._points:
         k, ply = mesh.plies[p.element][0] - 1, mesh.plies[p.element][1]
-        strain = np.linalg.inv(bond_matrix_3d(material_axes(0.0, float(np.degrees(walls[k].out)), 0.0)).T)[:, FREE]
+        strain = np.linalg.inv(_to_wall(float(np.degrees(walls[k].out))))[:, FREE]
         at = first[k] + 4 * ply
         free[p.dofs, at:at + 4] += p.weight * (p.B.T @ (p.C @ strain))
     pairs = (pull[:, 1:] - pull[:, :1]).reshape(nf, -1)      # out of each of the others, back through the first

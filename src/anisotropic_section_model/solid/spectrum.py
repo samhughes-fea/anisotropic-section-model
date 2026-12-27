@@ -380,6 +380,7 @@ class SectionSpectrum:
         self.tapered = None
         if getattr(analysis, "taper_rates", None) is not None:
             self.tapered = analysis
+            analysis.mesh.require("a spectrum, a mode basis or a load on a tapered section")
             analysis = analysis._straight
         if omega != 0.0 or spin is not None or prestress is not None:
             analysis.mesh.require("a spectrum at a frequency, under a spin or a prestress")
