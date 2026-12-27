@@ -176,6 +176,23 @@ class WallShape(SectionMesh):
         own = self._own(e)
         return float(N[0:own:2] @ _line(own // 2 - 1)[0]), float(N[1:own:2].sum())
 
+    def ply_coordinate(self, e: int, y: float, z: float) -> float:
+        """Where between the faces of its ply, from -1 to 1, the point ``(y, z)`` of element ``e`` is."""
+        X, at = self.nodes[self.elements[e][:self._own(e)]], np.array([y, z])
+        coefficients = _line(self._own(e) // 2 - 1)[1]
+        chord, height = X[-2] - X[0], 0.0
+        xi = float(np.clip(2.0 * (at - X[0]) @ chord / (chord @ chord) - 1.0, -1.0, 1.0))
+        for _ in range(20):                               # Newton: point = line(xi) + height d(xi)
+            N, along = xi ** np.arange(coefficients.shape[0]) @ coefficients, self._along(e, xi)
+            d = N @ X[1::2]
+            step = np.linalg.solve(np.column_stack([along @ X[0::2] + height * (along @ X[1::2]), d]),
+                                   at - N @ X[0::2] - height * d)
+            xi, height = xi + float(step[0]), height + float(step[1])
+            if np.abs(step).max() < 1e-13:
+                break
+        lo, hi = self.heights[e]
+        return (2.0 * height - lo - hi) / (hi - lo)
+
     def alpha_at(self, e: int, N: Array) -> float:
         return self._angle(e, self._place(e, N)[0]) if self.curved and self.curved[e] else self.alpha[e]
 
