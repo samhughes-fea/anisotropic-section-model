@@ -34,6 +34,7 @@ the kernel's plane less ``origin``.
 from __future__ import annotations
 
 import inspect
+import warnings
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
@@ -168,6 +169,18 @@ def _stack_plies(mesh, laminate_for: Callable, thickness_tol: Optional[float]
                 cuts.append(x)
         split[key] = [float(v) for v in np.diff([*cuts, 1.0])]
     return placed, split
+
+
+def _warn_of_fibre_rules(mesh, wall: np.ndarray, layer: Sequence[str]) -> None:
+    """Warn when a wall layer of the mesh has a fibre rule (``LayerExtent.fibre``): the mesh
+    reports no angles, so its plies have their laminate's instead."""
+    ruled = {str(getattr(x, "layer", "") or getattr(x, "name", "")) for x in getattr(mesh, "extents", ())
+             if getattr(x, "fibre", None) is not None}
+    found = sorted(ruled.intersection(key for key, on in zip(layer, wall) if on))
+    if found:
+        warnings.warn(f"the fibres of layers {', '.join(map(repr, found))} follow a rule in the geometry, which the "
+                      "solid section does not read: their plies have the constant angles of their laminates (SM-030)",
+                      UserWarning, stacklevel=4)
 
 
 def kernel_stack_split(mesh, laminate_for: Callable, thickness_tol: Optional[float] = 0.01
@@ -410,6 +423,12 @@ def kernel_mesh_fields(
         ``kernel_layer_split``), or a fill element with no ``fill`` material.
     KeyError
         A layer with no laminate.
+
+    Warns
+    -----
+    UserWarning
+        A layer's extent has a fibre rule (``LayerExtent.fibre``). The kernel's solid mesh
+        reports no angles, so the layer's plies have the angles of their laminate.
     """
     if (laminates is None) == (laminate_for is None):
         raise TypeError("SectionMesh.from_kernel takes laminates or laminate_for, one of the two")
@@ -432,6 +451,7 @@ def kernel_mesh_fields(
         if wall[e]:
             n_sub[layer[e]] = max(n_sub.get(layer[e], 0), int(sub[e]) + 1)
 
+    _warn_of_fibre_rules(mesh, wall, layer)
     if laminate_for is not None:
         bound = _bind_stacks(mesh, wall, layer, sub, n_sub, laminate_for, thickness_tol)
     else:
