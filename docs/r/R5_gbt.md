@@ -357,8 +357,8 @@ $$
 \tag{R5.12}
 $$
 
-(orthogonal Procrustes, regularised towards the identity), as `align_gbt_pair` does for the
-GBT modes. A signature row is the field's moments, $\int u_c\,m_j(Y, Z)\,dA$ for the
+(orthogonal Procrustes, regularised towards the identity). `align_gbt_pair` does the like for the
+GBT modes, which are not orthonormal and so need another turn (§3.18). A signature row is the field's moments, $\int u_c\,m_j(Y, Z)\,dA$ for the
 displacement components $c$ and the monomials $m_j$ of degree up to 5 in the coordinates
 scaled to the section's bounding box (`ModeBasis.moments`, (n, 63)). They continue along a
 smoothly changing beam and need no common mesh. A rotation changes the basis, not its
@@ -428,8 +428,9 @@ middle. The section at $x$ takes four neighbours at $\pm h/2$ and $\pm h$ for an
 length $h$: the fields and $\mathbf r$ are differenced between $\pm h/2$, and $Y_k$ is formed
 at both of those and differenced too. The end stations of one element are those of the next, so
 the fields are continuous along the beam and a kink of the surface between two elements is not
-lost. The neighbours' modes are turned to the middle section's by orthogonal Procrustes on
-the nodal displacements (the stations share their points and walls). Cell modes (§3.17) are turned
+lost. The neighbours' modes are turned to the middle section's by (R5.24) on the walls' in-plane
+motion (the stations share their points and walls), and two elements are joined at the station
+they share (§3.18). Cell modes (§3.17) are turned
 among themselves.
 
 **Cuts of a blade.** The five stations need the same points and walls, which blade cuts do not
@@ -654,6 +655,63 @@ neighbouring sections in `align_gbt_pair`: a turn that gave a shear-free mode a 
 mode would shear the walls between two stations or two elements, and no warping relieves a shear
 flow round a cell. A beam of mixed modes came out 1.5 % stiffer in torsion than without the mode.
 
+### 3.18 GBT modes shared between sections
+
+A GBT beam shares the amplitudes $\mathbf b$ and $\mathbf a$ between neighbouring elements, so the
+fields of one section have to be continued by those of the next. Two choices are made on the way,
+and both change the result if they are made carelessly: how one set of fields is turned to another,
+and at which section the two are compared.
+
+**The turn.** Let the rows of $\mathbf S$ be a section's fields in some measure, and those of
+$\mathbf S_\mathrm{ref}$ the neighbour's. A mode is scaled to a unit largest displacement, so the rows are
+not orthonormal. The two modes of a round tube's pair have one eigenvalue: on the next section,
+slightly out of round, they come out at another angle and in other sizes, and no orthogonal matrix
+takes one pair to the other. With $\mathbf S\mathbf S^\mathsf T = \mathbf L\mathbf L^\mathsf T$ and
+$\mathbf S_\mathrm{ref}\mathbf S_\mathrm{ref}^\mathsf T = \mathbf L_r\mathbf L_r^\mathsf T$, the turn is orthogonal in the fields' own metric,
+
+$$
+\mathbf A = \mathbf L_r\,\operatorname{polar}\!\left(\mathbf L_r^{-1}\mathbf S_\mathrm{ref}\,
+(\mathbf L^{-1}\mathbf S)^\mathsf T\right)\mathbf L^{-1},\qquad
+\boldsymbol\Phi_\mathrm{new} = \boldsymbol\Phi\,\mathbf A^\mathsf T .
+\tag{R5.24}
+$$
+
+Where the two sets span one space, $\mathbf S = \mathbf B\,\mathbf S_\mathrm{ref}$, this is the exact change of basis,
+$\mathbf A = \mathbf B^{-1}$. Where a mode has left the kept set between the two sections it keeps every
+field's size, so it stays bounded, but it joins fields that are not the same; the worst cosine
+between a turned field and the neighbour's says so. A least-squares turn is exact in the first case
+too, but shrinks a field that the neighbour does not have towards nothing in the second.
+
+**Where the sections are compared.** Let the beam's fields be $\boldsymbol\Phi(x)\,\mathbf a(x)$. Any smooth
+change of basis along the beam is allowed, $\boldsymbol\Phi \to \boldsymbol\Phi\,\mathbf M(x)$, as long as the
+rates $\boldsymbol\Phi_{,x}$ in the strains are those of the fields the amplitudes stand for. Suppose the
+stiffness (R5.14) takes its rates from one continuation of the modes, and the joints between
+elements follow another that turns by $\mathbf W\,dx$ more per length $dx$. The strains then miss
+
+$$
+\boldsymbol\Phi\,\mathbf W\,\mathbf a ,
+\tag{R5.25}
+$$
+
+as in §3.16. An element half as long has half the wrong turn at each of twice as many joints, so
+refining the beam does not remove the error. Two turns that are both orthogonal, one on the walls'
+displacements and one on moments, nearly agree; a turn that re-scales at the joints only does not.
+
+The stiffness continues the modes from the middle of an element to its two ends, by $\mathbf A_a$ and
+$\mathbf A_b$ on the two sides of a node. Both sides hold the *same section's* modes there, so the
+fields are one field if and only if the shared amplitudes are related by those two turns. A section
+therefore carries its fields at its element's ends (`SectionAnalysis.gbt_ends`), and
+`align_gbt_pair` turns one element to the other there. The two sets span one space, (R5.24) is
+exact, and nothing is left of (R5.25) at any element length. A section that does not change along
+its element has the same fields at both ends and is compared by those.
+
+**The measure.** Fields on the same wall points are compared by the walls' in-plane displacement
+at three points of each frame element (the warping modes by their unknowns). Cuts of a blade may be drawn
+on different walls in two elements. They are then compared by moments: $\int u_c\,m_j\,ds$ against the
+monomials of degree up to 3 and the harmonics 2 to 16 of the angle about the section's centre, per
+unit of the walls' length. The harmonics are there for modes with several waves round the section, which have
+next to no low moments.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -687,6 +745,8 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)` (§3.12).
 `CrossSectionModes(cell_modes=True)`, `n_cell_modes`,
 `SectionAnalysis.from_thin_walled(gbt_cell_modes=True)` and `SectionAnalysis.gbt_cell_modes` (§3.17).
+`gbt_alignment.metric_turn`, `align_gbt_pair`, `TaperedCrossSectionModes.ends` and
+`SectionAnalysis.gbt_ends` (§3.18).
 
 ## 6. Limits
 

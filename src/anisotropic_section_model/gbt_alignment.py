@@ -14,40 +14,129 @@ change sign.
 neighbour along the beam). Which section is whose neighbour is the beam code's business:
 1d-fem walks its elements and calls the pair function (section contract,
 ``docs/d/D10_package_boundary.md``). Both sections must be in the same frame (B, as built:
-the turn acts on the mode amplitudes only, which no frame change re-signs). Within each block (warping
-modes, distortional modes) the turn is the orthogonal matrix ``R`` that best maps the
-section's signature onto the neighbour's: ``R = polar(S_ref S^T)`` (orthogonal
-Procrustes). A signature row holds the moments of one basis field over its section
-(``gbt_signature``), which are continuous along a smoothly varying beam. A rotation within a block changes the basis,
-not the span, so each section's own model is unchanged; only the meaning of the shared
-amplitudes is made the same on both sides of a node.
+the turn acts on the mode amplitudes only, which no frame change re-signs). A turn within a
+block (warping modes, distortional modes) changes the basis, not the span, so each section's
+own model is unchanged; only the meaning of the shared amplitudes is made the same on both
+sides of a node.
 
-``R`` is regularised towards the identity, so a field whose signature vanishes (a mode
-that does not couple with the beam, as on a doubly symmetric section) keeps its own
-basis. A match below ``MIN_MATCH`` (the cosine between the turned and the neighbour's
-signature) is reported: the two sections' bases then do not continue each other, and
-the element mesh should be refined or the number of modes changed.
+The turn, ``metric_turn``
+    A section scales each distortional mode to a unit largest displacement, so its modes are
+    not orthonormal: the two modes of a round tube's pair come out with different sizes and
+    at any angle, and the neighbour's pair is a turn *and a re-scaling* of them, which no
+    orthogonal matrix is. The turn is orthogonal in the fields' own metric instead. Where two
+    sets of fields span one space it is the exact change of basis.
+
+Where the two sections are compared
+    The stiffness of a section that changes shape along its element (``gbt_neighbours``) holds
+    the rates of its fields along the beam. They are the rates of *one* continuation of the
+    modes, the one ``TaperedCrossSectionModes`` takes from the middle of the element to its
+    ends. The amplitudes two elements share have to follow that same continuation: any other
+    turn between them leaves out a term ``Phi W a`` of the strains, and the error does not
+    shrink with the elements (D6 GB-012, R5 section 3.18). So such sections carry their fields at the
+    element's two ends (``SectionAnalysis.gbt_ends``) and are joined at the station they share, where both hold the
+    same modes: the join is exact and nothing is left over. A section that does not change
+    along its element has one set of fields, and is compared by it.
+
+    Fields on the same wall points are compared point by point; others (cuts drawn on
+    different walls) by their moments over the section (``gbt_signature``).
+
+A match below ``MIN_MATCH`` (the cosine between a turned field and the neighbour's) is
+reported: the two sections' bases then do not continue each other, and the element mesh
+should be refined or the number of modes changed. A turn is bounded there, but it joins
+fields that are not the same.
 
 Public API
 ----------
-align_gbt_pair, gbt_signature, mass_transform, rotate_gbt_basis
+GBTFields, align_gbt_pair, gbt_signature, mass_transform, metric_turn, rotate_gbt_basis
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Tuple
+from dataclasses import dataclass
+from typing import Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["MIN_MATCH", "align_gbt_pair", "gbt_signature", "mass_transform", "rotate_gbt_basis"]
+__all__ = ["GBTFields", "MIN_MATCH", "align_gbt_pair", "gbt_signature", "mass_transform", "metric_turn", "rotate_gbt_basis"]
 
 log = logging.getLogger(__name__)
 
 #: lowest cosine between a turned signature row and the neighbour's before it is reported
 MIN_MATCH = 0.9
 _REG = 1e-9
+#: share of the identity in the fields' Gram matrix (rows of unit length): bounds the turn of
+#: fields that are nearly alike in what they are compared by
+_GRAM_REG = 1e-10
+#: a field smaller than this fraction of the largest is none (a padded warping field, say)
+_NULL = 1e-6
+#: two frames whose nodes differ by less than this fraction of the section are the same points
+_SAME_POINTS = 1e-9
+
+
+@dataclass(frozen=True)
+class GBTFields:
+    """The GBT fields of a section at one station, for ``align_gbt_pair`` only (opaque to a beam code).
+
+    Attributes
+    ----------
+    nodes : ndarray (n, 2)
+        The wall points, about their mean.
+    motion : ndarray (k, M)
+        In-plane displacement of the distortional modes at points along the walls, weighted
+        so that the sum of squares is the mean square over the walls.
+    warping : ndarray (q, P)
+        The warping modes on the section's warping unknowns.
+    moments : ndarray (6 + P + 2M, c)
+        Moments of the fields (``CrossSectionModes.shape_moments``).
+    match : float
+        How well the fields here continue those of the section's own middle (the lowest cosine).
+    """
+
+    nodes: npt.NDArray[np.float64]
+    motion: npt.NDArray[np.float64]
+    warping: npt.NDArray[np.float64]
+    moments: npt.NDArray[np.float64]
+    match: float = 1.0
+
+    def turned(self, Rw: np.ndarray, Rm: np.ndarray) -> "GBTFields":
+        """With the warping modes turned by ``Rw`` and the distortional ones by ``Rm`` (rows)."""
+        p, m = Rw.shape[0], Rm.shape[0]
+        if self.moments.shape[0] != 6 + p + 2 * m:
+            raise ValueError("the turns do not fit the fields")
+        W = self.moments.copy()
+        for start, R in ((6, Rw), (6 + p, Rm), (6 + p + m, Rm)):
+            stop = start + R.shape[0]
+            W[start:stop] = R @ W[start:stop]
+        return GBTFields(self.nodes, self.motion @ Rm.T, self.warping @ Rw.T, W, self.match)
+
+    def with_warping_fields(self, p: int, n_shear: int) -> "GBTFields":
+        """With ``p`` warping fields: the ones missing displace nothing and stand after the
+        Saint-Venant ones, before the ``n_shear`` shear-lag ones, where a beam code puts the fields
+        it gives a section that has fewer than its neighbours (a circular tube)."""
+        have = self.warping.shape[1]
+        if have == p:
+            return self
+        at = have - n_shear
+        W = np.insert(self.warping, [at] * (p - have), 0.0, axis=1)
+        return GBTFields(self.nodes, self.motion, W, np.insert(self.moments, [6 + at] * (p - have), 0.0, axis=0),
+                         self.match)
+
+    def distance(self, other: "GBTFields") -> float:
+        """How far apart the two sections' outlines are (size and second moments of the wall points)."""
+        def outline(f: "GBTFields") -> np.ndarray:
+            C = f.moments[0, : f.moments.shape[1] // 3]
+            c = np.cov(f.nodes.T, bias=True)
+            return np.array([C[0], np.sqrt(c[0, 0]), np.sqrt(c[1, 1]), c[0, 1] / np.sqrt(np.trace(c))])
+        a, b = outline(self), outline(other)
+        return float(np.abs(a - b).max() / max(np.abs(a).max(), 1e-300))
+
+    def same_points(self, other: "GBTFields") -> bool:
+        """Whether the two are on the same wall points, so that their fields compare point by point."""
+        return (self.nodes.shape == other.nodes.shape and self.motion.shape == other.motion.shape
+                and self.warping.shape == other.warping.shape
+                and bool(np.abs(self.nodes - other.nodes).max() < _SAME_POINTS * np.ptp(self.nodes, axis=0).max()))
 
 
 def _blocks(sa) -> Tuple[int, int]:
@@ -55,19 +144,26 @@ def _blocks(sa) -> Tuple[int, int]:
     return p, sa.gbt_modes
 
 
+def _moment_rows(W: np.ndarray, p: int, m: int) -> Tuple[np.ndarray, np.ndarray]:
+    """``(S_w, S_m)`` of fields with the moments ``W``, per unit of the section's size: mean values
+    over the walls (or the area), which do not change when the section only changes its size."""
+    W = W / (float(abs(W[1, W.shape[1] // 3])) or 1.0)
+    return W[6:6 + p], np.hstack([W[6 + p:6 + p + m], W[6 + p + m:6 + p + 2 * m]])
+
+
 def gbt_signature(sa) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """``(S_w, S_m)``: one row per warping mode and per distortional mode of ``sa``.
 
     The rows are the field's moments over the section (``gbt_moments``: its displacement
     against the monomials of degree up to 3 in the section coordinates scaled to the
-    section's bounding box), so they continue from one section to a similar one. A section
+    section's bounding box, and the harmonics of the angle about its centre), so they continue from one section to a similar one. A section
     without moments falls back to the field's couplings with the beam strains and the
     rigid-section motions in the stiffness and the mass.
     """
     p, m = _blocks(sa)
     W = getattr(sa, "gbt_moments", None)
     if W is not None:
-        return W[6:6 + p], np.hstack([W[6 + p:6 + p + m], W[6 + p + m:6 + p + 2 * m]])
+        return _moment_rows(W, p, m)
     K, M = sa.gbt_stiffness, sa.gbt_mass
     k6 = np.linalg.norm(K[:6, :6])
     m6 = max(np.linalg.norm(M[:6, :6]), 1e-300)
@@ -78,9 +174,48 @@ def gbt_signature(sa) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]
     return Sw, Sm
 
 
+def metric_turn(S_ref: np.ndarray, S: np.ndarray) -> Tuple[np.ndarray, float]:
+    """``A`` with ``A S ~ S_ref`` for two sets of fields (rows), and how well the worst field is met.
+
+    With ``S S^T = L L^T`` and ``S_ref S_ref^T = L_r L_r^T``, ``A = L_r R L^-1`` where ``R`` is the
+    orthogonal matrix nearest to ``(L_r^-1 S_ref)(L^-1 S)^T``. Where the two sets span one space
+    ``A`` is the exact change of basis, whatever the fields' sizes; where they do not it is the
+    nearest one that keeps every field's size, so it stays bounded. Towards the identity where the
+    fields do not say. The second value is the lowest cosine between the rows of ``A S`` and ``S_ref``.
+    """
+    n = S.shape[0]
+    if n == 0:
+        return np.eye(0), 1.0
+
+    def root(F):
+        size = np.linalg.norm(F, axis=1)
+        top = max(float(size.max()), 1e-300)
+        null = size <= _NULL * top
+        size = np.where(null, top, size)               # a field of nothing stays a field of its own
+        N = np.where(null[:, None], 0.0, F / size[:, None])
+        G = N @ N.T + _GRAM_REG * np.eye(n)
+        G[null, null] = 1.0
+        return size[:, None] * np.linalg.cholesky(G)
+
+    L_ref, L = root(S_ref), root(S)
+    C = np.linalg.solve(L_ref, S_ref) @ np.linalg.solve(L, S).T
+    U, _, Vt = np.linalg.svd(C + _REG * max(float(np.linalg.norm(C)), 1e-300) * np.eye(n))
+    A = L_ref @ (U @ Vt) @ np.linalg.inv(L)
+    return A, _worst_cosine(S_ref, A @ S)
+
+
+def _worst_cosine(S_ref: np.ndarray, S: np.ndarray) -> float:
+    """The lowest cosine between the rows of ``S`` and ``S_ref`` that carry something."""
+    nr = np.linalg.norm(S_ref, axis=1) * np.linalg.norm(S, axis=1)
+    big = nr > 1e-6 * max(nr.max(), 1e-300)
+    cos = np.einsum("ij,ij->i", S, S_ref)[big] / nr[big]
+    return float(cos.min()) if cos.size else 1.0
+
+
 def _procrustes(S_ref: np.ndarray, S: np.ndarray) -> Tuple[np.ndarray, float]:
     """Orthogonal ``R`` with ``R S ~ S_ref`` (towards the identity where undetermined), and the
-    lowest cosine between the rows of ``R S`` and ``S_ref`` that carry a signature."""
+    lowest cosine between the rows of ``R S`` and ``S_ref`` that carry a signature. For fields that
+    are orthonormal in a metric of their own (``mode_basis_alignment``)."""
     n = S.shape[0]
     if n == 0:
         return np.eye(0), 1.0
@@ -88,11 +223,7 @@ def _procrustes(S_ref: np.ndarray, S: np.ndarray) -> Tuple[np.ndarray, float]:
     scale = max(np.linalg.norm(A), 1e-300)
     U, _, Vt = np.linalg.svd(A + _REG * scale * np.eye(n))
     R = U @ Vt
-    RS = R @ S
-    nr = np.linalg.norm(S_ref, axis=1) * np.linalg.norm(RS, axis=1)
-    big = nr > 1e-6 * max(nr.max(), 1e-300)
-    cos = np.einsum("ij,ij->i", RS, S_ref)[big] / nr[big]
-    return R, float(cos.min()) if cos.size else 1.0
+    return R, _worst_cosine(S_ref, R @ S)
 
 
 def mass_transform(sa, Rw: np.ndarray, Rm: np.ndarray) -> np.ndarray:
@@ -138,8 +269,33 @@ def rotate_gbt_basis(sa, Rw: np.ndarray, Rm: np.ndarray):
         Tb = np.einsum("ik,kce,ef->icf", Rm, Tb, T)
         Qb = np.einsum("ik,jl,klcd->ijcd", Rm, Rm, Qb)
         Bz = (Tb, Qb)
+    ends = _ends(sa)
+    if ends is not None:
+        first = ends[0].turned(Rw, Rm)
+        ends = (first, first if ends[1] is ends[0] else ends[1].turned(Rw, Rm))
     return dataclasses.replace(sa, gbt_stiffness=0.5 * (K + K.T), gbt_mass=0.5 * (M + M.T), gbt_geometric=G,
-                               gbt_moments=W, gbt_brazier=Bz)
+                               gbt_moments=W, gbt_brazier=Bz, gbt_ends=ends)
+
+
+def _ends(sa) -> Optional[Tuple[GBTFields, GBTFields]]:
+    """``sa.gbt_ends`` with as many warping fields as the section's matrices."""
+    ends = getattr(sa, "gbt_ends", None)
+    p, m = _blocks(sa)
+    if ends is None or ends[0].motion.shape[1] != m or ends[0].warping.shape[1] > p:
+        return None
+    first = ends[0].with_warping_fields(p, sa.gbt_shear_modes)
+    return first, first if ends[1] is ends[0] else ends[1].with_warping_fields(p, sa.gbt_shear_modes)
+
+
+def _shared_ends(reference, section) -> Optional[Tuple[GBTFields, GBTFields]]:
+    """The two sections' fields at the station they share: the reference's end that faces the
+    section and the section's that faces the reference. The section follows the reference along the
+    beam, unless its last end is plainly the reference's first."""
+    ref, sec = _ends(reference), _ends(section)
+    if ref is None or sec is None:
+        return None
+    (r0, r1), (s0, s1) = ref, sec
+    return (r0, s1) if r0.distance(s1) < 0.5 * r1.distance(s0) - _SAME_POINTS else (r1, s0)
 
 
 def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
@@ -147,15 +303,24 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
 
     Both are ``SectionAnalysis`` objects with GBT matrices of the same sizes. Returns the
     turned section (``section`` itself when no turn is needed) and ``{"Rw", "Rm", "match"}``:
-    the warping and mode rotations and the worst cosine between the turned and the
-    reference signatures. A match below ``MIN_MATCH`` is logged. ``signatures`` may pass
-    ``(gbt_signature(reference), gbt_signature(section))`` already computed.
+    the turns of the warping fields and of the modes (new fields ``R`` times the old; they
+    re-scale as well, see the module) and the worst cosine between the turned and the
+    reference's fields, or between a section's middle and its shared end where that is lower. A
+    match below ``MIN_MATCH`` is logged. ``signatures`` may pass
+    ``(gbt_signature(reference), gbt_signature(section))`` already computed; sections that carry
+    ``gbt_ends`` do not need them.
     """
     if _blocks(reference) != _blocks(section):
         raise ValueError("the two sections carry different numbers of GBT warping or distortional modes")
-    (Sw_r, Sm_r), (Sw, Sm) = signatures if signatures is not None else (gbt_signature(reference),
-                                                                        gbt_signature(section))
-    Rw, cw = _procrustes(Sw_r, Sw)
+    shared = _shared_ends(reference, section)
+    if shared is None:
+        (Sw_r, Sm_r), (Sw, Sm) = signatures if signatures is not None else (gbt_signature(reference),
+                                                                            gbt_signature(section))
+    elif shared[0].same_points(shared[1]):
+        (Sw_r, Sm_r), (Sw, Sm) = ((f.warping.T, f.motion.T) for f in shared)
+    else:
+        (Sw_r, Sm_r), (Sw, Sm) = (_moment_rows(f.moments, *_blocks(reference)) for f in shared)
+    Rw, cw = metric_turn(Sw_r, Sw)
     # cell shear-flow modes (contract 3.24) continue cell modes: a share of one in a shear-free mode
     # would shear the walls where two elements meet
     # Where a web starts or ends the two differ in their cell modes: those both have are turned
@@ -164,9 +329,9 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
     m = Sm.shape[0]
     Rm, cm = np.zeros((m, m)), 1.0
     for a, b in ((0, c), (c, m)):
-        Rm[a:b, a:b], cos = _procrustes(Sm_r[a:b], Sm[a:b])
+        Rm[a:b, a:b], cos = metric_turn(Sm_r[a:b], Sm[a:b])
         cm = min(cm, cos)
-    match = min(cw, cm)
+    match = min(cw, cm, *(f.match for f in shared or ()))
     if match < MIN_MATCH:
         log.warning("GBT bases do not continue those of the reference section (match %.2f): "
                     "refine the elements or change the number of modes", match)
