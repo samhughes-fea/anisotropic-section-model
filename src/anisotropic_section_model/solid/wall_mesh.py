@@ -230,6 +230,8 @@ class WallMesh(WallThickening):
     corner_laws : dict
         ``{section point: CornerLaw}``: the corners whose angle changes as the walls strain
         (``solid.wall_corner``). The others are rigid.
+    joint_laws : dict
+        ``{section point: JointLaw}``: the same for joints of three or more walls.
 
     Notes
     -----
@@ -257,8 +259,9 @@ class WallMesh(WallThickening):
         2D section. That section has the corner
         ``SectionMesh.from_thin_walled`` gives walls drawn this way: mitred if one wall ends and
         the other starts there with the same ply thicknesses, else one standing on the other.
-        Joints of three or more walls stay rigid. Smooth walls bend by the same effect where they
-        are curved (R2 section 3.14).
+        A point where three walls meet, two of them nearly in line, takes its law from a small
+        2D section too (R2 section 3.17). Other joints stay rigid. Smooth walls bend by the same
+        effect where they are curved (R2 section 3.14).
 
         ``junctions="points"`` runs every wall to its section points. ``"faces"`` ends a wall
         at the face of the wall it stands on, and two walls at a corner where their mid-planes
@@ -335,6 +338,7 @@ class WallMesh(WallThickening):
             raise ValueError(f"section {mesh.section_id}: its walls are not joined into one piece")
         if corners == "straining":
             mesh._corner_laws(laminates, materials, {_point(section, a) for a, _ in smooth})
-        mesh.smooth = smooth
+            mesh._find_joint_laws(laminates, materials)
+        mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
         mesh._tilt(_tilts(mesh.smooth, lines))
         return mesh

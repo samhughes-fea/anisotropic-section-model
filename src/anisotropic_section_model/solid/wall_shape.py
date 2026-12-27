@@ -122,6 +122,8 @@ class WallShape(SectionMesh):
     #: ``{joint: ((n_y, n_z), grip)}``, where a wall's foot stiffens the wall under it, whose
     #: normal is ``n``, against transverse shear (``thin_walled.junctions.WallEnd.grip``)
     grips: Dict[int, Tuple[Tuple[float, float], float]] = field(default_factory=dict)
+    joint_laws: Dict[int, JointLaw] = field(default_factory=dict)
+    _joint_law_of: Dict[int, Callable[[Tuple[float, ...]], Optional[JointLaw]]] = field(default_factory=dict, repr=False)
 
     def _wall_of(self) -> List[int]:
         """Per wall node, the place of its wall in the section's list."""
@@ -176,6 +178,16 @@ class WallShape(SectionMesh):
 
     def alpha_at(self, e: int, N: Array) -> float:
         return self._angle(e, self._place(e, N)[0]) if self.curved and self.curved[e] else self.alpha[e]
+
+    def _out(self, stack: Sequence[int], xi: float) -> float:
+        """The angle [rad] at which a wall leaves the joint at its end ``xi``."""
+        d = -np.sign(xi) * self._direction(stack[0], xi)
+        return float(np.arctan2(d[1], d[0]))
+
+    def _angles(self, ends) -> Tuple[float, ...]:
+        """The directions of a joint's walls against the first one's."""
+        first = self._out(*ends[0][1:])
+        return tuple(round(float(np.angle(np.exp(1j * (self._out(stack, xi) - first)))), 9) for _, stack, xi in ends)
 
     def _ply_strains(self, e: int, xi: float, eta: float, rates, taper=None) -> Tuple[Array, Array, Array]:
         """``(Z, B, N_x)`` of the strains (6, ...) at a point of a ply, in wall axes."""
@@ -273,14 +285,14 @@ class WallShape(SectionMesh):
     # ------------------------------------------------------------------ what the solver reads
     def _free(self, joint: int) -> bool:
         """Whether the walls at a joint may turn against each other."""
-        return joint in self.corner_laws
+        return joint in self.corner_laws or joint in self.joint_laws
 
-    def _hangs_from(self, i: int, members: Sequence[int]) -> int:
-        """Which of the wall nodes at a joint carries the end of its member ``i``: the node of the
-        wall it stands on, or itself at a corner of two walls."""
+    def _hangs_from(self, i: int, members: Sequence[int]) -> List[int]:
+        """Which of the wall nodes at a joint carry the end of its member ``i``, alike: those of the
+        wall it stands on, on both sides of its foot, or itself at a corner of two walls."""
         v = self.offsets[members[i]]
-        on = [k for k, j in enumerate(members) if not self.offsets[j].any()]
-        return max(on, key=lambda k: abs(float(v @ self.nodes[2 * members[k] + 1]))) if on else i
+        along = {k: abs(float(v @ self.nodes[2 * j + 1])) for k, j in enumerate(members) if not self.offsets[j].any()}
+        return [k for k, x in along.items() if x > (1.0 - 1e-6) * max(along.values())] or [i]
 
     def node_map(self) -> NodeMap:
         """Unknowns ``(u_x, u_y, u_z, omega_x)`` and the turn of the normal along the beam:
@@ -310,9 +322,10 @@ class WallShape(SectionMesh):
                 vy, vz = self.offsets[members[i]] if self.offsets.size else (0.0, 0.0)
                 if vy or vz:                                  # hung from the joint: u + turn x offset
                     if own:
-                        k = self._hangs_from(i, members)
-                        block[6 * i + 1:6 * i + 3, 3 + k] = -vz, vy
-                        block[6 * i, 3 + many + k] = vy * units[k, 0] + vz * units[k, 1]
+                        on = self._hangs_from(i, members)
+                        for k in on:
+                            block[6 * i + 1:6 * i + 3, 3 + k] = -vz / len(on), vy / len(on)
+                            block[6 * i, 3 + many + k] = (vy * units[k, 0] + vz * units[k, 1]) / len(on)
                     else:
                         block[6 * i + 1:6 * i + 3, 3] = -vz, vy
                         block[6 * i, 4:] = [vy * ref[0] + vz * ref[1]] if in_line else [vz, -vy]
