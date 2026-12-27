@@ -332,7 +332,7 @@ def _strength_of_card(material) -> Optional[Strength]:
 
 
 def _is_section_load(load) -> bool:
-    from anisotropic_section_model.solid.section_loads import SectionLoad
+    from anisotropic_section_model.solid import SectionLoad
 
     return isinstance(load, SectionLoad)
 
@@ -390,7 +390,7 @@ def _to_material(analysis, element: int, sig: Array) -> Array:
     tilt included (as ``PointStress.stress_material``; SM-019)."""
     from laminate_constitutive_model import bond_matrix_3d
 
-    from anisotropic_section_model.solid.material import material_axes
+    from anisotropic_section_model.solid import material_axes
 
     mesh = analysis.mesh
     th, al = mesh.theta[element], mesh.alpha[element]
@@ -408,7 +408,7 @@ def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loa
             key = str(key)
             if _is_section_load(load):
                 if section_loads is None:
-                    from anisotropic_section_model.solid.section_loads import SectionLoads
+                    from anisotropic_section_model.solid import SectionLoads
 
                     section_loads = SectionLoads(analysis)
                 stresses = section_loads.response(load).stresses
@@ -584,7 +584,7 @@ class SectionStrength:
             ``hygrothermal`` takes (in B for a ``ThinWalledSection``, in the engine's axes
             for an analysis). Distributed loads need a 2D section (``from_solid``).
         """
-        from anisotropic_section_model.thin_walled.stress_recovery import wall_point_stress
+        from anisotropic_section_model.thin_walled import wall_point_stress
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 
         analysis = getattr(section, "analysis", section)
@@ -779,7 +779,7 @@ class SectionStrength:
 
     def _engine_influence_derivative(self, param) -> Array:
         if self._solid is not None:
-            from anisotropic_section_model.solid.layup_sensitivity import point_stress_derivative
+            from anisotropic_section_model.solid import point_stress_derivative
 
             an_s, keep = self._solid
             return point_stress_derivative(an_s, param)[keep]
@@ -787,7 +787,7 @@ class SectionStrength:
             raise NotImplementedError("influence_derivative needs a check built by from_thin_walled or from_solid")
         from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_section_derivative
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
-        from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
+        from anisotropic_section_model.thin_walled import wall_point_stress_derivative
 
         an, plan, ppp = self._recovery
         faces = getattr(an, "junctions", "points") != "points"
@@ -836,7 +836,7 @@ class SectionStrength:
         the superposed load ``key``."""
         from anisotropic_section_model.thin_walled.layup_sensitivity import _moved_ends, _rate
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
-        from anisotropic_section_model.thin_walled.stress_recovery import wall_point_stress
+        from anisotropic_section_model.thin_walled import wall_point_stress
 
         assert self._recovery is not None
         an, plan, ppp = self._recovery
@@ -898,11 +898,11 @@ class SectionStrength:
                 continue
             an_s, keep = self._solid
             if self._load_kind[key] == "distributed":
-                from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative
+                from anisotropic_section_model.solid import section_load_derivative
 
                 out[key] = section_load_derivative(an_s, self._load_of[key], param).stresses_material[keep]
                 continue
-            from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal_derivative
+            from anisotropic_section_model.solid import hygrothermal_derivative
 
             out[key] = hygrothermal_derivative(an_s, self._load_of[key], param).stresses_material[keep]
         return out
@@ -911,8 +911,8 @@ class SectionStrength:
         """``d load_influence[key]`` of a thin-walled check: the free beam's strains move by
         ``hygrothermal_derivative`` (the section's tangent solve), the wall's free resultants and
         free strains with the ply (``wall_point_stress_derivative(state_field=)``)."""
-        from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrothermal_derivative
-        from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
+        from anisotropic_section_model.thin_walled import hygrothermal_derivative
+        from anisotropic_section_model.thin_walled import wall_point_stress_derivative
 
         assert self._recovery is not None
         an, plan, ppp = self._recovery

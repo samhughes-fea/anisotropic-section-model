@@ -28,7 +28,7 @@ from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple, Unio
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.thin_walled.section_analysis import stiffness_about
+from anisotropic_section_model.thin_walled import stiffness_about
 
 __all__ = [
     "ABSENT",
@@ -306,7 +306,7 @@ def compare_cut(
     from anisotropic_section_model.solid.from_geometry import _section_mesh_from_cut
     from anisotropic_section_model.solid.mesh import SectionMesh
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-    from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut
+    from anisotropic_section_model.thin_walled import thin_walled_from_cut
 
     if origin not in ("pitch_axis", "blade"):
         raise ValueError(f"origin must be 'pitch_axis' or 'blade', got {origin!r}")

@@ -59,7 +59,7 @@ import numpy as np
 import numpy.typing as npt
 from laminate_constitutive_model import NULL_STATE, HygrothermalState, PlyProfile, ThroughThicknessProfile
 
-from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
+from anisotropic_section_model.thin_walled import LinearSectionField
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
