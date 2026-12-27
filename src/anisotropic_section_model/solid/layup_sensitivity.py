@@ -58,15 +58,15 @@ import numpy.typing as npt
 import scipy.sparse as sp
 
 from anisotropic_section_model.solid.elements import shape
-from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+from laminate_constitutive_model import bond_matrix_3d
 
 from anisotropic_section_model.solid.material import material_axes
 from anisotropic_section_model.solid.operator_derivative import (STILL, PointRate, _bond_pair, constraint_rate,
                                                                  curved_solution_rate,
                                                                  matrices_rate, point_rates, taper_jets_rate,
                                                                  tapered_solution_2_rate, tapered_solution_rate)
-from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, SectionDerivative,
-                                                                     _wall_axial_derivative, derivative_to_b)
+from anisotropic_section_model.thin_walled import LayupParameter, SectionDerivative
+from anisotropic_section_model.thin_walled.layup_sensitivity import _wall_axial_derivative, derivative_to_b
 
 __all__ = ["TiltParameter", "material_derivative", "solid_section_derivative", "point_stress_derivative"]
 
@@ -599,7 +599,7 @@ def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool 
         d = replace(d, wall_axial=_wall_axial_derivative(laminates[param.laminate_id], param))
     if taper is None:
         return d
-    from anisotropic_section_model.thin_walled.taper import taper_derivative
+    from anisotropic_section_model.thin_walled import taper_derivative
 
     return replace(d, taper=taper_derivative(taper, d))
 

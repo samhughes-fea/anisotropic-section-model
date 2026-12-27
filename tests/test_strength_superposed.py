@@ -200,7 +200,7 @@ def test_distributed_load_and_eigenstress_blocks_on_tilted_plies():
 
 
 def _material(an, e, sig):
-    from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+    from laminate_constitutive_model import bond_matrix_3d
 
     from anisotropic_section_model.solid.material import material_axes
 

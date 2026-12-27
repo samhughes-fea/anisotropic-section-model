@@ -39,7 +39,8 @@ from itertools import product
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
-from laminate_constitutive_model.laminate_kinematics import FSDTModel
+import numpy.typing as npt
+from laminate_constitutive_model import FSDTModel
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.wall_line import WallLine
@@ -60,17 +61,16 @@ def _sqrt(A: Array) -> Array:
     return np.asarray((V * np.sqrt(w)) @ V.T)
 
 
-def _smooth_pairs(section, laminates: Mapping[int, Any], lines: Sequence[WallLine]) -> List[Tuple[_End, _End]]:
+def _smooth_pairs(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine]) -> List[Tuple[_End, _End]]:
     """The wall ends that meet as one smooth wall: they share a director there.
 
     At a point of several walls the pair with the smallest turn is taken first. A wall whose
     shorter face would keep less than ``_SHORTEST`` of its length (thicker than the curve's
     radius allows, or very short beside a turn) keeps its own normal at both ends, and so do the
-    walls it meets there.
+    walls it meets there. ``laminates`` are those at each wall's two ends.
     """
-    walls = list(section.walls)
     at: Dict[int, List[_End]] = {}
-    for i, w in enumerate(walls):
+    for i, w in enumerate(section.walls):
         at.setdefault(w.start, []).append((i, 0))
         at.setdefault(w.end, []).append((i, 1))
     pairs: List[Tuple[_End, _End]] = []
@@ -89,7 +89,7 @@ def _smooth_pairs(section, laminates: Mapping[int, Any], lines: Sequence[WallLin
                 pairs.append((a, b))
     while True:
         tilts = _tilts(pairs, lines)
-        folded = {i for i, _ in tilts if _folds(laminates[walls[i].laminate_id].interfaces, lines[i],
+        folded = {i for i, _ in tilts if _folds([side(lam.interfaces[k] for lam in laminates[i]) for k, side in ((0, min), (-1, max))], lines[i],
                                                 tilts.get((i, 0), 0.0), tilts.get((i, 1), 0.0))}
         if not folded:
             return pairs
@@ -112,36 +112,39 @@ def _point(section, end: _End) -> int:
     return int((w.start, w.end)[end[1]])
 
 
-def _ends_at_faces(section, laminates, lines: Sequence[WallLine]):
-    """``thin_walled.junctions.wall_ends``; with curved walls, point by point on the walls' tangents there."""
+def _ends_at_faces(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine]):
+    """``thin_walled.junctions.wall_ends``; with curved walls or walls whose laminate changes,
+    point by point on the walls' tangents there with their laminates at the point."""
     from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, wall_ends
 
-    if all(line.curve is None for line in lines):
-        return wall_ends(section, laminates)
+    if all(line.curve is None for line in lines) and all(a is b for a, b in laminates):
+        return wall_ends(section, {w.laminate_id: lam for w, (lam, _) in zip(section.walls, laminates)})
     out: Dict[int, List[Any]] = {w.wall_id: [None, None] for w in section.walls}
     for pid, place in section.points.items():
         points: Dict[int, Any] = {0: tuple(place)}
         walls: List[Any] = []
         sides: List[Tuple[int, int]] = []
-        for w, line in zip(section.walls, lines):
+        here: Dict[int, Any] = {}
+        for w, line, both in zip(section.walls, lines, laminates):
             for side in (0, 1):
                 if (w.start, w.end)[side] == pid:
                     k = len(walls) + 1
                     away = (1.0 - 2.0 * side) * line.length * line.tangent(float(side))
                     points[k] = tuple(np.asarray(place, dtype=np.float64) + away)
-                    walls.append(MidlineWall(k, *((k, 0) if side else (0, k)), w.laminate_id))
+                    here[k] = both[side]
+                    walls.append(MidlineWall(k, *((k, 0) if side else (0, k)), k))
                     sides.append((w.wall_id, side))
         if len(walls) < 2:
             continue
         ids = {k + 1: wall_id for k, (wall_id, _) in enumerate(sides)}
-        local = wall_ends(MidlineGeometry(points, walls), laminates)
+        local = wall_ends(MidlineGeometry(points, walls), here)
         for k, (wall_id, side) in enumerate(sides):
             end = local[k + 1][side]
             out[wall_id][side] = end if end.host is None else end._replace(host=ids[end.host])
     return out
 
 
-def _wall_cuts(section, laminates, lines: Sequence[WallLine], smooth: Sequence[Tuple[_End, _End]],
+def _wall_cuts(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine], smooth: Sequence[Tuple[_End, _End]],
                straining: bool) -> Tuple[Dict[int, List[Tuple[float, int]]], Dict[int, Array], Dict[int, Tuple[Tuple[float, float], float]]]:
     """Where each wall's own part starts, ends and carries another wall (``junctions="faces"``).
 
@@ -155,6 +158,7 @@ def _wall_cuts(section, laminates, lines: Sequence[WallLine], smooth: Sequence[T
     """
     ends = _ends_at_faces(section, laminates, lines)
     walls = {w.wall_id: (w, line) for w, line in zip(section.walls, lines)}
+    laminates_of = {w.wall_id: both for w, both in zip(section.walls, laminates)}
     places = {int(p): np.asarray(x, dtype=np.float64) for p, x in section.points.items()}
     cuts: Dict[int, List[Tuple[float, int]]] = {i: [] for i in walls}
     feet: Dict[Tuple[int, float], int] = {}
@@ -175,7 +179,7 @@ def _wall_cuts(section, laminates, lines: Sequence[WallLine], smooth: Sequence[T
             else:
                 host, under = walls[end.host]
                 foot = 0.0 if host.start == pid else 1.0
-                near = np.ptp(laminates[host.laminate_id].interfaces) if straining else 1e-9 * line.length
+                near = np.ptp(laminates_of[end.host][int(foot)].interfaces) if straining else 1e-9 * line.length
                 if abs(end.lean) > near:
                     foot += (1.0 - 2.0 * foot) * float(end.lean) / under.length
                     key = (end.host, round(foot, 9))
@@ -188,6 +192,30 @@ def _wall_cuts(section, laminates, lines: Sequence[WallLine], smooth: Sequence[T
                 grips[joint] = ((float(n_y), float(n_z)), max(float(end.grip), grips.get(joint, ((0.0, 0.0), 0.0))[1]))
             cuts[i].append((side + (1.0 - 2.0 * side) * clear / line.length, joint))
     return {i: sorted(c) for i, c in cuts.items()}, places, grips
+
+
+def _end_laminates(section, laminates: Mapping[int, Any], ramps: Mapping[int, Any]) -> List[Tuple[Any, Any]]:
+    """The laminates at the two ends of each wall."""
+    unknown = sorted(set(ramps) - {w.wall_id for w in section.walls})
+    if unknown:
+        raise ValueError(f"ramps given for walls {unknown} that the section does not have")
+    out = []
+    for w in section.walls:
+        lam = laminates[w.laminate_id]
+        far = ramps.get(w.wall_id, lam)
+        if [(p.material, ply_angle_rad(p)) for p in lam.lcm_plies] != [(p.material, ply_angle_rad(p)) for p in far.lcm_plies]:
+            raise ValueError(f"wall {w.wall_id}: the laminate at the end of a ramp needs the plies of laminate "
+                             f"{w.laminate_id}, in the same order and at the same angles; only thicknesses and the offset may differ")
+        out.append((lam, far))
+    return out
+
+
+def _between_laminates(a, b, u: float):
+    """The laminate a fraction ``u`` of the way from ``a`` to ``b``."""
+    from anisotropic_section_model.thin_walled import WallLaminate
+
+    plies = [type(p)(p.material, (1.0 - u) * p.thickness + u * q.thickness, p.angle, name=p.name) for p, q in zip(a.lcm_plies, b.lcm_plies)]
+    return WallLaminate(plies, a.shear_correction, (1.0 - u) * a.offset + u * b.offset)
 
 
 def _material(ply, materials: Optional[Mapping[object, SolidMaterial]]) -> AnySolidMaterial:
@@ -222,7 +250,10 @@ class WallMesh(WallThickening):
     Attributes
     ----------
     heights : list of (float, float)
-        The ply's lower and upper face above the reference line, per element.
+        The ply's lower and upper face above the reference line at the middle of the element, per element.
+    slopes : list of (float, float)
+        How much higher they are at the element's end than at its middle, where the laminate changes
+        along the wall (``ramps``). Empty if none does.
     joints : ndarray of int
         Per wall node, the section point it stands at when walls meet there, or -1.
     shear_scale : dict
@@ -247,10 +278,20 @@ class WallMesh(WallThickening):
     @classmethod
     def from_thin_walled(cls, section, laminates: Mapping[int, Any],  # type: ignore[override]
                          elements_along: int = 1, order: int = 4, materials: Optional[Mapping[object, SolidMaterial]] = None,
-                         corners: str = "rigid", junctions: str = "points") -> "WallMesh":
+                         corners: str = "rigid", junctions: str = "points",
+                         curves: Optional[Mapping[int, npt.ArrayLike]] = None,
+                         ramps: Optional[Mapping[int, Any]] = None) -> "WallMesh":
         """The walls of a ``thin_walled.MidlineGeometry`` with ``WallLaminate`` s, each wall
         ``elements_along`` elements of the given ``order``. Ply materials become
         ``SolidMaterial.from_ply`` unless ``materials`` maps a ply's material to one.
+
+        ``curves`` gives the walls that are curved: ``{wall id: points}``, one or more points
+        ``(y, z)`` on the wall's reference line between its section points, in order from
+        its start. The wall follows the cubic spline through them, with elements as curved (R2 section 3.14).
+
+        ``ramps`` gives the walls whose thickness changes along them: ``{wall id: WallLaminate at
+        the wall's end}``, with the plies of the wall's own laminate, which stands at its start, in other
+        thicknesses. Each ply's faces run straight from one to the other (R2 section 3.18).
 
         Two walls that turn by less than 30 degrees where they meet are one smooth wall.
         ``corners="rigid"`` keeps the angle between the others.
@@ -281,19 +322,24 @@ class WallMesh(WallThickening):
         for w in section.walls:
             for pid in (w.start, w.end):
                 count[pid] = count.get(pid, 0) + 1
-        lines = [WallLine(section.points[w.start], section.points[w.end]) for w in section.walls]
-        smooth = _smooth_pairs(section, laminates, lines)
-        cuts, places, grips = _wall_cuts(section, laminates, lines, smooth, corners == "straining") if junctions == "faces" else ({}, {}, {})
+        curves = dict(curves or {})
+        unknown = sorted(set(curves) - {w.wall_id for w in section.walls})
+        if unknown:
+            raise ValueError(f"curves given for walls {unknown} that the section does not have")
+        lines = [WallLine(section.points[w.start], section.points[w.end], curves.get(w.wall_id)) for w in section.walls]
+        ends = _end_laminates(section, laminates, ramps or {})
+        smooth = _smooth_pairs(section, ends, lines)
+        cuts, places, grips = _wall_cuts(section, ends, lines, smooth, corners == "straining") if junctions == "faces" else ({}, {}, {})
         nodes: List[Array] = []
         joints: List[int] = []
         offsets: List[Array] = []
         spans: List[Tuple[int, float]] = []
-        out: Dict[str, List[Any]] = {k: [] for k in ("elements", "ids", "theta", "alpha", "plies", "heights", "stations", "curved")}
+        out: Dict[str, List[Any]] = {k: [] for k in ("elements", "ids", "theta", "alpha", "plies", "heights", "stations", "curved", "slopes")}
         ids: Dict[object, int] = {}
         mats: Dict[int, Any] = {}
         station = 0
-        for number, (wall, w) in enumerate(zip(lines, section.walls)):
-            lam = laminates[w.laminate_id]
+        scales: Dict[int, Array] = {}
+        for number, (wall, w, (lam, far)) in enumerate(zip(lines, section.walls, ends)):
             # the wall's own part, cut where another wall stands on it: (fraction, joint) of each cut
             at = cuts.get(w.wall_id, [(0.0, w.start), (1.0, w.end)])
             n_elements = elements_along * (len(at) - 1)
@@ -309,9 +355,13 @@ class WallMesh(WallThickening):
                 joints.append(end if end >= 0 and count.get(end, 2) > 1 else -1)
                 away = nodes[-2] - places[end] if joints[-1] in places else np.zeros(2)
                 offsets.append(away if np.linalg.norm(away) > 1e-12 * wall.length else np.zeros(2))
-            z = lam.interfaces
             for e in range(n_elements):
                 start = first + e * order + e // elements_along
+                u, v = (spans[start + k][1] for k in (0, order))
+                z = lam.interfaces if far is lam else _between_laminates(lam, far, 0.5 * (u + v)).interfaces
+                rise = np.zeros_like(z) if far is lam else 0.5 * (v - u) * (far.interfaces - lam.interfaces)
+                if far is not lam:
+                    scales[station] = _shear_scale(_between_laminates(lam, far, 0.5 * (u + v)), materials)
                 t = nodes[2 * (start + order)] - nodes[2 * start]
                 conn = 2 * (start + np.repeat(np.arange(order + 1), 2)) + np.tile([0, 1], order + 1)
                 for k, ply in enumerate(lam.lcm_plies):
@@ -324,12 +374,14 @@ class WallMesh(WallThickening):
                     out["alpha"].append(float(np.degrees(np.arctan2(t[1], t[0]))))
                     out["plies"].append((int(w.laminate_id), k))
                     out["heights"].append((float(z[k]), float(z[k + 1])))
+                    out["slopes"].append((float(rise[k]), float(rise[k + 1])))
                     out["stations"].append(station)
                     out["curved"].append(wall.curve is not None)
                 station += 1
         mesh = cls(np.array(nodes), out["elements"], ["wall"] * len(out["elements"]), out["ids"], out["theta"],
                    out["alpha"], mats, section_id=getattr(section, "section_id", None), plies=out["plies"],
-                   stations=out["stations"], heights=out["heights"], joints=np.array(joints, dtype=np.int64), spans=spans,
+                   stations=out["stations"], heights=out["heights"], slopes=out["slopes"] if ramps else [],
+                   _station_scale=scales, joints=np.array(joints, dtype=np.int64), spans=spans,
                    walls=[(int(w.start), int(w.end), int(w.laminate_id)) for w in section.walls],
                    offsets=np.array(offsets), grips=grips, curved=out["curved"], thickens=corners == "straining",
                    shear_scale={int(i): _shear_scale(laminates[i], materials)
@@ -337,8 +389,8 @@ class WallMesh(WallThickening):
         if mesh.n_parts() > 1:
             raise ValueError(f"section {mesh.section_id}: its walls are not joined into one piece")
         if corners == "straining":
-            mesh._corner_laws(laminates, materials, {_point(section, a) for a, _ in smooth})
-            mesh._find_joint_laws(laminates, materials)
+            mesh._corner_laws(ends, materials, {_point(section, a) for a, _ in smooth})
+            mesh._find_joint_laws(ends, materials)
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
         mesh._tilt(_tilts(mesh.smooth, lines))
         return mesh

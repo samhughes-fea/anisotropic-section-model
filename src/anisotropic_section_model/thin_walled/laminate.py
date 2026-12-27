@@ -48,11 +48,8 @@ from typing import Any, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model.laminate_kinematics import FSDTModel, integrate_abd
-from laminate_constitutive_model.laminate_materials import MaterialCard
-from laminate_constitutive_model.laminate_materials_3d import ElasticProperties3D
-from laminate_constitutive_model.laminate_mechanics import Laminate, shear_transformation, strain_transformation
-from laminate_constitutive_model.laminate_mechanics import Ply as LcmPly
+from laminate_constitutive_model import (ElasticProperties3D, FSDTModel, Laminate, MaterialCard, Ply as LcmPly,
+                                         integrate_abd, shear_transformation, strain_transformation)
 
 DEFAULT_SHEAR_CORRECTION = 5.0 / 6.0
 _SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
@@ -192,7 +189,7 @@ class WallLaminate:
                   beta: float = 0.0) -> "WallLaminate":
         """Single isotropic ply of the given thickness; ``alpha`` [1/K] and ``beta`` [-] are its
         thermal and moisture expansion coefficients (default none)."""
-        from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties
+        from laminate_constitutive_model import HygrothermalProperties
 
         G = E / (2.0 * (1.0 + nu))
         ht = HygrothermalProperties(alpha, alpha, beta1=beta, beta2=beta) if (alpha or beta) else None

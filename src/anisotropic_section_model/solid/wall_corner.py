@@ -25,7 +25,7 @@ import numpy as np
 import numpy.typing as npt
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
-from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+from laminate_constitutive_model import bond_matrix_3d
 
 from anisotropic_section_model.solid.material import material_axes
 

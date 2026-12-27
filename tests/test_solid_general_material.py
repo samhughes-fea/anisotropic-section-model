@@ -15,10 +15,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from laminate_constitutive_model import AnisotropicProperties3D, HygrothermalProperties
-from laminate_constitutive_model.laminate_materials_3d import bond_matrix_3d
+from laminate_constitutive_model import AnisotropicProperties3D, HygrothermalProperties, Ply, bond_matrix_3d
 
-from laminate_constitutive_model.laminate_mechanics import Ply
 from anisotropic_section_model import axes
 from anisotropic_section_model.solid import (GeneralSolidMaterial, SolidMaterial, SolidSectionAnalysis, material_axes,
                                              material_from_card)

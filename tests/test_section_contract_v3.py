@@ -7,7 +7,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import SECTION_API_VERSION, axes
 from anisotropic_section_model.section_analysis import MASS_KEYS, SECTION_CONSTANTS, SectionAnalysis, _convert
 from anisotropic_section_model.solid.mesh import SectionMesh

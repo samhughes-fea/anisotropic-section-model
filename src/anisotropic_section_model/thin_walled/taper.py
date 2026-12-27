@@ -263,7 +263,7 @@ def taper_derivative(taper: SectionTaper, d) -> SectionTaper:
         row = taper.ply_rates.get((int(p.laminate_id), int(p.ply), str(p.kind)))
         return SectionTaper.zero() if row is None else SectionTaper.from_row(row)
     if taper.source is not None:
-        from anisotropic_section_model.solid.taper import solid_taper_derivative
+        from anisotropic_section_model.solid import solid_taper_derivative
 
         return solid_taper_derivative(taper, d.parameter)
     if taper.parts is None:

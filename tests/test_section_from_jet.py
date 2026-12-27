@@ -6,7 +6,7 @@ field's gap bound."""
 import pytest
 
 from anisotropic_section_model import ThinWalledSection
-from shell_fem import Laminate, create_default_library
+from laminate_constitutive_model import Laminate, create_default_library
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from laminate_binding import by_kind  # noqa: E402
 

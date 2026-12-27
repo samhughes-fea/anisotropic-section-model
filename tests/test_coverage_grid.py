@@ -20,9 +20,8 @@ from typing import Callable, Dict, Optional, Tuple
 
 import numpy as np
 import pytest
-from laminate_constitutive_model import DampingProperties, HygrothermalProperties, HygrothermalState
+from laminate_constitutive_model import DampingProperties, HygrothermalProperties, HygrothermalState, Ply
 
-from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes

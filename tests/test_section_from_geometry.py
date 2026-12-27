@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model import ThinWalledSection
-from shell_fem import BladeBuilder, FSDTModel, Laminate, create_default_library
+from laminate_constitutive_model import FSDTModel, Laminate, create_default_library
+from shell_fem import BladeBuilder
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel import SYSTEM_TYPE_LAYOUT_KEYS
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh

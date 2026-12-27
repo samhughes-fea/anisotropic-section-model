@@ -40,7 +40,8 @@
   they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
-  do. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
+  do; shear-deformable ones can be curved (`curves=`, R2 section 3.14) where you give points on them,
+  and their laminate can thicken along them (`ramps=`, section 3.18). The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
@@ -55,6 +56,11 @@
   give different thickness derivatives of the same section: each is the exact derivative
   of its own family of sections. Per-ply velocities need geometry kernel 0.9.16; on
   0.9.15 a kernel mesh whose walls have several plies carries none.
+  Plies that end inside a wall need a kernel with `section_solid_mesh(extents=)` and
+  `laminate_for=` ([U3](U3_how_to.md)). A layer key that has different plies in different
+  stacks leaves the mesh without thickness velocities (ply angles still have derivatives),
+  and the kernel's fibre angles along a wall are not read: every ply has the angle its
+  laminate gives it.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:

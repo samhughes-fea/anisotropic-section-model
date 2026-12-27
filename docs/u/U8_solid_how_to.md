@@ -128,8 +128,7 @@ A field that varies over the section is a `LinearSectionField`, a state per mate
 Two things follow from the free beam, both on the engine:
 
 ```python
-from anisotropic_section_model.solid.hygrothermal import HygrothermalEndZone
-from anisotropic_section_model.solid.hygrothermal_rate import hygrothermal_gradient
+from anisotropic_section_model.solid import HygrothermalEndZone, hygrothermal_gradient
 
 # a temperature that also changes along the beam, here by 5 K/m
 along = hygrothermal_gradient(an, cooling, HygrothermalState(delta_temperature=5.0))
@@ -286,7 +285,7 @@ finite-element peak depends on the mesh. `corner_field` fits the singular field,
 average over a distance converges ([R18](../r/R18_corners_and_jumps.md) section 3.4):
 
 ```python
-from anisotropic_section_model.solid.structured import graded, rectangle_patch, structured_mesh
+from anisotropic_section_model.solid import graded, rectangle_patch, structured_mesh
 
 t, b = 1.0e-3, 8.0e-3                                   # ply thickness and half width of a [45/-45]s strip
 ply = material_from_card(card)
@@ -332,7 +331,7 @@ one more, a ply's tilt. The derivatives are exact, on straight, curved, twisted 
 sections ([R8](../r/R8_layup_derivatives.md) sections 3.9 to 3.16):
 
 ```python
-from anisotropic_section_model.solid.layup_sensitivity import TiltParameter
+from anisotropic_section_model.solid import TiltParameter
 from anisotropic_section_model.thin_walled import LayupParameter, section_analysis_derivative
 
 p = LayupParameter(laminate_id=0, ply=0, kind="angle")          # per degree; "thickness" is per metre

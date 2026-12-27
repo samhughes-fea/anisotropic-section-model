@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 import scipy.linalg as sl
-from laminate_constitutive_model.laminate_kinematics import FSDTModel
+from laminate_constitutive_model import FSDTModel
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid.mesh import SectionMesh

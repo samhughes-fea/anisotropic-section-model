@@ -52,7 +52,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from laminate_constitutive_model.laminate_mechanics import Laminate, Ply
+from laminate_constitutive_model import Laminate, Ply
 
 __all__ = ["BOND_KIND", "TRAILING_EDGE_BOND_RULES", "BondSegment", "MedialTrailingEdge", "medial_trailing_edge",
            "pressed_bond_laminate", "pressed_skin_laminate"]

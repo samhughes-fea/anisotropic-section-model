@@ -17,7 +17,7 @@ pytest.importorskip("implicit_geometry_kernel")
 
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
 
-from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import axes  # noqa: E402
 from anisotropic_section_model.solid.from_geometry import (  # noqa: E402
     section_mesh_from_cut,

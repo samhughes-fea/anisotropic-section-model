@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from typing import Callable
 
-from shell_fem import Laminate, PcompAssignment
+from laminate_constitutive_model import Laminate
+from shell_fem import PcompAssignment
 
 
 def mould_line_assignments(shell_mesh, laminate_for: Callable[[int], Laminate]):

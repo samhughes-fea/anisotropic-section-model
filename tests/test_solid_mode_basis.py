@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import scipy.linalg as sla
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import SECTION_API_VERSION
 from anisotropic_section_model.section_analysis import SectionAnalysis, _D6
 from anisotropic_section_model.solid.mesh import SectionMesh
