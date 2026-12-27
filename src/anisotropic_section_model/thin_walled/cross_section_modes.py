@@ -85,6 +85,7 @@ from scipy.linalg import eigh, null_space, qr, solve_triangular, svd
 
 from laminate_constitutive_model import FSDTModel
 
+from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
 
@@ -751,18 +752,40 @@ class CrossSectionModes:
         return 0.5 * (M + M.T)
 
     def shape_moments(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
-        """Moments of each field of the mass order over the section, ``(n, 30)``: the integrals
-        of its three displacement components against the ten monomials of degree up to 3 in
-        the section coordinates scaled to its bounding box (``gbt_alignment``)."""
-        X, Om = self._check(n_modes), self._check_warping(n_shear)
+        """Moments of each field of the mass order over the section, ``(n, 3 N_MOMENTS)``: the
+        integrals of its three displacement components against ``_monomials`` of the section
+        coordinates scaled to its bounding box (``gbt_alignment``)."""
+        return self._moments(self._check(n_modes), self._check_warping(n_shear))
+
+    def _moments(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
+        """``shape_moments`` of the modes ``X`` (frame DOFs) and the warping fields ``Om``."""
         n = 6 + Om.shape[1] + 2 * X.shape[1]
         pts = [g.position for g in self.analysis._gauss_points]
         c, h = _box(np.array(pts))
-        out = np.zeros((n, 30))
+        out = np.zeros((n, 3 * N_MOMENTS))
         for g in self.analysis._gauss_points:
             Pi, _ = self._displacement_map(g, X, Om)
-            out += g.weight * np.kron(Pi.T, _monomials((np.asarray(g.position) - c) / h)[None, :]).reshape(n, 30)
+            out += g.weight * np.kron(Pi.T, _monomials((np.asarray(g.position) - c) / h)[None, :]).reshape(n, 3 * N_MOMENTS)
         return out
+
+    @cached_property
+    def _motion_map(self) -> npt.NDArray[np.float64]:
+        """The frame DOFs' in-plane displacement ``(y, z)`` at three points of each frame element, weighted
+        so that its sum of squares is the mean square over the walls. The points are material
+        ones, so sections with the same walls compare point by point (``gbt_alignment.metric_turn``)."""
+        xg, wg = np.polynomial.legendre.leggauss(3)
+        out = np.zeros((6 * len(self._elements), self.n_frame_dof))
+        for k, e in enumerate(self._elements):
+            d = self._element_dofs(e)
+            for i, (x, w) in enumerate(zip(xg, wg)):
+                f = self._fields(e, 0.5 * (1.0 + x))
+                out[np.ix_([6 * k + 2 * i, 6 * k + 2 * i + 1], d)] += np.sqrt(0.5 * w * e["le"]) * (
+                    np.outer(e["t"], f["v"]) + np.outer(e["n"], f["w"]))
+        return out / np.sqrt(sum(e["le"] for e in self._elements))
+
+    def alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float = 1.0) -> "GBTFields":
+        """The modes ``X`` (frame DOFs) and warping fields ``Om`` as ``gbt_alignment.align_gbt_pair`` compares them."""
+        return GBTFields(self.node_xy - self.node_xy.mean(axis=0), self._motion_map @ X, np.array(Om), self._moments(X, Om), match)
 
     def geometric_tensor(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """Second-order (geometric) terms of the in-plane motion, linear in the GBT strains.
@@ -857,7 +880,17 @@ def _box(points: np.ndarray):
     return 0.5 * (lo + hi), np.maximum(0.5 * (hi - lo), 1e-12)
 
 
+#: harmonics of the angle round the section's centre in a field's signature
+_HARMONICS = 16
+#: functions a field's displacement components are integrated against (``_monomials``)
+N_MOMENTS = 10 + 2 * (_HARMONICS - 1)
+
+
 def _monomials(q: np.ndarray) -> np.ndarray:
-    """The ten monomials of degree up to 3 in ``q = (y, z)``."""
+    """The ten monomials of degree up to 3 in ``q = (y, z)``, then ``cos`` and ``sin`` of 2 to
+    ``_HARMONICS`` times the angle of ``q`` about the origin. The monomials tell the fields that
+    move the whole section apart, the harmonics those with several waves round its outline, which
+    have next to no low moments."""
     y, z = q
-    return np.array([1.0, y, z, y * y, y * z, z * z, y**3, y * y * z, y * z * z, z**3])
+    n = np.arange(2, _HARMONICS + 1) * np.arctan2(z, y)
+    return np.concatenate([[1.0, y, z, y * y, y * z, z * z, y**3, y * y * z, y * z * z, z**3], np.cos(n), np.sin(n)])
