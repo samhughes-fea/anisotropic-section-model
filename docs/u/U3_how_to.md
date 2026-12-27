@@ -121,6 +121,30 @@ What the solid engine does beyond the 6 × 6 is in [U8](U8_solid_how_to.md): cur
 tapered beams, thermal and distributed loads, end effects, mode bases, frequencies, corners,
 ply drops, and their layup derivatives.
 
+### Plies that end inside a wall
+
+When plies drop around the arc, a wall's laminate changes along it. The kernel takes such
+layers as `extents` (a kernel with `section_solid_mesh(extents=)`), and
+`laminate_for(keys, thicknesses, z)` gives the laminate of each stack of layers, innermost
+first: the callable that `ThinWalledSection.from_layered_cut` takes, so one ply book serves
+both engines. The mesh is made twice, once to learn which stacks the walls have and once
+with their plies:
+
+```python
+from anisotropic_section_model.solid.from_kernel import kernel_stack_split
+
+stacks = section_solid_mesh(cut, order=2, regions="walls", extents=extents)
+kernel_mesh = section_solid_mesh(cut, order=2, regions="walls", extents=extents,
+                                 split=kernel_stack_split(stacks, laminate_for))
+solid = SolidSection.from_kernel_mesh(kernel_mesh, laminate_for=laminate_for, origin=cut.offset)
+```
+
+Each layer key is a laminate of its own on the mesh, so a ply that runs through several
+stacks is one `(laminate_id, ply)` and one design variable. Where `laminate_for` gives a
+layer other plies in one stack than in another, the mesh carries the interfaces of both and
+has no ply-thickness derivatives. With `extents=[]` the section is the one `laminates`
+gives, to 1e-9.
+
 ## Give a section to 1d-fem
 
 1d-fem reads a `section_analysis.SectionAnalysis` in frame B (section contract v3,
