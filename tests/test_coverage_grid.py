@@ -22,6 +22,7 @@ import numpy as np
 import pytest
 from laminate_constitutive_model import DampingProperties, HygrothermalProperties, HygrothermalState
 
+from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
@@ -206,10 +207,10 @@ from anisotropic_section_model.solid.section_loads_derivative import section_loa
 from anisotropic_section_model.solid.spectrum_derivative import _area, spectrum_derivative  # noqa: E402
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
-from anisotropic_section_model.thin_walled.laminate import Ply, PlyMaterial  # noqa: E402
+from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_analysis_derivative  # noqa: E402
 
-_CFRP = PlyMaterial(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
+_CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 _STRENGTH = material_strength(Xt=1.5e9, Xc=1.2e9, Yt=50e6, Yc=200e6, S12=80e6)
 _PLIES = [(30.0, 1e-3), (-30.0, 1e-3), (0.0, 1e-3), (60.0, 1e-3)]
 _GEOMETRY = MidlineGeometry({1: (-0.1, -0.05), 2: (0.1, -0.05), 3: (0.1, 0.05), 4: (-0.1, 0.05)},
@@ -234,7 +235,7 @@ def _box_mesh(param=None, h=0.0) -> SectionMesh:
     plies = [(a + (h if param is not None and param.kind == "angle" and j == param.ply else 0.0),
               t + (h if param is not None and param.kind == "thickness" and j == param.ply else 0.0))
              for j, (a, t) in enumerate(_PLIES)]
-    mesh = SectionMesh.from_thin_walled(_GEOMETRY, {1: WallLaminate([Ply(_CFRP, a, t) for a, t in plies])},
+    mesh = SectionMesh.from_thin_walled(_GEOMETRY, {1: WallLaminate([Ply(_CFRP, t, a) for a, t in plies])},
                                         elements_along=2)
     if param is not None and param.kind == "tilt":
         tag = (param.laminate_id, param.ply)
@@ -601,6 +602,12 @@ D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
            "force_rate": 1e-13, "lam_rate": 3e-9, "lam_shift": 3e-9, "transport": 1e-7,
            "mass_blocks": 5e-10, "warping_inertia": 3e-10}
 
+#: the same on a tapered section, whose first-order part is solved for a hundredth of the taper and scaled
+#: up (R15 section 6b): a hundred times the round-off, 4e-9 of the twist (one standard deviation)
+D_NOISE_TAPERED = {"free_strains": 2e-8, "forces": 2e-8, "strain_offset": 2e-8, "force_rate": 2e-8,
+                   "displacement": 2e-8, "stresses": 2e-8,
+                   "load geometric lateral": 5e-8}
+
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
 @pytest.mark.parametrize("geometry", list(D_GEOMETRIES))
@@ -628,5 +635,8 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
         fd = (vals[-2][key] - 8.0 * vals[-1][key] + 8.0 * vals[1][key] - vals[2][key]) / (12.0 * h)
         # a derivative that vanishes (the mass under an angle) is compared with the value's size
         scale = max(np.abs(fd).max(), 1e-5 * np.abs(base[key]).max())
-        noise = D_NOISE.get(key, D_NOISE.get(key.rsplit(" ", 1)[-1], 0.0)) * np.abs(base[key]).max() / h
+        noise = D_NOISE.get(key, D_NOISE.get(key.rsplit(" ", 1)[-1], 0.0))
+        if geometry.startswith("tapered"):
+            noise = max(noise, D_NOISE_TAPERED.get(key, 0.0), D_NOISE_TAPERED.get(key.rsplit(" ", 1)[-1], 0.0))
+        noise *= np.abs(base[key]).max() / h
         assert np.abs(ex - fd).max() <= 3e-5 * scale + noise, f"{key}: {np.abs(ex - fd).max() / scale:.1e}"

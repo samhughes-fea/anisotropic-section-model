@@ -246,7 +246,7 @@ that is made thicker on a blade whose outer shape is fixed follows the mould lin
 `solid.SolidSectionAnalysis` (`stiffness`, `flexibility`, `classical_stiffness`,
 `shear_centre`, `tension_centre`, `warping_constant`, `mass_properties`,
 `point_stresses`, `stress_at`); `solid.SolidMaterial`, `solid.GeneralSolidMaterial`,
-`solid.material_from_card` and `solid.material_axes`, `solid.bond_matrix` (R3.1, R3.2);
+`solid.material_from_card` and `solid.material_axes` (R3.1, R3.2);
 `solid.SectionMesh` (its `tilt`, `with_tilt` and `with_helical_fibres`) with its builders
 (`from_thin_walled`, `from_gmsh`, `from_kernel`, `solid.structured`, `solid.from_geometry`);
 `solid.from_kernel`: `kernel_layer_split`, `kernel_mesh_fields` (R3.9) and

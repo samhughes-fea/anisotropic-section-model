@@ -17,6 +17,8 @@
   is 1d-fem's ([D10](../d/D10_package_boundary.md)). On solid sections `with_taper`'s
   Resal coupling overstates the first-order taper (about twice, on a tapered strip);
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
+  A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
+  when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
   `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).
@@ -26,12 +28,16 @@
   (`gbt_wall_theory="mindlin"`), which shear in ring bending. Shear-deformable walls for the
   section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
   [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved and twisted sections,
-  with thermal and moisture loads, decaying modes and mode bases
-  (`from_thin_walled(mode_basis=)`); tapered sections and loads along the beam are not built on
-  them yet. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
+  with thermal and moisture loads, loads along the beam, decaying modes and mode bases
+  (`from_thin_walled(mode_basis=)`); tapered sections are not built on them yet. Webs run to the middle
+  of thick caps there, up to 56 % too soft in shear; the Kirchhoff walls have `junctions="faces"` for that. Pressure on
+  a box with off-axis plies needs corners that change their angle (`corners="straining"`, R2
+  section 3.13, [example 64](../../examples/64_corner_boxes/)): the default rigid ones lose most of the twist it gives. With straining
+  corners the twist is within 4 % of a 2D mesh's on thin walls, 6 % where a 4 mm wall meets a 10 mm one. Joints of
+  three or more walls stay rigid: a two-cell box with ±45° walls loses 15 % of its shear stiffness and half of the pressure twist there. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
   a sandwich box, whose corners give. On open sections
-  they are 2 to 4 % soft in torsion, and their corners do not spring in with temperature as a
-  solid corner does. Curved walls
+  they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
+  solid corner does (`corners="straining"` ones do). Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in
@@ -121,11 +127,10 @@
   Taper is solved to first order, or to second order for the 6 × 6, stresses and their derivatives
   (`taper_order=2`, [R9](../r/R9_pretwist_taper.md) section 3.6). Prestress and spin act on the
   undeformed section: centrifugal untwist is the beam code's.
-- **Known defects.** The [bug log](../d/D6_bug_log.md) lists the open ones. Two matter when you give
-  a tapered section to a beam code: its mode basis is not accurate enough along a span
-  ([SM-024](../d/D6_bug_log.md#sm-024); build the basis on the prismatic section for now), and a blade
-  cut that is prebent, pretwisted and tapered at once carries round-off of 3e-5 in its 6 × 6
-  ([SM-020](../d/D6_bug_log.md#sm-020)).
+- **Known defects.** The [bug log](../d/D6_bug_log.md) lists the open ones. One matters when you
+  give a tapered blade to a beam code: a `"solid_gbt"` mode basis can change its number of fields
+  between neighbouring stations, and `align_mode_basis` then refuses the pair
+  ([SM-028](../d/D6_bug_log.md#sm-028)). Use the `"beam"` or `"spectral"` basis there.
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).

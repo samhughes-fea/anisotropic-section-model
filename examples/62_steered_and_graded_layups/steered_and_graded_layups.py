@@ -15,8 +15,8 @@ turning plies and ``stiffness_rates=`` for a graded material. This example:
 2. **A sandwich strip whose bottom face stiffens along the span** (to 1.5 times over 6 m):
    the energy in a slab of the strip against plane-stress elasticity with the modulus
    graded at every Gauss point.
-3. **Two exact properties**: a uniformly heated graded section stays stress free (to second
-   order in the grading), and one loss factor on a steered section gives
+3. **Two exact properties**: a uniformly heated graded section stays stress free, and one
+   loss factor on a steered section gives
    ``damping = eta * stiffness``.
 """
 
@@ -315,10 +315,8 @@ def check(r: dict) -> Checks:
     c.true("graded face: the prismatic station misses over 1e-4", abs(g["prismatic"]) > 1e-4, ref="plane-stress FE",
            value=abs(g["prismatic"]))
     e = r["exact"]
-    c.true("uniform heating of a graded section: stresses below 1e-4 of E alpha dT", e["heated"][0] < 1e-4,
-           ref="free expansion", value=e["heated"][0])
-    c.close("uniform heating: stresses second order in the grading", e["heated"][0] / e["heated"][1], 4.0, 0.1,
-            ref="free expansion")
+    c.close("uniform heating of a graded section: stresses over E alpha dT", max(e["heated"]), 0.0, 1e-9,
+            ref="free expansion", scale=1.0)
     c.close("one loss factor on a steered section: damping = eta K", e["damping"], 0.0, 1e-9,
             ref="correspondence principle", scale=1.0)
     return c

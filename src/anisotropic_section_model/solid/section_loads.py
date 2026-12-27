@@ -80,8 +80,8 @@ import numpy.typing as npt
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
-from anisotropic_section_model.solid.elements import quadrature, shape
-from anisotropic_section_model.solid.mesh import SectionMesh
+from anisotropic_section_model.solid.mesh import OutlineEdge, SectionMesh
+from anisotropic_section_model.solid.section_analysis import _SLIGHT
 from anisotropic_section_model.solid.spectrum import SectionSpectrum
 from anisotropic_section_model.stage_log import stage
 
@@ -115,6 +115,29 @@ def boundary_edges(mesh: SectionMesh) -> List[Tuple[int, Tuple[int, ...]]]:
     return [(e, nodes) for e, nodes, key in edges if count[key] == 1 and not set(nodes) <= tied]
 
 
+def _outline(mesh: SectionMesh) -> List[OutlineEdge]:
+    """The outline as edges to integrate over: ``(nodes, mid-point, [(w, N, dN), ...])`` with
+    ``N`` the shape functions of ``nodes`` at a Gauss point and ``dN`` their derivatives
+    counter-clockwise round the material (``boundary_edges``; ``WallMesh.outline``)."""
+    own = mesh.outline()
+    if own is not None:
+        return own
+    out: List[OutlineEdge] = []
+    for _, nodes in boundary_edges(mesh):
+        X = mesh.nodes[list(nodes)]
+        points: List[Tuple[float, npt.NDArray[np.float64], npt.NDArray[np.float64]]] = []
+        for s, w in zip(_GAUSS_S, _GAUSS_W):
+            if len(nodes) == 3:
+                N = np.array([0.5 * s * (s - 1.0), 0.5 * s * (s + 1.0), 1.0 - s * s])
+                dN = np.array([s - 0.5, s + 0.5, -2.0 * s])
+            else:
+                N = np.array([0.5 * (1.0 - s), 0.5 * (1.0 + s)])
+                dN = np.array([-0.5, 0.5])
+            points.append((float(w), N, dN))
+        out.append((np.array(nodes, dtype=np.int64), X[2] if len(nodes) == 3 else 0.5 * (X[0] + X[1]), points))
+    return out
+
+
 def _engine_rates(initial_curvature: Optional[Sequence[float]]) -> Tuple[float, float, float]:
     """The engine-frame rates ``(k1, k2, k3)`` of ``initial_curvature`` ``(k_X, k_Y, k_Z)``
     (frame B), as ``SolidSectionAnalysis`` takes them; zero when ``None``."""
@@ -144,7 +167,8 @@ def _tapered(mesh: SectionMesh, taper_rates: npt.ArrayLike,
     here = build(mesh, V)
     up = build(dataclasses.replace(mesh, nodes=mesh.nodes + h * V), V)
     down = build(dataclasses.replace(mesh, nodes=mesh.nodes - h * V), V)
-    return SectionLoad(here.force, here.rate + (up.force - down.force) / (2.0 * h))
+    change = (up.force - down.force) / (2.0 * h)
+    return SectionLoad(here.force, here.rate + change, (here.force - build(mesh, 0.0 * V).force, change))
 
 
 @dataclass
@@ -158,21 +182,37 @@ class SectionLoad:
         mesh's axes (``x`` along the beam).
     rate : array (n_nodes, 3)
         Their change per unit length along the beam [N/m^2] (zero for a uniform load).
+    from_taper : pair of arrays (n_nodes, 3), optional
+        The parts of ``force`` and ``rate`` that the beam's taper gives (the lean of a loaded
+        surface, the growth of the section), as the constructors find them with ``taper_rates``.
+        They are taken with the first order of the taper (R15 section 6b). ``None`` for no such part.
     """
 
     force: npt.NDArray[np.float64]
     rate: Any = None
+    from_taper: Any = None
 
     def __post_init__(self) -> None:
         self.force = np.array(self.force, dtype=np.float64).reshape(-1, 3)
         self.rate = (np.zeros_like(self.force) if self.rate is None
                      else np.array(self.rate, dtype=np.float64).reshape(self.force.shape))
+        if self.from_taper is not None:
+            self.from_taper = tuple(np.array(f, dtype=np.float64).reshape(self.force.shape) for f in self.from_taper)
+
+    def _parts(self) -> Tuple["SectionLoad", Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]:
+        """The load without what the taper gives it, and that part ``(force, rate)``."""
+        f, r = (0.0 * self.force, 0.0 * self.rate) if self.from_taper is None else self.from_taper
+        return SectionLoad(self.force - f, self.rate - r), (f, r)
 
     def __add__(self, other: "SectionLoad") -> "SectionLoad":
-        return SectionLoad(self.force + other.force, self.rate + other.rate)
+        taper = None
+        if self.from_taper is not None or other.from_taper is not None:
+            taper = tuple(a + b for a, b in zip(self._parts()[1], other._parts()[1]))
+        return SectionLoad(self.force + other.force, self.rate + other.rate, taper)
 
     def __mul__(self, s: float) -> "SectionLoad":
-        return SectionLoad(s * self.force, s * self.rate)
+        taper = None if self.from_taper is None else tuple(s * f for f in self.from_taper)
+        return SectionLoad(s * self.force, s * self.rate, taper)
 
     __rmul__ = __mul__
 
@@ -197,9 +237,7 @@ class SectionLoad:
         wide end), and the load's ``rate`` is its change as the outline moves (R15 section
         6b)."""
         picked = []
-        for i, (_, nodes) in enumerate(boundary_edges(mesh)):
-            X = mesh.nodes[list(nodes)]
-            mid = X[2] if len(nodes) == 3 else 0.5 * (X[0] + X[1])
+        for i, (_, mid, _) in enumerate(_outline(mesh)):
             if where is None or where(float(mid[0]), float(mid[1])):
                 picked.append(i)
         if taper_rates is not None:
@@ -212,18 +250,12 @@ class SectionLoad:
         k1, k2, k3 = _engine_rates(initial_curvature)
         f = np.zeros((mesh.nodes.shape[0], 3))
         chosen = set(picked)
-        for i, (_, nodes) in enumerate(boundary_edges(mesh)):
+        for i, (nodes, _, points) in enumerate(_outline(mesh)):
             if i not in chosen:
                 continue
-            X = mesh.nodes[list(nodes)]
-            Vn = None if rates is None else rates[list(nodes)]
-            for s, w in zip(_GAUSS_S, _GAUSS_W):
-                if len(nodes) == 3:
-                    N = np.array([0.5 * s * (s - 1.0), 0.5 * s * (s + 1.0), 1.0 - s * s])
-                    dN = np.array([s - 0.5, s + 0.5, -2.0 * s])
-                else:
-                    N = np.array([0.5 * (1.0 - s), 0.5 * (1.0 + s)])
-                    dN = np.array([-0.5, 0.5])
+            X = mesh.nodes[nodes]
+            Vn = None if rates is None else rates[nodes]
+            for w, N, dN in points:
                 y, z = N @ X
                 ty, tz = dN @ X
                 # outward normal times the surface's Jacobian: t x X_x, the tangent turned
@@ -234,7 +266,7 @@ class SectionLoad:
                     vy, vz = N @ Vn
                     axial += ty * vz - tz * vy
                 traction = -float(_value(p, y, z)) * np.array([axial, sg * tz, -sg * ty])
-                f[list(nodes)] += w * np.outer(N, traction)
+                f[nodes] += w * np.outer(N, traction)
         return cls(f)
 
     @classmethod
@@ -244,11 +276,10 @@ class SectionLoad:
         _, k2, k3 = _engine_rates(initial_curvature)
         f = np.zeros((mesh.nodes.shape[0], 3))
         r = np.zeros_like(f)
-        for e, (conn, kind) in enumerate(zip(mesh.elements, mesh.kinds)):
+        for e, conn in enumerate(mesh.elements):
             X = mesh.nodes[conn]
-            pts, wts = quadrature(kind)
-            for pt, w in zip(pts, wts):
-                N, dN = shape(kind, *pt)
+            for pt, w in zip(*mesh.element_quadrature(e)):
+                N, dN = mesh.element_shape(e, *pt)
                 y, z = N @ X
                 wj = w * np.linalg.det(dN @ X) * (1.0 - y * k3 + z * k2)      # dA sqrt(g)
                 f[conn] += wj * np.outer(N, density(e, y, z))
@@ -320,6 +351,12 @@ class SectionLoad:
                          (y * fz - z * fy).sum()])
 
 
+def _extrapolate(station, near):
+    """What the station's value ``station`` becomes with the whole taper, from its value ``near`` with
+    ``_SLIGHT`` of it: the first order in the taper."""
+    return station + (near - station) / _SLIGHT
+
+
 @dataclass
 class LoadResponse:
     """The section's response to a ``SectionLoad`` at ``x = 0``, with no section force.
@@ -356,7 +393,6 @@ class SectionLoads:
     """
 
     def __init__(self, analysis) -> None:
-        analysis.mesh.require("a load distributed along the beam")
         self.analysis = analysis
         self._spectrum = SectionSpectrum(analysis, n_modes=1)
         #: the prismatic station the pencil is built on (``analysis`` unless tapered)
@@ -412,7 +448,7 @@ class SectionLoads:
         L = self._spectrum.length
         Fg = np.zeros((6, an.n_full))
         Fd = np.zeros((6, an.n_full))
-        for k, p in enumerate(an._points):
+        for k, p in enumerate(an._energy_points):
             R = rows(k, p)
             Fg[:, p.dofs] += R @ p.B
             Fd[:, p.dofs] += R @ p.Nx / L
@@ -423,7 +459,7 @@ class SectionLoads:
         n, L = self._spectrum.n, self._spectrum.length
         g = an.T @ z[:n]
         gd = an.T @ z[n:] / L
-        return [p.B @ g[p.dofs] + p.Nx @ gd[p.dofs] for p in an._points]
+        return [p.B @ g[p.dofs] + p.Nx @ gd[p.dofs] for p in an._energy_points]
 
     @cached_property
     def _force_map(self) -> npt.NDArray[np.float64]:
@@ -480,10 +516,7 @@ class SectionLoads:
     def _rigid_fit(self) -> npt.NDArray[np.float64]:
         """``(6, n)``: the beam's rigid motion ``c`` of a free warping vector ``g``, the
         mass-weighted fit ``SolidSectionAnalysis`` uses (unit density)."""
-        an = self.analysis
-        D = an._matrices["D_modes"]
-        R = an.node_map.restrict(an._full_modes)
-        return np.linalg.pinv(D.T @ R, rcond=1e-12) @ D.T
+        return np.asarray(self.analysis._rigid_fit)
 
     # ------------------------------------------------------------------ #
     # Solution
@@ -534,14 +567,17 @@ class SectionLoads:
             Q.append(Nc @ Q[-1] + (h[k] if k < K else 0.0))
         return P, Phi, Q
 
-    def _tapered_solve(self, load: SectionLoad, targets=None, quadratic=None, n_out: int = 2):
+    def _tapered_solve(self, load: SectionLoad, targets=None, first=None, n_out: int = 2):
         """Taylor coefficients of the state at the station of a tapered beam, to first order
         in the taper: ``z = z_0 + z_1`` (module notes, R15 section 6b). ``targets``
         ``(t_0, t)`` set the force map's value at the station, ``F_0 z_0 = t_0`` on the
         prismatic station and ``F (z_0 + z_1) = t`` on the tapered section (default zero):
-        an eigenstress ``tau`` adds ``int Z^T tau`` to the stiffness's forces. ``quadratic``
-        (nodal forces, as ``load.force``) adds ``x^2 quadratic`` to the load. Returns the
-        first ``n_out`` coefficients ``d^k z / d xi^k`` at the station."""
+        an eigenstress ``tau`` adds ``int Z^T tau`` to the stiffness's forces. ``first``
+        is the part of the load that is of first order in the taper, ``(f_0, f_1, f_2)`` for
+        ``f_0 + x f_1 + x^2 f_2`` (nodal forces, as ``load.force``). It enters the equation of
+        ``z_1`` beside the operators' rates: the two may have large resultants that cancel, and
+        in ``z_0`` such a part would be carried on to second order alone. Returns ``(z_0, z_1)``, each
+        the first ``n_out`` coefficients ``d^k z / d xi^k`` at the station. ``_first_order`` uses it."""
         s = self._spectrum
         n, L = s.n, s.length
         V = s.central_basis
@@ -551,9 +587,8 @@ class SectionLoads:
         f0 = st.T.T @ load.force.ravel()
         f1 = st.T.T @ load.rate.ravel() * L
         c0 = [np.concatenate([np.zeros(n), -f0]), np.concatenate([np.zeros(n), -f1])]
-        if quadratic is not None:
-            f2 = st.T.T @ np.asarray(quadratic, dtype=np.float64).ravel() * (2.0 * L ** 2)
-            c0.append(np.concatenate([np.zeros(n), -f2]))
+        extra = () if first is None else tuple(
+            st.T.T @ np.asarray(f, dtype=np.float64).ravel() * w for f, w in zip(first, (1.0, L, 2.0 * L ** 2)))
         nt = 16
         P, Phi, Q = self._series(c0, nt)
         F0 = self._force_map_station
@@ -576,6 +611,8 @@ class SectionLoads:
             if k >= 1:
                 g, gd, gdd = part(k - 1)
                 r = r + k * L * (E_x @ g + G_x @ gd - M_x @ gdd)
+            if k < len(extra):
+                r = r - extra[k]
             c1.append(np.concatenate([np.zeros(n), r]))
         while len(c1) > 1 and not np.any(c1[-1]):
             c1.pop()
@@ -583,7 +620,26 @@ class SectionLoads:
         Ft = self._force_map
         b0 = np.linalg.lstsq(Ft @ V, (tt - t0) - Ft @ P1[0] - (Ft - F0) @ z0[0], rcond=1e-10)[0]
         z1 = [V @ (Ph @ b0 + q) + p for p, Ph, q in zip(P1, Phi1, Q1)]
-        return tuple(z0[k] + z1[k] for k in range(n_out))
+        return z0[:n_out], z1[:n_out]
+
+    @cached_property
+    def _prismatic(self) -> "SectionLoads":
+        """The solver of the prismatic station of a tapered section."""
+        return SectionLoads(self._station)
+
+    @cached_property
+    def _slight(self) -> "SectionLoads":
+        """The solver of the section with a small part of its taper (``SolidSectionAnalysis._slight``)."""
+        return SectionLoads(self.analysis._slight)
+
+    def _first_order(self, load: SectionLoad, targets=None, first=None, n_out: int = 2):
+        """The solution of ``_tapered_solve`` with strictly the first order of the taper: ``(z, z_0, z_s)``, each
+        ``n_out`` coefficients: the state, the prismatic station's and that of the slightly tapered section
+        ``_slight``, whose rates ``targets`` and ``first`` belong to. A product of two first-order terms
+        is left out, as other terms of its size are: on a section stiff along its fibres and soft in
+        torsion, some of them without the rest are a large false torque."""
+        z0, z1 = self._slight._tapered_solve(load, targets, first, n_out)
+        return ([a + b / _SLIGHT for a, b in zip(z0, z1)], z0, [a + b for a, b in zip(z0, z1)])
 
     def _state(self, sol, xi: float, derivative: bool = False) -> npt.NDArray[np.float64]:
         """State ``z = (g, L g')`` at ``x = xi L`` (or its ``xi``-derivative)."""
@@ -602,17 +658,22 @@ class SectionLoads:
             if self.tapered:
                 if load.force.shape != (an.mesh.nodes.shape[0], 3):
                     raise ValueError(f"the load has {load.force.shape[0]} nodes, the mesh {an.mesh.nodes.shape[0]}")
-                z0, dz0 = self._tapered_solve(load)
-                force_rate = self._force_map @ dz0 / L + self._force_map_rate @ z0
+                still, part = load._parts()
+                (z0, dz0), base, near = self._first_order(still, first=tuple(_SLIGHT * f for f in part))
+                small, station = self._slight, self._prismatic
+                force_rate = _extrapolate(station._force_map @ base[1] / L,
+                                          small._force_map @ near[1] / L + small._force_map_rate @ near[0])
+                offset = _extrapolate(station._strain_map @ base[0], small._strain_map @ near[0])
             else:
                 sol = self._solve(load)
                 z0 = self._state(sol, 0.0)
                 dz0 = self._state(sol, 0.0, derivative=True)
                 force_rate = self._force_map @ dz0 / L
+                offset = self._strain_map @ z0
             g = an.T @ z0[:n]
             stresses = [(p.element, p.y, p.z, p.C @ eps) for p, eps in zip(an._points, self._strains(z0))]
             c = self._rigid_fit @ z0[:n]
             disp = g - an._full_modes @ c
             return LoadResponse(resultant=load.resultant(an.mesh), force_rate=force_rate,
-                                strain_offset=self._strain_map @ z0, displacement=disp.reshape(-1, 3),
+                                strain_offset=offset, displacement=disp.reshape(-1, 3),
                                 stresses=stresses)

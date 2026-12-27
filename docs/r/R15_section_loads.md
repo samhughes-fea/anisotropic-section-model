@@ -190,6 +190,14 @@ $(|\mathbf k|/|\lambda|)^{16}$), so the same series and bordered solves give
 $\mathbf g_1$. Its central constant is fixed by setting the tapered station's forces to
 zero, $\mathbf F_t(\mathbf g_0 + \mathbf g_1)(0) = 0$ to first order.
 
+**Strictly first order.** A product of two first-order terms, such as the fibre tilt's stiffness on $\mathbf g_1$, is
+as large as terms that (R15.7) leaves out ($x^2\mathbf E_{,xx}$, $x\mathbf E_{,x}\mathbf g_1$). On a section stiff along
+its fibres and soft in torsion each is a large torque ($EI_p/GJ$ is about 1500 for a 0.3 × 0.02 m fibre block), and
+only their sum is small. None is therefore kept: $\mathbf g_1$ and the outputs' change are solved for a hundredth of the
+taper and scaled up (`SolidSectionAnalysis._slight`, `SectionLoads._first_order`). The products that remain are a
+hundredth of their size. For the same reason what the taper gives the load itself (`SectionLoad.from_taper`: the lean of a
+pressed surface, the growth of the section) enters the equation of $\mathbf g_1$, not that of $\mathbf g_0$.
+
 At the station the response then gives:
 
 - the stresses $\tilde{\mathbf C}(\tilde{\mathbf B}\mathbf g + \mathbf N_x\mathbf g')$,
@@ -219,11 +227,20 @@ its beam strains less $\mathbf S\mathbf F$:
 
 | taper scale | stresses, leading | stresses, first order | offsets, leading | offsets, first order |
 |---|---|---|---|---|
-| 0.5 | 8.9e-3 | 1.4e-3 | 1.5e-2 | 8.1e-4 |
-| 0.25 | 3.5e-3 | 2.7e-4 | 4.1e-3 | 1.0e-4 |
+| 0.5 | 8.9e-3 | 3.6e-3 | 1.5e-2 | 1.3e-2 |
+| 0.25 | 3.5e-3 | 7.9e-4 | 4.1e-3 | 2.6e-3 |
 
 (relative to the load's stresses and offsets; the body's own error is about 1.4e-4). The
-leading-order error halves with the taper, the first order's falls about as its square.
+first order's error falls as the square of the taper. Up to 0.22.0 some products of first-order terms were
+kept, which made this case more accurate (1.4e-3 and 8.1e-4 at scale 0.5) and the next one wrong.
+The twist of a 0.3 × 0.02 m fibre block under 1 bar all round, its stations turning at 0.02 rad/m, against the same
+kind of body (1e-6 rad/m):
+
+| growth per metre | body | first order | up to 0.22.0 |
+|---|---|---|---|
+| 0 | -22.96 | -23.06 | -25.4 |
+| 5 % | -22.94 | -23.05 | -15.6 |
+
 Also: $\mathbf F'(0) = -\mathbf r$ to second order, straight and curved, twisted and
 tapered at once, and a nearly prismatic taper gives the prismatic response.
 

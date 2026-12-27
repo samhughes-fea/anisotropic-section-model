@@ -229,8 +229,13 @@ GBT matrices (`gbt_modes=`) of a curved or twisted section are refused by design
 their kinematics over-stiffen it (R5 section 3.10): use `"spectral"` there. Between two
 stations, `mode_basis_alignment.align_mode_basis(reference, section)` turns the second
 basis to continue the first, which an element that interpolates amplitudes needs. On a tapered
-blade build the basis on each station's prismatic section for now: the tapered basis is not
-accurate enough along a span ([SM-024](../d/D6_bug_log.md#sm-024)).
+blade, a beam that takes one basis per element needs `mode_basis_description="rebuilt"`; the
+default describes the taper about one station only and is wrong along a span (R5 section 3.16):
+
+```python
+an_tapered = SolidSectionAnalysis(mesh, taper_rates=rates[:, ::-1])     # the engine's (y, z)
+SectionAnalysis.from_solid(an_tapered, mode_basis="beam", mode_basis_description="rebuilt").mode_basis
+```
 
 ## Find the frequency range of a beam model
 
