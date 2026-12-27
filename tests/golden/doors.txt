@@ -93,7 +93,6 @@ sibling solid/operator_derivative.py -> laminate_constitutive_model.laminate_mat
 sibling solid/section_analysis.py -> laminate_constitutive_model.laminate_materials_3d
 sibling solid/wall_corner.py -> laminate_constitutive_model.laminate_materials_3d
 sibling solid/wall_mesh.py -> laminate_constitutive_model.laminate_kinematics
-sibling solid/wall_mesh.py -> laminate_constitutive_model.laminate_materials_3d
 sibling thin_wall.py -> laminate_constitutive_model.laminate_kinematics
 sibling thin_wall.py -> laminate_constitutive_model.laminate_mechanics
 sibling thin_walled/cross_section_modes.py -> laminate_constitutive_model.laminate_kinematics

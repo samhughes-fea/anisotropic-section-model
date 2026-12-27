@@ -524,7 +524,7 @@ $$
 $$
 
 with $r_n^c$ taken about the axis on which a torque turns the section. The Benscoter stiffness
-([R4](R4_restrained_torsion.md)) has this secondary warping. The GBT strains hold no $\varphi'$, but the
+([R4](R4_restrained_torsion.md), R4.1) has the same secondary warping, on its warping amplitude. The GBT strains hold no $\varphi'$, but the
 warping amplitudes follow a twist and vanish with it at a clamped end. A warping field $w$ stands for the
 twist rate $\varphi = \mathbf q\cdot\mathbf w$, where $\mathbf q$ is 1 on the warping of a torque and 0 on
 those of the shear forces through the shear centre, by projection in the walls' shear energy. So
