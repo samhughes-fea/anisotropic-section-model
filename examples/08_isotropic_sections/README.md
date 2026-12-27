@@ -103,7 +103,7 @@ it). Its Benscoter shear stiffness of the warping deviation, `benscoter_stiffnes
 |---|---:|---:|---:|
 | 1 mm | 1.025 | 0.0996 / 0.0999 m | 5.46 |
 | 2 mm | 1.036 | 0.0994 / 0.0999 m | 5.45 |
-| 4 mm | 1.061 | 0.0990 / 0.0999 m | 5.42 |
+| 4 mm | 1.061 | 0.0990 / 0.1000 m | 5.42 |
 
 Through a thin wall the solid section's torsional warping also varies linearly (the
 secondary warping, ∂ω/∂n = −r_t). The wall's normals stay normal, so in restrained warping

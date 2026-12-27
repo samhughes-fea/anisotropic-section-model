@@ -8,6 +8,10 @@
 - Corners of shear-deformable walls that change their angle (phase 3 of the parity plan; no contract change). `WallMesh.from_thin_walled(corners="straining")` lets the angle between two walls follow the strains of their plies, along the wall and through it, under loads and under temperature or moisture (spring-in). Where walls turn gradually the plies' thickening stretches them round the contour (R2 section 3.14), and a sharp corner takes its law from a small 2D solve of that corner (R2 section 3.13). A pressurised box with off-axis plies, whose twist rigid corners all but lose, is within 3 % of the 2D mesh with sharp corners, 6 % where a 4 mm wall meets a 10 mm one, and 1.5 % with curved ones (4 % with [30/−10]), and a cooled pretwisted box within 3 %. The default stays `"rigid"`. New example 64, corner boxes (#452).
 - `ThinWalledSectionAnalysis.benscoter_wall_strains_at(wall_id, s)`: the wall strains per unit Benscoter strain, beside `third_order_wall_strains_at`, for a beam code's stress recovery. No result changes; `tests/golden/api.json` gains the name (#459) (#460).
 
+### Fixed
+
+- The thin-walled Benscoter stiffness bends the walls where the warping amplitude changes along the beam (R4.1, D6 GB-011, #464), so `benscoter_stiffness[7, 7]` is `warping_constant`, and `warping_inertia` takes the warping through the walls' thickness. It matters where laminates sit off their lines: on a box with caps inside their lines and `junctions="faces"`, `K[7, 7]` goes from 0.88 to 1.005 of the solid section's with 20 mm caps and from 0.60 to 0.994 with 70 mm. On centred thin walls it moves by the thickness squared (4e-5 on an I-beam with 2 mm walls). `benscoter_wall_strains_at`, `benscoter_geometric_terms` and the layup derivatives change with it; the 6 × 6, the Vlasov stiffness, GBT and the solid section do not. The 0.23.0 entry on GBT walls (#453) says that the Benscoter stiffness already bent its walls; it did not (#467).
+
 ## [0.23.0] - 2026-12-26
 
 ### Added
