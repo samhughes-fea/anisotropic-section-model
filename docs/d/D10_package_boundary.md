@@ -551,7 +551,9 @@ A matrix on strains maps as `T K T^T`; a vector as `T v`.
   element curvatures `(k_y, k_z)` are `(k_X, k_Y) = (-k_z, k_y)`.
 - `with_taper(taper)`: adds `taper.matrix()`, in B (below).
 - `gbt_alignment.align_gbt_pair`, `mass_transform`: take two B sections. The turn acts on
-  the GBT amplitudes only, which v3 does not re-sign.
+  the GBT amplitudes only, which v3 does not re-sign. `Rw` and `Rm` are invertible, not
+  orthogonal (GB-012): a beam code turns loads with `mass_transform`, never with a transpose
+  taken as the inverse.
 - `mode_basis_alignment.align_mode_basis` (3.20): takes two sections in the same frame.
   The turn acts on the non-rigid amplitudes only, which no frame change re-signs.
 

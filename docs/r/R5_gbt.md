@@ -357,8 +357,11 @@ $$
 \tag{R5.12}
 $$
 
-(orthogonal Procrustes, regularised towards the identity), as `align_gbt_pair` does for the
-GBT modes. A signature row is the field's moments, $\int u_c\,m_j(Y, Z)\,dA$ for the
+(orthogonal Procrustes, regularised towards the identity). `align_gbt_pair` does the same
+for the GBT modes in the signatures' own metric, since those modes are scaled to a unit
+largest displacement and are not orthonormal: with $\mathbf S\mathbf S^\mathsf T = \mathbf L\mathbf L^\mathsf T$,
+$\mathbf A = \mathbf L_\mathrm{ref}\operatorname{polar}\!\big((\mathbf L_\mathrm{ref}^{-1}\mathbf S_\mathrm{ref})(\mathbf L^{-1}\mathbf S)^\mathsf T\big)\mathbf L^{-1}$,
+and its signatures add the harmonics 2 to 16 of the angle about the section's centre. A signature row is the field's moments, $\int u_c\,m_j(Y, Z)\,dA$ for the
 displacement components $c$ and the monomials $m_j$ of degree up to 5 in the coordinates
 scaled to the section's bounding box (`ModeBasis.moments`, (n, 63)). They continue along a
 smoothly changing beam and need no common mesh. A rotation changes the basis, not its

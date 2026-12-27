@@ -105,3 +105,56 @@ def test_prismatic_beam_needs_no_turn():
     sa = SectionAnalysis.from_thin_walled(box(0.3, 0.2, 2e-3, n_sub=2), gbt_modes=2)
     out, info = align_gbt_pair(sa, sa)
     assert out is sa and np.allclose(info["Rm"], np.eye(2))
+
+
+def _tube(a, b, n=16, t=4e-3, radius=0.5):
+    """A polygon tube on an ellipse of half-axes ``a`` and ``b`` times ``radius``."""
+    phi = 2.0 * np.pi * np.arange(n) / n
+    pts = {k + 1: (a * radius * np.cos(p), b * radius * np.sin(p)) for k, p in enumerate(phi)}
+    walls = [MidlineWall(k + 1, k + 1, (k + 1) % n + 1, 1) for k in range(n)]
+    tw = ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), {1: WallLaminate.isotropic(E, NU, t, rho=2700.0)})
+    return SectionAnalysis.from_thin_walled(tw, gbt_modes=2)
+
+
+def test_modes_of_unequal_size_are_turned_exactly():
+    """The two ovalising modes of a round tube have one eigenvalue, and each is scaled to a unit
+    largest displacement, so on an ellipse 0.1 % out of round they are the round tube's turned by
+    an angle and of other sizes. Turned to the round tube's they are the same fields again: the
+    mode blocks of the stiffness and the mass agree. An orthogonal turn left them 3 % apart
+    (GB-012)."""
+    round_tube, ellipse = _tube(1.0, 1.0), _tube(1.001, 0.999)
+    assert round_tube.gbt_sv_modes == 2 and ellipse.gbt_sv_modes == 3
+    Sm0 = gbt_signature(round_tube)[1]
+    K0, _ = round_tube.gbt_matrices(2)
+    own = ellipse.gbt_matrices(2)[0][-2:, -2:]
+    assert np.abs(np.diag(own) / np.diag(K0[-2:, -2:]) - 1.0).max() > 0.02      # other sizes, as built
+    # the mode block alone: the two sections have different numbers of warping fields
+    from anisotropic_section_model.gbt_alignment import _procrustes, _size
+
+    Rm, match = _procrustes(Sm0 / _size(round_tube), gbt_signature(ellipse)[1] / _size(ellipse))
+    assert match > 0.999
+    assert not np.allclose(Rm @ Rm.T, np.eye(2), atol=1e-3)                     # not a rotation
+    turned = rotate_gbt_basis(ellipse, np.eye(3), Rm)
+    np.testing.assert_allclose(turned.gbt_matrices(2)[0][-2:, -2:], K0[-2:, -2:], rtol=5e-3,
+                               atol=1e-4 * K0[-1, -1])
+    np.testing.assert_allclose(gbt_signature(turned)[1] / _size(ellipse), Sm0 / _size(round_tube), atol=5e-3)
+
+
+def test_fields_with_many_waves_have_a_signature():
+    """A mode with several waves round the section has few moments of degree up to 3; the
+    harmonics of the angle about the centre tell it from its neighbours."""
+    tube = _tube(1.0, 1.0)
+    tw_modes = SectionAnalysis.from_thin_walled(
+        ThinWalledSectionAnalysis(
+            MidlineGeometry({k + 1: (0.5 * np.cos(p), 0.5 * np.sin(p)) for k, p in
+                             enumerate(2.0 * np.pi * np.arange(16) / 16)},
+                            [MidlineWall(k + 1, k + 1, (k + 1) % 16 + 1, 1) for k in range(16)]),
+            {1: WallLaminate.isotropic(E, NU, 4e-3)}), gbt_modes=6)
+    assert tube.gbt_moments.shape[1] == 120
+    Sm = gbt_signature(tw_modes)[1][:, :120]            # the modes' displacements
+    low = np.linalg.norm(Sm.reshape(6, 3, 40)[:, :, :10], axis=(1, 2))
+    full = np.linalg.norm(Sm, axis=1)
+    assert (low[2:] < 0.6 * full[2:]).all()             # the n = 3 and n = 4 pairs
+    gram = Sm @ Sm.T
+    d = np.sqrt(np.diag(gram))
+    assert np.linalg.cond(gram / np.outer(d, d)) < 50.0
