@@ -163,8 +163,6 @@ class CrossSectionModes:
         Rigid-section modes in the admissible space (4 open, 3 closed).
     n_modes : int
         Distortional modes available, the cell shear-flow modes among them.
-    n_cell_modes : int
-        Cell shear-flow modes, the first of the modes (0 without ``cell_modes``).
     eigenvalues : ndarray (n_modes,)
         ``B_kk / C_kk`` of each distortional mode: the cell modes', then the shear-free modes' ascending.
     """
@@ -539,8 +537,8 @@ class CrossSectionModes:
 
     @property
     def n_cell_modes(self) -> int:
-        """Cell shear-flow modes carried, the first of the modes: one fewer than the cells with
-        ``cell_modes``, else none."""
+        """Number of cell shear-flow modes carried, which are the first of the modes. One fewer than
+        the cells with ``cell_modes``, else none."""
         return self._cell_shear_modes.shape[1] if self.cell_modes else 0
 
     @property
