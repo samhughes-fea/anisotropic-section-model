@@ -27,9 +27,9 @@ There are four ways in, and all give the same `ThinWalledSection`:
 | A shell model of a blade (shell-fem) | `ThinWalledSection.from_blade_mesh(blade, z=5.0)` | the mesh's own, converted on the way in |
 | A cut of the implicit geometry | `ThinWalledSection.from_geometry(geometry.section_at(z), laminates)` | the cut's own, converted on the way in |
 
-`from_geometry` binds laminates by label: the full label
-(`"skin_suction_surface:bay_0"`), then its region (`"skin_suction_surface"`), then its
-kind (`"skin"`, `"web"`, `"cap"`). Spar caps are merged into the skin they are bonded
+`from_geometry` binds laminates by the wall's full label
+(`"skin_suction_surface:bay_0"`), or by a callable that is given each wall and returns its
+laminate, for example from the wall's `kind` (`"skin"`, `"web"`, `"cap"`). Spar caps are merged into the skin they are bonded
 to. Each skin and cap laminate must be within `thickness_tol` (1 %) of the cut's
 thickness:
 
@@ -38,8 +38,8 @@ from implicit_geometry_kernel import BladeGeometry
 
 geometry = BladeGeometry(stations, "2D-F-LC-0R", skin_thickness=1.5e-3, spar_cap_thickness=8e-3,
                          shear_web_thickness=1e-3, web_positions=(0.18, 0.48), pitch_axis=0.3)
-by_kind = {"skin": skin, "cap": cap, "web": web}
-section = ThinWalledSection.from_geometry(geometry.section_at(1.0), lambda wall: by_kind[wall.kind])
+laminates = lambda wall: {"skin": skin, "cap": cap, "web": web}[wall.kind]
+section = ThinWalledSection.from_geometry(geometry.section_at(1.0), laminates)
 ```
 
 Laminates list their plies from the inside of the section out; web normals point
@@ -93,23 +93,57 @@ metres and knows no plies, so the plies go to it as the split of each layer:
 ```python
 from implicit_geometry_kernel.mesh import section_solid_mesh
 from anisotropic_section_model.solid.from_kernel import kernel_layer_split
+from anisotropic_section_model.thin_walled import WallLaminate
 
+by_kind = {kind: WallLaminate.from_laminate(lam)          # the solid mesh binds WallLaminates
+           for kind, lam in {"skin": skin, "cap": cap, "web": web}.items()}
+bind = lambda wall: by_kind[wall.kind]
 cut = geometry.section_at(1.0)
 kernel_mesh = section_solid_mesh(cut, order=2, regions="walls",
-                                 split=kernel_layer_split(cut, laminates))
-solid = SolidSection.from_kernel_mesh(kernel_mesh, laminates, origin=cut.offset)
+                                 split=kernel_layer_split(cut, bind))
+solid = SolidSection.from_kernel_mesh(kernel_mesh, bind, origin=cut.offset)
 ```
 
-`laminates` is keyed by wall label, as for `from_geometry`. With `regions="all"` the
+The binding is by wall label or by a callable, as for `from_geometry`, to `WallLaminate`s
+built once each: walls that share one share its layup parameters. With `regions="all"` the
 kernel also meshes the cells' cores; give their material as `fill=` (one material, or a
 mapping by region name or kind). The mesh's area is the kernel's regions' to 1e-4;
 `SolidSection.from_cut`, ASM's own mesher of the same cut, moves cap edges under the
 webs and differs by 0.1 to 0.2 % in area and up to 1.4 % in stiffness. The mesh
 carries the kernel's ply-thickness velocities, which keep the outer mould line where
-`from_cut` keeps the skin's mid-line ([U7]). `from_cut`, `section_mesh_from_cut` and
-`compare_cut` without `mesh=` are deprecated from 0.22.0 ([U6]). They go once the
-kernel's mesher handles the sections they do, not before 0.24.0: it can still fold an
-element where a thick cap ends beside a web. ASM then builds no section geometry of its own.
+`from_cut` keeps the skin's mid-line ([U7]; [R3](../r/R3_solid_section.md) section 3.5
+derives both). `from_cut`, `section_mesh_from_cut` and `compare_cut` without `mesh=` are
+deprecated from 0.22.0 ([U6]). They go once the kernel's mesher handles the sections they
+do, not before 0.24.0: it can still fold an element where a thick cap ends beside a web.
+ASM then builds no section geometry of its own.
+
+What the solid engine does beyond the 6 × 6 is in [U8](U8_solid_how_to.md): curved, twisted and
+tapered beams, thermal and distributed loads, end effects, mode bases, frequencies, corners,
+ply drops, and their layup derivatives.
+
+### Plies that end inside a wall
+
+When plies drop around the arc, a wall's laminate changes along it. The kernel takes such
+layers as `extents` (a kernel with `section_solid_mesh(extents=)`), and
+`laminate_for(keys, thicknesses, z)` gives the laminate of each stack of layers, innermost
+first: the callable that `ThinWalledSection.from_layered_cut` takes, so one ply book serves
+both engines. The mesh is made twice, once to learn which stacks the walls have and once
+with their plies:
+
+```python
+from anisotropic_section_model.solid.from_kernel import kernel_stack_split
+
+stacks = section_solid_mesh(cut, order=2, regions="walls", extents=extents)
+kernel_mesh = section_solid_mesh(cut, order=2, regions="walls", extents=extents,
+                                 split=kernel_stack_split(stacks, laminate_for))
+solid = SolidSection.from_kernel_mesh(kernel_mesh, laminate_for=laminate_for, origin=cut.offset)
+```
+
+Each layer key is a laminate of its own on the mesh, so a ply that runs through several
+stacks is one `(laminate_id, ply)` and one design variable. Where `laminate_for` gives a
+layer other plies in one stack than in another, the mesh carries the interfaces of both and
+has no ply-thickness derivatives. With `extents=[]` the section is the one `laminates`
+gives, to 1e-9.
 
 ## Give a section to 1d-fem
 
@@ -180,7 +214,7 @@ runs both at every cut of a blade.
 A layup parameter is one ply's angle (per degree) or thickness (per metre):
 
 ```python
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, section_derivative
+from anisotropic_section_model.thin_walled import LayupParameter, section_derivative
 
 p = LayupParameter(laminate_id=0, ply=0, kind="angle")     # the skin's bottom ply
 d = section_derivative(section.analysis, p)                 # d.stiffness: dK/dθ, frame B
