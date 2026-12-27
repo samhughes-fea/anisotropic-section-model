@@ -134,7 +134,8 @@ until the exit test. A joint of three walls takes its law from a small 2D
 section as a sharp corner does (R2 section 3.17). The walls take the 2D mesh's general materials: loss factors, steered
 and tilted fibres, any 6 x 6 stiffness, and a second-order taper (R2 section 3.19). Tapered walls take
 thermal and moisture loads, loads along the beam and decaying modes (R2 section 3.20). Spin, prestress and the geometric terms of a mode basis
-are those of the 2D mesh (R2 section 3.21). Open: corners of sandwich walls.
+are those of the 2D mesh (R2 section 3.21). Layup derivatives are differences of walls drawn anew (R8 section 3.21).
+Open: corners of sandwich walls.
 
 ```{mermaid}
 flowchart TB

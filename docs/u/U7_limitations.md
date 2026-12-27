@@ -29,7 +29,7 @@
   section's stiffness, mass and stresses are opt-in (`solid.WallMesh.from_thin_walled`,
   [R2](../r/R2_coupled_thin_walled.md) section 3.12), on straight, curved, twisted and tapered sections,
   with thermal and moisture loads, loads along the beam, decaying modes, spin and prestress (four elements along a wall for a
-  prestress by a torque, R2 section 3.21) and mode bases
+  prestress by a torque, R2 section 3.21), layup derivatives ([R8](../r/R8_layup_derivatives.md) section 3.21) and mode bases
   (`from_thin_walled(mode_basis=)`; mode bases not on tapered ones). Thick caps under
   webs need `junctions="faces"` there too (R2 section 3.16; not on tapered sections yet). Pressure on
   a box with off-axis plies needs corners that change their angle (`corners="straining"`, R2

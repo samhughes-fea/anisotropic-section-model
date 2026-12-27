@@ -397,6 +397,32 @@ class WallMesh(WallThickening):
         if corners == "straining":
             mesh._find_joint_laws()
             mesh._corner_laws({_point(section, a) for a, _ in smooth})
+        mesh.made_from = (section, dict(laminates), {"elements_along": elements_along, "order": order, "materials": materials,
+                                                     "junctions": junctions, "corners": corners, "curves": curves, "ramps": ramps})
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
         mesh._tilt(_tilts(mesh.smooth, lines))
         return mesh
+
+    def with_ply_change(self, param, step: float) -> "WallMesh":
+        """The mesh with the ply angle or tilt [degrees] or thickness [m] ``param`` (``LayupParameter``,
+        ``TiltParameter``) changed by ``step``, built anew from the walls it was made from: its faces, corners and wall
+        ends follow. The laminate's offset is held."""
+        if self.made_from is None or self.plies is None:
+            raise ValueError(f"section {self.section_id}: a layup derivative needs a mesh from WallMesh.from_thin_walled")
+        section, laminates, options = self.made_from
+        shift = [step if t == (param.laminate_id, param.ply) else 0.0 for t in self.plies]
+        theta, tilt, out = self.theta, self.tilt, self
+        if param.kind == "tilt":
+            tilt = [self.tilt_of(e) + s for e, s in enumerate(shift)]
+        else:
+            def changed(lam):
+                return lam.with_ply_change(param.ply, param.kind, step)
+
+            walls = {w.wall_id for w in section.walls if w.laminate_id == param.laminate_id}
+            ramps = {w: changed(far) if w in walls else far for w, far in (options["ramps"] or {}).items()}
+            out = type(self).from_thin_walled(section, {**laminates, param.laminate_id: changed(laminates[param.laminate_id])},
+                                              **{**options, "ramps": ramps or None})
+            if param.kind == "angle":
+                theta = [t + s for t, s in zip(self.theta, shift)]
+        # what was set on the mesh after it was made: tilts, turned plies, other materials
+        return out._with(theta=theta, tilt=tilt, materials=self.materials, material_ids=self.material_ids)

@@ -8,11 +8,9 @@ import pytest
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
-from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
                                                    WallLaminate)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
 from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery
 
 E_ALU, G_ALU = 70e9, 70e9 / 2.6
@@ -202,14 +200,8 @@ def test_section_contract_and_what_is_refused_by_name():
     an = walls(geo, SANDWICH)
     record = SectionAnalysis.from_solid(an)
     assert record.stiffness.shape == (6, 6) and record.benscoter_stiffness.shape == (8, 8)
-    refused = {
-        "GBT": lambda: SolidCrossSectionModes(an),
-        "derivative": lambda: solid_section_derivative(an, LayupParameter(1, 0, "angle")),
-    }
-    for name, call in refused.items():
-        with pytest.raises(NotImplementedError, match="shear-deformable walls"):
-            call()
-            pytest.fail(f"{name} was not refused")
+    with pytest.raises(NotImplementedError, match="shear-deformable walls"):
+        SolidCrossSectionModes(an)
 
 
 def test_input_checks():

@@ -403,7 +403,6 @@ def _parameter_rates(an, param: LayupParameter, loss: bool = False):
     """The point rates and tie-matrix rate of ``param``, or ``None`` when it tags no element.
     With ``loss`` (``an`` the loss twin) the material rate is complex, ``dC + i dC''``."""
     mesh = an.mesh
-    mesh.require("a layup derivative")
     if mesh.plies is None:
         raise ValueError(f"section {mesh.section_id}: the 2D mesh has no ply tags (SectionMesh.plies, "
                          "[Section_Element_Ply] in section_mesh_2d.txt)")
@@ -411,6 +410,7 @@ def _parameter_rates(an, param: LayupParameter, loss: bool = False):
     elems = [e for e, t in enumerate(mesh.plies) if t is not None and tuple(t) == tag]
     if not elems:
         return None
+    mesh.require("this layup derivative")
     if param.kind == "thickness":
         dC: Dict[int, np.ndarray] = {}
         V = _velocity(mesh, param)
@@ -501,6 +501,10 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
     derivative follows the material; an angle turns the stiffness and the material axes of
     the elements it tags. Zeros for a parameter that tags no element.
     """
+    from anisotropic_section_model.solid import wall_layup_derivative as walls
+
+    if walls.on_walls(an, param):
+        return walls.point_stresses(an, param)
     mesh = an.mesh
     n = len(an._points)
     got = _parameter_rates(an, param)
@@ -604,7 +608,18 @@ def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool 
     return replace(d, taper=taper_derivative(taper, d))
 
 
+def _mass_matrix_of(mass: Dict[str, float]) -> npt.NDArray[np.float64]:
+    """The mass matrix, or its derivative, from the mass integrals."""
+    from anisotropic_section_model.thin_walled.layup_sensitivity import _mass_matrix
+
+    return np.asarray(_mass_matrix(mass))
+
+
 def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geometric: bool) -> SectionDerivative:
+    from anisotropic_section_model.solid import wall_layup_derivative as walls
+
+    if walls.on_walls(an, param):
+        return walls.section(an, param, benscoter, geometric)
     mesh = an.mesh
     thickness = param.kind == "thickness"
     got = _parameter_rates(an, param)
@@ -644,9 +659,8 @@ def _solid_section_derivative(an, param: LayupParameter, benscoter: bool, geomet
     elif benscoter:
         dK8, dI = _benscoter_derivative(an, rates, dEx, dm, dT, V, fields, dfields, dK)
     dmass = _mass_rate(an, rates)
-    from anisotropic_section_model.thin_walled.layup_sensitivity import _mass_matrix
 
-    return SectionDerivative(param, dF, dK, dmass, _mass_matrix(dmass), dK8, dI, dH, dw, 0.0,
+    return SectionDerivative(param, dF, dK, dmass, _mass_matrix_of(dmass), dK8, dI, dH, dw, 0.0,
                              axial_positions=dpos, damping=_damping_rate(an, param))
 
 

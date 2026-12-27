@@ -166,6 +166,8 @@ class WallShape(SectionMesh):
     _leaning: Optional[Dict[int, bool]] = field(default=None, repr=False)
     #: the laws found so far, by what they depend on; shared with the meshes made from this one
     _known: Dict[Tuple[Any, ...], Any] = field(default_factory=dict, repr=False)
+    #: what ``from_thin_walled`` made it from: ``(section, laminates, its other arguments)``
+    made_from: Optional[Tuple[Any, Dict[int, Any], Dict[str, Any]]] = field(default=None, repr=False)
 
     def _wall_of(self) -> List[int]:
         """Per wall node, the place of its wall in the section's list."""
