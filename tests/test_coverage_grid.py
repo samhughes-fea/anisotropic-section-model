@@ -602,6 +602,12 @@ D_NOISE = {"damping": 3e-8, "free_strains": 1e-9, "forces": 1e-9, "lam": 3e-10,
            "force_rate": 1e-13, "lam_rate": 3e-9, "lam_shift": 3e-9, "transport": 1e-7,
            "mass_blocks": 5e-10, "warping_inertia": 3e-10}
 
+#: the same on a tapered section, whose first-order part is solved for a hundredth of the taper and scaled
+#: up (R15 section 6b): a hundred times the round-off, 4e-9 of the twist (one standard deviation)
+D_NOISE_TAPERED = {"free_strains": 2e-8, "forces": 2e-8, "strain_offset": 2e-8, "force_rate": 2e-8,
+                   "displacement": 2e-8, "stresses": 2e-8,
+                   "load geometric lateral": 5e-8}
+
 
 @pytest.mark.parametrize("parameter", list(PARAMETERS))
 @pytest.mark.parametrize("geometry", list(D_GEOMETRIES))
@@ -629,5 +635,8 @@ def test_every_derivative_on_every_geometry(output, geometry, parameter):
         fd = (vals[-2][key] - 8.0 * vals[-1][key] + 8.0 * vals[1][key] - vals[2][key]) / (12.0 * h)
         # a derivative that vanishes (the mass under an angle) is compared with the value's size
         scale = max(np.abs(fd).max(), 1e-5 * np.abs(base[key]).max())
-        noise = D_NOISE.get(key, D_NOISE.get(key.rsplit(" ", 1)[-1], 0.0)) * np.abs(base[key]).max() / h
+        noise = D_NOISE.get(key, D_NOISE.get(key.rsplit(" ", 1)[-1], 0.0))
+        if geometry.startswith("tapered"):
+            noise = max(noise, D_NOISE_TAPERED.get(key, 0.0), D_NOISE_TAPERED.get(key.rsplit(" ", 1)[-1], 0.0))
+        noise *= np.abs(base[key]).max() / h
         assert np.abs(ex - fd).max() <= 3e-5 * scale + noise, f"{key}: {np.abs(ex - fd).max() / scale:.1e}"

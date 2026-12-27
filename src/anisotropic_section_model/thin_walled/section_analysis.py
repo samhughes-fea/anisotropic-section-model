@@ -1234,6 +1234,11 @@ class ThinWalledSectionAnalysis:
         """
         return self._benscoter[0].copy()
 
+    def benscoter_wall_strains_at(self, wall_id: int, s: float) -> npt.NDArray[np.float64]:
+        """Wall strains (4 or 6, 8, as ``law_strains_at``) at ``s`` along a wall per unit Benscoter
+        strain ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi, d, psi']`` of ``benscoter_stiffness``."""
+        return self._benscoter_wall_strains(self.point_at(wall_id, s))
+
     # ------------------------------------------------------------------ #
     # Third-order shear (Reddy, Levinson): shear warping slaved to the shear strain
     # ------------------------------------------------------------------ #

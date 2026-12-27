@@ -54,6 +54,9 @@ def principal_axes_from_mass(mass: Mapping[str, float]) -> tuple[float, tuple[fl
     angle is from ``X`` toward ``Y``. An engine-frame dictionary (``y_m``, ``z_m``, ``I_yy`` =
     ``∫ ρ z²``, ``I_zz``, ``I_yz``, as the section solvers' ``mass_properties``) gives the
     angle from ``y`` toward ``z``.
+
+    The larger moment is the one about the axis at the angle, as in
+    ``principal_axes_from_moments``: for a thin strip, the axis across it.
     """
     m = float(mass.get("m", 0.0))
     if "X_m" in mass or "I_XX" in mass:
@@ -62,13 +65,13 @@ def principal_axes_from_mass(mass: Mapping[str, float]) -> tuple[float, tuple[fl
         iX2 = float(mass.get("I_YY", 0.0)) - m * X * X
         iY2 = float(mass.get("I_XX", 0.0)) - m * Y * Y
         iXY = float(mass.get("I_XY", 0.0)) - m * X * Y
-        return principal_axes_from_moments(iX2, iY2, iXY)
+        return principal_axes_from_moments(iY2, iX2, iXY)
     ym = float(mass.get("y_m", 0.0))
     zm = float(mass.get("z_m", 0.0))
     iyy = float(mass.get("I_yy", 0.0)) - m * zm * zm
     izz = float(mass.get("I_zz", 0.0)) - m * ym * ym
     iyz = float(mass.get("I_yz", 0.0)) - m * ym * zm
-    return principal_axes_from_moments(izz, iyy, iyz)
+    return principal_axes_from_moments(iyy, izz, iyz)
 
 
 def section_properties_from_geometry(
