@@ -129,9 +129,9 @@ def test_modes_of_unequal_size_are_turned_exactly():
     own = ellipse.gbt_matrices(2)[0][-2:, -2:]
     assert np.abs(np.diag(own) / np.diag(K0[-2:, -2:]) - 1.0).max() > 0.02      # other sizes, as built
     # the mode block alone: the two sections have different numbers of warping fields
-    from anisotropic_section_model.gbt_alignment import _procrustes, _size
+    from anisotropic_section_model.gbt_alignment import _metric_procrustes, _size
 
-    Rm, match = _procrustes(Sm0 / _size(round_tube), gbt_signature(ellipse)[1] / _size(ellipse))
+    Rm, match = _metric_procrustes(Sm0 / _size(round_tube), gbt_signature(ellipse)[1] / _size(ellipse))
     assert match > 0.999
     assert not np.allclose(Rm @ Rm.T, np.eye(2), atol=1e-3)                     # not a rotation
     turned = rotate_gbt_basis(ellipse, np.eye(3), Rm)

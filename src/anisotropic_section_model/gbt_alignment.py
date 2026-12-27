@@ -17,7 +17,7 @@ neighbour along the beam). Which section is whose neighbour is the beam code's b
 the turn acts on the mode amplitudes only, which no frame change re-signs). Within each block (warping
 modes, distortional modes) the turn is the matrix ``A`` that best maps the section's
 signature onto the neighbour's and is orthogonal in the signatures' own metric
-(``_procrustes``). A signature row holds the moments of one basis field over its section
+(``_metric_procrustes``). A signature row holds the moments of one basis field over its section
 (``gbt_signature``): its displacement against the monomials of degree up to 3 and the
 harmonics of the angle about the section's centre, per unit of the section's size, which
 are continuous along a smoothly varying beam. A turn within a block changes the basis,
@@ -112,6 +112,24 @@ def _metric_root(S: np.ndarray) -> np.ndarray:
 
 
 def _procrustes(S_ref: np.ndarray, S: np.ndarray) -> Tuple[np.ndarray, float]:
+    """Orthogonal ``R`` with ``R S ~ S_ref`` (towards the identity where undetermined), and the
+    lowest cosine between the rows of ``R S`` and ``S_ref`` that carry a signature. For fields
+    that are orthonormal in a metric of their own (``mode_basis_alignment``)."""
+    n = S.shape[0]
+    if n == 0:
+        return np.eye(0), 1.0
+    A = S_ref @ S.T
+    scale = max(np.linalg.norm(A), 1e-300)
+    U, _, Vt = np.linalg.svd(A + _REG * scale * np.eye(n))
+    R = U @ Vt
+    RS = R @ S
+    nr = np.linalg.norm(S_ref, axis=1) * np.linalg.norm(RS, axis=1)
+    big = nr > 1e-6 * max(nr.max(), 1e-300)
+    cos = np.einsum("ij,ij->i", RS, S_ref)[big] / nr[big]
+    return R, float(cos.min()) if cos.size else 1.0
+
+
+def _metric_procrustes(S_ref: np.ndarray, S: np.ndarray) -> Tuple[np.ndarray, float]:
     """``A`` with ``A S ~ S_ref``, and the lowest cosine between the rows of ``A S`` and ``S_ref``
     that carry a signature.
 
@@ -199,8 +217,8 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
     (Sw_r, Sm_r), (Sw, Sm) = signatures if signatures is not None else (gbt_signature(reference),
                                                                         gbt_signature(section))
     size_r, size = _size(reference), _size(section)
-    Rw, cw = _procrustes(Sw_r / size_r, Sw / size)
-    Rm, cm = _procrustes(Sm_r / size_r, Sm / size)
+    Rw, cw = _metric_procrustes(Sw_r / size_r, Sw / size)
+    Rm, cm = _metric_procrustes(Sm_r / size_r, Sm / size)
     match = min(cw, cm)
     if match < MIN_MATCH:
         log.warning("GBT bases do not continue those of the reference section (match %.2f): "
