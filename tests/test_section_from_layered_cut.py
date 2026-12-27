@@ -1,6 +1,8 @@
 """ThinWalledSection.from_layered_cut: one laminate per wall segment from the kernel's layer extents."""
 
 import dataclasses
+import math
+from types import SimpleNamespace
 
 import pytest
 
@@ -104,3 +106,46 @@ def test_errors(jet, book):
         segment_laminates(cut, a, lambda *args: None)
     with pytest.raises(ValueError, match="segments"):
         segment_laminates(cut, dataclasses.replace(a, layers=a.layers[:-1]), laminate_for)
+
+
+def test_fibre_angles_are_passed_on_where_a_layer_has_one(jet, book):
+    """Kernel decision 0051: a rule's angle per layer and segment, NaN where the layer has none."""
+    lams, laminate_for = book
+    cut = jet.cut
+    ex = [structure.LayerExtent("uc0", HOST, (0.1, 0.9), 0.004, position=0),
+          structure.LayerExtent("skin0", HOST, (0.0, 1.0), 0.003, position=1)]
+    a = jet.layer_assignment(ex)
+    turned = math.radians(20.0)
+
+    def report(angle):
+        rows = tuple(tuple(angle if key == "uc0" else math.nan for key in keys) for keys in a.layers)
+        return SimpleNamespace(z=a.z, layers=a.layers, layer_thicknesses=a.layer_thicknesses, layer_angles=rows)
+
+    asked = []
+
+    def with_angles(keys, thicknesses, z, angles=None):
+        asked.append((keys, angles))
+        plies = list(laminate_for(keys, thicknesses, z).plies)
+        if angles is not None:
+            for key, t, angle in zip(keys, thicknesses, angles):
+                assert math.isnan(angle) == (key != "uc0")
+            own = Laminate.from_angles(lams["cap"].plies[0].material, [math.degrees(angles[0])] * 16,
+                                       thicknesses[0] / 16).plies
+            plies = list(own) + plies[16:]
+        return Laminate(plies, "+".join(keys))
+
+    straight = ThinWalledSection.from_layered_cut(cut, a, laminate_for)
+    zero = ThinWalledSection.from_layered_cut(cut, report(0.0), with_angles)
+    assert zero.EA == pytest.approx(straight.EA, rel=1e-12)
+    assert all((angles is not None) == ("uc0" in keys) for keys, angles in asked)
+    calls = []
+    segment_laminates(cut, report(turned), lambda *args, **kw: calls.append(args) or with_angles(*args, **kw))
+    assert len(calls) == len(set(calls))  # NaN beside an angle does not split a stack
+    turned_section = ThinWalledSection.from_layered_cut(cut, report(turned), with_angles)
+    assert turned_section.EA < 0.99 * straight.EA
+    # no rule anywhere: a laminate_for without the keyword still works
+    ThinWalledSection.from_layered_cut(cut, report(math.nan), laminate_for)
+    bad = report(turned)
+    bad.layer_angles = bad.layer_angles[:-1]
+    with pytest.raises(ValueError, match="angles for"):
+        segment_laminates(cut, bad, with_angles)
