@@ -48,7 +48,7 @@ requests.
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
-| [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #NNN | Unreleased |
+| [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -814,7 +814,7 @@ longer matters; the corner's angle in closed form.
 
 ### SM-030
 
-**Status:** Fixed in #NNN by a warning, found 2026-12-27 ([#494](https://github.com/samhughes-fea/anisotropic-section-model/issues/494)).
+**Status:** Fixed in #495 by a warning, found 2026-12-27 ([#494](https://github.com/samhughes-fea/anisotropic-section-model/issues/494)).
 Reading the angles is [#493](https://github.com/samhughes-fea/anisotropic-section-model/issues/493).
 
 **Symptom.** `SectionMesh.from_kernel` gives a ply its laminate's angle where the layer's fibres follow a rule
