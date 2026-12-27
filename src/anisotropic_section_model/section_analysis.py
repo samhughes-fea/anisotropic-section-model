@@ -59,7 +59,7 @@ import numpy.typing as npt
 
 if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.gbt_alignment import GBTFields
-    from anisotropic_section_model.solid.mode_basis import ModeBasis
+    from anisotropic_section_model.solid import ModeBasis
 
 __all__ = ["B_FRAME", "CLASSICAL_INDEX", "MASS_KEYS", "SECTION_API_VERSION", "SECTION_CONSTANTS", "SectionAnalysis",
            "SectionHygrothermal"]
