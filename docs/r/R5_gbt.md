@@ -761,12 +761,16 @@ through the section contract in B.
 strains' share on a box that tapers in depth, in closed form, and none from points that slide along their
 walls; a torque loads a tapered box's distortion, with the taper's sign; and a circle that turns into an
 ellipse against its shell model. `benchmarks/gbt_changing_tube` has three such tubes. Beam over shell at
-the tip in flap, edge and twist: 0.71, 0.84 and 0.70 with rigid sections on the steepest one, 0.98, 0.93 and
-0.97 with six modes on changing sections; on the two gentler ones all are within 2.5 %. For walls that end
+the tip in flap, edge and twist: 0.71, 0.84 and 0.70 with rigid sections on the steepest one, 0.99, 0.94 and
+0.98 with six modes on changing sections; on the two gentler ones all are within 2.5 %. For walls that end
 at each other's faces (§3.13): equal stations give the prismatic stiffness; five stations whose webs pass
 through upright take one set of joints; and a clamped box with 70 mm caps, described with the caps' lines on
 their outer faces and through their middle, deflects the same within 0.2 % in flap and edge, with the same
-effect of the taper on all three tip results within 0.6 % (1 % where webs pass upright).
+effect of the taper on all three tip results within 0.6 % (1.2 % where webs pass upright).
+
+`tests/test_gbt_alignment.py` checks §3.18: the turn is the exact change of basis where two sets of fields span
+one space; at every node of a tapered laminated two-cell box the two elements hold one field, walked either way; and
+neither the elements nor the stations inside them depend on the bases their sections came with.
 
 `tests/test_gbt_shear_reach.py` checks §3.14: on a box with thick caps on, inside and outside their
 lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
