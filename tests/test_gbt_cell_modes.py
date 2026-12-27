@@ -159,6 +159,50 @@ def test_tapered_stiffness_without_them_is_a_block_of_the_stiffness_with_them():
     assert np.linalg.eigvalsh(K1).min() > 0.0
 
 
+def test_a_step_in_the_laminates_between_stations_is_not_a_rate():
+    """A wall that is another stack at a neighbour takes the middle station's; one that only thickens keeps its own."""
+    def stations(cell_modes, web):
+        out = []
+        for k in (-2, -1, 0, 1, 2):
+            a = _two_cell(scale=1.0 - 0.05 * k)
+            if web is not None and k > 0:
+                other = {**LAMINATES, 3: WallLaminate([Ply(CARD, t, ang) for t, ang in web])}
+                a = ThinWalledSectionAnalysis(a.section, other, hoop="restrained", n_sub=2)
+            out.append(CrossSectionModes(a, cell_modes=cell_modes))
+        return out
+
+    dropped = [(1.25e-3, 45), (1.25e-3, -45)]                       # the web and edges lose half their plies
+    thinner = [(1.0e-3, ang) for ang in (45, -45, -45, 45)]         # the same stack, each ply thinner
+    even = TaperedCrossSectionModes(stations(True, None), 0.1).stiffness(4)
+    scale = np.abs(even).max()
+    stepped = TaperedCrossSectionModes(stations(True, dropped), 0.1).stiffness(4)
+    np.testing.assert_allclose(stepped, even, rtol=0, atol=1e-9 * scale)
+    thinned = TaperedCrossSectionModes(stations(True, thinner), 0.1).stiffness(4)
+    assert not np.allclose(thinned, even, rtol=0, atol=1e-6 * scale)
+    # without cell modes the stations are taken as they are given, as before
+    plain = [TaperedCrossSectionModes(stations(False, web), 0.1).stiffness(4) for web in (None, dropped)]
+    assert not np.allclose(plain[0], plain[1], rtol=0, atol=1e-6 * np.abs(plain[0]).max())
+
+
+def test_the_span_of_the_cell_modes_continues_between_stations():
+    """Two cell modes of near equal shear energy mix from station to station: their span is what continues."""
+    def station(k):
+        a = _three_cell()
+        pts = {i: (y, (1.0 - 0.04 * k) * z) for i, (y, z) in a.section.points.items()}
+        sec = MidlineGeometry(pts, list(a.section.walls))
+        return CrossSectionModes(ThinWalledSectionAnalysis(sec, a.laminates, hoop="restrained", n_sub=2), cell_modes=True)
+
+    tapered = TaperedCrossSectionModes([station(k) for k in (-2, -1, 0, 1, 2)], 0.1)
+    aligned = tapered._aligned(4, 0)
+    X0 = aligned[2].X[:, :2]
+    for st in aligned:
+        own, Xc = st.modes._check(4)[:, :2], st.X[:, :2]
+        np.testing.assert_allclose(own @ np.linalg.lstsq(own, Xc, rcond=None)[0], Xc, atol=1e-10)   # in the span
+        np.testing.assert_allclose(st.modes._peak(Xc), 1.0, rtol=1e-12)                              # scaled as a mode
+        assert np.all(np.sum(Xc * X0, axis=0) > 0.0)                                                 # the same sense
+        assert np.abs(Xc[0::4] - X0[0::4]).max() < 0.2                                               # and near it
+
+
 def test_contract_counts_the_cell_modes():
     assert SECTION_API_VERSION >= (3, 24)
     plain = SectionAnalysis.from_thin_walled(_two_cell(), gbt_modes=3)

@@ -429,8 +429,8 @@ length $h$: the fields and $\mathbf r$ are differenced between $\pm h/2$, and $Y
 at both of those and differenced too. The end stations of one element are those of the next, so
 the fields are continuous along the beam and a kink of the surface between two elements is not
 lost. The neighbours' modes are turned to the middle section's by orthogonal Procrustes on
-the nodal displacements (the stations share their points and walls). Cell modes (§3.17) are turned
-among themselves.
+the nodal displacements (the stations share their points and walls). Cell modes (§3.17) are continued
+among themselves, as a span.
 
 **Cuts of a blade.** The five stations need the same points and walls, which blade cuts do not
 have. `thin_walled.matched_walls.matched_sections` keeps the middle cut's walls, or draws fewer,
@@ -654,6 +654,22 @@ neighbouring sections in `align_gbt_pair`: a turn that gave a shear-free mode a 
 mode would shear the walls between two stations or two elements, and no warping relieves a shear
 flow round a cell. A beam of mixed modes came out 1.5 % stiffer in torsion than without the mode.
 
+Two things keep the cell modes' rates along the beam finite on a blade. *The span continues, not
+each mode.* Cell modes of nearly equal shear energy change places and mix from one station to the
+next, and each is scaled to unit peak, so no orthogonal turn carries one station's modes onto the
+next's. A neighbour's fields are therefore the ones in the span of its cell modes that lie nearest
+the middle station's (least squares on the nodal displacements), each scaled to unit peak as a mode
+is. For one cell mode this is the turn. *A step in the laminates is not a rate.* A cell mode
+follows the walls' shear stiffness: the shear flows of a torque decide how much of the rigid
+rotation it holds. Along a blade the laminates change in steps: a ply drops, and a wall at the
+edge of a region is one stack at one station and another at the next. Differenced between two
+stations, such a step is a rate that grows as the stations close in, and the $a_k$ block of the
+stiffness grows with its square, so a finer beam mesh does not converge. With cell modes on, a wall that is another stack at a neighbour station
+(other materials, angles or number of plies) takes the middle station's laminate there, and the
+neighbour gives its shape alone. A wall that is the same stack made thicker or thinner keeps its
+own laminate, so a laminate that tapers along the beam still enters the rates. Without cell modes
+the stations are taken as given, as before.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -706,7 +722,8 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   them a section with more than one cell has no end effect near its slowest one. With them, the
   warping of a cell mode follows its amplitude's slope and has no amplitude of its own; layup
   derivatives of the GBT matrices are refused; where a web starts or stops along a beam the two
-  sides carry different numbers of cell modes and the shared amplitudes approximate the joint.
+  sides carry different numbers of cell modes and the shared amplitudes approximate the joint; a
+  ply that drops between two stations of a changing section is not seen by the rates there (§3.17).
 - With `junctions="faces"` (§3.13) the layup derivatives of the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
@@ -755,7 +772,9 @@ shear flows in balance at every joint; on a laminated two-cell box the slowest e
 ($-0.113$ 1/m, real) is matched within 2 % with the cell mode and missed by more than 90 % with six
 shear-free modes; the stiffness without the cell modes is a block of the stiffness with them,
 prismatic and tapered; equal stations give the prismatic stiffness; the contract counts the modes
-and `align_gbt_pair` turns them among themselves.
+and `align_gbt_pair` turns them among themselves; on a changing section a wall that is another stack
+at a neighbour station changes nothing, one that only thins does, and the neighbours' cell modes lie in
+their own span at unit peak.
 
 `tests/test_gbt_taper.py` checks §3.12: equal stations give the prismatic stiffness; the beam
 strains' share on a box that tapers in depth, in closed form, and none from points that slide along their

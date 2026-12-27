@@ -43,14 +43,16 @@ TaperedCrossSectionModes.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.junctions import shared_joints
+from anisotropic_section_model.thin_walled.laminate import WallLaminate
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
+from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry, MidlineWall
 
 __all__ = ["TaperedCrossSectionModes"]
 
@@ -112,6 +114,8 @@ class TaperedCrossSectionModes:
         for s in stations:
             if self._topology(s) != walls:
                 raise ValueError("the five stations must have the same points, walls, n_sub and junctions")
+        if stations[2].cell_modes:
+            stations = [s if s is stations[2] else self._laminated_as(stations[2], s) for s in stations]
         self.stations: Tuple[CrossSectionModes, ...] = self._joined(stations)
         #: the middle station; with ``junctions="faces"`` it may leave joints as they are for which
         #: only a neighbour has no room
@@ -122,6 +126,40 @@ class TaperedCrossSectionModes:
         sec = modes.section
         return (tuple(sorted(sec.points)), tuple((w.wall_id, w.start, w.end) for w in sec.walls), modes.n_sub,
                 modes.analysis.junctions)
+
+    @staticmethod
+    def _laminated_as(middle: CrossSectionModes, station: CrossSectionModes) -> CrossSectionModes:
+        """``station`` with the middle station's laminate on each wall that is another stack there.
+
+        The cell modes follow the walls' shear stiffness (the shear flows of a torque decide how much
+        of the rigid rotation a mode holds), and on a blade the laminates change in steps along the
+        beam: a ply drops, and a wall at the edge of a region is one stack at one station and another
+        at the next. A step between two stations is not a rate. Taken as one, it grows as the stations
+        close in, and the modes' stiffness with the square of it. A wall keeps its own laminate where
+        it is the middle station's stack made thicker or thinner (the same materials at the same
+        angles in the same order), which is a rate."""
+        a, mid = station.analysis, middle.analysis
+
+        def stack(lam: WallLaminate) -> Tuple[Any, ...]:
+            return tuple((ply.material, ply.angle) for ply in lam.lcm_plies)
+
+        own = [a.laminates[w.laminate_id] for w in a.section.walls]
+        ref = [mid.laminates[w.laminate_id] for w in mid.section.walls]
+        if all(o is r or stack(o) == stack(r) for o, r in zip(own, ref)):
+            return station
+        laminates: Dict[int, WallLaminate] = {}
+        numbers: Dict[int, int] = {}
+        walls = []
+        for w, o, r in zip(a.section.walls, own, ref):
+            lam = o if stack(o) == stack(r) else r
+            lid = numbers.setdefault(id(lam), len(numbers) + 1)
+            laminates[lid] = lam
+            walls.append(MidlineWall(w.wall_id, w.start, w.end, lid))
+        points = {k: (float(v[0]), float(v[1])) for k, v in a.section.points.items()}
+        section = MidlineGeometry(points, walls, list(laminates), section_id=a.section.section_id)
+        an = type(a)(section, laminates, hoop=a.hoop, n_sub=a.n_sub, junctions=a.junctions)
+        return CrossSectionModes(an, wall_theory=station.wall_theory, shear_model=station._shear_model,
+                                 cell_modes=station.cell_modes)
 
     @staticmethod
     def _joined(stations: Sequence[CrossSectionModes]) -> Tuple[CrossSectionModes, ...]:
@@ -142,7 +180,8 @@ class TaperedCrossSectionModes:
             if other is not None and set(an._slip_dofs) != set(other._slip_dofs):
                 raise ValueError("a wall meets another at a joint of one station and runs along it at the next: the "
                                  "stations are too far apart, or take junctions=\"points\"")
-            return CrossSectionModes(an, wall_theory=station.wall_theory, shear_model=station._shear_model)
+            return CrossSectionModes(an, wall_theory=station.wall_theory, shear_model=station._shear_model,
+                                     cell_modes=station.cell_modes)
 
         joints = shared_joints([(s.section, s.analysis.laminates) for s in stations], 2)
         middle = rebuilt(stations[2], None)
@@ -168,8 +207,13 @@ class TaperedCrossSectionModes:
             # the cell modes among themselves: a turn that gave a shear-free mode a share of one would
             # shear its walls along the step, and no warping relieves a shear flow round a cell
             c = min(n_modes, s.n_cell_modes)
-            X = np.hstack([X[:, a:b] @ _polar(X[:, a:b].T @ (in_plane[:, None] * X0[:, a:b]))
-                           for a, b in ((0, c), (c, n_modes))])
+            # Cell modes of nearly equal shear energy change places and mix from station to station, and each
+            # is scaled to unit peak, so no turn carries one station's onto the next's. Their span is what
+            # continues: the fields in it nearest the middle station's, each scaled to unit peak as a mode is.
+            Xc = X[:, :c] @ np.linalg.lstsq(in_plane[:, None] * X[:, :c], in_plane[:, None] * X0[:, :c], rcond=None)[0]
+            if c:
+                Xc = Xc / s._peak(Xc)
+            X = np.hstack([Xc, X[:, c:] @ _polar(X[:, c:].T @ (in_plane[:, None] * X0[:, c:]))])
             # a section may lose a Saint-Venant warping field (a circle has none in torsion): there
             # the field is held along the step
             Om = s._warping_basis[0][:, :s.n_sv_warping + min(n_shear, s.n_shear_modes)]

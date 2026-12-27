@@ -528,12 +528,16 @@ class CrossSectionModes:
 
     def _normalise(self, X: np.ndarray) -> np.ndarray:
         """Scale each column to unit largest in-plane displacement; its largest frame component positive."""
+        X = X / self._peak(X)
+        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
+
+    def _peak(self, X: np.ndarray) -> np.ndarray:
+        """Largest in-plane displacement of each column over the walls."""
         peak = np.zeros(X.shape[1])
         for e, f, _, _ in self._gauss():
             q = X[self._element_dofs(e)]
             peak = np.maximum(peak, np.maximum(np.abs(f["v"] @ q), np.abs(f["w"] @ q)))
-        X = X / peak
-        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
+        return peak
 
     @property
     def n_cell_modes(self) -> int:
