@@ -65,8 +65,8 @@ from anisotropic_section_model.solid.operator_derivative import (STILL, PointRat
                                                                  curved_solution_rate,
                                                                  matrices_rate, point_rates, taper_jets_rate,
                                                                  tapered_solution_2_rate, tapered_solution_rate)
-from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, SectionDerivative,
-                                                                     _wall_axial_derivative, derivative_to_b)
+from anisotropic_section_model.thin_walled import LayupParameter, SectionDerivative
+from anisotropic_section_model.thin_walled.layup_sensitivity import _wall_axial_derivative, derivative_to_b
 
 __all__ = ["TiltParameter", "material_derivative", "solid_section_derivative", "point_stress_derivative"]
 
@@ -599,7 +599,7 @@ def _engine_solid_section_derivative(an, param: LayupParameter, benscoter: bool 
         d = replace(d, wall_axial=_wall_axial_derivative(laminates[param.laminate_id], param))
     if taper is None:
         return d
-    from anisotropic_section_model.thin_walled.taper import taper_derivative
+    from anisotropic_section_model.thin_walled import taper_derivative
 
     return replace(d, taper=taper_derivative(taper, d))
 

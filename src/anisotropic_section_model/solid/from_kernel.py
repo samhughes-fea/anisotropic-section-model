@@ -41,7 +41,8 @@ import numpy as np
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.thin_walled.from_geometry import laminate_lookup
-from anisotropic_section_model.thin_walled.laminate import WallLaminate, make_ply, material_lookup
+from anisotropic_section_model.thin_walled import WallLaminate, make_ply
+from anisotropic_section_model.thin_walled.laminate import material_lookup
 
 __all__ = ["kernel_layer_split", "kernel_mesh_fields", "kernel_stack_split", "kernel_thickness_velocities"]
 

@@ -64,8 +64,7 @@ For thick walls, solid sections, or to check thin-wall theory, mesh the section 
 use `SolidSection`, which reports in B like `ThinWalledSection`:
 
 ```python
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial
-from anisotropic_section_model.solid.structured import rectangle_patch, structured_mesh
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial, rectangle_patch, structured_mesh
 
 # the box's walls as layered strips, one element row per ply
 mesh = SectionMesh.from_thin_walled(section.geometry, section.analysis.laminates)
@@ -92,7 +91,7 @@ metres and knows no plies, so the plies go to it as the split of each layer:
 
 ```python
 from implicit_geometry_kernel.mesh import section_solid_mesh
-from anisotropic_section_model.solid.from_kernel import kernel_layer_split
+from anisotropic_section_model.solid import kernel_layer_split
 from anisotropic_section_model.thin_walled import WallLaminate
 
 by_kind = {kind: WallLaminate.from_laminate(lam)          # the solid mesh binds WallLaminates
@@ -131,7 +130,7 @@ both engines. The mesh is made twice, once to learn which stacks the walls have 
 with their plies:
 
 ```python
-from anisotropic_section_model.solid.from_kernel import kernel_stack_split
+from anisotropic_section_model.solid import kernel_stack_split
 
 stacks = section_solid_mesh(cut, order=2, regions="walls", extents=extents)
 kernel_mesh = section_solid_mesh(cut, order=2, regions="walls", extents=extents,

@@ -67,7 +67,7 @@ import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial
-from anisotropic_section_model.solid.material import material_axes as material_axes_of
+from anisotropic_section_model.solid import material_axes as material_axes_of
 from anisotropic_section_model.thin_walled.laminate import ply_angle_rad
 
 #: OpenSG Timoshenko index ``i`` is ASM engine index ``TIMOSHENKO_TO_ENGINE[i]``.

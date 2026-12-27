@@ -32,7 +32,7 @@ from __future__ import annotations
 import numpy as np
 
 from anisotropic_section_model.solid.mesh import SectionMesh, _middle
-from anisotropic_section_model.thin_walled.taper import SectionTaper
+from anisotropic_section_model.thin_walled import SectionTaper
 
 __all__ = ["solid_section_taper", "solid_taper_derivative"]
 

@@ -61,6 +61,12 @@ from anisotropic_section_model.thin_walled.taper import (
     section_taper_from_geometry,
 )
 
+from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
+from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrothermal_derivative
+from anisotropic_section_model.thin_walled.layup_sensitivity import SectionDerivative
+from anisotropic_section_model.thin_walled.stress_derivative import wall_point_stress_derivative
+from anisotropic_section_model.thin_walled.taper import taper_derivative
+
 __all__ = [
     "DEFAULT_SHEAR_CORRECTION",
     "FORMULATION_CSV_SCHEMA",
@@ -99,6 +105,11 @@ __all__ = [
     "wall_point_stress",
     "SectionTaper",
     "section_taper_from_geometry",
+    "SectionDerivative",
+    "TaperedCrossSectionModes",
+    "hygrothermal_derivative",
+    "taper_derivative",
+    "wall_point_stress_derivative",
 ]
 
 # the names before 0.9.0, gone in 1.0 (docs/u/U6_stability.md)

@@ -32,8 +32,8 @@ import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.external.becas import _fortran_float
-from anisotropic_section_model.solid.material import SolidMaterial
-from anisotropic_section_model.solid.mesh import SectionMesh
+from anisotropic_section_model.solid import SolidMaterial
+from anisotropic_section_model.solid import SectionMesh
 
 __all__ = ["VABS_FROM_ENGINE", "STRESS_FROM_ASM", "find_vabs", "read_vabs_matrix", "read_vabs_stresses",
            "run_vabs", "to_engine", "write_vabs", "write_vabs_loads"]
