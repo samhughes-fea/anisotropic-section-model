@@ -107,54 +107,84 @@ def test_prismatic_beam_needs_no_turn():
     assert out is sa and np.allclose(info["Rm"], np.eye(2))
 
 
-def _tube(a, b, n=16, t=4e-3, radius=0.5):
-    """A polygon tube on an ellipse of half-axes ``a`` and ``b`` times ``radius``."""
+def _tube(oval=0.0, towards=0.0, n=16, t=4e-3, radius=0.5):
+    """A polygon tube, a share ``oval`` out of round with its long axis at the angle ``towards``."""
     phi = 2.0 * np.pi * np.arange(n) / n
-    pts = {k + 1: (a * radius * np.cos(p), b * radius * np.sin(p)) for k, p in enumerate(phi)}
+    r = radius * (1.0 + oval * np.cos(2.0 * (phi - towards)))
+    pts = {k + 1: (r[k] * np.cos(p), r[k] * np.sin(p)) for k, p in enumerate(phi)}
     walls = [MidlineWall(k + 1, k + 1, (k + 1) % n + 1, 1) for k in range(n)]
     tw = ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), {1: WallLaminate.isotropic(E, NU, t, rho=2700.0)})
     return SectionAnalysis.from_thin_walled(tw, gbt_modes=2)
 
 
 def test_modes_of_unequal_size_are_turned_exactly():
-    """The two ovalising modes of a round tube have one eigenvalue, and each is scaled to a unit
-    largest displacement, so on an ellipse 0.1 % out of round they are the round tube's turned by
-    an angle and of other sizes. Turned to the round tube's they are the same fields again: the
-    mode blocks of the stiffness and the mass agree. An orthogonal turn left them 3 % apart
-    (GB-012)."""
-    round_tube, ellipse = _tube(1.0, 1.0), _tube(1.001, 0.999)
-    assert round_tube.gbt_sv_modes == 2 and ellipse.gbt_sv_modes == 3
-    Sm0 = gbt_signature(round_tube)[1]
-    K0, _ = round_tube.gbt_matrices(2)
-    own = ellipse.gbt_matrices(2)[0][-2:, -2:]
-    assert np.abs(np.diag(own) / np.diag(K0[-2:, -2:]) - 1.0).max() > 0.02      # other sizes, as built
-    # the mode block alone: the two sections have different numbers of warping fields
-    from anisotropic_section_model.gbt_alignment import _metric_procrustes, _size
-
-    Rm, match = _metric_procrustes(Sm0 / _size(round_tube), gbt_signature(ellipse)[1] / _size(ellipse))
-    assert match > 0.999
-    assert not np.allclose(Rm @ Rm.T, np.eye(2), atol=1e-3)                     # not a rotation
-    turned = rotate_gbt_basis(ellipse, np.eye(3), Rm)
-    np.testing.assert_allclose(turned.gbt_matrices(2)[0][-2:, -2:], K0[-2:, -2:], rtol=5e-3,
-                               atol=1e-4 * K0[-1, -1])
-    np.testing.assert_allclose(gbt_signature(turned)[1] / _size(ellipse), Sm0 / _size(round_tube), atol=5e-3)
+    """The two ovalising modes of a nearly round tube have nearly one eigenvalue, and each is scaled
+    to a unit largest displacement, so on a tube 0.1 % out of round towards another angle they are
+    the first tube's turned by an angle and of other sizes. Turned to the first tube's they are the
+    same fields again: the mode blocks of the stiffness agree and the modes agree at the walls'
+    points. A rotation fitted to moments left them 3 % apart (GB-012)."""
+    one, other = _tube(0.001, 0.0), _tube(0.001, 0.5)
+    K0 = one.gbt_matrices(2)[0][-2:, -2:]
+    own = other.gbt_matrices(2)[0][-2:, -2:]
+    assert np.abs(np.diag(own) / np.diag(K0) - 1.0).max() > 0.01              # other sizes, as built
+    turned, info = align_gbt_pair(one, other)
+    assert not np.allclose(info["Rm"] @ info["Rm"].T, np.eye(2), atol=1e-3)     # not a rotation
+    np.testing.assert_allclose(turned.gbt_matrices(2)[0][-2:, -2:], K0, rtol=5e-3, atol=2e-3 * K0[-1, -1])
+    np.testing.assert_allclose(turned.gbt_shapes["at"]["values"], one.gbt_shapes["at"]["values"], atol=5e-3)
 
 
-def test_fields_with_many_waves_have_a_signature():
-    """A mode with several waves round the section has few moments of degree up to 3; the
-    harmonics of the angle about the centre tell it from its neighbours."""
-    tube = _tube(1.0, 1.0)
-    tw_modes = SectionAnalysis.from_thin_walled(
-        ThinWalledSectionAnalysis(
-            MidlineGeometry({k + 1: (0.5 * np.cos(p), 0.5 * np.sin(p)) for k, p in
-                             enumerate(2.0 * np.pi * np.arange(16) / 16)},
-                            [MidlineWall(k + 1, k + 1, (k + 1) % 16 + 1, 1) for k in range(16)]),
-            {1: WallLaminate.isotropic(E, NU, 4e-3)}), gbt_modes=6)
-    assert tube.gbt_moments.shape[1] == 120
-    Sm = gbt_signature(tw_modes)[1][:, :120]            # the modes' displacements
-    low = np.linalg.norm(Sm.reshape(6, 3, 40)[:, :, :10], axis=(1, 2))
-    full = np.linalg.norm(Sm, axis=1)
-    assert (low[2:] < 0.6 * full[2:]).all()             # the n = 3 and n = 4 pairs
-    gram = Sm @ Sm.T
-    d = np.sqrt(np.diag(gram))
-    assert np.linalg.cond(gram / np.outer(d, d)) < 50.0
+def test_a_section_without_shapes_is_turned_by_its_moments(channel):
+    """A section that carries no fields at wall points (a 2D section, or one built before them)
+    falls back to the rotation fitted to moments."""
+    import dataclasses
+
+    bare = dataclasses.replace(channel, gbt_shapes=None)
+    Rm = np.eye(4)[[1, 0, 2, 3]]
+    out, info = align_gbt_pair(bare, rotate_gbt_basis(bare, np.eye(bare.gbt_sv_modes), Rm))
+    np.testing.assert_allclose(info["Rm"] @ info["Rm"].T, np.eye(4), atol=1e-9)
+    np.testing.assert_allclose(out.gbt_stiffness, bare.gbt_stiffness, atol=1e-6 * np.abs(bare.gbt_stiffness).max())
+
+
+def test_turning_a_basis_turns_its_shapes(channel):
+    R = _orthogonal(4, 5)
+    r = rotate_gbt_basis(channel, np.eye(channel.gbt_sv_modes), R)
+    np.testing.assert_allclose(r.gbt_shapes["at"]["values"], channel.gbt_shapes["at"]["values"] @ R.T)
+    np.testing.assert_array_equal(r.gbt_shapes["at"]["points"], channel.gbt_shapes["at"]["points"])
+
+
+def test_a_field_with_no_counterpart_keeps_its_size():
+    """Where a web ends, a field of the reference has no counterpart in the section. Least squares
+    shrinks the field fitted to it, and a section turned by a shrunk field is softer than it is: a
+    blade then had a vibration mode a shell model does not have (GB-012). The fit keeps the inner
+    products of the reference's fields, and is the exact change of basis where there is one."""
+    from anisotropic_section_model.gbt_alignment import _isometry
+
+    rng = np.random.default_rng(4)
+    A, X0 = rng.normal(size=(60, 3)), rng.normal(size=(3, 3))
+    np.testing.assert_allclose(_isometry(A, A @ X0), X0, atol=1e-10)
+    B = np.column_stack([(A @ X0)[:, :2], rng.normal(size=60)])          # the third has no counterpart
+    X = _isometry(A, B)
+    np.testing.assert_allclose((A @ X).T @ (A @ X), B.T @ B, rtol=1e-9)
+    shrunk = A @ np.linalg.lstsq(A, B, rcond=None)[0]
+    assert np.linalg.norm(shrunk[:, 2]) < 0.5 * np.linalg.norm(B[:, 2])
+
+
+def test_elements_of_a_tapered_box_join_at_the_station_they_share():
+    """Two elements of a box whose depth falls along it, each built with its neighbours. The second
+    holds the first's middle in its own points, turned as its matrices assume, and its modes are
+    fitted to the first's there: at the same points of the walls, whatever the walls' proportions.
+    Moments of the two outlines, each scaled to its own extent, weigh the walls differently."""
+    step = 0.25
+
+    def section(x):
+        cuts = [box(0.3, 0.3 - 0.1 * (x + k * step)) for k in (-2, -1, 0, 1, 2)]
+        return SectionAnalysis.from_thin_walled(cuts[2], gbt_modes=3, gbt_step=step,
+                                                gbt_neighbours=[cuts[k] for k in (0, 1, 3, 4)])
+
+    first, second = section(0.5), section(1.0)
+    assert set(second.gbt_shapes) == {"at", "before", "after"}
+    np.testing.assert_allclose(second.gbt_shapes["before"]["points"], first.gbt_shapes["at"]["points"], atol=1e-12)
+    turned, info = align_gbt_pair(first, second)
+    assert info["match"] > 0.99
+    here = turned.gbt_shapes["before"]["values"]
+    np.testing.assert_allclose(here, first.gbt_shapes["at"]["values"], atol=0.05 * np.abs(here).max())

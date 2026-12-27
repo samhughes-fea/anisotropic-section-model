@@ -77,7 +77,7 @@ CrossSectionModes.
 from __future__ import annotations
 
 from functools import cached_property
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -750,6 +750,29 @@ class CrossSectionModes:
             M += g.weight * rho * Pi.T @ Pi
         return 0.5 * (M + M.T)
 
+    def mode_shapes(self, n_modes: int, n_shear: int = 0, X: Optional[npt.NDArray[np.float64]] = None,
+                    Om: Optional[npt.NDArray[np.float64]] = None) -> Dict[str, npt.NDArray]:
+        """The fields of the section at points of its walls, for matching the fields of a
+        neighbouring section along a beam (``gbt_alignment``).
+
+        ``points`` (N, 2), ``segments`` (E, 2) and ``values`` (N, 2, m): the frame's nodes, the
+        pairs of nodes each wall element joins, and the in-plane displacement of each of the
+        first ``n_modes`` modes at each node. ``warping_points`` (G, 2) and ``warping`` (G, p):
+        the integration points of the walls and the axial displacement of each warping field
+        there (the Saint-Venant fields, then ``n_shear`` shear-lag modes). ``X`` and ``Om``
+        give turned modes and fields instead of the section's own. Between nodes the modes'
+        displacement is read as linear, which the walls' own bending is not; for matching fields
+        that is fine enough.
+        """
+        X = self._check(n_modes) if X is None else np.asarray(X, dtype=float)
+        Om = self._check_warping(n_shear) if Om is None else np.asarray(Om, dtype=float)
+        values = np.stack([X[0::_NODE_DOF], X[1::_NODE_DOF]], axis=1)
+        segments = np.array([[e["i"], e["j"]] for e in self._elements], dtype=np.int64)
+        gauss = self.analysis._gauss_points
+        return {"points": self.node_xy.copy(), "segments": segments, "values": values,
+                "warping_points": np.array([g.position for g in gauss], dtype=float),
+                "warping": np.array([g.Nx_local[0] @ Om[g.dofs] for g in gauss], dtype=float)}
+
     def shape_moments(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
         """Moments of each field of the mass order over the section, ``(n, 30)``: the integrals
         of its three displacement components against the ten monomials of degree up to 3 in
@@ -758,10 +781,10 @@ class CrossSectionModes:
         n = 6 + Om.shape[1] + 2 * X.shape[1]
         pts = [g.position for g in self.analysis._gauss_points]
         c, h = _box(np.array(pts))
-        out = np.zeros((n, 3 * N_MOMENTS))
+        out = np.zeros((n, 30))
         for g in self.analysis._gauss_points:
             Pi, _ = self._displacement_map(g, X, Om)
-            out += g.weight * np.kron(Pi.T, _monomials((np.asarray(g.position) - c) / h)[None, :]).reshape(n, 3 * N_MOMENTS)
+            out += g.weight * np.kron(Pi.T, _monomials((np.asarray(g.position) - c) / h)[None, :]).reshape(n, 30)
         return out
 
     def geometric_tensor(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
@@ -857,17 +880,7 @@ def _box(points: np.ndarray):
     return 0.5 * (lo + hi), np.maximum(0.5 * (hi - lo), 1e-12)
 
 
-#: harmonics of the angle round the section's centre in a field's signature
-_HARMONICS = 16
-#: functions a field's displacement components are integrated against (``_monomials``)
-N_MOMENTS = 10 + 2 * (_HARMONICS - 1)
-
-
 def _monomials(q: np.ndarray) -> np.ndarray:
-    """The ten monomials of degree up to 3 in ``q = (y, z)``, then ``cos`` and ``sin`` of 2 to
-    ``_HARMONICS`` times the angle of ``q`` about the origin. The monomials tell the fields that
-    move the whole section apart, the harmonics those with several waves round its outline, which
-    have next to no low moments."""
+    """The ten monomials of degree up to 3 in ``q = (y, z)``."""
     y, z = q
-    n = np.arange(2, _HARMONICS + 1) * np.arctan2(z, y)
-    return np.concatenate([[1.0, y, z, y * y, y * z, z * z, y**3, y * y * z, y * z * z, z**3], np.cos(n), np.sin(n)])
+    return np.array([1.0, y, z, y * y, y * z, z * z, y**3, y * y * z, y * z * z, z**3])

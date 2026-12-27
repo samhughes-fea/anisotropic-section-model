@@ -385,6 +385,14 @@ class SectionAnalysis:
         ``(6 + (n_sv + P) + 2M, 30)``: moments of each field of the GBT mass order over the
         section (``CrossSectionModes.shape_moments``), in the solvers' own coordinates, used
         only to align the bases of neighbouring sections (``gbt_alignment``).
+    gbt_shapes : dict or None
+        The GBT fields at points of the walls (``CrossSectionModes.mode_shapes``: the modes'
+        in-plane displacement and the warping fields' axial displacement), used only to align
+        the fields of neighbouring sections (``gbt_alignment``): ``"at"`` for the section
+        itself and, on a section built with ``gbt_neighbours``, ``"before"`` and ``"after"``
+        for the sections one element before and after it as its own matrices see them (the
+        outer two neighbours, turned as the taper turned them). ``None`` for a 2D section,
+        which is aligned by its moments.
     tapered : bool
         The section carries a taper coupling (``with_taper``, or ``from_thin_walled`` with
         ``gbt_neighbours``); ``with_taper`` refuses it (a second call would add the coupling again).
@@ -489,6 +497,7 @@ class SectionAnalysis:
     axial_points: Optional[npt.NDArray[np.float64]] = None
     gbt_geometric: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
     gbt_moments: Optional[npt.NDArray[np.float64]] = None
+    gbt_shapes: Optional[Dict[str, Dict[str, npt.NDArray]]] = None
     tapered: bool = False
     taper_parts: Optional[Dict[int, npt.NDArray[np.float64]]] = None
     gbt_brazier: Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = None
@@ -853,7 +862,7 @@ class SectionAnalysis:
             XB, X3 = analysis.benscoter_geometric_terms, analysis.third_order_geometric_terms
         except ValueError:
             XB = X3 = None
-        K_gbt = M_gbt = G_gbt = mom = brazier = None
+        K_gbt = M_gbt = G_gbt = mom = brazier = shapes = None
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
@@ -877,6 +886,12 @@ class SectionAnalysis:
             K_gbt = (modes if tapered is None else tapered).stiffness(gbt_modes, gbt_shear_modes)
             M_gbt = modes.mass(gbt_modes, gbt_shear_modes)
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
+            shapes = {"at": modes.mode_shapes(gbt_modes, gbt_shear_modes)}
+            if tapered is not None:
+                # the section one element before and one after, as this section's matrices see them
+                first, _, _, _, last = tapered._aligned(gbt_modes, gbt_shear_modes)
+                shapes["before"] = first.modes.mode_shapes(gbt_modes, gbt_shear_modes, first.X, first.Om)
+                shapes["after"] = last.modes.mode_shapes(gbt_modes, gbt_shear_modes, last.X, last.Om)
             G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
             brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
             if tapered is not None:
@@ -916,7 +931,7 @@ class SectionAnalysis:
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()
             M_gbt[:6, :6] = out.mass_matrix()
-            out = dataclasses.replace(out, gbt_moments=mom)
+            out = dataclasses.replace(out, gbt_moments=mom, gbt_shapes=shapes)
         return _convert(out, True)
 
     @classmethod
