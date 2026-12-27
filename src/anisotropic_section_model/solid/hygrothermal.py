@@ -118,8 +118,9 @@ class PlyCoordinates:
             if tag is not None and st is not None:
                 groups.setdefault((st, tag[0], tag[1]), []).append(e)
         heights = getattr(mesh, "heights", None)
-        #: elements whose plies' faces are not straight lines
-        self._bent = {e for e, bent in enumerate(getattr(mesh, "curved", ())) if bent}
+        slopes = getattr(mesh, "slopes", None) or [(0.0, 0.0)] * len(mesh.elements)
+        #: elements whose plies' faces are not straight lines along the reference line
+        self._bent = {e for e, bent in enumerate(getattr(mesh, "curved", ())) if bent or any(slopes[e])}
         self._mesh = mesh
         self._of: Dict[int, Tuple[Array, float, float]] = {}
         for elems in groups.values():

@@ -808,6 +808,24 @@ The 2D joint is drawn as the 2D mesh of the whole section draws it: the web stan
 it meets. Joints that this mesh can only tie (four or more walls, three with no two within 30° of a line,
 two walls in line with different plies) keep their angles.
 
+### 3.18 Walls whose laminate changes along them
+
+`WallMesh.from_thin_walled(ramps={wall: laminate at its end})` lets the thickness of every ply change along a
+wall, from that of the wall's own laminate at its start to that of the ramp's at its end. Both laminates have the
+same plies in the same order; an offset may change too, so a wall may thicken to one side of its line. With
+$\zeta^-(s)$ and $\zeta^+(s)$ a ply's faces, straight along the wall, a point of it is at
+
+\begin{equation*}
+\zeta(s, \eta) = \tfrac12\left(\zeta^- + \zeta^+\right) + \tfrac12\,\eta\left(\zeta^+ - \zeta^-\right),
+\tag{R2.30}
+\end{equation*}
+
+and (R2.19) is differentiated at that point through the element's map, slope included. A ramp is thus no staircase of uniform
+walls: its plies' slope and the hoop stress that turns with it are in the strains. The transverse
+shear factors of each element are those of the laminate at its middle, and a corner or a joint takes the laminate
+that stands there. The plies keep their angles to the wall's reference line. A ply cannot thin
+to nothing: end it at a section point, where the next wall's laminate lacks it.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -946,6 +964,10 @@ checked ([D9](../d/D9_roadmap.md)).
   1.5 %, and 3 % with [30/−10], where the error falls with the thickness over the radius. The points of a curve come from
   the caller: a cut of the kernel's quadratic mesh gives the chords of its elements only. How a curved wall changes along
   a tapered beam cannot be told from its section points, so `WallMesh.taper_rates` refuses it.
+- **Walls that thicken (3.18).** A strip of one angle that grows from 4 to 12 mm over 0.2 m matches the 2D mesh within
+  0.15 % in all six flexibilities, and angle-ply strips within 2 %, which is what their free edges do. On a 0.4 m x 0.2 m box
+  whose caps grow from 4 to 12 mm over 0.15 m, $EA$ and $EI$ are within 2 % and $GA$ and $GJ$ within 4 %, as for a uniform 12 mm box.
+  On a tapered beam `WallMesh.taper_rates` takes one relative rate of thickness for the whole of a wall.
 - **Shear-deformable walls that end at faces (3.16)** are for sections that do not change along the
   beam; a tapered one is refused by name. A wall's elements must be short enough to follow the turn
   of its normal beside a foot: one element along each wall of the thick-cap boxes gives $GA$ and $GJ$ within 1 % of
@@ -996,6 +1018,8 @@ by its outer faces against the same box drawn by its mid-lines, to round-off.
 `tests/test_wall_mesh_curves.py`: curved elements (3.14) against the exact ring, 2D meshes of laminated tubes and of a box
 with rounded corners under pressure, a cooled oval with a web, a gradient read through a curved wall, a strength
 check and the decay rates of a laminated tube (within 0.6 %).
+`tests/test_wall_mesh_ramps.py`: walls that thicken (3.18), strips and a box, against 2D meshes, cooled too, with the box's slowest
+modes, and a ramp drawn either way or cut in two.
 `tests/test_wall_joint.py`: joints of three walls (3.17) against a fine 2D mesh of a box with a web:
 pressure in one cell, shear stiffness, cooling at a pretwist, and a web drawn either way.
 `tests/test_wall_mesh_curved.py`: what curvature and twist do to the 6 x 6 of two boxes and a

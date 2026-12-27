@@ -40,7 +40,8 @@
   they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
-  do; shear-deformable ones can be curved (`curves=`, R2 section 3.14) where you give points on them. The coupled section analysis keeps every off-axis wall coupling (bend–twist,
+  do; shear-deformable ones can be curved (`curves=`, R2 section 3.14) where you give points on them,
+  and their laminate can thicken along them (`ramps=`, section 3.18). The coupled section analysis keeps every off-axis wall coupling (bend–twist,
   extension–twist, shear–bending); the classical thin-wall values in
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
