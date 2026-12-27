@@ -59,6 +59,7 @@ requests.
 | [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
 | [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | Unreleased |
+| [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #471 | Unreleased |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1077,6 +1078,31 @@ the wall's first and second mass moments; the layup derivatives follow.
 `tests/test_thin_walled_section_analysis.py`
 (`test_the_benscoter_warping_stiffness_of_an_i_beam_has_the_secondary_warping`). On the boxes the stiffness
 is within 0.7 % of the solid section's and the inertia within 2.6 %.
+
+### GB-012
+
+**Status:** Fixed, found 2026-12-27 ([#471](https://github.com/samhughes-fea/anisotropic-section-model/issues/471)).
+
+**Symptom.** A GBT beam whose section changes along it did not join the same fields at its nodes. A
+tube 0.1 % out of round whose long axis jumps by 37° at mid-span (16 walls, 2 modes, prismatic elements,
+pinched at the tip) did 1.5 % less work than the tube with a fixed axis, at any number of elements.
+
+**Root cause.** The turn between two sections was orthogonal, and the modes are not orthonormal: each is
+scaled to a unit largest displacement, so the two modes of a pair with nearly one eigenvalue come
+out at any angle and in other sizes on the next section. The same turn was used at the joints
+(`align_gbt_pair`) and inside a section that changes shape (`TaperedCrossSectionModes`). The two
+belong together: re-scaling at the joints alone makes the amplitudes drift from the fields the
+element's rates are for (0.2 of a mode over a laminated two-cell box, at 20, 40 and 80 elements).
+
+**Fix.** One turn for both, `gbt_alignment.metric_turn` (R5.24), exact where two sets of modes span
+one space. Two elements are joined at the station they share, where both hold the same modes
+(`SectionAnalysis.gbt_ends`, contract 3.25), so what one element's rates assume is what its neighbour
+takes over.
+
+**Verification.** `tests/test_gbt_alignment.py` (`test_modes_of_unequal_size_are_turned_exactly`,
+`test_tapered_elements_are_joined_without_drift`,
+`test_a_beam_does_not_depend_on_the_bases_its_sections_were_built_with`) and `tests/test_gbt_taper.py`
+(`test_the_stations_own_bases_do_not_matter`). The tube is within 0.2 % for both kinds of element.
 
 ## Closed forms (CF)
 

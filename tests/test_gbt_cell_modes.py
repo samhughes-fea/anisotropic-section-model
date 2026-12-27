@@ -221,8 +221,9 @@ def test_neighbouring_sections_turn_cell_modes_among_themselves():
     b = SectionAnalysis.from_thin_walled(_two_cell(scale=0.9), gbt_modes=4, gbt_cell_modes=True)
     _, pair = align_gbt_pair(a, b)
     Rm = pair["Rm"]
-    assert abs(abs(Rm[0, 0]) - 1.0) < 1e-12
+    # the turn re-scales (a mode has unit peak on each section), so the cell mode keeps its sense and
+    # nearly its size, and takes no share of a shear-free mode nor gives one
+    assert 0.9 < Rm[0, 0] < 1.1
     np.testing.assert_array_equal(Rm[0, 1:], 0.0)
     np.testing.assert_array_equal(Rm[1:, 0], 0.0)
-    np.testing.assert_allclose(Rm @ Rm.T, np.eye(4), atol=1e-12)
     assert pair["match"] > 0.9

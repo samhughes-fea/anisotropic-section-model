@@ -454,7 +454,7 @@ class SolidCrossSectionModes:
 
     def shape_moments(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
         """Moments of each field of the mass order, as ``CrossSectionModes.shape_moments``."""
-        from anisotropic_section_model.thin_walled.cross_section_modes import _box, _monomials
+        from anisotropic_section_model.thin_walled.cross_section_modes import N_MOMENTS, _box, _monomials
 
         self._check(n_modes, n_shear)
         an = self.analysis
@@ -462,7 +462,7 @@ class SolidCrossSectionModes:
         P, m = Om.shape[1], n_modes
         n = 6 + P + 2 * m
         c, h = _box(np.array([[p.y, p.z] for p in an._points]))
-        out = np.zeros((n, 30))
+        out = np.zeros((n, 3 * N_MOMENTS))
         for p in an._points:
             N, d = p.N, p.dofs
             y, z = p.y, p.z
@@ -474,7 +474,7 @@ class SolidCrossSectionModes:
             Pi[1, 6 + P:6 + P + m] = N @ D[d[1::3]]
             Pi[2, 6 + P:6 + P + m] = N @ D[d[2::3]]
             Pi[0, 6 + P + m:] = N @ U[d[0::3]]
-            out += p.weight * np.kron(Pi.T, _monomials((np.array([y, z]) - c) / h)[None, :]).reshape(n, 30)
+            out += p.weight * np.kron(Pi.T, _monomials((np.array([y, z]) - c) / h)[None, :]).reshape(n, 3 * N_MOMENTS)
         return out
 
     def geometric_tensor(self, n_modes: int, n_shear: int = 0) -> Tuple[np.ndarray, np.ndarray]:

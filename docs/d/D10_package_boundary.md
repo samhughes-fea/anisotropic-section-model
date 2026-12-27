@@ -48,6 +48,25 @@ themselves. A beam code that builds `CrossSectionModes` itself (for wall loads o
 passes `cell_modes=True` for a section whose `gbt_cell_modes` is not zero. Nothing changes for a
 caller that does not ask.
 
+### v3.25 (next): GBT fields at an element's ends
+
+Theory in [R5](../r/R5_gbt.md) section 3.18. New optional field on `SectionAnalysis`:
+
+- `gbt_ends`: the GBT fields of a thin-walled section at the two ends of its beam element
+  (`gbt_alignment.GBTFields`), for `align_gbt_pair` only and opaque to a beam code, like
+  `gbt_moments`. `None` on a section meshed in 2D.
+
+A beam code calls `align_gbt_pair` as before (it turns the cell modes of v3.24 and the rest in two blocks) and needs no change. Two things it may have relied on:
+
+- The turns `Rw` and `Rm` re-scale the fields as well, so they are not orthogonal: a load of the old
+  basis is turned by `mass_transform(...).T`, and an old amplitude is `Rm.T` times the new one, but
+  `Rm.T` is not the inverse of `Rm`.
+- `signatures=` is not used where both sections carry `gbt_ends`. `gbt_moments` has 120 columns
+  (was 30).
+
+A beam code that gives a section more warping fields (rows of zeros after its Saint-Venant ones)
+leaves `gbt_ends` as it is.
+
 ### v3.23 (0.23.0): a tapered section's mode basis for one basis per element
 
 Theory in [R5](../r/R5_gbt.md) section 3.16. `SectionAnalysis.from_solid` takes one more keyword
