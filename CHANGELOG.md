@@ -24,7 +24,7 @@
 
 ### Changed
 
-- Geometry kernel pin moved to v0.9.18, whose section meshes take layers that end inside a wall. The tests on kernel meshes now use the kernel's default bonded trailing edge instead of asking for the pinched one (#443) (#NNN).
+- Geometry kernel pin moved to v0.9.18, whose section meshes take layers that end inside a wall. The tests on kernel meshes now use the kernel's default bonded trailing edge instead of asking for the pinched one (#443) (#479).
 
 ### Deprecated
 
