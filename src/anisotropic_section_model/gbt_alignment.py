@@ -156,7 +156,16 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
     (Sw_r, Sm_r), (Sw, Sm) = signatures if signatures is not None else (gbt_signature(reference),
                                                                         gbt_signature(section))
     Rw, cw = _procrustes(Sw_r, Sw)
-    Rm, cm = _procrustes(Sm_r, Sm)
+    # cell shear-flow modes (contract 3.24) continue cell modes: a share of one in a shear-free mode
+    # would shear the walls where two elements meet
+    # Where a web starts or ends the two differ in their cell modes: those both have are turned
+    # among themselves, the rest with the shear-free modes.
+    c = min(int(getattr(section, "gbt_cell_modes", 0) or 0), int(getattr(reference, "gbt_cell_modes", 0) or 0))
+    m = Sm.shape[0]
+    Rm, cm = np.zeros((m, m)), 1.0
+    for a, b in ((0, c), (c, m)):
+        Rm[a:b, a:b], cos = _procrustes(Sm_r[a:b], Sm[a:b])
+        cm = min(cm, cos)
     match = min(cw, cm)
     if match < MIN_MATCH:
         log.warning("GBT bases do not continue those of the reference section (match %.2f): "

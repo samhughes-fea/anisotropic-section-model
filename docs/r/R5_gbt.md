@@ -407,14 +407,16 @@ $$
 \begin{aligned}
 \Delta\varepsilon_{xx} &= \rho\,\mathbf n\cdot\mathbf w
  + (\Omega_{j,x} - \tau\,\Omega_{j,s})\,b_j
- + (\mathbf r'\!\cdot\mathbf d_k + u_{k,x} + Y_k)\,a_k'
+ + \big(\mathbf r'\!\cdot\mathbf d_k + u_{k,x} + Y_k - \tau\,(u_{k,s} + v_k)\big)\,a_k'
  + \big(\mathbf r'\!\cdot\mathbf d_{k,x} + Y_{k,x} - \tau\,(g_k + Y_{k,s})\big)\,a_k,\\
 \Delta\gamma_{xs} &= (g_k + Y_{k,s})\,a_k,
 \end{aligned}
 \tag{R5.14}
 $$
 
-with $\mathbf w = (\gamma_{xy} - z\varphi,\ \gamma_{xz} + y\varphi)$. $Y_{k,x}$ is first order in the
+with $\mathbf w = (\gamma_{xy} - z\varphi,\ \gamma_{xz} + y\varphi)$. The term in $u_{k,s} + v_k$ is the
+membrane shear of a mode's own $a_k'$: zero for the shear-free modes, not for the cell modes of §3.17.
+$Y_{k,x}$ is first order in the
 change of the tilt along the beam and has to stay: without it the twist of a tube with a curved
 transition comes out 12 % short.
 
@@ -427,7 +429,8 @@ length $h$: the fields and $\mathbf r$ are differenced between $\pm h/2$, and $Y
 at both of those and differenced too. The end stations of one element are those of the next, so
 the fields are continuous along the beam and a kink of the surface between two elements is not
 lost. The neighbours' modes are turned to the middle section's by orthogonal Procrustes on
-the nodal displacements (the stations share their points and walls).
+the nodal displacements (the stations share their points and walls). Cell modes (§3.17) are turned
+among themselves.
 
 **Cuts of a blade.** The five stations need the same points and walls, which blade cuts do not
 have. `thin_walled.matched_walls.matched_sections` keeps the middle cut's walls, or draws fewer,
@@ -609,6 +612,48 @@ The twist is the distortion that a torque drives on a tapered box (§3.12): a pr
 basis has the modes but not the taper that loads them, and the `"beam"` basis has no modes
 to load (−2.7 % either way).
 
+### 3.17 Cell shear-flow modes of sections with more than one cell
+
+The modes of `CrossSectionModes` keep the walls free of membrane shear, $u_{k,s} + v_k = 0$.
+Round a closed cell that needs $\oint v_k\,ds = 0$, since $u_k$ returns to its value. A motion of
+the section plane that keeps the walls' lengths but has a circulation $\Gamma_c = \oint_c v\,ds$
+round a cell $c$ is therefore left out. The rigid rotation is one ($\Gamma_c = 2A_c$), and the
+beam's torsion carries it with the Saint-Venant shear flows. A section with $n_c$ cells has
+$n_c - 1$ more: the cells rack against each other. No shear-free mode holds any share of them, at
+any number of modes, so a beam of such a section resists that motion with its warping stiffness
+instead of its walls' shear, and misses the slowest end effect of the exact spectrum.
+
+`CrossSectionModes(cell_modes=True)` adds them, ahead of the shear-free modes. For each:
+
+1. **In the plane**, among the motions that keep the walls' lengths, the one of least ring-bending
+   energy for its circulations, with the rigid rotation taken out in the mean of
+   $\int \mathbf d\cdot\mathbf d\,ds$ over the walls.
+2. **Along the beam**, the warping $u_k$ that minimises the membrane shear energy
+   $\int A_{66}\,(u_{k,s} + v_k)^2\,ds$, less its plane part in the warping stiffness as for the
+   other modes. What is left is in balance at every joint: one constant shear flow round each
+   cell, as in Bredt's torsion.
+3. They are ordered by shear energy per unit of in-plane motion, and scaled to unit peak
+   displacement like the others.
+
+The strains are those of §3.1 with one term that the shear-free modes do not have,
+
+$$
+\gamma_{xs} = (u_{k,s} + v_k)\,a_k' ,
+\tag{R5.23}
+$$
+
+which `stiffness` has always assembled. In the amplitude's equation $C a^{(4)} - D a'' + B a = 0$ the
+shear makes $D$ large, so the roots split into a slow real one, $\lambda \approx \sqrt{B/D}$
+(ring bending against cell shear), and a fast one, $\sqrt{D/C}$. The slow one is the end effect.
+The warping follows $a_k'$: holding every amplitude at a clamp holds $a_k'$ and so the mode's
+shear flow there.
+
+On a section that changes shape (§3.12) the mode's own shear enters the axial strain of the tilted
+walls (R5.14), and the stations' cell modes are continued among themselves, as are those of
+neighbouring sections in `align_gbt_pair`: a turn that gave a shear-free mode a share of a cell
+mode would shear the walls between two stations or two elements, and no warping relieves a shear
+flow round a cell. A beam of mixed modes came out 1.5 % stiffer in torsion than without the mode.
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -640,6 +685,8 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `ModeBasis.rotated`, `moments` and `solid.mode_basis.mode_moments` (§3.11).
 `thin_walled.gbt_taper.TaperedCrossSectionModes` and
 `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)` (§3.12).
+`CrossSectionModes(cell_modes=True)`, `n_cell_modes`,
+`SectionAnalysis.from_thin_walled(gbt_cell_modes=True)` and `SectionAnalysis.gbt_cell_modes` (§3.17).
 
 ## 6. Limits
 
@@ -655,6 +702,11 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 - With `junctions="faces"` a web that passes upright along the beam changes sides at its foot, and the
   modes of the two elements there do not match (cosines down to 0.3): the twist of such a beam is 3 to 5 %
   too small (section 7).
+- Cell shear-flow modes (§3.17) are an option of the thin-walled modes only, off by default. Without
+  them a section with more than one cell has no end effect near its slowest one. With them, the
+  warping of a cell mode follows its amplitude's slope and has no amplitude of its own; layup
+  derivatives of the GBT matrices are refused; where a web starts or stops along a beam the two
+  sides carry different numbers of cell modes and the shared amplitudes approximate the joint.
 - With `junctions="faces"` (§3.13) the layup derivatives of the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
@@ -696,6 +748,14 @@ non-rigid fields to $10^{-6}$ (from the moments; the rigid couplings pin a beam 
 only); and on two neighbouring boxes 3 % apart, with one basis scrambled, every aligned
 field continues the other's node by node (cosine above 0.99), in the engine frame and
 through the section contract in B.
+
+`tests/test_gbt_cell_modes.py` checks §3.17: one mode fewer than the cells and none on one cell,
+whose matrices do not change; each mode keeps the walls' lengths, has no mean rotation and leaves
+shear flows in balance at every joint; on a laminated two-cell box the slowest exact decay rate
+($-0.113$ 1/m, real) is matched within 2 % with the cell mode and missed by more than 90 % with six
+shear-free modes; the stiffness without the cell modes is a block of the stiffness with them,
+prismatic and tapered; equal stations give the prismatic stiffness; the contract counts the modes
+and `align_gbt_pair` turns them among themselves.
 
 `tests/test_gbt_taper.py` checks §3.12: equal stations give the prismatic stiffness; the beam
 strains' share on a box that tapers in depth, in closed form, and none from points that slide along their
