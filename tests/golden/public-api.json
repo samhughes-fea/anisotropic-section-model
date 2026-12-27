@@ -238,7 +238,8 @@
   },
   "anisotropic_section_model.SECTION_API_VERSION": {
    "kind": "constant",
-   "value": "(3, 25)"
+   "value": "(3, 25)",
+   "tier": "provisional"
   },
   "anisotropic_section_model.SectionField": {
    "kind": "class",
@@ -737,7 +738,8 @@
   },
   "anisotropic_section_model.section_analysis.SECTION_API_VERSION": {
    "kind": "constant",
-   "value": "(3, 25)"
+   "value": "(3, 25)",
+   "tier": "provisional"
   },
   "anisotropic_section_model.section_analysis.SECTION_CONSTANTS": {
    "kind": "constant",
