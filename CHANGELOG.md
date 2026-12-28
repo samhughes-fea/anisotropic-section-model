@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A mode basis no longer puts an elastic foundation of round-off under a long beam (D6 SM-032, R5 section 3.7). The rows and columns of the translations `u`, `v`, `w` (the amplitudes, not their derivatives) in `ModeBasis.stiffness` are zero on a straight section, but held round-off, about 3e-13 of the largest entry, of either sign: the tip deflection of a cantilever of a 0.3 m by 0.12 m box was 6e-6 off at 10 m and 7 % at 100 m, by amounts that differ between computers. They are now exactly zero on straight sections, tapered or not, and on curved and twisted ones follow exactly from the entries of `u'`, `v'`, `w'`. The same holds for the loss stiffness, the rates along a tapered beam, the thermal load vectors, the geometric stiffness, the Brazier terms and the layup derivatives. Results move by round-off except on such beams: in example 53, whose results are stored again, the first flap frequency of a 12 m strip rises by 2.6e-5 (#520) (#521).
+
+## [0.25.0] - 2026-12-28
+
+**Results that change.**
+
+- Beams whose GBT (distortional) sections change along them: neighbouring sections' modes are now joined exactly (#490). A tube 0.1 % out of round whose axis jumps along the beam was 1.5 % off and is within 0.2 %. A section's own prismatic matrices do not change. `gbt_moments` has 120 columns, and `Rw` and `Rm` of `align_gbt_pair` are no longer rotations.
+- Sections cut from a blade with geometry kernel 0.9.19, which this release is tested with: its leading-edge fix moves the 6 x 6 by up to 4e-6 and the GBT stiffness by up to 2e-4 on the catalogue layouts, and local stresses near the nose by more (#514).
+
+No default changes. The section contract is 3.25 (3.24 for the GBT fields at an element's ends, 3.25 for `fixed_surface`). With geometry kernel 0.9.18 and 0.9.19, `section_solid_mesh` can give wrong region areas on blunt trailing edges without an error (its BG-246): see U7.
+
 ### Added
 
 - Ply-thickness derivatives can keep a face of the laminate in place (#450; contract 3.25, `SECTION_API_VERSION = (3, 25)`). `LayupParameter(..., "thickness", fixed_surface="top")` gives the derivative of a skin or cap whose outer face stays on the outer mould line, as `from_layered_cut` builds it again with a thicker ply; `"bottom"` keeps the other face, and the default `"mid-plane"` holds the laminate's `offset` as before, so existing results do not change. On a section with 8 mm caps, holding the offset put a cap ply's flapwise bending derivative 8 % and its torsion 29 % too high for that. `ThinWalledSection.fixed_surfaces` and `GeometrySection.fixed_surfaces` say which surface each laminate keeps, and `SectionMesh.from_thin_walled(fixed_surfaces=)` moves a 2D mesh's nodes to match. Stiffness, mass, thermal loads, ply stresses and strength, Benscoter and second-order terms, GBT, curved sections, walls that end at faces and shear-deformable walls (`WallMesh`) all follow (R8 sections 2 and 3.21) (#461).
@@ -21,7 +34,6 @@
 
 ### Fixed
 
-- A mode basis no longer puts an elastic foundation of round-off under a long beam (D6 SM-032, R5 section 3.7). The rows and columns of the translations `u`, `v`, `w` (the amplitudes, not their derivatives) in `ModeBasis.stiffness` are zero on a straight section, but held round-off, about 3e-13 of the largest entry, of either sign: the tip deflection of a cantilever of a 0.3 m by 0.12 m box was 6e-6 off at 10 m and 7 % at 100 m, by amounts that differ between computers. They are now exactly zero on straight sections, tapered or not, and on curved and twisted ones follow exactly from the entries of `u'`, `v'`, `w'`. The same holds for the loss stiffness, the rates along a tapered beam, the thermal load vectors, the geometric stiffness, the Brazier terms and the layup derivatives. Results move by round-off except on such beams: in example 53, whose results are stored again, the first flap frequency of a 12 m strip rises by 2.6e-5 (#520) (#521).
 - `WallMesh.from_thin_walled` warns of walls that are one quadratic element between two corners (`order=2` with one element per wall), and names them (D6 SM-031, #503). Such a wall locks when the section changes shape: on a 1.2 m by 0.6 m box with 8 mm walls `SectionSpectrum` then gives a slowest decay length of 0.93 m where 4.66 m is right. Order 3 or more, the default's 4 included, or two elements per wall do not lock. No result changes (#504).
 - GBT modes of neighbouring sections are joined exactly (R5 section 3.17, D6 GB-012, contract 3.24, #471). `align_gbt_pair` turned a section's modes by an orthogonal matrix, but each mode is scaled to a unit largest displacement, so modes with nearly one eigenvalue come out in other sizes on the next section. The turn now re-scales too, inside sections that change shape along their element (`gbt_neighbours`) as well as between elements, and two such elements are joined at the station they share (`SectionAnalysis.gbt_ends`). A tube 0.1 % out of round whose axis jumps along the beam is within 0.2 % of the one with a fixed axis (1.5 % off before, on prismatic elements). `Rw` and `Rm` of `align_gbt_pair` are no longer rotations, and `gbt_moments` has 120 columns. A section's own prismatic matrices do not change; results of beams whose GBT sections change along them do (#490).
 
