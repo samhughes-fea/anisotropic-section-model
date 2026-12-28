@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import inspect
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -301,3 +302,19 @@ def test_errors(cut, dropped):
     bare = section_solid_mesh(cut, element_size=H, order=2, regions="walls")
     with pytest.raises(ValueError, match="extents"):
         SectionMesh.from_kernel(bare, laminate_for=laminate_for)
+
+
+def test_a_fibre_rule_is_not_ignored_in_silence(cut, recwarn):
+    """The kernel's solid mesh reports no fibre angles: a layer with a rule is named in a warning."""
+    from implicit_geometry_kernel.structure import AlongDirection
+
+    rule = AlongDirection((0.0, 0.0, 1.0), offset=np.radians(30.0))
+    extents = [replace(x, fibre=rule) if x.layer in ("c0", "w1") else x for x in extents_of(cut)]
+    source = built(cut, extents)
+    with pytest.warns(UserWarning, match=r"layers 'c0', 'w1' follow a rule") as caught:
+        ruled = SectionMesh.from_kernel(source, laminate_for=laminate_for)
+    assert caught[0].filename == __file__
+    recwarn.clear()
+    plain = SectionMesh.from_kernel(built(cut, extents_of(cut)), laminate_for=laminate_for)
+    assert not [w for w in recwarn if "follow a rule" in str(w.message)]
+    assert np.array_equal(ruled.theta, plain.theta)      # the laminates' own angles
