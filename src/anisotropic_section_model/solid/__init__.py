@@ -42,6 +42,7 @@ from anisotropic_section_model.solid.hygrothermal_derivative import hygrothermal
 from anisotropic_section_model.solid.hygrothermal_rate import hygrothermal_gradient
 from anisotropic_section_model.solid.layup_sensitivity import TiltParameter, point_stress_derivative
 from anisotropic_section_model.solid.mode_basis import ModeBasis, solid_mode_basis
+from anisotropic_section_model.solid.nodal_operators import NodalOperators, nodal_operators
 from anisotropic_section_model.solid.section_loads_derivative import section_load_derivative
 from anisotropic_section_model.solid.structured import arc_patch, graded, rectangle_patch, structured_mesh
 
@@ -95,6 +96,7 @@ __all__ = [
     "write_section_mesh_2d",
     "HygrothermalEndZone",
     "ModeBasis",
+    "NodalOperators",
     "SolidCrossSectionModes",
     "TiltParameter",
     "arc_patch",
@@ -103,6 +105,7 @@ __all__ = [
     "hygrothermal_gradient",
     "kernel_layer_split",
     "kernel_stack_split",
+    "nodal_operators",
     "point_stress_derivative",
     "rectangle_patch",
     "section_load_derivative",

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `solid.nodal_operators(analysis)` hands over a meshed section's strain energy and mass on its own nodal unknowns, for a beam that keeps its own section fields (#522; no contract change). It returns a `NodalOperators` with the sparse matrices `xx`, `xs`, `ss` and `mass`, the section's rigid motions, the map to the mesh's nodes and `SectionLoad`s as vectors. Tapered sections carry the drift and the fibre tilt; `WallMesh` and `initial_curvature` are refused (#523).
+
 ## [0.25.0] - 2026-12-28
 
 **Results that change.**

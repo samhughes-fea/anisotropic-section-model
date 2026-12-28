@@ -28,6 +28,13 @@ contract version. The fields, frames and versions are in
 .. autofunction:: anisotropic_section_model.solid.mode_basis.solid_mode_basis
 ```
 
+## A section's energy on its nodal unknowns (not part of the contract, R3 section 3.6)
+
+```{eval-rst}
+.. automodule:: anisotropic_section_model.solid.nodal_operators
+   :members:
+```
+
 ## Continuing a mode basis along the beam (contract 3.20, R5 section 3.11)
 
 ```{eval-rst}
