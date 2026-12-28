@@ -52,7 +52,7 @@ requests.
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | Unreleased |
-| [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #PRN | Unreleased |
+| [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -924,7 +924,7 @@ thickening walls. It moves every stored result of a quadratic `WallMesh`.
 
 ### SM-032
 
-**Status:** Fixed in #PRN, found 2026-12-28 ([#520](https://github.com/samhughes-fea/anisotropic-section-model/issues/520)).
+**Status:** Fixed in #521, found 2026-12-28 ([#520](https://github.com/samhughes-fea/anisotropic-section-model/issues/520)).
 
 **Symptom.** A long beam on `ModeBasis.stiffness` is too stiff or too soft, by an amount that depends on the linear
 algebra library. Tip deflection of a cantilever, a laminated box of 0.3 m by 0.12 m: 6e-6 off at 10 m, 7 % at 100 m,
