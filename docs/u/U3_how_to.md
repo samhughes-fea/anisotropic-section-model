@@ -113,7 +113,7 @@ carries the kernel's ply-thickness velocities, which keep the outer mould line w
 `from_cut` keeps the skin's mid-line ([U7]; [R3](../r/R3_solid_section.md) section 3.5
 derives both). `from_cut`, `section_mesh_from_cut` and `compare_cut` without `mesh=` are
 deprecated from 0.22.0 ([U6]). They go once the kernel's mesher handles the sections they
-do, not before 0.25.0: it can still fold an element where a thick cap ends beside a web.
+do, not before 0.26.0: it can still fold an element where a thick cap ends beside a web.
 ASM then builds no section geometry of its own.
 
 What the solid engine does beyond the 6 × 6 is in [U8](U8_solid_how_to.md): curved, twisted and
