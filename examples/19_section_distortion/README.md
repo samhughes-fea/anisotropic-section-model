@@ -44,14 +44,13 @@ length is (4/λ)^{1/4}.
 | Boxes | 0.4 × 0.2 and 0.3 × 0.3 m on the mid-line, 4 segments a wall. Walls of 2 mm or 1 mm aluminium 6061-T6, T300/5208 [0/90]s or [45/−45]s of 0.5 mm plies |
 | Blade section | Example 18's: NACA 0024, 1 m chord, webs at 0.18 and 0.48 chord, glass skins and webs, carbon caps, cut at mid-span by the geometry kernel on 31, 41 and 61 aerofoil points |
 
-The blade's cut uses fewer points than the kernel's default (161). On finer cuts the
-shortest walls, near the trailing edge and the cap edges, make the distortional eigenproblem
-ill-conditioned. At 81 points spurious low modes appear, and at 161 the eigenvalues are
-wrong. That is under investigation as a separate issue. On 31 to 61 points the two lowest
-eigenvalues agree within 0.1 %.
+The blade's cut uses fewer points than the kernel's default (161), which is enough: the two
+lowest eigenvalues agree within 0.12 % on 31 to 61 points, and within 0.2 % of the cuts on 81
+and 161 points (2.388 and 20.77 1/m⁴ at 161). Before geometry kernel 0.9.12 the finer cuts had
+sliver walls beside the spar caps, and their eigenvalues were wrong (D6 GB-005, #125).
 
 ```bash
-python examples/19_section_distortion/section_distortion.py           # about 90 s
+python examples/19_section_distortion/section_distortion.py           # about 10 s
 python examples/19_section_distortion/section_distortion.py --reuse   # figures and checks from data/results.json
 ```
 
