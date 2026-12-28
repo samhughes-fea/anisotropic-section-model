@@ -34,6 +34,7 @@ docs/r/R2_coupled_thin_walled.md, sections 3.12 and 3.13
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from itertools import product
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -105,6 +106,26 @@ def _folds(z: Sequence[float], line: WallLine, first: float, last: float) -> boo
         turn = sum(float(np.arctan2(a[0] * b[1] - a[1] * b[0], a @ b)) for a, b in zip(at, at[1:]))
     spread = last - first - turn
     return min(float(z[0]) * spread, float(z[-1]) * spread) < (_SHORTEST - 1.0) * line.length
+
+
+def _warn_of_locking_walls(section, smooth: Sequence[Tuple[_End, _End]], count: Mapping[int, int]) -> None:
+    """Warn of the walls that are one quadratic element between two corners (SM-031).
+
+    Such a wall has to bend with its curvature changing sign when the section changes shape
+    (a box that racks). Without transverse shear that takes a deflection of third order, which
+    one quadratic element does not have, so the wall locks: it bends only by shearing through
+    its thickness. A wall that carries on smoothly into another at either end is two elements
+    on one line and does not lock, and neither does a wall with a free end.
+    """
+    carried = {end[0] for pair in smooth for end in pair}
+    found = [w.wall_id for i, w in enumerate(section.walls)
+             if i not in carried and count[w.start] > 1 and count[w.end] > 1]
+    if found:
+        shown = ", ".join(map(str, found[:8])) + (f" and {len(found) - 8} more" if len(found) > 8 else "")
+        warnings.warn(f"walls {shown} are one quadratic element between two corners, which cannot bend with a "
+                      "curvature that changes sign except by shearing through the wall: the section is far too "
+                      "stiff when it changes shape (distortion, and the decay lengths of SectionSpectrum). Use "
+                      "order >= 3 or elements_along >= 2 (SM-031)", UserWarning, stacklevel=3)
 
 
 def _point(section, end: _End) -> int:
@@ -285,6 +306,11 @@ class WallMesh(WallThickening):
         ``elements_along`` elements of the given ``order``. Ply materials become
         ``SolidMaterial.from_ply`` unless ``materials`` maps a ply's material to one.
 
+        A wall that is one quadratic element between two corners (``order=2``,
+        ``elements_along=1``, no smooth neighbour) locks when the section changes shape, and a
+        ``UserWarning`` names such walls: use ``order >= 3``, the default's 4 included, or two or
+        more elements per wall (R2 section 3.12).
+
         ``curves`` gives the walls that are curved: ``{wall id: points}``, one or more points
         ``(y, z)`` on the wall's reference line between its section points, in order from
         its start. The wall follows the cubic spline through them, with elements as curved (R2 section 3.14).
@@ -329,6 +355,8 @@ class WallMesh(WallThickening):
         lines = [WallLine(section.points[w.start], section.points[w.end], curves.get(w.wall_id)) for w in section.walls]
         ends = _end_laminates(section, laminates, ramps or {})
         smooth = _smooth_pairs(section, ends, lines)
+        if order == 2 and elements_along == 1:
+            _warn_of_locking_walls(section, smooth, count)
         cuts, places, grips = _wall_cuts(section, ends, lines, smooth, corners == "straining") if junctions == "faces" else ({}, {}, {})
         nodes: List[Array] = []
         joints: List[int] = []

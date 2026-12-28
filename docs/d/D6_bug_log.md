@@ -51,6 +51,7 @@ requests.
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
+| [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -881,6 +882,44 @@ elements as in `segment_laminates`, and every reader of a ply's angle (stresses,
 ply-angle derivatives, exports) taking the element's instead of the laminate's.
 
 **Regression test.** `tests/test_solid_section_layer_extents.py::test_a_fibre_rule_is_not_ignored_in_silence`.
+
+### SM-031
+
+**Status:** Fixed in #504 by a warning, found 2026-12-28 ([#503](https://github.com/samhughes-fea/anisotropic-section-model/issues/503)).
+
+**Symptom.** `WallMesh.from_thin_walled(order=2)` with one element per wall gives a section that is far too stiff
+when it changes shape, and says nothing. Slowest decay length of `SectionSpectrum` on a 1.2 m by 0.6 m box with 8 mm
+aluminium walls (ring and warping stiffness of the racking shape by hand: 4.7 m):
+
+| `order` | `elements_along` | slowest decay length |
+|---|---|---|
+| 2 | 1 | 0.93 m |
+| 2 | 2 | 4.34 m |
+| 2 | 8 | 4.65 m |
+| 3 | 1 | 4.66 m |
+| 4 | 1 | 4.66 m |
+
+The 6 × 6 of the first row is within 3 % of the others, so nothing else gives it away.
+
+**Evidence.** A dense solve of the same pencil has no root that `SectionSpectrum` leaves out, so the eigen solver is
+right and the mesh has no slow root. The error grows as the wall thins: 0.45, 0.20, 0.10 and 0.05 of the right length
+at 40, 8, 2 and 0.5 mm. With two or more quadratic elements per wall, or one of order 3 or more, it does not depend on
+the thickness.
+
+**Root cause.** Shear locking. A wall's displacement and the turn of its normal have the same order along the wall
+(R2 section 3.12). A box racks by bending each wall with a curvature that changes sign between its corners, which
+without transverse shear takes a turn of second order and a deflection of third. One quadratic element has the turn
+and not the deflection, so the wall bends only by shearing through its thickness.
+
+**Fix.** A `UserWarning` names the walls that are one quadratic element between two corners: no wall carries on
+smoothly from either end, and neither end is free. It is not an error: such calls ran before, and the 6 × 6 of such a
+mesh is usable. No result changes. The default order is 4.
+
+**What the full fix needs.** The transverse shear across the wall taken one order lower along it than the
+displacement (reduced integration of that term alone, or an assumed strain), on straight, curved, tilted and
+thickening walls. It moves every stored result of a quadratic `WallMesh`.
+
+**Regression test.** `tests/test_wall_mesh.py::test_a_wall_of_one_quadratic_element_does_not_lock_in_silence`.
 
 ## GBT and restrained torsion (GB)
 
