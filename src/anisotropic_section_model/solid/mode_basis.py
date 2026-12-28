@@ -87,7 +87,7 @@ import warnings
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from functools import cached_property
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -813,6 +813,24 @@ def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDAr
     return np.hstack([P_x, E_x - E @ W])
 
 
+def _exact_translations(A: npt.ArrayLike, rates: Sequence[float], axes: Tuple[int, ...]) -> npt.NDArray[np.float64]:
+    """``A`` with its entries on the three translation amplitudes set from those on their
+    derivatives, on each of ``axes`` (axes over ``[q'; q]``; R5 section 3.7).
+
+    A translation ``t`` of the whole section has one displacement gradient, ``k x t`` along the
+    beam (``k`` the frame's ``rates``), which is that of ``u' = k x t``. The products of the
+    operators give the same up to round-off, which on a straight section, where the entries
+    are zero, is an elastic foundation under a long beam (D6 SM-032)."""
+    out = np.array(A, dtype=np.float64)
+    k1, k2, k3 = (float(k) for k in rates)
+    W = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
+    for axis in axes:
+        X = np.moveaxis(out, axis, -1)
+        n = X.shape[-1] // 2
+        X[..., n:n + 3] = X[..., :3] @ W
+    return out
+
+
 def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
                      loads: Optional[Mapping[str, Any]] = None, *, geometric: bool = False,
                      prestress_loads: Optional[Mapping[str, Any]] = None, geometric_tensor: bool = False,
@@ -923,6 +941,16 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
         tensor = dyn.geometric_tensor(analysis, Phi, Phi_x)
     if brazier:
         brazier_terms = dyn.brazier_terms(analysis, Phi, fields_rate=Phi_x)
+    K = _exact_translations(K, rates, (0, 1))
+    Kd = None if Kd is None else _exact_translations(Kd, rates, (0, 1))
+    K_x = None if K_x is None else _exact_translations(K_x, rates, (0, 1))
+    vectors = {k: _exact_translations(v, rates, (0,)) for k, v in vectors.items()}
+    vector_rates = {k: _exact_translations(v, rates, (0,)) for k, v in vector_rates.items()}
+    geo = None if geo is None else _exact_translations(geo, rates, (1, 2))
+    load_geo = {k: _exact_translations(v, rates, (0, 1)) for k, v in load_geo.items()}
+    tensor = None if tensor is None else _exact_translations(tensor, rates, (0, 1, 2))
+    if brazier_terms is not None:
+        brazier_terms = (_exact_translations(brazier_terms[0], rates, (2,)), brazier_terms[1])
     cut_on, limit = _frequency_limit(analysis, K, M)
     moments = mode_moments(analysis, Phi)
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,

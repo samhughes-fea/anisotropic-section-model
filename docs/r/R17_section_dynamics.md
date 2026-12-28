@@ -90,6 +90,10 @@ $\boldsymbol\sigma_0$, so ASM stores it per stress state:
 - per named load, from the load's stresses at zero section force (R15), per unit amplitude.
   A centrifugal load built at $\Omega = 1$ gives the term per $\Omega^2$.
 
+A translation held in $\mathbf q$ has the gradient of $\mathbf u' = \mathbf k\times\mathbf u$ and no other, so
+its rows and columns of $\mathbf K_\sigma$ follow from those of $\mathbf u'$ and are zero on a straight
+section (R5 section 3.7).
+
 On the rigid in-plane motion and the axial stress, (R17.2) is R11's second-order terms:
 $\int\sigma_{xx}$ on $v'^2$ and $w'^2$, the Wagner term $\int\sigma_{xx}r^2$ on
 $\theta_x'^2$, $\int\sigma_{xx}y$ and $\int\sigma_{xx}z$ on the couplings, and the shear

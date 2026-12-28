@@ -745,7 +745,7 @@ def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
     from anisotropic_section_model.solid.layup_sensitivity import (_dphi, _fields_rate, _parameter_rates,
                                                                    material_derivative)
     from anisotropic_section_model.solid.mode_basis import (_Operators, _norm_scale, _project_out, _station,
-                                                            solid_mode_basis)
+                                                            _exact_translations, solid_mode_basis)
     from anisotropic_section_model.solid.operator_derivative import point_rates
 
     if kind not in ("beam", "spectral", "solid_gbt"):
@@ -880,7 +880,14 @@ def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
             S1 = np.array([np.real(st[3]) for st in r.stresses])[:, :, None]
             dS1 = np.real(section_load_derivative(analysis, load, param).stresses)[:, :, None]
             dload_geo[str(name)] = _geometric_rate(analysis, Phi, dPhi, rates, S1, dS1)[0]
-    return ModeBasisDerivative(dK, dM, dPhi, dJ, dKd, dloads, dKx, dMx, dload_rates, dJx, dgeo, dload_geo)
+
+    # the frame's rates do not depend on the layup, so the derivatives keep the translations' rule
+    def exact(X, axes=(0, 1)):
+        return None if X is None else _exact_translations(X, base.rates, axes)
+
+    return ModeBasisDerivative(exact(dK), dM, dPhi, dJ, exact(dKd), {k: exact(v, (0,)) for k, v in dloads.items()},
+                               exact(dKx), dMx, {k: exact(v, (0,)) for k, v in dload_rates.items()}, dJx,
+                               exact(dgeo, (1, 2)), {k: exact(v) for k, v in dload_geo.items()})
 
 
 __all__ = ["ModeBasisDerivative", "mode_basis_derivative"]
