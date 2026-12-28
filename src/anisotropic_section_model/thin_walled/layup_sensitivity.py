@@ -6,8 +6,10 @@ degree) or its thickness (per metre). Every step from the ply to the section is
 differentiated exactly, with no finite differences:
 
 1. **Laminate.** ``Q_bar(theta) = T^T Q T`` gives ``dQ_bar/dtheta`` from ``dT/dtheta``.
-   A thickness change moves every interface ``n_j`` by ``[j > k] - 1/2`` (the stack stays
-   centred on the wall's mid-surface), so the moments
+   A thickness change moves every interface ``n_j`` by ``[j > k] + s``, with ``s = -1/2``
+   when the stack keeps its mid-plane (the default), ``-1`` when it keeps its top face (a
+   skin or cap on the outer mould line) and ``0`` when it keeps its bottom face
+   (``LayupParameter.fixed_surface``), so the moments
    ``sum_i Q_bar_i (n_{i+1}^p - n_i^p) / p`` change by
    ``sum_i Q_bar_i (n_{i+1}^{p-1} dn_{i+1} - n_i^{p-1} dn_i)``. The same holds for the
    mass moments ``int rho n^p``.
@@ -53,7 +55,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.thin_walled.laminate import WallLaminate
+from anisotropic_section_model.thin_walled.laminate import OFFSET_RATE, WallLaminate, interface_derivative
 from anisotropic_section_model.thin_walled.wall_stiffness import WALL_RESULTANTS, WALL_STRAINS  # noqa: F401
 
 __all__ = ["LayupParameter", "laminate_derivative", "wall_law_derivative", "SectionDerivative", "section_derivative",
@@ -65,19 +67,31 @@ KINDS = ("angle", "thickness")
 @dataclass(frozen=True)
 class LayupParameter:
     """Ply ``ply`` (0-based, bottom first) of laminate ``laminate_id``: its ``angle`` (per degree)
-    or ``thickness`` (per metre)."""
+    or ``thickness`` (per metre).
+
+    ``fixed_surface`` is the surface of the laminate that stays in place when the ply thickens:
+    ``"mid-plane"`` (the default: the laminate's ``offset`` is held), ``"top"`` (the face its
+    last ply ends on) or ``"bottom"``. A skin or cap cut from a blade lists its plies from the
+    inside out and keeps its outer face on the outer mould line, which is ``"top"``
+    (``ThinWalledSection.fixed_surfaces`` says which a section's walls keep). With the default,
+    the thickness derivatives of such a wall are wrong: they let its outer face move out by half
+    the change. An angle moves no surface, so there it changes nothing."""
 
     laminate_id: int
     ply: int
     kind: str
+    fixed_surface: str = "mid-plane"
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}, got {self.kind!r}")
+        if self.fixed_surface not in OFFSET_RATE:
+            raise ValueError(f"fixed_surface must be one of {tuple(OFFSET_RATE)}, got {self.fixed_surface!r}")
 
     @property
     def label(self) -> str:
-        return f"L{self.laminate_id}.p{self.ply + 1}.{self.kind}"
+        held = "" if self.kind == "angle" or self.fixed_surface == "mid-plane" else f"@{self.fixed_surface}"
+        return f"L{self.laminate_id}.p{self.ply + 1}.{self.kind}{held}"
 
 
 def _dT(theta: float) -> np.ndarray:
@@ -88,12 +102,6 @@ def _dT(theta: float) -> np.ndarray:
         [2 * c * s, -2 * c * s, -(c * c - s * s)],
         [-2 * (c * c - s * s), 2 * (c * c - s * s), -4 * c * s],
     ])
-
-
-def _interface_derivative(lam: WallLaminate, ply: int) -> np.ndarray:
-    """``d n_j / d t_ply`` for every interface ``j``."""
-    n = len(lam.plies)
-    return np.array([(1.0 if j > ply else 0.0) - 0.5 for j in range(n + 1)])
 
 
 def laminate_derivative(lam: WallLaminate, param: LayupParameter) -> Tuple[np.ndarray, np.ndarray]:
@@ -118,7 +126,7 @@ def laminate_derivative(lam: WallLaminate, param: LayupParameter) -> Tuple[np.nd
         for i, power in enumerate((1, 2, 3)):
             dM[i] = dQ * (z[k + 1] ** power - z[k] ** power) / power
     else:
-        dz = _interface_derivative(lam, k)
+        dz = interface_derivative(len(lam.plies), k, param.fixed_surface)
         for i, power in enumerate((1, 2, 3)):
             for j, p in enumerate(lam.lcm_plies):
                 dM[i] += np.array(p.Q_bar, dtype=np.float64) * (z[j + 1] ** (power - 1) * dz[j + 1] - z[j] ** (power - 1) * dz[j])
@@ -289,6 +297,10 @@ def section_derivative(an, param: LayupParameter, benscoter: bool = False,
                        geometric: bool = False, taper=None, *,
                        hygrothermal: Optional[Mapping[str, Any]] = None) -> SectionDerivative:
     """Exact derivatives of the section stiffness, flexibility and mass for ``param``.
+
+    By default a thickness holds the mid-plane of the wall's laminate in place. Where the outer
+    shape is fixed instead, as on the skins and caps of a blade, that is the wrong derivative
+    until ``param.fixed_surface`` is set (``"top"`` there: ``ThinWalledSection.fixed_surfaces``).
 
     ``an`` is a ``ThinWalledSectionAnalysis``, straight or solved with ``initial_curvature``.
     A parameter of a laminate the section does not use gives zeros. ``benscoter=True`` adds
@@ -490,21 +502,21 @@ def _moved_ends(an, param: LayupParameter):
     from anisotropic_section_model.thin_walled.stress_derivative import _with_ply
 
     cached = an.__dict__.get("_moved_ends_of")
-    if cached is not None and cached[0] == (param.laminate_id, param.ply, param.kind):
+    if cached is not None and cached[0] == (param.laminate_id, param.ply, param.kind, param.fixed_surface):
         return cached[1]
     lam = an.laminates[param.laminate_id]
     h = _END_STEP[param.kind] * (float(lam.lcm_plies[param.ply].thickness) if param.kind == "thickness" else 1.0)
     out = []
     for sign in (1.0, -1.0):
         laminates = dict(an.laminates)
-        laminates[param.laminate_id] = _with_ply(lam, param.ply, param.kind, sign * h)
+        laminates[param.laminate_id] = _with_ply(lam, param.ply, param.kind, sign * h, param.fixed_surface)
         c = type(an)(an.section, an.laminates, hoop=an.hoop, n_sub=an.n_sub, junctions=an.junctions)
         c._ends = wall_ends(an.section, laminates)
         c._build_dofs()
         if c.n_law_dof != an.n_law_dof or c._stands != an._stands:
             raise NotImplementedError(f"{param.label}: a joint of the section changes kind at this value")
         out.append(c)
-    an.__dict__["_moved_ends_of"] = ((param.laminate_id, param.ply, param.kind), (out[0], out[1], h))
+    an.__dict__["_moved_ends_of"] = ((param.laminate_id, param.ply, param.kind, param.fixed_surface), (out[0], out[1], h))
     return out[0], out[1], h
 
 
@@ -560,7 +572,7 @@ def _curved_mass_derivative(an, param: LayupParameter) -> Dict[str, float]:
     if param.kind != "thickness":
         return tot
     z = lam.interfaces
-    dz = _interface_derivative(lam, int(param.ply))
+    dz = interface_derivative(len(lam.plies), int(param.ply), param.fixed_surface)
     rho = [ply_density(p) for p in lam.lcm_plies]
     dmom = np.array([sum(r * (z[j + 1] ** q * dz[j + 1] - z[j] ** q * dz[j]) for j, r in enumerate(rho))
                      for q in range(4)])

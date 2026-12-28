@@ -406,7 +406,7 @@ class WallMesh(WallThickening):
     def with_ply_change(self, param, step: float) -> "WallMesh":
         """The mesh with the ply angle or tilt [degrees] or thickness [m] ``param`` (``LayupParameter``,
         ``TiltParameter``) changed by ``step``, built anew from the walls it was made from: its faces, corners and wall
-        ends follow. The laminate's offset is held."""
+        ends follow. A thickness holds the laminate's offset, or the face that its ``fixed_surface`` names."""
         if self.made_from is None or self.plies is None:
             raise ValueError(f"section {self.section_id}: a layup derivative needs a mesh from WallMesh.from_thin_walled")
         section, laminates, options = self.made_from
@@ -416,7 +416,7 @@ class WallMesh(WallThickening):
             tilt = [self.tilt_of(e) + s for e, s in enumerate(shift)]
         else:
             def changed(lam):
-                return lam.with_ply_change(param.ply, param.kind, step)
+                return lam.with_ply_change(param.ply, param.kind, step, param.fixed_surface)
 
             walls = {w.wall_id for w in section.walls if w.laminate_id == param.laminate_id}
             ramps = {w: changed(far) if w in walls else far for w, far in (options["ramps"] or {}).items()}

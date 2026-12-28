@@ -12,8 +12,8 @@ with ``h = [N_T; M_T]`` the wall's free resultants (LCM's ``HygrothermalEngine``
 the resultants the wall law releases. For a ply's angle or thickness its derivative is the
 tangent of that solve, ``S X' = b' - S' X``: ``S'`` is the straight section's operator
 derivative (``layup_sensitivity._system_derivative``), ``h'`` is LCM's
-``free_resultant_derivatives`` (the load held at the wall's mid-line point, the reference
-surface fixed) and ``h_c'`` follows by the product rule through the condensation. The free
+``free_resultant_derivatives`` (the load held at the wall's mid-line point, the parameter's
+``fixed_surface`` in place) and ``h_c'`` follows by the product rule through the condensation. The free
 beam's forces ``F_T = K psi_T`` give ``F_T' = K' psi_T + K psi_T'``.
 
 A section solved with ``initial_curvature`` has no thermal free beam yet
@@ -113,7 +113,7 @@ def hygrothermal_derivative(an, load, param, d=None, ends: bool = True) -> ThinH
             continue
         _check_plies(lam, state)
         h = wall_free_resultants(lam, state)
-        d_angle, d_thick = free_resultant_derivatives(lam.laminate, state, engine=_ENGINE)
+        d_angle, d_thick = free_resultant_derivatives(lam.laminate, state, param.fixed_surface, engine=_ENGINE)
         dh = np.asarray((d_angle if param.kind == "angle" else d_thick)[k], dtype=np.float64)
         dhc = _condensed_derivative(ABD, dABD, h, dh, an.hoop)
         np.add.at(drhs, g.dofs, g.weight * g.B_local.T @ dhc)

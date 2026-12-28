@@ -152,6 +152,10 @@ class ThinWalledSection:
     #: Where the section came from, set by :meth:`from_section_jet` (the jet's provenance), else ``None``.
     provenance: Any = None
 
+    #: The surface each of the cut's walls keeps in place (``fixed_surfaces``), set by the
+    #: constructors that read a cut; walls past its end (a trailing-edge bond) keep their mid-plane.
+    _wall_surfaces: Tuple[str, ...] = ()
+
     # set by the from_* constructors only
     mesh_nodes: List[int]  # mesh node id of each section point
     z: float  # span position of the cut
@@ -355,6 +359,7 @@ class ThinWalledSection:
         ``trailing_edge_bond="omit"`` keeps the walls as before this rule: no bond, full
         stacks.
         """
+        from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of
         from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
         rule = bond_rule(trailing_edge_bond)
@@ -393,6 +398,7 @@ class ThinWalledSection:
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
         section = cls(point_from_swapped(P), walls, **options)
         section.z = float(getattr(cut, "z", 0.0))
+        section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
         return section
 
     @classmethod
@@ -438,7 +444,7 @@ class ThinWalledSection:
         :meth:`from_geometry`. A trailing-edge bond is added as there
         (``trailing_edge_bond``): the stacks it presses are the two segments' that meet it.
         """
-        from anisotropic_section_model.thin_walled.from_geometry import segment_laminates
+        from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of, segment_laminates
         from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
         rule = bond_rule(trailing_edge_bond)
@@ -451,7 +457,27 @@ class ThinWalledSection:
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
         section = cls(point_from_swapped(P), walls, **options)
         section.z = float(getattr(cut, "z", 0.0))
+        section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
         return section
+
+    @property
+    def fixed_surfaces(self) -> Dict[int, str]:
+        """Laminate id (of ``analysis.laminates``) to the surface its walls keep in place when a
+        ply thickens: what ``LayupParameter(..., "thickness", fixed_surface=)`` needs for the
+        derivative of this section built again with the thicker ply.
+
+        A section cut from a blade (:meth:`from_geometry`, :meth:`from_section_jet`,
+        :meth:`from_layered_cut`) keeps the outer face of its skins and caps on the outer mould
+        line (``"top"``) and centres its webs (``"mid-plane"``); any other section keeps every
+        laminate's own offset (``"mid-plane"``).
+        """
+        out: Dict[int, str] = {}
+        for k, w in enumerate(self.geometry.walls):
+            surface = self._wall_surfaces[k] if k < len(self._wall_surfaces) else "mid-plane"
+            if out.setdefault(w.laminate_id, surface) != surface:
+                raise ValueError(f"laminate {w.laminate_id} is on walls that keep different surfaces in place (a skin "
+                                 "or cap and a web): give them laminates of their own")
+        return out
 
     # ------------------------------------------------------------ analysis
     def _integrals(self, fi, fj, gi=None, gj=None, weight=None):

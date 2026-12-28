@@ -238,7 +238,7 @@
   },
   "anisotropic_section_model.SECTION_API_VERSION": {
    "kind": "constant",
-   "value": "(3, 24)"
+   "value": "(3, 25)"
   },
   "anisotropic_section_model.SectionField": {
    "kind": "class",
@@ -392,6 +392,7 @@
     "classical_timoshenko_stiffness": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'",
     "contour": "(self) -> 'List[Tuple[np.ndarray, np.ndarray]]'",
     "decay_length": "property -> float",
+    "fixed_surfaces": "property -> Dict[int, str]",
     "from_blade_mesh": "classmethod (cls, blade, z: 'Optional[float]' = None, tol: 'float' = 1e-09, **options) -> \"'ThinWalledSection'\"",
     "from_geometry": "classmethod (cls, cut, laminates, thickness_tol: 'float' = 0.01, trailing_edge_bond: 'Optional[str]' = None, **options) -> \"'ThinWalledSection'\"",
     "from_layered_cut": "classmethod (cls, cut, layers, laminate_for, thickness_tol: 'Optional[float]' = 0.01, trailing_edge_bond: 'Optional[str]' = None, **options) -> \"'ThinWalledSection'\"",
@@ -758,7 +759,7 @@
   },
   "anisotropic_section_model.section_analysis.SECTION_API_VERSION": {
    "kind": "constant",
-   "value": "(3, 24)"
+   "value": "(3, 25)"
   },
   "anisotropic_section_model.section_analysis.SECTION_CONSTANTS": {
    "kind": "constant",
@@ -1110,7 +1111,7 @@
   },
   "anisotropic_section_model.solid.SectionMesh": {
    "kind": "class",
-   "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, AnySolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None, tilt: 'Optional[List[float]]' = None) -> None",
+   "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, AnySolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None, tilt: 'Optional[List[float]]' = None, *, fixed_surfaces: 'Optional[Dict[int, str]]' = None) -> None",
    "members": {
     "alpha_at": "(self, e: 'int', N: 'npt.NDArray[np.float64]') -> 'float'",
     "angle_stiffness_rates": "(self, rates: 'npt.NDArray[np.float64]') -> 'Optional[npt.NDArray[np.float64]]'",
@@ -1128,7 +1129,7 @@
     "free_stretch": "(self, free_strains: 'npt.NDArray[np.float64]', points: 'Sequence[Any]')",
     "from_gmsh": "classmethod (cls, path: 'str', groups: 'Mapping[object, Tuple[int, float, float]]', materials: 'Mapping[int, SolidMaterial]') -> \"'SectionMesh'\"",
     "from_kernel": "classmethod (cls, mesh, laminates=None, section_id: 'Optional[int]' = None, **options) -> \"'SectionMesh'\"",
-    "from_thin_walled": "classmethod (cls, section, laminates: 'Mapping[int, Any]', elements_along: 'int' = 8, rows_per_ply: 'int' = 1, materials: 'Optional[Mapping[object, SolidMaterial]]' = None, junctions: 'str' = 'auto') -> \"'SectionMesh'\"",
+    "from_thin_walled": "classmethod (cls, section, laminates: 'Mapping[int, Any]', elements_along: 'int' = 8, rows_per_ply: 'int' = 1, materials: 'Optional[Mapping[object, SolidMaterial]]' = None, junctions: 'str' = 'auto', fixed_surfaces: 'Optional[Mapping[int, str]]' = None) -> \"'SectionMesh'\"",
     "has_damping": "property -> bool",
     "helical_tilt": "(self, initial_curvature: 'Sequence[float]') -> 'List[float]'",
     "hung": "(self) -> 'List[Tuple[int, List[int], npt.NDArray[np.float64]]]'",
@@ -1156,6 +1157,7 @@
    "attributes": [
     "alpha",
     "elements",
+    "fixed_surfaces",
     "kinds",
     "material_ids",
     "materials",
@@ -1381,7 +1383,7 @@
    "bases": [
     "anisotropic_section_model.SectionMesh"
    ],
-   "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, AnySolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None, tilt: 'Optional[List[float]]' = None, heights: 'List[Tuple[float, float]]' = <factory>, joints: 'npt.NDArray[np.int64]' = <factory>, shear_scale: 'Dict[int, Array]' = <factory>, corner_laws: 'Dict[int, Union[CornerLaw, JointLaw]]' = <factory>, spans: 'List[Tuple[int, float]]' = <factory>, curved: 'List[bool]' = <factory>, thickens: 'bool' = False, walls: 'List[Tuple[int, int, int]]' = <factory>, own: 'List[int]' = <factory>, smooth: 'List[Tuple[_End, _End]]' = <factory>, _law_of: 'Dict[int, Callable[[float], Union[CornerLaw, JointLaw]]]' = <factory>, offsets: 'Array' = <factory>, grips: 'Dict[int, Tuple[Tuple[float, float], float]]' = <factory>, joint_laws: 'Dict[int, JointLaw]' = <factory>, _joint_law_of: 'Dict[int, Callable[[Tuple[float, ...]], Optional[JointLaw]]]' = <factory>, slopes: 'List[Tuple[float, float]]' = <factory>, _station_scale: 'Dict[int, Array]' = <factory>, ends: 'List[Tuple[Any, Any]]' = <factory>, _leaning: 'Optional[Dict[int, bool]]' = None, _known: 'Dict[Tuple[Any, ...], Any]' = <factory>, made_from: 'Optional[Tuple[Any, Dict[int, Any], Dict[str, Any]]]' = None) -> None",
+   "signature": "(nodes: 'npt.NDArray[np.float64]', elements: 'List[npt.NDArray[np.int64]]', kinds: 'List[str]', material_ids: 'List[int]', theta: 'List[float]', alpha: 'List[float]', materials: 'Dict[int, AnySolidMaterial]' = <factory>, section_id: 'Optional[int]' = None, ties: 'Dict[int, List[Tuple[int, float]]]' = <factory>, plies: 'Optional[List[Optional[Tuple[int, int]]]]' = None, velocities: 'Optional[Dict[Tuple[int, int], npt.NDArray[np.float64]]]' = None, tie_points: 'Optional[List[Tuple[int, int, float, float]]]' = None, stations: 'Optional[List[Optional[int]]]' = None, tilt: 'Optional[List[float]]' = None, heights: 'List[Tuple[float, float]]' = <factory>, joints: 'npt.NDArray[np.int64]' = <factory>, shear_scale: 'Dict[int, Array]' = <factory>, corner_laws: 'Dict[int, Union[CornerLaw, JointLaw]]' = <factory>, spans: 'List[Tuple[int, float]]' = <factory>, curved: 'List[bool]' = <factory>, thickens: 'bool' = False, walls: 'List[Tuple[int, int, int]]' = <factory>, own: 'List[int]' = <factory>, smooth: 'List[Tuple[_End, _End]]' = <factory>, _law_of: 'Dict[int, Callable[[float], Union[CornerLaw, JointLaw]]]' = <factory>, offsets: 'Array' = <factory>, grips: 'Dict[int, Tuple[Tuple[float, float], float]]' = <factory>, joint_laws: 'Dict[int, JointLaw]' = <factory>, _joint_law_of: 'Dict[int, Callable[[Tuple[float, ...]], Optional[JointLaw]]]' = <factory>, slopes: 'List[Tuple[float, float]]' = <factory>, _station_scale: 'Dict[int, Array]' = <factory>, ends: 'List[Tuple[Any, Any]]' = <factory>, _leaning: 'Optional[Dict[int, bool]]' = None, _known: 'Dict[Tuple[Any, ...], Any]' = <factory>, made_from: 'Optional[Tuple[Any, Dict[int, Any], Dict[str, Any]]]' = None, *, fixed_surfaces: 'Optional[Dict[int, str]]' = None) -> None",
    "members": {
     "alpha_at": "(self, e: 'int', N: 'Array') -> 'float'",
     "angle_stiffness_rates": "(self, rates: 'Array') -> 'Array'",
@@ -1434,6 +1436,7 @@
     "curved",
     "elements",
     "ends",
+    "fixed_surfaces",
     "grips",
     "heights",
     "joint_laws",
@@ -1693,11 +1696,12 @@
   },
   "anisotropic_section_model.thin_walled.LayupParameter": {
    "kind": "class",
-   "signature": "(laminate_id: 'int', ply: 'int', kind: 'str') -> None",
+   "signature": "(laminate_id: 'int', ply: 'int', kind: 'str', fixed_surface: 'str' = 'mid-plane') -> None",
    "members": {
     "label": "property -> str"
    },
    "attributes": [
+    "fixed_surface",
     "kind",
     "laminate_id",
     "ply"
@@ -1974,7 +1978,7 @@
     "laminate": "property -> Laminate",
     "mass_per_area": "property -> float",
     "thickness": "property -> float",
-    "with_ply_change": "(self, ply: 'int', kind: 'str', step: 'float') -> \"'WallLaminate'\""
+    "with_ply_change": "(self, ply: 'int', kind: 'str', step: 'float', fixed_surface: 'str' = 'mid-plane') -> \"'WallLaminate'\""
    },
    "attributes": [
     "lcm_plies",
@@ -2077,7 +2081,7 @@
   },
   "anisotropic_section_model.thin_walled.wall_point_stress_derivative": {
    "kind": "function",
-   "signature": "(laminate: 'WallLaminate', kept, dkept, s: 'float', element_span: 'Tuple[float, float]', hoop: 'str' = 'free', points_per_ply: 'int' = 3, ply: 'Optional[int]' = None, kind: 'Optional[str]' = None, state_field=None) -> 'Tuple[Array, Array, Array, Array]'"
+   "signature": "(laminate: 'WallLaminate', kept, dkept, s: 'float', element_span: 'Tuple[float, float]', hoop: 'str' = 'free', points_per_ply: 'int' = 3, ply: 'Optional[int]' = None, kind: 'Optional[str]' = None, state_field=None, fixed_surface: 'str' = 'mid-plane') -> 'Tuple[Array, Array, Array, Array]'"
   }
  },
  "inner": {}

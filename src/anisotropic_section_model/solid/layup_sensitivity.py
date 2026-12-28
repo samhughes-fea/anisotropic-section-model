@@ -371,10 +371,26 @@ def _axial_modulus_derivative(C: np.ndarray, dC: np.ndarray) -> float:
     return float(dC[0, 0] - 2.0 * dC[0, ip] @ a + a @ dC[np.ix_(ip, ip)] @ a)
 
 
+def check_fixed_surface(mesh, param) -> None:
+    """Refuse a thickness that asks for another ``fixed_surface`` than the mesh's node velocities keep
+    in place. A 2D mesh's velocities say how its nodes move, so the default of a parameter
+    (``"mid-plane"``) takes them as they are."""
+    asked = getattr(param, "fixed_surface", "mid-plane")
+    if asked == "mid-plane":
+        return
+    kept = (getattr(mesh, "fixed_surfaces", None) or {}).get(int(param.laminate_id))
+    if kept != asked:
+        says = "does not say which surface it keeps in place" if kept is None else f"keeps its {kept} in place"
+        raise ValueError(f"{param.label}: laminate {param.laminate_id} of the 2D mesh {says}. Its node velocities decide: "
+                         "build the mesh with SectionMesh.from_thin_walled(fixed_surfaces=), or leave the "
+                         "parameter's fixed_surface at its default to take them as they are")
+
+
 def _velocity(mesh, param: LayupParameter) -> np.ndarray:
     if mesh.velocities is None:
         raise ValueError(f"section {mesh.section_id}: the 2D mesh has no node velocities for ply thicknesses "
                          "(SectionMesh.velocities, filled by SectionMesh.from_thin_walled)")
+    check_fixed_surface(mesh, param)
     V = mesh.velocities.get((param.laminate_id, param.ply))
     if V is None:
         return np.zeros_like(mesh.nodes)
@@ -546,6 +562,10 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
     about the origin). A thickness also gives ``axial_positions``, the
     motion of the axial quadrature points. A parameter that tags no element of the mesh
     gives zeros.
+
+    A thickness moves the nodes as the mesh's ``velocities`` say. ``SectionMesh.from_thin_walled``
+    holds each laminate's mid-plane by default, which is the wrong derivative for skins and caps
+    whose outer shape is fixed: build the mesh with its ``fixed_surfaces`` there.
 
     The mesh must carry ``plies`` tags (``SectionMesh.from_thin_walled`` or a
     ``[Section_Element_Ply]`` block); a thickness needs ``velocities`` (and ``tie_points``
