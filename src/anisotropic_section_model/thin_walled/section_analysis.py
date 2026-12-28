@@ -541,6 +541,13 @@ class ThinWalledSectionAnalysis:
                 elements.append(np.r_[i:i + 3, j:j + 3, n:n + 3].astype(np.int64))
                 n += 3
             self._in_plane_dofs[w.wall_id] = elements
+        from anisotropic_section_model.thin_walled.in_plane import FrameNodes
+
+        #: the frame's nodes, by their first unknown
+        self._frame = FrameNodes(
+            {node: self._frame_node(w, j) for w in sec.walls for j, node in enumerate(frame_nodes[w.wall_id])},
+            [(int(d[0]), int(d[3]), float(le), sec.tangent(w)) for w in sec.walls
+             for d, le in zip(self._in_plane_dofs[w.wall_id], np.diff(self._breaks[w.wall_id]))])
         return n
 
     def _check_connected(self) -> None:
@@ -623,7 +630,7 @@ class ThinWalledSectionAnalysis:
                             w.wall_id, p, nrm, thickness, Nx[:1])
         # the same point with all six wall strains: the four above, and those of the wall's
         # movement in the section plane (thin_walled.in_plane)
-        from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rigid, ring_rotation, ring_shapes
+        from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
 
         ring = ring_shapes(0.5 * (1.0 + xg), le)
         R, V = ring_rotation(t, nrm)
@@ -650,10 +657,23 @@ class ThinWalledSectionAnalysis:
         U = np.zeros((3, ne))
         U[0, :4] = Nsh
         U[1:, ring9] = V @ np.vstack([ring.u_s, ring.u_n]) @ R
-        rigid = np.zeros((ne, 3))
-        rigid[4:4 + RING_DOFS] = ring_rigid(self._frame_node(w, k + 1) - self._frame_node(w, k))
+        # the ends' movements from the frame's unknowns, those of a short element's far end being
+        # relative to its near end: what carries both ends strains nothing, exactly
+        own = self._in_plane_dofs[w.wall_id][k]
+        i, j = int(own[0]), int(own[3])
+        ends_of = self._frame.between(i, j)
+
+        def on_unknowns(rows: npt.NDArray[np.float64], strains: bool = False) -> npt.NDArray[np.float64]:
+            moved = [np.zeros((len(rows), 3)) if strains and both else rows[:, 4:7] @ Ti + rows[:, 7:10] @ Tj
+                     for _, Ti, Tj, both in ends_of]
+            return np.hstack([rows[:, :4], *moved, rows[:, 10:]])
+
+        B6, N6, U = on_unknowns(B6, strains=True), on_unknowns(N6), on_unknowns(U)
+        moving = self._frame.rigid(i, j)
+        rigid = np.zeros((B6.shape[1], 3))
+        rigid[4:4 + len(moving)] = moving
         full = _GaussPoint(Z6, Y6, B6, N6,
-                           np.concatenate([dofs, self._in_plane_dofs[w.wall_id][k],
+                           np.concatenate([dofs, *(np.arange(m, m + 3) for m, *_ in ends_of), own[6:],
                                            np.array([d for _, d in slips], dtype=np.int64)]),
                            self.n_law_dof, self._full_laws[w.laminate_id], weight * 0.5 * le, w.wall_id, p, nrm,
                            thickness, U, rigid=rigid)
@@ -788,6 +808,8 @@ class ThinWalledSectionAnalysis:
             a, b = self.section.endpoints(w)
             for k, d in enumerate(self._in_plane_dofs[w.wall_id]):
                 for j, first in ((k, d[0]), (k + 1, d[3])):
+                    if self._frame.relative(int(first)):
+                        continue                  # carried by the node its unknowns are relative to
                     y, z = self._frame_node(w, j)
                     modes[first:first + 3, 3:] = [[1.0, 0.0, -z], [0.0, 1.0, y], [0.0, 0.0, 1.0]]
         return modes
