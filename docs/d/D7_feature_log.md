@@ -97,6 +97,7 @@ release.
 | FD-090 | Walls whose laminate thickens along them on shear-deformable walls (phase 3): `WallMesh.from_thin_walled(ramps=)` | [R2](../r/R2_coupled_thin_walled.md) §3.18 | `test_wall_mesh_ramps.py` | #489 | 0.24.0 |
 | FD-091 | General materials on shear-deformable walls (phase 3): damping matrix, `angle_rates`, `with_tilt`, `with_helical_fibres`, `GeneralSolidMaterial` and `taper_order=2` on `solid.WallMesh` | [R2](../r/R2_coupled_thin_walled.md) §3.19 | `test_wall_mesh_materials.py` | #492 | next |
 | FD-092 | Thermal and moisture loads, loads along the beam and decaying modes of tapered sections on shear-deformable walls (phase 3); `SolidSectionAnalysis(wall_rates=)`, `SectionMesh.wall_rates`, `WallMesh.wall_rates` for plies that turn with their walls | [R2](../r/R2_coupled_thin_walled.md) §3.20, [R18](../r/R18_corners_and_jumps.md) §3.8 | `test_wall_mesh_tapered.py` | #507 | next |
+| FD-093 | Spin and prestress on shear-deformable walls (phase 3): `SectionSpectrum(omega=, spin=, prestress=)`, `solid_mode_basis(geometric=, prestress_loads=, geometric_tensor=, brazier=)` on a `WallMesh`; `solid.section_dynamics.load_operator` | [R2](../r/R2_coupled_thin_walled.md) §3.21, [R17](../r/R17_section_dynamics.md) | `test_wall_mesh_dynamics.py` | #509 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

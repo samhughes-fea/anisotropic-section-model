@@ -59,11 +59,18 @@ class CornerPoint:
     def __init__(self, element: int, dofs: npt.NDArray[np.int64], Z: Array, B: Array, Nx: Array, C: Array, N: Array) -> None:
         self.element, self.dofs, self.Z, self.B, self.Nx, self.C, self.N = element, dofs, Z, B, Nx, C, N
         self.weight = 1.0
+        self.y, self.z, self.dN = 0.0, 0.0, np.zeros((2, 0))  # of a point of a ply (``WallMesh.ply_point``)
         self.stacks: List[int] = []                           # the elements whose unknowns ``dofs`` are, in order
+        #: the strains it reads from the walls, by wall end: ``(element, xi, eta, H (6, 6))``, its own strain
+        #: being the sum of ``H`` times the ply's (section axes), besides the turns in the rows ``turns``
+        self.reads: List[List[Tuple[int, float, float, Array]]] = []
+        self.turns: List[int] = []
+        self.normals: List[int] = []                          # the places in ``dofs`` of the ends' directors
         self.Cd: Optional[Array] = None
         # as a point of a tapered section (``_Point``): the law moves with the section
         self.k, self.Tb, self.rate, self.C0, self.B0 = None, None, None, C, B
         self.S: Optional[Array] = None
+        self.plain: Optional[Tuple[Array, Array]] = None
         self.own_rates: Optional[Tuple[Array, Array, Array, float]] = None
         self.C_x: Optional[Array] = None
         self.C0_x: Optional[Array] = None
@@ -259,9 +266,14 @@ class WallShape(SectionMesh):
 
     def _ply_strains(self, e: int, xi: float, eta: float, rates, taper=None) -> Tuple[Array, Array, Array]:
         """``(Z, B, N_x)`` of the strains (6, ...) at a point of a ply, in wall axes."""
+        to_wall = _to_wall(self._angle(e, xi))
+        p = self.ply_point(e, xi, eta, rates, taper)
+        return to_wall @ p.Z, to_wall @ p.B, to_wall @ p.Nx
+
+    def ply_point(self, e: int, xi: float, eta: float, rates=None, taper=None) -> "CornerPoint":
+        """A point of a ply at ``(xi, eta)`` with its strain operators, section axes, and no stiffness."""
         from anisotropic_section_model.solid.section_analysis import _curved, _operators
 
-        to_wall = _to_wall(self._angle(e, xi))
         X = self.nodes[self.elements[e]]
         N, dN = self.element_shape(e, xi, eta)
         y, z = N @ X
@@ -275,12 +287,19 @@ class WallShape(SectionMesh):
             B[0, 0::3] -= drift
             B[5, 1::3] -= drift
             B[4, 2::3] -= drift
-        return to_wall @ Z, to_wall @ B, to_wall @ Nx
+        dofs = (3 * self.elements[e][:, None] + np.arange(3)[None, :]).ravel()
+        out = CornerPoint(e, dofs, Z, B, Nx, np.zeros((6, 6)), N)
+        out.y, out.z, out.dN = float(y), float(z), dN
+        return out
 
     def _turn(self, ends) -> float:
         (_, sa, xa), (_, sb, xb) = ends
         into, away = self._direction(sa[0], xa) * np.sign(xa), -self._direction(sb[0], xb) * np.sign(xb)
         return float(np.arctan2(into[0] * away[1] - into[1] * away[0], into @ away))
+
+    def normal_rows(self) -> npt.NDArray[np.int64]:
+        """The rows of ``nodes`` that hold the walls' normals."""
+        return np.arange(1, len(self.nodes), 2)
 
     # ------------------------------------------------------------------ elements
     def _own(self, e: int) -> int:
@@ -563,6 +582,18 @@ class WallShape(SectionMesh):
         """Whether the thickening of element ``e`` follows its strains: where the director turns along it."""
         d = self.nodes[self.elements[e][1:self._own(e):2]]
         return self.thickens and bool(np.abs(d - d[0]).max() > 1e-9)
+
+    def hung(self) -> List[Tuple[int, List[int], Array]]:
+        """The walls that end on a face: ``(row of the wall's end, rows of the normals it hangs from, offset)``."""
+        if not self.offsets.size:
+            return []
+        groups: Dict[int, List[int]] = {}
+        for j, joint in enumerate(self.joints):
+            if joint >= 0:
+                groups.setdefault(int(joint), []).append(j)
+        return [(2 * j, [2 * members[k] + 1 for k in (self._hangs_from(i, members) if self._free(joint) else [i])],
+                 self.offsets[j])
+                for joint, members in groups.items() for i, j in enumerate(members) if self.offsets[j].any()]
 
     def _leans(self, e: int) -> bool:
         """Whether a ply at the station of element ``e`` shears under the strains in the wall's plane."""

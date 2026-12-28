@@ -177,14 +177,3 @@ def test_what_the_thin_walled_contract_refuses():
     for options in ({"hoop": "restrained"}, {"junctions": "faces"}):
         with pytest.raises(NotImplementedError, match="deformable"):
             SectionAnalysis.from_thin_walled(ThinWalledSectionAnalysis(geo, laminates, **options), mode_basis="beam")
-
-
-def test_dynamics_are_still_refused_by_name():
-    an = walls("aluminium box")
-    refused = [lambda: SectionSpectrum(an, omega=100.0), lambda: SectionSpectrum(an, spin=(10.0, (1.0, 0.0, 0.0))),
-               lambda: SectionSpectrum(an, prestress=np.zeros((len(an._points), 6)))]
-    refused += [lambda kw=kw: solid_mode_basis(an, "beam", **kw)
-                for kw in ({"geometric": True}, {"geometric_tensor": True}, {"brazier": True})]
-    for call in refused:
-        with pytest.raises(NotImplementedError, match="not available for shear-deformable walls"):
-            call()

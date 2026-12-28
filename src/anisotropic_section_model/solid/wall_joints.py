@@ -216,18 +216,30 @@ class WallJoints(WallShape):
         """``(Z, B, N_x)`` rows (3, ...) of a wall's mean strains ``(xx, ss, xs)`` at its end, with
         ``flow`` the forces ``(N_ss, N_xs)`` in place of the last two.
         With ``taper`` the strains take in the points' drift along the beam (``_taper_point``)."""
-        total, height = [np.zeros((3, 6)), np.zeros(0), np.zeros(0)], 0.0
+        reads = self._end_reads(stack, xi, flow)
+        parts = [[H @ op for op in self._ply_strains(e, xi, eta, rates, taper)] for e, eta, H in reads]
+        Z, B, Nx = (sum(rows[1:], rows[0]) for rows in zip(*parts))
+        return Z, B, Nx
+
+    def _end_reads(self, stack: Sequence[int], xi: float, flow: bool = False) -> List[Tuple[int, float, Array]]:
+        """``(element, eta, H (3, 6))`` at the points through a wall's end whose strains (wall axes) make up
+        ``_end_strains``, the sum of ``H`` times them."""
+        out, height = [], 0.0
         for e in stack:
             lo, hi = self._faces(e, xi)
             w = 0.5 * (hi - lo)
-            read = (self._wall_stiffness(e) if flow else np.eye(6))[[1, 5]]
-            for eta in _TWO:
-                ops = self._ply_strains(e, xi, eta, rates, taper)
-                rows = [w * np.vstack([op[:1], read @ op]) for op in ops]
-                total = [row if not t.size else t + row for t, row in zip(total, rows)]
-                height += w
+            read = np.vstack([np.eye(6)[:1], (self._wall_stiffness(e) if flow else np.eye(6))[[1, 5]]])
+            out += [(e, eta, w * read) for eta in _TWO]
+            height += 2.0 * w
         scale = np.array([1.0, *(2 * [height if flow else 1.0])])[:, None] / height
-        return total[0] * scale, total[1] * scale, total[2] * scale
+        return [(e, eta, scale * H) for e, eta, H in out]
+
+    def _corner_reads(self, stack: Sequence[int], xi: float, take: Array, flow: bool = False
+                      ) -> List[Tuple[int, float, float, Array]]:
+        """A corner point's ``reads`` at a wall's end, where its strain takes ``take`` (6, 3) times
+        ``_end_strains``."""
+        return [(e, xi, eta, take @ H @ _to_wall(self._angle(e, xi)))
+                for e, eta, H in self._end_reads(stack, xi, flow)]
 
     def _wall_part(self, stack: Sequence[int]) -> Tuple[Array, Array]:
         """The stiffness of the plies ``stack`` of a part of a wall on its unknowns, and the forces of a unit strain
@@ -344,6 +356,7 @@ class WallJoints(WallShape):
         nodes = np.concatenate(conns)
         Z, B, Nx = np.zeros((6, 6)), np.zeros((6, 3 * nodes.size)), np.zeros((6, 3 * nodes.size))
         bend = shear = 0.0
+        reads, normals = [], []
         for k, ((j, stack, xi), G) in enumerate(zip(pair, (law.A, law.B))):
             e0 = stack[0]
             out_of = 1.0 if k else -1.0                       # B less A
@@ -360,6 +373,10 @@ class WallJoints(WallShape):
                 Z[row] -= h @ Zs
                 B[row, part] -= h @ Bs
                 Nx[row, part] -= h @ Ns
+            take = np.zeros((6, 3))
+            take[1], take[5] = -H[0], -H[1]
+            reads.append(self._corner_reads(stack, xi, take))
+            normals += [at, at + 1, at + 2]
             t = self._thickness(stack, xi)
             C = self._wall_stiffness(e0)
             bend, shear = max(bend, C[1, 1] * t * t), max(shear, C[5, 5] * t * t)
@@ -369,6 +386,7 @@ class WallJoints(WallShape):
         dofs = (3 * nodes[:, None] + np.arange(3)[None, :]).ravel()
         out = CornerPoint(number, dofs, Z, B, Nx, stiffness, np.zeros(nodes.size))
         out.stacks = [stack[0] for _, stack, _ in pair]
+        out.reads, out.turns, out.normals = reads, [1, 5], normals
         return out
 
     def _joint_points(self, ends, law: JointLaw, first: int, rates, taper) -> List["CornerPoint"]:
@@ -386,6 +404,7 @@ class WallJoints(WallShape):
         turns, flows, hoops = (slice(i * (n - 1), (i + 1) * (n - 1)) for i in range(3))
         Z, B, Nx = np.zeros((6, 6)), np.zeros((6, dofs.size)), np.zeros((6, dofs.size))
         jumps = np.zeros((2 * (n - 1),) * 2)
+        reads, normals = [], []
         for k, (j, stack, xi) in enumerate(ends):
             away = -np.sign(xi)                               # the wall going out against the way it is drawn
             side, part = shares(n)[k], slice(3 * base[k], 3 * base[k + 1])
@@ -401,6 +420,10 @@ class WallJoints(WallShape):
                 to[turns] -= np.outer(axial, op[0])
                 to[flows] += np.outer(to_flow[:, k] * away, op[2])
                 to[hoops] += np.outer(law.slips[:, k], op[1])
+            take = np.zeros((6, 3))
+            take[turns, 0], take[flows, 2], take[hoops, 1] = -axial, to_flow[:, k] * away, law.slips[:, k]
+            reads.append(self._corner_reads(stack, xi, take, True))
+            normals += [at, at + 1, at + 2]
             G = np.vstack([np.outer(to_flow[:, k] * away, ops[1][2]), np.outer(law.slips[:, k], ops[1][1])])
             jumps += G @ np.linalg.pinv(self._wall_part(stack)[0], rcond=1e-11, hermitian=True) @ G.T
             t = self._thickness(stack, xi)
@@ -410,12 +433,14 @@ class WallJoints(WallShape):
         def point(Z: Array, B: Array, Nx: Array, stiffness: Array) -> None:
             out.append(CornerPoint(first + len(out), dofs, Z, B, Nx, stiffness, np.zeros(nodes.size)))
             out[-1].stacks = [stack[0] for _, stack, _ in ends]
+            out[-1].normals = normals
 
         out: List[CornerPoint] = []
         size = 3 * (n - 1)
         stiffness = np.zeros((6, 6))
         stiffness[:size, :size] = _joint_stiffness(flow, give, jumps, bend)
         point(Z, B, Nx, stiffness)
+        out[0].reads, out[0].turns = reads, list(range(n - 1))
         if law.through is not None:
             i, j, angle = law.through
             B = np.zeros((6, dofs.size))
@@ -425,6 +450,7 @@ class WallJoints(WallShape):
             stiffness = np.zeros((6, 6))
             stiffness[5, 5] = _HOLD_NORMALS * shear
             point(np.zeros((6, 6)), B, np.zeros((6, dofs.size)), stiffness)
+            out[-1].turns = [5]
         return out
 
     def _normal_turn(self, row: Array, end, out_of: float, along: float, angle: float) -> None:
@@ -466,6 +492,7 @@ class WallJoints(WallShape):
             C[4:, 4:] = grip * np.outer(across, across)
             dofs = (3 * conn[:, None] + np.arange(3)[None, :]).ravel()
             out.append(CornerPoint(first + len(out), dofs, Z, B, Nx, C, np.zeros(conn.size)))
+            out[-1].stacks, out[-1].reads = [e], [[(e, xi, 0.0, np.eye(6))]]
         return out
 
     def corner_free_strains(self, free_strains: Array, points: Sequence[Any]) -> Array:

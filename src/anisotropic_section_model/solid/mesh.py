@@ -225,6 +225,19 @@ class SectionMesh:
         the field (n, 3) and its gradients along ``y`` and ``z`` (n, 2, 3)."""
         return None
 
+    def normal_rows(self) -> npt.NDArray[np.int64]:
+        """The rows of ``nodes`` that hold a wall's normal in place of a point (``WallMesh``): none."""
+        return np.zeros(0, dtype=np.int64)
+
+    def with_thickening(self, points: Sequence[Any], stresses: npt.NDArray[np.float64], rates=None) -> npt.NDArray[np.float64]:
+        """The forces ``stresses`` on the strains at ``points`` with those of the strains that depend on
+        them (``WallMesh``): the same."""
+        return stresses
+
+    def hung(self) -> List[Tuple[int, List[int], npt.NDArray[np.float64]]]:
+        """The walls that end on a face (``WallMesh``): none."""
+        return []
+
     def corner_points(self, rates: Optional[Tuple[float, float, float]] = None,
                       taper: Optional[npt.NDArray[np.float64]] = None,
                       turns: Optional[Dict[int, npt.NDArray[np.float64]]] = None,

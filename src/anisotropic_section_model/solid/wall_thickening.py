@@ -9,7 +9,7 @@ docs/r/R2_coupled_thin_walled.md, sections 3.12 and 3.14
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -18,6 +18,9 @@ from anisotropic_section_model.solid.wall_joints import _TWO, WallJoints
 from anisotropic_section_model.solid.wall_shape import _SHEAR, Array
 
 __all__ = ["WallThickening"]
+
+#: the strains (6, ...) in wall axes at a point ``(element, xi, eta)`` of a ply, as rows on some unknowns
+_Strains = Callable[[int, float, float], Array]
 
 
 def _between(heights: Tuple[float, float], zeta: float) -> Tuple[float, float]:
@@ -98,6 +101,8 @@ class WallThickening(WallJoints):
         if not more:
             return
         at = [p for p in points if p.element in more]
+        for p in at:
+            p.plain = (p.B, p.Nx)
         added = self._added(at, rates, taper)
         if taper is None:
             for p, (Z, B, Nx) in zip(at, added):
@@ -119,6 +124,42 @@ class WallThickening(WallJoints):
 
     def _added(self, points: Sequence[Any], rates, taper=None) -> List[Tuple[Array, Array, Array]]:
         """``(Z, B, N_x)`` of ``thicken`` at each point, in section axes."""
+        rows = self._added_rows(points, rates, lambda e, xi, eta: np.hstack(self._ply_strains(e, xi, eta, rates, taper)))
+        n = [6 + p.dofs.size for p in points]
+        return [(row[:, :6], row[:, 6:k], row[:, k:]) for row, k in zip(rows, n)]
+
+    def with_thickening(self, points: Sequence[Any], stresses: Array, rates=None) -> Array:
+        """The forces ``stresses`` (m, 6, s) on the strains at ``points`` (weights in), with those of the strains
+        that ``thicken`` adds: it takes them from the strains at the points of the same station, so
+        what works through them works through those."""
+        at = [k for k, p in enumerate(points) if self._bent(p.element) or self._leans(p.element)]
+        if not at:
+            return stresses
+        out = stresses.copy()
+        assert self.stations is not None
+        stations: Dict[Tuple[int, float], List[int]] = {}
+        place = {}
+        for k in at:
+            e = points[k].element
+            xi, zeta = self._place(e, points[k].N)
+            lo, hi = self._faces(e, xi)
+            place[k] = (e, round((2.0 * zeta - lo - hi) / (hi - lo), 9))
+            stations.setdefault((int(self.stations[e]), round(xi, 9)), []).append(k)
+        for ks in stations.values():
+            where = {place[k]: 6 * i for i, k in enumerate(ks)}
+
+            def strains(e: int, xi: float, eta: float) -> Array:
+                row = np.zeros((6, 6 * len(where)))
+                row[:, where[e, round(eta, 9)]:][:, :6] = _to_wall(self._angle(e, xi))
+                return row
+
+            for k, row in zip(ks, self._added_rows([points[k] for k in ks], rates, strains)):
+                out[ks] += (row.T @ stresses[k]).reshape(len(ks), 6, -1)
+        return out
+
+    def _added_rows(self, points: Sequence[Any], rates, strains: _Strains) -> List[Array]:
+        """What ``thicken`` adds to the strains (6, ...) at each point, section axes, from the plies' ``strains``
+        at a point ``(element, xi, eta)``, wall axes."""
         stacks = self._stacks()
         known: Dict[Tuple[int, float], Array] = {}
         out = []
@@ -128,16 +169,15 @@ class WallThickening(WallJoints):
             xi, zeta = self._place(e, p.N)
             stack = stacks[int(self.stations[e])]
             key = (stack[0], round(xi, 12))
-            n = p.dofs.size
-            row = np.zeros((6, 6 + 2 * n))
+            row = np.zeros((6, 1))
             if self._bent(e):
                 if key not in known:
-                    known[key] = self._normal_strains(stack, xi, rates, taper)
+                    known[key] = self._normal_strains(stack, xi, rates, strains)
                 row = self._moved_out(stack, e, xi, zeta, p.N, known[key], rates)
             if self._leans(e):
-                lean = self._lean(stack, e, xi, zeta, rates, taper, known.get(key))
+                lean = self._lean(stack, e, xi, zeta, rates, strains, known.get(key))
                 row = row + self._sliding_strains(e, xi, p.N, rates) @ lean
-            out.append((row[:, :6], row[:, 6:6 + n], row[:, 6 + n:]))
+            out.append(row)
         return out
 
     def _moved_out(self, stack: Sequence[int], e: int, xi: float, zeta: float, N: Array, normal: Array, rates) -> Array:
@@ -161,12 +201,13 @@ class WallThickening(WallJoints):
         parts = [float(np.ptp(self.heights[e])) * scale.T @ self._shear_law(e)[0] @ scale for e in stack]
         return [np.linalg.solve(np.sum(parts, axis=0), part) for part in parts]
 
-    def _lean(self, stack: Sequence[int], e: int, xi: float, zeta: float, rates, taper, normal: Optional[Array]) -> Array:
+    def _lean(self, stack: Sequence[int], e: int, xi: float, zeta: float, rates, plies: _Strains,
+              normal: Optional[Array]) -> Array:
         """What the transverse shear strains (2, ...) of a ply at height ``zeta`` are more than the wall's: the
         wall's shear is the mean of what its plies do under the strains in its plane, and what each does
         beyond that is its own."""
         def strains(ply: int, eta: float) -> Array:
-            out = np.hstack(self._ply_strains(ply, xi, eta, rates, taper))
+            out = plies(ply, xi, eta)
             if normal is not None:
                 N = self.element_shape(ply, xi, eta)[0]
                 to_wall = _to_wall(self._angle(ply, xi))
@@ -201,14 +242,14 @@ class WallThickening(WallJoints):
                         out[first[ply] + 2 * i + j] = np.linalg.solve(T, e)
         return out
 
-    def _normal_strains(self, stack: Sequence[int], xi: float, rates, taper) -> Array:
+    def _normal_strains(self, stack: Sequence[int], xi: float, rates, plies: _Strains) -> Array:
         """``eps_nn`` at the two Gauss points through each ply of a wall at ``xi``, as rows on
         ``(psi, g, g')``: what the strains of the unknowns give, and in turn what the
         layer's own moving out adds to them (``_feedback``)."""
         rows = []
         for ply in stack:
             law = -self._thickness_law(ply)
-            rows += [law @ np.hstack(self._ply_strains(ply, xi, eta, rates, taper)) for eta in _TWO]
+            rows += [law @ plies(ply, xi, eta) for eta in _TWO]
         return np.linalg.solve(self._feedback(stack, xi, rates), np.array(rows))
 
     def _feedback(self, stack: Sequence[int], xi: float, rates) -> Array:

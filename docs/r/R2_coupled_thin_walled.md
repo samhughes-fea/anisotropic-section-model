@@ -921,6 +921,48 @@ curvatures of cooling $1.2\times10^{-6}$ per metre beside a shortening of $170\t
 decay rate 3 % and its change along the beam 5 %. A box whose stations turn at 0.002 rad/m has the twisted beam's change of twist
 under pressure to $10^{-3}$. The thermal end zone's rates are within 1 % of the largest. The terms are of first order: at 0.02 rad/m that change is 3 % low.
 
+### 3.21 Spin and prestress
+
+The geometric stiffness of a prestress $\boldsymbol\sigma_0$ ([R17](R17_section_dynamics.md) section 3.2) sums
+$\boldsymbol\sigma_0$ times the quadratic part $\tfrac12 u_{c,i}u_{c,j}$ of the strains over the quadrature points. On walls the
+strain energy also holds strains that are not those of a point: a corner's law reads the walls' strains at their ends (3.13, 3.17), a curved
+wall's thickening follows the strains through it (3.14), and a normal keeps its length. Each is linear in the strains, so
+what works on it works on their quadratic part. With $\mathbf H$ the matrix that takes a law's strain from the strains
+$\boldsymbol\varepsilon_r$ at the points it reads, $\mathbf f$ its force, and $\rho$ the force along a normal $\mathbf d$ that keeps its length,
+
+\begin{equation*}
+\mathbf K_\sigma = \sum_p w_p\,\mathbf L_p^\top\boldsymbol\sigma_0\mathbf L_p
++ \sum_r \mathbf L_r^\top\big(\mathbf H_r^\top\mathbf f\big)\mathbf L_r
+- \sum_{\mathbf d}\frac{\rho}{|\mathbf d|^2}\,\mathbf I_{\mathbf d},
+\tag{R2.35}
+\end{equation*}
+
+where the bracket is read as a stress tensor and $\mathbf I_{\mathbf d}$ is the identity on the motion of the normal's end. The last term is the draw of the end,
+$\tfrac12\beta^2$ of its length as it turns by $\beta$. $\rho$ stands for the stress through the thickness, and takes in the force of a web's end
+that hangs from the normal (3.16). The wall's end moves with it.
+
+Only the walls' stresses are given. The forces a corner's law reads follow from those of the end elements, and its moments from
+equilibrium of the normals there. This is exact where no load acts on the normals at the corner. The unit states of
+$[\mathbf q'; \mathbf q]$ behind the geometric tensor are not in equilibrium one by one, so there $\mathbf f$ comes from their strains.
+
+A load of fixed direction acts on the normals too, with a force $f$ along $\mathbf d$, and adds
+
+\begin{equation*}
+\mathbf K_f = \sum_{\mathbf d}\frac{f}{|\mathbf d|^2}\,\mathbf I_{\mathbf d}.
+\tag{R2.36}
+\end{equation*}
+
+It is part of `ModeBasis.load_geometric`, and for the centrifugal load part of the spectrum's spin softening. It matters for thick walls: 4 % of the
+softening of a rotation on a box with 70 mm caps, $5\times10^{-5}$ on 4 mm walls.
+
+With (R2.35) a rigid rotation is free under any section force, to round-off. Without the corners' part, a torque of 30 kN m on a $\pm20^\circ$ box held
+it on a spring that gave a false resonance at 59 rad/s, beside the first true one at 242 rad/s.
+
+- A tube of 64 straight walls whirls as the inextensional ring within 0.2 %, and as the solid tube within 0.2 %.
+- A $\pm20^\circ$ box spinning at 150 rad/s has the solid section's cut-on frequencies within 0.2 %.
+- Stress round the contour peaks at corners, and a wall's end element spreads it over its length. The change of the cut-ons under a torque
+  needs four elements along a wall (0.04 % of the frequency); with two it is up to 0.7 % off.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -974,7 +1016,7 @@ superpose either (`SectionStrength.from_solid(loads=)`).
 `ThinWalledSectionAnalysis` and returns the section with its basis. `SolidSectionAnalysis(WallMesh, taper_rates=)`
 gives the 6 x 6 and stresses of a tapered section (3.15), its free strains, loads, decaying modes and thermal end zones
 (3.20), and a second-order taper (3.19). Spectra at a frequency or under a spin or
-prestress, a basis' geometric stiffness, solid GBT and layup derivatives raise `NotImplementedError` for these walls until they are
+prestress and a basis' geometric terms follow 3.21. Solid GBT and layup derivatives raise `NotImplementedError` for these walls until they are
 checked ([D9](../d/D9_roadmap.md)).
 
 ## 6. Limits
@@ -1126,6 +1168,7 @@ with rounded corners under pressure, a cooled oval with a web, a gradient read t
 check and the decay rates of a laminated tube (within 0.6 %).
 `tests/test_wall_mesh_ramps.py`: walls that thicken (3.18), strips and a box, against 2D meshes, cooled too, with the box's slowest
 modes, and a ramp drawn either way or cut in two.
+`tests/test_wall_mesh_dynamics.py`: spin and prestress, against ring theory, the beam and 2D meshes.
 `tests/test_wall_mesh_materials.py`: loss factors, steered and tilted fibres, a material without symmetry and a second-order
 taper (3.19) against 2D meshes.
 `tests/test_wall_joint.py`: joints of three walls (3.17) against a fine 2D mesh of a box with a web:
