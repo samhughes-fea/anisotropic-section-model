@@ -17,8 +17,8 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
-| [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | Unreleased |
-| [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | Unreleased |
+| [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
+| [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | 0.22.0 |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | 0.22.0 |
 | [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | 0.22.0 |
@@ -50,7 +50,7 @@ requests.
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
-| [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | Unreleased |
+| [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -61,7 +61,7 @@ requests.
 | [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | 0.22.0 |
 | [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
 | [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
-| [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | Unreleased |
+| [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
