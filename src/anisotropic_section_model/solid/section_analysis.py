@@ -646,8 +646,6 @@ class SolidSectionAnalysis:
             if kX or kY or kZ:
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
-        if self.taper_order != 1:
-            mesh.require("a second-order taper")
         if self.taper_rates is not None:
             self.mesh = mesh = mesh._for_taper()
         self._turns = {} if self.taper_rates is None else mesh.taper_turns(self.taper_rates)
@@ -697,7 +695,7 @@ class SolidSectionAnalysis:
             if self.taper_rates is not None:
                 _taper_point(pt, self.taper_rates[q.nodes], self._turns.get(q.element))
             out.append(pt)
-        mesh.thicken(out, self._rates, self.taper_rates, self._turns)
+        mesh.thicken(out, self._rates, self.taper_rates, self._turns, self.angle_rates)
         return out
 
     def _point(self, q, dofs, C) -> _Point:
@@ -712,7 +710,7 @@ class SolidSectionAnalysis:
     def _energy_points(self) -> List[Any]:
         """What the strain energy is summed over: the quadrature points, then the mesh's
         ``corner_points``."""
-        return [*self._points, *self.mesh.corner_points(self._rates, self.taper_rates, self._turns)]
+        return [*self._points, *self.mesh.corner_points(self._rates, self.taper_rates, self._turns, self.angle_rates)]
 
     @property
     def has_material_rates(self) -> bool:
@@ -734,6 +732,9 @@ class SolidSectionAnalysis:
         Ar = self.angle_rates
         if Ar is not None:
             S = np.zeros((n_el, 6, 6)) if S is None else S
+            walls = mesh.angle_stiffness_rates(Ar)
+            if walls is not None:
+                return S + walls, Sd
             damped = mesh.has_damping
             if damped and Sd is None:
                 Sd = np.zeros((n_el, 6, 6))
@@ -1334,7 +1335,24 @@ class SolidSectionAnalysis:
         return twin
 
     @cached_property
+    def _loss_neighbours(self) -> Optional[Tuple[float, "SolidSectionAnalysis", "SolidSectionAnalysis"]]:
+        """``(h, plus, minus)``: this section on the meshes of ``SectionMesh.loss_neighbours``, for which a
+        loss is half the difference over ``h``."""
+        found = self.mesh.loss_neighbours()
+        if found is None:
+            return None
+        if self.loss_stiffness_rates is not None or self._stiffness_shift is not None:
+            self.mesh.require("the damping of a section with loss stiffness rates")
+        plus, minus = (SolidSectionAnalysis(mesh, initial_curvature=self.initial_curvature, taper_rates=self.taper_rates,
+                                            angle_rates=self.angle_rates, stiffness_rates=self.stiffness_rates)
+                       for mesh in found[1:])
+        return found[0], plus, minus
+
+    @cached_property
     def _damping(self) -> npt.NDArray[np.float64]:
+        if self._loss_neighbours is not None:
+            h, plus, minus = self._loss_neighbours
+            return np.asarray((plus.stiffness - minus.stiffness) / (2.0 * h))
         D = np.ascontiguousarray(np.asarray(self._loss_twin._stiffness).imag)
         return 0.5 * (D + D.T)
 
@@ -1354,7 +1372,6 @@ class SolidSectionAnalysis:
         """
         if not self.has_damping:
             return np.zeros((6, 6))
-        self.mesh.require("the damping matrix")
         return self._damping.copy()
 
     def strain_response(self, forces: npt.ArrayLike) -> npt.NDArray[np.float64]:
@@ -1674,7 +1691,7 @@ class SolidSectionAnalysis:
         p = self._point(q, dofs, self.mesh.element_stiffness(element))
         if self.taper_rates is not None:
             _taper_point(p, self.taper_rates[q.nodes], self._turns.get(element))
-        self.mesh.thicken([p], self._rates, self.taper_rates, self._turns)
+        self.mesh.thicken([p], self._rates, self.taper_rates, self._turns, self.angle_rates)
         return self._state(p, forces, benscoter, hygrothermal, mode_basis=mode_basis, modes=modes)
 
     def hygrothermal(self, load):

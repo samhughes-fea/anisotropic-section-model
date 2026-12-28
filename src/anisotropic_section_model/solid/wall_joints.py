@@ -12,11 +12,11 @@ docs/r/R2_coupled_thin_walled.md, sections 3.12 and 3.13
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from functools import lru_cache
-from typing import Any, Callable, Dict, List, Optional, Self, Sequence, Tuple, Union
+from typing import Any, Dict, List, Optional, Self, Sequence, Tuple, Union
 
 import numpy as np
 
+from anisotropic_section_model.solid.material import GeneralSolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.wall_corner import (FREE, SHALLOW, CellWall, CornerLaw, JointLaw, WallPly,
                                                          _to_wall, corner_law, joint_law, shares)
@@ -38,39 +38,43 @@ _LEAST_GIVE = 1e-3
 _TWO = (-1.0 / np.sqrt(3.0), 1.0 / np.sqrt(3.0))
 
 
-def _joint_mesh(outs: Sequence[float], inward: Sequence[bool], leg: float, laminates, materials) -> SectionMesh:
-    """The 2D joint of walls ``leg`` long that leave the origin in the directions ``outs`` with their
-    ``laminates``, each wall drawn the way it runs. The elements are smallest near the joint; the
-    first cut is far enough out for a wall to stand on another's face."""
+def _joint_mesh(joint: Sequence[CellWall], inward: Sequence[bool], leg: float, laminates) -> SectionMesh:
+    """The 2D joint of walls ``leg`` long that leave the origin, with the shapes of their ``laminates`` and
+    the stiffness of the plies of ``joint``, each wall drawn the way it runs. The elements are smallest
+    near the joint; the first cut is far enough out for a wall to stand on another's face."""
     from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall
 
     cut = 2.0 * max(float(np.abs(lam.interfaces).max()) for lam in laminates)
     ends = [0.0, *(x for x in (cut, 2.4 * cut) if x < 0.7 * leg), leg]
     points: Dict[int, Tuple[float, float]] = {1: (0.0, 0.0)}
     walls: List[Any] = []
-    for k, (out, into) in enumerate(zip(outs, inward)):
+    for k, (out, into) in enumerate(zip([w.out for w in joint], inward)):
         ids = [1]
         for x in ends[1:]:
             points[len(points) + 1] = (x * float(np.cos(out)), x * float(np.sin(out)))
             ids.append(len(points))
         for a, b in zip(ids, ids[1:]):
             walls.append(MidlineWall(len(walls) + 1, *((b, a) if into else (a, b)), k + 1))
-    return SectionMesh.from_thin_walled(MidlineGeometry(points, walls), {k + 1: lam for k, lam in enumerate(laminates)},
-                                        elements_along=_LEG_ELEMENTS, materials=materials)
+    mesh = SectionMesh.from_thin_walled(MidlineGeometry(points, walls), {k + 1: lam for k, lam in enumerate(laminates)},
+                                        elements_along=_LEG_ELEMENTS)
+    # the plies' stiffness as the walls have it, in wall axes
+    of = [[p.reversed() for p in w.plies] if into else w.plies for w, into in zip(joint, inward)]
+    first = np.cumsum([0, *(len(plies) for plies in of)])
+    assert mesh.plies is not None
+    return replace(mesh, theta=[0.0] * len(mesh.elements),
+                   material_ids=[int(first[k - 1]) + ply for k, ply in mesh.plies],  # type: ignore[misc]
+                   materials={int(first[k]) + i: GeneralSolidMaterial(p.stiffness)
+                              for k, plies in enumerate(of) for i, p in enumerate(plies)})
 
 
-def _law(A: Sequence[WallPly], B: Sequence[WallPly], shallow: bool, laminates, forward,
-         materials) -> Callable[[float], Union[CornerLaw, JointLaw]]:
-    """The law of a corner of walls ``A`` and ``B`` as a function of its angle."""
-    @lru_cache(maxsize=None)
-    def law(turn: float) -> Union[CornerLaw, JointLaw]:
-        if shallow:
-            return corner_law(turn, A, B)
-        leg = _LEG * max(sum(p.high - p.low for p in w) for w in (A, B))
-        walls = [CellWall(np.pi, [p.reversed() for p in A]), CellWall(turn, B)]
-        return joint_law(_joint_mesh((np.pi, turn), (forward[0], not forward[1]), leg, laminates, materials), leg, walls)
-
-    return law
+def _law(turn: float, A: Sequence[WallPly], B: Sequence[WallPly], laminates, forward) -> Union[CornerLaw, JointLaw]:
+    """The law of a corner of walls ``A`` and ``B``, given as the path runs; ``forward`` says of each whether
+    it is drawn that way."""
+    if abs(turn) < SHALLOW:
+        return corner_law(turn, A, B)
+    leg = _LEG * max(sum(p.high - p.low for p in w) for w in (A, B))
+    walls = [CellWall(np.pi, [p.reversed() for p in A]), CellWall(turn, B)]
+    return joint_law(_joint_mesh(walls, (forward[0], not forward[1]), leg, laminates), leg, walls)
 
 
 def _joint_stiffness(flow: Array, give: Array, jumps: Array, bend: float) -> Array:
@@ -108,60 +112,43 @@ class WallJoints(WallShape):
 
     def _wall_plies(self, stack: Sequence[int], xi: float = 0.0, above: float = 0.0) -> List[WallPly]:
         """The plies of a wall at ``xi``, with their heights from the line ``above`` its reference line."""
-        return [WallPly(np.asarray(self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], 0.0)),
-                        *(z - above for z in self._faces(e, xi))) for e in stack]
+        return [WallPly(self._ply_stiffness(e), *(z - above for z in self._faces(e, xi))) for e in stack]
 
     def _rise(self, j: int) -> float:
         """Height of the joint of wall node ``j`` above the wall's reference line."""
         return float(-self.offsets[j] @ self.nodes[2 * j + 1]) if self.offsets.size else 0.0
 
-    def _corner_laws(self, laminates: Sequence[Tuple[Any, Any]], materials, smooth) -> None:
-        """The law of every corner of two walls that turns: the path runs along the first wall
-        into the corner and along the second out of it."""
+    def _corner_laws(self, smooth) -> None:
+        """The law of every corner of two walls that turns, except at the points ``smooth``: the path runs
+        along the first wall into the corner and along the second out of it."""
+        for point, ends in self._wall_ends().items():
+            if len(ends) == 2 and point not in smooth and abs(np.sin(self._turn(ends))) >= _IN_LINE:   # else in line, or folded back
+                self.corner_laws[point] = self._corner_law(ends)
+
+    def _corner_law(self, ends) -> Union[CornerLaw, JointLaw]:
         from anisotropic_section_model.thin_walled import WallLaminate
 
-        wall_of = self._wall_of()
-        known: Dict[Tuple[Any, ...], Callable[[float], Union[CornerLaw, JointLaw]]] = {}
-        for point, ends in self._wall_ends().items():
-            if len(ends) != 2 or point in smooth:
-                continue
-            (ja, sa, xa), (jb, sb, xb) = ends
-            turn = self._turn(ends)
-            if abs(np.sin(turn)) < _IN_LINE:
-                continue                                      # in one line, or folded back on itself
-            la, lb = laminates[wall_of[ja]][int(xa > 0.0)], laminates[wall_of[jb]][int(xb > 0.0)]
-            # walls that end where their mid-planes meet have the law of a corner drawn by those
-            up = self._rise(ja), self._rise(jb)
-            key = (id(la), xa, id(lb), xb, round(turn, 9), up)
-            if key not in known:
-                A, B = self._wall_plies(sa, xa, up[0]), self._wall_plies(sb, xb, up[1])
-                A = A if xa > 0.0 else [p.reversed() for p in A]
-                B = B if xb < 0.0 else [p.reversed() for p in B]
-                drawn = [WallLaminate(lam.lcm_plies, lam.shear_correction, lam.offset - h) if h else lam
-                         for lam, h in ((la, up[0]), (lb, up[1]))]
-                known[key] = _law(A, B, abs(turn) < SHALLOW, drawn, (xa > 0.0, xb < 0.0), materials)
-            self._law_of[point] = known[key]
-            self.corner_laws[point] = known[key](turn)
+        turn, (la, lb) = round(self._turn(ends), 9), self._laminates_at(ends)
+        # walls that end where their mid-planes meet have the law of a corner drawn by those
+        (A, xa, up), (B, xb, other) = ((self._wall_plies(stack, xi, self._rise(j)), xi, self._rise(j)) for j, stack, xi in ends)
+        key = ("corner", turn, xa, xb, *(tuple(p.key() for p in plies) for plies in (A, B)))
+        if key not in self._known:
+            drawn = [WallLaminate(lam.lcm_plies, lam.shear_correction, lam.offset - h) if h else lam
+                     for lam, h in ((la, up), (lb, other))]
+            self._known[key] = _law(turn, A if xa > 0.0 else [p.reversed() for p in A], B if xb < 0.0 else [p.reversed() for p in B],
+                                    drawn, (xa > 0.0, xb < 0.0))
+        return self._known[key]
 
-    def _find_joint_laws(self, laminates: Sequence[Tuple[Any, Any]], materials) -> None:
+    def _laminates_at(self, ends) -> List[Any]:
+        wall_of = self._wall_of()
+        return [self.ends[wall_of[j]][int(xi > 0.0)] for j, _, xi in ends]
+
+    def _find_joint_laws(self) -> None:
         """The law of every joint of three walls, each from the joint solved as a small 2D section.
         A joint whose 2D section does not mesh without ties stays rigid."""
-        wall_of = self._wall_of()
-        known: Dict[Tuple[Any, ...], Callable[[Tuple[float, ...]], Optional[JointLaw]]] = {}
         for point, ends in self._wall_ends().items():
-            if len(ends) != 3:
-                continue
-            here = [laminates[wall_of[j]][int(xi > 0.0)] for j, _, xi in ends]
-            inward = tuple(xi > 0.0 for _, _, xi in ends)
-            starts = tuple(self._start(j, -np.sign(xi) * self._direction(stack[0], xi)) for j, stack, xi in ends)
-            key = (tuple(id(lam) for lam in here), inward, starts)
-            if key not in known:
-                plies = [[p.reversed() for p in self._wall_plies(stack, xi)] if xi > 0.0 else self._wall_plies(stack, xi)
-                         for _, stack, xi in ends]
-                known[key] = self._joint_law(plies, inward, starts, here, materials)
-            law = known[key](self._angles(ends))
+            law = self._joint_law(ends) if len(ends) == 3 else None
             if law is not None:
-                self._joint_law_of[point] = known[key]
                 self.joint_laws[point] = law
 
     def _start(self, j: int, out: Array) -> float:
@@ -169,21 +156,60 @@ class WallJoints(WallShape):
         v = self.offsets[j] if self.offsets.size else np.zeros(2)
         return round(float(v @ v / (v @ out)), 12) if v.any() else 0.0
 
-    @staticmethod
-    def _joint_law(plies, inward, starts, laminates, materials) -> Callable[[Tuple[float, ...]], Optional[JointLaw]]:
-        @lru_cache(maxsize=None)
-        def law(angles: Tuple[float, ...]) -> Optional[JointLaw]:
+    def _joint_law(self, ends) -> Optional[JointLaw]:
+        angles, inward = self._angles(ends), [xi > 0.0 for _, _, xi in ends]
+        plies = [[p.reversed() for p in self._wall_plies(stack, xi)] if xi > 0.0 else self._wall_plies(stack, xi)
+                 for _, stack, xi in ends]
+        starts = [self._start(j, -np.sign(xi) * self._direction(stack[0], xi)) for j, stack, xi in ends]
+        key = ("joint", angles, tuple(inward), tuple(starts), *(tuple(p.key() for p in wall) for wall in plies))
+        if key not in self._known:
             walls = [CellWall(a, p, b) for a, p, b in zip(angles, plies, starts)]
             leg = _LEG * max(w.faces[1] - w.faces[0] for w in walls)
             pairs = [(float(np.angle(np.exp(1j * (walls[j].out - walls[i].out - np.pi)))), i, j)
                      for i in range(len(walls)) for j in range(i + 1, len(walls))]
             turn, i, j = min(pairs, key=lambda p: abs(p[0]))
-            mesh = _joint_mesh(angles, inward, leg, laminates, materials)
-            if mesh.ties:
-                return None
-            return joint_law(mesh, leg, walls, (i, j, turn) if abs(turn) < SHALLOW else None)
+            mesh = _joint_mesh(walls, inward, leg, self._laminates_at(ends))
+            self._known[key] = None if mesh.ties else joint_law(mesh, leg, walls, (i, j, turn) if abs(turn) < SHALLOW else None)
+        return self._known[key]
 
-        return law
+    def _with(self, **changes) -> Self:
+        """This mesh with some fields changed, and what follows from its plies and its walls' directions: the
+        shear factors and the laws of its corners and joints."""
+        out = replace(self, **changes, _leaning=None)
+        out._find_shear_scales()
+        ends = out._wall_ends()
+        out.corner_laws = {point: out._corner_law(ends[point]) for point in self.corner_laws}
+        out.joint_laws = {}
+        for point in self.joint_laws:
+            law = out._joint_law(ends[point])
+            assert law is not None                            # as at this station
+            out.joint_laws[point] = law
+        return out
+
+    def with_tilt(self, tilt: Optional[Sequence[float]]) -> "SectionMesh":
+        """The same mesh with the plies' tilts ``tilt`` (degrees, one per element, or ``None``)."""
+        return self._with(tilt=None if tilt is None else list(tilt))
+
+    def loss_neighbours(self) -> Optional[Tuple[float, SectionMesh, SectionMesh]]:
+        """``(h, plus, minus)``: this mesh with the moduli ``C + h C''`` and ``C - h C''``. A wall's thickness
+        and its corners follow the plies' moduli, so the loss is what these change."""
+        if not self.has_damping:
+            return None
+        both = {i: (m.stiffness(), m.loss_stiffness()) for i, m in self.materials.items()}
+        h = 1e-3 / max(float(np.abs(Cd).max() / np.abs(C).max()) for C, Cd in both.values())
+        plus, minus = (self._with(materials={i: GeneralSolidMaterial(C + s * h * Cd, m.rho) for (i, (C, Cd)), m in
+                                             zip(both.items(), self.materials.values())}) for s in (1.0, -1.0))
+        return h, plus, minus
+
+    def angle_stiffness_rates(self, rates: Array) -> Array:
+        step = 1e-2 / float(np.abs(rates).max())              # degrees
+        plus, minus = (self._turned(rates, s * step) for s in (1.0, -1.0))
+        return np.array([(plus.element_stiffness(e) - minus.element_stiffness(e)) / (2.0 * step) for e in range(len(self.elements))])
+
+    def _turned(self, rates: Array, step: float, **changes) -> Self:
+        """This mesh with its plies' angles and tilts changed by ``step`` times their ``rates`` (n_elements, 2)."""
+        return self._with(theta=[t + step * r for t, r in zip(self.theta, rates[:, 0])],
+                          tilt=[self.tilt_of(e) + step * r for e, r in enumerate(rates[:, 1])] if rates[:, 1].any() else self.tilt, **changes)
 
     def _end_strains(self, stack: Sequence[int], xi: float, rates, taper=None,
                      flow: bool = False) -> Tuple[Array, Array, Array]:
@@ -248,23 +274,25 @@ class WallJoints(WallShape):
         out = [T @ np.linalg.pinv(T.T @ K @ T, rcond=1e-11, hermitian=True) @ (T.T @ load) for T in (np.eye(K.shape[0]), keep)]
         return np.asarray(0.5 * load[:, 2] @ (out[0] - out[1]))   # half of what both ends make
 
-    def _moved(self, rates: Array, step: float) -> Self:
-        """The mesh a distance ``step`` further along a tapered beam, its corners' laws with it."""
+    def _moved(self, rates: Array, step: float, angles: Optional[Array] = None) -> Self:
+        """The mesh a distance ``step`` further along a tapered beam, its corners' laws with it, and its plies
+        turned by their rates ``angles``."""
         nodes = self.nodes + step * rates
         alpha = [float(np.degrees(np.arctan2(*(nodes[conn[self._own(e) - 2]] - nodes[conn[0]])[::-1])))
                  for e, conn in enumerate(self.elements)]
-        out = replace(self, nodes=nodes, alpha=alpha, corner_laws=dict(self.corner_laws), joint_laws=dict(self.joint_laws))
-        for point, law_of in self._law_of.items():
-            out.corner_laws[point] = law_of(out._turn(out._wall_ends()[point]))
-        for point, joint_law_of in self._joint_law_of.items():
-            joint = joint_law_of(out._angles(out._wall_ends()[point]))
-            assert joint is not None                          # as at this station
-            out.joint_laws[point] = joint
-        return out
+        if angles is not None:
+            return self._turned(angles, step, nodes=nodes, alpha=alpha)
+        return self._with(nodes=nodes, alpha=alpha)
 
-    def corner_points(self, rates=None, taper=None, turns=None) -> List["CornerPoint"]:
+    @staticmethod
+    def _step(taper: Array, angles: Optional[Array]) -> float:
+        """The step along the beam for differences of ``_moved`` sections."""
+        return 1e-3 / max(float(np.abs(taper).max()), 0.0 if angles is None else 0.1 * float(np.abs(angles).max()), 1e-300)
+
+    def corner_points(self, rates=None, taper=None, turns=None, angles=None) -> List["CornerPoint"]:
         """The corners as points of the strain energy (``_corners``). On a tapered section with the
-        rates of their operators along the beam, from the sections a small step either side."""
+        rates of their operators along the beam, from the sections a small step either side, where the
+        plies have turned by their rates ``angles``."""
         if taper is not None and self.offsets.any():
             self.require("a tapered section whose walls end at each other's faces")
         out = self._corners(rates, taper)
@@ -272,9 +300,9 @@ class WallJoints(WallShape):
             return out + self._feet(rates, len(self.elements) + len(out))
         if not out:
             return out
-        step = 1e-3 / max(float(np.abs(taper).max()), 1e-300)
-        for p, station, q, r in zip(out, self._corners(rates), self._moved(taper, step)._corners(rates),
-                                    self._moved(taper, -step)._corners(rates)):
+        step = self._step(taper, angles)
+        ahead, behind = (self._moved(taper, s * step, angles)._corners(rates) for s in (1.0, -1.0))
+        for p, station, q, r in zip(out, self._corners(rates), ahead, behind):
             p.S = np.zeros((p.dofs.size, p.dofs.size))
             at = 0
             for e in p.stacks:

@@ -131,7 +131,8 @@ of the corner in a sharp one. T3.1 adds curved elements (`curves=`, R2 section 3
 sections, whose walls and corners may turn along the beam (R2 section 3.15). `junctions="faces"` ends the walls at each other's faces
 (R2 section 3.16), as the Kirchhoff walls' option does. The default stays rigid
 until the exit test. A joint of three walls takes its law from a small 2D
-section as a sharp corner does (R2 section 3.17). Open: corners of sandwich walls.
+section as a sharp corner does (R2 section 3.17). The walls take the 2D mesh's general materials: loss factors, steered
+and tilted fibres, any 6 x 6 stiffness, and a second-order taper (R2 section 3.19). Open: corners of sandwich walls.
 
 ```{mermaid}
 flowchart TB

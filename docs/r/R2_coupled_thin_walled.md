@@ -843,6 +843,45 @@ shear factors of each element are those of the laminate at its middle, and a cor
 that stands there. The plies keep their angles to the wall's reference line. A ply cannot thin
 to nothing: end it at a section point, where the next wall's laminate lacks it.
 
+### 3.19 Walls of general materials
+
+The walls take the materials of the 2D mesh: any positive definite 6 x 6 stiffness, fibres tilted out of the wall
+(`with_tilt`, `with_helical_fibres`), fibres that turn along the beam (`angle_rates`) and loss factors.
+
+**Plies that couple.** A ply whose fibres lie in the wall has no coupling between its transverse shear
+$\boldsymbol\gamma_t = (\gamma_{sn}, \gamma_{xn})$ and its strains $\mathbf e = (\varepsilon_{xx}, \varepsilon_{ss}, \gamma_{xs})$ in
+the wall's plane. A tilted fibre has. With $\sigma_{nn} = 0$ taken out, such a ply's transverse stress is
+
+\begin{equation*}
+\boldsymbol\tau = \mathbf G\,(\boldsymbol\gamma_t + \mathbf F\,\mathbf e), \qquad \mathbf F = \mathbf G^{-1}\mathbf C_{tp} ,
+\tag{R2.31}
+\end{equation*}
+
+and because $\boldsymbol\tau$ passes from ply to ply, each shears by a different amount. One $\boldsymbol\gamma_t$ for all
+plies, as (R2.19) has, holds alternating tilts back. Ply $k$ takes instead
+
+\begin{equation*}
+\boldsymbol\gamma_{t,k}(\zeta) = \mathbf g_k\Bigl(\boldsymbol\gamma_t + \sum_j \mathbf w_j\,\mathbf F_j\,\bar{\mathbf e}_j\Bigr) - \mathbf F_k\,\mathbf e(\zeta), \qquad
+\mathbf w_j = \Bigl(\sum_i t_i\,\mathbf g_i^\top\mathbf G_i\,\mathbf g_i\Bigr)^{-1} t_j\,\mathbf g_j^\top\mathbf G_j\,\mathbf g_j ,
+\tag{R2.32}
+\end{equation*}
+
+with $\mathbf g_k$ the wall's shear factors and $\bar{\mathbf e}_j$ the mean over ply $j$. Under $\mathbf e$ alone the wall then shears freely,
+and the resultants keep their coupling. Free strains go the same way, with $\mathbf F\mathbf e_T + \boldsymbol\gamma_{t,T}$ for $\mathbf F\mathbf e$. The
+part beyond $\boldsymbol\gamma_t$ is a slide of the layers over each other. On a twisted beam it is carried across fixed
+points like every other field, which adds strains in the plane. The laws of corners and joints (3.13, 3.14's
+thickening) take each ply's stiffness with $\sigma_{nn}$ and $\boldsymbol\tau$ zero.
+
+**Losses.** The loss matrix is a first-order change of the 6 x 6: that of the sections with the moduli
+$\mathbf C \pm h\,\mathbf C''$, by a central difference. The walls' shear factors, condensation and corner laws are
+taken anew for each, so their losses are in.
+
+**Steered fibres.** The rate of each ply's stiffness along the beam enters the first-order taper solution
+([R9](R9_pretwist_taper.md) section 3.5), again by differences of the whole wall law.
+
+**Second-order taper.** `taper_order=2` ([R9](R9_pretwist_taper.md) section 3.6) needs only the section moved along the beam, which 3.15 already
+gives. The corners' laws are held as they are at the station.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -894,9 +933,9 @@ thermal end zones (`solid.hygrothermal.HygrothermalEndZone`) and the strength ch
 superpose either (`SectionStrength.from_solid(loads=)`).
 `SectionAnalysis.from_thin_walled(mode_basis=)` builds the walls from a
 `ThinWalledSectionAnalysis` and returns the section with its basis. `SolidSectionAnalysis(WallMesh, taper_rates=)`
-gives the 6 x 6 and stresses of a tapered section (3.15). Thermal loads, loads along the beam and spectra on a tapered
-section, a second-order taper, spectra at a frequency or under a spin or
-prestress, a basis' geometric stiffness, solid GBT, damping and layup derivatives raise `NotImplementedError` for these walls until they are
+gives the 6 x 6 and stresses of a tapered section (3.15), and a second-order taper (3.19). Thermal loads, loads along
+the beam and spectra on a tapered section, spectra at a frequency or under a spin or
+prestress, a basis' geometric stiffness, solid GBT and layup derivatives raise `NotImplementedError` for these walls until they are
 checked ([D9](../d/D9_roadmap.md)).
 
 ## 6. Limits
@@ -985,6 +1024,11 @@ checked ([D9](../d/D9_roadmap.md)).
   0.15 % in all six flexibilities, and angle-ply strips within 2 %, which is what their free edges do. On a 0.4 m x 0.2 m box
   whose caps grow from 4 to 12 mm over 0.15 m, $EA$ and $EI$ are within 2 % and $GA$ and $GJ$ within 4 %, as for a uniform 12 mm box.
   On a tapered beam `WallMesh.taper_rates` takes one relative rate of thickness for the whole of a wall.
+- **General materials (3.19).** On a 0.4 m x 0.2 m T300 box with 4 mm walls against the 2D mesh, differences over the
+  diagonal: the loss matrix 1.5 % straight and 4 % at 0.4 rad/m; fibres tilted by ±12° 1 % and 3.5 %; fibres that follow
+  a beam twisted at 0.4 rad/m 3.5 %; a material without any symmetry 1 % and 4 %; what a second-order taper adds 0.3 %. The
+  free strain of a cooled twisted box with tilted plies is off by 3 % of the untilted one's. Its change of twist is less
+  certain: 2 % off at 0.1 rad/m, 15 % at 0.3 rad/m.
 - **Shear-deformable walls that end at faces (3.16)** are for sections that do not change along the
   beam; a tapered one is refused by name. A wall's elements must be short enough to follow the turn
   of its normal beside a foot: one element along each wall of the thick-cap boxes gives $GA$ and $GJ$ within 1 % of
@@ -1043,6 +1087,8 @@ with rounded corners under pressure, a cooled oval with a web, a gradient read t
 check and the decay rates of a laminated tube (within 0.6 %).
 `tests/test_wall_mesh_ramps.py`: walls that thicken (3.18), strips and a box, against 2D meshes, cooled too, with the box's slowest
 modes, and a ramp drawn either way or cut in two.
+`tests/test_wall_mesh_materials.py`: loss factors, steered and tilted fibres, a material without symmetry and a second-order
+taper (3.19) against 2D meshes.
 `tests/test_wall_joint.py`: joints of three walls (3.17) against a fine 2D mesh of a box with a web:
 pressure in one cell, shear stiffness, cooling at a pretwist, and a web drawn either way.
 `tests/test_wall_mesh_curved.py`: what curvature and twist do to the 6 x 6 of two boxes and a

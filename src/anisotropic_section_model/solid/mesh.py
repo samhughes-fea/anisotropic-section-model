@@ -227,7 +227,8 @@ class SectionMesh:
 
     def corner_points(self, rates: Optional[Tuple[float, float, float]] = None,
                       taper: Optional[npt.NDArray[np.float64]] = None,
-                      turns: Optional[Dict[int, npt.NDArray[np.float64]]] = None) -> List[Any]:
+                      turns: Optional[Dict[int, npt.NDArray[np.float64]]] = None,
+                      angles: Optional[npt.NDArray[np.float64]] = None) -> List[Any]:
         """Further points of the strain energy, after the quadrature points in the solver's sums
         (none for a 2D mesh; ``WallMesh``: corners whose angle changes as the walls strain)."""
         return []
@@ -283,7 +284,12 @@ class SectionMesh:
         it varies only on curved walls (``solid.WallMesh``)."""
         return self.alpha[e]
 
-    def thicken(self, points, rates=None, taper=None, turns=None) -> None:
+    def free_shear(self, free_strains: npt.NDArray[np.float64], points: Sequence[Any]) -> npt.NDArray[np.float64]:
+        """The free strains (n, 6) at the solver's points with their transverse shears as the mesh's strains
+        have them (``solid.WallMesh`` with tilted fibres); the same for a 2D mesh."""
+        return free_strains
+
+    def thicken(self, points, rates=None, taper=None, turns=None, angles=None) -> None:
         """A hook for walls: complete the solver's points (``solid.WallMesh``). Nothing to do here."""
 
     def element_stiffness(self, e: int, alpha: Optional[float] = None) -> npt.NDArray[np.float64]:
@@ -318,12 +324,15 @@ class SectionMesh:
         k = np.asarray(initial_curvature, dtype=np.float64).reshape(3)
         k1 = -float(k[2])
         out = []
-        for e, conn in enumerate(self.elements):
-            y, z = self.nodes[conn].mean(axis=0)
+        for e in range(len(self.elements)):
+            y, z = self._centre(e)
             al = np.deg2rad(self.alpha[e])
             r_s = y * np.cos(al) + z * np.sin(al)
             out.append(self.tilt_of(e) + float(np.degrees(np.arctan(k1 * r_s))))
         return out
+
+    def _centre(self, e: int) -> npt.NDArray[np.float64]:
+        return np.asarray(self.nodes[self.elements[e]].mean(axis=0))
 
     def with_helical_fibres(self, initial_curvature: Sequence[float]) -> "SectionMesh":
         """The same mesh with its fibres laid on the helical skin of the twisted beam
@@ -336,6 +345,17 @@ class SectionMesh:
             return self.materials[self.material_ids[e]].loss_stiffness_in_section(self.theta[e], self.alpha[e])
         return self.materials[self.material_ids[e]].loss_stiffness_in_section(self.theta[e], self.alpha[e],
                                                                               self.tilt[e])
+
+    def loss_neighbours(self) -> Optional[Tuple[float, "SectionMesh", "SectionMesh"]]:
+        """``(h, plus, minus)``: this mesh with the moduli ``C + h C''`` and ``C - h C''``, for a mesh whose
+        strains depend on the moduli (``solid.WallMesh``); None for a 2D mesh, which takes ``C''`` point
+        by point."""
+        return None
+
+    def angle_stiffness_rates(self, rates: npt.NDArray[np.float64]) -> Optional[npt.NDArray[np.float64]]:
+        """The rate (n_elements, 6, 6) of the elements' stiffness when their angles and tilts have the
+        ``rates`` (n_elements, 2); None where it is the material's own (a 2D mesh)."""
+        return None
 
     @property
     def has_damping(self) -> bool:

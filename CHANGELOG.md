@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- General materials on shear-deformable walls (phase 3 of the parity plan; no contract change). `solid.WallMesh` sections give the damping matrix, and take fibres that turn along the beam (`angle_rates`), fibres tilted out of the wall (`with_tilt`, `with_helical_fibres`), any 6 x 6 material and `taper_order=2`. On a coupled box they are within 1.5 % of the 2D mesh when straight and 4 % at a twist of 0.4 rad/m. With no such material, results do not change (R2 section 3.19, #492).
+
 ### Fixed
 
 - `WallMesh.from_thin_walled` warns of walls that are one quadratic element between two corners (`order=2` with one element per wall), and names them (D6 SM-031, #503). Such a wall locks when the section changes shape: on a 1.2 m by 0.6 m box with 8 mm walls `SectionSpectrum` then gives a slowest decay length of 0.93 m where 4.66 m is right. Order 3 or more, the default's 4 included, or two elements per wall do not lock. No result changes (#504).

@@ -95,6 +95,7 @@ release.
 | FD-088 | Joints of three walls that change their angles as the plies strain (phase 3): `WallMesh.from_thin_walled(corners="straining")` gives a web's joint its law, `solid.wall_corner.joint_law` | [R2](../r/R2_coupled_thin_walled.md) §3.17 | `test_wall_joint.py` | #476 | 0.24.0 |
 | FD-089 | Curved elements for shear-deformable walls (phase 3, T3.1): `WallMesh.from_thin_walled(curves=)`, `solid.wall_line.WallLine` | [R2](../r/R2_coupled_thin_walled.md) §3.14 | `test_wall_mesh_curves.py` | #487 | 0.24.0 |
 | FD-090 | Walls whose laminate thickens along them on shear-deformable walls (phase 3): `WallMesh.from_thin_walled(ramps=)` | [R2](../r/R2_coupled_thin_walled.md) §3.18 | `test_wall_mesh_ramps.py` | #489 | 0.24.0 |
+| FD-091 | General materials on shear-deformable walls (phase 3): damping matrix, `angle_rates`, `with_tilt`, `with_helical_fibres`, `GeneralSolidMaterial` and `taper_order=2` on `solid.WallMesh` | [R2](../r/R2_coupled_thin_walled.md) §3.19 | `test_wall_mesh_materials.py` | #492 | next |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the
