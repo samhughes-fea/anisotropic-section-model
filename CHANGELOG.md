@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- GBT modes of neighbouring sections are joined exactly (R5 section 3.17, D6 GB-012, contract 3.24, #471). `align_gbt_pair` turned a section's modes by an orthogonal matrix, but each mode is scaled to a unit largest displacement, so modes with nearly one eigenvalue come out in other sizes on the next section. The turn now re-scales too, inside sections that change shape along their element (`gbt_neighbours`) as well as between elements, and two such elements are joined at the station they share (`SectionAnalysis.gbt_ends`). A tube 0.1 % out of round whose axis jumps along the beam is within 0.2 % of the one with a fixed axis (1.5 % off before, on prismatic elements). `Rw` and `Rm` of `align_gbt_pair` are no longer rotations, and `gbt_moments` has 120 columns. A section's own prismatic matrices do not change; results of beams whose GBT sections change along them do (#490).
+
 ## [0.24.0] - 2026-12-28
 
 **Results that change.**

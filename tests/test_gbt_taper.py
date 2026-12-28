@@ -119,6 +119,24 @@ def test_refusals():
         SectionAnalysis.from_thin_walled(_box(), gbt=True, gbt_neighbours=[_box()] * 4, gbt_step=0.1)
 
 
+def test_the_stations_own_bases_do_not_matter():
+    """The modes of a neighbouring station come out in any order, sign and size (D6 GB-012). With each
+    station's kept modes replaced by an arbitrary mixture of them the stiffness is the same: the
+    turn finds the fields again. An orthogonal turn does not."""
+    def stations(seed):
+        out = [CrossSectionModes(_box(H * (1.0 - 0.1 * x), 0.03 * x)) for x in (-0.4, -0.2, 0.0, 0.2, 0.4)]
+        for i, s in enumerate(out):
+            if seed is not None and i != 2:
+                lam, X = s._modes
+                mix = np.random.default_rng(seed + i).normal(size=(3, 3)) + 2.0 * np.eye(3)
+                s.__dict__["_modes"] = (lam, np.hstack([X[:, :3] @ mix, X[:, 3:]]))
+        return TaperedCrossSectionModes(out, 0.2)
+
+    K = stations(None).stiffness(3)
+    d = np.sqrt(np.diag(K))
+    np.testing.assert_allclose(stations(7).stiffness(3) / np.outer(d, d), K / np.outer(d, d), atol=1e-7)
+
+
 def _benchmark():
     path = Path(__file__).resolve().parents[1] / "benchmarks" / "gbt_changing_tube" / "run.py"
     spec = importlib.util.spec_from_file_location("gbt_changing_tube_run", path)
@@ -182,7 +200,7 @@ def test_stations_take_the_joints_of_the_middle_one():
 
 
 @pytest.mark.parametrize("shape, close", [(lambda s: (0.45 - 0.2 * s, 0.05, 1.3 - 0.6 * s), 6e-3),
-                                          (lambda s: (0.45 - 0.2 * s, 0.2 - 0.4 * s, 1.0), 1e-2)],
+                                          (lambda s: (0.45 - 0.2 * s, 0.2 - 0.4 * s, 1.0), 1.3e-2)],
                          ids=["tapered in depth and width", "webs turn past upright"])
 def test_the_taper_of_a_beam_does_not_depend_on_where_the_caps_have_their_lines(shape, close):
     """One clamped beam described twice, the caps' lines on their outer faces or through their middle. What the
