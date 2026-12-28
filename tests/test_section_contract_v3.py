@@ -7,7 +7,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import SECTION_API_VERSION, axes
 from anisotropic_section_model.section_analysis import MASS_KEYS, SECTION_CONSTANTS, SectionAnalysis, _convert
 from anisotropic_section_model.solid.mesh import SectionMesh
@@ -30,7 +30,7 @@ def _box(d_angle=0.0, d_thickness=0.0):
 
 
 def test_package_declares_contract_3_x():
-    assert SECTION_API_VERSION == (3, 24)
+    assert SECTION_API_VERSION == (3, 25)
 
 
 T4 = axes._engine_to_b_matrix(6)[np.ix_((2, 3, 4, 5), (0, 1, 2, 5))]

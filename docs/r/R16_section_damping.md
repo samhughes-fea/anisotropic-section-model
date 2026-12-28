@@ -163,8 +163,8 @@ The cost is one more factorisation of the section's system, in complex arithmeti
 2. **Station modifiers refuse it.** `with_pretwist` and `with_taper` add an elastic
    coupling whose loss part is not derived; a section solved with `initial_curvature` or
    `taper_rates` carries it exactly.
-3. **No damping in the restrained-warping, GBT or third-order data**, nor layup
-   derivatives of $\mathbf{D}$ (phase 2, B3).
+3. **No damping in the restrained-warping, GBT or third-order data.** The layup derivatives
+   of $\mathbf{D}$ are in [R8](R8_layup_derivatives.md) section 3.10.
 4. **Hysteretic damping (A1).** Material loss only: no joint, aerodynamic or friction
    damping.
 

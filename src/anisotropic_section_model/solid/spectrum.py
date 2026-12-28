@@ -381,8 +381,6 @@ class SectionSpectrum:
         if getattr(analysis, "taper_rates", None) is not None:
             self.tapered = analysis
             analysis = analysis._straight
-        if omega != 0.0 or spin is not None or prestress is not None:
-            analysis.mesh.require("a spectrum at a frequency, under a spin or a prestress")
         self.analysis = analysis
         self.n_modes = int(n_modes)
         #: the length [m] that nondimensionalises lambda (the larger extent of the section)
@@ -456,7 +454,7 @@ class SectionSpectrum:
 
         assert self.spin is not None
         T = self.analysis.T
-        soft, cor = spin_operators(_Operators(self.analysis).full["M"], *self.spin)
+        soft, cor = spin_operators(_Operators(self.analysis).full["M"], *self.spin, mesh=self.analysis.mesh)
         soft = T.T @ soft @ T
         return (0.5 * (soft + soft.T)).tocsr(), (T.T @ cor @ T).tocsr()
 
@@ -471,7 +469,7 @@ class SectionSpectrum:
         else:
             nf = an.n_full
             rows, cols, vals = [], [], []
-            for p in an._points:
+            for p in an._energy_points:
                 k = p.weight * p.Nx.T @ p.C @ p.Nx
                 rr, cc = np.meshgrid(p.dofs, p.dofs, indexing="ij")
                 rows.append(rr.ravel())
@@ -651,7 +649,7 @@ class SectionSpectrum:
         Vd = an.T @ V[n:] / self.length
         F = np.zeros((6, V.shape[1]))
         U = np.zeros((V.shape[1], V.shape[1]))
-        for p in an._points:
+        for p in an._energy_points:
             eps = p.B @ Vf[p.dofs] + p.Nx @ Vd[p.dofs]
             sig = p.C @ eps
             F += p.weight * p.Z.T @ sig
@@ -848,7 +846,8 @@ class SectionSpectrum:
         E, G, M = self._base_ops
         L = self.length
         G0, M0 = G * L, M * L ** 2
-        dE = (mt["E"] - E).tocsr()
+        # a corner is held by a large stiffness, so its second order is taken off
+        dE = (mt["E"] - E - T.T @ tp._corner_squares @ T).tocsr()
         dG = ((mt["Cx"] - mt["Cx"].T) - G0).tocsr()
         dM = (mt["Mx"] - M0).tocsr()
         t = tp._taper_matrices(untilted=True)
@@ -1189,7 +1188,6 @@ class SectionSpectrum:
     def _fractions(self, full: npt.NDArray[np.complex128], lam: complex) -> Tuple[float, float, float]:
         """``(in_plane_fraction, wall_fraction, int |g|^2 dA)`` of a mode (module notes)."""
         an = self.analysis
-        mesh = an.mesh
         norm = e_ss = e_wall = e_tot = 0.0
         for p in an._points:
             d = p.dofs
@@ -1197,7 +1195,7 @@ class SectionSpectrum:
             norm += p.weight * float(np.sum(np.abs(u) ** 2))
             eps = p.B @ full[d] + lam * (p.Nx @ full[d])
             sig = p.C @ eps
-            al = np.deg2rad(mesh.alpha[p.element])
+            al = np.deg2rad(p.alpha)
             cs, sn = np.cos(al), np.sin(al)
             R = np.array([[1.0, 0.0, 0.0], [0.0, cs, sn], [0.0, -sn, cs]])
             e = R @ _tensor(eps, engineering=True) @ R.T
@@ -1412,7 +1410,9 @@ def _cut_on_gyroscopic(K: sp.csc_matrix, M: sp.csc_matrix, Gc: Optional[sp.csr_m
     if Gc is None:
         Gc = sp.csr_matrix((n, n))
     Gi = (1j * Gc).tocsc()
-    sigma = 1e-7 * np.sqrt(scale)
+    # the shift is imaginary, so it never meets a real root, and not small beside the first roots, so the
+    # rigid motions at zero do not drown them in round-off
+    sigma = 3e-5j * np.sqrt(scale)
     Q = (K + sigma * Gi - sigma ** 2 * M).astype(np.complex128).tocsc()
     lu = spla.splu(Q)
     GmM = (Gi - sigma * M).tocsr()

@@ -58,10 +58,14 @@ import numpy as np
 import numpy.typing as npt
 
 if TYPE_CHECKING:  # pragma: no cover
-    from anisotropic_section_model.solid.mode_basis import ModeBasis
+    from anisotropic_section_model.gbt_alignment import GBTFields
+    from anisotropic_section_model.solid import ModeBasis
+
+__all__ = ["B_FRAME", "CLASSICAL_INDEX", "MASS_KEYS", "SECTION_API_VERSION", "SECTION_CONSTANTS", "SectionAnalysis",
+           "SectionHygrothermal"]
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 24)
+SECTION_API_VERSION: Tuple[int, int] = (3, 25)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -287,8 +291,8 @@ _WALL_ELEMENTS = 2
 
 def _shear_deformable(analysis):
     """The walls of a ``ThinWalledSectionAnalysis`` as a ``SolidSectionAnalysis`` on ``solid.WallMesh``."""
-    from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-    from anisotropic_section_model.solid.wall_mesh import WallMesh
+    from anisotropic_section_model.solid import SolidSectionAnalysis
+    from anisotropic_section_model.solid import WallMesh
 
     if analysis.hoop != "deformable" or analysis.junctions != "points":
         raise NotImplementedError('a thin-walled mode basis needs hoop="deformable" and junctions="points", got '
@@ -379,9 +383,13 @@ class SectionAnalysis:
         ``T`` (M, 2, n_gbt) and ``Q`` (M, M, 2, 2) on ``kappa = (kappa_X, kappa_Y)``. See
         ``gbt_brazier_terms``.
     gbt_moments : ndarray or None
-        ``(6 + (n_sv + P) + 2M, 30)``: moments of each field of the GBT mass order over the
+        ``(6 + (n_sv + P) + 2M, c)``: moments of each field of the GBT mass order over the
         section (``CrossSectionModes.shape_moments``), in the solvers' own coordinates, used
         only to align the bases of neighbouring sections (``gbt_alignment``).
+    gbt_ends : (GBTFields, GBTFields) or None
+        The GBT fields of a thin-walled section at the two ends of its beam element, as ``gbt_stiffness``
+        continues them there (contract v3.24; one object twice for a section that does not
+        change along the element). Used only by ``gbt_alignment``, opaque to a beam code.
     tapered : bool
         The section carries a taper coupling (``with_taper``, or ``from_thin_walled`` with
         ``gbt_neighbours``); ``with_taper`` refuses it (a second call would add the coupling again).
@@ -500,6 +508,7 @@ class SectionAnalysis:
     pretwist: Optional[float] = None
     gbt_stiffness_rate: Optional[npt.NDArray[np.float64]] = None
     gbt_mass_rate: Optional[npt.NDArray[np.float64]] = None
+    gbt_ends: Optional[Tuple["GBTFields", "GBTFields"]] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -831,7 +840,7 @@ class SectionAnalysis:
                 "GBT matrices of a section solved with initial_curvature are not checked yet; "
                 "build the GBT section without it")
         if (gbt or gbt_modes or gbt_shear_modes) and analysis.hoop != "restrained":
-            from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
+            from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
 
             analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
                                                  n_sub=analysis.n_sub, junctions=analysis.junctions)
@@ -850,7 +859,7 @@ class SectionAnalysis:
             XB, X3 = analysis.benscoter_geometric_terms, analysis.third_order_geometric_terms
         except ValueError:
             XB = X3 = None
-        K_gbt = M_gbt = G_gbt = mom = brazier = None
+        K_gbt = M_gbt = G_gbt = mom = brazier = ends = None
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
@@ -859,12 +868,12 @@ class SectionAnalysis:
                 "GBT matrices of a section solved with initial_curvature are not checked yet; "
                 "build the GBT section without it")
         if gbt or gbt_modes or gbt_shear_modes:
-            from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+            from anisotropic_section_model.thin_walled import CrossSectionModes
 
             modes = CrossSectionModes(analysis, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
             tapered = None
             if gbt_neighbours is not None and gbt_step is not None:
-                from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
+                from anisotropic_section_model.thin_walled import TaperedCrossSectionModes
 
                 near = [CrossSectionModes(a, wall_theory=gbt_wall_theory, shear_model=gbt_shear_model)
                         for a in gbt_neighbours]
@@ -876,7 +885,11 @@ class SectionAnalysis:
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
             G_gbt = modes.geometric_tensor(gbt_modes, gbt_shear_modes)
             brazier = modes.brazier_tensor(gbt_modes, gbt_shear_modes)
-            if tapered is not None:
+            if tapered is None:
+                here = modes.alignment_fields(modes._check(gbt_modes), modes._check_warping(gbt_shear_modes))
+                ends = (here, here)
+            else:
+                ends = tapered.ends(gbt_modes, gbt_shear_modes)
                 dK = tapered.beam_coupling()
                 for A in (K, KB, K3):
                     if A is not None:
@@ -909,6 +922,7 @@ class SectionAnalysis:
             initial_curvature=rates if curved else None,
             hygrothermal=hygro,
             tapered=gbt_neighbours is not None,
+            gbt_ends=ends,
         )
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()
@@ -969,7 +983,7 @@ class SectionAnalysis:
         basis = None
         hygro = _hygrothermal_fields(analysis, hygrothermal)
         if mode_basis is not None:
-            from anisotropic_section_model.solid.mode_basis import solid_mode_basis
+            from anisotropic_section_model.solid import solid_mode_basis
 
             basis = solid_mode_basis(analysis, mode_basis, int(mode_basis_modes),
                                      loads=dict(hygrothermal) if hygrothermal else None,
@@ -990,7 +1004,7 @@ class SectionAnalysis:
                 "GBT matrices of a section solved with initial_curvature are refused: GBT's kinematics "
                 "over-stiffen a curved beam's distortion (R5 section 3.10); use mode_basis='spectral'")
         if gbt or gbt_modes or gbt_shear_modes:
-            from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
+            from anisotropic_section_model.solid import SolidCrossSectionModes
 
             modes = SolidCrossSectionModes(analysis, max_modes=max(int(gbt_modes), 1))
             n_sv = modes.n_sv_warping

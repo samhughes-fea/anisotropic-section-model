@@ -7,12 +7,12 @@ import pytest
 
 from laminate_constitutive_model import (
     ElasticProperties3D,
+    FSDTModel,
     Laminate,
     MaterialCard,
     StrengthProperties3D,
     integrate_abd,
 )
-from laminate_constitutive_model.laminate_kinematics import integrate_shear
 
 from anisotropic_section_model.ply_failure import exposures, material_strength
 from anisotropic_section_model.solid.material import SolidMaterial
@@ -30,7 +30,7 @@ def test_wall_laminate_from_lcm_laminate_has_the_same_stiffness():
     abd = integrate_abd(lam)
     assert np.allclose(wall.ABD(), abd, rtol=1e-13, atol=1e-12 * np.abs(abd).max())
     swap = np.array([[0, 1], [1, 0]])  # LCM [gamma_yz, gamma_xz] -> wall [gamma_xn, gamma_sn]
-    assert np.allclose(wall.H(), wall.shear_correction * swap @ integrate_shear(lam) @ swap, rtol=1e-13)
+    assert np.allclose(wall.H(), wall.shear_correction * swap @ FSDTModel(1.0).transverse_shear_matrix(lam) @ swap, rtol=1e-13)
     assert wall.mass_per_area == pytest.approx(1550.0 * lam.thickness)
     assert [p.angle for p in wall.plies] == [0, 45, -45, 90, 30]
     assert wall.plies == tuple(lam.plies)  # the LCM plies, as they are
@@ -87,7 +87,7 @@ def test_a_wall_takes_lcm_plies_only():
 def test_lcm_strengths_give_the_material_strength_exposures():
     """``StrengthProperties3D`` with the ``tsai_wu_interaction`` and ``puck`` keywords gives what
     a ``material_strength`` with the same parameters gives."""
-    from laminate_constitutive_model.laminate_ply_exposure import PuckParameters
+    from laminate_constitutive_model import PuckParameters
 
     from anisotropic_section_model.ply_failure import exposure_gradients
 

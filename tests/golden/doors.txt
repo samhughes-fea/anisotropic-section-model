@@ -1,0 +1,48 @@
+# Door problems still to fix (the development standard, api-stability). This list only shrinks.
+long-file section_analysis.py
+long-file section_strength.py
+long-file solid/mesh.py
+long-file solid/mode_basis.py
+long-file solid/section_analysis.py
+long-file solid/spectrum.py
+long-file thin_walled/layup_sensitivity.py
+long-file thin_walled/section_analysis.py
+past-door __init__.py -> thin_walled.fields
+past-door external/becas.py -> solid.elements
+past-door external/becas.py -> solid.material
+past-door external/opensg.py -> thin_walled.laminate
+past-door external/solid_beam.py -> solid.section_analysis
+past-door ply_failure.py -> thin_walled.laminate
+past-door section_strength.py -> thin_walled.hygrothermal
+past-door section_strength.py -> thin_walled.layup_sensitivity
+past-door section_strength.py -> thin_walled.section_analysis
+past-door solid/cross_section_modes.py -> thin_walled.cross_section_modes
+past-door solid/from_geometry.py -> thin_walled.from_geometry
+past-door solid/from_geometry.py -> thin_walled.laminate
+past-door solid/from_kernel.py -> thin_walled.from_geometry
+past-door solid/from_kernel.py -> thin_walled.laminate
+past-door solid/jump.py -> thin_walled.section_analysis
+past-door solid/layup_sensitivity.py -> thin_walled.layup_sensitivity
+past-door solid/mesh.py -> thin_walled.laminate
+past-door solid/section_analysis.py -> thin_walled.section_analysis
+past-door solid/wall_mesh.py -> thin_walled.laminate
+past-door solid_section.py -> solid.from_geometry
+past-door solid_section.py -> thin_walled.hygrothermal
+past-door thin_wall.py -> thin_walled.from_geometry
+past-door thin_wall.py -> thin_walled.hygrothermal
+past-door thin_wall.py -> thin_walled.section_analysis
+past-door thin_wall.py -> thin_walled.trailing_edge_bond
+past-door thin_walled/initial_curvature.py -> solid.section_analysis
+private section_strength.py -> thin_walled.layup_sensitivity:_engine_section_derivative
+private section_strength.py -> thin_walled.layup_sensitivity:_moved_ends
+private section_strength.py -> thin_walled.layup_sensitivity:_rate
+private solid/cross_section_modes.py -> thin_walled.cross_section_modes:_box
+private solid/cross_section_modes.py -> thin_walled.cross_section_modes:_monomials
+private solid/layup_sensitivity.py -> thin_walled.layup_sensitivity:_mass_matrix
+private solid/layup_sensitivity.py -> thin_walled.layup_sensitivity:_wall_axial_derivative
+private solid_section.py -> solid.from_geometry:_section_mesh_from_cut
+private thin_walled/initial_curvature.py -> solid.section_analysis:_rate_map
+private thin_walled/initial_curvature.py -> solid.section_analysis:_solve_rate_system
+two-way .: (modules) <-> solid
+two-way .: (modules) <-> thin_walled
+two-way .: solid <-> thin_walled

@@ -53,10 +53,8 @@ from typing import Optional, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model.laminate_damping import DampingProperties
-from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties
-from laminate_constitutive_model.laminate_materials_3d import (AnisotropicProperties3D, ElasticProperties3D,
-                                                              ply_axes_3d, rotate_stiffness_to_axes)
+from laminate_constitutive_model import (AnisotropicProperties3D, DampingProperties, ElasticProperties3D,
+                                         HygrothermalProperties, ply_axes_3d, rotate_stiffness_to_axes)
 
 VOIGT: Tuple[str, ...] = ("xx", "yy", "zz", "yz", "xz", "xy")
 _PAIRS = ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))

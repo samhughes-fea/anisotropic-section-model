@@ -278,7 +278,8 @@ $\mathbf C(x) = \mathbf C + x\,\mathbf C_{,x} + O(x^2)$, with
 where $\theta'$ and $\alpha_t'$ are the rates of the element's ply angle and tilt along the
 beam (`angle_rates`, deg/m), the derivatives are the material derivatives of the layup
 sensitivities (R8, `layup_sensitivity.material_derivative`), and $\mathbf S$ is any other
-rate of the element's stiffness (`stiffness_rates`, a graded material). A damped material's
+rate of the element's stiffness (`stiffness_rates`, a graded material, and `wall_rates`, plies
+that turn about the beam with their walls, R2 section 3.20). A damped material's
 loss stiffness has the same rate, turned with the angle, plus `loss_stiffness_rates`. Under
 a taper's fibre tilt $\mathbf T_b$ the rate turns with the stiffness,
 $\mathbf T_b\mathbf C_{,x}\mathbf T_b^{\mathsf T}$ (the tilt's own rate is of second order).
@@ -298,7 +299,7 @@ material change and a taper can act together; a ply whose thickness changes is a
 nodes move), not a material rate.
 
 Each point keeps $\mathbf C_{,x}$ as its own field (untilted and tilted, and the loss
-stiffness's), so a layup derivative can differentiate it (B3).
+stiffness's), so a later layup derivative can differentiate it.
 
 ## 4. Algorithm
 
@@ -357,8 +358,8 @@ toward an edge, so a coupon mesh can be refined at its corners.
 `singular_stress`). The fit is the one `CornerField` uses (`corner._fit_intensities`).
 
 `solid/section_analysis.py`: `SolidSectionAnalysis` keywords `angle_rates` (per element,
-deg/m: one column for the ply angle or two for angle and tilt), `stiffness_rates` and
-`loss_stiffness_rates` (per element, $6\times6$ symmetric, section axes, per metre), and
+deg/m: one column for the ply angle or two for angle and tilt), `wall_rates` (per element, deg/m, about the
+beam), `stiffness_rates` and `loss_stiffness_rates` (per element, $6\times6$ symmetric, section axes, per metre), and
 `has_material_rates`; per point `C0_x`, `C_x` and `Cd_x`.
 
 ## 6. Limits
@@ -431,7 +432,7 @@ examples 56, 57, 58 and 62:
 | (R18.10) | zero rates are the prismatic section bit for bit; bad rates are refused | `test_zero_rates_are_the_prismatic_section`, `test_bad_rates_are_refused` |
 | (R18.10) | the spectrum's `lam_rate`, the mode basis' and the GBT matrices' `stiffness_rate` are the central differences of stations moved along the beam (fields held), to $10^{-5}$, for steered plies and a graded material | `test_the_spectrum_rates_are_the_moved_stations`, `test_the_mode_basis_rate_is_the_moved_stations`, `test_the_gbt_rate_is_the_moved_stations` |
 | (R18.10) | a sandwich strip whose bottom face stiffens along the span (to 1.25 and 1.5 times over 6 m): energy in the middle half against plane-stress elasticity with the modulus graded at each Gauss point, to $10^{-6}$; the prismatic station misses $1.3$ to $2.7\times10^{-4}$ | `test_a_graded_face_has_the_plane_stress_energy`, example 62 |
-| (R18.10) | a uniformly heated graded section is stress free to second order in the grading; one loss factor on a steered or graded section gives `damping_matrix` $= \eta\,$`stiffness` to round-off | `test_uniform_heating_of_a_graded_section_is_stress_free_to_second_order`, `test_one_loss_factor_gives_stiffness_proportional_damping`, example 62 |
+| (R18.10) | a uniformly heated graded section is stress free; one loss factor on a steered or graded section gives `damping_matrix` $= \eta\,$`stiffness` to round-off | `test_uniform_heating_of_a_graded_section_is_stress_free`, `test_one_loss_factor_gives_stiffness_proportional_damping`, example 62 |
 | (R18.10) | a carbon block whose plies turn at 10 and $-5$ deg/m: mid-span stresses within $2.5\times10^{-3}$ of the 3D body solved along the span (station fields, 400 linear elements), at least 5 times closer than the prismatic station | `test_a_steered_block_matches_the_body` (slow), example 62 |
 | (R18.10) | every output of the coverage grid on steered, graded and steered-graded-tapered-curved-twisted sections | `test_coverage_grid.py` |
 

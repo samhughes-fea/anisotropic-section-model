@@ -33,9 +33,9 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.solid.material import SolidMaterial
-from anisotropic_section_model.solid.material import material_axes as material_axes_of
-from anisotropic_section_model.solid.mesh import SectionMesh
+from anisotropic_section_model.solid import SolidMaterial
+from anisotropic_section_model.solid import material_axes as material_axes_of
+from anisotropic_section_model.solid import SectionMesh
 from anisotropic_section_model.solid.section_analysis import T_RATE
 
 __all__ = ["SolidBeam", "beam_energies", "find_abaqus", "find_calculix", "flexibility_from_energies",

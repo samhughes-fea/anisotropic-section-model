@@ -96,7 +96,7 @@ class SectionMesh:
     #: ``{laminate_id: "mid-plane", "top" or "bottom"}``: the surface each laminate keeps in place in
     #: ``velocities`` (``SectionMesh.from_thin_walled(fixed_surfaces=)``), or ``None`` where the
     #: mesh does not say (the geometry kernel's meshes follow its own convention).
-    fixed_surfaces: Optional[Dict[int, str]] = None
+    fixed_surfaces: Optional[Dict[int, str]] = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         self.nodes = np.asarray(self.nodes, dtype=np.float64).reshape(-1, 2)
@@ -229,9 +229,63 @@ class SectionMesh:
         the field (n, 3) and its gradients along ``y`` and ``z`` (n, 2, 3)."""
         return None
 
+    def normal_rows(self) -> npt.NDArray[np.int64]:
+        """The rows of ``nodes`` that hold a wall's normal in place of a point (``WallMesh``): none."""
+        return np.zeros(0, dtype=np.int64)
+
+    def with_thickening(self, points: Sequence[Any], stresses: npt.NDArray[np.float64], rates=None) -> npt.NDArray[np.float64]:
+        """The forces ``stresses`` on the strains at ``points`` with those of the strains that depend on
+        them (``WallMesh``): the same."""
+        return stresses
+
+    def hung(self) -> List[Tuple[int, List[int], npt.NDArray[np.float64]]]:
+        """The walls that end on a face (``WallMesh``): none."""
+        return []
+
+    def corner_points(self, rates: Optional[Tuple[float, float, float]] = None,
+                      taper: Optional[npt.NDArray[np.float64]] = None,
+                      turns: Optional[Dict[int, npt.NDArray[np.float64]]] = None,
+                      angles: Optional[npt.NDArray[np.float64]] = None) -> List[Any]:
+        """Further points of the strain energy, after the quadrature points in the solver's sums
+        (none for a 2D mesh; ``WallMesh``: corners whose angle changes as the walls strain)."""
+        return []
+
+    def corner_free_strains(self, free_strains: npt.NDArray[np.float64],
+                            points: Sequence[Any]) -> npt.NDArray[np.float64]:
+        """The free strains (n, 6) of ``corner_points`` under ``free_strains`` at ``points``."""
+        return np.zeros((0, 6))
+
     def outline(self) -> Optional[List[OutlineEdge]]:
         """The edges a pressure acts on, for a mesh whose elements' own edges are not its
         surface (None for a 2D mesh: ``section_loads.boundary_edges``)."""
+        return None
+
+    def _for_taper(self) -> "SectionMesh":
+        """The mesh that the analysis of a tapered section takes: this one, but for walls (``WallMesh``)."""
+        return self
+
+    def taper_turns(self, rates: npt.NDArray[np.float64]) -> Dict[int, npt.NDArray[np.float64]]:
+        """``{element: S}`` (3n, 3n): the part ``S g`` of the rate along a tapered beam of an
+        element's nodal field ``g`` that comes from the unknowns' map changing along the beam
+        (``node_map().T``). None for a 2D mesh, whose map does not change."""
+        return {}
+
+    def wall_rates(self, rates: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """How fast each element's wall angle turns [degrees/m] when the nodes move at ``rates``
+        (n_nodes, 2) along the beam: the turn of the line that lies along ``alpha`` at the element's middle.
+        For ``SolidSectionAnalysis(wall_rates=)``."""
+        out, area = np.zeros(len(self.elements)), np.zeros(len(self.elements))
+        V = np.asarray(rates, dtype=np.float64)
+        for q in self.quadrature_points():
+            a = np.radians(self.alpha[q.element])
+            along, normal = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+            out[q.element] += q.weight * float(normal @ V[q.nodes].T @ q.dN.T @ along)
+            area[q.element] += q.weight
+        return np.asarray(np.degrees(out / area), dtype=np.float64)
+
+    def map_rate(self, rates: npt.NDArray[np.float64]):
+        """``S`` (n_full, n_full), sparse: the same rate ``S g`` for the whole nodal field, or None
+        for a 2D mesh."""
         return None
 
     def require(self, what: str) -> None:
@@ -260,7 +314,20 @@ class SectionMesh:
 
         return material_axes(self.theta[e], self.alpha[e], self.tilt_of(e))
 
-    def element_stiffness(self, e: int) -> npt.NDArray[np.float64]:
+    def alpha_at(self, e: int, N: npt.NDArray[np.float64]) -> float:
+        """The wall direction ``alpha`` at the point of element ``e`` with shape functions ``N``;
+        it varies only on curved walls (``solid.WallMesh``)."""
+        return self.alpha[e]
+
+    def free_shear(self, free_strains: npt.NDArray[np.float64], points: Sequence[Any]) -> npt.NDArray[np.float64]:
+        """The free strains (n, 6) at the solver's points with their transverse shears as the mesh's strains
+        have them (``solid.WallMesh`` with tilted fibres); the same for a 2D mesh."""
+        return free_strains
+
+    def thicken(self, points, rates=None, taper=None, turns=None, angles=None) -> None:
+        """A hook for walls: complete the solver's points (``solid.WallMesh``). Nothing to do here."""
+
+    def element_stiffness(self, e: int, alpha: Optional[float] = None) -> npt.NDArray[np.float64]:
         """3D stiffness ``C`` (6, 6) of element ``e`` in section axes."""
         if self.tilt is None:
             return self.materials[self.material_ids[e]].stiffness_in_section(self.theta[e], self.alpha[e])
@@ -292,12 +359,15 @@ class SectionMesh:
         k = np.asarray(initial_curvature, dtype=np.float64).reshape(3)
         k1 = -float(k[2])
         out = []
-        for e, conn in enumerate(self.elements):
-            y, z = self.nodes[conn].mean(axis=0)
+        for e in range(len(self.elements)):
+            y, z = self._centre(e)
             al = np.deg2rad(self.alpha[e])
             r_s = y * np.cos(al) + z * np.sin(al)
             out.append(self.tilt_of(e) + float(np.degrees(np.arctan(k1 * r_s))))
         return out
+
+    def _centre(self, e: int) -> npt.NDArray[np.float64]:
+        return np.asarray(self.nodes[self.elements[e]].mean(axis=0))
 
     def with_helical_fibres(self, initial_curvature: Sequence[float]) -> "SectionMesh":
         """The same mesh with its fibres laid on the helical skin of the twisted beam
@@ -310,6 +380,17 @@ class SectionMesh:
             return self.materials[self.material_ids[e]].loss_stiffness_in_section(self.theta[e], self.alpha[e])
         return self.materials[self.material_ids[e]].loss_stiffness_in_section(self.theta[e], self.alpha[e],
                                                                               self.tilt[e])
+
+    def loss_neighbours(self) -> Optional[Tuple[float, "SectionMesh", "SectionMesh"]]:
+        """``(h, plus, minus)``: this mesh with the moduli ``C + h C''`` and ``C - h C''``, for a mesh whose
+        strains depend on the moduli (``solid.WallMesh``); None for a 2D mesh, which takes ``C''`` point
+        by point."""
+        return None
+
+    def angle_stiffness_rates(self, rates: npt.NDArray[np.float64]) -> Optional[npt.NDArray[np.float64]]:
+        """The rate (n_elements, 6, 6) of the elements' stiffness when their angles and tilts have the
+        ``rates`` (n_elements, 2); None where it is the material's own (a 2D mesh)."""
+        return None
 
     @property
     def has_damping(self) -> bool:
@@ -540,13 +621,16 @@ class SectionMesh:
                    plies, velocities, tie_points, stations, fixed_surfaces=held)
 
     @classmethod
-    def from_kernel(cls, mesh, laminates, section_id: Optional[int] = None, **options) -> "SectionMesh":
+    def from_kernel(cls, mesh, laminates=None, section_id: Optional[int] = None, **options) -> "SectionMesh":
         """The geometry kernel's own solid section mesh
         (``implicit_geometry_kernel.mesh.section_solid_mesh``), bound to laminates.
 
         Build the kernel mesh with ``order=2`` and
         ``split=solid.from_kernel.kernel_layer_split(cut, laminates)``, so each ply is a
         sub-layer. ``laminates`` (with ``library=``) binds by layer key, the wall's label;
+        For a mesh whose layers end inside a wall (the kernel's ``extents``),
+        ``laminate_for=`` takes its place, a callable that gives the laminate of each stack
+        of layers, with ``split=solid.from_kernel.kernel_stack_split(mesh, laminate_for)``.
         ``fill=`` is the material of the cores; ``origin=`` the point the coordinates are
         measured from; ``materials=`` 3D materials for ply materials. See
         ``solid.from_kernel.kernel_mesh_fields`` for each and for what is refused. The mesh

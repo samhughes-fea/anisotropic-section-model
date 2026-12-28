@@ -40,7 +40,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks" / "becas_same_mesh"))
 sys.path.insert(0, str(ROOT / "benchmarks" / "vabs_becas"))
 
-from laminate_constitutive_model.laminate_mechanics import Ply  # noqa: E402
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import axes  # noqa: E402
 from anisotropic_section_model.beam import TimoshenkoBeam, euler_bernoulli_beam  # noqa: E402
 from anisotropic_section_model.closed_form import channel_properties, rectangle_properties  # noqa: E402

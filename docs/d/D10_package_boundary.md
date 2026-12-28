@@ -29,7 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.24 (next): the surface a thicker ply keeps in place
+### v3.25 (next): the surface a thicker ply keeps in place
 
 Theory in [R8](../r/R8_layup_derivatives.md) section 2 (A1). `LayupParameter` takes one more optional
 field:
@@ -43,7 +43,26 @@ of parameters that do not name a surface are unchanged, and no field of the deri
 shape. A solver that keeps a laminate's offset as a number should hold it with the default, and
 move it by minus half the thickness change with `"top"`.
 
-### v3.23 (next): a tapered section's mode basis for one basis per element
+### v3.24 (next): GBT fields at an element's ends
+
+Theory in [R5](../r/R5_gbt.md) section 3.17. New optional field on `SectionAnalysis`:
+
+- `gbt_ends`: the GBT fields of a thin-walled section at the two ends of its beam element
+  (`gbt_alignment.GBTFields`), for `align_gbt_pair` only and opaque to a beam code, like
+  `gbt_moments`. `None` on a section meshed in 2D.
+
+A beam code calls `align_gbt_pair` as before and needs no change. Two things it may have relied on:
+
+- The turns `Rw` and `Rm` re-scale the fields as well, so they are not orthogonal: a load of the old
+  basis is turned by `mass_transform(...).T`, and an old amplitude is `Rm.T` times the new one, but
+  `Rm.T` is not the inverse of `Rm`.
+- `signatures=` is not used where both sections carry `gbt_ends`. `gbt_moments` has 120 columns
+  (was 30).
+
+A beam code that gives a section more warping fields (rows of zeros after its Saint-Venant ones)
+leaves `gbt_ends` as it is.
+
+### v3.23 (0.23.0): a tapered section's mode basis for one basis per element
 
 Theory in [R5](../r/R5_gbt.md) section 3.16. `SectionAnalysis.from_solid` takes one more keyword
 argument for a section solved with `taper_rates`:

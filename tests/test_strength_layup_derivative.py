@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import axes
 from anisotropic_section_model.ply_failure import material_strength
 from anisotropic_section_model.section_strength import SectionStrength

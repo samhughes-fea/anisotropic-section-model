@@ -15,7 +15,7 @@ from anisotropic_section_model import BeamDynBlade, ThinWalledSection, Timoshenk
 from anisotropic_section_model.axes import SWAPPED_TO_B, point_from_swapped, twist_from_kernel
 from anisotropic_section_model.beamdyn import rotation6, to_beamdyn_frame
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
-from shell_fem import Laminate, create_default_library
+from laminate_constitutive_model import Laminate, create_default_library
 from laminate_binding import by_kind  # noqa: E402
 
 AIRFOIL = Airfoil.naca4("0024")

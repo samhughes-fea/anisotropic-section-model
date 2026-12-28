@@ -64,8 +64,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from laminate_constitutive_model.laminate_kinematics import integrate_abd
-from laminate_constitutive_model.laminate_mechanics import Laminate
+from laminate_constitutive_model import Laminate, integrate_abd
 
 from . import axes
 from .axes import FROM_ENGINE, from_swapped, point_from_swapped, point_to_swapped
@@ -440,7 +439,8 @@ class ThinWalledSection:
         ``laminate_for(keys, thicknesses, z)`` gives each segment's whole stack, bottom
         ply first (``thin_walled.from_geometry.segment_laminates``, which places it:
         skins and caps keep their outer face on the outer mould line, webs stay
-        centred). Walls follow the cut's midline segments, named as in
+        centred, and passes the fibre angles of ``layers.layer_angles`` on as
+        ``angles=``). Walls follow the cut's midline segments, named as in
         :meth:`from_geometry`. A trailing-edge bond is added as there
         (``trailing_edge_bond``): the stacks it presses are the two segments' that meet it.
         """
@@ -557,10 +557,10 @@ class ThinWalledSection:
         one engine behind ``EA``, ``EI_*``, ``GJ``, the centres, ``EGamma`` and the
         stiffness matrices. The two agree for balanced, symmetric walls.
         """
-        from anisotropic_section_model.thin_walled.laminate import WallLaminate
-        from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
-        from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry
-        from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineWall
+        from anisotropic_section_model.thin_walled import WallLaminate
+        from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
+        from anisotropic_section_model.thin_walled import MidlineGeometry
+        from anisotropic_section_model.thin_walled import MidlineWall
 
         self._classical = {
             "EA": self.EA, "EI_xx": self._EI_xx, "EI_yy": self._EI_yy, "EI_xy": self._EI_xy, "GJ": self.GJ,

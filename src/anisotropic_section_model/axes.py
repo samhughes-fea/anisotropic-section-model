@@ -258,7 +258,7 @@ def mass_matrix(mass: dict, reference=(0.0, 0.0)) -> npt.NDArray[np.float64]:
 def stiffness_about(K_engine: npt.ArrayLike, reference=(0.0, 0.0)) -> npt.NDArray[np.float64]:
     """An engine 6 x 6 stiffness about the origin, as the public (B) 6 x 6 about
     ``reference`` (X, Y); engine (y, z) are B's (Y, X)."""
-    from anisotropic_section_model.thin_walled.section_analysis import stiffness_about as _about
+    from anisotropic_section_model.thin_walled import stiffness_about as _about
 
     return from_engine(_about(K_engine, float(reference[1]), float(reference[0])))
 

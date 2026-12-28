@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from shell_fem import FEAMesh
+from shell_fem import BladeMesh, FEAMesh
 
 from _shared.frames import mesh_xy, section_displacement, section_xy
 
@@ -22,10 +22,10 @@ def box_spar(width, height, length, laminates, n_width=6, n_height=4, n_span=30,
     Y), webs of ``height`` along its y (B's X).
 
     ``laminates`` maps "cap_top", "cap_bottom", "web_le", "web_te" to laminates (walls on
-    their mid-surfaces). Returns an object with ``mesh``, ``node_sets`` (root, tip),
+    their mid-surfaces). Returns a shell-fem ``BladeMesh`` with ``mesh``, ``node_sets`` (root, tip),
     ``element_sets`` and ``span_positions``, usable with ``ThinWalledSection.from_blade_mesh``.
     """
-    from shell_fem import FSDTModel
+    from laminate_constitutive_model import FSDTModel
 
     kin = kinematics or FSDTModel()
     b, h = width, height
@@ -69,9 +69,7 @@ def box_spar(width, height, length, laminates, n_width=6, n_height=4, n_span=30,
             "tip": [m for m in all_nodes if abs(mesh.node_coordinates(m)[2] - length) < 1e-12 * max(1, length)],
             "all": all_nodes}
     elements["all"] = mesh.element_ids
-    return SimpleNamespace(mesh=mesh, node_sets=sets, element_sets=elements,
-                           span_positions=np.linspace(0.0, length, n_span + 1),
-                           nodes=lambda name: sets[name], elements=lambda name: elements[name])
+    return BladeMesh(mesh, node_sets=sets, element_sets=elements, span_positions=np.linspace(0.0, length, n_span + 1))
 
 
 def section_nodes(mesh, z, tol=1e-9):

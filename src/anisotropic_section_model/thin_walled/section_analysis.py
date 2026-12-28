@@ -280,6 +280,14 @@ class _GaussPoint:
         return self._dense(self.Nx_local)
 
 
+def _mass_moments(lam: WallLaminate) -> Tuple[float, float, float]:
+    """``int rho n^k dn``, ``k = 0, 1, 2``, of a wall about its reference line."""
+    n = lam.interfaces
+    rho = np.array([ply_density(p) for p in lam.lcm_plies])
+    m0, m1, m2 = (float(rho @ np.diff(n ** (k + 1))) / (k + 1) for k in range(3))
+    return m0, m1, m2
+
+
 class ThinWalledSectionAnalysis:
     """Saint-Venant stiffness and section properties of a thin-walled section.
 
@@ -533,6 +541,13 @@ class ThinWalledSectionAnalysis:
                 elements.append(np.r_[i:i + 3, j:j + 3, n:n + 3].astype(np.int64))
                 n += 3
             self._in_plane_dofs[w.wall_id] = elements
+        from anisotropic_section_model.thin_walled.in_plane import FrameNodes
+
+        #: the frame's nodes, by their first unknown
+        self._frame = FrameNodes(
+            {node: self._frame_node(w, j) for w in sec.walls for j, node in enumerate(frame_nodes[w.wall_id])},
+            [(int(d[0]), int(d[3]), float(le), sec.tangent(w)) for w in sec.walls
+             for d, le in zip(self._in_plane_dofs[w.wall_id], np.diff(self._breaks[w.wall_id]))])
         return n
 
     def _check_connected(self) -> None:
@@ -615,7 +630,7 @@ class ThinWalledSectionAnalysis:
                             w.wall_id, p, nrm, thickness, Nx[:1])
         # the same point with all six wall strains: the four above, and those of the wall's
         # movement in the section plane (thin_walled.in_plane)
-        from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rigid, ring_rotation, ring_shapes
+        from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
 
         ring = ring_shapes(0.5 * (1.0 + xg), le)
         R, V = ring_rotation(t, nrm)
@@ -642,10 +657,23 @@ class ThinWalledSectionAnalysis:
         U = np.zeros((3, ne))
         U[0, :4] = Nsh
         U[1:, ring9] = V @ np.vstack([ring.u_s, ring.u_n]) @ R
-        rigid = np.zeros((ne, 3))
-        rigid[4:4 + RING_DOFS] = ring_rigid(self._frame_node(w, k + 1) - self._frame_node(w, k))
+        # the ends' movements from the frame's unknowns, those of a short element's far end being
+        # relative to its near end: what carries both ends strains nothing, exactly
+        own = self._in_plane_dofs[w.wall_id][k]
+        i, j = int(own[0]), int(own[3])
+        ends_of = self._frame.between(i, j)
+
+        def on_unknowns(rows: npt.NDArray[np.float64], strains: bool = False) -> npt.NDArray[np.float64]:
+            moved = [np.zeros((len(rows), 3)) if strains and both else rows[:, 4:7] @ Ti + rows[:, 7:10] @ Tj
+                     for _, Ti, Tj, both in ends_of]
+            return np.hstack([rows[:, :4], *moved, rows[:, 10:]])
+
+        B6, N6, U = on_unknowns(B6, strains=True), on_unknowns(N6), on_unknowns(U)
+        moving = self._frame.rigid(i, j)
+        rigid = np.zeros((B6.shape[1], 3))
+        rigid[4:4 + len(moving)] = moving
         full = _GaussPoint(Z6, Y6, B6, N6,
-                           np.concatenate([dofs, self._in_plane_dofs[w.wall_id][k],
+                           np.concatenate([dofs, *(np.arange(m, m + 3) for m, *_ in ends_of), own[6:],
                                            np.array([d for _, d in slips], dtype=np.int64)]),
                            self.n_law_dof, self._full_laws[w.laminate_id], weight * 0.5 * le, w.wall_id, p, nrm,
                            thickness, U, rigid=rigid)
@@ -780,6 +808,8 @@ class ThinWalledSectionAnalysis:
             a, b = self.section.endpoints(w)
             for k, d in enumerate(self._in_plane_dofs[w.wall_id]):
                 for j, first in ((k, d[0]), (k + 1, d[3])):
+                    if self._frame.relative(int(first)):
+                        continue                  # carried by the node its unknowns are relative to
                     y, z = self._frame_node(w, j)
                     modes[first:first + 3, 3:] = [[1.0, 0.0, -z], [0.0, 1.0, y], [0.0, 0.0, 1.0]]
         return modes
@@ -1174,6 +1204,12 @@ class ThinWalledSectionAnalysis:
         om_s = float(g.B_local[1] @ omega[g.dofs]) - (c[1] * t_z - c[2] * t_y)
         return om, om_s
 
+    def _omega_slope_at(self, g: _GaussPoint) -> float:
+        """``d omega / dn`` through the wall at a Gauss point (secondary warping, ``-r_n`` about the
+        shear centre): the warping at ``n`` from the reference line is ``omega + n`` times it."""
+        _, c = self._torsion_warping
+        return float(self._torsion_axial_field(g)[2, 0] - self._rigid_axial_field(g)[2] @ c)
+
     def _benscoter_wall_strains(self, g: _GaussPoint) -> npt.NDArray[np.float64]:
         """Wall strains (4 or 6, 8) at a Gauss point per unit Benscoter strain ``[psi6, d, psi']``,
         as the wall law takes them (``law_strains_at``)."""
@@ -1190,6 +1226,7 @@ class ThinWalledSectionAnalysis:
         warp = np.zeros((4, 2))
         warp[1, 0] = om_s   # d = psi - phi shears the walls
         warp[0, 1] = om     # psi' stretches them
+        warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp
 
     @cached_property
@@ -1211,11 +1248,13 @@ class ThinWalledSectionAnalysis:
         inertia = 0.0
         for g in self._law_points:
             G = self._benscoter_wall_strains(g)
-            om, _ = self._omega_at(g)
             K8 += g.weight * G.T @ g.law.K @ G
             lam = self.laminates[self.section.wall(g.wall_id).laminate_id]
             if g.thickness:                       # a buried end's mass is the wall's it stands on
-                inertia += g.weight * lam.mass_per_area * om * om
+                om, _ = self._omega_at(g)
+                w = np.array([om, self._omega_slope_at(g)])
+                m0, m1, m2 = _mass_moments(lam)
+                inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
         return K8, float(inertia)
@@ -1227,12 +1266,17 @@ class ThinWalledSectionAnalysis:
         Strains ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi, d, psi']`` where the
         warping is the Saint-Venant warping of ``psi[:6]`` plus ``omega * d`` with
         ``d = psi - phi`` (``psi`` the warping amplitude, ``omega`` the torsional warping
-        about the shear centre). Then ``eps_xx += omega psi'`` and ``gamma_xs += omega_s d``.
+        about the shear centre). Then ``eps_xx += omega psi'``, ``kappa_xx += -r_n psi'`` (the
+        warping through the wall's thickness) and ``gamma_xs += omega_s d``.
         The leading 6 x 6 block is ``stiffness``; ``K[6, 6]`` is the warping shear stiffness
-        (``G (I_p - J)``-like) and ``K[7, 7]`` the primary ``E Gamma``. Secondary
-        (through-thickness) warping is not included.
+        (``G (I_p - J)``-like) and ``K[7, 7]`` is ``warping_constant``.
         """
         return self._benscoter[0].copy()
+
+    def benscoter_wall_strains_at(self, wall_id: int, s: float) -> npt.NDArray[np.float64]:
+        """Wall strains (4 or 6, 8, as ``law_strains_at``) at ``s`` along a wall per unit Benscoter
+        strain ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz, phi, d, psi']`` of ``benscoter_stiffness``."""
+        return self._benscoter_wall_strains(self.point_at(wall_id, s))
 
     # ------------------------------------------------------------------ #
     # Third-order shear (Reddy, Levinson): shear warping slaved to the shear strain
@@ -1313,7 +1357,8 @@ class ThinWalledSectionAnalysis:
 
     @property
     def warping_inertia(self) -> float:
-        """Mass moment of the warping amplitude, ``int rho_A omega^2 ds`` per length."""
+        """Mass moment of the warping amplitude, ``int rho omega^2 dA`` per length, with the warping
+        through the walls' thickness."""
         return self._benscoter[1]
 
     def wall_load_resultant(self, loads: Mapping[int, Tuple[float, float, float]]) -> npt.NDArray[np.float64]:
@@ -1476,11 +1521,7 @@ class ThinWalledSectionAnalysis:
         tot = dict(m=0.0, my=0.0, mz=0.0, yy=0.0, zz=0.0, yz=0.0)
         for w in sec.walls:
             lam = self.laminates[w.laminate_id]
-            n_if = lam.interfaces
-            rho = [ply_density(p) for p in lam.lcm_plies]
-            m0 = sum(r * (n_if[k + 1] - n_if[k]) for k, r in enumerate(rho))
-            m1 = sum(r * (n_if[k + 1] ** 2 - n_if[k] ** 2) / 2 for k, r in enumerate(rho))
-            m2 = sum(r * (n_if[k + 1] ** 3 - n_if[k] ** 3) / 3 for k, r in enumerate(rho))
+            m0, m1, m2 = _mass_moments(lam)
             s0, s1 = self.wall_span(w.wall_id)
             a = sec.endpoints(w)[0] + s0 * sec.tangent(w)
             b = a + (s1 - s0) * sec.tangent(w)

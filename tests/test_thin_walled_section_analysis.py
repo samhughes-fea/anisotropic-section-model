@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from numpy.polynomial.legendre import leggauss
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.section_analysis import (
@@ -294,3 +294,38 @@ def test_flat_strip_has_classical_but_no_timoshenko_stiffness():
     assert K4[3, 3] == pytest.approx(G * b * t**3 / 3)
     with pytest.raises(ValueError, match="cannot shear"):
         sa.stiffness
+
+
+@pytest.mark.parametrize("hoop", ["deformable", "free"])
+def test_the_benscoter_wall_strains_do_the_work_of_the_benscoter_stiffness(hoop):
+    """``benscoter_wall_strains_at``: its first six columns are the Saint-Venant strains, and the walls'
+    strain energy with all eight is ``benscoter_stiffness``."""
+    sec = ThinWalledSectionAnalysis(box(0.4, 0.2), {1: UNSYM, 2: iso(3e-3)}, hoop=hoop)
+    psi = np.array([1e-3, 2e-3, -1e-3, 5e-4, 3e-4, 2e-3])
+    np.testing.assert_allclose(sec.benscoter_wall_strains_at(2, 0.05)[:, :6] @ psi,
+                               sec.law_strains_at(2, 0.05, sec.stiffness @ psi), rtol=1e-9, atol=1e-12)
+    K = np.zeros((8, 8))
+    x, w = leggauss(5)
+    for wall in sec.section.walls:
+        L = sec.section.length(wall)
+        law = wall_law(sec.laminates[wall.laminate_id], hoop)
+        ends = np.linspace(0.0, L, 65)
+        for a, b in zip(ends[:-1], ends[1:]):
+            for xi, wi in zip(x, w):
+                B = sec.benscoter_wall_strains_at(wall.wall_id, 0.5 * (a + b) + 0.5 * (b - a) * xi)
+                K += 0.5 * (b - a) * wi * B.T @ law @ B
+    d = np.sqrt(np.diag(sec.benscoter_stiffness))
+    np.testing.assert_allclose(K / np.outer(d, d), sec.benscoter_stiffness / np.outer(d, d), atol=1e-9)
+
+
+@pytest.mark.parametrize("t", [2e-3, 10e-3])
+def test_the_benscoter_warping_stiffness_of_an_i_beam_has_the_secondary_warping(t):
+    """``E t b^3 h^2 / 24`` of the flanges' own plane plus ``E t^3 / 12`` times ``int r_n^2 ds``."""
+    b, h = 0.2, 0.3
+    points = {1: (-b / 2, h / 2), 2: (0.0, h / 2), 3: (b / 2, h / 2),
+              4: (-b / 2, -h / 2), 5: (0.0, -h / 2), 6: (b / 2, -h / 2)}
+    walls = [MidlineWall(i + 1, *p, 1) for i, p in enumerate([(1, 2), (2, 3), (4, 5), (5, 6), (5, 2)])]
+    an = ThinWalledSectionAnalysis(MidlineGeometry(points, walls), {1: iso(t)})
+    primary = E * t * b**3 * h**2 / 24
+    secondary = E * t**3 / 12 * (2 * b**3 + h**3) / 12
+    assert an.benscoter_stiffness[7, 7] - primary == pytest.approx(secondary, rel=1e-6)

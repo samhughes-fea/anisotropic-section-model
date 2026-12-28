@@ -130,6 +130,10 @@ transverse shears turn to ply axes as a vector,
 
 and $\sigma_{33} = \sigma_{nn}$.
 
+In a wall element shorter than $10^{-3}$ of the wall's thickness the strains are taken as linear in $s$, and
+in one shorter than $2\times10^{-5}$ as uniform. Their rates there would be the round-off of the
+strains divided by the element's length once and twice more (D6 TW-008).
+
 ### 3.6 The meshed section
 
 The solid analysis has the 3D strain (R3.5) at each quadrature point, from the
@@ -279,8 +283,9 @@ Superposed loads: `from_thin_walled(loads=)`, `from_solid(loads=, mode_basis=)`,
   (R7.8) and comes in through a distributed-load block (R7.11) on 2D sections; the
   thin-walled engine has no load-dependent solutions yet (phase 3), so its checks still
   leave it out.
-- Layup derivatives (R8) are of the Saint-Venant block only; the superposed blocks have none
-  yet (B3).
+- Layup derivatives (R8) cover the Saint-Venant block and the superposed loads
+  (`load_influence_derivative`, `derivative(loads=)`; R8 sections 3.11, 3.14 and 3.18), the
+  loads and their amplitudes held. The mode-basis block (`mode_influence`) has none.
 - A2: free-edge and wall-junction stress concentrations are not resolved; the meshed
   section gives the 3D state at the junctions within its mesh resolution.
 - The $s$ rates are numerical (a three-point fit inside one wall element); at an element

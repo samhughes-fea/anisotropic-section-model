@@ -6,8 +6,8 @@ import pytest
 from anisotropic_section_model import (GeneralizedBeam, RestrainedTorsionBeam, SectionModes,
     ThinWalledSection)
 from anisotropic_section_model.axes import point_from_swapped
-from shell_fem import (BoundaryConditions, FEAMesh, FSDTModel, Laminate, LoadCase,
-    StructuralGlobalSolver, add_reference_node, create_default_library, rigid_link)
+from laminate_constitutive_model import FSDTModel, Laminate, create_default_library
+from shell_fem import BoundaryConditions, FEAMesh, LoadCase, StructuralGlobalSolver, add_reference_node, rigid_link
 
 E, NU, T = 68.9e9, 0.33, 0.004
 G = E / (2 * (1 + NU))

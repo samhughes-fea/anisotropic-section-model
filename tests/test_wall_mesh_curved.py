@@ -150,12 +150,6 @@ def test_curved_free_strains_follow_the_solid_section():
     assert np.abs(r.free_strains - ref.free_strains).max() < 0.03 * np.abs(ref.free_strains).max()
 
 
-def test_what_is_still_refused_by_name():
-    an = walls("aluminium box")
-    with pytest.raises(NotImplementedError, match="tapered section is not available for shear-deformable walls"):
-        SolidSectionAnalysis(an.mesh, taper_rates=0.01 * an.mesh.nodes)
-
-
 def ellipse(n, web=False, flip=(), a=0.2, b=0.1):
     """An elliptical tube of ``n`` straight walls, with a web across it if asked; walls in ``flip``
     run the other way round."""

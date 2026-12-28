@@ -13,6 +13,8 @@ contract version. The fields, frames and versions are in
    :members:
 
 .. autoclass:: anisotropic_section_model.section_analysis.SectionHygrothermal
+
+.. autoclass:: anisotropic_section_model.gbt_alignment.GBTFields
 ```
 
 ## Mode bases (contract 3.5; curved and twisted sections 3.6)

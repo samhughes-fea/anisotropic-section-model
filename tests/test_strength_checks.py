@@ -10,8 +10,9 @@ from anisotropic_section_model.ply_failure import exposures, material_strength
 from anisotropic_section_model.section_strength import SectionStrength, to_analysis_forces
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
-from shell_fem import (BoundaryConditions, ExactStressRecoverer, Laminate, LoadCase, StructuralGlobalSolver,
-    add_reference_node, create_default_library, rigid_link)
+from laminate_constitutive_model import Laminate, create_default_library
+from shell_fem import (BoundaryConditions, ExactStressRecoverer, LoadCase, StructuralGlobalSolver, add_reference_node,
+                       rigid_link)
 
 from test_torsion import _shell_box, box
 

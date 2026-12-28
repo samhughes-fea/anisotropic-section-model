@@ -126,6 +126,10 @@ def end_zone_derivative(zone, param) -> EndZoneDerivative:
     from anisotropic_section_model.solid.mode_basis import _Operators
     from anisotropic_section_model.solid.mode_basis_derivative import _assembled, _plane_rate
 
+    from anisotropic_section_model.solid import wall_layup_derivative as walls
+
+    if walls.on_walls(zone.analysis, param):
+        return walls.WallEndZoneDerivative(zone, param)
     an = zone.analysis
     m = zone.lams.size
     npts = len(an._points)

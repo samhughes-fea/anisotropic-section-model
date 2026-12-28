@@ -124,11 +124,18 @@ section contract, with every other output refused by name until its step. T1.3 p
 curved and twisted sections and the free strains and residual stresses of thermal and moisture
 loads. T1.4 adds the static spectrum and the mode bases, and a mode basis in the thin-walled
 contract (`SectionAnalysis.from_thin_walled(mode_basis=)`, v3.22). T2 adds loads distributed along
-the beam, thermal end zones and the strength checks that superpose them. Next: tapered sections on these
-walls (T1.3 part 2: walls that turn along the beam change how the unknowns make the nodal field,
-which the solver does not yet take). Before the exit test the walls' corners need a stiffness of their
-own, from a small 2D problem of the corner: as points they drop the twisting moment of one wall
-at the next (R2 section 6).
+the beam, thermal end zones and the strength checks that superpose them. A corner term
+(`WallMesh.from_thin_walled(corners="straining")`, R2 section 3.13) lets the angle between two walls
+change as their plies strain, by laminate theory in a gradual turn and from a small 2D problem
+of the corner in a sharp one. T3.1 adds curved elements (`curves=`, R2 section 3.14). T1.3 part 2 adds the 6 x 6 and stresses of tapered
+sections, whose walls and corners may turn along the beam (R2 section 3.15). `junctions="faces"` ends the walls at each other's faces
+(R2 section 3.16), as the Kirchhoff walls' option does. The default stays rigid
+until the exit test. A joint of three walls takes its law from a small 2D
+section as a sharp corner does (R2 section 3.17). The walls take the 2D mesh's general materials: loss factors, steered
+and tilted fibres, any 6 x 6 stiffness, and a second-order taper (R2 section 3.19). Tapered walls take
+thermal and moisture loads, loads along the beam and decaying modes (R2 section 3.20). Spin, prestress and the geometric terms of a mode basis
+are those of the 2D mesh (R2 section 3.21). Layup derivatives are differences of walls drawn anew (R8 section 3.21).
+Open: corners of sandwich walls.
 
 ```{mermaid}
 flowchart TB
@@ -187,6 +194,10 @@ Coriolis coupling and its forward and backward whirl, checked on a spinning ring
 ring theory and Bryan's split (R17 section 3.8, no contract change). The check against a
 prestressed, spinning shell box waits for shell-fem's prestressed modal solve (shell-fem
 roadmap R8, its #140).
+The parity plan's phase 4 brings the documentation site up to date. Its first half, the solid
+engine, is done: the recipes of [U8](../u/U8_solid_how_to.md), the derivations of R3 section 3.5 and
+R9 section 3.8, and the limits of U7 and the R manual. Next, after phase 3: the thin-walled pages,
+the choice between the engines, and every public name in the API reference.
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).
 

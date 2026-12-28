@@ -500,13 +500,14 @@ class _Operators:
         rows, cols = [], []
         vals: Dict[str, list] = {k: [] for k in keys}
         by_el: Dict[int, list] = {}
-        for p in an._points:
+        for p in an._energy_points:
             by_el.setdefault(p.element, []).append(p)
         for pts in by_el.values():
             d = pts[0].dofs
             nd = d.size
             blk = {k: np.zeros((nd, nd)) for k in keys}
-            rho = float(mesh.density(pts[0].element))
+            e = pts[0].element
+            rho = float(mesh.density(e)) if e < len(mesh.elements) else 0.0
             for p in pts:
                 _, B_x, Nx_x, w_x = _taper_rates(p)
                 w, C, B, Nx = p.weight, p.C0, p.B0, p.Nx
@@ -514,7 +515,11 @@ class _Operators:
                 blk["xx"] += w_x * Nx.T @ CN + w * (Nx_x.T @ CN + CN.T @ Nx_x)
                 blk["xs"] += w_x * Nx.T @ CB + w * (Nx_x.T @ CB + CN.T @ B_x)
                 blk["ss"] += w_x * B.T @ CB + w * (B_x.T @ CB + CB.T @ B_x)
-                blk["M"] += w_x * rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+                if rho:
+                    NN = rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+                    blk["M"] += w_x * NN
+                    if p.S is not None:                  # the unknowns' map changes along the beam
+                        blk["M"] += w * (NN @ p.S + p.S.T @ NN)
                 if p.C0_x is not None:                   # the material's own change
                     CrB, CrN = p.C0_x @ B, p.C0_x @ Nx
                     blk["xx"] += w * Nx.T @ CrN
@@ -533,18 +538,20 @@ class _Operators:
         an = self.analysis
         nf = an.n_full
         mesh = an.mesh
-        damped = bool(mesh.has_damping)
+        walls = an._loss_neighbours if mesh.has_damping else None
+        damped = bool(mesh.has_damping) and walls is None
         keys = ("xx", "xs", "ss", "M", "A") + (("xx_d", "xs_d", "ss_d") if damped else ())
         rows, cols = [], []
         vals: Dict[str, list] = {k: [] for k in keys}
         by_el: Dict[int, list] = {}
-        for p in an._points:
+        for p in an._energy_points:
             by_el.setdefault(p.element, []).append(p)
         for pts in by_el.values():
             d = pts[0].dofs
             nd = d.size
             blk = {k: np.zeros((nd, nd)) for k in keys}
-            rho = float(mesh.density(pts[0].element))
+            e = pts[0].element
+            rho = float(mesh.density(e)) if e < len(mesh.elements) else 0.0
             for p in pts:
                 w, C, B, Nx = p.weight, p.C, p.B, p.Nx
                 blk["xx"] += w * Nx.T @ C @ Nx
@@ -564,7 +571,12 @@ class _Operators:
             for k in keys:
                 vals[k].append(blk[k].ravel())
         r, c = np.concatenate(rows), np.concatenate(cols)
-        return {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
+        out = {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
+        if walls is not None:
+            h = walls[0]
+            plus, minus = (_Operators(x).full for x in walls[1:])
+            out.update({f"{k}_d": (plus[k] - minus[k]) / (2.0 * h) for k in ("xx", "xs", "ss")})
+        return out
 
     @cached_property
     def metric(self) -> sp.csr_matrix:
@@ -836,10 +848,10 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
-    if geometric or prestress_loads or geometric_tensor or brazier:
-        analysis.mesh.require("a mode basis' geometric stiffness")
     if description not in DESCRIPTIONS:
         raise ValueError(f"unknown description {description!r}; expected one of {DESCRIPTIONS}")
+    if kind != "beam" and analysis.taper_rates is not None:
+        analysis.mesh.require("a mode basis with decaying modes on a tapered section")
     ops = _Operators(analysis)
     G = ops.metric
     P = ops.plane
@@ -901,6 +913,7 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
             r = solver.response(load)
             S = np.array([np.real(st[3]) for st in r.stresses])
             load_geo[str(name)] = dyn.prestress_stiffness(analysis, Phi, S, Phi_x)[0]
+            load_geo[str(name)][Phi.shape[1]:, Phi.shape[1]:] += Phi.T @ dyn.load_operator(analysis.mesh, load.force) @ Phi
     tensor = brazier_terms = None
     if geometric_tensor:
         size = (2 * Phi.shape[1]) ** 3 * 8

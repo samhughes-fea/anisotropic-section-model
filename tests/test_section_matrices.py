@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from laminate_constitutive_model.laminate_mechanics import Ply
+from laminate_constitutive_model import Ply
 from anisotropic_section_model import axes
 from anisotropic_section_model.section_analysis import SECTION_API_VERSION, SectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
@@ -39,7 +39,7 @@ def _same(a: SectionAnalysis, b: SectionAnalysis):
 def test_api_version_is_exported():
     import anisotropic_section_model as asm
 
-    assert SECTION_API_VERSION == (3, 24)
+    assert SECTION_API_VERSION == (3, 25)
     assert asm.SECTION_API_VERSION == SECTION_API_VERSION
 
 

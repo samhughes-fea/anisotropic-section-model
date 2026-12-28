@@ -48,11 +48,8 @@ from typing import Any, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model.laminate_kinematics import FSDTModel, integrate_abd
-from laminate_constitutive_model.laminate_materials import MaterialCard
-from laminate_constitutive_model.laminate_materials_3d import ElasticProperties3D
-from laminate_constitutive_model.laminate_mechanics import Laminate, shear_transformation, strain_transformation
-from laminate_constitutive_model.laminate_mechanics import Ply as LcmPly
+from laminate_constitutive_model import (ElasticProperties3D, FSDTModel, Laminate, MaterialCard, Ply as LcmPly,
+                                         integrate_abd, shear_transformation, strain_transformation)
 
 #: how a laminate's ``offset`` moves per unit thickness of any of its plies, by the surface that
 #: stays in place (laminate-constitutive-model's names, ``interface_derivatives``)
@@ -184,6 +181,17 @@ class WallLaminate:
         z = np.concatenate([[0.0], np.cumsum([p.thickness for p in plies_t])]) - 0.5 * h + float(offset)
         object.__setattr__(self, "_interfaces", z)
 
+    def with_ply_change(self, ply: int, kind: str, step: float, fixed_surface: str = "mid-plane") -> "WallLaminate":
+        """The laminate with the angle [degrees] or the thickness [m] (``kind``) of ply ``ply`` changed by
+        ``step``. A thickness holds the offset, or with ``fixed_surface`` ``"top"`` or ``"bottom"`` that
+        face of the laminate."""
+        plies = list(self.lcm_plies)
+        p = plies[ply]
+        plies[ply] = LcmPly(p.material, p.thickness + (step if kind == "thickness" else 0.0),
+                            p.angle + (step if kind == "angle" else 0.0))
+        shift = _OFFSET_RATE[fixed_surface] * step if kind == "thickness" else 0.0
+        return WallLaminate(plies, self.shear_correction, self.offset + shift)
+
     def _key(self):
         return (tuple(_ply_key(p) for p in self.lcm_plies), self.shear_correction, self.offset)
 
@@ -201,7 +209,7 @@ class WallLaminate:
                   beta: float = 0.0) -> "WallLaminate":
         """Single isotropic ply of the given thickness; ``alpha`` [1/K] and ``beta`` [-] are its
         thermal and moisture expansion coefficients (default none)."""
-        from laminate_constitutive_model.laminate_hygrothermal import HygrothermalProperties
+        from laminate_constitutive_model import HygrothermalProperties
 
         G = E / (2.0 * (1.0 + nu))
         ht = HygrothermalProperties(alpha, alpha, beta1=beta, beta2=beta) if (alpha or beta) else None

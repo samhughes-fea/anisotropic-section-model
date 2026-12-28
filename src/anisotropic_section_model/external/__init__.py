@@ -19,3 +19,10 @@ version with the numbers (the shared standard's external-codes rule).
   CalculiX (``ccx`` on ``PATH`` or ``CCX_PATH``; GPL-2.0) and Abaqus (licensed;
   ``ABAQUS_COMMAND``), from one input deck.
 """
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # each is loaded only when it is imported by name
+    from anisotropic_section_model.external import anba4, becas, opensg, precomp, solid_beam, vabs
+
+__all__ = ["anba4", "becas", "opensg", "precomp", "solid_beam", "vabs"]

@@ -4,13 +4,14 @@ A blade built again with a thicker skin or cap ply keeps its outer mould line, s
 mid-plane moves inward by half the change. ``fixed_surface="top"`` gives that derivative;
 the default holds the laminate's ``offset``. The derivatives of every geometry, wall law, load
 and GBT matrix with a face held are in ``test_thin_walled_derivatives``; here are the blade cut
-itself, the terms that file leaves out, walls that end at faces, and 2D meshes of the walls.
+itself, the terms that file leaves out, walls that end at faces, 2D meshes of the walls and
+shear-deformable walls.
 """
 
 import numpy as np
 import pytest
 
-from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, solid_section_derivative
+from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh, solid_section_derivative
 from anisotropic_section_model.solid.taper import solid_section_taper, solid_taper_derivative
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -114,6 +115,35 @@ def test_a_2d_mesh_of_the_walls_keeps_the_surface(lid, surface):
     taper = solid_section_taper(mesh(scale=1.01), mesh(scale=0.99), 0.1)
     _close(solid_taper_derivative(taper, param).matrix(), _difference(
         lambda e: solid_section_taper(mesh(e, 1.01), mesh(e, 0.99), 0.1).matrix(), h), 1e-5)
+
+
+@pytest.mark.parametrize("junctions", ["points", "faces"])
+@pytest.mark.parametrize("surface", ["top", "bottom"])
+def test_shear_deformable_walls_keep_the_surface(surface, junctions):
+    """The derivative is that of the walls drawn anew, stack and offset, with that surface held."""
+    param = LayupParameter(1, 0, "thickness", surface)
+
+    def mesh(h=0.0):
+        return WallMesh.from_thin_walled(_box(), _laminates(param, h), elements_along=2, junctions=junctions)
+
+    an = SolidSectionAnalysis(mesh())
+    d = solid_section_derivative(an, param).stiffness
+    _close(d, _difference(lambda e: _solid_stiffness(mesh(e)), 2e-6), 1e-6)
+    centred = solid_section_derivative(an, LayupParameter(1, 0, "thickness")).stiffness
+    assert abs(d[5, 5] / centred[5, 5] - 1.0) > 0.1
+
+
+def test_a_side_with_a_face_held_moves_the_walls_it_meets():
+    """``EA`` with a ply of the box's sides: with ``junctions="faces"`` the caps' lengths follow, as on the 2D mesh."""
+    def rate(mesh, surface):
+        d = solid_section_derivative(SolidSectionAnalysis(mesh), LayupParameter(2, 0, "thickness", surface)).stiffness
+        return d[2, 2] / _solid_stiffness(mesh)[2, 2]
+
+    walls = WallMesh.from_thin_walled(_box(), _laminates(), junctions="faces")
+    solid = {s: SectionMesh.from_thin_walled(_box(), _laminates(), elements_along=4, fixed_surfaces={2: s}) for s in RATE}
+    for s in ("top", "bottom"):
+        moved = [rate(walls, s) - rate(walls, "mid-plane"), rate(solid[s], s) - rate(solid["mid-plane"], "mid-plane")]
+        assert moved[0] == pytest.approx(moved[1], rel=0.15)
 
 
 def _solid_stiffness(mesh):
