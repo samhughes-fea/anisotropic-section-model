@@ -11,7 +11,7 @@
 
 ### Changed
 
-- Geometry kernel pin moved to v0.9.19 and shell-fem pin to v0.3.0. The kernel's leading-edge fix (its BG-184) splits the two sides of an aerofoil where the nose is furthest forward, so results on sections cut from a blade move slightly: the 6 x 6 by up to 4e-6 and the GBT stiffness by up to 2e-4 on the catalogue layouts. Local stresses near the nose move more: one point of example 14, where the stress is close to zero, by 0.8 % (1.056 to 1.064 MPa on a panel that peaks at 12.7 MPa). The stored results of examples 05, 06, 12, 13 and 14 are regenerated. shell-fem v0.3.0 changes no result (#513) (#PR).
+- Geometry kernel pin moved to v0.9.19 and shell-fem pin to v0.3.0. The kernel's leading-edge fix (its BG-184) splits the two sides of an aerofoil where the nose is furthest forward, so results on sections cut from a blade move slightly: the 6 x 6 by up to 4e-6 and the GBT stiffness by up to 2e-4 on the catalogue layouts. Local stresses near the nose move more: one point of example 14, where the stress is close to zero, by 0.8 % (1.056 to 1.064 MPa on a panel that peaks at 12.7 MPa). The stored results of examples 05, 06, 12, 13 and 14 are regenerated. shell-fem v0.3.0 changes no result (#513) (#514).
 
 ### Fixed
 
