@@ -51,6 +51,7 @@ requests.
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
+| [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -62,6 +63,7 @@ requests.
 | [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
 | [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
+| [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #471 | Unreleased |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -881,6 +883,44 @@ ply-angle derivatives, exports) taking the element's instead of the laminate's.
 
 **Regression test.** `tests/test_solid_section_layer_extents.py::test_a_fibre_rule_is_not_ignored_in_silence`.
 
+### SM-031
+
+**Status:** Fixed in #504 by a warning, found 2026-12-28 ([#503](https://github.com/samhughes-fea/anisotropic-section-model/issues/503)).
+
+**Symptom.** `WallMesh.from_thin_walled(order=2)` with one element per wall gives a section that is far too stiff
+when it changes shape, and says nothing. Slowest decay length of `SectionSpectrum` on a 1.2 m by 0.6 m box with 8 mm
+aluminium walls (ring and warping stiffness of the racking shape by hand: 4.7 m):
+
+| `order` | `elements_along` | slowest decay length |
+|---|---|---|
+| 2 | 1 | 0.93 m |
+| 2 | 2 | 4.34 m |
+| 2 | 8 | 4.65 m |
+| 3 | 1 | 4.66 m |
+| 4 | 1 | 4.66 m |
+
+The 6 × 6 of the first row is within 3 % of the others, so nothing else gives it away.
+
+**Evidence.** A dense solve of the same pencil has no root that `SectionSpectrum` leaves out, so the eigen solver is
+right and the mesh has no slow root. The error grows as the wall thins: 0.45, 0.20, 0.10 and 0.05 of the right length
+at 40, 8, 2 and 0.5 mm. With two or more quadratic elements per wall, or one of order 3 or more, it does not depend on
+the thickness.
+
+**Root cause.** Shear locking. A wall's displacement and the turn of its normal have the same order along the wall
+(R2 section 3.12). A box racks by bending each wall with a curvature that changes sign between its corners, which
+without transverse shear takes a turn of second order and a deflection of third. One quadratic element has the turn
+and not the deflection, so the wall bends only by shearing through its thickness.
+
+**Fix.** A `UserWarning` names the walls that are one quadratic element between two corners: no wall carries on
+smoothly from either end, and neither end is free. It is not an error: such calls ran before, and the 6 × 6 of such a
+mesh is usable. No result changes. The default order is 4.
+
+**What the full fix needs.** The transverse shear across the wall taken one order lower along it than the
+displacement (reduced integration of that term alone, or an assumed strain), on straight, curved, tilted and
+thickening walls. It moves every stored result of a quadratic `WallMesh`.
+
+**Regression test.** `tests/test_wall_mesh.py::test_a_wall_of_one_quadratic_element_does_not_lock_in_silence`.
+
 ## GBT and restrained torsion (GB)
 
 ### GB-001
@@ -1147,6 +1187,31 @@ the wall's first and second mass moments; the layup derivatives follow.
 `tests/test_thin_walled_section_analysis.py`
 (`test_the_benscoter_warping_stiffness_of_an_i_beam_has_the_secondary_warping`). On the boxes the stiffness
 is within 0.7 % of the solid section's and the inertia within 2.6 %.
+
+### GB-012
+
+**Status:** Fixed, found 2026-12-27 ([#471](https://github.com/samhughes-fea/anisotropic-section-model/issues/471)).
+
+**Symptom.** A GBT beam whose section changes along it did not join the same fields at its nodes. A
+tube 0.1 % out of round whose long axis jumps by 37° at mid-span (16 walls, 2 modes, prismatic elements,
+pinched at the tip) did 1.5 % less work than the tube with a fixed axis, at any number of elements.
+
+**Root cause.** The turn between two sections was orthogonal, and the modes are not orthonormal: each is
+scaled to a unit largest displacement, so the two modes of a pair with nearly one eigenvalue come
+out at any angle and in other sizes on the next section. The same turn was used at the joints
+(`align_gbt_pair`) and inside a section that changes shape (`TaperedCrossSectionModes`). The two
+belong together: re-scaling at the joints alone makes the amplitudes drift from the fields the
+element's rates are for (0.2 of a mode over a laminated two-cell box, at 20, 40 and 80 elements).
+
+**Fix.** One turn for both, `gbt_alignment.metric_turn` (R5.23), exact where two sets of modes span
+one space. Two elements are joined at the station they share, where both hold the same modes
+(`SectionAnalysis.gbt_ends`, contract 3.24), so what one element's rates assume is what its neighbour
+takes over.
+
+**Verification.** `tests/test_gbt_alignment.py` (`test_modes_of_unequal_size_are_turned_exactly`,
+`test_tapered_elements_are_joined_without_drift`,
+`test_a_beam_does_not_depend_on_the_bases_its_sections_were_built_with`) and `tests/test_gbt_taper.py`
+(`test_the_stations_own_bases_do_not_matter`). The tube is within 0.2 % for both kinds of element.
 
 ## Closed forms (CF)
 

@@ -1037,6 +1037,12 @@ checked ([D9](../d/D9_roadmap.md)).
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
   so does a joint that would leave a wall less than a fifth of its length.
+- **One quadratic element per wall locks.** A shear-deformable wall (3.12) that is one element of order 2 between
+  two corners cannot bend with a curvature that changes sign except by shearing through its thickness, so a section
+  of such walls is far too stiff when it changes shape: a 1.2 m by 0.6 m box with 8 mm walls has a slowest decay
+  length of 0.93 m where 4.66 m is right, and the error grows as the walls thin. `WallMesh.from_thin_walled` warns
+  and names the walls (bug log SM-031). Order 3 or more, the default's 4 included, or two or more elements per wall
+  do not lock; the 6 × 6 of the locked mesh is within 3 %.
 - **Straight walls.** Curved walls are represented by several straight ones. Shear-deformable walls
   (3.12) take a turn below 30° as part of a curve; draw a curve with enough walls to stay below it.
   A tube of 0.4 m x 0.2 m needs 24: with 16 its sharpest turns count as corners.
