@@ -31,7 +31,9 @@ contract version. The fields, frames and versions are in
 ## A section's energy on its nodal unknowns (not part of the contract, R3 section 3.6)
 
 ```{eval-rst}
-.. automodule:: anisotropic_section_model.solid.nodal_operators
+.. autofunction:: anisotropic_section_model.solid.nodal_operators.nodal_operators
+
+.. autoclass:: anisotropic_section_model.solid.nodal_operators.NodalOperators
    :members:
 ```
 

@@ -36,15 +36,15 @@ class NodalOperators:
 
     Attributes
     ----------
-    xx, xs, ss : sparse (N, N)
+    xx, xs, ss : csr_matrix (N, N)
         Strain energy per unit length of the beam on ``[U'; U]``; ``xx`` and ``ss`` are symmetric. On a
         section with ``taper_rates`` they hold the drift of the material points and the tilt of the plies.
-    mass : sparse (N, N)
+    mass : csr_matrix (N, N)
         ``1/2 U_t^T mass U_t`` is the kinetic energy per unit length (zero without densities).
-    rigid : array (N, 6)
+    rigid : ndarray (N, 6)
         The section's rigid motions ``[u_x, u_y, u_z, theta_x, theta_y, theta_z]`` about the origin of
         the mesh's axes, ``u = theta x r`` with ``r = (0, y, z)``.
-    to_nodes : sparse (3 n_nodes, N)
+    to_nodes : csr_matrix (3 n_nodes, N)
         The displacement ``(u_x, u_y, u_z)`` of every mesh node, node by node: ``to_nodes @ U``. The
         identity on a mesh without ties.
     """

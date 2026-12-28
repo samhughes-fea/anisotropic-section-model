@@ -91,7 +91,9 @@ nitpick_ignore_regex = [
     # solid is not public API and has no page (U6); external's signatures name its mesh.
     (r"py:class", r"anisotropic_section_model\.solid\..*"),
     # Module-level type aliases and TYPE_CHECKING names in dataclass field annotations.
-    (r"py:class", r"Array|HygrothermalLoad|SolidHygrothermalLoad|SolidSectionAnalysis|ThinWalledSectionAnalysis"),
+    (r"py:class", r"Array|HygrothermalLoad|SolidHygrothermalLoad|SolidSectionAnalysis|ThinWalledSectionAnalysis|SectionLoad"),
+    # SciPy sparse matrices, whose inventory is not loaded either.
+    (r"py:class", r"sp\.csr_matrix|csr_matrix.*"),
     # Private helpers and "mapping a -> b" types.
     (r"py:class", r".*\._.*|.* -> .*"),
 ]
