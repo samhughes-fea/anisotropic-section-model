@@ -347,7 +347,7 @@ class SectionAnalysis:
         Warping modes spanning the Saint-Venant warping, ``n_sv`` (always carried by a GBT
         section; 0 without GBT matrices).
     gbt_cell_modes : int
-        How many of the ``gbt_modes``, the first ones, are cell shear-flow modes (contract v3.24):
+        How many of the ``gbt_modes``, the first ones, are cell shear-flow modes (contract v3.25):
         modes of a section with more than one cell that shear the walls. ``align_gbt_pair`` turns
         them among themselves. 0 unless ``from_thin_walled`` was asked for them.
     third_order_stiffness : ndarray (8, 8) or None
@@ -392,7 +392,7 @@ class SectionAnalysis:
         only to align the bases of neighbouring sections (``gbt_alignment``).
     gbt_ends : (GBTFields, GBTFields) or None
         The GBT fields of a thin-walled section at the two ends of its beam element, as ``gbt_stiffness``
-        continues them there (contract v3.25; one object twice for a section that does not
+        continues them there (contract v3.24; one object twice for a section that does not
         change along the element). Used only by ``gbt_alignment``, opaque to a beam code.
     tapered : bool
         The section carries a taper coupling (``with_taper``, or ``from_thin_walled`` with
@@ -800,9 +800,9 @@ class SectionAnalysis:
         shear (``CrossSectionModes``, for sandwich walls), with the transverse shear stiffness of
         ``gbt_shear_model`` (an LCM section model); the beam matrices do not change.
 
-        ``gbt_cell_modes=True`` (contract v3.24) puts the cell shear-flow modes of a section with
+        ``gbt_cell_modes=True`` (contract v3.25) puts the cell shear-flow modes of a section with
         more than one cell first among the ``gbt_modes``: one fewer than its cells, in which the
-        cells rack against each other and the walls shear (``CrossSectionModes``, R5 section 3.17).
+        cells rack against each other and the walls shear (``CrossSectionModes``, R5 section 3.18).
         The shear-free modes follow, so ``gbt_modes`` stays the number of modes carried, and
         ``SectionAnalysis.gbt_cell_modes`` says how many of them are cell modes. A section with
         one cell or none has no such mode and is unchanged.

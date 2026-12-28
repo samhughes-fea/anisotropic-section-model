@@ -32,7 +32,7 @@ Where the two sections are compared
     modes, the one ``TaperedCrossSectionModes`` takes from the middle of the element to its
     ends. The amplitudes two elements share have to follow that same continuation: any other
     turn between them leaves out a term ``Phi W a`` of the strains, and the error does not
-    shrink with the elements (D6 GB-012, R5 section 3.18). So such sections carry their fields at the
+    shrink with the elements (D6 GB-012, R5 section 3.17). So such sections carry their fields at the
     element's two ends (``SectionAnalysis.gbt_ends``) and are joined at the station they share, where both hold the
     same modes: the join is exact and nothing is left over. A section that does not change
     along its element has one set of fields, and is compared by it.

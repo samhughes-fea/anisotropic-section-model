@@ -70,7 +70,7 @@ import numpy.typing as npt
 import scipy.sparse as sp
 
 from anisotropic_section_model.solid.section_analysis import T_RATE, _rate_map, _solve_rate_system
-from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
+from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, FrameNodes, ring_rotation, ring_shapes
 
 if TYPE_CHECKING:  # pragma: no cover
     from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
@@ -90,6 +90,16 @@ def _shape_matrix(rows, cols, vals, n: int) -> sp.csr_matrix:
     if not rows:
         return sp.csr_matrix((n, n))
     return sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
+
+
+def _solve_scaled(S, N1, N2, Tk: npt.NDArray[np.float64], rhs: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """``_solve_rate_system`` with rows and columns scaled alike to entries of one size: the unknowns
+    of a very short wall have a stiffness many orders above the others'."""
+    size = abs(S).max(axis=1).toarray().ravel()
+    d = 1.0 / np.sqrt(np.where(size > 0.0, size, 1.0))
+    D = sp.diags(d)
+    return d[:, None] * _solve_rate_system((D @ S @ D).tocsc(), (D @ N1 @ D).tocsr(), (D @ N2 @ D).tocsr(), Tk,
+                                           d[:, None] * rhs)
 
 
 class _Model:
@@ -138,8 +148,9 @@ class _Model:
                 first = ids[-1]
         self.nd = nd
         n_nodes = len(coords)
+        frame = FrameNodes(dict(enumerate(coords)), [(i0, i1, le, sec.tangent(w)) for w, i0, i1, _, le, _, _ in elements])
         slips = {key: 3 * n_nodes + 3 * len(elements) + i for i, key in enumerate(analysis._slip_dofs)}
-        #: the frame's unknowns: ``(u_y, u_z, theta)`` per node, three bubbles per element, then the
+        #: the frame's unknowns: ``(u_y, u_z, theta)`` per node (``FrameNodes``), three bubbles per element, then the
         #: slips of the walls' buried ends
         self.nr = nr = 3 * n_nodes + 3 * len(elements) + len(slips)
         self.m = m = nd + nr + 6
@@ -158,7 +169,14 @@ class _Model:
             thick = analysis.laminates[w.laminate_id].thickness
             Rg, V = ring_rotation(t, n)
             b0 = 3 * n_nodes + 3 * e
-            ring = np.r_[3 * i0:3 * i0 + 3, 3 * i1:3 * i1 + 3, b0:b0 + 3]
+            ends_of = frame.between(i0, i1)
+            ring = np.r_[tuple(np.arange(3 * i, 3 * i + 3) for i, *_ in ends_of) + (np.arange(b0, b0 + 3),)]
+            # the element's own unknowns from the frame's; what carries both its ends does not stretch or bend it
+            T = np.zeros((RING_DOFS, ring.size))
+            for c, (_, Ti, Tj, _) in enumerate(ends_of):
+                T[:3, 3 * c:3 * c + 3], T[3:6, 3 * c:3 * c + 3] = Ti, Tj
+            T[6:, -3:] = np.eye(3)
+            carried = np.repeat([both for *_, both in ends_of], 3).nonzero()[0]
             Gu = self.G_unit.setdefault(w.laminate_id, np.zeros((nr, 3)))
             # the ends of this wall element that hang off a joint (thin_walled.junctions): the local
             # warping node, the arm from the joint to it, the joint's node and the end's slip
@@ -173,6 +191,7 @@ class _Model:
                 turn = Rg[h + 2].copy()
                 Rg[h] += (t[1] * v[0] - t[0] * v[1]) * turn
                 Rg[h + 1] += (n[1] * v[0] - n[0] * v[1]) * turn
+            Rg = Rg @ T
             for xg, wg in zip(*_GAUSS):
                 xi = 0.5 * (xg + 1.0)
                 g = analysis.point_at(w.wall_id, s0 + xi * le)
@@ -183,20 +202,21 @@ class _Model:
                     raise ValueError(
                         f"the wall point ({y:.4g}, {z:.4g}) is past the centre of curvature "
                         f"(1 - y k3 + z k2 = {sg:.3g}): the initial curvature is too large for the section")
-                us, un, beta, ess, kss = ring_shapes(xi, le)
-                disp = V @ np.vstack([us, un]) @ Rg          # (u_y, u_z)
+                us, un, beta, ess, kss = (row @ Rg for row in ring_shapes(xi, le))
+                ess[carried] = kss[carried] = 0.0
+                disp = V @ np.vstack([us, un])          # (u_y, u_z)
                 rigid = 0.5 * wg * le * np.vstack([disp, y * disp[1] - z * disp[0]]).T
                 np.add.at(G, ring, thick * rigid)
                 np.add.at(Gu, ring, rigid)
                 cy, cn = k2 * t[1] - k3 * t[0], k2 * n[1] - k3 * n[0]   # k2 (.)_z - k3 (.)_y
-                R0 = np.zeros((6, RING_DOFS))
+                R0 = np.zeros((6, ring.size))
                 R0[0] = cy * us + cn * un
                 R0[1] = ess
                 R0[2] = k1 * (rn * ess + rt * beta - un)
                 R0[3] = -cy * beta
                 R0[4] = kss
                 R0[5] = k1 * (ess + rn * kss)
-                R1 = np.zeros((6, RING_DOFS))
+                R1 = np.zeros((6, ring.size))
                 R1[2] = us
                 R1[5] = -2.0 * beta
                 Z = np.zeros((6, 6))
@@ -226,10 +246,11 @@ class _Model:
                     Y[0] -= Nw[jw] * link
                     link0 += np.outer(warping(Nw[jw], dNw[jw]), link)
                     link1[0] += Nw[jw] * link
-                    for c in range(2):            # the joint's (u_y, u_z)
-                        extra.append(nd + 3 * joint_node + c)
-                        cols0.append(np.zeros(6))
-                        cols1.append(-v[c] * warping(Nw[jw], dNw[jw]))
+                    for node_m, Tm in frame.carriers(joint_node):     # the joint's (u_y, u_z)
+                        for c in range(3):
+                            extra.append(nd + 3 * node_m + c)
+                            cols0.append(np.zeros(6))
+                            cols1.append(-float(v @ Tm[:2, c]) * warping(Nw[jw], dNw[jw]))
                     if slip is not None:
                         extra.append(nd + slip)
                         cols0.append(warping(Nw[jw], dNw[jw]))
@@ -243,8 +264,8 @@ class _Model:
                 B[3] += k1 * g.B_local[1]
                 B[2] += (k3 * t[0] - k2 * t[1]) * g.Nx_local[0]
                 idx = np.r_[g.dofs, nd + ring, nd + nr:m]
-                op0 = np.hstack([B, R0 @ Rg, Z / sg + link0])
-                op1 = np.hstack([Nx, R1 @ Rg, Y + link1]) / sg
+                op0 = np.hstack([B, R0, Z / sg + link0])
+                op1 = np.hstack([Nx, R1, Y + link1]) / sg
                 if extra:
                     idx = np.r_[idx, np.array(extra, dtype=np.int64)]
                     op0 = np.hstack([op0, np.array(cols0).T])
@@ -326,7 +347,7 @@ class _Model:
         N1 = (N.T - N).tocsr()
         J = np.zeros((self.size, 6))
         J[self.nd + self.nr:self.m] = np.eye(6)
-        return S, N1, N2, _solve_rate_system(S, N1, N2, Tk, J)
+        return S, N1, N2, _solve_scaled(S, N1, N2, Tk, J)
 
     def _flex(self, X: npt.NDArray[np.float64], Tk: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         flex = np.zeros((6, 6))
@@ -358,7 +379,7 @@ class _Model:
         dS = dS0 + self._constraints(dG, dD)
         dN1 = (dN.T - dN).tocsr()
         rhs = -(dS @ X - dN1 @ X @ Tk - dN2 @ X @ (Tk @ Tk))
-        dX = _solve_rate_system(S, N1, N2, Tk, rhs)
+        dX = _solve_scaled(S, N1, N2, Tk, rhs)
         F = self._flex(X, Tk)
         dF = np.zeros((6, 6))
         for (idx, a, b, wt, K), lid in zip(self.points, self.laminate_of):

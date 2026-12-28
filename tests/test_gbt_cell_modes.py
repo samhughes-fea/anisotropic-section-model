@@ -1,4 +1,4 @@
-"""Cell shear-flow modes of thin-walled sections with more than one cell (R5 section 3.17).
+"""Cell shear-flow modes of thin-walled sections with more than one cell (R5 section 3.18).
 
 - A section with ``c`` cells has ``c - 1`` of them; one cell or none has none, and its matrices are
   unchanged.
@@ -11,7 +11,7 @@
 - The stiffness with the cell modes holds the stiffness without them as a block, prismatic and
   tapered, so adding them can only soften a beam.
 - Five equal stations give the prismatic stiffness.
-- The section contract (v3.24) counts them, and ``align_gbt_pair`` turns them among themselves.
+- The section contract (v3.25) counts them, and ``align_gbt_pair`` turns them among themselves.
 """
 
 from __future__ import annotations
@@ -204,7 +204,7 @@ def test_the_span_of_the_cell_modes_continues_between_stations():
 
 
 def test_contract_counts_the_cell_modes():
-    assert SECTION_API_VERSION >= (3, 24)
+    assert SECTION_API_VERSION >= (3, 25)
     plain = SectionAnalysis.from_thin_walled(_two_cell(), gbt_modes=3)
     cells = SectionAnalysis.from_thin_walled(_two_cell(), gbt_modes=3, gbt_cell_modes=True)
     assert (plain.gbt_cell_modes, cells.gbt_cell_modes) == (0, 1)

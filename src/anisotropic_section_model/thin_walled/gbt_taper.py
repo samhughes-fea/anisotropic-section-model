@@ -38,7 +38,7 @@ the next, and a kink of the blade's surface between two elements is carried by b
 
 The rates are those of one continuation of the modes along the element. Two elements therefore
 have to share their amplitudes by that same continuation, at the station they share (``ends``,
-``gbt_alignment``, R5 section 3.18).
+``gbt_alignment``, R5 section 3.17).
 
 Public API
 ----------

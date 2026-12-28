@@ -358,7 +358,7 @@ $$
 $$
 
 (orthogonal Procrustes, regularised towards the identity). `align_gbt_pair` does the like for the
-GBT modes, which are not orthonormal and so need another turn (§3.18). A signature row is the field's moments, $\int u_c\,m_j(Y, Z)\,dA$ for the
+GBT modes, which are not orthonormal and so need another turn (§3.17). A signature row is the field's moments, $\int u_c\,m_j(Y, Z)\,dA$ for the
 displacement components $c$ and the monomials $m_j$ of degree up to 5 in the coordinates
 scaled to the section's bounding box (`ModeBasis.moments`, (n, 63)). They continue along a
 smoothly changing beam and need no common mesh. A rotation changes the basis, not its
@@ -415,7 +415,7 @@ $$
 $$
 
 with $\mathbf w = (\gamma_{xy} - z\varphi,\ \gamma_{xz} + y\varphi)$. The term in $u_{k,s} + v_k$ is the
-membrane shear of a mode's own $a_k'$: zero for the shear-free modes, not for the cell modes of §3.17.
+membrane shear of a mode's own $a_k'$: zero for the shear-free modes, not for the cell modes of §3.18.
 $Y_{k,x}$ is first order in the
 change of the tilt along the beam and has to stay: without it the twist of a tube with a curved
 transition comes out 12 % short.
@@ -428,9 +428,9 @@ middle. The section at $x$ takes four neighbours at $\pm h/2$ and $\pm h$ for an
 length $h$: the fields and $\mathbf r$ are differenced between $\pm h/2$, and $Y_k$ is formed
 at both of those and differenced too. The end stations of one element are those of the next, so
 the fields are continuous along the beam and a kink of the surface between two elements is not
-lost. The neighbours' modes are turned to the middle section's by (R5.24) on the walls' in-plane
+lost. The neighbours' modes are turned to the middle section's by (R5.23) on the walls' in-plane
 motion (the stations share their points and walls), and two elements are joined at the station
-they share (§3.18). Cell modes (§3.17) are continued among themselves, as a span, and the shear-free
+they share (§3.17). Cell modes (§3.18) are continued among themselves, as a span, and the shear-free
 modes among themselves.
 
 **Cuts of a blade.** The five stations need the same points and walls, which blade cuts do not
@@ -613,7 +613,64 @@ The twist is the distortion that a torque drives on a tapered box (§3.12): a pr
 basis has the modes but not the taper that loads them, and the `"beam"` basis has no modes
 to load (−2.7 % either way).
 
-### 3.17 Cell shear-flow modes of sections with more than one cell
+### 3.17 GBT modes shared between sections
+
+A GBT beam shares the amplitudes $\mathbf b$ and $\mathbf a$ between neighbouring elements, so the
+fields of one section have to be continued by those of the next. Two choices are made on the way,
+and both change the result if they are made carelessly: how one set of fields is turned to another,
+and at which section the two are compared.
+
+**The turn.** Let the rows of $\mathbf S$ be a section's fields in some measure, and those of
+$\mathbf S_\mathrm{ref}$ the neighbour's. A mode is scaled to a unit largest displacement, so the rows are
+not orthonormal. The two modes of a round tube's pair have one eigenvalue: on the next section,
+slightly out of round, they come out at another angle and in other sizes, and no orthogonal matrix
+takes one pair to the other. With $\mathbf S\mathbf S^\mathsf T = \mathbf L\mathbf L^\mathsf T$ and
+$\mathbf S_\mathrm{ref}\mathbf S_\mathrm{ref}^\mathsf T = \mathbf L_r\mathbf L_r^\mathsf T$, the turn is orthogonal in the fields' own metric,
+
+$$
+\mathbf A = \mathbf L_r\,\operatorname{polar}\!\left(\mathbf L_r^{-1}\mathbf S_\mathrm{ref}\,
+(\mathbf L^{-1}\mathbf S)^\mathsf T\right)\mathbf L^{-1},\qquad
+\boldsymbol\Phi_\mathrm{new} = \boldsymbol\Phi\,\mathbf A^\mathsf T .
+\tag{R5.23}
+$$
+
+Where the two sets span one space, $\mathbf S = \mathbf B\,\mathbf S_\mathrm{ref}$, this is the exact change of basis,
+$\mathbf A = \mathbf B^{-1}$. Where a mode has left the kept set between the two sections it keeps every
+field's size, so it stays bounded, but it joins fields that are not the same; the worst cosine
+between a turned field and the neighbour's says so. A least-squares turn is exact in the first case
+too, but shrinks a field that the neighbour does not have towards nothing in the second.
+
+**Where the sections are compared.** Let the beam's fields be $\boldsymbol\Phi(x)\,\mathbf a(x)$. Any smooth
+change of basis along the beam is allowed, $\boldsymbol\Phi \to \boldsymbol\Phi\,\mathbf M(x)$, as long as the
+rates $\boldsymbol\Phi_{,x}$ in the strains are those of the fields the amplitudes stand for. Suppose the
+stiffness (R5.14) takes its rates from one continuation of the modes, and the joints between
+elements follow another that turns by $\mathbf W\,dx$ more per length $dx$. The strains then miss
+
+$$
+\boldsymbol\Phi\,\mathbf W\,\mathbf a ,
+\tag{R5.24}
+$$
+
+as in §3.16. An element half as long has half the wrong turn at each of twice as many joints, so
+refining the beam does not remove the error. Two turns that are both orthogonal, one on the walls'
+displacements and one on moments, nearly agree; a turn that re-scales at the joints only does not.
+
+The stiffness continues the modes from the middle of an element to its two ends, by $\mathbf A_a$ and
+$\mathbf A_b$ on the two sides of a node. Both sides hold the *same section's* modes there, so the
+fields are one field if and only if the shared amplitudes are related by those two turns. A section
+therefore carries its fields at its element's ends (`SectionAnalysis.gbt_ends`), and
+`align_gbt_pair` turns one element to the other there. The two sets span one space, (R5.23) is
+exact, and nothing is left of (R5.24) at any element length. A section that does not change along
+its element has the same fields at both ends and is compared by those.
+
+**The measure.** Fields on the same wall points are compared by the walls' in-plane displacement
+at three points of each frame element (the warping modes by their unknowns). Cuts of a blade may be drawn
+on different walls in two elements. They are then compared by moments: $\int u_c\,m_j\,ds$ against the
+monomials of degree up to 3 and the harmonics 2 to 16 of the angle about the section's centre, per
+unit of the walls' length. The harmonics are there for modes with several waves round the section, which have
+next to no low moments.
+
+### 3.18 Cell shear-flow modes of sections with more than one cell
 
 The modes of `CrossSectionModes` keep the walls free of membrane shear, $u_{k,s} + v_k = 0$.
 Round a closed cell that needs $\oint v_k\,ds = 0$, since $u_k$ returns to its value. A motion of
@@ -649,7 +706,7 @@ The strains are those of §3.1 with one term that the shear-free modes do not ha
 
 $$
 \gamma_{xs} = (u_{k,s} + v_k)\,a_k' ,
-\tag{R5.23}
+\tag{R5.25}
 $$
 
 which `stiffness` has always assembled. In the amplitude's equation $C a^{(4)} - D a'' + B a = 0$ the
@@ -679,63 +736,6 @@ stiffness grows with its square, so a finer beam mesh does not converge. With ce
 neighbour gives its shape alone. A wall that is the same stack made thicker or thinner keeps its
 own laminate, so a laminate that tapers along the beam still enters the rates. Without cell modes
 the stations are taken as given, as before.
-
-### 3.18 GBT modes shared between sections
-
-A GBT beam shares the amplitudes $\mathbf b$ and $\mathbf a$ between neighbouring elements, so the
-fields of one section have to be continued by those of the next. Two choices are made on the way,
-and both change the result if they are made carelessly: how one set of fields is turned to another,
-and at which section the two are compared.
-
-**The turn.** Let the rows of $\mathbf S$ be a section's fields in some measure, and those of
-$\mathbf S_\mathrm{ref}$ the neighbour's. A mode is scaled to a unit largest displacement, so the rows are
-not orthonormal. The two modes of a round tube's pair have one eigenvalue: on the next section,
-slightly out of round, they come out at another angle and in other sizes, and no orthogonal matrix
-takes one pair to the other. With $\mathbf S\mathbf S^\mathsf T = \mathbf L\mathbf L^\mathsf T$ and
-$\mathbf S_\mathrm{ref}\mathbf S_\mathrm{ref}^\mathsf T = \mathbf L_r\mathbf L_r^\mathsf T$, the turn is orthogonal in the fields' own metric,
-
-$$
-\mathbf A = \mathbf L_r\,\operatorname{polar}\!\left(\mathbf L_r^{-1}\mathbf S_\mathrm{ref}\,
-(\mathbf L^{-1}\mathbf S)^\mathsf T\right)\mathbf L^{-1},\qquad
-\boldsymbol\Phi_\mathrm{new} = \boldsymbol\Phi\,\mathbf A^\mathsf T .
-\tag{R5.24}
-$$
-
-Where the two sets span one space, $\mathbf S = \mathbf B\,\mathbf S_\mathrm{ref}$, this is the exact change of basis,
-$\mathbf A = \mathbf B^{-1}$. Where a mode has left the kept set between the two sections it keeps every
-field's size, so it stays bounded, but it joins fields that are not the same; the worst cosine
-between a turned field and the neighbour's says so. A least-squares turn is exact in the first case
-too, but shrinks a field that the neighbour does not have towards nothing in the second.
-
-**Where the sections are compared.** Let the beam's fields be $\boldsymbol\Phi(x)\,\mathbf a(x)$. Any smooth
-change of basis along the beam is allowed, $\boldsymbol\Phi \to \boldsymbol\Phi\,\mathbf M(x)$, as long as the
-rates $\boldsymbol\Phi_{,x}$ in the strains are those of the fields the amplitudes stand for. Suppose the
-stiffness (R5.14) takes its rates from one continuation of the modes, and the joints between
-elements follow another that turns by $\mathbf W\,dx$ more per length $dx$. The strains then miss
-
-$$
-\boldsymbol\Phi\,\mathbf W\,\mathbf a ,
-\tag{R5.25}
-$$
-
-as in §3.16. An element half as long has half the wrong turn at each of twice as many joints, so
-refining the beam does not remove the error. Two turns that are both orthogonal, one on the walls'
-displacements and one on moments, nearly agree; a turn that re-scales at the joints only does not.
-
-The stiffness continues the modes from the middle of an element to its two ends, by $\mathbf A_a$ and
-$\mathbf A_b$ on the two sides of a node. Both sides hold the *same section's* modes there, so the
-fields are one field if and only if the shared amplitudes are related by those two turns. A section
-therefore carries its fields at its element's ends (`SectionAnalysis.gbt_ends`), and
-`align_gbt_pair` turns one element to the other there. The two sets span one space, (R5.24) is
-exact, and nothing is left of (R5.25) at any element length. A section that does not change along
-its element has the same fields at both ends and is compared by those.
-
-**The measure.** Fields on the same wall points are compared by the walls' in-plane displacement
-at three points of each frame element (the warping modes by their unknowns). Cuts of a blade may be drawn
-on different walls in two elements. They are then compared by moments: $\int u_c\,m_j\,ds$ against the
-monomials of degree up to 3 and the harmonics 2 to 16 of the angle about the section's centre, per
-unit of the walls' length. The harmonics are there for modes with several waves round the section, which have
-next to no low moments.
 
 ## 4. Algorithm
 
@@ -768,10 +768,10 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `ModeBasis.rotated`, `moments` and `solid.mode_basis.mode_moments` (§3.11).
 `thin_walled.gbt_taper.TaperedCrossSectionModes` and
 `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)` (§3.12).
-`CrossSectionModes(cell_modes=True)`, `n_cell_modes`,
-`SectionAnalysis.from_thin_walled(gbt_cell_modes=True)` and `SectionAnalysis.gbt_cell_modes` (§3.17).
 `gbt_alignment.metric_turn`, `align_gbt_pair`, `TaperedCrossSectionModes.ends` and
-`SectionAnalysis.gbt_ends` (§3.18).
+`SectionAnalysis.gbt_ends` (§3.17).
+`CrossSectionModes(cell_modes=True)`, `n_cell_modes`,
+`SectionAnalysis.from_thin_walled(gbt_cell_modes=True)` and `SectionAnalysis.gbt_cell_modes` (§3.18).
 
 ## 6. Limits
 
@@ -787,12 +787,12 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 - With `junctions="faces"` a web that passes upright along the beam changes sides at its foot, and the
   modes of the two elements there do not match (cosines down to 0.3): the twist of such a beam is 3 to 5 %
   too small (section 7).
-- Cell shear-flow modes (§3.17) are an option of the thin-walled modes only, off by default. Without
+- Cell shear-flow modes (§3.18) are an option of the thin-walled modes only, off by default. Without
   them a section with more than one cell has no end effect near its slowest one. With them, the
   warping of a cell mode follows its amplitude's slope and has no amplitude of its own; layup
   derivatives of the GBT matrices are refused; where a web starts or stops along a beam the two
   sides carry different numbers of cell modes and the shared amplitudes approximate the joint; a
-  ply that drops between two stations of a changing section is not seen by the rates there (§3.17).
+  ply that drops between two stations of a changing section is not seen by the rates there (§3.18).
 - With `junctions="faces"` (§3.13) the layup derivatives of the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
@@ -805,9 +805,9 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   against 4 % on a sandwich ring with no corners. Layup derivatives of Mindlin modes
   come from `gbt_section_derivative` ([R8](R8_layup_derivatives.md) section 3.19).
 - Where a web starts or ends the modes of the two elements do not span each other, and no turn
-  joins them (§3.18): the warning "GBT bases do not continue" stays there however short the elements
+  joins them (§3.17): the warning "GBT bases do not continue" stays there however short the elements
   are. Put a node at the web's end, and short elements beyond a web that ends before the tip.
-- Two elements drawn on different walls are joined by the moments of their fields (§3.18), which
+- Two elements drawn on different walls are joined by the moments of their fields (§3.17), which
   tell fewer fields apart than the walls' points do. With two strips per wall (`n_sub`; the default is one) the
   first three modes of a two-cell box are joined at a match of 0.9997 and six at 0.90; four strips
   give 0.9995 with six. Keep more strips per wall where many modes are kept.
@@ -844,7 +844,7 @@ only); and on two neighbouring boxes 3 % apart, with one basis scrambled, every 
 field continues the other's node by node (cosine above 0.99), in the engine frame and
 through the section contract in B.
 
-`tests/test_gbt_cell_modes.py` checks §3.17: one mode fewer than the cells and none on one cell,
+`tests/test_gbt_cell_modes.py` checks §3.18: one mode fewer than the cells and none on one cell,
 whose matrices do not change; each mode keeps the walls' lengths, takes no work from a torque's shear flows and leaves
 shear flows in balance at every joint; on a laminated two-cell box the slowest exact decay rate
 ($-0.113$ 1/m, real) is matched within 2 % with the cell mode and missed by more than 90 % with six
@@ -865,7 +865,7 @@ through upright take one set of joints; and a clamped box with 70 mm caps, descr
 their outer faces and through their middle, deflects the same within 0.2 % in flap and edge, with the same
 effect of the taper on all three tip results within 0.6 % (1.2 % where webs pass upright).
 
-`tests/test_gbt_alignment.py` checks §3.18: the turn is the exact change of basis where two sets of fields span
+`tests/test_gbt_alignment.py` checks §3.17: the turn is the exact change of basis where two sets of fields span
 one space; at every node of a tapered laminated two-cell box the two elements hold one field, walked either way; and
 neither the elements nor the stations inside them depend on the bases their sections came with.
 

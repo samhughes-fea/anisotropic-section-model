@@ -57,7 +57,7 @@ first: the cells racking against each other. It keeps the walls' lengths, but ``
 circulation round the cells, so no warping frees the walls of membrane shear, and a constant
 shear flow runs round each cell as in torsion. ``cell_modes=True`` puts these modes first among
 the modes (``n_cell_modes`` of them), ahead of the shear-free ones: ``_cell_shear_modes``,
-``docs/r/R5_gbt.md`` section 3.17. Their ``a'`` strain is ``gamma_xs = u_k,s + v_k``, not zero.
+``docs/r/R5_gbt.md`` section 3.18. Their ``a'`` strain is ``gamma_xs = u_k,s + v_k``, not zero.
 They are the slowest end effect of such a section. Off by default: nothing changes then.
 
 Warping modes (shear-deformable warping)

@@ -19,25 +19,39 @@ solution of a straight wall the resultants are polynomials in ``s`` (``N_ss`` at
 warping and ``u_s`` cubic and its ``u_n`` quartic: one element per wall is exact, as one cubic
 warping element is.
 
+Short elements
+--------------
+A frame element's bending stiffness grows as ``1 / le^3``. On unknowns that its ends share with
+longer walls it swamps their stiffness, and round-off is left: one wall of 1e-8 of a round
+section took 99 % off its axial stiffness, and one of 1e-6 spoilt the wall strains alone. So the
+far end of an element shorter than ``SHORT_ELEMENT`` of the section takes as unknowns its
+movement relative to the near end carried rigidly (``FrameNodes``). The near end's movement then
+strains the element by exactly nothing, and the large stiffness stands on the relative movement
+alone, along and across the element, whose stiffnesses are as far apart. The displacements are
+the same, only the unknowns that describe them differ.
+
 Public API
 ----------
-RING_DOFS, ring_shapes, ring_rotation, ring_rigid.
+RING_DOFS, ring_shapes, ring_rotation, SHORT_ELEMENT, FrameNodes.
 """
 
 from __future__ import annotations
 
-from typing import NamedTuple, Tuple
+from typing import Dict, Iterable, List, Mapping, NamedTuple, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["RING_DOFS", "RingShapes", "ring_shapes", "ring_rotation", "ring_rigid"]
+__all__ = ["RING_DOFS", "RingShapes", "ring_shapes", "ring_rotation", "SHORT_ELEMENT", "FrameNodes"]
 
 Array = npt.NDArray[np.float64]
 
 #: unknowns of a wall's frame element: ``(u_s, u_n, theta)`` at both ends, then two bubbles
 #: of ``u_s`` and one of ``u_n``
 RING_DOFS = 9
+#: an element shorter than this fraction of the section carries its far end's movement
+#: relative to its near end (module docstring)
+SHORT_ELEMENT = 1e-3
 _S = [0, 3, 6, 7]
 _N = [1, 2, 4, 5, 8]
 
@@ -78,11 +92,71 @@ def ring_rotation(t: npt.ArrayLike, n: npt.ArrayLike) -> Tuple[Array, Array]:
     return R, np.column_stack([t, n])
 
 
-def ring_rigid(r: npt.ArrayLike) -> Array:
-    """(9, 3): the element's global unknowns when it moves as a rigid body with ``(u_y, u_z, theta)``
-    of its first end; ``r = (y, z)`` runs from the first end to the second."""
-    y, z = np.asarray(r, dtype=np.float64)
-    out = np.zeros((RING_DOFS, 3))
-    out[:3] = out[3:6] = np.eye(3)
-    out[3:5, 2] = -z, y
-    return out
+def _carried(r: Array) -> Array:
+    """(3, 3): ``(u_y, u_z, theta)`` a distance ``r = (y, z)`` from a point of a rigid body, from the point's."""
+    return np.array([[1.0, 0.0, -r[1]], [0.0, 1.0, r[0]], [0.0, 0.0, 1.0]])
+
+
+class FrameNodes:
+    """The nodes of a section's frame, and what each node's three unknowns stand for.
+
+    ``positions`` maps a node to its ``(y, z)`` and ``elements`` lists ``(node, node, length, t)``,
+    ``t`` the unit tangent.
+    A node's unknowns are its movement ``(u_y, u_z, theta)``, except at the far end of an
+    element shorter than ``SHORT_ELEMENT`` of the section, where they are the movement
+    relative to the near end carried rigidly, as ``(u_s, u_n, theta)`` of that element. Short elements that follow each other chain.
+    """
+
+    def __init__(self, positions: Mapping[int, Array],
+                 elements: Iterable[Tuple[int, int, float, Array]]) -> None:
+        self._at = {node: np.asarray(p, dtype=np.float64) for node, p in positions.items()}
+        P = np.array(list(self._at.values()))
+        short = SHORT_ELEMENT * float(np.max(np.ptp(P, axis=0)))
+        near: Dict[int, List[Tuple[int, Array]]] = {}
+        for i, j, le, t in elements:
+            if le < short:
+                near.setdefault(i, []).append((j, t))
+                near.setdefault(j, []).append((i, t))
+        self._before: Dict[int, Optional[int]] = {}
+        self._axes: Dict[int, Array] = {}
+        for root in near:
+            if root in self._before:
+                continue
+            self._before[root] = None
+            reached = [root]
+            for i in reached:
+                for j, t in near[i]:
+                    if j not in self._before:
+                        self._before[j] = i
+                        self._axes[j] = np.array([[t[0], -t[1], 0.0], [t[1], t[0], 0.0], [0.0, 0.0, 1.0]])
+                        reached.append(j)
+
+    def relative(self, node: int) -> bool:
+        """Whether the node's unknowns are relative to another node's."""
+        return self._before.get(node) is not None
+
+    def carriers(self, node: int) -> List[Tuple[int, Array]]:
+        """``[(m, T), ...]``, from a node with its own movement to ``node``: its movement is ``sum T x_m``."""
+        chain = [node]
+        while (before := self._before.get(chain[-1])) is not None:
+            chain.append(before)
+        out = []
+        for m in reversed(chain):
+            T = np.eye(3) if m == node else _carried(self._at[node] - self._at[m])
+            out.append((m, T @ self._axes[m] if m in self._axes else T))
+        return out
+
+    def between(self, i: int, j: int) -> List[Tuple[int, Array, Array, bool]]:
+        """``[(m, T_i, T_j, both), ...]`` for an element from node ``i`` to node ``j``: the nodes whose
+        unknowns move it, how they move its ends, and whether they carry it as a rigid body.
+        The first node carries end ``i``."""
+        ti, tj = dict(self.carriers(i)), dict(self.carriers(j))
+        none = np.zeros((3, 3))
+        return [(m, ti.get(m, none), tj.get(m, none), m in ti and m in tj) for m in {**ti, **tj}]
+
+    def rigid(self, i: int, j: int) -> Array:
+        """``(3 k, 3)``: the unknowns of the ``k`` nodes of ``between(i, j)`` when the element moves as a
+        rigid body with the movement of the first of them."""
+        nodes = [m for m, *_ in self.between(i, j)]
+        return np.vstack([np.zeros((3, 3)) if self.relative(m) else _carried(self._at[m] - self._at[nodes[0]])
+                          for m in nodes])
