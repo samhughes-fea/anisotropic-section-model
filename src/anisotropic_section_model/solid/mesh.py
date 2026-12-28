@@ -38,7 +38,7 @@ import numpy.typing as npt
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
-from anisotropic_section_model.thin_walled.laminate import _OFFSET_RATE, _interface_derivative, material_lookup
+from anisotropic_section_model.thin_walled.laminate import OFFSET_RATE, interface_derivative, material_lookup
 
 
 #: an edge of the outline: ``(nodes, mid-point, [(weight, N, dN), ...])`` with ``N`` the shape
@@ -475,8 +475,8 @@ class SectionMesh:
             raise ValueError(f"junctions must be 'auto', 'butt', 'mitre' or 'tie', not {junctions!r}")
         held = {int(lid): "mid-plane" for lid in {w.laminate_id for w in section.walls}}
         for lid, surface in (fixed_surfaces or {}).items():
-            if surface not in _OFFSET_RATE:
-                raise ValueError(f"fixed_surfaces: laminate {lid} must keep one of {tuple(_OFFSET_RATE)}, not {surface!r}")
+            if surface not in OFFSET_RATE:
+                raise ValueError(f"fixed_surfaces: laminate {lid} must keep one of {tuple(OFFSET_RATE)}, not {surface!r}")
             if int(lid) in held:
                 held[int(lid)] = str(surface)
         corners = _mitre_points(section, laminates)
@@ -564,7 +564,7 @@ class SectionMesh:
 
                 def drows_of(other, lid=lid, k=k):
                     n = len(laminates[other].plies)
-                    return _rows(_interface_derivative(n, k, held[lid]) if other == lid else np.zeros(n + 1), rows_per_ply)
+                    return _rows(interface_derivative(n, k, held[lid]) if other == lid else np.zeros(n + 1), rows_per_ply)
 
                 drows = drows_of(w.laminate_id)
                 d0, d1 = extend_rate.get((w.wall_id, w.start, lid), 0.0), extend_rate.get((w.wall_id, w.end, lid), 0.0)

@@ -53,15 +53,15 @@ from laminate_constitutive_model import (ElasticProperties3D, FSDTModel, Laminat
 
 #: how a laminate's ``offset`` moves per unit thickness of any of its plies, by the surface that
 #: stays in place (laminate-constitutive-model's names, ``interface_derivatives``)
-_OFFSET_RATE = {"mid-plane": 0.0, "bottom": 0.5, "top": -0.5}
+OFFSET_RATE = {"mid-plane": 0.0, "bottom": 0.5, "top": -0.5}
 
 DEFAULT_SHEAR_CORRECTION = 5.0 / 6.0
 _SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
 
 
-def _interface_derivative(n_plies: int, ply: int, fixed_surface: str = "mid-plane") -> np.ndarray:
+def interface_derivative(n_plies: int, ply: int, fixed_surface: str = "mid-plane") -> np.ndarray:
     """``d n_j / d t_ply`` of every interface of a stack that keeps ``fixed_surface`` in place."""
-    return np.array([(1.0 if j > ply else 0.0) - 0.5 for j in range(n_plies + 1)]) + _OFFSET_RATE[fixed_surface]
+    return np.array([(1.0 if j > ply else 0.0) - 0.5 for j in range(n_plies + 1)]) + OFFSET_RATE[fixed_surface]
 
 
 def card_from_constants(E1: float, E2: float, G12: float, nu12: float, G13: float, G23: float,
@@ -189,7 +189,7 @@ class WallLaminate:
         p = plies[ply]
         plies[ply] = LcmPly(p.material, p.thickness + (step if kind == "thickness" else 0.0),
                             p.angle + (step if kind == "angle" else 0.0))
-        shift = _OFFSET_RATE[fixed_surface] * step if kind == "thickness" else 0.0
+        shift = OFFSET_RATE[fixed_surface] * step if kind == "thickness" else 0.0
         return WallLaminate(plies, self.shear_correction, self.offset + shift)
 
     def _key(self):
