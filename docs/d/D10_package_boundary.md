@@ -29,7 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.25 (next): the surface a thicker ply keeps in place
+### v3.25 (0.25.0): the surface a thicker ply keeps in place
 
 Theory in [R8](../r/R8_layup_derivatives.md) section 2 (A1). `LayupParameter` takes one more optional
 field:
@@ -43,7 +43,7 @@ of parameters that do not name a surface are unchanged, and no field of the deri
 shape. A solver that keeps a laminate's offset as a number should hold it with the default, and
 move it by minus half the thickness change with `"top"`.
 
-### v3.24 (next): GBT fields at an element's ends
+### v3.24 (0.25.0): GBT fields at an element's ends
 
 Theory in [R5](../r/R5_gbt.md) section 3.17. New optional field on `SectionAnalysis`:
 

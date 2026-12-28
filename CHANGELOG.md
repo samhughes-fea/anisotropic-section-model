@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-28
+
+**Results that change.**
+
+- Beams whose GBT (distortional) sections change along them: neighbouring sections' modes are now joined exactly (#490). A tube 0.1 % out of round whose axis jumps along the beam was 1.5 % off and is within 0.2 %. A section's own prismatic matrices do not change. `gbt_moments` has 120 columns, and `Rw` and `Rm` of `align_gbt_pair` are no longer rotations.
+- Sections cut from a blade with geometry kernel 0.9.19, which this release is tested with: its leading-edge fix moves the 6 x 6 by up to 4e-6 and the GBT stiffness by up to 2e-4 on the catalogue layouts, and local stresses near the nose by more (#514).
+
+No default changes. The section contract is 3.25 (3.24 for the GBT fields at an element's ends, 3.25 for `fixed_surface`). With geometry kernel 0.9.18 and 0.9.19, `section_solid_mesh` can give wrong region areas on blunt trailing edges without an error (its BG-246): see U7.
+
 ### Added
 
 - Ply-thickness derivatives can keep a face of the laminate in place (#450; contract 3.25, `SECTION_API_VERSION = (3, 25)`). `LayupParameter(..., "thickness", fixed_surface="top")` gives the derivative of a skin or cap whose outer face stays on the outer mould line, as `from_layered_cut` builds it again with a thicker ply; `"bottom"` keeps the other face, and the default `"mid-plane"` holds the laminate's `offset` as before, so existing results do not change. On a section with 8 mm caps, holding the offset put a cap ply's flapwise bending derivative 8 % and its torsion 29 % too high for that. `ThinWalledSection.fixed_surfaces` and `GeometrySection.fixed_surfaces` say which surface each laminate keeps, and `SectionMesh.from_thin_walled(fixed_surfaces=)` moves a 2D mesh's nodes to match. Stiffness, mass, thermal loads, ply stresses and strength, Benscoter and second-order terms, GBT, curved sections, walls that end at faces and shear-deformable walls (`WallMesh`) all follow (R8 sections 2 and 3.21) (#461).

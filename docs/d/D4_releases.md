@@ -50,6 +50,7 @@ environment in the repository settings.
 
 | Version | Date | Contract | Notes |
 |---|---|---|---|
+| 0.25.0 | 2026-12-28 | 3.25 | Shear-deformable walls to parity with the 2D mesh: general materials, loads and modes on tapered walls, spin and prestress, layup derivatives; ply-thickness derivatives that keep a face in place; exact joining of GBT modes (GB-012) changes results of varying GBT beams |
 | 0.24.0 | 2026-12-28 | 3.23 | Thin-walled sections with very short walls (TW-007); shear-deformable walls: tapers, joints, curves and ramps; the Benscoter stiffness (GB-011) changes; plies that end inside a wall; needs laminate-constitutive-model 0.14.0 |
 | 0.23.0 | 2026-12-26 | 3.23 | Heat, moisture and loads on tapered 2D sections that turn along the beam (SM-029); mode bases for one basis per element on tapered beams; the kernel's medial trailing edge; the principal-axes angle (SA-003) |
 | 0.22.0 | 2026-12-26 | 3.22 | The solid engine on every geometry and load, section dynamics, ply drops and free edges, layup derivatives on both engines; shear-deformable walls (opt-in); the thin-walled section moves in its own plane by default; names deprecated since 0.17.0 to 0.19.0 removed |
