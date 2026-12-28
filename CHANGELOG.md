@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-28
+
+**Results that change.**
+
+- Thin-walled sections with a wall shorter than about 1e-3 of the section, with `wall_bending="deformable"` (the default since 0.22.0) or with `initial_curvature`: they were wrong through round-off and are now right (#499). Round cuts of the geometry kernel had an `EA` about 200 times too low. Beside thin trailing edges, with walls of about 1e-6 of the chord, the stiffness barely moves, but strains and stresses do (up to 54 % in one web). Run such sections again if their results come from 0.22.0 or 0.23.0. Other sections keep their results to round-off.
+- The through-thickness stresses `sigma_nn` and `tau_sn` inside a wall far shorter than it is thick, and the layup derivatives of `sigma_nn`, with every `wall_bending` (#500). They were round-off: inside a wall a few nanometres long a strength check could report a false failure, and on a 1 m chord with a 4 mm skin the derivatives were far too large already in a wall of 1e-4 m.
+- The Benscoter stiffness of thin-walled sections, with its wall strains, geometric terms and layup derivatives (#467): much where thick caps sit off their lines, about 4e-5 on centred thin walls. The 6 x 6 does not change.
+
+No default changes, and laminate-constitutive-model 0.14.0 is now the lowest version accepted.
+
 ### Added
 
 - Fibre angles on wall segments (#423): `segment_laminates` and `ThinWalledSection.from_layered_cut` pass the angles the geometry kernel reports for layers with a fibre rule (`CutLayerAssignment.layer_angles`, kernel decision 0051) on as `laminate_for(keys, thicknesses, z, angles=)`, in radians from the beam axis projected onto the wall, NaN for a layer without a rule. Segments without a rule are asked for as before. (#424)
