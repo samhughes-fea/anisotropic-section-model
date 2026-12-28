@@ -535,9 +535,7 @@ class WallShape(SectionMesh):
         ``{element: S}`` on the element's own unknowns, (3n, 3n); it couples a normal to the
         normals of the other walls at the same joint, which is why elements carry those rows.
         """
-        step = 1e-3 / max(float(np.abs(rates).max()), 1e-300)
-        ahead, behind = (replace(self, nodes=self.nodes + s * step * rates).node_map().T for s in (1.0, -1.0))
-        S = sp.csr_matrix((ahead - behind) / (2.0 * step) @ self.node_map().left)
+        S = self.map_rate(rates)
         out: Dict[int, Array] = {}
         for e, conn in enumerate(self.elements):
             dofs = (3 * conn[:, None] + np.arange(3)[None, :]).ravel()
@@ -545,6 +543,12 @@ class WallShape(SectionMesh):
             if np.abs(block).max() > 0.0:
                 out[e] = block
         return out
+
+    def map_rate(self, rates: Array) -> sp.csr_matrix:
+        """``S = T' L`` for the whole section (``taper_turns``)."""
+        step = 1e-3 / max(float(np.abs(rates).max()), 1e-300)
+        ahead, behind = (replace(self, nodes=self.nodes + s * step * rates).node_map().T for s in (1.0, -1.0))
+        return sp.csr_matrix((ahead - behind) / (2.0 * step) @ self.node_map().left)
 
     def _stacks(self) -> Dict[int, List[int]]:
         """The elements through the wall at each station, from its lower face up."""

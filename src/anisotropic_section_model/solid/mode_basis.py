@@ -500,13 +500,14 @@ class _Operators:
         rows, cols = [], []
         vals: Dict[str, list] = {k: [] for k in keys}
         by_el: Dict[int, list] = {}
-        for p in an._points:
+        for p in an._energy_points:
             by_el.setdefault(p.element, []).append(p)
         for pts in by_el.values():
             d = pts[0].dofs
             nd = d.size
             blk = {k: np.zeros((nd, nd)) for k in keys}
-            rho = float(mesh.density(pts[0].element))
+            e = pts[0].element
+            rho = float(mesh.density(e)) if e < len(mesh.elements) else 0.0
             for p in pts:
                 _, B_x, Nx_x, w_x = _taper_rates(p)
                 w, C, B, Nx = p.weight, p.C0, p.B0, p.Nx
@@ -514,7 +515,11 @@ class _Operators:
                 blk["xx"] += w_x * Nx.T @ CN + w * (Nx_x.T @ CN + CN.T @ Nx_x)
                 blk["xs"] += w_x * Nx.T @ CB + w * (Nx_x.T @ CB + CN.T @ B_x)
                 blk["ss"] += w_x * B.T @ CB + w * (B_x.T @ CB + CB.T @ B_x)
-                blk["M"] += w_x * rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+                if rho:
+                    NN = rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+                    blk["M"] += w_x * NN
+                    if p.S is not None:                  # the unknowns' map changes along the beam
+                        blk["M"] += w * (NN @ p.S + p.S.T @ NN)
                 if p.C0_x is not None:                   # the material's own change
                     CrB, CrN = p.C0_x @ B, p.C0_x @ Nx
                     blk["xx"] += w * Nx.T @ CrN
@@ -847,6 +852,8 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
         analysis.mesh.require("a mode basis' geometric stiffness")
     if description not in DESCRIPTIONS:
         raise ValueError(f"unknown description {description!r}; expected one of {DESCRIPTIONS}")
+    if kind != "beam" and analysis.taper_rates is not None:
+        analysis.mesh.require("a mode basis with decaying modes on a tapered section")
     ops = _Operators(analysis)
     G = ops.metric
     P = ops.plane

@@ -484,7 +484,7 @@ class SectionLoads:
         L = self._spectrum.length
         Fg = np.zeros((6, an.n_full))
         Fd = np.zeros((6, an.n_full))
-        for p in an._points:
+        for p in an._energy_points:
             Z_x, B_x, Nx_x, w_x = _taper_rates(p)
             R = w_x * p.Z.T @ p.C + p.weight * Z_x.T @ p.C
             Fg[:, p.dofs] += R @ p.B + p.weight * p.Z.T @ p.C @ B_x
@@ -503,8 +503,9 @@ class SectionLoads:
         energy), shear terms included. On a tapered section the unit-force states are the
         tapered section's own (``SolidSectionAnalysis.point_strains``, first order)."""
         if self.tapered:
-            per = [self.analysis.point_strains(np.eye(6)[i]) for i in range(6)]
-            unit = [np.column_stack([per[i][k][3] for i in range(6)]) for k in range(len(per[0]))]
+            an = self.analysis
+            sol = an._solution
+            unit = [an._phi(p, sol["P0"], sol["W0"], sol["W1"]) for p in an._energy_points]
             return self._state_map(lambda k, p: p.weight * unit[k].T @ p.C)
         V = self._spectrum.central_basis
         X = np.linalg.pinv(self._force_map @ V, rcond=1e-10)          # (12, 6): states of unit force
@@ -659,8 +660,11 @@ class SectionLoads:
                 if load.force.shape != (an.mesh.nodes.shape[0], 3):
                     raise ValueError(f"the load has {load.force.shape[0]} nodes, the mesh {an.mesh.nodes.shape[0]}")
                 still, part = load._parts()
-                (z0, dz0), base, near = self._first_order(still, first=tuple(_SLIGHT * f for f in part))
                 small, station = self._slight, self._prismatic
+                first = [_SLIGHT * f.ravel() for f in part]
+                if small.analysis._map_rate is not None:  # forces on unknowns whose map changes along the beam
+                    first[1] = first[1] + small.analysis._map_rate.T @ still.force.ravel()
+                (z0, dz0), base, near = self._first_order(still, first=first)
                 force_rate = _extrapolate(station._force_map @ base[1] / L,
                                           small._force_map @ near[1] / L + small._force_map_rate @ near[0])
                 offset = _extrapolate(station._strain_map @ base[0], small._strain_map @ near[0])

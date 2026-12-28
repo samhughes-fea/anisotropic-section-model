@@ -4,6 +4,7 @@
 
 ### Added
 
+- Thermal and moisture loads, loads along the beam and decaying modes of tapered sections on shear-deformable walls (phase 3 of the parity plan; no contract change). `hygrothermal`, `SectionLoads` and `SectionSpectrum` take a `WallMesh` with `taper_rates`. On a coupled box whose points all move, the taper's part of the free curvatures of cooling is within 1.2e-6 per metre of the 2D mesh's (free shortening 170e-6), its part of the strains under pressure within 7 %, and the slowest decay rate and its change along the beam within 3 % and 5 %. New `SolidSectionAnalysis(wall_rates=)` with `mesh.wall_rates(taper_rates)`, on 2D meshes and walls: plies that turn with their walls, in the stiffness, the losses and the free strains (R2 section 3.20, #507).
 - General materials on shear-deformable walls (phase 3 of the parity plan; no contract change). `solid.WallMesh` sections give the damping matrix, and take fibres that turn along the beam (`angle_rates`), fibres tilted out of the wall (`with_tilt`, `with_helical_fibres`), any 6 x 6 material and `taper_order=2`. On a coupled box they are within 1.5 % of the 2D mesh when straight and 4 % at a twist of 0.4 rad/m. With no such material, results do not change (R2 section 3.19, #492).
 
 ### Fixed

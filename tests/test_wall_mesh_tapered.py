@@ -7,6 +7,7 @@ from laminate_constitutive_model import create_default_library
 
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.solid import wall_joints
+from anisotropic_section_model.solid.mode_basis import solid_mode_basis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 
@@ -128,3 +129,106 @@ def test_the_stiffness_that_holds_a_corner_drops_out(monkeypatch):
     base, scale = change(BOX, steep, laminate, "straining")
     monkeypatch.setattr(wall_joints, "_HOLD_TURN", 10.0 * wall_joints._HOLD_TURN)
     assert change(BOX, steep, laminate, "straining", scale)[0] == pytest.approx(base, abs=1e-2 * np.abs(base).max())
+
+
+def tapered(points, rates, kind, s, card=T300, angles=(20, -20, -20, 20)):
+    """The section on a beam tapered by ``s`` times ``rates``, its plies turning with the walls."""
+    mesh, V = still_and_rates(points, rates, kind, card, angles)
+    return SolidSectionAnalysis(mesh, taper_rates=s * V, wall_rates=mesh.wall_rates(s * V))
+
+
+def still_and_rates(points, rates, kind, card, angles, h=1e-4):
+    still, ahead, behind = (section(points, rates, lambda x: lam(card, *angles), kind, x) for x in (0.0, h, -h))
+    return still, (ahead.nodes - behind.nodes) / (2 * h)
+
+
+def odd(response):
+    """The part of ``response(s)`` that changes sign with the taper."""
+    return (response(1.0) - response(-1.0)) / 2.0
+
+
+def test_the_laminates_that_turn_with_their_walls():
+    """``wall_rates`` gives the same tapered section as the rate of each element's stiffness, taken
+    from the moved meshes."""
+    turning = {i: (-0.02 * p[1], 0.02 * p[0]) for i, p in BOX.items()}
+    mesh, V = still_and_rates(BOX, turning, "straining", T300, (20, -20, -20, 20))
+    # one turn of 0.02 rad/m for every wall
+    assert mesh.wall_rates(V) == pytest.approx(np.degrees(0.02), rel=1e-6)
+    h = 1e-4
+    ahead, behind = (section(BOX, turning, lambda x: lam(T300, 20, -20, -20, 20), "straining", s * h) for s in (1, -1))
+    C_x = np.array([(ahead.element_stiffness(e) - behind.element_stiffness(e)) / (2 * h) for e in range(len(mesh.elements))])
+    ref = SolidSectionAnalysis(mesh, taper_rates=V, stiffness_rates=C_x).stiffness
+    got = SolidSectionAnalysis(mesh, taper_rates=V, wall_rates=mesh.wall_rates(V)).stiffness
+    d = np.sqrt(np.diag(ref))
+    assert got / np.outer(d, d) == pytest.approx(ref / np.outer(d, d), abs=1e-6)
+    with pytest.raises(ValueError, match="wall_rates"):
+        SolidSectionAnalysis(mesh, taper_rates=V, wall_rates=[1.0])
+
+
+def test_cooling_a_tapered_box():
+    """What the taper does to the free strains of a cooled box whose points all move, against the
+    2D mesh."""
+    from laminate_constitutive_model import HygrothermalState
+    cold = HygrothermalState(delta_temperature=-100.0)
+    wall, solid = (1e6 * odd(lambda s: tapered(BOX, MOVING, k, s).hygrothermal(cold).free_strains)
+                   for k in ("straining", "solid"))
+    # the two curvatures [1e-6/m], beside a free shortening of 170e-6
+    assert wall[3:5] == pytest.approx(solid[3:5], abs=1.2)
+    assert np.abs(wall[:3]).max() < 0.02 and np.abs(solid[:3]).max() < 0.02
+
+
+def test_pressure_in_a_tapered_box():
+    """What the taper does to the strains of a box under pressure on its inner faces."""
+    from anisotropic_section_model.solid import SectionLoad, SectionLoads
+
+    def strains(kind, s):
+        an = tapered(BOX, MOVING, kind, s)
+        load = SectionLoad.pressure(an.mesh, 1e5, where=lambda y, z: abs(y) < 0.1999 and abs(z) < 0.0999,
+                                    taper_rates=an.taper_rates)
+        return SectionLoads(an).response(load).strain_offset
+    wall, solid = (odd(lambda s: strains(k, s)) for k in ("straining", "solid"))
+    big = np.abs(solid).max()
+    assert wall / big == pytest.approx(solid / big, abs=0.07)
+
+
+def test_pressure_in_a_box_whose_stations_turn():
+    """Stations that turn along a straight beam are a twisted beam: the same change of twist under
+    pressure, to first order in the turn."""
+    from anisotropic_section_model.solid import SectionLoad, SectionLoads
+    k, inner = 0.002, lambda y, z: abs(y) < 0.1999 and abs(z) < 0.0999
+    mesh = section(BOX, STRETCH, lambda x: lam(T300, 0), "rigid")
+    # frame B's twist is about Z = -x
+    V = -k * np.column_stack([-mesh.nodes[:, 1], mesh.nodes[:, 0]])
+    twisted = SectionLoads(SolidSectionAnalysis(mesh, initial_curvature=(0, 0, k))).response(
+        SectionLoad.pressure(mesh, 1e5, where=inner, initial_curvature=(0, 0, k))).strain_offset
+    turned = SectionLoads(SolidSectionAnalysis(mesh, taper_rates=V, wall_rates=mesh.wall_rates(V))).response(
+        SectionLoad.pressure(mesh, 1e5, where=inner, taper_rates=V)).strain_offset
+    assert abs(twisted[5]) > 1e-3
+    assert turned[5] == pytest.approx(twisted[5], rel=1e-3)
+
+
+def test_decaying_modes_of_a_tapered_box():
+    """The slowest decay rate and what the taper does to it, against the 2D mesh."""
+    from anisotropic_section_model.solid import SectionSpectrum
+    wall, solid = (SectionSpectrum(tapered(BOX, STRETCH, k, 1.0), n_modes=2).modes[0] for k in ("straining", "solid"))
+    assert wall.lam == pytest.approx(solid.lam, rel=0.03)
+    assert wall.lam_rate == pytest.approx(solid.lam_rate, rel=0.05)
+
+
+def test_thermal_end_zone_of_a_tapered_box():
+    """The decaying modes a cooled free end needs, on the tapered station's own operators. Several of
+    this box's modes lie close to each other and mix with the taper."""
+    from laminate_constitutive_model import HygrothermalState
+
+    from anisotropic_section_model.solid.hygrothermal import HygrothermalEndZone
+    cold = HygrothermalState(delta_temperature=-100.0)
+    wall, solid = (HygrothermalEndZone(tapered(BOX, MOVING, k, 1.0), cold) for k in ("straining", "solid"))
+    assert np.abs(np.array(wall.lams) - np.array(solid.lams)).max() < 0.01 * np.abs(solid.lams).max()
+    assert wall.decay_length == pytest.approx(solid.decay_length, rel=0.01)
+
+
+def test_a_spectral_basis_of_tapered_walls_is_refused_by_name():
+    mesh = section(BOX, STRETCH, lambda x: lam(ALU, 0), "rigid")
+    an = SolidSectionAnalysis(mesh, taper_rates=0.01 * mesh.nodes)
+    with pytest.raises(NotImplementedError, match="mode basis with decaying modes on a tapered section"):
+        solid_mode_basis(an, "spectral", 2)

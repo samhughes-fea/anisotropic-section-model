@@ -1132,6 +1132,7 @@
     "has_damping": "property -> bool",
     "helical_tilt": "(self, initial_curvature: 'Sequence[float]') -> 'List[float]'",
     "loss_neighbours": "(self) -> \"Optional[Tuple[float, 'SectionMesh', 'SectionMesh']]\"",
+    "map_rate": "(self, rates: 'npt.NDArray[np.float64]')",
     "n_parts": "(self) -> 'int'",
     "node_map": "(self) -> 'NodeMap'",
     "outline": "(self) -> 'Optional[List[OutlineEdge]]'",
@@ -1145,6 +1146,7 @@
     "thicken": "(self, points, rates=None, taper=None, turns=None, angles=None) -> 'None'",
     "tilt_of": "(self, e: 'int') -> 'float'",
     "translation": "property -> npt.NDArray[np.float64]",
+    "wall_rates": "(self, rates: 'npt.NDArray[np.float64]') -> 'npt.NDArray[np.float64]'",
     "with_helical_fibres": "(self, initial_curvature: 'Sequence[float]') -> \"'SectionMesh'\"",
     "with_tilt": "(self, tilt: 'Optional[Sequence[float]]') -> \"'SectionMesh'\""
    },
@@ -1251,7 +1253,7 @@
   },
   "anisotropic_section_model.solid.SolidSectionAnalysis": {
    "kind": "class",
-   "signature": "(mesh: 'SectionMesh', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None, *, taper_accelerations: 'Optional[npt.ArrayLike]' = None, taper_order: 'int' = 1, angle_rates: 'Optional[npt.ArrayLike]' = None, stiffness_rates: 'Optional[npt.ArrayLike]' = None, loss_stiffness_rates: 'Optional[npt.ArrayLike]' = None) -> 'None'",
+   "signature": "(mesh: 'SectionMesh', initial_curvature: 'Optional[Sequence[float]]' = None, taper_rates: 'Optional[npt.ArrayLike]' = None, *, taper_accelerations: 'Optional[npt.ArrayLike]' = None, taper_order: 'int' = 1, angle_rates: 'Optional[npt.ArrayLike]' = None, stiffness_rates: 'Optional[npt.ArrayLike]' = None, loss_stiffness_rates: 'Optional[npt.ArrayLike]' = None, wall_rates: 'Optional[npt.ArrayLike]' = None) -> 'None'",
    "members": {
     "axial_points": "property -> npt.NDArray[np.float64]",
     "benscoter_geometric_terms": "property -> npt.NDArray[np.float64]",
@@ -1296,7 +1298,8 @@
     "stiffness_rates",
     "taper_accelerations",
     "taper_order",
-    "taper_rates"
+    "taper_rates",
+    "wall_rates"
    ]
   },
   "anisotropic_section_model.solid.SpectralMode": {
@@ -1397,6 +1400,7 @@
     "has_damping": "property -> bool",
     "helical_tilt": "(self, initial_curvature: 'Sequence[float]') -> 'List[float]'",
     "loss_neighbours": "(self) -> 'Optional[Tuple[float, SectionMesh, SectionMesh]]'",
+    "map_rate": "(self, rates: 'Array') -> 'sp.csr_matrix'",
     "n_parts": "(self) -> 'int'",
     "node_map": "(self) -> 'NodeMap'",
     "outline": "(self) -> 'List[OutlineEdge]'",
@@ -1412,6 +1416,7 @@
     "thicken": "(self, points: 'Sequence[Any]', rates=None, taper=None, turns=None, angles=None) -> 'None'",
     "tilt_of": "(self, e: 'int') -> 'float'",
     "translation": "property -> Array",
+    "wall_rates": "(self, rates: 'Array') -> 'Array'",
     "with_helical_fibres": "(self, initial_curvature: 'Sequence[float]') -> \"'SectionMesh'\"",
     "with_tilt": "(self, tilt: 'Optional[Sequence[float]]') -> \"'SectionMesh'\""
    },
