@@ -62,6 +62,11 @@
   stacks leaves the mesh without thickness velocities (ply angles still have derivatives),
   and the kernel's fibre angles along a wall are not read (#493): every ply has the angle its
   laminate gives it, and a layer with a fibre rule (`LayerExtent.fibre`) gives a warning.
+  With geometry kernel 0.9.19 and before, check the areas of a section with a blunt trailing
+  edge up to about two skins high: the kernel can give part of one trailing skin to the other,
+  or leave out a small triangle at the base, without an error (its BG-246). Compare the
+  mesh's area region by region with `cut.solid_regions()`. Thin-walled sections and sharp
+  trailing edges are not affected.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
