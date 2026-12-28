@@ -52,6 +52,7 @@ requests.
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
+| [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -920,6 +921,26 @@ displacement (reduced integration of that term alone, or an assumed strain), on 
 thickening walls. It moves every stored result of a quadratic `WallMesh`.
 
 **Regression test.** `tests/test_wall_mesh.py::test_a_wall_of_one_quadratic_element_does_not_lock_in_silence`.
+
+### SM-032
+
+**Status:** Fixed in #521, found 2026-12-28 ([#520](https://github.com/samhughes-fea/anisotropic-section-model/issues/520)).
+
+**Symptom.** A long beam on `ModeBasis.stiffness` is too stiff or too soft, by an amount that depends on the linear
+algebra library. Tip deflection of a cantilever, a laminated box of 0.3 m by 0.12 m: 6e-6 off at 10 m, 7 % at 100 m,
+97 % at 400 m.
+
+**Root cause.** The rows and columns of the translation amplitudes $u$, $v$, $w$ are zero on a straight section.
+The products $\boldsymbol\Phi^{\mathsf T}\mathbf K\boldsymbol\Phi$ left round-off there, about 3e-13 of the largest entry.
+Such an entry is an elastic foundation, whose effect grows with $k L^4/EI$. The loss stiffness, the rates along a
+tapered beam, the load vectors, the geometric stiffness and the layup derivatives had the same entries. In the
+geometric stiffness the effect is small (buckling load of the same cantilever: 3e-8 at 100 m).
+
+**Fix.** The entries are set from those of $u'$, $v'$, $w'$ and the frame's rates (R5 section 3.7), in every one of these.
+They are exactly zero on straight sections. On curved and twisted ones, where they are real (up to 1 % of the largest
+entry in the stiffness), they keep their values to round-off.
+
+**Regression test.** `tests/test_mode_basis_translations.py`.
 
 ## GBT and restrained torsion (GB)
 

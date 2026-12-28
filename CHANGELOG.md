@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A mode basis no longer puts an elastic foundation of round-off under a long beam (D6 SM-032, R5 section 3.7). The rows and columns of the translations `u`, `v`, `w` (the amplitudes, not their derivatives) in `ModeBasis.stiffness` are zero on a straight section, but held round-off, about 3e-13 of the largest entry, of either sign: the tip deflection of a cantilever of a 0.3 m by 0.12 m box was 6e-6 off at 10 m and 7 % at 100 m, by amounts that differ between computers. They are now exactly zero on straight sections, tapered or not, and on curved and twisted ones follow exactly from the entries of `u'`, `v'`, `w'`. The same holds for the loss stiffness, the rates along a tapered beam, the thermal load vectors, the geometric stiffness, the Brazier terms and the layup derivatives. Results move by round-off except on such beams: in example 53, whose results are stored again, the first flap frequency of a 12 m strip rises by 2.6e-5 (#520) (#521).
+
 ## [0.25.0] - 2026-12-28
 
 **Results that change.**

@@ -229,6 +229,22 @@ twisted, a curved and a curved and twisted anisotropic block (`test_mode_basis_c
 - The `"spectral"` basis keeps each curved section's decaying roots and their $-\lambda$
   partners as exact roots of the projected equation ($10^{-17}$).
 
+**Translations.** The plane-section fields give one more property, on every section. A translation
+$\mathbf t$ of the whole section, held in $\mathbf q$, has a single displacement gradient,
+$\mathbf k\times\mathbf t$ along the beam: the gradient of $\mathbf u' = \mathbf k\times\mathbf t$.
+Its columns of any form in the displacement gradients are therefore those of $\mathbf u'$,
+
+$$
+\mathbf K_{\cdot,\mathbf u} = \mathbf K_{\cdot,\mathbf u'}\,[\mathbf k\times],
+$$
+
+and the rows likewise: zero on a straight section, tapered or not, and real on a curved or twisted
+one. The stiffness, the loss stiffness, their rates along the beam, the thermal load vectors, the
+geometric stiffness (R17) and the layup derivatives of all these are built so
+(`solid.mode_basis._exact_translations`). The projected products alone leave round-off there, which
+under a long straight beam is an elastic foundation (D6 SM-032). The mass is no such form and keeps
+its translations.
+
 The `"solid_gbt"` basis is built from the GBT fields of the curved section as before; its
 projected matrices are exact for its span. The section contract carries a curved basis
 from 3.6 (D10), with `ModeBasis.rates` in B; a beam on it runs on a straight parametric
@@ -765,6 +781,10 @@ non-rigid fields to $10^{-6}$ (from the moments; the rigid couplings pin a beam 
 only); and on two neighbouring boxes 3 % apart, with one basis scrambled, every aligned
 field continues the other's node by node (cosine above 0.99), in the engine frame and
 through the section contract in B.
+
+`tests/test_mode_basis_translations.py` checks the translations of §3.7 on every matrix and vector over
+$[\mathbf q'; \mathbf q]$ and their layup derivatives, for solid sections (straight, tapered, curved and
+twisted) and walls, and the tip of a 400 m cantilever against the section's flexibility ($10^{-4}$).
 
 `tests/test_gbt_taper.py` checks §3.12: equal stations give the prismatic stiffness; the beam
 strains' share on a box that tapers in depth, in closed form, and none from points that slide along their

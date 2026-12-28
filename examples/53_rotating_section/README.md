@@ -19,7 +19,7 @@ The section is a flat carbon strip, 0.2 × 0.02 m, fibres along the span.
 
 | Check | Result |
 |---|---|
-| A shaft spinning about its own axis: a rigid rotation about the spin axis costs no energy | residual 2.5e-16 of the largest term |
+| A shaft spinning about its own axis: a rigid rotation about the spin axis costs no energy | residual 1.5e-16 of the largest term |
 | Spun about an axis normal to span and chord: the propeller moment on the twist | `Ω²(∫ρy² − ∫ρz²)` to 6e-15 |
 | A 12 m cantilever built from the mode basis: flap Southwell coefficients | 1.1936 and 6.4796, against 1.1933 and 6.4782 for a rotating Euler-Bernoulli beam on the same 6 × 6 |
 | Lag Southwell coefficients: the flap ones less 1 | 0.1916 and 5.4513, within 0.4 % of the flap scale |
