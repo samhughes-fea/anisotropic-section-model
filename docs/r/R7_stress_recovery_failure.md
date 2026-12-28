@@ -130,6 +130,10 @@ transverse shears turn to ply axes as a vector,
 
 and $\sigma_{33} = \sigma_{nn}$.
 
+In a wall element shorter than $10^{-3}$ of the wall's thickness the strains are taken as linear in $s$, and
+in one shorter than $2\times10^{-5}$ as uniform. Their rates there would be the round-off of the
+strains divided by the element's length once and twice more (D6 TW-008).
+
 ### 3.6 The meshed section
 
 The solid analysis has the 3D strain (R3.5) at each quadrature point, from the

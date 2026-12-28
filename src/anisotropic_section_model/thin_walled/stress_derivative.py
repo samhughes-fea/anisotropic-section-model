@@ -37,7 +37,7 @@ import numpy.typing as npt
 from numpy.polynomial import polynomial as P
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_angle_rad, strain_rotation
-from anisotropic_section_model.thin_walled.stress_recovery import _KEPT, _s_stencil
+from anisotropic_section_model.thin_walled.stress_recovery import _KEPT, _field_rates, _s_stencil
 
 __all__ = ["wall_point_stress_derivative"]
 
@@ -323,18 +323,15 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
             if kind is not None and ply is not None and not st.is_null:
                 d_angle, d_thick = free_resultant_derivatives(laminate.laminate, st, engine=_ENGINE)
                 dhs[i] = np.asarray((d_angle if kind == "angle" else d_thick)[ply], dtype=np.float64)
-    e_, de_, ex_, dex_ = [], [], [], []
-    for si, h, dh in zip(pts, hs, dhs):
-        k0, k1 = kept(si)
-        dk0, dk1 = dkept(si)
-        a, da = _mid_surface(K, dK, np.asarray(k0, dtype=np.float64), np.asarray(dk0, dtype=np.float64), hoop,
-                             h, dh)
-        b, db = _mid_surface(K, dK, np.asarray(k1, dtype=np.float64), np.asarray(dk1, dtype=np.float64), hoop)
-        e_.append(a)
-        de_.append(da)
-        ex_.append(b)
-        dex_.append(db)
-    c_e, dc_e = Ci @ np.array(e_), Ci @ np.array(de_)
-    c_x, dc_x = Ci @ np.array(ex_), Ci @ np.array(dex_)
-    return _through_thickness(lay, c_e[0], c_x[0], c_e[1], c_x[1], 2.0 * c_e[2],
-                              dc_e[0], dc_x[0], dc_e[1], dc_x[1], 2.0 * dc_e[2], points_per_ply, frees)
+    # the strains are linear in the kept strains and the free resultants, so are their rates along the wall
+    zero = np.zeros(6)
+    c_h = np.zeros((3, 6)) if state_field is None else Ci @ np.array(hs)
+    c_dh = np.zeros((3, 6)) if state_field is None else Ci @ np.array(dhs)
+    k, ks, kss, x, xs = _field_rates(kept, s, *element_span, laminate.thickness)
+    dk, dks, dkss, dx, dxs = _field_rates(dkept, s, *element_span, laminate.thickness)
+    e0, de0 = _mid_surface(K, dK, k, dk, hoop, c_h[0], c_dh[0])
+    es, des = _mid_surface(K, dK, ks, dks, hoop, c_h[1], c_dh[1])
+    ess, dess = _mid_surface(K, dK, kss, dkss, hoop, 2.0 * c_h[2], 2.0 * c_dh[2])
+    ex0, dex0 = _mid_surface(K, dK, x, dx, hoop, zero, zero)
+    exs, dexs = _mid_surface(K, dK, xs, dxs, hoop, zero, zero)
+    return _through_thickness(lay, e0, ex0, es, exs, ess, de0, dex0, des, dexs, dess, points_per_ply, frees)

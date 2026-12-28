@@ -293,13 +293,27 @@ def _s_stencil(s: float, lo: float, hi: float) -> Array:
 _FIT_POINTS = 0.5 * (1.0 - np.cos(np.pi * (np.arange(6) + 0.5) / 6))
 
 
-def _field_rates(field: KeptField, s: float, lo: float, hi: float) -> Tuple[Array, Array, Array, Array, Array]:
-    """``(v, v', v'', x, x')`` at ``s`` of a kept-strain field ``v`` and its ``x`` rate, ``' = d/ds``.
+#: a wall element shorter than these fractions of the wall's thickness has no second, and no first, rate of
+#: its strains along it (``_field_rates``)
+_NO_CURVE, _NO_SLOPE = 1e-3, 2e-5
+
+
+def _field_rates(field: KeptField, s: float, lo: float, hi: float, h: float) -> Tuple[Array, Array, Array, Array, Array]:
+    """``(v, v', v'', x, x')`` at ``s`` of a kept-strain field ``v`` and its ``x`` rate, ``' = d/ds``,
+    in a wall of thickness ``h``.
 
     The field is a polynomial inside the wall element ``[lo, hi]``, so its rates are those of the
     polynomial through points spread over the whole element. A stencil a small fraction of the
     element wide divides the field's round-off by the square of that step, which on a wall far
     shorter than it is thick leaves nothing of ``sigma_nn``.
+
+    The strains are differences of the section's movement over the element's length, so theirs is a
+    round-off of about ``1e-16 size / span``. The rates divide it by the span once and twice more, and
+    in a wall of some nanometres they are nothing else: a through-thickness stress far above the
+    in-plane one. An element that short takes its strains as uniform (``_NO_SLOPE``), and a somewhat
+    longer one as linear (``_NO_CURVE``), which leaves out a part of the through-thickness stresses of
+    order ``h / size`` and ``(h / size)^2`` of the in-plane ones. The limits hold the round-off under 1e-3 of
+    the in-plane stress for sections up to 1000 ``h`` wide.
     """
     span = hi - lo
     vals = [field(lo + p * span) for p in _FIT_POINTS]
@@ -307,6 +321,10 @@ def _field_rates(field: KeptField, s: float, lo: float, hi: float) -> Tuple[Arra
     Ci = np.linalg.inv(np.vander(_FIT_POINTS - x0, len(_FIT_POINTS), increasing=True))
     c_v, c_x = (Ci[:3] @ np.array([np.asarray(v[k], dtype=np.float64) for v in vals]) for k in (0, 1))
     v, x = (np.asarray(q, dtype=np.float64) for q in field(s))
+    if span < _NO_CURVE * h:
+        c_v[2] = 0.0
+    if span < _NO_SLOPE * h:
+        c_v[1] = c_x[1] = 0.0
     return v, c_v[1] / span, 2.0 * c_v[2] / span**2, x, c_x[1] / span
 
 
@@ -339,7 +357,7 @@ def wall_point_stress(
     Ci = np.linalg.inv(np.vander(pts - s, 3, increasing=True))
     c_h = Ci @ hs
     # the six strains are linear in the kept strains and the free resultants, so are their rates
-    v, vs, vss, x, xs = _field_rates(field, s, *element_span)
+    v, vs, vss, x, xs = _field_rates(field, s, *element_span, laminate.thickness)
     e0 = mid_surface_strains(laminate, v, hoop, c_h[0])
     es = mid_surface_strains(laminate, vs, hoop, c_h[1])
     ess = mid_surface_strains(laminate, vss, hoop, 2.0 * c_h[2])
