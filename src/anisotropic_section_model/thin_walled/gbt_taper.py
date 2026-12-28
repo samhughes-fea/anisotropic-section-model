@@ -36,6 +36,10 @@ two on each side, ``step`` apart, with the same points and walls. For a beam ele
 ``step`` as half its length. The outer stations of one element are then the inner ones of
 the next, and a kink of the blade's surface between two elements is carried by both.
 
+The rates are those of one continuation of the modes along the element. Two elements therefore
+have to share their amplitudes by that same continuation, at the station they share (``ends``,
+``gbt_alignment``, R5 section 3.17).
+
 Public API
 ----------
 TaperedCrossSectionModes.
@@ -43,16 +47,20 @@ TaperedCrossSectionModes.
 
 from __future__ import annotations
 
+import logging
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
+from anisotropic_section_model.gbt_alignment import MIN_MATCH, GBTFields, metric_turn
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.junctions import shared_joints
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
 __all__ = ["TaperedCrossSectionModes"]
+
+log = logging.getLogger(__name__)
 
 _Array = npt.NDArray[np.float64]
 _GAUSS = np.polynomial.legendre.leggauss(3)
@@ -61,8 +69,8 @@ _GAUSS = np.polynomial.legendre.leggauss(3)
 class _Station:
     """One station's modes on the frame DOFs, turned to continue the middle station's."""
 
-    def __init__(self, modes: CrossSectionModes, X: _Array, Om: _Array) -> None:
-        self.modes, self.X, self.Om = modes, X, Om
+    def __init__(self, modes: CrossSectionModes, X: _Array, Om: _Array, match: float = 1.0) -> None:
+        self.modes, self.X, self.Om, self.match = modes, X, Om, match
 
     def in_plane(self, element: int, xi: float) -> _Array:
         """``d_k`` (2, m) at ``xi`` on a frame element."""
@@ -116,6 +124,7 @@ class TaperedCrossSectionModes:
         #: the middle station; with ``junctions="faces"`` it may leave joints as they are for which
         #: only a neighbour has no room
         self.modes = self.stations[2]
+        self._turned: Dict[Tuple[int, int], List[_Station]] = {}
 
     @staticmethod
     def _topology(modes: CrossSectionModes):
@@ -154,24 +163,47 @@ class TaperedCrossSectionModes:
     # The neighbours' modes, and the rates
     # ------------------------------------------------------------------ #
     def _aligned(self, n_modes: int, n_shear: int) -> List[_Station]:
+        """The five stations with their fields turned to continue the middle one's
+        (``gbt_alignment.metric_turn``, on the walls' in-plane motion). The turn re-scales too: a mode is
+        scaled to a unit largest displacement at each station, and the modes of a pair with nearly
+        one eigenvalue come out at any angle and in other sizes there."""
+        if (n_modes, n_shear) in self._turned:
+            return self._turned[n_modes, n_shear]
         mid = self.modes
         X0, Om0 = mid._check(n_modes), mid._check_warping(n_shear)
-        in_plane = np.ones(mid.n_frame_dof)
-        in_plane[2::4] = 0.0        # the rotations have other units; the corners' movement says enough
-        in_plane[3::4] = 0.0
+        D0 = mid._motion_map @ X0
         out = []
         for s in self.stations:
             if s is mid:
                 out.append(_Station(s, X0, Om0))
                 continue
-            X = s._check(n_modes)
-            X = X @ _polar(X.T @ (in_plane[:, None] * X0))
+            X, match = s._check(n_modes), 1.0
+            D = s._motion_map @ X
+            A, match = metric_turn(D0.T, D.T)
+            X = X @ A.T
             # a section may lose a Saint-Venant warping field (a circle has none in torsion): there
             # the field is held along the step
             Om = s._warping_basis[0][:, :s.n_sv_warping + min(n_shear, s.n_shear_modes)]
-            Om = Om @ _polar(Om.T @ Om0) if Om.shape == Om0.shape else Om0
-            out.append(_Station(s, X, Om))
+            if Om.shape == Om0.shape:
+                A, cos = metric_turn(Om0.T, Om.T)
+                Om, match = Om @ A.T, min(match, cos)
+            else:
+                Om = Om0
+            out.append(_Station(s, X, Om, match))
+        worst = min(s.match for s in out)
+        if worst < MIN_MATCH:
+            log.warning("the GBT modes of a tapered section's stations do not continue each other (match %.2f): "
+                        "shorten the element or change the number of modes", worst)
+        self._turned[n_modes, n_shear] = out
         return out
+
+    def ends(self, n_modes: int, n_shear: int = 0) -> Tuple[GBTFields, GBTFields]:
+        """The fields at ``x - step`` and ``x + step``, the ends of a beam element of length ``2 step``, as the
+        stiffness continues them there. ``gbt_alignment.align_gbt_pair`` joins two elements by
+        them: at the station they share both hold the same modes."""
+        at = self._aligned(n_modes, n_shear)
+        first, second = (s.modes.alignment_fields(s.X, s.Om, s.match) for s in (at[1], at[3]))
+        return first, second
 
     @staticmethod
     def _ends_of(modes: CrossSectionModes) -> _Array:
@@ -344,11 +376,3 @@ class TaperedCrossSectionModes:
             KZ = law[0][rows] @ g.Z
             K += g.weight * (np.outer(row, KZ) + np.outer(KZ, row) + law[0, 0] * np.outer(row, row))
         return 0.5 * (K + K.T)
-
-
-def _polar(A: _Array) -> _Array:
-    """The orthogonal matrix nearest to ``A``."""
-    if A.shape[0] == 0:
-        return A
-    U, _, Vt = np.linalg.svd(A)
-    return U @ Vt

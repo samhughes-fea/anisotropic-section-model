@@ -238,7 +238,7 @@
   },
   "anisotropic_section_model.SECTION_API_VERSION": {
    "kind": "constant",
-   "value": "(3, 23)"
+   "value": "(3, 24)"
   },
   "anisotropic_section_model.SectionField": {
    "kind": "class",
@@ -631,6 +631,23 @@
   "anisotropic_section_model.external.vabs": {
    "kind": "module"
   },
+  "anisotropic_section_model.gbt_alignment.GBTFields": {
+   "kind": "class",
+   "signature": "(nodes: 'npt.NDArray[np.float64]', motion: 'npt.NDArray[np.float64]', warping: 'npt.NDArray[np.float64]', moments: 'npt.NDArray[np.float64]', match: 'float' = 1.0) -> None",
+   "members": {
+    "distance": "(self, other: \"'GBTFields'\") -> 'float'",
+    "same_points": "(self, other: \"'GBTFields'\") -> 'bool'",
+    "turned": "(self, Rw: 'np.ndarray', Rm: 'np.ndarray') -> \"'GBTFields'\"",
+    "with_warping_fields": "(self, p: 'int', n_shear: 'int') -> \"'GBTFields'\""
+   },
+   "attributes": [
+    "match",
+    "moments",
+    "motion",
+    "nodes",
+    "warping"
+   ]
+  },
   "anisotropic_section_model.gbt_alignment.MIN_MATCH": {
    "kind": "constant",
    "value": "0.9"
@@ -646,6 +663,10 @@
   "anisotropic_section_model.gbt_alignment.mass_transform": {
    "kind": "function",
    "signature": "(sa, Rw: 'np.ndarray', Rm: 'np.ndarray') -> 'np.ndarray'"
+  },
+  "anisotropic_section_model.gbt_alignment.metric_turn": {
+   "kind": "function",
+   "signature": "(S_ref: 'np.ndarray', S: 'np.ndarray') -> 'Tuple[np.ndarray, float]'"
   },
   "anisotropic_section_model.gbt_alignment.rotate_gbt_basis": {
    "kind": "function",
@@ -737,7 +758,7 @@
   },
   "anisotropic_section_model.section_analysis.SECTION_API_VERSION": {
    "kind": "constant",
-   "value": "(3, 23)"
+   "value": "(3, 24)"
   },
   "anisotropic_section_model.section_analysis.SECTION_CONSTANTS": {
    "kind": "constant",
@@ -745,7 +766,7 @@
   },
   "anisotropic_section_model.section_analysis.SectionAnalysis": {
    "kind": "class",
-   "signature": "(stiffness: 'npt.NDArray[np.float64]', classical_stiffness: 'npt.NDArray[np.float64]', warping_stiffness: 'float' = 0.0, shear_centre: 'Tuple[float, float]' = (0.0, 0.0), tension_centre: 'Tuple[float, float]' = (0.0, 0.0), mass: 'Dict[str, float]' = <factory>, source: 'str' = 'isotropic', section_id: 'Optional[int]' = None, benscoter_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, warping_inertia: 'float' = 0.0, gbt_modes: 'int' = 0, gbt_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, gbt_mass: 'Optional[npt.NDArray[np.float64]]' = None, gbt_shear_modes: 'int' = 0, gbt_sv_modes: 'int' = 0, third_order_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, third_order_rate: 'Optional[npt.NDArray[np.float64]]' = None, geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, benscoter_geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, third_order_geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, axial_points: 'Optional[npt.NDArray[np.float64]]' = None, gbt_geometric: 'Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]' = None, gbt_moments: 'Optional[npt.NDArray[np.float64]]' = None, tapered: 'bool' = False, taper_parts: 'Optional[Dict[int, npt.NDArray[np.float64]]]' = None, gbt_brazier: 'Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]' = None, frame: 'str' = 'B', section_constants: 'Optional[Dict[str, float]]' = None, initial_curvature: 'Optional[Tuple[float, float, float]]' = None, taper_solved: 'bool' = False, mode_basis: \"Optional['ModeBasis']\" = None, hygrothermal: 'Optional[Dict[str, SectionHygrothermal]]' = None, damping: 'Optional[npt.NDArray[np.float64]]' = None, curvature: 'Optional[Tuple[float, float]]' = None, pretwist: 'Optional[float]' = None, gbt_stiffness_rate: 'Optional[npt.NDArray[np.float64]]' = None, gbt_mass_rate: 'Optional[npt.NDArray[np.float64]]' = None) -> None",
+   "signature": "(stiffness: 'npt.NDArray[np.float64]', classical_stiffness: 'npt.NDArray[np.float64]', warping_stiffness: 'float' = 0.0, shear_centre: 'Tuple[float, float]' = (0.0, 0.0), tension_centre: 'Tuple[float, float]' = (0.0, 0.0), mass: 'Dict[str, float]' = <factory>, source: 'str' = 'isotropic', section_id: 'Optional[int]' = None, benscoter_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, warping_inertia: 'float' = 0.0, gbt_modes: 'int' = 0, gbt_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, gbt_mass: 'Optional[npt.NDArray[np.float64]]' = None, gbt_shear_modes: 'int' = 0, gbt_sv_modes: 'int' = 0, third_order_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, third_order_rate: 'Optional[npt.NDArray[np.float64]]' = None, geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, benscoter_geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, third_order_geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, axial_points: 'Optional[npt.NDArray[np.float64]]' = None, gbt_geometric: 'Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]' = None, gbt_moments: 'Optional[npt.NDArray[np.float64]]' = None, tapered: 'bool' = False, taper_parts: 'Optional[Dict[int, npt.NDArray[np.float64]]]' = None, gbt_brazier: 'Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]' = None, frame: 'str' = 'B', section_constants: 'Optional[Dict[str, float]]' = None, initial_curvature: 'Optional[Tuple[float, float, float]]' = None, taper_solved: 'bool' = False, mode_basis: \"Optional['ModeBasis']\" = None, hygrothermal: 'Optional[Dict[str, SectionHygrothermal]]' = None, damping: 'Optional[npt.NDArray[np.float64]]' = None, curvature: 'Optional[Tuple[float, float]]' = None, pretwist: 'Optional[float]' = None, gbt_stiffness_rate: 'Optional[npt.NDArray[np.float64]]' = None, gbt_mass_rate: 'Optional[npt.NDArray[np.float64]]' = None, gbt_ends: \"Optional[Tuple['GBTFields', 'GBTFields']]\" = None) -> None",
    "members": {
     "euler_bernoulli_D": "(self) -> 'npt.NDArray[np.float64]'",
     "from_isotropic": "classmethod (cls, *, E: 'float', G: 'float', A: 'float', J_t: 'float', I_XX: 'Optional[float]' = None, I_YY: 'Optional[float]' = None, kappa: 'float' = 0.8333333333333334, Gamma: 'float' = 0.0, rho: 'float' = 0.0, I_p: 'Optional[float]' = None, X_sc: 'float' = 0.0, Y_sc: 'float' = 0.0, I_y: 'Optional[float]' = None, I_z: 'Optional[float]' = None, y_sc: 'Optional[float]' = None, z_sc: 'Optional[float]' = None) -> \"'SectionAnalysis'\"",
@@ -776,6 +797,7 @@
     "damping",
     "frame",
     "gbt_brazier",
+    "gbt_ends",
     "gbt_geometric",
     "gbt_mass",
     "gbt_mass_rate",
@@ -1571,6 +1593,7 @@
    "kind": "class",
    "signature": "(analysis: 'ThinWalledSectionAnalysis', wall_theory: 'str' = 'kirchhoff', shear_model=None) -> 'None'",
    "members": {
+    "alignment_fields": "(self, X: 'np.ndarray', Om: 'np.ndarray', match: 'float' = 1.0) -> \"'GBTFields'\"",
     "brazier_tensor": "(self, n_modes: 'int', n_shear: 'int' = 0) -> 'Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]'",
     "eigenvalues": "property -> npt.NDArray[np.float64]",
     "frame_matrices": "(self, n_modes: 'int') -> 'Dict[str, npt.NDArray[np.float64]]'",
@@ -1803,6 +1826,7 @@
    "signature": "(stations: 'Sequence[CrossSectionModes]', step: 'float') -> 'None'",
    "members": {
     "beam_coupling": "(self) -> '_Array'",
+    "ends": "(self, n_modes: 'int', n_shear: 'int' = 0) -> 'Tuple[GBTFields, GBTFields]'",
     "stiffness": "(self, n_modes: 'int', n_shear: 'int' = 0) -> '_Array'"
    },
    "attributes": [

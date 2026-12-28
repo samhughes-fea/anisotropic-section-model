@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `WallMesh.from_thin_walled` warns of walls that are one quadratic element between two corners (`order=2` with one element per wall), and names them (D6 SM-031, #503). Such a wall locks when the section changes shape: on a 1.2 m by 0.6 m box with 8 mm walls `SectionSpectrum` then gives a slowest decay length of 0.93 m where 4.66 m is right. Order 3 or more, the default's 4 included, or two elements per wall do not lock. No result changes (#504).
+- GBT modes of neighbouring sections are joined exactly (R5 section 3.17, D6 GB-012, contract 3.24, #471). `align_gbt_pair` turned a section's modes by an orthogonal matrix, but each mode is scaled to a unit largest displacement, so modes with nearly one eigenvalue come out in other sizes on the next section. The turn now re-scales too, inside sections that change shape along their element (`gbt_neighbours`) as well as between elements, and two such elements are joined at the station they share (`SectionAnalysis.gbt_ends`). A tube 0.1 % out of round whose axis jumps along the beam is within 0.2 % of the one with a fixed axis (1.5 % off before, on prismatic elements). `Rw` and `Rm` of `align_gbt_pair` are no longer rotations, and `gbt_moments` has 120 columns. A section's own prismatic matrices do not change; results of beams whose GBT sections change along them do (#490).
+
+## [0.24.0] - 2026-12-28
+
+**Results that change.**
+
+- Thin-walled sections with a wall shorter than about 1e-3 of the section, with `wall_bending="deformable"` (the default since 0.22.0) or with `initial_curvature`: they were wrong through round-off and are now right (#499). Round cuts of the geometry kernel had an `EA` about 200 times too low. Beside thin trailing edges, with walls of about 1e-6 of the chord, the stiffness barely moves, but strains and stresses do (up to 54 % in one web). Run such sections again if their results come from 0.22.0 or 0.23.0. Other sections keep their results to round-off.
+- The through-thickness stresses `sigma_nn` and `tau_sn` inside a wall far shorter than it is thick, and the layup derivatives of `sigma_nn`, with every `wall_bending` (#500). They were round-off: inside a wall a few nanometres long a strength check could report a false failure, and on a 1 m chord with a 4 mm skin the derivatives were far too large already in a wall of 1e-4 m.
+- The Benscoter stiffness of thin-walled sections, with its wall strains, geometric terms and layup derivatives (#467): much where thick caps sit off their lines, about 4e-5 on centred thin walls. The 6 x 6 does not change.
+
+No default changes, and laminate-constitutive-model 0.14.0 is now the lowest version accepted.
+
 ### Added
 
 - Fibre angles on wall segments (#423): `segment_laminates` and `ThinWalledSection.from_layered_cut` pass the angles the geometry kernel reports for layers with a fibre rule (`CutLayerAssignment.layer_angles`, kernel decision 0051) on as `laminate_for(keys, thicknesses, z, angles=)`, in radians from the beam axis projected onto the wall, NaN for a layer without a rule. Segments without a rule are asked for as before. (#424)
@@ -30,7 +45,7 @@
 
 ### Fixed
 
-- `WallMesh.from_thin_walled` warns of walls that are one quadratic element between two corners (`order=2` with one element per wall), and names them (D6 SM-031, #503). Such a wall locks when the section changes shape: on a 1.2 m by 0.6 m box with 8 mm walls `SectionSpectrum` then gives a slowest decay length of 0.93 m where 4.66 m is right. Order 3 or more, the default's 4 included, or two elements per wall do not lock. No result changes (#504).
+- The through-thickness stresses inside a very short thin-walled wall, and their layup derivatives, are no longer round-off (R7 3.5, D6 TW-008, #500). On an aerofoil section of 1 m chord with a 4 mm skin the thickness derivative of `sigma_33` was wrong in walls of 1e-4 m and shorter, larger than the in-plane one from 1e-6 m, and `sigma_33` itself was wrong from 1e-6 m. In-plane stresses and their derivatives do not change (#501).
 - Thin-walled sections with a wall far shorter than the rest have the right stiffness and strains (R2 3.10, D6 TW-007, #498). With `wall_bending="deformable"`, the default since 0.22.0, and with `initial_curvature`, one such wall lost the other walls' stiffness to round-off, without a warning. A 1 m round cut with two walls of 5e-9 m had 0.5 % of its `EA`; a wall of 1e-6 of the chord at a trailing edge left the stiffness right and a web's strains 54 % off. Sections without walls under 1e-3 of their size keep their results to round-off (#499).
 - `SectionMesh.from_kernel` and `SolidSection.from_kernel_mesh` warn when a layer's fibres follow a rule in the geometry (`LayerExtent.fibre`), and name the layers (D6 SM-030, #494). The solid engine does not read those angles: the plies keep the angles of their laminates. No result changes (#495).
 - The thin-walled Benscoter stiffness bends the walls where the warping amplitude changes along the beam (R4.1, D6 GB-011, #464), so `benscoter_stiffness[7, 7]` is `warping_constant`, and `warping_inertia` takes the warping through the walls' thickness. It matters where laminates sit off their lines: on a box with caps inside their lines and `junctions="faces"`, `K[7, 7]` goes from 0.88 to 1.005 of the solid section's with 20 mm caps and from 0.60 to 0.994 with 70 mm. On centred thin walls it moves by the thickness squared (4e-5 on an I-beam with 2 mm walls). `benscoter_wall_strains_at`, `benscoter_geometric_terms` and the layup derivatives change with it; the 6 × 6, the Vlasov stiffness, GBT and the solid section do not. The 0.23.0 entry on GBT walls (#453) says that the Benscoter stiffness already bent its walls; it did not (#467).

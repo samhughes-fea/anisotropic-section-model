@@ -17,7 +17,8 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
-| [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | Unreleased |
+| [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
+| [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | 0.22.0 |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | 0.22.0 |
 | [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | 0.22.0 |
@@ -49,7 +50,7 @@ requests.
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
-| [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | Unreleased |
+| [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
@@ -61,7 +62,8 @@ requests.
 | [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | 0.22.0 |
 | [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
 | [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
-| [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | Unreleased |
+| [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
+| [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #471 | Unreleased |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -171,6 +173,27 @@ section 3b says so.
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
 
+### TW-008
+
+**Status:** Fixed 2026-12-27 ([#500](https://github.com/samhughes-fea/anisotropic-section-model/issues/500), [#501](https://github.com/samhughes-fea/anisotropic-section-model/pull/501)).
+
+**Symptom.** Inside a wall far shorter than it is thick, with every `wall_bending`. On an aerofoil section of 1 m chord
+with a 4 mm skin the thickness derivative of `sigma_33` was wrong from a wall of 1e-4 m, and larger than the
+in-plane one from 1e-6 m. `sigma_33` itself was 1.3 kPa instead of 6 Pa at 1e-6 m and 1.6 GPa at
+5e-9 m, where `tau_sn` was wrong too. The in-plane stresses, their derivatives and the walls beside it were right.
+
+**Root cause.** The wall strains are differences over the wall's length, and `sigma_nn` takes two more rates along it.
+`wall_point_stress_derivative` still took them from the stencil 0.001 of the wall wide that [TW-005](#tw-005)
+replaced for the stresses. Below about 1e-6 m the strains' round-off is all that is left of the rates, however
+they are taken.
+
+**Fix.** The derivative takes its rates from the same polynomial as the stress. The strains of an element shorter than 1e-3 of
+the wall's thickness are taken as linear along it, and of one shorter than 2e-5 as uniform (`stress_recovery._field_rates`,
+R7 section 3.5). What that leaves out was at most 4e-5 of the in-plane stress in `sigma_33` and 3e-3 in the transverse shears on
+that section.
+
+**Regression tests.** `tests/test_thin_walled_tiny_walls.py::test_through_thickness_stresses_inside_a_tiny_wall` fails before the fix.
+
 ### TW-007
 
 **Status:** Fixed 2026-12-27 ([#498](https://github.com/samhughes-fea/anisotropic-section-model/issues/498), [#499](https://github.com/samhughes-fea/anisotropic-section-model/pull/499)).
@@ -191,9 +214,7 @@ the near end carried rigidly (`thin_walled.in_plane.FrameNodes`, R2 (R2.17a)), s
 shared unknown. The curved section's system is also scaled before it is factored. Sections without such walls keep
 their results to round-off.
 
-**What is left.** The through-thickness stresses `tau_sn` and `sigma_nn` *inside* a wall of a few nanometres are
-still round-off, with every `wall_bending`: they are `s` rates of the wall's strains. At 1e-6 of the section they are
-right to 1e-4 of the in-plane stress. The walls beside it are not affected.
+The through-thickness stresses inside such a wall are [TW-008](#tw-008).
 
 **Regression tests.** `tests/test_thin_walled_tiny_walls.py`; all but its check of the 2D section fail before the fix.
 
@@ -1166,6 +1187,31 @@ the wall's first and second mass moments; the layup derivatives follow.
 `tests/test_thin_walled_section_analysis.py`
 (`test_the_benscoter_warping_stiffness_of_an_i_beam_has_the_secondary_warping`). On the boxes the stiffness
 is within 0.7 % of the solid section's and the inertia within 2.6 %.
+
+### GB-012
+
+**Status:** Fixed, found 2026-12-27 ([#471](https://github.com/samhughes-fea/anisotropic-section-model/issues/471)).
+
+**Symptom.** A GBT beam whose section changes along it did not join the same fields at its nodes. A
+tube 0.1 % out of round whose long axis jumps by 37° at mid-span (16 walls, 2 modes, prismatic elements,
+pinched at the tip) did 1.5 % less work than the tube with a fixed axis, at any number of elements.
+
+**Root cause.** The turn between two sections was orthogonal, and the modes are not orthonormal: each is
+scaled to a unit largest displacement, so the two modes of a pair with nearly one eigenvalue come
+out at any angle and in other sizes on the next section. The same turn was used at the joints
+(`align_gbt_pair`) and inside a section that changes shape (`TaperedCrossSectionModes`). The two
+belong together: re-scaling at the joints alone makes the amplitudes drift from the fields the
+element's rates are for (0.2 of a mode over a laminated two-cell box, at 20, 40 and 80 elements).
+
+**Fix.** One turn for both, `gbt_alignment.metric_turn` (R5.23), exact where two sets of modes span
+one space. Two elements are joined at the station they share, where both hold the same modes
+(`SectionAnalysis.gbt_ends`, contract 3.24), so what one element's rates assume is what its neighbour
+takes over.
+
+**Verification.** `tests/test_gbt_alignment.py` (`test_modes_of_unequal_size_are_turned_exactly`,
+`test_tapered_elements_are_joined_without_drift`,
+`test_a_beam_does_not_depend_on_the_bases_its_sections_were_built_with`) and `tests/test_gbt_taper.py`
+(`test_the_stations_own_bases_do_not_matter`). The tube is within 0.2 % for both kinds of element.
 
 ## Closed forms (CF)
 
