@@ -203,7 +203,7 @@ def section_mesh_from_cut(
 
     .. deprecated:: 0.22.0
        Removed once the geometry kernel's mesher handles the sections this one does, not
-       before 0.25.0; ASM then builds no section geometry of its own. Mesh the cut with the
+       before 0.26.0; ASM then builds no section geometry of its own. Mesh the cut with the
        kernel (``implicit_geometry_kernel.mesh.section_solid_mesh``, with
        ``split=solid.from_kernel.kernel_layer_split(cut, laminates)``) and bind it with
        ``SectionMesh.from_kernel``. The two differ: the kernel's mesh is on the regions
@@ -241,7 +241,7 @@ def section_mesh_from_cut(
         ``tie_points`` (the mesh conforms, so it has no ties).
     """
     warnings.warn("solid.from_geometry.section_mesh_from_cut is deprecated and will be removed once the "
-                  "geometry kernel's mesher handles the sections this one does, not before 0.25.0: mesh the cut "
+                  "geometry kernel's mesher handles the sections this one does, not before 0.26.0: mesh the cut "
                   "with implicit_geometry_kernel.mesh.section_solid_mesh (split=solid.from_kernel."
                   "kernel_layer_split(cut, laminates)) and bind it with SectionMesh.from_kernel",
                   DeprecationWarning, stacklevel=2)

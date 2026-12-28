@@ -243,11 +243,11 @@ def test_asms_own_section_mesher_is_deprecated():
     from anisotropic_section_model.solid.compare import compare_cut
 
     cut = cut_of("0A-LC-0R")
-    with pytest.warns(DeprecationWarning, match="section_mesh_from_cut is deprecated.*not before 0.25.0.*SectionMesh.from_kernel"):
+    with pytest.warns(DeprecationWarning, match="section_mesh_from_cut is deprecated.*not before 0.26.0.*SectionMesh.from_kernel"):
         own = section_mesh_from_cut(cut, LAMINATES, element_size=H, velocities=False)
-    with pytest.warns(DeprecationWarning, match="SolidSection.from_cut is deprecated.*not before 0.25.0.*from_kernel_mesh"):
+    with pytest.warns(DeprecationWarning, match="SolidSection.from_cut is deprecated.*not before 0.26.0.*from_kernel_mesh"):
         SolidSection.from_cut(cut, LAMINATES, element_size=H, velocities=False)
-    with pytest.warns(DeprecationWarning, match="compare_cut without mesh=.*not before 0.25.0"):
+    with pytest.warns(DeprecationWarning, match="compare_cut without mesh=.*not before 0.26.0"):
         old = compare_cut(cut, LAMINATES, element_size=H)
     assert len(own.elements) > 0
 
