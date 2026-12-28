@@ -17,6 +17,8 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
+| [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | 0.22.0 |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | 0.22.0 |
 | [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | 0.22.0 |
@@ -48,6 +50,7 @@ requests.
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
 | [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
+| [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -58,7 +61,7 @@ requests.
 | [GB-008](#gb-008) | GBT | The GBT section of walls offset from their lines was too stiff in shear (1.3 times on an aerofoil with thick caps) | Fixed | #413 | 0.22.0 |
 | [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
 | [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
-| [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | Unreleased |
+| [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -167,6 +170,51 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+
+### TW-008
+
+**Status:** Fixed 2026-12-27 ([#500](https://github.com/samhughes-fea/anisotropic-section-model/issues/500), [#501](https://github.com/samhughes-fea/anisotropic-section-model/pull/501)).
+
+**Symptom.** Inside a wall far shorter than it is thick, with every `wall_bending`. On an aerofoil section of 1 m chord
+with a 4 mm skin the thickness derivative of `sigma_33` was wrong from a wall of 1e-4 m, and larger than the
+in-plane one from 1e-6 m. `sigma_33` itself was 1.3 kPa instead of 6 Pa at 1e-6 m and 1.6 GPa at
+5e-9 m, where `tau_sn` was wrong too. The in-plane stresses, their derivatives and the walls beside it were right.
+
+**Root cause.** The wall strains are differences over the wall's length, and `sigma_nn` takes two more rates along it.
+`wall_point_stress_derivative` still took them from the stencil 0.001 of the wall wide that [TW-005](#tw-005)
+replaced for the stresses. Below about 1e-6 m the strains' round-off is all that is left of the rates, however
+they are taken.
+
+**Fix.** The derivative takes its rates from the same polynomial as the stress. The strains of an element shorter than 1e-3 of
+the wall's thickness are taken as linear along it, and of one shorter than 2e-5 as uniform (`stress_recovery._field_rates`,
+R7 section 3.5). What that leaves out was at most 4e-5 of the in-plane stress in `sigma_33` and 3e-3 in the transverse shears on
+that section.
+
+**Regression tests.** `tests/test_thin_walled_tiny_walls.py::test_through_thickness_stresses_inside_a_tiny_wall` fails before the fix.
+
+### TW-007
+
+**Status:** Fixed 2026-12-27 ([#498](https://github.com/samhughes-fea/anisotropic-section-model/issues/498), [#499](https://github.com/samhughes-fea/anisotropic-section-model/pull/499)).
+
+**Symptom.** A 1 m round cut of the geometry kernel with two walls of 5.2e-9 m had an `EA` of 2.21e6 N with
+`wall_bending="deformable"`, the default, and 4.83e8 N with the rigid options. No warning. The strains go
+wrong before the stiffness: with a wall of 1e-6 of the chord beside the trailing edge of an aerofoil section,
+the stiffness was within 0.05 % while the skin's strains were 6 % off and the web's 54 %. With
+`initial_curvature`, whatever `wall_bending`, the stiffness was 1.5 % off from a wall of 1e-5 of the section.
+
+**Root cause.** Round-off. The section moves in its plane as a frame, and a frame element's bending stiffness
+grows as `1 / length^3`. On the unknowns its ends share with longer walls it swamped their stiffness. The
+solver only looked for a singular matrix. The frame came with #382 (0.22.0), and with the curved
+sections' ring before that.
+
+**Fix.** The far end of an element shorter than 1e-3 of the section takes as unknowns its movement relative to
+the near end carried rigidly (`thin_walled.in_plane.FrameNodes`, R2 (R2.17a)), so nothing large stands on a
+shared unknown. The curved section's system is also scaled before it is factored. Sections without such walls keep
+their results to round-off.
+
+The through-thickness stresses inside such a wall are [TW-008](#tw-008).
+
+**Regression tests.** `tests/test_thin_walled_tiny_walls.py`; all but its check of the 2D section fail before the fix.
 
 ### TW-006
 
@@ -810,6 +858,28 @@ thicker one under a web, joints of four or more walls, and joints with no room f
 **Verification.** `tests/test_wall_feet.py`: the shear stiffnesses are those of an independent
 tensor-grid mesh within 1 %, with 4 mm and with 30 mm flanges; the order of the walls no
 longer matters; the corner's angle in closed form.
+
+### SM-030
+
+**Status:** Fixed in #495 by a warning, found 2026-12-27 ([#494](https://github.com/samhughes-fea/anisotropic-section-model/issues/494)).
+Reading the angles is [#493](https://github.com/samhughes-fea/anisotropic-section-model/issues/493).
+
+**Symptom.** `SectionMesh.from_kernel` gives a ply its laminate's angle where the layer's fibres follow a rule
+in the geometry (`LayerExtent.fibre`), and says nothing. A NACA 0024 section with 8 mm carbon caps laid 30° off the span by a
+rule, whose laminate says 0°, has 2.7 times the right EA, 3.3 times the flapwise EI and 0.87 of GJ.
+
+**Root cause.** The kernel's solid section mesh reports no fibre angles, as its shell mesh and its section cuts do, and
+ASM did not look at the rule.
+
+**Fix.** A `UserWarning` names the layers. It is not an error: such calls ran before, the rest of the section is right,
+and a laminate may hold the rule's angle at this section on purpose. No result changes.
+
+**What the full fix needs.** From the kernel: an angle for each wall element of `section_solid_mesh`, and its rates along the
+span and with the layup. Here: that angle in `SectionMesh.theta`, `laminate_for(..., angles=)` for each column of
+elements as in `segment_laminates`, and every reader of a ply's angle (stresses, failure, eigenstrains,
+ply-angle derivatives, exports) taking the element's instead of the laminate's.
+
+**Regression test.** `tests/test_solid_section_layer_extents.py::test_a_fibre_rule_is_not_ignored_in_silence`.
 
 ## GBT and restrained torsion (GB)
 

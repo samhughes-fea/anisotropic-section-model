@@ -59,8 +59,8 @@
   Plies that end inside a wall need a kernel with `section_solid_mesh(extents=)` and
   `laminate_for=` ([U3](U3_how_to.md)). A layer key that has different plies in different
   stacks leaves the mesh without thickness velocities (ply angles still have derivatives),
-  and the kernel's fibre angles along a wall are not read: every ply has the angle its
-  laminate gives it.
+  and the kernel's fibre angles along a wall are not read (#493): every ply has the angle its
+  laminate gives it, and a layer with a fibre rule (`LayerExtent.fibre`) gives a warning.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
