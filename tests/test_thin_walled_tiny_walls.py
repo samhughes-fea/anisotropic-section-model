@@ -7,6 +7,8 @@ import numpy as np
 import pytest
 from laminate_constitutive_model import HygrothermalProperties, HygrothermalState
 
+from anisotropic_section_model.ply_failure import material_strength
+from anisotropic_section_model.section_strength import SectionStrength
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -134,3 +136,18 @@ def test_a_round_cut_of_the_geometry_kernel(ratio):
     moving, rigid = (ThinWalledSection.from_geometry(cut, laminates, wall_bending=b).analysis.classical_stiffness
                      for b in ("deformable", "restrained"))
     assert np.diag(moving) == pytest.approx(np.diag(rigid), rel=2e-3)
+
+
+@pytest.mark.parametrize("hoop", ["deformable", "restrained"])
+@pytest.mark.parametrize("tiny", [1e-5, *TINY])
+def test_through_thickness_stresses_inside_a_tiny_wall(tiny, hoop):
+    """TW-008: ``sigma_33`` takes two rates along the wall, which were the strains' round-off. It and the
+    transverse shears stay far below the in-plane stress, and their derivatives below its derivatives."""
+    an = _analysis(_aerofoil(tiny), hoop=hoop)
+    check = SectionStrength.from_thin_walled(an, material_strength(Xt=1e9, Xc=6e8, Yt=5e7, Yc=1.5e8, S12=7e7),
+                                             points_per_wall=1, walls=[1])
+    for stress in (check.stresses(FORCES), check.stress_derivative(LayupParameter(1, 1, "thickness"), FORCES),
+                   check.stress_derivative(LayupParameter(1, 0, "angle"), FORCES)):
+        largest = np.abs(stress).max(axis=0)
+        assert largest[2] < 1e-3 * largest[0]
+        assert largest[3:5].max() < 2e-2 * largest[0]

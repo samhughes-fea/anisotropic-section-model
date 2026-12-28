@@ -17,6 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | Unreleased |
 | [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | Unreleased |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | 0.22.0 |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | 0.22.0 |
@@ -170,6 +171,27 @@ section 3b says so.
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
 
+### TW-008
+
+**Status:** Fixed 2026-12-27 ([#500](https://github.com/samhughes-fea/anisotropic-section-model/issues/500), [#501](https://github.com/samhughes-fea/anisotropic-section-model/pull/501)).
+
+**Symptom.** Inside a wall far shorter than it is thick, with every `wall_bending`. On an aerofoil section of 1 m chord
+with a 4 mm skin the thickness derivative of `sigma_33` was wrong from a wall of 1e-4 m, and larger than the
+in-plane one from 1e-6 m. `sigma_33` itself was 1.3 kPa instead of 6 Pa at 1e-6 m and 1.6 GPa at
+5e-9 m, where `tau_sn` was wrong too. The in-plane stresses, their derivatives and the walls beside it were right.
+
+**Root cause.** The wall strains are differences over the wall's length, and `sigma_nn` takes two more rates along it.
+`wall_point_stress_derivative` still took them from the stencil 0.001 of the wall wide that [TW-005](#tw-005)
+replaced for the stresses. Below about 1e-6 m the strains' round-off is all that is left of the rates, however
+they are taken.
+
+**Fix.** The derivative takes its rates from the same polynomial as the stress. The strains of an element shorter than 1e-3 of
+the wall's thickness are taken as linear along it, and of one shorter than 2e-5 as uniform (`stress_recovery._field_rates`,
+R7 section 3.5). What that leaves out was at most 4e-5 of the in-plane stress in `sigma_33` and 3e-3 in the transverse shears on
+that section.
+
+**Regression tests.** `tests/test_thin_walled_tiny_walls.py::test_through_thickness_stresses_inside_a_tiny_wall` fails before the fix.
+
 ### TW-007
 
 **Status:** Fixed 2026-12-27 ([#498](https://github.com/samhughes-fea/anisotropic-section-model/issues/498), [#499](https://github.com/samhughes-fea/anisotropic-section-model/pull/499)).
@@ -190,9 +212,7 @@ the near end carried rigidly (`thin_walled.in_plane.FrameNodes`, R2 (R2.17a)), s
 shared unknown. The curved section's system is also scaled before it is factored. Sections without such walls keep
 their results to round-off.
 
-**What is left.** The through-thickness stresses `tau_sn` and `sigma_nn` *inside* a wall of a few nanometres are
-still round-off, with every `wall_bending`: they are `s` rates of the wall's strains. At 1e-6 of the section they are
-right to 1e-4 of the in-plane stress. The walls beside it are not affected.
+The through-thickness stresses inside such a wall are [TW-008](#tw-008).
 
 **Regression tests.** `tests/test_thin_walled_tiny_walls.py`; all but its check of the 2D section fail before the fix.
 
