@@ -172,6 +172,15 @@ class WallLaminate:
         z = np.concatenate([[0.0], np.cumsum([p.thickness for p in plies_t])]) - 0.5 * h + float(offset)
         object.__setattr__(self, "_interfaces", z)
 
+    def with_ply_change(self, ply: int, kind: str, step: float) -> "WallLaminate":
+        """The laminate with the angle [degrees] or the thickness [m] (``kind``) of ply ``ply`` changed by
+        ``step``. The offset is held."""
+        plies = list(self.lcm_plies)
+        p = plies[ply]
+        plies[ply] = LcmPly(p.material, p.thickness + (step if kind == "thickness" else 0.0),
+                            p.angle + (step if kind == "angle" else 0.0))
+        return WallLaminate(plies, self.shear_correction, self.offset)
+
     def _key(self):
         return (tuple(_ply_key(p) for p in self.lcm_plies), self.shear_correction, self.offset)
 

@@ -111,6 +111,10 @@ def spectrum_derivative(spectrum, param) -> SpectrumDerivative:
     docstring). A tapered section's spectrum is its station's."""
     from anisotropic_section_model.solid.mode_basis import _eigenspace
 
+    from anisotropic_section_model.solid import wall_layup_derivative as walls
+
+    if walls.on_walls(spectrum.analysis, param):
+        return walls.spectrum(spectrum, param)
     an = spectrum.analysis
     modes = spectrum.modes
     nm = len(modes)

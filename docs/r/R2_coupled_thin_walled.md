@@ -1016,8 +1016,8 @@ superpose either (`SectionStrength.from_solid(loads=)`).
 `ThinWalledSectionAnalysis` and returns the section with its basis. `SolidSectionAnalysis(WallMesh, taper_rates=)`
 gives the 6 x 6 and stresses of a tapered section (3.15), its free strains, loads, decaying modes and thermal end zones
 (3.20), and a second-order taper (3.19). Spectra at a frequency or under a spin or
-prestress and a basis' geometric terms follow 3.21. Solid GBT and layup derivatives raise `NotImplementedError` for these walls until they are
-checked ([D9](../d/D9_roadmap.md)).
+prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_layup_derivatives.md) section 3.21. Solid GBT raises
+`NotImplementedError` for these walls.
 
 ## 6. Limits
 

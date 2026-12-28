@@ -276,6 +276,10 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
     from anisotropic_section_model.solid.operator_derivative import STILL, constraint_rate
     from anisotropic_section_model.solid.section_loads import _SLIGHT, SectionLoads, _extrapolate
 
+    from anisotropic_section_model.solid import wall_layup_derivative as walls
+
+    if walls.on_walls(analysis, param):
+        return walls.load_response(analysis, load, param, dload)
     an = analysis
     sl = SectionLoads(an)
     nn = an.mesh.nodes.shape[0]

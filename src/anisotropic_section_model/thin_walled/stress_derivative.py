@@ -90,13 +90,7 @@ _FREE_STEP = {"angle": 1e-2, "thickness": 1e-3}
 
 
 def _with_ply(lam: WallLaminate, k: int, kind: str, h: float) -> WallLaminate:
-    from laminate_constitutive_model import Ply
-
-    plies = list(lam.lcm_plies)
-    p = plies[k]
-    plies[k] = Ply(p.material, p.thickness + (h if kind == "thickness" else 0.0),
-                   p.angle + (h if kind == "angle" else 0.0))
-    return WallLaminate(plies, lam.shear_correction, lam.offset)
+    return lam.with_ply_change(k, kind, h)
 
 
 def _free_polys(lam: WallLaminate, state, ply: Optional[int], kind: Optional[str], degree: int):

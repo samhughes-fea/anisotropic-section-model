@@ -750,6 +750,10 @@ def mode_basis_derivative(analysis, param, kind: str = "beam", n_modes: int = 0,
 
     if kind not in ("beam", "spectral", "solid_gbt"):
         raise ValueError(f"unknown basis kind {kind!r}")
+    from anisotropic_section_model.solid import wall_layup_derivative as walls
+
+    if walls.on_walls(analysis, param):
+        return walls.mode_basis(analysis, param, kind, n_modes, loads, geometric, prestress_loads)
     ops = _Operators(analysis)
     base = solid_mode_basis(analysis, kind, n_modes, loads=loads, geometric=geometric,
                             prestress_loads=prestress_loads)
