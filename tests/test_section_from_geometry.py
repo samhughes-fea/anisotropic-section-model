@@ -10,7 +10,7 @@ from shell_fem import BladeBuilder
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel import SYSTEM_TYPE_LAYOUT_KEYS
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
-from laminate_binding import by_kind  # noqa: E402
+from laminate_binding import by_kind, by_label  # noqa: E402
 
 
 AIRFOIL = Airfoil.naca4("0024")
@@ -40,7 +40,7 @@ def _kernel_blade(geo, laminates, h=0.05, zs=(0.0, 1.0, 2.0, 3.0, 4.0), curved=T
     mesh = shell_mesh(geo, h=h, zs=list(zs))
     if curved:
         mesh = quadratic_shell_mesh(mesh, geo)
-    return BladeBuilder.from_shell_mesh(mesh, geo).build(laminates, FSDTModel())
+    return BladeBuilder.from_shell_mesh(mesh, geo).build(by_label(mesh, laminates), FSDTModel())
 
 
 @pytest.fixture(scope="module")
