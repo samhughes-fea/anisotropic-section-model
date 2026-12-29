@@ -581,6 +581,26 @@ def test_gbt_refuses_walls_that_do_not_meet():
         CrossSectionModes(an).n_rigid
 
 
+def test_gbt_of_a_box_with_every_wall_on_its_line():
+    """No wall hangs from an arm there: "faces" is "points", tapered too."""
+    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+    from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
+
+    def box(size, junctions, n_sub=1):
+        points = {1: (-0.3 * size, -0.15), 2: (0.3 * size, -0.15), 3: (0.3 * size, 0.15), 4: (-0.3 * size, 0.15)}
+        walls = WallLaminate([make_ply(GLASS, 2.5e-3, a) for a in (45, -45, -45, 45)])
+        return ThinWalledSectionAnalysis(MidlineGeometry(points, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)]),
+                                         {1: walls}, junctions=junctions, n_sub=n_sub)
+
+    for n_sub in (1, 2):
+        # a mode's sign is free
+        faces, points = (np.abs(CrossSectionModes(box(1.0, j, n_sub)).stiffness(2)) for j in ("faces", "points"))
+        np.testing.assert_allclose(faces, points, rtol=0, atol=1e-9 * points.max())
+    faces, points = (np.abs(TaperedCrossSectionModes([CrossSectionModes(box(1.0 + 0.01 * k, j)) for k in range(-2, 3)], 0.1).stiffness(2))
+                     for j in ("faces", "points"))
+    np.testing.assert_allclose(faces, points, rtol=0, atol=1e-7 * points.max())
+
+
 def test_what_gbt_does_not_build_yet_says_so():
     from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
     from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, _section_derivative,

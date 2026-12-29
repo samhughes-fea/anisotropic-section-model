@@ -1520,7 +1520,9 @@ of the warping amplitude from the twist rate therefore also twists the walls, $\
 **Fix.** The term is in `benscoter_stiffness` (R4 section 3.1), in the prismatic and tapered GBT sections (R5.19a), in their strains, and in the layup
 derivatives of both. The beam's own stress does no work on it. The first version
 took every wall as straight, and the shell check of a tube that changes from a circle to an ellipse caught it (torque 4.0 % off in place of 3.5 %): a round tube does not
-warp. Straight walls that carry on now take the curvature of the curve they draw (R4.1a).
+warp. Straight walls that carry on now take the curvature of the curve they draw (R4.1a). Two more faults of earlier versions of the
+fix, none of them released: a wall's curvature came from its own length, so slivers of a blade cut (5 nm) counted as sharp bends and made $S$ wrong; and the GBT section stopped
+with an error with `junctions="faces"` where every wall is centred on its line. The curvature now comes from the turn between two walls over the length of both.
 
 **Stored results.** Six worked examples, stored again; all their checks pass at their tolerances. $S$ of the isotropic boxes of 03 and 08 moves by up to 0.11 %, towards the 2D section.
 In 10 the beam's twist rate moves by at most 0.003 %. The restrained-warping decay length of the blade section of 18 and 19 goes from 0.22 to 0.21 chords. In 19 a square
@@ -1533,7 +1535,8 @@ they compared the warping stiffness and inertia ([GB-011](#gb-011)), not $S$. No
 
 **Regression tests.** In `tests/test_thin_walled_junctions.py`: `test_the_warping_shear_of_caps_off_their_lines_is_the_solid_sections`,
 `test_the_warping_stiffness_does_not_depend_on_where_the_lines_are`, `test_the_warping_shear_of_a_curved_wall_in_straight_pieces` and `test_the_gbt_section_has_the_benscoter_warping_shear`; in
-`tests/test_thin_walled_derivatives.py`: `test_gbt_matrices_of_walls_off_their_lines`.
+`tests/test_thin_walled_derivatives.py`: `test_gbt_matrices_of_walls_off_their_lines`. For the faults of the earlier versions: `tests/test_line_curvature.py`,
+`tests/test_thin_walled_tiny_walls.py::test_the_section_is_the_one_without_them` and `tests/test_thin_walled_junctions.py::test_gbt_of_a_box_with_every_wall_on_its_line`.
 
 ## Closed forms (CF)
 

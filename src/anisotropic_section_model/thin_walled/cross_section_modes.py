@@ -566,8 +566,9 @@ class CrossSectionModes:
         at, along = np.r_[:6, 6 + p:6 + 2 * p], np.arange(6, 6 + p)
         if self._n_field > self.analysis.n_dof:
             jump = self._arm_deviation(p)[0]
-            shear = shear + sum(w * part * law[1] * g.arm_shear for (w, part, law, _, _), g in zip(rows, self.analysis._gauss_points)
-                                if g.arm_shear is not None) @ jump
+            for (w, part, law, _, _), g in zip(rows, self.analysis._gauss_points):
+                if g.arm_shear is not None:                    # none where every wall is centred on its line
+                    shear = shear + w * part * law[1] * g.arm_shear @ jump
         cross = np.outer(kxs, shear)
         K[np.ix_(at, at)] += own * np.outer(kxs, kxs) + cross + cross.T
         K[np.ix_(at, along)] += np.outer(kxs, axial)

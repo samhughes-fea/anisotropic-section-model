@@ -105,6 +105,7 @@ import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.stage_log import stage
 from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_density
+from anisotropic_section_model.thin_walled.line_curvature import line_curvature
 from anisotropic_section_model.thin_walled.thin_walled_geometry import (
     MidlineGeometry,
 )
@@ -1282,27 +1283,8 @@ class ThinWalledSectionAnalysis:
 
     @cached_property
     def _turning(self) -> Dict[int, float]:
-        """``{wall id: curvature}`` [1/m] of the curve that the wall is a straight piece of: half the turn at either end
-        where two walls carry on (``junctions.CARRY_ON``), over its length. 0 between sharp corners."""
-        from anisotropic_section_model.thin_walled.junctions import _joint_kind
-
-        sec = self.section
-        at: Dict[int, List[Tuple[Any, int]]] = {}
-        for w in sec.walls:
-            at.setdefault(w.start, []).append((w, 0))
-            at.setdefault(w.end, []).append((w, 1))
-        turn = {w.wall_id: 0.0 for w in sec.walls}
-        for ends in at.values():
-            out = np.array([(1.0 - 2.0 * e) * sec.tangent(w) for w, e in ends])
-            kind = _joint_kind(out)
-            if kind is None or not kind.carry:
-                continue
-            i, j = kind.pair
-            angle = float(np.arctan2(out[j][0] * out[i][1] - out[j][1] * out[i][0], -(out[i] @ out[j])))   # in along i, out along j
-            for k, sign in ((i, 1.0), (j, -1.0)):
-                w, e = ends[k]
-                turn[w.wall_id] += 0.5 * angle * sign * (2.0 * e - 1.0)
-        return {i: a / sec.length(sec.wall(i)) for i, a in turn.items()}
+        """``{wall id: curvature}`` [1/m] of the curve that the wall is a straight piece of (``line_curvature``)."""
+        return line_curvature(self.section)
 
     def _warping_twist_at(self, g: _GaussPoint) -> float:
         """How much the torsional warping of a unit twist rate twists the wall at a Gauss point, as a part of the ``1`` of a

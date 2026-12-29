@@ -69,7 +69,8 @@ $$
 
 with $\gamma_1$ the shear of the line in a unit Saint-Venant twist. A round tube has $\gamma_1 = R$ and does not warp at all;
 a slit one has $\gamma_1 = 0$ and twists as a strip. A curve is drawn here as straight walls: where two of them carry on, within 30° of a straight line,
-half of the turn goes to each, over its length, as $1/R$. At sharper corners the walls are straight. An ellipse of half axes 1 and
+the turn between them is that of two chords $a$ and $b$ of an arc, $(a + b)/2R$, and each end of a wall gives half of its $1/R$. Pieces in
+line count as one wall, and walls under a thousandth of the length of one beside them as a point. At sharper corners the walls are straight. An ellipse of half axes 1 and
 0.95 m with a 0.1 m wall has $S$ within 2 % of the 2D section's this way; as straight walls it would be 3.6 times too stiff.
 
 With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma} - (1-\gamma_1/R)\,\mathbf{e}_{\kappa_{xs}},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
