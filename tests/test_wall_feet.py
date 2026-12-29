@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
-from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 
 A, H, YW = 0.2, 0.1, 0.05                      # half width, half height, position of the inner web [m]
@@ -198,3 +198,25 @@ def test_a_joint_without_room_is_tied():
     """A flange wall shorter than the web's half thickness cannot carry its foot."""
     section, laminates = _joint(web=(0.3,))
     assert SectionMesh.from_thin_walled(section, laminates, elements_along=2).ties
+
+
+@pytest.mark.parametrize("offsets", [(-1, 0, 0, 0), (0, 0, 1, 0), (1, -1, 1, -1), (1e-3, 0, 0, 0)])
+def test_a_corner_of_two_offsets_is_never_left_open(offsets):
+    """Walls of one stack whose laminates sit at different offsets [mm]: mitred, their plies would not meet and nothing else would join
+    them, so the box is refused (SM-048). Standing on each other's faces or tied, the walls make a closed box, whose torsional
+    stiffness is within 2 % of thin walls'. With one offset for all it is mitred."""
+    box = MidlineGeometry({1: (0.0, 0.0), 2: (1.0, 0.0), 3: (1.0, 0.4), 4: (0.0, 0.4)}, [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)])
+
+    def gj(offsets, junctions):
+        laminates = {i: _wall(3e-3, offset=1e-3 * o) for i, o in enumerate(offsets, 1)}
+        mesh = SectionMesh.from_thin_walled(box, laminates, elements_along=6, junctions=junctions)
+        assert mesh.n_parts() == 1
+        return SolidSectionAnalysis(mesh).stiffness[5, 5] / ThinWalledSectionAnalysis(box, laminates).stiffness[5, 5]
+
+    points = ", ".join(str(p) for p in range(1, 5) if offsets[p - 1] != offsets[p - 2])
+    for junctions in ("auto", "mitre"):
+        with pytest.raises(ValueError, match=f"section points {points} cannot be mitred"):
+            gj(offsets, junctions)
+        assert gj((1, 1, 1, 1), junctions) == pytest.approx(1.0, abs=0.02)
+    for junctions in ("butt", "tie"):
+        assert gj(offsets, junctions) == pytest.approx(1.0, abs=0.02)
