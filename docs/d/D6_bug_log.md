@@ -1044,10 +1044,12 @@ the limit is the theory's and stays.
 several times too large, without a warning. `SolidSectionAnalysis.between` does the same.
 
 **Effect on results.** A made-up thin elliptical tube with a chord slope of up to 0.68 and walls of 6, 12 and 24 mm (R9
-section 3.9): its tip deflection under its own weight is 1.40 times a shell model's edgewise and 1.01 flapwise, against a shell whose
-sections keep their shape. At 2.15 m from the root the edgewise bending compliance is 9 times the prismatic section's, and the
-twist compliance 238 times. `taper_order=2` gives 1.17. Prismatic sections with `solid_section_taper` or `section_taper` are not affected
-(1.01).
+section 3.9): its tip deflection under its own weight is 1.4 to 2.0 times a shell model's edgewise and 1.01 flapwise, against a shell whose
+sections keep their shape. The compliances peak sharply at a few stations, so the ratio depends on where the integration points fall. At
+2.15 m from the root the edgewise bending compliance is 9 to 40 times the prismatic section's, by the number of walls, and the twist
+compliance over 100 times. `taper_order=2` gives 1.2 to 1.5, and with `taper_accelerations` it can be wrong by orders of magnitude where the taper
+starts. Prismatic sections with `solid_section_taper` or `section_taper` are not affected (1.01), but have an error of
+their own on steep tapers, which R9 section 3.9 now states.
 
 **How to reproduce.** The script in [#582](https://github.com/samhughes-fea/anisotropic-section-model/issues/582).
 
@@ -1063,7 +1065,7 @@ alike, so the equations are right to their order. `corners="rigid"` and `"strain
 warning. The layup derivatives of a tapered section are those of the solution it warns about.
 
 **Fix.** The solve finds the slowest decay rate where the taper's own warping has more than a tenth of a section force's energy, and warns if the
-section changes its shape faster than a tenth of it. The message names the section forces and what to use instead. No result changes. R9 section 3.9 gives the
+section changes its shape faster than a tenth of it, or the root of the taper's own change is. The message names the section forces and what to use instead. No result changes. R9 section 3.9 gives the
 limit, its evidence and the range of the Resal coupling.
 
 **Check.** `tests/test_taper_too_fast.py`.

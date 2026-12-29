@@ -1264,7 +1264,17 @@ class SolidSectionAnalysis:
 
     def _shape_rate(self) -> float:
         """How fast the section changes its shape along the tapered beam [1/length]: the largest
-        rate of a material point over the section's half size, without the section's rigid motion."""
+        rate of a material point over the section's half size, without the section's rigid motion.
+        With ``taper_accelerations`` at least the root of the same measure of them."""
+        rate = self._shape_change()
+        if self.taper_accelerations is None:
+            return rate
+        flare = SolidSectionAnalysis(self.mesh, taper_rates=self.taper_accelerations)
+        return max(rate, float(np.sqrt(flare._shape_change())))
+
+    def _shape_change(self) -> float:
+        """The largest ``taper_rates`` of a material point over the section's half size, without the
+        section's rigid motion."""
         r = np.array([(p.y, p.z) for p in self._points])
         V = np.array([p.rate for p in self._points])
         r = r - r.mean(axis=0)

@@ -44,6 +44,16 @@ def test_a_fast_taper_warns(order):
         assert F[5, 5] > 3.0 * SolidSectionAnalysis(tube()).flexibility[5, 5]
 
 
+def test_a_taper_that_changes_fast_warns():
+    """Where a taper starts its rate is small and its change is not, which enters at second order."""
+    h = 1e-3
+    flare = (tube(h).nodes - tube(-h).nodes) / (2 * h)            # the same change of shape, per length twice
+    an = tapered(1e-6, taper_order=2, taper_accelerations=flare)
+    assert an._shape_rate() == pytest.approx((WIDEN / CHORD) ** 0.5, rel=0.05)
+    with pytest.warns(UserWarning, match="too fast along the beam"):
+        an.flexibility
+
+
 def test_a_slow_taper_does_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
