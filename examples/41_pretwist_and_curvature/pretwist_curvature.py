@@ -6,7 +6,7 @@ sweep). ASM has two models of that, both per station, from the local rates alone
 
 - ``SectionAnalysis.with_pretwist(k)`` (R9.2): the station modifier. Each fibre lies on a
   helix, so a change of twist rate stretches it by ``k r^2 kappa_Z``. First order in
-  ``k r``; the section's warping is the straight one's.
+  ``k r`` on thin open sections; the warping's part is left out (D6 SA-005).
 - ``SolidSectionAnalysis(mesh, initial_curvature=(k_X, k_Y, k_Z))`` (R12): the 2D section
   solved on the twisted and curved beam, with nothing truncated in the rate times the
   section size.

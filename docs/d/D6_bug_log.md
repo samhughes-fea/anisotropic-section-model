@@ -17,7 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [SA-004](#sa-004) | section analysis | The axial points of `from_isotropic` sum to the wrong axial stiffness unless the section is a rectangle, so `with_pretwist`, `with_curvature` and the quartic term are off | Fixed | #627 | Unreleased |
-| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open | – | – |
+| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, fixed for `from_isotropic` | #629 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
@@ -213,7 +213,7 @@ curvature's leading terms and a circle's Winkler integral. 23 of them fail witho
 
 ### SA-005
 
-**Status:** Open, found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
+**Status:** Open for thin-walled and 2D sections, fixed for `from_isotropic` (#629). Found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
 
 **Affected.** 0.2.0, the first release with `with_pretwist`, to 0.25.0. Sections from
 `from_isotropic`, `from_thin_walled` and `from_solid`. Sections solved with their twist
@@ -230,15 +230,21 @@ same cause. `EA`, `EI` and `G J_t` of the straight section are right.
 
 **Reproduction.** The script in #628.
 
-**Root cause.** The fibre strain $k r^2 \phi$ leaves out the warping $\omega\,\phi$. The warping pattern turns
-with the section, so along the beam it strains the fibres by $k\,(z\,\omega_{,y} - y\,\omega_{,z})\,\phi$, first
-order in $k$ like the rest. The docstring called it second order. It vanishes only where the wall is
-thin and open.
+**Root cause.** The modifier takes the fibre strain as $k r^2 \phi$ and leaves out the warping. The warping
+pattern turns with the section, which strains the fibres by $k\,(z\,\omega_{,y} - y\,\omega_{,z})\,\phi$ in all
+(R9.2a). That equals $k r^2 \phi$ only where the walls are thin and open. The docstring called the
+warping's part second order in $k$; it is first order.
 
 **Why the tests missed it.** The closed-form checks (Rosen's strip, example 41) use thin strips.
 Example 40 compares boxes in normalised terms at 0.003 rad/m, where the coupling itself is under 1 %.
 `test_open_section_agrees_with_the_station_modifier_and_a_closed_one_does_not` measured the gap on a
 box and took it for a limit of the modifier, as U7 and R12 did.
+
+**Fix, `from_isotropic`.** It knows $J_t$, so the stretch $k r^2$ is multiplied by $1 - J_t/I_p$ (R9 section
+3.1): the coupling is exact, the twist stiffness an estimate. Tests in `tests/test_isotropic_sections.py`
+against the 2D and the thin-walled engine solved with the twist, and a circle. Thin-walled and 2D
+sections stay open; the docstring and U7 say how far off they are and to solve them with
+`initial_curvature`.
 
 **Similar code.** `with_curvature` has no such term to first order: extension and bending have no
 warping of their own there. The quartic term is of rigid sections by definition (R11).

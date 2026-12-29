@@ -1145,9 +1145,19 @@ class SectionAnalysis:
         to every stiffness carrying ``kappa_Z`` (the 6 x 6, classical, Benscoter, third-order
         and GBT ones). The integrals use ``axial_points``. This is the extension-twist coupling
         of a pretwisted strip (Rosen 1980; Hodges 2006, sec. 3.4); the frame's own turning
-        along the beam is in the element geometry, not here. As for the Benscoter warping, the
-        helical stretch of the warping and distortional fields is left out (``k`` times their
-        axial strain: second order in ``k r`` for the slender blades it is meant for).
+        along the beam is in the element geometry, not here.
+
+        The section's warping turns with it and stretches the fibres too, to the same order in
+        ``k``: the coupling of an isotropic section is ``k E (I_p - J_t)`` and not ``k E I_p``
+        (R9 section 3.1). A ``from_isotropic`` section knows ``J_t`` and has it: ``r^2`` above is
+        multiplied by ``1 - J_t / (I_XX + I_YY)``, which makes the coupling exact and the twist
+        stiffness an estimate that is exact for a thin strip and for a circle.
+
+        Sections from ``from_thin_walled`` and ``from_solid`` do not have it yet (D6 SA-005).
+        Theirs is right for thin open walls and too large otherwise: 2.4 times on a closed box
+        twice as wide as deep, 6.4 on a square bar, and a round tube should have none. Solve
+        such a section with ``initial_curvature`` instead. The warping of the Benscoter and
+        distortional fields is left out as well.
 
         A section that already carries a pretwist (``pretwist``, from an earlier call) is
         refused: a second call would add the coupling again, and the coupling is not linear in
@@ -1175,7 +1185,7 @@ class SectionAnalysis:
 
     def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
         y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
-        r2 = y * y + z * z
+        r2 = self._helical_share * (y * y + z * z)
         c = rate * np.array([wE @ r2, wE @ (z * r2), -(wE @ (y * r2))])   # rows eps_x, kappa_y, kappa_z
         d = rate * rate * (wE @ (r2 * r2))
 
@@ -1199,6 +1209,17 @@ class SectionAnalysis:
             mode_basis=None if self.mode_basis is None else self.mode_basis.with_beam_stiffness_added(
                 add(np.zeros((6, 6)), (0, 1, 2), 5)),
         )
+
+    @property
+    def _helical_share(self) -> float:
+        """The part ``(I_p - J_t) / I_p`` of the helical stretch ``k r^2`` that the warping leaves
+        (R9.2a), for a ``from_isotropic`` section; 1 for the others (D6 SA-005). It is taken as 0
+        for a ``J_t`` above ``I_p``, which no section has."""
+        c = self.section_constants
+        if self.source != "isotropic" or not c:
+            return 1.0
+        I_p = c["I_y"] + c["I_z"] if self.frame == ENGINE_FRAME else c["I_YY"] + c["I_XX"]
+        return max(0.0, 1.0 - c["J_t"] / I_p) if I_p > 0.0 else 1.0
 
     def with_curvature(self, k_X: float, k_Y: float) -> "SectionAnalysis":
         """This section on a beam curved at ``(k_X, k_Y)`` (1/m, about ``X`` and ``Y``, frame B):

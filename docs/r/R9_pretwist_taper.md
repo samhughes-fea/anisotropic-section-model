@@ -56,6 +56,46 @@ pretwisted strip; its $\Delta K_{66}$ is the stiffening of the twist by the heli
 The same terms enter every stiffness that carries $\phi_x$: the $6\times6$, the classical
 $4\times4$, the Benscoter, third-order and GBT matrices.
 
+**The warping's share.** (R9.2) leaves out the warping $\omega\,\phi_x$ of the twist, and that is right only
+for thin open walls. In fixed axes a rigid rotation does not stretch the fibres to first order. What does is
+the warping pattern, which turns with the section: $\partial_x\omega = k\,(z\,\omega_{,y} - y\,\omega_{,z})$. With
+the shear strains $\gamma_{xy} = \omega_{,y} - z$ and $\gamma_{xz} = \omega_{,z} + y$ per unit twist, the fibre strain is
+
+\begin{equation*}
+\varepsilon_f = \mathbf{a}^\top\boldsymbol\psi_{1:3} + k\,h\,\phi_x,
+\qquad
+h = r^2 + z\,\gamma_{xy} - y\,\gamma_{xz} ,
+\tag{R9.2a}
+\end{equation*}
+
+so $h = r^2$ where the walls do not shear, as in a thin open section. For an isotropic section
+$\int (y\,\gamma_{xz} - z\,\gamma_{xy})\,dA$ is the torque per unit $G$ and twist, which is $J_t$, and
+
+\begin{equation*}
+\Delta K_{16} = k E\,(I_p - J_t) .
+\tag{R9.2b}
+\end{equation*}
+
+Poisson's ratio does not enter: the contraction of a uniform extension looks the same however
+the section turns. A circle has $J_t = I_p$ and no coupling, as it must, since pretwisting it changes nothing.
+
+`from_isotropic` knows $J_t$ but not the shape, so `with_pretwist` takes $h = (1 - J_t/I_p)\,r^2$ there, with
+$I_p = I_{XX} + I_{YY}$. Then $\Delta K_{16}$ is exact and $\Delta K_{66} = k^2 (1 - J_t/I_p)^2\int E r^4 dA$ is an
+estimate, exact in the limits of a thin strip and a circle. The twist stiffness that is left with extension
+free is never lowered. On rectangles, against the 2D engine solved with the twist ($\nu = 0.3$, small $k$), in units of
+$k^2 E I_p^2/A$ and with extension free:
+
+| Rectangle | $\Delta K_{16} / (k E I_p)$, solved | here | Twist stiffening, solved | here | with (R9.2) |
+|---|---:|---:|---:|---:|---:|
+| 1:1 | 0.156 | 0.156 | 0.17 | 0.01 | 0.40 |
+| 2:1 | 0.451 | 0.451 | 0.25 | 0.11 | 0.54 |
+| 5:1 | 0.865 | 0.866 | 0.59 | 0.56 | 0.74 |
+| 10:1 | 0.963 | 0.963 | 0.73 | 0.73 | 0.78 |
+| 50:1 | 0.998 | 0.998 | 0.79 | 0.80 | 0.80 |
+
+Thin-walled and 2D sections still take (R9.2) (D6 SA-005): solve those with their twist
+([R12](R12_initial_curvature.md)) unless they are thin and open.
+
 ### 3.2 Taper: the inclined fibre
 
 A material point at $\mathbf{r}(x) = (y(x), z(x))$ runs along a fibre inclined at

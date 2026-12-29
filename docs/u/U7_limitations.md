@@ -120,8 +120,9 @@
 - **Pretwist and curvature.** Solid and thin-walled sections can be solved on the curved
   and twisted beam (`initial_curvature`, [R12](../r/R12_initial_curvature.md)), warping and
   in-plane distortion included. The station modifier `with_pretwist` is first order and
-  rigid in the section plane: on a closed cell it overstates the extension–twist coupling
-  about 2.3 times and misses the torsional softening of a twisted cell, which grows as
+  rigid in the section plane. On thin-walled and 2D sections it also leaves out the warping, so its
+  extension–twist coupling is too large unless the walls are thin and open: 2.4 times on a closed box twice as
+  wide as deep, 4 on a square one, 6.4 on a square bar (D6 SA-005). On a closed cell it misses the torsional softening of a twisted cell, which grows as
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
   thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
   `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
