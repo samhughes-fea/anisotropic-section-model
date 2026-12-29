@@ -32,6 +32,7 @@ requests.
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | 0.20.0 |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | 0.20.0 |
 | [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
+| [SM-010](#sm-010) | solid engine | `stress_at` of a curved, twisted or tapered section gave another 3D state than `point_stresses` at the same point | Fixed | #275 | 0.22.0 |
 | [SM-011](#sm-011) | solid engine | `HygrothermalEndZone` and the spectral mode basis drop modes that share an eigenvalue | Fixed | #299 | 0.22.0 |
 | [SM-012](#sm-012) | solid engine | The tapered spectrum's first-order terms are wrong at a repeated eigenvalue | Fixed | #300 | 0.22.0 |
 | [SM-013](#sm-013) | solid mesh | Tied junction nodes sit up to 41 mm off the master point their weights interpolate, so `SectionLoads` refuses blade meshes | Open | – | – |
@@ -64,7 +65,8 @@ requests.
 | [GB-009](#gb-009) | GBT | A tapered GBT section with `junctions="faces"` failed where a wall is a sliver at a neighbouring station | Fixed | #426 | 0.22.0 |
 | [GB-010](#gb-010) | GBT | GBT walls left out their bending where the twist rate changes along the beam (4.4 % too much twist on a box with thick caps) | Fixed | #453 | 0.23.0 |
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
-| [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #471 | 0.25.0 |
+| [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
+| [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1211,7 +1213,7 @@ is within 0.7 % of the solid section's and the inertia within 2.6 %.
 
 ### GB-012
 
-**Status:** Fixed, found 2026-12-27 ([#471](https://github.com/samhughes-fea/anisotropic-section-model/issues/471)).
+**Status:** Fixed, found 2026-12-27 ([#471](https://github.com/samhughes-fea/anisotropic-section-model/issues/471), [#490](https://github.com/samhughes-fea/anisotropic-section-model/pull/490)).
 
 **Symptom.** A GBT beam whose section changes along it did not join the same fields at its nodes. A
 tube 0.1 % out of round whose long axis jumps by 37° at mid-span (16 walls, 2 modes, prismatic elements,
@@ -1233,6 +1235,31 @@ takes over.
 `test_tapered_elements_are_joined_without_drift`,
 `test_a_beam_does_not_depend_on_the_bases_its_sections_were_built_with`) and `tests/test_gbt_taper.py`
 (`test_the_stations_own_bases_do_not_matter`). The tube is within 0.2 % for both kinds of element.
+
+### GB-013
+
+**Status:** Open, found 2026-12-27 ([#470](https://github.com/samhughes-fea/anisotropic-section-model/issues/470)).
+
+**Affected versions.** Every version with the thin-walled GBT modes (`CrossSectionModes`, from 0.2.0), up to
+0.25.0 and main. Reproduced on 0.23.0 and on main after 0.25.0; the versions before were not run.
+
+**Symptom.** On a section with more than one cell, `CrossSectionModes` has no decay rate near the slowest one
+of the 2D section, with any number of modes and without a warning.
+
+**Effect on results.** On a carbon two-cell box, 1.2 m wide and 0.6 m deep at the web, `SectionSpectrum` gives
+-0.113 per metre (a decay length of 8.8 m), and the nearest of `gbt_decay_rates` is 99 to 247 % off with 1 to 12
+modes. With 8 mm aluminium walls it is 234 % off with 6 modes. A GBT beam therefore gets the rotation of one
+cell against the other wrong, most where a load acts on one web or one cell. The next pair of rates is within
+3 %, and with the web removed the slowest rates are within 2 %. The 6 x 6 does not use these modes.
+
+**How to reproduce.** The script in [#470](https://github.com/samhughes-fea/anisotropic-section-model/issues/470), which needs no data beyond itself.
+
+**Root cause.** In the missing mode the cells rack in opposite senses while the walls shear. The GBT modes keep
+the walls free of membrane shear, so they hold that motion with warping stiffness.
+
+**Fix.** Not merged yet. Proposed in [#478](https://github.com/samhughes-fea/anisotropic-section-model/pull/478), which is open and has a known fault on braced cells.
+Until then, use the solid engine's spectrum (`SectionSpectrum`, or `solid_mode_basis(kind="spectral")`), on a 2D
+mesh or on shear-deformable walls, where the end effects of a section with several cells matter.
 
 ## Closed forms (CF)
 
