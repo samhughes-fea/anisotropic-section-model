@@ -479,7 +479,7 @@ $$
 \tag{R5.15}
 $$
 
-On a two-cell box with 70 mm caps the slowest end effect of the 2D section (a distortion that
+On a box with two webs, one closed cell and 70 mm caps the slowest end effect of the 2D section (a distortion that
 decays as $e^{(-0.22\pm0.17i)x}$ per metre) is within 5 % with the rule, upright or with webs
 leaning 24°, and 15 % too slow with the walls run to the section points. The faster ones are
 not helped: the second is 21 to 32 % off either way.
