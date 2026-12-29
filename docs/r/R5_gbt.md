@@ -677,7 +677,7 @@ Round a closed cell that needs $\oint v_k\,ds = 0$, since $u_k$ returns to its v
 the section plane that keeps the walls' lengths but has a circulation $\Gamma_c = \oint_c v\,ds$
 round a cell $c$ is therefore left out. The rigid rotation is one ($\Gamma_c = 2A_c$), and the
 beam's torsion carries it with the Saint-Venant shear flows. A section with $n_c$ cells has
-$n_c - 1$ more: the cells rack against each other. No shear-free mode holds any share of them, at
+up to $n_c - 1$ more: the cells rack against each other. Cells that brace each other have fewer: two triangles on a common wall cannot rack with their walls' lengths kept, and have none. The number is the rank of the circulations that the length-keeping motions reach, less one for the rotation. No shear-free mode holds any share of them, at
 any number of modes, so a beam of such a section resists that motion with its warping stiffness
 instead of its walls' shear, and misses the slowest end effect of the exact spectrum.
 
@@ -844,7 +844,7 @@ only); and on two neighbouring boxes 3 % apart, with one basis scrambled, every 
 field continues the other's node by node (cosine above 0.99), in the engine frame and
 through the section contract in B.
 
-`tests/test_gbt_cell_modes.py` checks §3.18: one mode fewer than the cells and none on one cell,
+`tests/test_gbt_cell_modes.py` checks §3.18: one mode fewer than the cells, none on one cell and none on two triangles that brace each other,
 whose matrices do not change; each mode keeps the walls' lengths, takes no work from a torque's shear flows and leaves
 shear flows in balance at every joint; on a laminated two-cell box the slowest exact decay rate
 ($-0.113$ 1/m, real) is matched within 2 % with the cell mode and missed by more than 90 % with six

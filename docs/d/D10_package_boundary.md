@@ -54,7 +54,7 @@ Theory in [R5](../r/R5_gbt.md) section 3.18. `SectionAnalysis.from_thin_walled` 
 keyword argument:
 
 - `gbt_cell_modes` (default `False`): put the cell shear-flow modes of a section with more than one
-  cell first among its `gbt_modes`, one fewer than its cells. `gbt_modes` stays the number of modes
+  cell first among its `gbt_modes`, one fewer than its cells (fewer where cells brace each other). `gbt_modes` stays the number of modes
   carried, and every `gbt_*` matrix keeps its shape and order.
 
 New optional field on `SectionAnalysis`:

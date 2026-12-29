@@ -801,7 +801,7 @@ class SectionAnalysis:
         ``gbt_shear_model`` (an LCM section model); the beam matrices do not change.
 
         ``gbt_cell_modes=True`` (contract v3.25) puts the cell shear-flow modes of a section with
-        more than one cell first among the ``gbt_modes``: one fewer than its cells, in which the
+        more than one cell first among the ``gbt_modes``: one fewer than its cells (fewer where cells brace each other), in which the
         cells rack against each other and the walls shear (``CrossSectionModes``, R5 section 3.18).
         The shear-free modes follow, so ``gbt_modes`` stays the number of modes carried, and
         ``SectionAnalysis.gbt_cell_modes`` says how many of them are cell modes. A section with

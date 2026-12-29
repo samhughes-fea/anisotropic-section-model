@@ -156,7 +156,7 @@ class CrossSectionModes:
         (``ring_shear_stiffness``). Default ``FSDTModel("equilibrium")``.
     cell_modes : bool
         Put the cell shear-flow modes of a section with more than one cell first among the modes
-        (one fewer than its cells). Default ``False``.
+        (one fewer than its cells, or fewer where cells brace each other). Default ``False``.
 
     Attributes
     ----------
@@ -443,11 +443,12 @@ class CrossSectionModes:
 
     @cached_property
     def _cell_shear_modes(self) -> npt.NDArray[np.float64]:
-        """The cell shear-flow modes (columns, frame DOFs): one fewer than the section has cells.
+        """The cell shear-flow modes (columns, frame DOFs): one fewer than the section has cells that can
+        turn on their own.
 
         A motion of the section plane that keeps the walls' lengths can be freed of membrane shear by
         a warping only if ``v`` has no circulation round any cell. The rigid rotation has one, and the
-        torsion of the beam carries it. On ``c`` cells there are ``c - 1`` more: the cells rack in
+        torsion of the beam carries it. On ``c`` cells there are up to ``c - 1`` more: the cells rack in
         opposite senses. Each is the motion of least ring-bending energy for its circulations, with
         the warping that leaves least membrane shear energy: a constant shear flow round each cell.
         The rigid rotation is taken out so that the shear flows of a torque do no work on the mode
@@ -489,15 +490,19 @@ class CrossSectionModes:
         rot = np.zeros((len(d_cols), 1))
         rot[0::3, 0], rot[1::3, 0], rot[2::3, 0] = -zc, y, 1.0
         Y = np.hstack([Y, warped(rot)])
+        size = float(np.max(np.diag(Y.T @ self._in_plane_metric @ Y)))
         FcR = self._strains(self._rigid[:, :3])[0]
         Y = Y - self._rigid[:, :3] @ np.linalg.solve(FcR.T @ FcR, FcR.T @ self._strains(Y)[0])
         work = self._torque_work(Y)
         Y = Y[:, :-1] - np.outer(Y[:, -1], work[:-1] / work[-1])
         M = self._in_plane_metric
-        # ``rank`` columns of which one was the rotation: keep the rest, the most sheared first
+        # ``rank`` columns of which one was the rotation: keep the rest, the most sheared first. Cells
+        # that brace each other leave fewer than the cells have (two triangles on one wall: none), and
+        # what is then left of a column is round-off, so its size is held against the columns' before
         mass = Y.T @ M @ Y
         lam, W = eigh(0.5 * (mass + mass.T))
-        Y = Y @ W[:, lam > 1e-10 * lam[-1]]
+        keep = np.flatnonzero(lam > 1e-10 * size)[::-1][:max(rank - 1, 0)]
+        Y = Y @ W[:, keep[::-1]]
         if Y.shape[1]:
             Sy = S @ Y
             _, W = eigh(Sy.T @ Sy, Y.T @ M @ Y)
@@ -542,7 +547,7 @@ class CrossSectionModes:
 
     @property
     def n_cell_modes(self) -> int:
-        """Number of cell shear-flow modes carried, which are the first of the modes. One fewer than
+        """Number of cell shear-flow modes carried, which are the first of the modes. At most one fewer than
         the cells with ``cell_modes``, else none."""
         return self._cell_shear_modes.shape[1] if self.cell_modes else 0
 

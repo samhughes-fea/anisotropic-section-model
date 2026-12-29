@@ -1,7 +1,7 @@
 """Cell shear-flow modes of thin-walled sections with more than one cell (R5 section 3.18).
 
 - A section with ``c`` cells has ``c - 1`` of them; one cell or none has none, and its matrices are
-  unchanged.
+  unchanged. Cells that brace each other (two triangles on one wall) have fewer.
 - A cell mode keeps the walls' lengths and shears the walls by a shear flow that is in balance at
   every joint: one constant flow round each cell.
 - A torque does no work on a cell mode: Saint-Venant's torsion of the section, with every mode at
@@ -58,6 +58,20 @@ def test_one_fewer_than_the_cells():
     assert CrossSectionModes(_two_cell(), cell_modes=True).n_cell_modes == 1
     assert CrossSectionModes(_three_cell(), cell_modes=True).n_cell_modes == 2
     assert CrossSectionModes(_two_cell()).n_cell_modes == 0          # not asked for
+
+
+@pytest.mark.parametrize("n_sub", [1, 2, 4])
+@pytest.mark.parametrize("points, walls, count", [
+    ({1: (-0.6, 0.0), 2: (0.0, -0.3), 3: (0.6, 0.0), 4: (0.0, 0.3)}, ((1, 2), (2, 3), (3, 4), (4, 1), (2, 4)), 0),
+    ({1: (-0.6, -0.3), 2: (0.1, -0.3), 3: (0.6, -0.3), 4: (0.6, 0.3), 5: (0.1, 0.3), 6: (-0.6, 0.3)},
+     ((1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 1), (2, 5), (2, 4)), 1)])
+def test_cells_that_brace_each_other_have_fewer(points, walls, count, n_sub):
+    """Two triangles on one wall cannot rack against each other with the walls' lengths kept: no cell
+    mode at any mesh. A box beside two such triangles racks against the pair: one mode on three cells."""
+    wall = {1: WallLaminate.isotropic(70e9, 0.3, 4e-3)}
+    geometry = MidlineGeometry(points, [MidlineWall(k + 1, a, b, 1) for k, (a, b) in enumerate(walls)])
+    modes = CrossSectionModes(ThinWalledSectionAnalysis(geometry, wall, hoop="restrained", n_sub=n_sub), cell_modes=True)
+    assert modes.n_cell_modes == count
 
 
 def test_one_cell_is_unchanged():
