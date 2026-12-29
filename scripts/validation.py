@@ -433,6 +433,25 @@ for _name, _what in (("box", "Two-cell box, 7 plies"), ("shell", "Closed curved 
           unit="of max")(lambda n=_name: _anba4_damping(n)["damping"])
 
 
+# --- V19 section dynamics against CalculiX --------------------------------------------------
+
+def _calculix_waves():
+    import importlib.util
+
+    folder = ROOT / "benchmarks" / "calculix_section_waves"
+    spec = importlib.util.spec_from_file_location("calculix_section_waves_run", folder / "run.py")
+    bench = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = bench
+    spec.loader.exec_module(bench)
+    return bench, json.loads((folder / "calculix_reference.json").read_text())
+
+
+_WAVES, _WAVES_STORED = _calculix_waves()
+for _name, _case in _WAVES.CASES.items():
+    check("V19", _name[0].upper() + _name[1:], "CalculiX on a slab of the same mesh (stored by run.py --calculix)",
+          _case.tolerance, "test_frequencies_match_calculix")(lambda n=_name: _WAVES.compare(n, _WAVES_STORED[n])["error"])
+
+
 # --- V10 OpenSG on the same mesh and on tapered and pretwisted segments ---------------------
 
 _OPENSG_BENCH: list = []
@@ -929,7 +948,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12", "V14", "V17", "V18"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12", "V14", "V17", "V18", "V19"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"

@@ -238,6 +238,33 @@ def test_the_section_does_not_depend_on_its_origin():
     assert np.allclose(P.T @ Km @ P, K, rtol=0.0, atol=1e-8 * np.abs(K).max())
 
 
+@pytest.mark.parametrize("junctions", ["points", "faces"])
+@pytest.mark.parametrize("off_lines", [False, True])
+@pytest.mark.parametrize("n", [(5, 5), (1, 1)])
+def test_the_restrained_warping_does_not_depend_on_the_origin(n, junctions, off_lines):
+    """Equations: the warping is measured from a plane, whose slope the lines across the skins see as the walls do. Moving
+    the axes leaves the section's warping stiffness and its shear stiffness, with laminates off their lines too: 1e-6. A
+    line's shear in free twist is its warping's and that of the turn about the shear centre: 1e-12."""
+    base, plies = wedge(n), WallLaminate.isotropic(E, NU, T).lcm_plies
+    skin = WallLaminate(plies, offset=-0.5 * T) if off_lines else WallLaminate(plies)
+    other = WallLaminate(plies * 2, offset=-T) if off_lines else skin
+    lower = 1 + n[0]
+    walls = [MidlineWall(w.wall_id, w.start, w.end, 1 if w.wall_id <= lower else 2) for w in base.walls]
+
+    def terms(y, z):
+        points = {k: p - np.array([y, z]) for k, p in base.points.items()}
+        an = ThinWalledSectionAnalysis(MidlineGeometry(points, walls, touching=base.touching), {1: skin, 2: other}, junctions=junctions)
+        assert an._contacts
+        omega, c = an._torsion_warping
+        for g in an._contact_points:
+            t, (p, q) = np.array([g.normal[1], -g.normal[0]]), g.position
+            turn = p * t[1] - q * t[0] + c[1] * t[1] - c[2] * t[0]
+            assert g.Z[1, 5] + g.B_local[1] @ omega[g.dofs] == pytest.approx(an._omega_at(g)[1] + turn, abs=1e-12)
+        return np.diag(an.benscoter_stiffness)[6:]
+
+    assert terms(3.0, -2.0) == pytest.approx(terms(0.0, 0.0), rel=1e-6)
+
+
 @pytest.mark.parametrize("shape", [wedge, lambda: blunt_wedge(0.5 * T)], ids=["sharp", "blunt"])
 @pytest.mark.parametrize("kind", ["thickness", "angle"])
 def test_the_layup_derivatives_follow_the_contact(kind, shape):

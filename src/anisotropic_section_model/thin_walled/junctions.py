@@ -73,7 +73,8 @@ class WallEnd(NamedTuple):
     material. ``shear``: shear flow per slip [N/m^2] of the buried part, ``None`` if rigid.
     ``rise``: at a corner, the height [m] of the walls' joint above this wall's reference line,
     along its normal: the joint is where the mid-planes meet, and the wall's end hangs from it
-    along its own normal, as every point of a Kirchhoff wall does. ``host`` and ``lean``: a wall that
+    along its own normal, as every point of a Kirchhoff wall does. ``corner``: whether the end is at a corner; ``rise`` is 0
+    there for a wall whose mid-plane is on its line. ``host`` and ``lean``: a wall that
     ends on a face stands a distance ``lean`` [m] along wall ``host`` from the section point, where
     the normal of ``host`` through its foot meets the reference line; 0 for a wall square to the face.
     ``grip``: line moment per turn [N] by which the foot's width stiffens the host against turning
@@ -85,6 +86,7 @@ class WallEnd(NamedTuple):
     host: Any = None
     lean: Any = 0.0
     grip: Any = 0.0
+    corner: bool = False
 
 
 class _Stack:
@@ -192,7 +194,7 @@ def _joint(out: Array, normal: Array, stacks: List[_Stack], kind: Optional[_Kind
         return ends
     # a corner: the mid-planes n_i . p = mid_i meet at p; each wall ends there
     p = np.linalg.solve(np.array([normal[a], normal[b]]), np.array([stacks[a].mid, stacks[b].mid]))
-    return [WallEnd(float(out[i] @ p), None, float(stacks[i].mid)) for i in (0, 1)]
+    return [WallEnd(float(out[i] @ p), None, float(stacks[i].mid), corner=True) for i in (0, 1)]
 
 
 def _ends(section, stacks: Mapping[int, _Stack], skip: Optional[set] = None,
