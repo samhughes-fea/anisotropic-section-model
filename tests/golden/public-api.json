@@ -1877,6 +1877,7 @@
    "attributes": [
     "points",
     "section_id",
+    "touching",
     "walls"
    ],
    "deprecated": true
@@ -1933,7 +1934,7 @@
   },
   "anisotropic_section_model.thin_walled.TouchingSkins": {
    "kind": "class",
-   "signature": "(edges: 'Tuple[int, ...]', spare: 'Mapping[int, float]' = <factory>, bond: 'FrozenSet[int]' = frozenset()) -> None",
+   "signature": "(edges: 'Tuple[int, ...]', spare: 'Mapping[int, float]' = <factory>, bond: 'Tuple[int, ...]' = ()) -> None",
    "members": {
     "contacts": "(self, section: \"'MidlineGeometry'\", laminates: \"Mapping[int, 'WallLaminate']\") -> \"List['SkinContact']\"",
     "renumbered": "(self, point: 'Callable[[int], int]', wall: 'Callable[[int], int]') -> \"'TouchingSkins'\""

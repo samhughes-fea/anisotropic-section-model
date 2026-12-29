@@ -330,7 +330,7 @@ def medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any],
         walls = [MidlineWall(k, int(seg.start), int(seg.end), 0) for k, seg in enumerate(segments)]
         edges = sharp_edges(dict(enumerate(out.points)), walls)
         if edges:
-            bond = frozenset(range(len(walls), len(walls) + len(out.bond)))
+            bond = tuple(range(len(walls), len(walls) + len(out.bond)))
             out = replace(out, touching=TouchingSkins(edges, _spare(out, stack_of), bond))
     if bond_laminate is not None and not out.bond:
         warnings.warn(f"the section at z = {float(getattr(cut, 'z', float('nan'))):g} has no trailing-edge bond, so "

@@ -32,7 +32,7 @@ SkinContact, TouchingSkins, sharp_edges, skin_contacts.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, FrozenSet, List, Mapping, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Sequence, Tuple
 
 import numpy as np
 
@@ -62,18 +62,18 @@ class TouchingSkins:
         Wall id to how much further its material would reach into the section [m] than its laminate
         does: what a skin pressed into the room it has was thinned by. The skins touch where the
         stacks as they were laid would meet. Walls not named reach as far as their laminate.
-    bond : frozenset of int
+    bond : tuple of int
         Ids of the walls that run on from an edge (a trailing-edge bond), which are no skins.
     """
 
     edges: Tuple[int, ...]
     spare: Mapping[int, float] = field(default_factory=dict)
-    bond: FrozenSet[int] = frozenset()
+    bond: Tuple[int, ...] = ()
 
     def renumbered(self, point: Callable[[int], int], wall: Callable[[int], int]) -> "TouchingSkins":
         """The same edges with other point and wall ids."""
         return TouchingSkins(tuple(point(p) for p in self.edges), {wall(k): v for k, v in self.spare.items()},
-                             frozenset(wall(k) for k in self.bond))
+                             tuple(wall(k) for k in self.bond))
 
     def contacts(self, section: "MidlineGeometry", laminates: Mapping[int, "WallLaminate"]) -> List["SkinContact"]:
         """Where the walls of ``section`` with ``laminates`` touch."""
