@@ -1722,7 +1722,7 @@
   },
   "anisotropic_section_model.thin_walled.MidlineGeometry": {
    "kind": "class",
-   "signature": "(points: 'Mapping[int, Tuple[float, float]]', walls: 'Iterable[MidlineWall]', laminate_ids: 'Optional[Iterable[int]]' = None, section_id: 'int' = 0, touching: \"Optional['TouchingSkins']\" = None) -> 'None'",
+   "signature": "(points: 'Mapping[int, Tuple[float, float]]', walls: 'Iterable[MidlineWall]', laminate_ids: 'Optional[Iterable[int]]' = None, section_id: 'int' = 0, touching: 'Any' = None) -> 'None'",
    "members": {
     "endpoints": "(self, wall: 'MidlineWall') -> 'Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]'",
     "is_closed": "property -> bool",
@@ -1863,7 +1863,7 @@
   },
   "anisotropic_section_model.thin_walled.ThinWalledSection": {
    "kind": "class",
-   "signature": "(points: 'Mapping[int, Tuple[float, float]]', walls: 'Iterable[MidlineWall]', laminate_ids: 'Optional[Iterable[int]]' = None, section_id: 'int' = 0, touching: \"Optional['TouchingSkins']\" = None) -> 'None'",
+   "signature": "(points: 'Mapping[int, Tuple[float, float]]', walls: 'Iterable[MidlineWall]', laminate_ids: 'Optional[Iterable[int]]' = None, section_id: 'int' = 0, touching: 'Any' = None) -> 'None'",
    "members": {
     "endpoints": "(self, wall: 'MidlineWall') -> 'Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]'",
     "is_closed": "property -> bool",

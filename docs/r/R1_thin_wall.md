@@ -339,7 +339,7 @@ lines is less than the sum of what the two stacks reach inward. A skin that was 
 The contact ends at the first joint of a skin with a third wall.
 
 `trailing_edge_bond="omit"` leaves the lines out, as it does the bond and the pressing. Only sections cut from a blade
-(`from_geometry`, `from_layered_cut`) find their touching skins by themselves. Walls read off a shell mesh (`from_blade_mesh`), from a section jet or
+(`from_geometry`, `from_layered_cut`, `from_section_jet`) find their touching skins by themselves. Walls read off a shell mesh (`from_blade_mesh`) or
 given one by one have no lines across, unless `touching=` gives a `TouchingSkins`.
 
 ## 4. Algorithm
