@@ -17,6 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [SA-004](#sa-004) | section analysis | The axial points of `from_isotropic` sum to the wrong axial stiffness unless the section is a rectangle, so `with_pretwist`, `with_curvature` and the quartic term are off | Fixed | #627 | Unreleased |
+| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open | – | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
@@ -209,6 +210,38 @@ section 3.2): exact for a rectangle, 5 % too large on a solid circle, 40 % on a 
 against the given constants to 1e-12, the fourth against closed forms, the pretwist coupling
 against (R9.2) and against a thin-walled tube, no loss of torsional stiffness by pretwist, and the
 curvature's leading terms and a circle's Winkler integral. 23 of them fail without the fix.
+
+### SA-005
+
+**Status:** Open, found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
+
+**Affected.** 0.2.0, the first release with `with_pretwist`, to 0.25.0. Sections from
+`from_isotropic`, `from_thin_walled` and `from_solid`. Sections solved with their twist
+(`initial_curvature`) are right.
+
+**Symptom.** The modifier adds the extension–twist coupling $k\int E r^2 dA$, $k E I_p$ for an
+isotropic section. The right first-order term is $k E (I_p - J_t)$. Given over right: 6.4 on a square
+bar, 2.2 on a 2:1 rectangle, 1.04 at 10:1, 1.00 on a thin strip; 4.0 on a square box, 2.4 on a box of
+0.4 m × 0.2 m, 1.4 on 0.8 m × 0.2 m. A round bar or tube gets a coupling and should have none.
+
+**Effect on results.** A pretwisted beam untwists too much under tension and stretches too much under
+torque, by about the same factor. The twist stiffness the modifier adds, $k^2\int E r^4 dA$, has the
+same cause. `EA`, `EI` and `G J_t` of the straight section are right.
+
+**Reproduction.** The script in #628.
+
+**Root cause.** The fibre strain $k r^2 \phi$ leaves out the warping $\omega\,\phi$. The warping pattern turns
+with the section, so along the beam it strains the fibres by $k\,(z\,\omega_{,y} - y\,\omega_{,z})\,\phi$, first
+order in $k$ like the rest. The docstring called it second order. It vanishes only where the wall is
+thin and open.
+
+**Why the tests missed it.** The closed-form checks (Rosen's strip, example 41) use thin strips.
+Example 40 compares boxes in normalised terms at 0.003 rad/m, where the coupling itself is under 1 %.
+`test_open_section_agrees_with_the_station_modifier_and_a_closed_one_does_not` measured the gap on a
+box and took it for a limit of the modifier, as U7 and R12 did.
+
+**Similar code.** `with_curvature` has no such term to first order: extension and bending have no
+warping of their own there. The quartic term is of rigid sections by definition (R11).
 
 ## Thin-walled engine (TW)
 
