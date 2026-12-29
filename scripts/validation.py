@@ -307,6 +307,39 @@ if (ROOT / "benchmarks" / "precomp_same_section" / "precomp_reference.json").exi
               "test_asm_against_recorded_precomp")(lambda n=_name: _precomp_against_stored(n))
 
 
+_FLATBACK: Dict[str, object] = {}
+
+
+def _flatback_bench():
+    if not _FLATBACK:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "precomp_flatback_run", ROOT / "benchmarks" / "precomp_flatback" / "run.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _FLATBACK["bench"] = mod
+        _FLATBACK["cases"] = mod.compare()["cases"]
+    return _FLATBACK["bench"], _FLATBACK["cases"]
+
+
+def _flatback_worst(key, layup):
+    bench, cases = _flatback_bench()
+    return max(abs(v) for name, r in cases.items() if bench.CASES[name][0] == layup for v in r[key].values())
+
+
+if (ROOT / "benchmarks" / "precomp_flatback" / "precomp_reference.json").exists():
+    check("V8", "Flatback, six face heights: PreComp's EA and EI against the once-counted section plus its "
+          "double count", "PreComp (stored by run.py --precomp)", 1e-9,
+          "test_recorded_precomp_is_the_predicted_double_count")(
+        lambda: _flatback_worst("precomp_difference", "isotropic"))
+    check("V8", "Flatback, six face heights: the once-counted solid section's EA and EI", "area integrals",
+          1e-6, "test_solid_section_counts_the_material_once")(
+        lambda: _flatback_worst("solid_difference", "isotropic"))
+    check("V8", "Composite flatback: the once-counted solid section's EA and EI", "area integrals of each ply",
+          5e-3, "test_solid_section_counts_the_material_once")(
+        lambda: _flatback_worst("solid_difference", "composite"))
+
+
 # --- V9 ANBA4 on the same mesh ----------------------------------------------------------------
 
 _ANBA4: Dict[str, object] = {}
@@ -346,6 +379,77 @@ if (ROOT / "benchmarks" / "anba4_same_mesh" / "anba4_reference.json").exists():
         check("V9", f"{_name}: cell-mean stresses, section and material axes, against ANBA4",
               "ANBA4 (stored by run.py --anba4)", 1e-8, "test_asm_matches_anba4_on_the_same_mesh",
               unit="of max")(lambda n=_name: _anba4_stress(n))
+
+
+# --- V17 layup derivatives against ANBA4's finite differences ---------------------------------
+
+_DERIVATIVES: Dict[str, dict] = {}
+
+
+def _anba4_derivative(section, quantity):
+    if section not in _DERIVATIVES:
+        import importlib.util
+
+        folder = ROOT / "benchmarks" / "anba4_layup_derivatives"
+        spec = importlib.util.spec_from_file_location("anba4_layup_derivatives_run", folder / "run.py")
+        bench = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bench)
+        _DERIVATIVES[section] = bench.compare(section, json.loads((folder / "anba4_reference.json").read_text())[section])
+    return max(row[quantity] for row in _DERIVATIVES[section].values())
+
+
+for _name, _what in (("box", "two-cell box, 2 angles and 2 thicknesses"), ("shell", "closed curved wall, 2 angles and 1 thickness"),
+                     ("strip", "tilted strip, 1 angle, 2 tilts and 1 thickness")):
+    for _q, _text in (("K", "6 × 6"), ("M", "mass matrix"), ("stress", "cell-mean ply stresses")):
+        check("V17", f"{_what}: derivatives of the {_text}",
+              "Seven-point differences of ANBA4 (stored by run.py --anba4)", 1e-7,
+              "test_layup_derivatives_match_anba4_differences",
+              unit="of max")(lambda n=_name, q=_q: _anba4_derivative(n, q))
+
+
+# --- V18 section damping against ANBA4's solution ---------------------------------------------
+
+_DAMPING: Dict[str, dict] = {}
+
+
+def _anba4_damping(section):
+    if section not in _DAMPING:
+        import importlib.util
+
+        folder = ROOT / "benchmarks" / "anba4_damping"
+        spec = importlib.util.spec_from_file_location("anba4_damping_run", folder / "run.py")
+        bench = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bench)
+        _DAMPING[section] = bench.compare(section, json.loads((folder / "anba4_reference.json").read_text())[section])
+    return _DAMPING[section]
+
+
+for _name, _what in (("box", "Two-cell box, 7 plies"), ("shell", "Closed curved wall, 3 plies"), ("strip", "Strip, 4 plies")):
+    check("V18", f"{_what}: loss of each ply under axial force, bending and torque",
+          "Strain energies of ANBA4's solution (stored by run.py --anba4)", 1e-7, "test_damping_matches_anba4",
+          unit="of max")(lambda n=_name: max(_anba4_damping(n)["plies"].values()))
+    check("V18", f"{_what}: whole damping matrix, shear included",
+          "ANBA4's stiffness at six changed layups, continued to complex moduli", 1e-7, "test_damping_matches_anba4",
+          unit="of max")(lambda n=_name: _anba4_damping(n)["damping"])
+
+
+# --- V19 section dynamics against CalculiX --------------------------------------------------
+
+def _calculix_waves():
+    import importlib.util
+
+    folder = ROOT / "benchmarks" / "calculix_section_waves"
+    spec = importlib.util.spec_from_file_location("calculix_section_waves_run", folder / "run.py")
+    bench = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = bench
+    spec.loader.exec_module(bench)
+    return bench, json.loads((folder / "calculix_reference.json").read_text())
+
+
+_WAVES, _WAVES_STORED = _calculix_waves()
+for _name, _case in _WAVES.CASES.items():
+    check("V19", _name[0].upper() + _name[1:], "CalculiX on a slab of the same mesh (stored by run.py --calculix)",
+          _case.tolerance, "test_frequencies_match_calculix")(lambda n=_name: _WAVES.compare(n, _WAVES_STORED[n])["error"])
 
 
 # --- V10 OpenSG on the same mesh and on tapered and pretwisted segments ---------------------
@@ -844,7 +948,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12", "V14"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12", "V14", "V17", "V18", "V19"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"

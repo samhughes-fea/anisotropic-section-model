@@ -29,12 +29,14 @@ SectionMesh, QuadraturePoint, parse_section_mesh_2d, read_gmsh.
 from __future__ import annotations
 
 import re
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
+from anisotropic_section_model.solid.drawn_pieces import slid_section, wall_runs
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
@@ -445,7 +447,9 @@ class SectionMesh:
           then conforms, with no overlap. Only a wall that ends against a thicker one under a
           web, two walls in line with different plies, and joints of four or more walls or
           of walls too short for this are tied (as ``"tie"`` does, but with the thicker of two
-          walls as the master whichever is listed first).
+          walls as the master whichever is listed first). Where walls that overlap are tied, a
+          ``UserWarning`` names the points. A wall drawn in short pieces has the room of the
+          whole wall: the points between its pieces slide along it where a foot needs that.
         - ``"butt"``: as ``"auto"``, but the walls of a corner are never mitred: the first one
           listed runs on and the other stands on it. Only turns below about 17 degrees are
           mitred.
@@ -490,11 +494,19 @@ class SectionMesh:
             corners = {}
         if junctions == "butt":
             corners = {pid: (i, j) for pid, (i, j) in corners.items() if _sine(section, i, j) < _MIN_SINE}
+        feet: Dict[int, _Foot] = {}
+        if junctions in ("auto", "butt"):
+            # walls drawn in short pieces: their points slide along them to make room for the feet
+            section, feet, overlap = _wall_feet(section, laminates, corners, rows_per_ply)
+            if overlap:
+                shown = ", ".join(map(str, overlap[:8])) + (f" and {len(overlap) - 8} more" if len(overlap) > 8 else "")
+                warnings.warn(f"the walls at section points {shown} run to the point and are tied there: no wall can stand "
+                              "on another's face for lack of room, or no two of them carry on. Their material inside "
+                              "each other is counted twice", UserWarning, stacklevel=2)
         normal_of = {w.wall_id: _wall_normal(section, w) for w in section.walls}
         extend = _butt_extensions(section, laminates, corners) if junctions in ("auto", "butt") else {}
         # walls on a mitred turn that the stack is too thick for: each fills its share of the turn
         fills = _turn_fills(section, laminates, corners, extend)
-        feet = _wall_feet(section, laminates, corners, rows_per_ply) if junctions in ("auto", "butt") else {}
         extend = {(wid, pid): e for (wid, pid), e in extend.items() if pid not in feet}
         extend_rate = {key: e for key, e in _butt_extension_rates(section, laminates, corners).items()
                        if key[:2] in extend}
@@ -1065,8 +1077,8 @@ def _footed(at, rows: np.ndarray, elements_along: int, first, last):
     return footed
 
 
-def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Dict[int, _Foot]:
-    """``{section point: _Foot}`` of the joints meshed with a wall standing on another's face:
+def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Tuple[Any, Dict[int, _Foot], List[int]]:
+    """``(section, feet, tied)``. ``feet`` is ``{section point: _Foot}`` of the joints meshed with a wall standing on another's face:
 
     - three walls, two of them within 30 degrees of a straight line: the third is the web. The two
       meet under it if they could be mitred (``_mitre_points``); otherwise the thicker one
@@ -1075,7 +1087,9 @@ def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Dict[int, _Foo
       stands on it.
 
     A web less than about 17 degrees off the wall it meets, and a joint whose walls are too short
-    for it, are left to the ties.
+    for it, are left to the ties, and so is a joint of three or more walls with no two that carry on: ``tied``. A wall
+    drawn in short pieces counts whole, and ``section`` has the points between its pieces where the feet leave
+    room for them (``drawn_pieces``).
     """
     def rows_of(lid):
         return _rows(_interfaces(laminates[lid]), rows_per_ply)
@@ -1085,6 +1099,8 @@ def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Dict[int, _Foo
         return [p.thickness for p in lam.plies] + [float(getattr(lam, "offset", 0.0))]
 
     feet: Dict[int, _Foot] = {}
+    tied: List[int] = []
+    stands: Dict[int, Tuple[Any, List[Any], Any]] = {}      # the walls of each foot
     for pid in section.points:
         if pid in corners:
             continue
@@ -1101,6 +1117,7 @@ def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Dict[int, _Foo
                      enumerate([(walls[0], walls[1]), (walls[0], walls[2]), (walls[1], walls[2])])]
             straight, i = min(pairs)
             if straight > -np.cos(np.radians(30.0)):
+                tied.append(pid)
                 continue
             through, web = [w for k, w in enumerate(walls) if k != 2 - i], walls[2 - i]
             a, b = stack(through[0]), stack(through[1])
@@ -1111,28 +1128,39 @@ def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Dict[int, _Foo
                     through.reverse()
                 through, butted = through[:1], through[1]
         else:
+            if len(walls) > 3:
+                tied.append(pid)
             continue
         if min(_sine(section, web.wall_id, w.wall_id) for w in walls if w is not web) < _MIN_SINE:
+            if len(walls) == 3 or float(out[web.wall_id] @ out[through[0].wall_id]) > 0.0:
+                tied.append(pid)                             # (two walls in line do not overlap)
             continue
+        stands[pid] = (web, through, butted)
         feet[pid] = _Foot(section, laminates, pid, web, through, butted, rows_of)
 
-    # a wall must keep some length between its ends' lines on every row
-    for w in section.walls:
+    runs = wall_runs(section, corners)
+
+    def strips(w) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Where the wall's strip starts and stops on every row, along it from its start, and the rows."""
         a, b = (np.asarray(p, dtype=float) for p in section.endpoints(w))
         length = float(np.linalg.norm(b - a))
         t = (b - a) / length
-        ends = [feet.get(w.start), feet.get(w.end)]
-        if ends == [None, None]:
-            continue
-        n_rows = len(rows_of(w.laminate_id))
-        s0 = np.zeros(n_rows) if ends[0] is None else \
-            np.array([(ends[0].lines(w.wall_id, rows_of)[-1](j) - a) @ t for j in range(n_rows)])
-        s1 = np.full(n_rows, length) if ends[1] is None else \
-            np.array([(ends[1].lines(w.wall_id, rows_of)[-1](j) - a) @ t for j in range(n_rows)])
-        if np.min(s1 - s0) < 0.2 * length:
-            for pid in (w.start, w.end):
-                feet.pop(pid, None)
-    return feet
+        offsets = rows_of(w.laminate_id)
+        rows = range(len(offsets))
+        ends = [None if f is None else np.array([(f.lines(w.wall_id, rows_of)[-1](j) - a) @ t for j in rows])
+                for f in (feet.get(w.start), feet.get(w.end))]
+        return (np.zeros(len(rows)) if ends[0] is None else ends[0],
+                np.full(len(rows), length) if ends[1] is None else ends[1], offsets)
+
+    while True:                                  # a foot left to the ties gives the walls beside it their length back
+        slid, crowded = slid_section(section, runs, strips)
+        if not crowded & set(feet):
+            if slid is not section:              # a piece between slid points of a bent wall has turned a little
+                feet = {pid: _Foot(slid, laminates, pid, *stands[pid], rows_of) for pid in feet}
+            return slid, feet, sorted(tied)
+        for pid in crowded & set(feet):
+            del feet[pid]
+            tied.append(pid)
 
 
 def _interfaces(lam) -> np.ndarray:

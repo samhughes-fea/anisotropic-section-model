@@ -351,6 +351,7 @@ def corner_sectors(mesh, node: int) -> List[CornerSector]:
     element's material, ply, wall and tilt angles), as one contiguous run: angles start at a
     free face when the corner has one, so the run's ends are its free faces. The node must be
     a corner of every element that holds it, and the elements must form one fan."""
+    mesh.require("a corner's field (corner_field, corner_sectors)")
     node = int(node)
     raw: List[Tuple[float, float, int]] = []
     for e, (conn, kind) in enumerate(zip(mesh.elements, mesh.kinds)):

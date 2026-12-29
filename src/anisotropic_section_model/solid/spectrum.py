@@ -349,13 +349,13 @@ class SectionSpectrum:
         along the beam within its own decay length (by the single-mode first order) is
         carried with it as a group (``coupled``, R13 section 6f). Default ``TURNING``.
 
+    Notes
+    -----
     With ``spin`` or ``prestress`` the rigid motions are no longer all free, so the
     spectrum is solved as at a frequency (nothing projected out, Newton-refined), and
     eigenvalues at zero (a motion the prestress and spin leave free) are left out of
     ``modes``.
 
-    Notes
-    -----
     ``modes`` lists the decaying modes sorted by ``|Re lambda|`` (then ``Im lambda``);
     ``central_basis`` the 12-dimensional central space; ``central_flexibility`` the 6 x 6
     flexibility read off the central space alone, which reproduces

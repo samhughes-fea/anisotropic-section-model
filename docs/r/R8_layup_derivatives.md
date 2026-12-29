@@ -663,7 +663,10 @@ with `gbt_section_derivative` (R8.25).
   carries the choice in its node velocities (`SectionMesh.from_thin_walled(fixed_surfaces=)`),
   so a parameter that asks for another surface there is refused.
 - A trailing edge pressed into its depth (`thin_walled.trailing_edge_bond`) scales its plies
-  to a fixed total, which no single ply's thickness parameter follows.
+  to a fixed total, which no single ply's thickness parameter follows. On a NACA 0012 with 9 mm
+  skins the derivatives of the other walls add up to 6 % less than the section built again in the
+  chordwise bending stiffness and 10 % less in $GJ$ ([V16](../v/V16_trailing_edge.md)). On a geometry kernel
+  mesh the node rates do not follow the pressed skins either (D6 SM-036).
 - A2: wall mid-lines do not move with thickness. The meshed section moves its nodes, so
   the two models' derivatives agree only as the walls get thin.
 - A3: forces fixed; the beam solver adds $\partial f/\partial\mathbf{F}\cdot\mathbf{F}'$.
@@ -704,6 +707,10 @@ with `gbt_section_derivative` (R8.25).
   the dropped ones; a cluster that straddles the cut has no derivative.
 
 ## 7. Verification
+
+[V17](../v/V17_anba4_derivatives.md) checks the derivatives of a straight 2D-meshed section (6 × 6, mass,
+ply stresses; angle, tilt and thickness) against finite differences of ANBA4, a separate code, to $10^{-7}$.
+The other checks are against ASM's own rebuilt sections.
 
 `tests/test_section_contract_v2.py`: `test_section_analysis_derivative_matches_central_differences`
 for angles and thicknesses. `tests/test_solid_layup_sensitivity.py`: angle derivatives
