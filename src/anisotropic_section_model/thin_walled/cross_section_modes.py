@@ -487,8 +487,9 @@ class CrossSectionModes:
         if n_modes > 0 and self._slid_walls:
             walls = ", ".join(map(str, self._slid_walls[:6])) + (" and others" if len(self._slid_walls) > 6 else "")
             warnings.warn(f"the laminates of walls {walls} sit off their reference lines, which makes distortional modes too stiff: "
-                          "local buckling loads can come out more than twice too high, on the unsafe side (D6 GB-025). Lines "
-                          "drawn on the walls' mid-planes avoid it", UserWarning, stacklevel=3)
+                          "local buckling loads can come out up to 1.8 times too high, on the unsafe side (D6 GB-025). Lines "
+                          "drawn on the walls' mid-planes avoid it. Where the lines cannot move, four shear-lag modes "
+                          "(gbt_shear_modes=4) take most of it off", UserWarning, stacklevel=3)
         if n_modes < 0 or n_modes > self.n_modes:
             raise ValueError(f"asked for {n_modes} cross-section modes; the section has {self.n_modes}")
         return self._modes[1][:, :n_modes]

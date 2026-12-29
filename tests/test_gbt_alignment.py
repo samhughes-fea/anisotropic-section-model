@@ -296,8 +296,8 @@ def test_a_section_given_an_empty_warping_field_is_joined_like_the_others():
 
 @pytest.mark.parametrize("off, warned", [(0.0, False), (0.09, False), (0.11, True), (-0.5, True)])
 def test_modes_of_walls_off_their_lines_warn(off, warned):
-    """D6 GB-025: such modes give local buckling loads that are too high, by 5 % a tenth of the thickness off the line and by more
-    than twice on a face. A section without distortional modes is right and says nothing."""
+    """D6 GB-025: such modes give local buckling loads that are too high, by 5 % a tenth of the thickness off the line and by half
+    or more on a face. A section without distortional modes is right and says nothing."""
     ply = make_ply(card_from_constants(70e9, 70e9, 70e9 / 2.6, 0.3, 70e9 / 2.6, 70e9 / 2.6, 2700.0), 0.012, 0.0)
     box = MidlineGeometry({1: (-0.3, -0.2), 2: (0.3, -0.2), 3: (0.3, 0.2), 4: (-0.3, 0.2)}, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)])
     an = ThinWalledSectionAnalysis(box, {1: WallLaminate([ply], offset=off * 0.012)}, hoop="restrained")
