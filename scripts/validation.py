@@ -307,6 +307,39 @@ if (ROOT / "benchmarks" / "precomp_same_section" / "precomp_reference.json").exi
               "test_asm_against_recorded_precomp")(lambda n=_name: _precomp_against_stored(n))
 
 
+_FLATBACK: Dict[str, object] = {}
+
+
+def _flatback_bench():
+    if not _FLATBACK:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "precomp_flatback_run", ROOT / "benchmarks" / "precomp_flatback" / "run.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _FLATBACK["bench"] = mod
+        _FLATBACK["cases"] = mod.compare()["cases"]
+    return _FLATBACK["bench"], _FLATBACK["cases"]
+
+
+def _flatback_worst(key, layup):
+    bench, cases = _flatback_bench()
+    return max(abs(v) for name, r in cases.items() if bench.CASES[name][0] == layup for v in r[key].values())
+
+
+if (ROOT / "benchmarks" / "precomp_flatback" / "precomp_reference.json").exists():
+    check("V8", "Flatback, six face heights: PreComp's EA and EI against the once-counted section plus its "
+          "double count", "PreComp (stored by run.py --precomp)", 1e-9,
+          "test_recorded_precomp_is_the_predicted_double_count")(
+        lambda: _flatback_worst("precomp_difference", "isotropic"))
+    check("V8", "Flatback, six face heights: the once-counted solid section's EA and EI", "area integrals",
+          1e-6, "test_solid_section_counts_the_material_once")(
+        lambda: _flatback_worst("solid_difference", "isotropic"))
+    check("V8", "Composite flatback: the once-counted solid section's EA and EI", "area integrals of each ply",
+          5e-3, "test_solid_section_counts_the_material_once")(
+        lambda: _flatback_worst("solid_difference", "composite"))
+
+
 # --- V9 ANBA4 on the same mesh ----------------------------------------------------------------
 
 _ANBA4: Dict[str, object] = {}
