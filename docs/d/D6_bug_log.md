@@ -1407,7 +1407,10 @@ with its own stress only: the walls' flow runs on through the arm, which does no
 
 The first version of the fix left out the work between an arm's shear and the axial strains of the warping and the modes, which laminates that couple stretch with
 shear have, and compared the amplitudes with others than the uniform beam's. The GBT stiffness was then negative for some states on 12 of 100 random
-closed sections with such laminates (balanced ones were not affected). It was never released. The stiffness is now a sum of squares by construction (R5.15a).
+closed sections with such laminates (balanced ones were not affected). It was never released. The stiffness is now a sum of squares by construction (R5.15a). The second version took the uniform beam's strains without their growth
+under a shear force. That made entries at held warping too large with unbalanced plies, twice on a flat strip, and stopped with an error on some strips. It was not
+released either. The check that catches both: walls on their lines, which have no arms, give the same with `"faces"` and `"points"`. A third form
+held that growth but not the work its axial stress does on the warping; the same check found it before it was pushed.
 
 | Box above, elements per wall | before: 1, 4, 16 | after: 1, 4, 16 |
 |---|---|---|
