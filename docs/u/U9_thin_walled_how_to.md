@@ -85,7 +85,8 @@ rigid = ThinWalledSection(points, section.walls, wall_bending="restrained")
 Keep the default, unless you compare with textbook shear flow, which is `"restrained"`. The engine class
 `ThinWalledSectionAnalysis` calls the option `hoop=`.
 
-Where a web stands on a thick cap, the section points put part of the web inside the cap. With
+Where a web stands on a thick cap, the section points put part of the web inside the cap. Where a thick skin is drawn on its
+outside, its laminates do not meet at the corners, and the section is a few per cent too soft in torsion ([U7](U7_limitations.md)). With
 `junctions="faces"` each wall ends where its own material does (R2 section 3.11):
 
 ```python
