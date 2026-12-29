@@ -1474,7 +1474,7 @@ solve and the section with initial curvature take each wall's own arms at one st
 **Regression tests.** `tests/test_gbt_taper.py::test_an_arm_that_vanishes_at_one_station_keeps_its_wall`: flat caps before, at or
 after the middle station, against caps bent there by 0.1 micrometre.
 
-**Stored results.** None in this repository uses the option. Judged tidalshell beams move by less than 0.0012 % (their check).
+**Stored results.** None in this repository uses the option. Checked on whole blades downstream: no verdict changes.
 
 **Workaround.** Bend or shift the point by a micrometre, so that every station has every arm.
 
