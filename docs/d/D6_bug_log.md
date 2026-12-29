@@ -57,6 +57,7 @@ requests.
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [SM-033](#sm-033) | solid mesh | `SectionMesh.from_thin_walled` ties web feet, without a warning, where walls are drawn in short pieces | Fixed | #586 | – |
+| [SM-034](#sm-034) | solid engine | Round-off gave some round tubes a solid-GBT warping field they do not have | Fixed | #540 | Unreleased |
 | [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of three sandwich walls with off-axis faces far too stiff in shear, without a warning | Open | – | – |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
 | [SM-037](#sm-037) | solid engine | Taking plies off a `WallMesh` section (`drop_mesh`, `delamination_release`) gives wrong numbers without a warning; other corner and ply-end calls stop with a bare `KeyError` | Fixed | #572 | Unreleased |
@@ -1913,6 +1914,47 @@ annotations.
 
 **Verification.** `sphinx-build -W --keep-going -b html docs` builds clean.
 
+### SM-034
+
+**Status:** Fixed in #540, found 2026-12-29 ([#529](https://github.com/samhughes-fea/anisotropic-section-model/issues/529)).
+
+**Affected versions.** All with `SolidCrossSectionModes`, up to 0.25.0.
+
+**Symptom.** Some round tubes have one or two warping fields more than others next to them, so
+`align_mode_basis` refuses their `"solid_gbt"` bases.
+
+**Effect on results.** The extra fields are round-off scaled up to unit size. A beam with them is at most 1e-7
+more flexible:
+
+| Section (2 mm wall) | Fields before | Fields now | Largest change in tip flexibility |
+|---|---|---|---|
+| isotropic tube, radius 0.08 or 0.102 m | 19 | 19 | none |
+| isotropic tube, radius 0.09, 0.10, 0.101 or 0.12 m | 21 | 19 | 9e-8 |
+| tube of 30° plies | 28 | 24 | 4e-8 |
+| tube of 45°/−45° plies | 30 | 26 | 3e-10 |
+| box, plies at 0°, 0.1°, 30°, 45°/−45° or 90° | 21 to 30 | the same | none |
+| box, plies at 0.01° | 28 | 28 | 1e-7 |
+
+**Evidence.** Tubes of 48 straight walls, one element each, with two distortional modes
+(`tests/test_mode_basis_alignment.py`).
+
+**Root cause.** A round tube has no torsional warping, and the solve returns round-off for it, about 1e-12 of the
+bending shear's warping. `cross_section_modes._orthonormal` drops a column below 1e-12 of the
+largest, so some tubes kept it. The thinner the wall, the larger the round-off: 2e-10 for a 0.1 mm wall.
+
+**Fix.** As in the thin-walled engine, a column counts when its shear energy is above a fraction (1e-20) of its
+force's complementary energy. Round-off gives up to 1e-24 on these tubes and plies 0.1° off the axis 1e-15. The
+layup derivatives take the same columns.
+
+**Verification.** `tests/test_mode_basis_alignment.py::test_round_off_is_no_warping_field_of_a_tube` (numerics; fails
+before the fix) and `test_a_small_warping_field_is_kept`. Examples 43, 49, 51 and 54 do not move.
+
+**Why the tests missed it.** The tests of tubes checked their results, which the extra field hardly moves, and not their
+number of fields. Only the thin-walled engine had that test (`tests/test_warping_modes_tube.py`).
+
+**Similar code.** The thin-walled engine already measures the energy. The `"beam"` and `"spectral"` bases drop fields by
+the size of the whole field, in-plane part included, and gave the same number at every tube tried.
+
 ### SM-023
 
 **Status:** Fixed in #394, found 2026-12-25 ([#391](https://github.com/samhughes-fea/anisotropic-section-model/issues/391)).
@@ -2103,8 +2145,7 @@ tested on balanced walls only.
 **Similar code.** The thin-walled `CrossSectionModes` drops directions by the same tolerance; its field count goes
 into the GBT matrices, where the beam code fills a missing field with zeros, so nothing is
 refused. `SolidCrossSectionModes` gives the GBT matrices of the 2D mesh the same way. A round tube's solid GBT fields
-have the same symptom from another cause, round-off
-([#529](https://github.com/samhughes-fea/anisotropic-section-model/issues/529), open).
+had the same symptom from another cause, round-off ([SM-034](#sm-034)).
 
 **Left.** Layup derivatives of a basis with `n_warping` are not built (`mode_basis_derivative` gives the default
 basis').

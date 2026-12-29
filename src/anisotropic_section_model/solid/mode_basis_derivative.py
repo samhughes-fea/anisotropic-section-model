@@ -540,7 +540,8 @@ def _gbt_groups_rate(st, rates, dT, V, fields, dfields, n_modes: int):
     R[0::3, 0], R[0::3, 1], R[0::3, 2] = 1.0, y, z
     dR[0::3, 1], dR[0::3, 2] = vy, vz
     Q, dQ = R[fr], dR[fr]
-    Om, dOm = _project_rate(Wx, dWx, Q, dQ, A, dA)
+    has = modes._sv_axial[1]                            # the fields the basis takes, not round-off
+    Om, dOm = _project_rate(Wx[:, has], dWx[:, has], Q, dQ, A, dA)
     Om_f, dOm_f = full(Om, dOm)
     # 2: the Poisson warping per unit strain spans the in-plane part of W0
     S, dS = W0f.copy(), dW0f.copy()
