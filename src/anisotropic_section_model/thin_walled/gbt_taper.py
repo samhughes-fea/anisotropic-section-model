@@ -335,7 +335,7 @@ class TaperedCrossSectionModes:
             row = np.zeros(n)
             row[6 + p:o_a], row[o_a + 2 * m:] = Om[dof], s
             K += float(cm.analysis._ends[wall_id][end].shear) * np.outer(row, row)
-        K -= cm._lag_work(cm._wall_energy(X, Om), p)
+        K -= cm._lag_work(X, Om)
         return 0.5 * (K + K.T)
 
     def _link_rates(self) -> Dict[int, List[Tuple[int, _Array, _Array]]]:
