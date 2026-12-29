@@ -1,14 +1,11 @@
 """The lag of a thin-walled section's warping amplitudes behind a uniform beam's: the work that the GBT stiffness leaves out
-(R5 sections 3.13 and 3.15)."""
+(R5 sections 3.13 and 3.15). ``modes`` is a ``CrossSectionModes``, whose module imports this one."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Tuple
+from typing import Any, Tuple
 
 import numpy as np
 import numpy.typing as npt
-
-if TYPE_CHECKING:
-    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 
 #: Added to the energy of a uniform beam's strains in walls without torsion of their own, over that with it: a twist of an open section has none.
 TWIST_ONLY = 1e-12
@@ -23,7 +20,7 @@ def without_torsion(law: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     return law - np.outer(flow, flow) / flow[4]
 
 
-def uniform_amplitudes(modes: CrossSectionModes) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+def uniform_amplitudes(modes: Any) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """``(M0, rho)`` (n_sv, 6) and (3, 6), per unit section force: the Saint-Venant warping in the warping fields, whose
     columns are orthogonal in the walls' axial stiffness, and its plane part in ``1, y, z``."""
     sol, A, n = modes.analysis._solution, modes._axial_warping_stiffness, modes._n_field
@@ -33,7 +30,7 @@ def uniform_amplitudes(modes: CrossSectionModes) -> Tuple[npt.NDArray[np.float64
     return M0, rho
 
 
-def uniform_warping(modes: CrossSectionModes) -> npt.NDArray[np.float64]:
+def uniform_warping(modes: Any) -> npt.NDArray[np.float64]:
     """``M`` (n_sv, 6): the amplitudes of the warping fields in a uniform beam per unit ``psi6``.
 
     The Saint-Venant warping has a plane part ``y`` or ``z`` beside them, which shears the walls as ``gamma_xy`` and
@@ -47,7 +44,7 @@ def uniform_warping(modes: CrossSectionModes) -> npt.NDArray[np.float64]:
     return M0 @ np.linalg.solve(walls, reach)
 
 
-def twist_of_modes(modes: CrossSectionModes) -> npt.NDArray[np.float64]:
+def twist_of_modes(modes: Any) -> npt.NDArray[np.float64]:
     """The twist rate that each warping mode stands for in the walls' own twist: that of ``CrossSectionModes._twist_carried``.
 
     Laminates that couple stretch with shear warp under an axial force and moments too, and the warping of a twist may then
