@@ -16,11 +16,11 @@ beam (``n``, ``t`` the wall's normal and tangent), and the modes change with the
 in the axes of the wall gain::
 
     eps_xx   += rho n . w  +  (r' . d_k + du_k/dx + Y_k) a_k'  +  (r' . dd_k/dx + dY_k/dx - tau g_k) a_k
-                +  (dOmega_j/dx - tau dOmega_j/ds) b_j
     gamma_xs += g_k a_k,      g_k = r' . dd_k/ds + t . dd_k/dx + dY_k/ds
 
 with ``w`` the in-plane part of the beam strains' field ``(gamma_xy - z phi, gamma_xz + y
-phi)``. ``Y_k`` is the warping, linear in each frame element, that relieves the membrane
+phi)``. The warping of a uniform beam and of what lags behind it (``warping_lag``) change along the
+beam too, and strain the walls by the rate of each (R5.19a). ``Y_k`` is the warping, linear in each frame element, that relieves the membrane
 shear ``g_k``: a distorted tapered section would otherwise be held by its walls' membrane
 shear stiffness. What it cannot relieve is one constant shear flow per closed cell, through
 which a torque drives distortion. ``g_k`` is each frame element's mean, as the walls have

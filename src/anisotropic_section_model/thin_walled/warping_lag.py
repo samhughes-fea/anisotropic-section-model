@@ -215,6 +215,7 @@ class WarpingLag:
                 stretch += g.weight * e.T @ g.K @ e
             S = shears @ V
             #: shear over stretch stiffness of each field's lag [1/m^2]
+            self.eigenvalues: _Array = np.zeros(0)
             self.eigenvalues, Q = eigh(S.T @ S, 0.5 * (stretch + stretch.T)) if V.shape[1] else (np.zeros(0), np.zeros((0, 0)))
             V = V @ Q
             if V.shape[1]:

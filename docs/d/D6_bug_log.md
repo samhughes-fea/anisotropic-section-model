@@ -74,6 +74,14 @@ requests.
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
+| [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the GBT shear stiffnesses and the Benscoter warping shear stiffness grow with the number of elements | Fixed for GBT, open for Benscoter | #PRNUM | – |
+| [GB-015](#gb-015) | GBT, restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed for GBT, open for Benscoter | #PRNUM | – |
+| [GB-017](#gb-017) | GBT, restrained torsion | The Benscoter couplings of the warping with the beam strains, and the GBT stiffness at held warping, depend on where a wall's line is drawn | Fixed for GBT, open for Benscoter | #PRNUM | – |
+| [GB-018](#gb-018) | GBT | The number of thin-walled warping fields depends on where the axes are; a slit tube lacks one | Fixed | #PRNUM | – |
+| [GB-019](#gb-019) | GBT | End effects of an L or a triangle with angled plies are up to hundreds of metres long and depend on the direction of the axes | Fixed | #PRNUM | – |
+| [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Fixed | #PRNUM | – |
+| [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Open | – | – |
+| [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1345,7 +1353,7 @@ moment. The Saint-Venant solution has both; the GBT strains hold no rate of the 
 so the second part was missing and the webs reached between the reference lines instead of
 between the caps.
 
-**Fix.** `CrossSectionModes._shear_reach` turns the shear strains so that the shear flow has the
+**Fix.** (Until #PRNUM, which replaced it by the rule of R5 section 3.15.) `CrossSectionModes._shear_reach` turned the shear strains so that the shear flow has the
 resultant the Saint-Venant solution gives it (R5 section 3.14). It enters the stiffness, the wall
 strains, the geometric and Brazier terms, the stiffness of sections that change shape and the
 layup derivatives. Sections of thin centred walls change little.
@@ -1385,12 +1393,10 @@ middle it was within 1 %.
 the beam, $\kappa_{xx} = -r_n\varphi'$. (This entry first said that the Benscoter stiffness has it. It did not:
 [GB-011](#gb-011).)
 
-**Fix.** The warping amplitudes carry it (`CrossSectionModes._twist_carried`, R5 section 3.15), with its
-rate on sections that change along the beam and its layup derivative.
+**Fix.** The warping amplitudes carried it, with its
+rate on sections that change along the beam and its layup derivative. That term caused [GB-019](#gb-019) and [GB-021](#gb-021), and #PRNUM replaced it: the walls' bending in a uniform beam belongs to the beam strains (R5 section 3.15).
 
-**Verification.** `tests/test_gbt_shear_reach.py`
-(`test_a_changing_twist_rate_bends_the_walls_about_the_axis_of_twist`,
-`test_layup_derivative_of_the_axis_of_twist`); R5 section 7 has the solid models.
+**Verification.** `tests/test_warping_lag.py`; R5 section 7 has the solid models.
 
 ### GB-011
 
@@ -1473,6 +1479,195 @@ within 1 to 2 % of the slowest rate with 2, 6 and 12 modes (34 % off with one).
 **Fix.** Not merged yet. Proposed in [#478](https://github.com/samhughes-fea/anisotropic-section-model/pull/478), which is open and has a known fault on braced cells.
 Until then, where the end effects of a section with several cells matter, use the solid engine: its GBT modes with
 two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind="spectral")`).
+
+### GB-014
+
+**Status:** Fixed for the GBT section in #PRNUM, open for `benscoter_stiffness[6, 6]` (#593). Found 2026-12-29 ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531)).
+
+**Affected versions.** 0.22.0, the first with the option, to 0.25.0, all run, with the same numbers. `junctions="points"`, the default, is not affected.
+
+**Symptom.** With `junctions="faces"` the shear and torsion entries of the GBT stiffness and the Benscoter warping shear stiffness grow in proportion to the number of elements. On a 1.4 m by 0.66 m
+box with 70 mm caps inside their lines, one, four and sixteen elements per wall:
+
+| | 0.22.0 to 0.25.0 | fixed |
+|---|---|---|
+| GBT flapwise shear entry [N] | 3.199e8, 3.943e8, 7.002e8 | 3.058e8 at all three |
+| GBT torsion entry [N m^2] | 1.036e8, 1.119e8, 1.460e8 | 1.151e8 at all three |
+
+The $6 \times 6$ and the mass are not affected.
+
+**How to reproduce.** The script in #531.
+
+**Root cause.** A wall's end follows its joint by a rigid arm, which adds to its warping. The GBT stiffness gave that part to the beam strains and not to the warping amplitudes, so the warping jumped over
+the wall's first element, and the energy of a jump goes as one over the element's length.
+
+**Fix.** The arms' part of the warping is in the fields (R5 section 3.15, `WarpingLag`).
+
+**Why the tests missed it.** The GBT tests of the option had one element per wall, where the error is smallest.
+
+**Similar code.** The tapered GBT section had it and is fixed too. Shear-deformable walls do not.
+
+**Regression tests.** `tests/test_warping_lag.py::test_the_number_of_elements_does_not_matter`.
+
+### GB-015
+
+**Status:** Fixed for the GBT section in #PRNUM, open for `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping`. Found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected.
+
+**Affected versions.** 0.22.0 to 0.25.0, all run, with the same number. Earlier ones: not run.
+
+**Symptom.** The warping shear stiffness is too small where a laminate is offset from its reference line, and depends on where the line is drawn: 25 % for 70 mm caps inside their lines on a 1.4 m by 0.66 m box.
+The GBT section lacked as much. A clamped 3 m carbon box, 1.0 m by 0.3 m with 30 mm caps drawn on their outer faces, twists 2.4 % less with the fix.
+
+**How to reproduce.** The script in #539.
+
+**Root cause.** The warping varies through a wall by $-n\,r_n$, and $r_n$ grows along the wall, so a lag of the warping also twists the walls. The sections had the shear of the walls' lines only.
+
+**Fix.** In the GBT section the fields slope as the walls' layers do and the strains of a lag are those of one displacement (R5 section 3.15). One section on two sets of lines now gives one result. The Benscoter section is not changed by this fix.
+
+**Why the tests missed it.** No test drew one section on two sets of lines and compared more than the $6 \times 6$.
+
+**Similar code.** The solid engine has the strain in full.
+
+**Regression tests.** `tests/test_warping_lag.py::test_the_lines_of_the_section_do_not_matter`.
+
+### GB-017
+
+**Status:** Fixed for the GBT section in #PRNUM, open for `benscoter_stiffness[6, :6]` (#593 for `junctions="faces"`). Found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)). The default is affected.
+
+**Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Others: not run.
+
+**Symptom.** The couplings of the warping deviation with the beam strains are up to 0.13 off the 2D section's, over the root of the two diagonal entries, and depend on where a wall's line is drawn. The GBT stiffness at held
+warping depended on it as well.
+
+**How to reproduce.** The table in #561.
+
+**Root cause.** The work of the uniform beam's stress on a lag was summed over the walls' lines. That leaves out what the walls' moments and the arms do.
+
+**Fix.** In the GBT section there is no such work to sum: by equilibrium it is zero on the fields of R5 section 3.15.
+
+**Why the tests missed it.** They used sections with symmetry, where most couplings are zero.
+
+**Similar code.** The 2D section has the couplings from its own fields.
+
+**Regression tests.** `tests/test_warping_lag.py`: `test_a_uniform_beam_has_the_6x6_and_leaves_the_warping_alone` and `test_the_lines_of_the_section_do_not_matter`.
+
+### GB-018
+
+**Status:** Fixed in #PRNUM, found 2026-12-29 ([#571](https://github.com/samhughes-fea/anisotropic-section-model/issues/571)). The default is affected.
+
+**Affected versions.** 0.22.0, 0.24.0 and 0.25.0, all run, with the same numbers. Others: not run.
+
+**Symptom.** `CrossSectionModes.n_sv_warping`, and with it the size of the GBT matrices, can change when the section's axes are moved: a Z with plies at 25° has 5 fields about its middle and 4 with its axes moved by (0.4, -0.3) m.
+A slit tube has 2 in place of 3. Shear entries of the Z move by under 1e-4 of their scale.
+
+**How to reproduce.** The script in #571. It gives 5 and 5 with the fix.
+
+**Root cause.** Each force's field was tested by itself and the alike ones thinned out by a second tolerance. Far from the shear centre all forces warp a section almost alike, and what tells them apart fell under it.
+
+**Fix.** The fields are combined over section forces of unit energy first, which do not depend on the axes.
+
+**Why the tests missed it.** They count fields about the sections' own axes, and none of a slit tube.
+
+**Similar code.** The solid section's fields follow another rule ([SM-028](#sm-028)) and were not changed.
+
+**Regression tests.** `tests/test_warping_lag.py`: `test_the_axes_do_not_matter` and `test_a_tube_has_a_torsional_warping_only_when_it_is_slit`.
+
+### GB-019
+
+**Status:** Fixed in #PRNUM, found 2026-12-29 ([#581](https://github.com/samhughes-fea/anisotropic-section-model/issues/581)). The default is affected.
+
+**Affected versions.** 0.23.0 to 0.25.0, all run, with the same numbers. 0.21.0 and 0.22.0 are not affected.
+
+**Symptom.** Slowest end effect of an L with legs of 0.4 m, plies at 25° in one and 10° in the other: 463 m, 67.7 m and 31.9 m with the section's axes at 0, 0.6 and 1.1 rad. It is 0.29 m at all three with the fix. A 3 m clamped
+L with plies at 20° and 10° deflects 10 and 21 % more under the two shear forces with the fix. Of 352 random sections 19 were hit, among them every L and triangle with laminates that couple stretch and shear.
+
+**How to reproduce.** The script in #581.
+
+**Root cause.** A warping field stood for a twist rate (the term of [GB-010](#gb-010)), 1 on the torque's warping and 0 on the shear forces'. Where the torque's warping is a combination of theirs there is no such field, and the code
+measured the twist by a small rest.
+
+**Fix.** No field stands for a twist rate. An amplitude carries the warping that can lag, and the walls' own bending and twist stay with the beam strains (R5 section 3.15).
+
+**Why the tests missed it.** They use boxes and channels, whose torque has a warping of its own.
+
+**Similar code.** The Benscoter section takes the torque's warping as a field of its own and is not affected.
+
+**Regression tests.** `tests/test_warping_lag.py`: `test_no_end_effect_is_much_longer_than_the_section` and `test_the_axes_do_not_matter`.
+
+### GB-021
+
+**Status:** Fixed in #PRNUM, found 2026-12-29 ([#585](https://github.com/samhughes-fea/anisotropic-section-model/issues/585)). The default is affected.
+
+**Affected versions.** 0.23.0 to 0.25.0, all run, with the same numbers. 0.18.0 to 0.22.0, all run, are not affected. Earlier ones: not run.
+
+**Symptom.** Twist of a clamped 2 m beam over the twist with the warping free, for an L with legs of 0.4 m, 12 mm and 8 mm of one ply each:
+
+| Plies, by leg | 0.23.0 to 0.25.0 | fixed | plate model |
+|---|---|---|---|
+| 0° and 0° | 1.000 | 1.000 | 0.70 |
+| 20° and 10° | 1.279 | 1.000 | 1.03 |
+| 20° and -10° | 1.781 | 1.000 | 1.18 |
+
+What is left against the plates is a limit of the section model: the bending of the walls by a changing twist rate holds a real L, and the section strains have no such rate (R5 section 3.15).
+
+**How to reproduce.** The script in #585.
+
+**Root cause.** As [GB-019](#gb-019): an amplitude also carried the walls' bending, and on a section that hardly warps nothing ties it to the twist rate. With angled plies the free amplitude releases energy.
+
+**Fix.** As GB-019.
+
+**Why the tests missed it.** No test held the warping of a section that hardly warps.
+
+**Similar code.** The tapered GBT section had the same term and is fixed too.
+
+**Regression tests.** `tests/test_warping_lag.py::test_a_small_bend_in_a_leg_changes_nothing`.
+
+### GB-022
+
+**Status:** Open, found 2026-12-29 ([#595](https://github.com/samhughes-fea/anisotropic-section-model/issues/595)).
+
+**Affected versions.** 0.22.0, the first with the option, and 0.25.0, both run. Those between: not run. The default is not affected.
+
+**Symptom.** With `junctions="faces"` and laminates off their lines, the first distortional mode of an L or a Z is the rigid rotation of the section, with zero stiffness (`n_rigid` is 3 in place of 4).
+
+**Effect on results.** A beam that asks for `n` modes gets one real mode fewer, and its twist has two unknowns for one motion, so its matrix is close to singular. The $6 \times 6$ is not affected.
+
+**How to reproduce.** The script in #595.
+
+**Root cause.** The check that admits a rigid motion of the section compares it with the constraints of the rigid arms to 1e-9 and rejects the rotation. Which term it misses: not known yet.
+
+**Fix.** None yet. Draw such walls on their lines, or use `junctions="points"`.
+
+**Why the tests missed it.** The tests of the option use boxes, whose rotation is admitted.
+
+**Similar code.** Not known yet.
+
+### GB-023
+
+**Status:** Open, found 2026-12-29 ([#594](https://github.com/samhughes-fea/anisotropic-section-model/issues/594)).
+
+**Affected versions.** 0.12.0, 0.18.0, 0.22.0 and 0.25.0, all run. Those between and earlier ones: not run.
+
+**Symptom.** `SectionAnalysis.from_thin_walled` refuses `gbt_neighbours` without distortional modes and points to `with_taper`. Each element then has a straight section, or one with the taper's part of the $6 \times 6$ only. On a
+clamped 2 m channel, against sections that change along their elements, with 32 elements:
+
+| Channel | `V_y` | `V_z` | Torque |
+|---|---|---|---|
+| both sides shrink to half | 1.01 | 1.55 | 1.00 |
+| the same with the taper's part of the $6 \times 6$ | 1.00 | 0.92 | 0.87 |
+| flanges shrink, web straight | 1.01 | 1.42 | 1.92 |
+
+No warning is given. A tapered closed box is within 2 % with the taper's part. Beams of other elements were not looked at.
+
+**How to reproduce.** The script in #594.
+
+**Root cause.** The change of the warping along the beam is left out. It does not vanish with shorter elements.
+
+**Fix.** None yet. `TaperedCrossSectionModes.stiffness(0)` is right (R5 section 7) and takes no distortional modes; until the contract accepts it, keep one distortional mode and give `gbt_neighbours`.
+
+**Why the tests missed it.** The tapered beams of the tests are closed sections.
+
+**Similar code.** Sections with distortional modes and `gbt_neighbours` are right.
 
 ## Closed forms (CF)
 

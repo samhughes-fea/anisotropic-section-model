@@ -414,7 +414,7 @@ warping modes and the distortional modes, now with fields that change along the 
 warping per mode:
 
 $$
-u_x = \dots + \Omega_j b_j + u_k a_k' + Y_k a_k,\qquad \mathbf d = \dots + \mathbf d_k a_k .
+u_x = \dots + u_k a_k' + Y_k a_k,\qquad \mathbf d = \dots + \mathbf d_k a_k .
 $$
 
 $Y_k$ is needed because a distorted section in tilted walls shears its walls: with
@@ -427,7 +427,6 @@ gain, on the strain vector of `CrossSectionModes.stiffness`,
 $$
 \begin{aligned}
 \Delta\varepsilon_{xx} &= \rho\,\mathbf n\cdot\mathbf w
- + (\Omega_{j,x} - \tau\,\Omega_{j,s})\,b_j
  + (\mathbf r'\!\cdot\mathbf d_k + u_{k,x} + Y_k)\,a_k'
  + \big(\mathbf r'\!\cdot\mathbf d_{k,x} + Y_{k,x} - \tau\,(g_k + Y_{k,s})\big)\,a_k,\\
 \Delta\gamma_{xs} &= (g_k + Y_{k,s})\,a_k,
@@ -435,7 +434,8 @@ $$
 \tag{R5.14}
 $$
 
-with $\mathbf w = (\gamma_{xy} - z\varphi,\ \gamma_{xz} + y\varphi)$. $Y_{k,x}$ is first order in the
+with $\mathbf w = (\gamma_{xy} - z\varphi,\ \gamma_{xz} + y\varphi)$. The warping modes and the uniform beam's own warping change along the beam
+too; (R5.19a) has their terms. $Y_{k,x}$ is first order in the
 change of the tilt along the beam and has to stay: without it the twist of a tube with a curved
 transition comes out 12 % short.
 
@@ -498,8 +498,7 @@ $$
 where $\sigma$ is the slip of a buried end (zero elsewhere). The slips are unknowns of the
 minimisation that gives $Y_k$, with their own energy added to the walls', and enter the section
 matrix with the slips of the warping modes. The links that hang an end from its joint change along the
-beam as well, and their rate gives the wall strains a term in the walls' shear strains
-$\mathbf S\boldsymbol\gamma$ (§3.14). The stations have to agree on which wall carries on through a joint
+beam as well, and so does the warping they carry (§3.15). The stations have to agree on which wall carries on through a joint
 and where a foot has a node under it, so all five take the middle station's answer. A joint where one
 station has no room to cut its walls back is left as it is at all five, the middle one included: a wall
 long enough at one can be a sliver at the next. Each station keeps its own faces and lengths. Between two beam elements that answer may change, as it may on prismatic ones.
@@ -519,43 +518,90 @@ The second part is small for thin walls. It is not where a wall's material sits 
 $e$ off its line, a spar cap inside the skin: $M_{zz} = N_{zz}e$, and the webs' shear flow is
 $V$ over the distance between the caps, not between the lines. The Saint-Venant solution of
 R1 has it through the rate of the shear strain, $\kappa_{zz} \ni -\mathbf n\cdot\boldsymbol\gamma'$.
-The GBT strains hold no such rate. `CrossSectionModes` keeps the work instead. For a constant
-shear force the Saint-Venant solution gives the second part as $-\mathbf G\mathbf V$, with a
-moment about the axis in its third row, so the shear flow has the resultant
-$(\mathbf I + \mathbf G)\mathbf V$, and the strains conjugate to it are
+A GBT section whose strains are built from the beam strains and warping fields on the walls' lines has no such rate, and
+its shear stiffness is wrong. Releases 0.22.0 to 0.25.0 turned the shear strains by a matrix to put the work right. The rule of §3.15 starts
+from the strains of the uniform beam instead, which hold the rate.
 
-\begin{equation*}
-\hat{\boldsymbol\gamma} = \mathbf S\,\boldsymbol\gamma,\qquad
-\mathbf S = (\mathbf I + \mathbf G)^{-\mathsf T},\qquad
-\boldsymbol\gamma = (\gamma_{xz}, \gamma_{yz}, \kappa_z) .
-\tag{R5.17}
-\end{equation*}
+### 3.15 The walls' warping, and what lags behind the beam (thin-walled modes)
 
-With all $b_j$ and $a_k$ free the GBT section then has the $6 \times 6$ of the thin-walled section
-it is built on. On a box of depth $H$ with caps $e$ inside their lines, $S \to 1 - 2e/H$. The
-layup derivatives carry $d\mathbf S = -\mathbf S\,d\mathbf G^{\mathsf T}\mathbf S$.
-
-### 3.15 Walls that bend where the twist rate changes (thin-walled modes)
-
-A twisted Kirchhoff wall warps through its thickness too: $u_x = w - n\,u_n'$ with $u_n' = r_n\varphi +
-\mathbf n\cdot\boldsymbol\gamma$. Where the twist rate changes along the beam the wall bends,
+**A uniform beam.** Under constant section forces $N, V_y, V_z, T$ and the moments that grow with them, $\mathbf F' = \mathbf T\mathbf F$ with $M_y' = V_z$ and $M_z' = -V_y$, the
+section's solution (R2) gives the wall strains $\Phi\,\mathbf F$ and the axial displacement of a wall point at the height $n$ over its line. With $\boldsymbol\chi =
+(\gamma_{xy}, \gamma_{xz}, \varphi)$ the section's shears and twist rate, the displacement splits as
 
 $$
-\kappa_{xx} = -\,r_n^{c}\,\varphi',
+u_x = \mathbf v\,\mathbf F + (\mathbf Y_0 + n\mathbf Y_2 - \mathbf A)\,\boldsymbol\chi ,\qquad
+\mathbf v = \mathbf W_0 + \mathbf A\,\mathbf P_{0\chi} .
+\tag{R5.17}
+$$
+
+$\mathbf W_0$ is the warping of the lines and $\boldsymbol\chi = \mathbf P_{0\chi}\mathbf F$; $\mathbf Y_0$ and $\mathbf Y_2$ hold what the rigid arms and the walls' normals do as the
+section shears and twists. $\mathbf A(s)$ is three functions that are free so far.
+
+**Which part can lag.** Next to a clamp, or where the section changes, the warping does not follow the forces. Let an amplitude $\mathbf b$ take the
+place of $\mathbf F$ in the first term of (R5.17) *only*: $\mathbf v\,\mathbf b$. The turning of the normals and of the arms stays with the beam's own strains.
+That is the point on which the earlier forms failed: a warping amplitude that also carries the walls' own bending and twist
+can do so on a section that hardly warps, where nothing ties it to the twist rate (D6 GB-019, GB-021).
+
+Any continuous $\mathbf A$ gives a true displacement field, constant through each wall and continuous at the joints. It is chosen once, so that $\mathbf v$ slopes along
+each wall as nearly as it can as the wall's *layers* do. Those lie $B_{66}/A_{66}$ from the line, where a shear flow does not twist the wall:
+
+$$
+\min_{\mathbf A}\int A_{66}\,\big|\mathbf A_{,s} - \mathbf a + \tfrac{B_{66}}{A_{66}}\,(0, 0, 1)\big|^2\,ds ,
+\tag{R5.17a}
+$$
+
+$\mathbf a$ the arms' shear, with the slip of the buried ends in it. In a laminate that is not symmetric the layers' heights do not meet at a corner; the fit then shares the
+misfit out, where a wall-by-wall choice would leave end effects many times too long. A plane part of $\mathbf W_0$ may equally be counted in $\mathbf P_0$. It is
+fixed by asking that $\mathbf v$ does not turn the section on average.
+
+**The lag.** With $\mathbf d = \mathbf b - \mathbf F$ and its growth $\mathbf g = \mathbf b' - \mathbf T\mathbf F$, the section's displacement is the average that the uniform beam's stress takes, $\mathbf L_v =
+\int\Phi^\mathsf T\mathbf K\,(\mathbf v)$ and $\mathbf L_r$ the same of the rest of (R5.17). At fixed beam strains the average displacement of a lag is answered by the beam strains
+$-\mathbf M(\mathbf L_v\mathbf g + \mathbf T^\mathsf T\mathbf L_v\mathbf d)$, $\mathbf M = (\mathbf I + \mathbf T^\mathsf T\mathbf L_r)^{-1}$, and the wall strains of a lag are
+
+$$
+\mathbf l = \mathbf B\,\mathbf v - \tilde{\mathbf Z}\,\mathbf M\,\mathbf T^\mathsf T\mathbf L_v ,\qquad
+\mathbf e = \mathbf N_x\mathbf v - \tilde{\mathbf Z}\,\mathbf M\,\mathbf L_v ,
+\tag{R5.17b}
+$$
+
+$\tilde{\mathbf Z}$ the wall strains of the beam strains less $\mathbf A_{,s}$ in the shear. The energy is a sum of squares,
+
+$$
+2U = \boldsymbol\psi^\mathsf T\mathbf K_6\boldsymbol\psi + \int\big|\mathbf l\,\mathbf d + \mathbf e\,\mathbf g\big|^2_{\mathbf K}\,ds ,\qquad \mathbf F = \mathbf K_6\boldsymbol\psi .
 \tag{R5.19}
 $$
 
-with $r_n^c$ taken about the axis on which a torque turns the section. The Benscoter stiffness
-([R4](R4_restrained_torsion.md), R4.1) has the same secondary warping, on its warping amplitude. The GBT strains hold no $\varphi'$, but the
-warping amplitudes follow a twist and vanish with it at a clamped end. A warping field $w$ stands for the
-twist rate $\varphi = \mathbf q\cdot\mathbf w$, where $\mathbf q$ is 1 on the warping of a torque and 0 on
-those of the shear forces through the shear centre, by projection in the walls' shear energy. So
-$\kappa_{xx} = -r_n^c\,(\mathbf q\cdot\Omega_j)\,b_j'$. The bending that a changing shear strain brings is
-left out here, because $\mathbf S$ (§3.14) counts its work. On a section that changes along the beam
-(§3.12) $\varphi' = (\mathbf q\cdot\Omega_j)\,b_j' + (\mathbf q\cdot\Omega_j)_{,x}\,b_j$.
+There is no cross term. $\mathbf v$ is one of the fields the section's warping equation is solved in, so by equilibrium
+$\int\Phi^\mathsf T\mathbf K\,\mathbf B\mathbf v = \mathbf T^\mathsf T\mathbf L_v$, and $\int\Phi^\mathsf T\mathbf K\tilde{\mathbf Z} = \mathbf I + \mathbf T^\mathsf T\mathbf L_r$: the
+uniform beam's stress does no work on a lag. A beam whose warping is free therefore has the $6 \times 6$, wherever the lines are drawn, and the stiffness cannot be negative.
 
-The term is small for thin centred walls. Where a laminate sits off its line, its membrane and
-bending strains couple and it is not.
+**Which fields are kept.** A lag matters as far as it shears the walls' layers. In section forces of unit energy, which do not depend on the axes, the singular values of that
+shear sort the six fields, and those below $10^{-10}$ of the energy are left out: such a warping comes with its force, without a lag. Two fields are left on a round
+tube, three on a slit one and on an isotropic box, two on an L of isotropic walls, more with coupled laminates. The matrix is that of `CrossSectionModes.stiffness`, in the kept amplitudes and scaled to a unit
+largest warping. The shear-lag modes are the other warping fields, sorted by the shear over the stretch energy of their lags and orthogonal to the kept fields in stretching.
+
+**On a section that changes along the beam** the same six forces are held at the element's stations. With the tilt $\mathbf r' = \rho\,\mathbf n + \tau\,\mathbf t$ (§3.12) and $D$ the rate at a
+fixed material point, the walls gain
+
+$$
+\begin{aligned}
+\Delta\varepsilon_{xx} &= \rho\,\mathbf n\cdot\mathbf w + (D - \tau\,\partial_s)\big(\mathbf u\,\mathbf F + \mathbf v\,\mathbf d + (\mathbf Y_0 - \mathbf A)\,\boldsymbol\chi_d\big)
+ - \mathbf Z\,\mathbf L'\mathbf F - \tilde{\mathbf Z}\,\mathbf M\,(\mathbf L_v'\mathbf d + \mathbf L_r'\boldsymbol\chi_d) ,\\
+\Delta\kappa_{xx} &= (D - \tau\,\partial_s)(\mathbf Y_2\mathbf P_0)\,\mathbf F ,
+\end{aligned}
+\tag{R5.19a}
+$$
+
+where $\mathbf u$ and $\mathbf L$ are the displacement (R5.17) of a uniform beam and its average, $\mathbf w$ goes with all of the section's shears and twist, and $\boldsymbol\chi_d$ are those that
+answer the lag. The last terms take off what the changing average moves the section by. Without the one in $\mathbf L_r'$ the result depends on a constant added to $\mathbf A$, which means nothing. Two elements share the kept amplitudes at a joint, turned to each other at the
+station they share (§3.17). They must not share the six force amplitudes: the force directions that bring no field turn with the section, and the warping would jump.
+
+**Layup derivatives.** Every step is a product or a solve, so the laws and the solution take an imaginary step of $10^{-30}$ in the ply's angle or thickness, and the derivative is the
+imaginary part over the step, without a difference. The force directions are held. The shear-lag modes move by the first-order change of their eigenvectors.
+
+**What is left out.** Where a lag makes the shears and the twist change along the beam, the arms' and the normals' part of (R5.17) stretches the walls with $\boldsymbol\chi'$. The strains of a GBT section have
+no such rate. It is small where the walls' lines warp. On an L, a T or an X, whose walls warp through their thickness only, it is all that a clamp holds, so these keep their free twist: a 2 m carbon L with
+legs of 0.4 m gives 1.00 of the free twist at any layup, where a plate model gives 0.70 with 0° plies, 1.03 with 20° and 10°, and 1.18 with 20° and −10°.
 
 ### 3.16 Mode bases rebuilt at every station of a tapered beam
 
@@ -719,7 +765,7 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `ModeBasis.rotated`, `moments` and `solid.mode_basis.mode_moments` (§3.11).
 `thin_walled.gbt_taper.TaperedCrossSectionModes` and
 `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)` (§3.12).
-`gbt_alignment.metric_turn`, `align_gbt_pair`, `TaperedCrossSectionModes.ends` and
+`thin_walled.warping_lag.WarpingLag` (§3.15). `gbt_alignment.metric_turn`, `align_gbt_pair`, `TaperedCrossSectionModes.ends` and
 `SectionAnalysis.gbt_ends` (§3.17).
 
 ## 6. Limits
@@ -736,6 +782,7 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 - With `junctions="faces"` a web that passes upright along the beam changes sides at its foot, and the
   modes of the two elements there do not match (cosines down to 0.3): the twist of such a beam is 3 to 5 %
   too small (section 7).
+- A lag that changes the section's shears and twist along the beam does not bend the walls (§3.15). An L, T or X does not feel a clamp.
 - With `junctions="faces"` (§3.13) the layup derivatives of the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
@@ -806,17 +853,27 @@ effect of the taper on all three tip results within 0.6 % (1.2 % where webs pass
 one space; at every node of a tapered laminated two-cell box the two elements hold one field, walked either way; and
 neither the elements nor the stations inside them depend on the bases their sections came with.
 
+`tests/test_warping_lag.py` checks §3.15 on random sections of nine outlines with isotropic, off-axis, unsymmetric and balanced walls. Equations: a uniform beam has the $6 \times 6$ and does no work on a
+lag ($10^{-7}$), no negative energy, the axes ($10^{-5}$) and the reference lines ($10^{-6}$ with two walls at a joint, 2 % where a web meets a cap) do not matter, equal stations give the straight section, a taper that is only
+points sliding along walls changes nothing, and a leg bent by a thousandth of its length does what a straight leg does. Code to code: a box of 6 mm and 12 mm unsymmetric walls has the 2D section's slowest rate within 4 %, and
+clamped channels of 2 m, straight and with flanges that shrink by 0.3 per metre, follow a 3D body with 16 elements:
+
+| Beam over body | $V_y$ | $V_z$ | Torque |
+|---|---:|---:|---:|
+| straight channel | 0.974 | 0.983 | 0.971 |
+| both sides shrink by 0.25 per metre | 0.966 | 0.987 | 0.974 |
+| the flanges shrink by 0.3 per metre | 0.965 | 0.990 | 0.980 |
+
 `tests/test_gbt_shear_reach.py` checks §3.14: on a box with thick caps on, inside and outside their
 lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
-times it in shear without $\mathbf S$, for caps half and one thickness inside), $S = 1 - 2e/H$ within 2 %, and
+times it in shear from fields on the lines alone, for caps half and one thickness inside), and
 the layup derivatives against rebuilt sections.
 
-The term of §3.15 is checked in the same file: the axis of twist and the strains do not depend on the section's
-axes, a shear force brings none, and its layup derivative matches rebuilt sections. Four clamped 12 m boxes with 70 mm caps
+Four clamped 12 m boxes with 70 mm caps
 and a rigid plate at the tip were solved in CalculiX (C3D20R). Beam over solid with `junctions="faces"`, three modes and 16 elements,
-the caps' lines on their outer faces / through their middle:
+the caps' lines on their outer faces / through their middle. The beams are those of release 0.23.0, which bent the walls where the twist rate changes in another way; they have not been run again with (R5.19):
 
-| Box | Flap | Edge | Twist | Twist without §3.15 |
+| Box | Flap | Edge | Twist | Twist without the walls' bending |
 |---|---:|---:|---:|---:|
 | constant | 1.000 / 1.000 | 1.000 / 1.000 | 1.004 / 0.987 | 1.043 / 0.991 |
 | tapered in depth and width | 0.994 / 0.995 | 1.000 / 1.000 | 0.998 / 0.986 | 1.040 / 0.992 |

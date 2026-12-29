@@ -183,6 +183,18 @@ def test_a_small_bend_in_a_leg_changes_nothing(plies, offset):
     assert 0.5 < twist[4] < 0.9
 
 
+@every_section
+@pytest.mark.parametrize("plies", [(0.0,), (0.0, 45.0)])
+def test_the_number_of_elements_does_not_matter(junctions, plies):
+    """One, four and eight elements per wall of a box with thick caps inside their lines. On such a box the flapwise shear entry grew by 23 %
+    from one to four with the walls ending at each other's faces (D6 GB-014). They settle: the bound is 1 % from one element and 0.1 % from four."""
+    held = [np.diag(CrossSectionModes(_analysis(SHAPES["box"][0], [(0, 1, 0), (1, 2, 1), (2, 3, 2), (3, 0, 1)],
+                                                [(CARBON, 0.03, plies), (CARBON, 0.01, plies), (CARBON, 0.03, plies)], (0.5, 0.25, 0.5), junctions, n)).stiffness(0, 0))[:6]
+            for n in (1, 4, 8)]
+    np.testing.assert_allclose(held[0], held[2], rtol=1e-2)
+    np.testing.assert_allclose(held[1], held[2], rtol=1e-3)
+
+
 def test_a_channel_does_not_feel_a_nanometre_of_offset():
     """Walls of +45/-45 degrees end at each other's faces, their laminates a little off the lines or not at all (D6 GB-014, GB-017)."""
     def held(offset):

@@ -34,9 +34,10 @@ differentiated exactly, with no finite differences:
    the wall law and in the strain fields, so ``dH`` takes the derivative law and fields.
 7. **GBT** (``gbt_section_derivative``). The GBT matrices integrate the cross-section modes
    against the GBT wall law (``N_ss`` released). The distortional modes are eigenvectors of
-   ``B x = lambda C x`` and the shear-lag modes of ``E x = mu A x`` in the complement of the
-   Saint-Venant warping; their derivatives follow from the eigenproblems, expanded on the
-   other eigenvectors, which complete the space. Only the components that leave the span
+   ``B x = lambda C x`` and the shear-lag modes of the energies of a lag; their derivatives follow from the
+   eigenproblems, expanded on the other eigenvectors, which complete the space. The warping of the
+   section forces and the strains of its lag (``warping_lag``) are products and solves, so they take an
+   imaginary step in the laws and the solution. Only the components that leave the span
    of the modes kept are formed: a GBT beam with one section does not see a change of basis
    within a block, its amplitudes being free.
 
