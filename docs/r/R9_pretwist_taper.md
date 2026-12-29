@@ -334,7 +334,8 @@ $10^7$ times on `WallMesh`. Below a twentieth of $\lambda^2$ both change every c
 inverse length squared, so its root counts as a $\rho$.
 
 The solve warns where $\rho > 0.1\,\lambda$ and, for some section force, the taper's own warping has more than a tenth of
-the prismatic section's energy. The tests of sections 3.5 and 3.6 are below $\rho/\lambda = 0.09$; one box of example 42, with very thin webs, warns at 0.14. The limit is a judgement: the
+the prismatic section's energy. The tests of sections 3.5 and 3.6 are below $\rho/\lambda = 0.09$. The sandwich beam compared with OpenSG (`benchmarks/opensg_same_mesh`, depth slope 0.10) warns at 0.10 to 0.11, where its solved bending
+is still within 1.2 % of OpenSG's segment, and one box of example 42, with very thin webs, at 0.14. The limit is a judgement: the
 bending compliances above are still right at 0.13, the twist is not converged at 0.07. A section
 without the warning can still be some tens of per cent off in twist if its walls are very thin.
 
