@@ -83,12 +83,12 @@ requests.
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depended on the section's axes and the number of elements | Fixed | #593 | – |
 | [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the warping shear and GBT shear stiffnesses grow with the number of elements | Open | – | – |
-| [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depends on where the section's axes are | Open | – | – |
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Open | – | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Fixed | #603 | Unreleased |
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Fixed | #600 | Unreleased |
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
+| [GB-016](#gb-016) | GBT | Tapered GBT sections with `junctions="faces"` compared the arms of different walls where an arm vanishes at one station | Fixed | #557 | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1971,6 +1971,47 @@ matrices take six.
 
 **Similar code.** The Benscoter beam has one warping field. Not looked at on such sections.
 
+### GB-016
+
+**Status:** Fixed, not yet released, found 2026-12-29 ([#556](https://github.com/samhughes-fea/anisotropic-section-model/issues/556)).
+
+**Affected versions.** 0.22.0 (the first with the option) to 0.25.0; 0.22.0 and 0.25.0 run, with the same numbers. Only tapered GBT sections
+(`gbt_neighbours`, `TaperedCrossSectionModes`) with `junctions="faces"`.
+
+**Symptom.** The taper terms are wrong, in the 6 x 6 as well as in the GBT stiffness, where a wall's end has an arm to its joint at some
+of the stations and none at others. Two pieces of a cap have none where they run in line. Straight pieces that slope can also have an arm of
+1e-17 m at one station and exactly none at the next, so a box without anything special about it is affected by chance: 6 of 120 boxes
+with straight sloping caps were. The error grows as the stations close in.
+
+| Box with 70 mm caps, flat at the station before; largest ratio to the right value | step 0.4 m | 0.1 m | 0.025 m |
+|---|---|---|---|
+| 6 x 6, flapwise shear | 1.034 | 1.28 | 4.35 |
+| 6 x 6, torsion | 1.015 | 1.13 | 2.53 |
+| GBT stiffness, flapwise shear | 1.029 | 1.23 | 3.72 |
+
+There is no largest effect: it has no bound as the step goes to zero. Among the boxes with straight caps the worst was 1.20, at 0.1 m. On three
+clamped 12 m beams, where few elements are hit and shear matters little, tip deflections and twist moved by about 0.1 % at most.
+
+**Evidence.** The script in #556.
+
+**Root cause.** Each station listed its arms and left out those of zero length, and the lists of the stations before, at and after were paired
+by position. Where they left out different ones, the walls behind the gap were compared with other walls. The difference of two
+walls' arms over the step then counted as a rate, and went into the axial strain.
+
+**Fix.** The arms are matched by wall and end, and an arm that a station does not have counts as zero there.
+
+**Why the tests missed it.** In every tapered test section each arm was there at all five stations or at none.
+
+**Similar code.** The warping that relieves the membrane shear (`_relief`) reads the arms of the middle station only; an arm of zero adds nothing
+to it, so it is right. The slips are compared in number and by wall when the stations are joined. The GBT frame, the section
+solve and the section with initial curvature take each wall's own arms at one station.
+
+**Regression tests.** `tests/test_gbt_taper.py::test_an_arm_that_vanishes_at_one_station_keeps_its_wall`: flat caps before, at or
+after the middle station, against caps bent there by 0.1 micrometre.
+
+**Stored results.** None in this repository uses the option. Judged tidalshell beams move by less than 0.0012 % (their check).
+
+**Workaround.** Bend or shift the point by a micrometre, so that every station has every arm.
 
 ## Closed forms (CF)
 

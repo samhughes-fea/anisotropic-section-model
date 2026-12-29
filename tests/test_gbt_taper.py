@@ -328,3 +328,36 @@ def test_only_open_sections_that_change_warn():
         align_gbt_pair(*same)                                                      # a straight beam
         align_gbt_pair(*(SectionAnalysis.from_thin_walled(_box(h), gbt=True) for h in (0.1, 0.12)))    # a closed one
         SectionAnalysis.from_thin_walled(_channel(dimensions, 0.0)).with_taper(taper)                  # no GBT matrices
+
+
+def _crowned_box(x, crown):
+    """Box that loses 50 mm of half depth per metre, its caps in two pieces that bend by ``crown`` where they meet."""
+    h = 0.35 - 0.05 * x
+    points = {1: (-0.7, -h), 2: (0.0, -h - crown), 3: (0.7, -h), 4: (0.7, h), 5: (0.0, h + crown), 6: (-0.7, h)}
+    pairs = [(1, 2, 1), (2, 3, 1), (3, 4, 2), (4, 5, 1), (5, 6, 1), (6, 1, 2)]
+    carbon = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
+    glass = card_from_constants(40e9, 10e9, 4e9, 0.28, 4e9, 3.5e9, 1900.0)
+    laminates = {1: WallLaminate([make_ply(carbon, CAP, 0)], offset=0.5 * CAP),
+                 2: WallLaminate([make_ply(glass, WEB / 4, t) for t in (45, -45, -45, 45)], offset=0.5 * WEB)}
+    return ThinWalledSectionAnalysis(MidlineGeometry(points, [MidlineWall(i + 1, *p) for i, p in enumerate(pairs)]),
+                                     laminates, hoop="restrained", junctions="faces")
+
+
+@pytest.mark.parametrize("flat", [-1, 0, 1], ids=["before", "at", "after"])
+def test_an_arm_that_vanishes_at_one_station_keeps_its_wall(flat):
+    """D6 GB-016: pieces of a cap in line have no arm where they meet, bent ones have. With flat caps at one station only,
+    the section is that with caps bent there by 0.1 micrometre, where every arm is there. The two differ in
+    proportion to that bend, by a few 1e-6 of the diagonal at most; paired by their place in a list, by 3e-3 to 0.2.
+    The modes' signs are free, so the stiffness is compared by magnitude."""
+    step = 0.1
+
+    def tapered(bend):
+        return _stations(lambda x: _crowned_box(x, 0.05 * (x - flat * step) + bend), step)
+
+    vanishing, bent = tapered(0.0), tapered(1e-7)
+    counts = [sum(bool(np.any(s.analysis._arm(w, e))) for w in s.section.walls for e in (0, 1)) for s in vanishing.stations]
+    assert counts[2 + flat] == 8 and counts.count(12) == 4
+    K, C = bent.stiffness(3), bent.beam_coupling()
+    d = np.sqrt(np.diag(K))
+    np.testing.assert_allclose(np.abs(vanishing.stiffness(3)) / np.outer(d, d), np.abs(K) / np.outer(d, d), atol=1e-5)
+    np.testing.assert_allclose(vanishing.beam_coupling() / np.outer(d, d)[:6, :6], C / np.outer(d, d)[:6, :6], atol=1e-5)

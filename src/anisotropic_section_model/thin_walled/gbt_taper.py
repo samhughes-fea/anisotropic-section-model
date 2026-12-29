@@ -338,16 +338,24 @@ class TaperedCrossSectionModes:
         """Per frame element with an end that hangs off a joint: ``(local warping node, link, its rate
         along the beam)``, where ``link`` (6,) is the end's warping per beam strain that keeps the arm
         free of shear, ``-(v . (gamma_xy, gamma_xz) + (r x v) phi)`` (``ThinWalledSectionAnalysis._point``)."""
-        def links(modes: CrossSectionModes) -> List[Tuple[int, int, _Array]]:
-            at = self._ends_of(modes)
-            return [(k, side, -np.array([0.0, 0.0, 0.0, v[0], v[1], at[k, side] @ [v[1], -v[0]]]))
-                    for k, side, v, _ in self._arms(modes)]
+        def links(modes: CrossSectionModes) -> Dict[Tuple[int, int], _Array]:
+            """By ``(wall id, end)``, those without an arm too: an arm may vanish at one station and not at the next."""
+            at, found = self._ends_of(modes), {}
+            for w in modes.section.walls:
+                for end in (0, 1):
+                    v = modes.analysis._arm(w, end)
+                    r = at[modes._wall_elements[w.wall_id][-end], end]
+                    found[w.wall_id, end] = -np.array([0.0, 0.0, 0.0, v[0], v[1], r @ [v[1], -v[0]]])
+            return found
 
         reach = np.eye(6)
         reach[3:, 3:] = self.modes._shear_reach      # the walls' shear strains per beam strain
+        before, here, after = (links(self.stations[k]) for k in (1, 2, 3))
         out: Dict[int, List[Tuple[int, _Array, _Array]]] = {}
-        for a, b, c in zip(links(self.stations[1]), links(self.modes), links(self.stations[3])):
-            out.setdefault(b[0], []).append((3 * b[1], b[2] @ reach, (c[2] - a[2]) @ reach / (2.0 * self.step)))
+        for (wall_id, end), link in here.items():
+            rate = (after[wall_id, end] - before[wall_id, end]) / (2.0 * self.step)
+            if np.any(link) or np.any(rate):
+                out.setdefault(self.modes._wall_elements[wall_id][-end], []).append((3 * end, link @ reach, rate @ reach))
         return out
 
     @staticmethod
