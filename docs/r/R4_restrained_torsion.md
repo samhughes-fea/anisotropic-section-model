@@ -64,6 +64,24 @@ E\Gamma = K_{8,77} .
 \tag{R4.2}
 \end{equation*}
 
+Where walls end at each other's faces, an end hangs from its joint by a rigid arm free of shear, and $\omega$ and
+$\partial_s\omega$ hold the arm's warping (R2 §3.11). The arm takes the wall's shear flow on, so the work of the beam strains' own
+stress on $d$ is not the walls' alone. It follows from equilibrium: a stress does work on a warping as fast as its axial part
+grows along the beam, which is that of the moments $M_y' = V_z$ and $M_z' = -V_y$. With $\mathbf c$ the couplings
+$\mathbf K_{8,7}$ of $\varphi'$ with the six strains and $\mathbf T$ the matrix that takes the forces to those rates,
+
+$$
+\mathbf K_{8,6} = \mathbf c\,\mathbf K^{-1}\,\mathbf T\,\mathbf K .
+\tag{R4.1b}
+$$
+
+It is zero without coupling of stretch and shear, and agrees with the 2D section with it (issue #561). It is used with `junctions="faces"`.
+
+On sections that hardly warp, strips from one point for example, these couplings can ask for more than $S$ allows, and $\mathbf K_8$ would be indefinite.
+The walls' sum $\mathbf s$ cannot, being a sum of squares with $S$. So the couplings go from $\mathbf s$ towards (R4.1b), $\mathbf s + \lambda\,\boldsymbol\Delta$, all the
+way ($\lambda = 1$) unless less than half of the energy would be left that $\mathbf s$ leaves to $d$ with the other strains free, and as far as that half if so.
+Half is a choice; any share between nothing and all keeps $\mathbf K_8$ positive. A uniform beam that is free to warp then still has a small false $d$ on such a section.
+
 $E\Gamma$ is (R2.14). With the axial entries $A$, $B$, $D$ of an uncoupled wall it is
 $\int (A\,\omega^2 - 2B\,\omega r_n + D\,r_n^2)\,ds$. In a centred thin wall the last two terms are
 negligible; where the laminate sits off its line $B$ and $D$ carry the offset, and on a box with 70 mm

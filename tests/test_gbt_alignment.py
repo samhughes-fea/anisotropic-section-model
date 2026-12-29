@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+
 import numpy as np
 import pytest
 
 from anisotropic_section_model.gbt_alignment import align_gbt_pair, gbt_signature, metric_turn, rotate_gbt_basis
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, ThinWalledSectionAnalysis, MidlineWall, WallLaminate
+from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.taper import SectionTaper
 
 E, NU = 70e9, 0.3
@@ -161,7 +163,6 @@ def _laminated_box(s, split=False, web=True):
     ``split`` draws one cap as two walls, with a point at its middle; without ``web`` it has one cell."""
     from laminate_constitutive_model import Ply
 
-    from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
     card = card_from_constants(130e9, 9e9, 5e9, 0.3, 5e9, 3.5e9, 1600.0)
     cap = [20, 20, 0, 0, 0, 0, 20, 20]

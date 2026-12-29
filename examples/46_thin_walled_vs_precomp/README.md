@@ -16,7 +16,7 @@ example adds the wall thickness, a blade section with webs and a sweep of the sk
 |---|---|
 | PreComp | WISDEM's `precomp.properties` (WISDEM 4.3.0), called by `external.precomp.run_precomp` |
 | ASM thin-walled | `ThinWalledSectionAnalysis` on the walls' mid-lines, hoop resultant free |
-| ASM solid | `SolidSectionAnalysis` of the same walls meshed in 2D (`SectionMesh.from_thin_walled`, 2,050 elements), the reference |
+| ASM solid | `SolidSectionAnalysis` of the same walls meshed in 2D (`SectionMesh.from_thin_walled`, 2,070 elements), the reference |
 
 1. **Tubes.** Aluminium, 1 m outer diameter, t/D from 1/200 to 1/10, against the closed
    forms of a thick annulus.
@@ -59,16 +59,16 @@ PreComp's GJ is the outer-perimeter factor times ASM's to within 1e-3.
 | PreComp | 1.974e9 | 7.051e7 | 1.933e8 | 5.27e6 | 47.78 | (55.5, 68.9) | (56.4, 69.0)* |
 | ASM thin-walled | 1.969e9 | 7.085e7 | 1.921e8 | 10.49e6 | 47.37 | (56.2, 68.1) | (−14.7, 91.8) |
 | ASM thin-walled, no webs, rigid in its plane | 1.933e9 | 7.041e7 | 1.887e8 | 6.46e6 | 41.75 | (57.0, 68.1) | (−264, 90.8) |
-| ASM solid | 1.963e9 | 7.063e7 | 1.923e8 | 10.12e6 | 47.25 | (55.7, 68.0) | (−29.2, 91.8) |
+| ASM solid | 1.957e9 | 7.043e7 | 1.916e8 | 10.01e6 | 47.10 | (56.8, 68.1) | (−19.0, 92.0) |
 
 \* PreComp's tension centre, under another name.
 
-- **EA, EI, centres and mass agree.** PreComp's EA and EI are within 0.6 % of the solid
-  section's. Its tension centre is within 1 mm of the solid section's and its mass centre
-  within 2.5 mm. Its mass is 1.1 % high, from the
-  outer perimeter again. The thin-walled engine is within 0.5 % of the solid on every one of
+- **EA, EI, centres and mass agree.** PreComp's EA and EI are within 0.9 % of the solid
+  section's. Its tension centre is within 2 mm of the solid section's and its mass centre
+  within 4 mm. Its mass is 1.5 % high, from the
+  outer perimeter and from the webs' feet, which it runs to the mid-line. The thin-walled engine is within 0.6 % of the solid on every one of
   these.
-- **GJ is half.** PreComp's GJ is 52 % of the solid section's. There are two separate causes:
+- **GJ is half.** PreComp's GJ is 53 % of the solid section's. There are two separate causes:
   - **No webs in torsion.** PreComp's torsion is that of the outer cell alone. On an
     aluminium copy of this section, PreComp's GJ is the same with or without the webs. Here
     the webs add 62 % to ASM's GJ. The foam-cored panels make the outer cell soft, and the
@@ -90,6 +90,9 @@ PreComp's GJ is the outer-perimeter factor times ASM's to within 1e-3.
 (kept rigid in its plane, `hoop="free"`, as PreComp's theory is) times the Bredt ratio, to within
 0.55 %. The ratio is 1 at 0°, 0.93 at ±30° and 0.80 at ±60°.
 At every angle ASM's webs add between 62 % and 110 % to GJ, which PreComp leaves out.
+
+The solid mesh stands the four ends of the webs on the faces of the skins and caps. It warns of three other points, the two steps from
+panel to bare skin and the trailing edge, where walls of 2 to 4 mm are too short for that and stay tied.
 
 ## What to take from it
 
