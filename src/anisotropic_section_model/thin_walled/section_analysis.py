@@ -1312,7 +1312,7 @@ class ThinWalledSectionAnalysis:
 
     @cached_property
     def _layer_closure(self) -> npt.NDArray[np.float64]:
-        """``w`` (n_dof,), the warping that relaxes the shear of the jumps (``_jump``) by which the layers of a curve meet (R4.1b)."""
+        """``w`` (n_dof,), the warping that relaxes the shear of the jumps (``_jump``) by which the layers of a curve meet (R4.1c)."""
         K, b = [], np.zeros(self.n_dof)
         for g in self._gauss_points:
             arm, _, turning = self._layer(g)

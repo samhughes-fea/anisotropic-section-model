@@ -88,7 +88,7 @@ from laminate_constitutive_model import FSDTModel
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
-from anisotropic_section_model.thin_walled.warping_lag import (lag_work, twist_of_modes, uniform_amplitudes, uniform_warping,
+from anisotropic_section_model.thin_walled.warping_lag import (carried_fields, energy_axes, lag_work, twist_of_modes, uniform_amplitudes, uniform_warping,
                                                                 uniform_work, without_torsion)
 
 #: GBT wall strains (5 x 5 law, ``N_ss`` released)
@@ -617,17 +617,11 @@ class CrossSectionModes:
 
         Rr = orthonormal(R)
         W0, W1 = deflate(sv0, Rr), deflate(sv1, Rr)
-        # A Saint-Venant field the section does not have (the torsional warping of a
-        # tube, say) comes out of the solve as round-off. Measure each field by its
-        # shear energy against its force's compliance, a section-independent ratio,
-        # not against the largest field: on a tube that is itself a small
-        # discretisation residue, and the round-off would be kept as a mode.
-        flex = np.diag(sol["flexibility"])
-        pts = np.array([g.position for g in an._gauss_points])
-        size = float(np.ptp(pts, axis=0).max())
-        r0 = np.einsum("ik,ij,jk->k", W0, E, W0) / flex
-        r1 = np.einsum("ik,ij,jk->k", W1, E, W1) / (flex * size**2)
-        Wsv = orthonormal(np.hstack([W0[:, r0 > _SV_FIELD_TOL], W1[:, r1 > _SV_FIELD_TOL]]))
+        # A Saint-Venant field the section does not have (the torsional warping of a tube, say) comes out of the solve
+        # as round-off. ``carried_fields`` finds it by its shear energy against its force's complementary energy.
+        size = float(np.ptp(np.array([g.position for g in an._gauss_points]), axis=0).max())
+        L = energy_axes(sol["flexibility"])
+        Wsv = orthonormal(np.hstack([carried_fields(W0 @ L, E, _SV_FIELD_TOL), carried_fields(W1 @ L / size, E, _SV_FIELD_TOL)]))
         # order the Saint-Venant modes by their shear stiffness too
         mu_sv, Y = eigh(Wsv.T @ E @ Wsv, Wsv.T @ A @ Wsv)
         Wsv = Wsv @ Y

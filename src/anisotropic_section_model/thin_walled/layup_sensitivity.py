@@ -947,11 +947,17 @@ def _twist_carried_derivative(modes, dmx, d_reach, dflex, dOm) -> Tuple[np.ndarr
 def _uniform_warping_derivative(modes, d: SectionDerivative, dK00, dS, Om, dOm) -> Tuple[np.ndarray, np.ndarray]:
     """The derivatives of ``CrossSectionModes._uniform_warping`` and ``_uniform_amplitudes[0]``, for the warping modes ``Om`` and
     their rates ``dOm``. ``dK00``: the rate of each wall point's axial stiffness, ``dS`` that of ``_shear_reach``."""
+    from anisotropic_section_model.thin_walled.warping_lag import NOT_CARRIED, section_size
+
     if d.beam_strains is None or d.warping_fields is None:
         raise ValueError("the GBT derivative needs a section_derivative that carries its warping fields and beam strains")
     an, k = modes.analysis, modes.n_sv_warping
     Om, dOm, plane = Om[:, :k], dOm[:, :k], an._rigid_modes
     A = modes._axial_warping_stiffness
+    across = np.array([1.0, *[1.0 / section_size(an)] * 2])
+    if np.linalg.cond(across[:, None] * (plane.T @ A @ plane) * across) * NOT_CARRIED > 1.0:
+        raise ValueError("the GBT stiffness of a flat strip has no layup derivative here, as its walls carry no shear force across it: take differences "
+                         "of rebuilt sections")
     dA = np.zeros_like(A)
     for g, rate in zip(an._gauss_points, dK00):
         if rate:
@@ -973,21 +979,22 @@ def _uniform_warping_derivative(modes, d: SectionDerivative, dK00, dS, Om, dOm) 
     return dM0 @ at + M0 @ np.linalg.solve(walls, d_reach - d_walls @ at), dM0
 
 
-def _twist_of_modes_derivative(modes, flexibility, dtwist, dM0, Om, dOm) -> np.ndarray:
-    """The derivative of ``CrossSectionModes._twist_of_modes``; ``dtwist`` that of ``_twist_carried``, ``flexibility`` the 6 x 6's."""
-    from anisotropic_section_model.thin_walled.warping_lag import SAME_WARPING, unit_energy
+def _twist_of_modes_derivative(modes, d: SectionDerivative, dtwist, dM0, Om, dOm) -> np.ndarray:
+    """The derivative of ``CrossSectionModes._twist_of_modes``; ``dtwist`` that of ``_twist_carried``, ``dM0`` that of ``_uniform_amplitudes``."""
+    from anisotropic_section_model.thin_walled.warping_lag import SAME_WARPING, energy_axes
 
     out = dtwist @ Om + modes._twist_carried[0] @ dOm
     k = modes.n_sv_warping
     if k > len(modes._twist_warping[3]) > 0:
-        S = modes.analysis.flexibility
-        scale = unit_energy(S)
-        d_scale = -0.5 * scale**3 * np.diag(flexibility)
-        M, dM = modes._uniform_amplitudes[0] * scale, dM0 * scale + modes._uniform_amplitudes[0] * d_scale
+        assert d.beam_strains is not None
+        solution, twists, d_twists = modes.analysis._solution, modes.analysis._solution["P0"][5], d.beam_strains[0][5]
+        L = energy_axes(solution["flexibility"])
+        dL = -0.5 * L @ (L.T @ np.asarray(d.flexibility) @ L)          # up to a turn of the forces among each other, which the fit does not see
+        M, dM = modes._uniform_amplitudes[0] @ L, dM0 @ L + modes._uniform_amplitudes[0] @ dL
         inv = np.linalg.pinv(M, rcond=SAME_WARPING)
         d_inv = (-inv @ dM @ inv + inv @ inv.T @ dM.T @ (np.eye(k) - M @ inv)
-                 + (np.eye(6) - inv @ M) @ dM.T @ inv.T @ inv)
-        out[:k] = (flexibility[5] * scale + S[5] * d_scale) @ inv + (S[5] * scale) @ d_inv
+                 + (np.eye(M.shape[1]) - inv @ M) @ dM.T @ inv.T @ inv)
+        out[:k] = (d_twists @ L + twists @ dL) @ inv + twists @ L @ d_inv
     return out
 
 
@@ -1088,9 +1095,6 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         raise ValueError("the GBT derivative needs a section_derivative that carries its warping fields and beam strains")
     mx, dmx, sol = an._matrices, _assemble(an, {param.laminate_id: dlaw4}), an._solution
     size = unit_energy(sol["flexibility"])[:, None]
-    if not size.all():
-        raise ValueError("the walls carry no shear force in some direction (a flat strip, for example), and the GBT stiffness of such a section has no "
-                         "layup derivative here: take differences of rebuilt sections")
     dG = np.zeros((3, 3))
     dG[:, :2] = (dmx["Q"].T @ sol["P1"] + mx["Q"].T @ d.beam_strains[1]
                  + dmx["Ly"].T @ sol["W1"] + mx["Ly"].T @ d.warping_fields[1])[3:6, 3:5]
@@ -1112,7 +1116,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
             modes._shear_reach @ d_reach, Om, dOm)
         d_lag = np.zeros_like(lag)
         d_lag[:len(d_amplitudes), :6] = -d_amplitudes
-        d_modes = _twist_of_modes_derivative(modes, np.asarray(d.flexibility), dtwist, dM0, Om, dOm)
+        d_modes = _twist_of_modes_derivative(modes, d, dtwist, dM0, Om, dOm)
         dkxs = -(d_modes @ lag + modes._twist_of_modes[:p] @ d_lag)
     energy, free, d_free = np.zeros((nE, nE)), np.zeros((nE, nE)), np.zeros((nE, nE))
     d_energy = np.zeros((nE, nE))

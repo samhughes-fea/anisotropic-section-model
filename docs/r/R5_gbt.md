@@ -609,35 +609,37 @@ $$
 \tag{R5.19a}
 $$
 
-the same in every straight wall and $1-\gamma_1/R$ times it on a curve (R4.1a), with $\mathbf M\boldsymbol\psi$ as in §3.13. The lag also shears the walls through their thickness, by
+the same in every straight wall and $1-\gamma_1/R$ times it on a curve, about the layer that R4 section 3.1 names, with $\mathbf M\boldsymbol\psi$ as in §3.13. The lag also shears the walls through their thickness, by
 $\gamma_{xn}$, which the wall's law does not hold. The moment that twists a wall free of shear flow does no work on the two together, whatever strains it comes from, so its
 work on $\Delta\kappa_{xs}$ alone is left out, and only the lag's own counts. (That moment is the same for every line. $M_{xs}$ is not: it holds the shear flow times the material's offset.) In place of (R5.15a) the energy is
 
 $$
-\tfrac12\,|\mathbf s + \mathbf v|^2 + \tfrac12\,|\mathbf c|^2 + (\mathbf v - \hat{\mathbf s}\,\mathbf y)\circ\mathbf c ,\qquad
-(\hat{\mathbf s}\circ\hat{\mathbf s})\,\mathbf y = \hat{\mathbf s}\circ\mathbf v ,
+\tfrac12\,|\mathbf s + \mathbf v + \mathbf c|^2 - \big((\mathbf s + \mathbf v)\cdot\mathbf c - (\mathbf s + \mathbf v)\circ\mathbf c\big)
+- \big((\mathbf s + \mathbf v)\circ\hat{\mathbf u} + \mathbf g\big)(\hat{\mathbf u}\circ\hat{\mathbf u})^{-1}\,(\hat{\mathbf u}\circ\mathbf c - \mathbf g) ,
 \tag{R5.19b}
 $$
 
-where $\circ$ is the product with the law of a wall without that moment. It is $\tfrac12|\cdot|^2$ less the work on $\mathbf c$ of the part of $\mathbf s+\mathbf v$ that lies in the
-span of the uniform beam's strains and of any twist of the walls, so it stays a sum of squares. With walls run to the section points the lag is measured from (R5.15b) too.
+where $\circ$ is the product with the law of a wall without that moment, and $\hat{\mathbf u}$ and $\mathbf g$ are the uniform beam's strains and the work of its growing axial stress, as in (R5.15a). The
+second term is the work of the moment, the third that of the uniform beam's flow on the arms and on the twist of a wall about its line. It stays a sum of squares. With walls run to the section points the lag is measured from (R5.15b) too.
 Where walls end at faces each warping mode carries the twist $\phi_j$ that its arms follow (§3.13), and that takes the place of $\mathbf q\cdot\Omega_j$, if it gives a torque its own twist.
 
 The Benscoter section has the same term (R4.1). With all amplitudes held, the torsional entry of the GBT section is then $GJ + S$ of the
-Benscoter section, and both follow the 2D section where laminates sit off their lines (bug log GB-015).
+Benscoter section where the section has two axes of symmetry (without them the entry also holds the other strains, and can be half as large on open sections), and both follow the 2D section where laminates sit off their lines (bug log GB-015).
 
 These terms are small for thin centred walls. Where a laminate sits off its line, its membrane and
 bending strains couple and they are not.
 
 **What still depends on the lines.** The same section can be drawn on two sets of lines, with each laminate's offset making up the difference
 (`tests/test_two_drawings.py`). The $6\times6$ and the Benscoter stiffness are then equal to round-off on straight-walled sections with two walls at each joint. The entries of the GBT stiffness at
-held amplitudes agree to a few per cent, the offset over the section's depth at most. The GBT strains hold no rate of the shear strains, so the bending
-of the walls that a changing shear strain brings enters by its work only ($\mathbf S$, §3.14), and that work is counted about the line. The shear entries show it most.
+held amplitudes agree to half a per cent in the median of 432 random sections, and to 12 % in the worst, an open section 0.26 m deep. The GBT strains hold no rate of the shear strains, so the bending
+of the walls that a changing shear strain brings enters by its work only ($\mathbf S$, §3.14). $\mathbf S$ comes from a uniform beam, and is applied where the warping is held as well. It is about one plus the
+offsets of the two caps over the section's depth, and the shear entries take its square. They were so before the lag's twist was counted, too.
 Lines on the walls' mid-planes keep it small. Where a web stands on a cap the $6\times6$ differs as well, by up to 1 % on such sections and by some per cent if the web itself
 is off its line: its flow enters the cap where the web's line does.
 
 **Laminates that couple stretch with shear** warp under an axial force and moments too, and the warping of a twist can then be a combination of the others. No row gives every
-uniform beam its own twist in (R5.19a). The nearest one takes its place there: least squares over the six section forces, each at unit strain energy. (R5.19) keeps $\mathbf q$, which is
+uniform beam its own twist in (R5.19a). The nearest one takes its place there: least squares over the section forces, weighed by strain energy, which is the same about any axes. The twist rate that it
+fits is the walls' own, $\mathbf P_0$; the flexibility's also counts, under a shear force, the work of the bending that grows along the beam. (R5.19) keeps $\mathbf q$, which is
 1 on the warping of a torque.
 
 ### 3.16 Mode bases rebuilt at every station of a tapered beam

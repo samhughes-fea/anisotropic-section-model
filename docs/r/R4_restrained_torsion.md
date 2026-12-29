@@ -58,23 +58,42 @@ with this term does $S$ not depend on where a wall's reference line is drawn: mo
 $\partial_s\omega$ by $e$. In a thin centred wall it adds $\int D_{66}\,ds$ to $S$, a quarter of the walls'
 own part of $GJ$.
 
-On a curve of radius $R$ the slope changes less. With $h$ the distance of the wall's tangent from the shear centre,
-$r_n$ grows along the curve by $1 - h/R$ per unit length, and layers off the line are longer or shorter by $n/R$, which takes
-$\partial_s\omega/R$ off. Together
+On a curve the slope changes less. Take the layer whose shear flow does not twist the wall, at $e = k_{\gamma\kappa}/k_{\gamma\gamma}$ from the line, from the entries of the wall law for
+$\gamma_{xs}$ and $\kappa_{xs}$. It is the mid-plane of a symmetric laminate, wherever the line is.
+Let $R$ be its radius and $h$ the distance of its tangent from the shear centre. $r_n$ grows along it by $1 - h/R$ per unit length, and layers beside it
+are longer or shorter by $n/R$, which takes $\partial_s\omega/R$ off. Together
 
 $$
 \Delta\kappa_{xs} = -\,(1 - \gamma_1/R)\,d , \qquad \gamma_1 = h + \partial_s\omega ,
 \tag{R4.1a}
 $$
 
-with $\gamma_1$ the shear of the line in a unit Saint-Venant twist. A round tube has $\gamma_1 = R$ and does not warp at all;
+with $\gamma_1$ the shear of the layer in a unit Saint-Venant twist, which is that of the line less $2e$. The term is a twist about the layer, so with a line elsewhere it
+shears the line by $e\,\gamma_1/R$ less than a straight wall's would. A round tube has $\gamma_1 = R$ and does not warp at all;
 a slit one has $\gamma_1 = 0$ and twists as a strip. A curve is drawn here as straight walls: where two of them carry on, within 30° of a straight line,
 the turn between them is that of two chords $a$ and $b$ of an arc, $(a + b)/2R$, and each end of a wall gives half of its $1/R$. Pieces in
-line count as one wall, and walls under a thousandth of the length of one beside them as a point. At sharper corners the walls are straight. An ellipse of half axes 1 and
-0.95 m with a 0.1 m wall has $S$ within 2 % of the 2D section's this way; as straight walls it would be 3.6 times too stiff.
+line count as one wall, and walls under a thousandth of the length of one beside them as a point. From 45° the walls meet at a corner and are straight, and in between
+the part of the turn that counts falls in proportion, so that $S$ does not jump as a section changes shape. An ellipse of half axes 1 and
+0.95 m with a 0.1 m wall has $S$ within 2 % of the 2D section's this way; as straight walls it would be 3.6 times too stiff. In 12 pieces or more $S$ is within
+8 % of its value for a fine curve, in 10 it is 1.4 times as large and in 8 more than three times: draw a near-round tube in 16 pieces or more.
+
+The straight pieces of a layer off the line do not meet where two of them turn. With `junctions="faces"` the walls' ends are at their mid-planes and a symmetric laminate has no
+gap. With walls run to the section points the pieces are as long as the line's, while the layer of the curve is longer or shorter by $e$ times the turn. Then
+the warping of a unit twist jumps there, by $e\,(\gamma_1 + e)$ times the turn. Spread along the wall the jumps are a shear $j = e\,(\gamma_1 + e)/R_0$, with $R_0$ the radius of the line, and
+a warping field $w$ relaxes them,
+
+$$
+\int k_{\gamma\gamma}\,(j + \partial_s w)\,\partial_s\delta w\,ds = 0 \quad\text{for all } \delta w ,
+\tag{R4.1c}
+$$
+
+so that $\gamma_1$ is replaced by $\gamma_1 + j + \partial_s w$ in the shear that $d$ gives the layer. (For a laminate that is not symmetric, $e$ here counts from where the walls' ends are.) What stays is the error in the
+length of the walls, as in the $6\times6$: $S$ is off by about the offset over the radius. For ellipses of half axes 0.5 and 0.25 m with the material 5 or 10 mm to one side of the line it is
+2.4 and 4.8 %, against the same section on its mid-line. For near-round tubes, whose $S$ is small, coarse pieces add to it (5.6 and 19 % in 12 pieces, 1 and 2 % in 48, half axes 0.5 and 0.475 m). With `"faces"` it is
+0.1 % or less on all of them.
 
 With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma} - (1-\gamma_1/R)\,\mathbf{e}_{\kappa_{xs}},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
-for the eight strains $[\boldsymbol\psi, d, \varphi']$, the section stiffness is
+for the eight strains $[\boldsymbol\psi, d, \varphi']$ (on a curve $\mathbf e_\gamma$ takes the shears above too), the section stiffness is
 
 \begin{equation*}
 \mathbf{K}_8 = \int\mathbf{G}^\top\mathbf{k}_c\,\mathbf{G}\,ds,

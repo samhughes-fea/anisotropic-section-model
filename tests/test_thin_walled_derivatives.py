@@ -227,11 +227,21 @@ def test_gbt_matrices_of_unbalanced_walls(parameter):
     _check_gbt("kirchhoff", param if param.kind == "thickness" else LayupParameter(1, 0, "angle"), h, UNBALANCED, offset=-0.005)
 
 
+@pytest.mark.parametrize("offset", [0.0, 0.01])
 @pytest.mark.parametrize("parameter", ["flange angle", "flange thickness"])
-def test_gbt_matrices_of_a_curved_wall_in_pieces(parameter):
-    """There the walls' twist goes with the shear of the torsional warping, which the ply moves."""
+def test_gbt_matrices_of_a_curved_wall_in_pieces(parameter, offset):
+    """There the walls' twist goes with the shear of the torsional warping, which the ply moves, and with where the laminate is."""
     param, h = PARAMETERS[parameter]
-    _check_gbt("kirchhoff", param, h, COMPOSITE, section=_ellipse(), n_sub=1)
+    _check_gbt("kirchhoff", param, h, COMPOSITE, section=_ellipse(), n_sub=1, offset=offset)
+
+
+def test_a_flat_strip_has_no_gbt_derivative():
+    """It carries no shear force across itself. Before, the derivative was a wrong number."""
+    strip = MidlineGeometry({1: (-0.3, 0.0), 2: (0.1, 0.0), 3: (0.3, 0.0)}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1)])
+    base = CrossSectionModes(ThinWalledSectionAnalysis(strip, {1: WallLaminate([make_ply(CFRP, 0.004, 20.0)])}, hoop="restrained"))
+    param = LayupParameter(1, 0, "angle")
+    with pytest.raises(ValueError, match="flat strip"):
+        _engine_gbt_section_derivative(base, _engine_section_derivative(base.analysis, param), 0, 0)
 
 
 def _check_gbt(theory, param, h, plies, offset=0.0, section=None, n_sub=3):

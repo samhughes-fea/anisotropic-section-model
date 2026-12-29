@@ -53,3 +53,17 @@ def test_corners_and_single_walls_are_straight():
     points = {1: (0.0, 0.0), 2: (1.0, 0.0), 3: (1.0, 0.5), 4: (0.0, 0.5)}
     box = MidlineGeometry(points, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)])
     assert set(line_curvature(box).values()) == {0.0}
+
+
+def test_a_curve_becomes_a_corner_without_a_jump():
+    """A turn counts in full up to 30 degrees and not at all from 45, with nothing sudden on the way."""
+    def middle(degrees):
+        a, r = np.radians(degrees), 0.3
+        points = {1: (-r, 0.0), 2: (0.0, 0.0), 3: (r * np.cos(a), r * np.sin(a))}
+        return line_curvature(MidlineGeometry(points, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1)]))[1]
+
+    assert middle(29.0) == pytest.approx(np.radians(29.0) / 0.6)
+    assert middle(37.5) == pytest.approx(0.5 * np.radians(37.5) / 0.6)
+    assert middle(46.0) == 0.0
+    for at in (30.0, 45.0):
+        assert abs(middle(at + 1e-6) - middle(at - 1e-6)) < 1e-6

@@ -74,6 +74,7 @@ requests.
 | [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the warping shear and GBT shear stiffnesses grow with the number of elements | Fixed | #541 | – |
 | [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #549 | – |
 | [GB-017](#gb-017) | restrained torsion | The Benscoter couplings of the warping deviation with the beam strains depend on where a wall's line is drawn | Fixed | #541, #549 | – |
+| [GB-018](#gb-018) | cross-section modes | The number of thin-walled warping fields depends on where the axes are; a slit tube lacks one | Fixed | #549 | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1532,7 +1533,11 @@ took every wall as straight, and the shell check of a tube that changes from a c
 warp. Straight walls that carry on now take the curvature of the curve they draw (R4.1a). Two more faults of earlier versions of the
 fix, none of them released: a wall's curvature came from its own length, so slivers of a blade cut (5 nm) counted as sharp bends and made $S$ wrong; and the GBT section stopped
 with an error with `junctions="faces"` where every wall is centred on its line. The curvature now comes from the turn between two walls over the length of both. And with laminates that couple stretch
-with shear the stiffness could be negative and its entries at held amplitudes up to 2.6 times too large. It is a sum of squares now (R5.19b).
+with shear the stiffness could be negative and its entries at held amplitudes up to 2.6 times too large. It is a sum of squares now (R5.19b). An independent review then found three more, not released
+either. The factor of a curve was taken at the reference line and not at the laminate, so that $S$ of ellipses with laminates off their lines was further off than before the fix. A flat strip stopped with an error. And $S$ of near-round
+tubes jumped where the turn between two pieces passed 30°. The check of the corrections found that the entries at held amplitudes depended on the section's axes with off-axis plies on open sections: the fit of (R5.19a) was made
+force by force, and to the flexibility's twist rate in place of the walls'. The factor is now taken at the laminate (R4.1a, R4.1c), the uniform beam's strains hold their growth under a shear force (R5.15a), and the part of a turn that
+counts as curve falls to nothing between 30° and 45°.
 
 **Stored results.** Six worked examples, stored again; all their checks pass at their tolerances. $S$ of the isotropic boxes of 03 and 08 moves by up to 0.11 %, towards the 2D section.
 In 10 the beam's twist rate moves by at most 0.003 %. The restrained-warping decay length of the blade section of 18 and 19 goes from 0.22 to 0.21 chords. In 19 a square
@@ -1545,7 +1550,7 @@ they compared the warping stiffness and inertia ([GB-011](#gb-011)), not $S$. No
 
 **Regression tests.** In `tests/test_thin_walled_junctions.py`: `test_the_warping_shear_of_caps_off_their_lines_is_the_solid_sections`,
 `test_the_warping_stiffness_does_not_depend_on_where_the_lines_are`, `test_the_warping_shear_of_a_curved_wall_in_straight_pieces` and `test_the_gbt_section_has_the_benscoter_warping_shear`; in
-`tests/test_thin_walled_derivatives.py`: `test_gbt_matrices_of_walls_off_their_lines`. For the faults of the earlier versions: `tests/test_line_curvature.py`,
+`tests/test_thin_walled_derivatives.py`: `test_gbt_matrices_of_walls_off_their_lines`; `tests/test_curved_off_lines.py`. For the faults of the earlier versions: `tests/test_line_curvature.py`,
 `tests/test_thin_walled_tiny_walls.py::test_the_section_is_the_one_without_them` and `tests/test_thin_walled_junctions.py::test_gbt_of_a_box_with_every_wall_on_its_line`.
 
 ### GB-017
@@ -1573,10 +1578,37 @@ where a laminate that is not balanced, or sits off its line, couples stretch wit
 
 **Similar code.** The 2D section has the couplings from its own fields. The GBT section holds the rate of the axial stress in its amplitudes.
 It had the matching fault for the lag of its amplitudes: it was measured from the amplitudes that balance the walls' shear alone, which with coupled laminates are not
-those of a uniform beam. The default's stiffness entries at held amplitudes were up to a third off for it, with the drawing's lines. They are now measured from the uniform beam's (R5.15b).
+those of a uniform beam. They are now measured from the uniform beam's (R5.15b). In the default this moves the entries at held amplitudes by up to 8 %.
 
 **Regression tests.** `tests/test_faces_coupled_laminates.py::test_the_benscoter_couplings_are_the_2d_sections` and `tests/test_two_drawings.py`,
 which draws random sections on two sets of lines.
+
+### GB-018
+
+**Status:** Fixed in #549, found 2026-12-29 ([#571](https://github.com/samhughes-fea/anisotropic-section-model/issues/571)). Defaults moved.
+
+**Affected versions.** 0.22.0, 0.24.0 and 0.25.0, all run, with the same numbers. Those between and earlier ones: not run. The default is affected.
+
+**Symptom.** `CrossSectionModes.n_sv_warping`, and with it the size of the thin-walled GBT matrices, can change when the section's axes are moved. A Z section with plies at 25° has
+5 fields about its middle and 4 with its axes moved by (0.4, -0.3) m. A slit elliptical tube has 2 in place of 3. Of 384 random sections the 32 slit tubes are affected about their
+own axes, and no other. The $6 \times 6$ and the Benscoter stiffness are not affected. With the warping free, the flexibility under constant forces stays exact, and shear entries of the Z
+section move by under 1e-4 of their scale.
+
+**Evidence.** The script in #571.
+
+**Root cause.** Each section force's field was tested by itself, then scaled to one size, and the fields that were alike were thinned out by a second tolerance. Far from the shear
+centre the shear forces and the torque all warp a section almost alike. What tells them apart, which is another field, fell under that tolerance.
+
+**Fix.** The fields are combined first, over section forces whose strain energies add up (`warping_lag.energy_axes`). Those combinations do not depend on the axes, and the ones that the
+section does not have come out at 1e-15 of the energy, against 1e-5 and more for the others.
+
+**Stored results.** None move.
+
+**Why the tests missed it.** They count the fields of sections about their own axes, and none of a slit tube.
+
+**Similar code.** The rule for the solid section's fields ([SM-028](#sm-028)) is another one and was not changed here.
+
+**Regression tests.** `tests/test_two_drawings.py::test_the_gbt_stiffness_does_not_depend_on_the_axes` and `test_a_slit_tube_has_three_warping_fields`.
 
 ## Closed forms (CF)
 

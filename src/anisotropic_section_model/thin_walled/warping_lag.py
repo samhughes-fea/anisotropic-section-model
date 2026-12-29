@@ -42,6 +42,22 @@ def unit_energy(flexibility: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]
     return np.where(carried, 1.0 / np.sqrt(np.where(carried, d, 1.0)), 0.0)
 
 
+def energy_axes(flexibility: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """``L`` (6, k), section forces whose strain energies add up, each of unit energy: ``L L^T`` is the stiffness. Another origin or direction
+    of the section's axes only turns them among each other, so a least-squares fit over them is the same in every frame."""
+    scale = unit_energy(flexibility)
+    size, turn = np.linalg.eigh(scale[:, None] * flexibility * scale)
+    kept = size > NOT_CARRIED
+    return scale[:, None] * turn[:, kept] / np.sqrt(size[kept])
+
+
+def carried_fields(W: npt.NDArray[np.float64], E: npt.NDArray[np.float64], tol: float) -> npt.NDArray[np.float64]:
+    """The combinations of the warping fields ``W`` of section forces of unit complementary energy (``energy_axes``) whose own shear energy ``E`` is more
+    than ``tol`` of it. The ratio does not depend on the section, and forces that warp a section alike are told from round-off, about any axes."""
+    size, turn = np.linalg.eigh(W.T @ E @ W)
+    return W @ turn[:, size > tol]
+
+
 def uniform_amplitudes(modes: Any) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """``(M0, rho)`` (n_sv, 6) and (3, 6), per unit section force: the Saint-Venant warping in the warping fields, whose
     columns are orthogonal in the walls' axial stiffness, and its plane part in ``1, y, z``."""
@@ -71,13 +87,14 @@ def twist_of_modes(modes: Any) -> npt.NDArray[np.float64]:
 
     Laminates that couple stretch with shear warp under an axial force and moments too, and the warping of a twist may then
     be a combination of others. No choice gives every uniform beam its own twist, and this is the nearest
-    one: least squares over the six section forces, each at unit strain energy."""
+    one: least squares over the section forces, by strain energy (``energy_axes``). The twist rate is the walls' own, ``P0``. The flexibility's
+    differs under a shear force, whose work also counts the bending that grows along the beam."""
     twist = modes._twist_carried[0] @ modes._warping_basis[0]
     k = modes.n_sv_warping
     if k > len(modes._twist_warping[3]) > 0:
-        S = modes.analysis.flexibility
-        scale = unit_energy(S)
-        twist[:k] = (S[5] * scale) @ np.linalg.pinv(modes._uniform_amplitudes[0] * scale, rcond=SAME_WARPING)
+        solution = modes.analysis._solution
+        L = energy_axes(solution["flexibility"])
+        twist[:k] = solution["P0"][5] @ L @ np.linalg.pinv(modes._uniform_amplitudes[0] @ L, rcond=SAME_WARPING)
     return twist
 
 

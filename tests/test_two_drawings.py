@@ -110,3 +110,26 @@ def test_the_gbt_stiffness_is_never_negative_on_either(shape, plies):
         for size in ((0, 1), (3, 1)):
             K = modes.stiffness(*size)
             assert np.linalg.eigvalsh(_scaled(K, K))[0] > -1e-9
+
+
+@pytest.mark.parametrize("plies", PLIES)
+@pytest.mark.parametrize("shape", ["box", "open"])
+def test_the_gbt_stiffness_does_not_depend_on_the_axes(shape, plies):
+    """The same section with its axes elsewhere: the same strain energy. To round-off."""
+    for junctions, one in zip(("points", "faces"), _drawings(np.random.default_rng([3, len(plies)]), shape, plies, 0.0)):
+        moved = ThinWalledSectionAnalysis(MidlineGeometry({k: (y + 0.4, z - 0.3) for k, (y, z) in one.section.points.items()}, one.section.walls),
+                                          one.laminates, junctions=junctions)
+        here, there = (np.vstack([g.Z for g in an._gauss_points]) for an in (one, moved))
+        turn = np.linalg.lstsq(there, here, rcond=None)[0]                         # the beam strains about the other axes
+        K, other = (CrossSectionModes(an).stiffness(0, 0)[:6, :6] for an in (one, moved))
+        np.testing.assert_allclose(_scaled(turn.T @ other @ turn, K), _scaled(K, K), rtol=0, atol=1e-7)
+
+
+def test_a_slit_tube_has_three_warping_fields():
+    """One for each shear force and one for the torque, whose warping is nearly that of the shear forces far from the shear centre (D6 GB-018)."""
+    at = 2.0 * np.pi * np.arange(17) / 16
+    points = np.column_stack([0.5 * np.cos(at), 0.3 * np.sin(at)])
+    points[-1, 1] -= 0.004
+    section = MidlineGeometry({i + 1: tuple(p) for i, p in enumerate(points)}, [MidlineWall(i, i, i + 1, 1) for i in range(1, 17)])
+    analysis = ThinWalledSectionAnalysis(section, {1: WallLaminate([make_ply(CARBON, 0.005, 0.0)])})
+    assert CrossSectionModes(analysis).n_sv_warping == 3
