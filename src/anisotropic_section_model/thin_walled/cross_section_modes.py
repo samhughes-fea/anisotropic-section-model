@@ -77,7 +77,7 @@ CrossSectionModes.
 from __future__ import annotations
 
 from functools import cached_property
-from typing import Dict, List, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -527,6 +527,45 @@ class CrossSectionModes:
             np.add.at(E, np.ix_(d, d), g.weight * g.K[1, 1] * np.outer(row, row))
         return 0.5 * (E + E.T)
 
+    def _warping_lag(self, p: int) -> npt.NDArray[np.float64]:
+        """``(p, 6 + p)``: the lag ``b - M psi`` of the first ``p`` warping amplitudes behind those ``M psi`` of the
+        Saint-Venant warping, per ``[psi6, b]``."""
+        an = self.analysis
+        on = self._warping_basis[0][:an.n_dof, :p]
+        R = an._matrices["R"].copy()
+        R[:, 3:6] = R[:, 3:6] @ self._shear_reach
+        return np.hstack([np.linalg.solve(on.T @ (an._matrices["E"] @ on), on.T @ R), np.eye(p)])
+
+    def _twist_lag(self, p: int) -> npt.NDArray[np.float64]:
+        """``kappa_xs`` (6 + p,), the same in every wall, of the warping amplitudes' lag per ``[psi6, b]``.
+
+        The warping varies through a wall by ``-n r_n`` times the twist rate that the amplitudes stand for
+        (``_twist_carried``), and ``r_n`` changes along the wall by one per unit length. Where the
+        amplitudes lag behind the beam's twist that strain ``-2 phi`` lacks as much (R5 section 3.15)."""
+        q, _ = self._twist_carried
+        return -(q @ self._warping_basis[0][:, :p]) @ self._warping_lag(p)
+
+    def _add_twist_lag(self, K: np.ndarray, rows: Sequence[Tuple[float, np.ndarray, np.ndarray, np.ndarray]], p: int) -> None:
+        """Adds the energy of ``_twist_lag`` to a stiffness. ``rows``: per wall point the weight, the law's row of
+        ``M_xs`` (5,), the walls' shear per warping amplitude (p,) and their strains per ``b'`` (5, p). As for the arms, the stress of
+        the Saint-Venant state does no work on it (the twist is half of the strain of the warping through
+        the wall, and ``gamma_xn`` the other), so only the lag's own stress counts."""
+        if not p:
+            return
+        lag, kxs = self._warping_lag(p), self._twist_lag(p)
+        own = sum(w * law[4] for w, law, _, _ in rows)
+        shear = sum(w * law[1] * row for w, law, row, _ in rows) @ lag
+        axial = sum(w * (law @ strains) for w, law, _, strains in rows)
+        at, along = np.r_[:6, 6 + p:6 + 2 * p], np.arange(6, 6 + p)
+        if self._n_field > self.analysis.n_dof:
+            jump = self._arm_deviation(p)[0]
+            shear = shear + sum(w * law[1] * g.arm_shear for (w, law, _, _), g in zip(rows, self.analysis._gauss_points)
+                                if g.arm_shear is not None) @ jump
+        cross = np.outer(kxs, shear)
+        K[np.ix_(at, at)] += own * np.outer(kxs, kxs) + cross + cross.T
+        K[np.ix_(at, along)] += np.outer(kxs, axial)
+        K[np.ix_(along, at)] += np.outer(axial, kxs)
+
     def _arm_deviation(self, p: int) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """``(J, dK)`` for the first ``p`` warping fields of a section whose walls end at faces.
 
@@ -540,10 +579,8 @@ class CrossSectionModes:
         if p not in self._deviations:
             an = self.analysis
             Om, n = self._warping_basis[0][:, :p], an.n_dof
-            Ew, R = an._matrices["E"], an._matrices["R"].copy()
-            R[:, 3:6] = R[:, 3:6] @ self._shear_reach
-            G = Om[:n].T @ (Ew @ Om[:n])
-            free = np.hstack([np.linalg.solve(G, Om[:n].T @ R), np.eye(p)])      # b - M psi
+            G = Om[:n].T @ (an._matrices["E"] @ Om[:n])
+            free = self._warping_lag(p)
             dE = Om.T @ self._shear_warping_stiffness @ Om - G
             self._deviations[p] = (Om[n:] @ free, free.T @ (0.5 * (dE + dE.T)) @ free)
         return self._deviations[p]
@@ -669,10 +706,10 @@ class CrossSectionModes:
             gamma_xs = Z_1 psi6 + Omega_s b
             kappa_xx = Z_2 psi6 - r_n q.Omega b' - w_k a_k''   (r_n about the axis of twist)
             kappa_ss = -theta_k,s a_k
-            kappa_xs = -2 phi - (w_k,s + theta_k) a_k'
+            kappa_xs = -2 phi - q.Omega (b - b_SV) - (w_k,s + theta_k) a_k'
 
         with ``q.Omega b`` the twist rate that the warping amplitudes stand for
-        (``_twist_carried``) and ``theta_k = w_k,s`` for Kirchhoff walls. Mindlin walls (``wall_theory="mindlin"``)
+        (``_twist_carried``), ``b_SV`` the amplitudes that go with ``psi6`` in a uniform beam and ``theta_k = w_k,s`` for Kirchhoff walls. Mindlin walls (``wall_theory="mindlin"``)
         add the ring shear energy ``S gamma_sn^2`` with ``gamma_sn = (w_k,s - theta_k) a_k``.
         """
         X = self._check(n_modes)
@@ -681,9 +718,11 @@ class CrossSectionModes:
         n = 6 + 2 * p + 3 * m
         K = np.zeros((n, n))
         o_a = 6 + 2 * p + 2 * m
+        rows = []
         for g in self.analysis._gauss_points:
-            H, e = self._strain_map(g, X, Om, arms=False)
+            H, e = self._strain_map(g, X, Om, lag=False)
             lid = e["wall"].laminate_id
+            rows.append((g.weight, self._laws[lid][4], H[1, 6 + p:6 + 2 * p], H[:, 6:6 + p]))
             K += g.weight * H.T @ self._laws[lid] @ H
             if self._shear[lid] > 0.0:
                 ex, xi = self._locate(g.wall_id, g.position)
@@ -693,6 +732,7 @@ class CrossSectionModes:
             slip = g.B_local[1] @ Om[g.dofs]
             K[6 + p:6 + 2 * p, 6 + p:6 + 2 * p] += g.weight * g.K[1, 1] * np.outer(slip, slip)
         self._add_arm_stiffness(K, p)
+        self._add_twist_lag(K, rows, p)
         return 0.5 * (K + K.T)
 
     def _add_arm_stiffness(self, K: np.ndarray, p: int) -> None:
@@ -763,9 +803,10 @@ class CrossSectionModes:
                 break
         return W[:, kept], Psi, A[np.ix_(kept, kept)], kept
 
-    def _strain_map(self, g, X, Om, arms: bool = True) -> Tuple[npt.NDArray[np.float64], Dict]:
+    def _strain_map(self, g, X, Om, lag: bool = True) -> Tuple[npt.NDArray[np.float64], Dict]:
         """``H`` (5, 6 + 2p + 3m): GBT wall strains per strain of ``stiffness`` at a section point.
-        ``arms=False`` leaves the arms of walls that end at faces at the beam's shear strains (``_arm_deviation``)."""
+        ``lag=False`` leaves out what the warping amplitudes' lag behind the beam strains does beside the shear of the walls'
+        lines: the twist of the walls (``_twist_lag``) and the shear of the arms of walls that end at faces (``_arm_deviation``)."""
         m, p = X.shape[1], Om.shape[1]
         n = 6 + 2 * p + 3 * m
         o_a = 6 + 2 * p
@@ -784,8 +825,10 @@ class CrossSectionModes:
         H[4, o_a + m:o_a + 2 * m] = -((f["w_s"] + f["th"]) @ q)
         H[3, o_a + 2 * m:] = -(f["th_s"] @ q)
         H[:, 3:6] = H[:, 3:6] @ self._shear_reach
-        if arms and p and g.arm_shear is not None:
-            H[1, np.r_[:6, 6 + p:o_a]] += g.arm_shear @ self._arm_deviation(p)[0]
+        if lag and p:
+            H[4, np.r_[:6, 6 + p:o_a]] += self._twist_lag(p)
+            if g.arm_shear is not None:
+                H[1, np.r_[:6, 6 + p:o_a]] += g.arm_shear @ self._arm_deviation(p)[0]
         return H, e
 
     def wall_strain_map(self, wall_id: int, s: float, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:

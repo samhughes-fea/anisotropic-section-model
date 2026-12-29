@@ -10,6 +10,7 @@ import pytest
 
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
+from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.junctions import WallEnd, wall_ends
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, _engine_section_derivative
@@ -125,6 +126,39 @@ def test_the_benscoter_warping_of_caps_off_their_lines_is_the_solid_sections(cap
     assert K[7, 7] == pytest.approx(thin.warping_constant, rel=1e-9)
     assert K[7, 7] == pytest.approx(solid.benscoter_stiffness[7, 7], rel=0.01)
     assert thin.warping_inertia == pytest.approx(solid.warping_inertia, rel=0.03)
+
+
+@pytest.mark.parametrize("laminates, lean, junctions, tol", [
+    ({1: _cap(0.07), 2: _web(20e-3)}, 0.0, "points", 0.01), ({1: _cap(0.07), 2: _web(20e-3)}, 0.0, "faces", 0.05),
+    ({1: _cap(0.07), 2: _web(20e-3)}, 0.25, "points", 0.02),
+    ({1: WallLaminate([make_ply(CARBON, 0.03, 20)], offset=0.015), 2: _web(20e-3)}, 0.0, "points", 0.01)])
+def test_the_warping_shear_of_caps_off_their_lines_is_the_solid_sections(laminates, lean, junctions, tol):
+    """The warping changes along a wall and through it, so its deviation from the Saint-Venant warping twists
+    the walls too (D6 GB-015): without that it was 10 to 25 % too soft here."""
+    section = _box(lean)
+    K = ThinWalledSectionAnalysis(section, laminates, junctions=junctions).benscoter_stiffness
+    solid = _solid(section, laminates).benscoter_stiffness
+    assert K[6, 6] == pytest.approx(solid[6, 6], rel=tol)
+    d = 1.0 / np.sqrt(np.diag(solid)[:6] * solid[6, 6])
+    np.testing.assert_allclose(K[:6, 6] * d, solid[:6, 6] * d, atol=tol)      # no work of the beam's stress on it
+
+
+@pytest.mark.parametrize("hoop", ["restrained", "deformable"])
+def test_the_warping_stiffness_does_not_depend_on_where_the_lines_are(hoop):
+    """The same box drawn by its caps' outer faces and by its mid-lines (D6 GB-015: 28 % apart in ``[6, 6]``)."""
+    (outer, a), (mid, b) = _capped_box(True), _capped_box(False)
+    got, ref = ThinWalledSectionAnalysis(outer, a, junctions="faces", hoop=hoop), ThinWalledSectionAnalysis(mid, b, hoop=hoop)
+    d = 1.0 / np.sqrt(np.diag(ref.benscoter_stiffness))
+    np.testing.assert_allclose(d[:, None] * got.benscoter_stiffness * d, d[:, None] * ref.benscoter_stiffness * d,
+                               rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("junctions", ["points", "faces"])
+def test_the_gbt_section_has_the_benscoter_warping_shear(junctions):
+    """With every amplitude held the twist is carried by the Saint-Venant torsion and the warping shear together."""
+    an = ThinWalledSectionAnalysis(_box(), {1: _cap(0.07), 2: _web(20e-3)}, junctions=junctions, hoop="restrained")
+    K, B = CrossSectionModes(an).stiffness(0), an.benscoter_stiffness
+    assert K[5, 5] == pytest.approx(B[5, 5] + B[6, 6], rel=1e-9)
 
 
 @pytest.mark.parametrize("kind, h, size", [("angle", 1e-2, 0.01), ("thickness", 1e-5, 100.0)])

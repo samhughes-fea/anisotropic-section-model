@@ -694,6 +694,10 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
         dGm = np.hstack([law.strains(dP0, dP1, dW0, dW1) @ Ks + Phi @ dKs, an._field_strains(g, dfield(g), dU)])
         KdG = law.K @ dGm
         dK8 += g.weight * (dGm.T @ law.K @ Gm + Gm.T @ KdG)
+        k = law.kept[3]                                # the beam strains' stress does no work on the twist of ``d``
+        twist = -g.weight * (KdG[k, :6] + (dlaw[k] @ Gm[:, :6] if own else 0.0))
+        dK8[6, :6] -= twist
+        dK8[:6, 6] -= twist
         # the warping and its slope through the wall, against the wall's mass moments
         om, dom = an._benscoter_field(g)[[0, 2], 1], dfield(g)[[0, 2], 1]
         m0, m1, m2 = _mass_moments(an.laminates[w.laminate_id])
@@ -932,6 +936,21 @@ def _twist_carried_derivative(modes, dmx, d_reach, dflex, dOm) -> Tuple[np.ndarr
     return dE @ (W @ a) + E @ (dW @ a + W @ da), dt
 
 
+def _warping_lag_derivative(modes, dmx, d_reach, Om, dOm) -> np.ndarray:
+    """The derivative of ``CrossSectionModes._warping_lag`` for the warping modes ``Om`` and their rates ``dOm``
+    (the other arguments as in ``_twist_carried_derivative``)."""
+    E, dE = modes.analysis._matrices["E"], dmx["E"]
+    R, dR = modes.analysis._matrices["R"].copy(), np.array(dmx["R"], dtype=np.float64)
+    dR[:, 3:6] = dR[:, 3:6] @ modes._shear_reach + R[:, 3:6] @ d_reach
+    R[:, 3:6] = R[:, 3:6] @ modes._shear_reach
+    G = Om.T @ (E @ Om)
+    dG = dOm.T @ (E @ Om) + Om.T @ (dE @ Om) + Om.T @ (E @ dOm)
+    lag = modes._warping_lag(Om.shape[1])
+    d_lag = np.zeros_like(lag)
+    d_lag[:, :6] = np.linalg.solve(G, dOm.T @ R + Om.T @ dR - dG @ lag[:, :6])
+    return d_lag
+
+
 def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: int = 0):
     """``gbt_section_derivative`` in the engine frame (the layout of ``modes.stiffness``,
     ``modes.mass`` and ``modes.geometric_tensor``, right-handed). Each is an integral of the mode fields against the GBT wall law
@@ -969,6 +988,14 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     iq = np.r_[1, 2, 3, 6 + p:6 + p + m]
     o_a = 6 + 2 * p + 2 * m
 
+    # the twist of the warping amplitudes' lag (modes._add_twist_lag)
+    at, along = np.r_[:6, 6 + p:6 + 2 * p], np.arange(6, 6 + p)
+    kxs = modes._twist_lag(p) if p else np.zeros(6)
+    lag = modes._warping_lag(p) if p else np.zeros((0, 6))
+    d_lag = _warping_lag_derivative(modes, dmx, modes._shear_reach @ d_reach, Om, dOm) if p else lag
+    dkxs = -((dtwist @ Om + twist @ dOm) @ lag + (twist @ Om) @ d_lag)
+    firm, dfirm, shear, dshear, axial, daxial = 0.0, 0.0, np.zeros(p), np.zeros(p), np.zeros(p), np.zeros(p)
+
     def frame(g, Xm, Om_, ex, xi):
         Pi, _ = modes._displacement_map(g, Xm, Om_)
         w_s = modes._fields(ex, xi)["w_s"] @ Xm[modes._element_dofs(ex)]
@@ -978,8 +1005,8 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         lid = lid_of[g.wall_id]
         own = lid == param.laminate_id
         law = modes._laws[lid]
-        H, ex = modes._strain_map(g, X, Om)
-        dH, _ = modes._strain_map(g, dX, dOm)
+        H, ex = modes._strain_map(g, X, Om, lag=False)
+        dH, _ = modes._strain_map(g, dX, dOm, lag=False)
         dH[:, :6] = 0.0                                   # the rigid fields do not change
         dH[:, 3:6] = H[:, 3:6] @ d_reach
         dH[2, 6:6 + p] += (g.Y[2, 3:6] @ turn) * (dtwist @ Om) + (g.Y[2, 3:6] @ dturn) * (twist @ Om)
@@ -994,6 +1021,12 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dK += g.weight * (dH.T @ KH + KH.T @ dH)
         if own:
             dK += g.weight * H.T @ dlaw @ H
+        k, dk = g.weight * law[4], g.weight * (dlaw[4] if own else np.zeros(5))
+        firm, dfirm = firm + k[4], dfirm + dk[4]
+        shear, dshear = shear + k[1] * H[1, at[6:]], dshear + dk[1] * H[1, at[6:]] + k[1] * dH[1, at[6:]]
+        axial, daxial = axial + k @ H[:, along], daxial + dk @ H[:, along] + k @ dH[:, along]
+        H[4, at] += kxs
+        dH[4, at] += dkxs
         if modes._shear[lid] > 0.0:
             f = modes._fields(ex, xi)
             gam = f["gam"] @ q
@@ -1027,6 +1060,13 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
                     + np.einsum("ia,ib,e->abe", Pq, Pq, dRs[0]))
         dTY += w * (np.einsum("ia,ib,e->abe", dPq, Ps, Rs[1]) + np.einsum("ia,ib,e->abe", Pq, dPs, Rs[1])
                     + np.einsum("ia,ib,e->abe", Pq, Ps, dRs[1]))
+    if p:
+        cross = np.outer(dkxs, shear @ lag) + np.outer(kxs, dshear @ lag + shear @ d_lag)
+        own_part = firm * np.outer(dkxs, kxs)
+        dK[np.ix_(at, at)] += own_part + own_part.T + dfirm * np.outer(kxs, kxs) + cross + cross.T
+        mixed = np.outer(dkxs, axial) + np.outer(kxs, daxial)
+        dK[np.ix_(at, along)] += mixed
+        dK[np.ix_(along, at)] += mixed.T
     return 0.5 * (dK + dK.T), 0.5 * (dM + dM.T), (dTX, dTY)
 
 

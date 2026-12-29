@@ -51,7 +51,7 @@ def _box(n_sub=2):
                            [MidlineWall(w, w, w % 4 + 1, 1 if w in (1, 3) else 2) for w in range(1, 5)])
 
 
-def _laminates(plies, param=None, h=0.0):
+def _laminates(plies, param=None, h=0.0, offset=0.0):
     out = {}
     for lid, stack in plies.items():
         rows = []
@@ -59,15 +59,15 @@ def _laminates(plies, param=None, h=0.0):
             hit = param is not None and param.laminate_id == lid and param.ply == j
             rows.append(make_ply(card, t + (h if hit and param.kind == "thickness" else 0.0),
                                  a + (h if hit and param.kind == "angle" else 0.0)))
-        out[lid] = WallLaminate(rows)
+        out[lid] = WallLaminate(rows, offset=offset)
         if param is not None and param.laminate_id == lid and param.kind == "thickness":
             grown = {"mid-plane": 0.0, "top": -0.5 * h, "bottom": 0.5 * h}[param.fixed_surface]
-            out[lid] = WallLaminate(rows, offset=grown)
+            out[lid] = WallLaminate(rows, offset=offset + grown)
     return out
 
 
-def _analysis(param=None, h=0.0, plies=COMPOSITE, **kw):
-    return ThinWalledSectionAnalysis(_box(), _laminates(plies, param, h), **kw)
+def _analysis(param=None, h=0.0, plies=COMPOSITE, offset=0.0, **kw):
+    return ThinWalledSectionAnalysis(_box(), _laminates(plies, param, h, offset), **kw)
 
 
 def _five_point(values, h):
@@ -200,7 +200,18 @@ def test_gbt_matrices(theory, parameter):
     param, h = PARAMETERS[parameter]
     if param.laminate_id == 1 and param.kind == "thickness":
         param = LayupParameter(1, 2, "thickness", param.fixed_surface)       # the foam core
-    kw = dict(plies=SANDWICH, hoop="restrained", n_sub=3)
+    _check_gbt(theory, param, h, SANDWICH)
+
+
+@pytest.mark.parametrize("parameter", ["flange angle", "flange thickness", "web thickness"])
+def test_gbt_matrices_of_walls_off_their_lines(parameter):
+    """The walls' twist under a lag of the warping amplitudes is large there (D6 GB-015)."""
+    param, h = PARAMETERS[parameter]
+    _check_gbt("kirchhoff", param, h, COMPOSITE, offset=0.02)
+
+
+def _check_gbt(theory, param, h, plies, offset=0.0):
+    kw = dict(plies=plies, hoop="restrained", n_sub=3, offset=offset)
     base = CrossSectionModes(_analysis(**kw), theory)
     d = _engine_section_derivative(base.analysis, param)
     dK, dM, (dTX, dTY) = _engine_gbt_section_derivative(base, d, GBT_MODES, 0)

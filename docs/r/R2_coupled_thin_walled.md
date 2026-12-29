@@ -1130,9 +1130,9 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
   so does a joint that would leave a wall less than a fifth of its length, with a warning that names it. Joints
-  without a rule, three walls that spread or two within about 17°, are named in a warning too.
-- **Warping shear of offset walls.** The Benscoter section's warping shear stiffness is too small where a laminate lies off its
-  reference line, by 25 % with 70 mm caps inside their lines (bug log GB-015, open).
+  without a rule, three walls that spread or two within about 17°, are named in a warning too. Two walls that meet at a sharp
+  trailing edge are named only where their overlap, $\tfrac14 h^2\cot(\theta/2)$ for stacks that reach $h$ towards each other from lines at an angle
+  $\theta$, is at least 0.1 % of the walls' area; `Trimmed.slight` lists the others.
 - **One quadratic element per wall locks.** A shear-deformable wall (3.12) that is one element of order 2 between
   two corners cannot bend with a curvature that changes sign except by shearing through its thickness, so a section
   of such walls is far too stiff when it changes shape: a 1.2 m by 0.6 m box with 8 mm walls has a slowest decay

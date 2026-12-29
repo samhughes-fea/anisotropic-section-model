@@ -40,6 +40,8 @@ deviation shears the walls and its gradient stretches them:
 \begin{equation*}
 \Delta\gamma_{xs} = \partial_s\omega\;d,
 \qquad
+\Delta\kappa_{xs} = -d,
+\qquad
 \Delta\varepsilon_{xx} = \omega\;\varphi' ,
 \qquad
 \Delta\kappa_{xx} = \omega_{,n}\;\varphi' ,
@@ -48,11 +50,15 @@ deviation shears the walls and its gradient stretches them:
 \tag{R4.1}
 \end{equation*}
 
-The last is the secondary warping: a wall's normals stay normal, so the warping at a distance $n$
+The secondary warping $\omega_{,n}$ gives the last: a wall's normals stay normal, so the warping at a distance $n$
 from the reference line is $\omega + n\,\omega_{,n}$, with $r_n$ the tangential distance from the shear
-centre.
+centre. It gives the second too. Along a wall $r_n$ grows by one per unit length, so
+$\partial_s(\omega - n\,r_n) = \partial_s\omega - n$, and $d$ shears a layer at the distance $n$ from the line by that much. Only
+with this term does $S$ not depend on where a wall's reference line is drawn: moving the line by $e$ moves
+$\partial_s\omega$ by $e$. In a thin centred wall it adds $\int D_{66}\,ds$ to $S$, a quarter of the walls'
+own part of $GJ$.
 
-With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
+With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma} - \mathbf{e}_{\kappa_{xs}},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
 for the eight strains $[\boldsymbol\psi, d, \varphi']$, the section stiffness is
 
 \begin{equation*}
@@ -63,6 +69,10 @@ S = K_{8,66},
 E\Gamma = K_{8,77} .
 \tag{R4.2}
 \end{equation*}
+
+In the block of $d$ with the six beam strains the term $\Delta\kappa_{xs}$ is left out. The secondary warping also shears a wall
+through its thickness, by $\gamma_{xn} = -r_n\,d$, which the wall's law does not hold (§5). The Saint-Venant stress is in
+equilibrium and does no work on the two together, as in the 2D section, so its work on $\Delta\kappa_{xs}$ alone would be a false one.
 
 Where walls end at each other's faces, an end hangs from its joint by a rigid arm free of shear, and $\omega$ and
 $\partial_s\omega$ hold the arm's warping (R2 §3.11). The arm takes the wall's shear flow on without work, so
@@ -76,7 +86,7 @@ caps inside their lines $\int A\,\omega^2 ds$ alone is 0.60 of the solid section
 The warping inertia $\int\rho\,\omega^2 dA$ takes the same linear warping through the wall.
 
 The leading $6 \times 6$ block is $\mathbf{K}$. $S$ is the stiffness of the warping
-deviation in shear; for uncoupled walls it is $I_p^G - J_m$ of (R1.12). The
+deviation in shear; for uncoupled thin walls it is $I_p^G - J_m$ of (R1.12), plus $\int D_{66}\,ds$. The
 `ThinWalledSection` reports $S$ as `S_warping`, and $I_p = S + J_m$ as `Ip`.
 
 ### 3.2 Timoshenko–Vlasov stiffness
@@ -260,7 +270,9 @@ the same mesh without walls against $S + G t \oint r_t^2\,ds$;
 
 `tests/test_thin_walled_junctions.py` checks $K_{8,77}$ and the warping inertia of boxes whose caps sit
 inside their reference lines against the solid section
-(`test_the_benscoter_warping_of_caps_off_their_lines_is_the_solid_sections`).
+(`test_the_benscoter_warping_of_caps_off_their_lines_is_the_solid_sections`), $S$ the same way
+(`test_the_warping_shear_of_caps_off_their_lines_is_the_solid_sections`), and that a box has one $\mathbf K_8$
+wherever its lines are drawn (`test_the_warping_stiffness_does_not_depend_on_where_the_lines_are`).
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 

@@ -1275,6 +1275,7 @@ class ThinWalledSectionAnalysis:
         om, om_s = self._omega_at(g)
         warp = np.zeros((4, 2))
         warp[1, 0] = om_s   # d = psi - phi shears the walls
+        warp[3, 0] = -1.0   # and twists them: the slope of the warping through the wall, -r_n, changes along it
         warp[0, 1] = om     # psi' stretches them
         warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp
@@ -1299,6 +1300,11 @@ class ThinWalledSectionAnalysis:
         for g in self._law_points:
             G = self._benscoter_wall_strains(g)
             K8 += g.weight * G.T @ g.law.K @ G
+            # The twist of ``d`` is half of its secondary warping's strain. The other half, ``gamma_xn``, a wall's
+            # law does not have, and over both the beam strains' own stress does no work: none here either
+            twist = -g.weight * (g.law.K @ G)[g.law.kept[3], :6]
+            K8[6, :6] -= twist
+            K8[:6, 6] -= twist
             if g.arm_shear is not None:
                 # the walls' flow does work on the jump that ``d`` makes over a rigid arm, and the
                 # same flow through the arm takes it back: only the stress of ``d`` itself counts
@@ -1324,7 +1330,7 @@ class ThinWalledSectionAnalysis:
         warping is the Saint-Venant warping of ``psi[:6]`` plus ``omega * d`` with
         ``d = psi - phi`` (``psi`` the warping amplitude, ``omega`` the torsional warping
         about the shear centre). Then ``eps_xx += omega psi'``, ``kappa_xx += -r_n psi'`` (the
-        warping through the wall's thickness) and ``gamma_xs += omega_s d``.
+        warping through the wall's thickness), ``gamma_xs += omega_s d`` and ``kappa_xs -= d``.
         The leading 6 x 6 block is ``stiffness``; ``K[6, 6]`` is the warping shear stiffness
         (``G (I_p - J)``-like) and ``K[7, 7]`` is ``warping_constant``.
         """

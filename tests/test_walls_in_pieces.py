@@ -353,6 +353,29 @@ def test_a_joint_without_a_rule_is_named(points, walls, named):
         _faces(section, laminates)
 
 
+@pytest.mark.parametrize("t, offset, slight", [
+    (5e-3, 0.0, False),        # 0.7 % of the area is counted twice
+    (5e-4, 0.0, True),         # 0.07 %
+    (5e-4, 2.5e-4, False),     # skins inside their lines: 0.26 %
+    (5e-3, -2.5e-3, True)])    # outside them: nothing
+def test_a_sharp_trailing_edge_is_named_where_it_matters(t, offset, slight):
+    """The overlap of two walls 10 degrees apart, against that of the 2D strips' outlines."""
+    points = {1: (1.0, 0.0), 2: (0.0, 0.0875), 3: (0.0, -0.0875)}                 # normals inward
+    section = MidlineGeometry(points, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 1, 1)])
+    laminates = {1: WallLaminate([make_ply(GLASS, t, 0)], offset=offset)}
+    trimmed = trimmed_walls(section, laminates)
+    assert trimmed.unowned == (1,) and trimmed.slight == ((1,) if slight else ())
+    angle = 2.0 * np.arctan(0.0875)
+    inner = 0.5 * t + offset
+    y = np.linspace(0.0, 2.0 * inner / angle, 20001) if inner else np.zeros(2)
+    twice = np.trapezoid(np.clip(inner - y * np.tan(0.5 * angle), 0.0, None), y) if inner else 0.0
+    assert (twice * 1.0 < 1e-3 * t * sum(section.length(w) for w in section.walls)) == slight
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _faces(section, laminates)
+    assert len(caught) == (0 if slight else 1)
+
+
 def test_joints_with_a_rule_are_not_named():
     for lean in (0.0, 0.25):
         with warnings.catch_warnings():

@@ -72,11 +72,11 @@ all eight boxes.
 - Distortion reaches 6 to 25 times as far as restrained torsional warping on the same box.
   The frame resists distortion only through the walls' bending, which is far softer than
   their in-plane shear. The term D in GBT shortens the decay by less than 1 %.
-- A square box with equal walls does not warp in torsion, so its Benscoter length is
-  infinite. Its distortional mode is the same shape as on the rectangle.
+- A square box with equal walls does not warp in torsion along its mid-lines, only through its walls'
+  thickness. Its Benscoter length is that of the rectangle, 0.41 m with the [0/90] walls. Its distortional mode is the same shape as on the rectangle.
 
 **Blade section.** The lowest three distortional modes have λ = 2.39, 20.7 and 150 1/m⁴,
-and decay over 1.12, 0.65 and 0.40 chords. The Benscoter torsional warping decays over 0.22
+and decay over 1.12, 0.65 and 0.40 chords. The Benscoter torsional warping decays over 0.21
 chords, and the slowest shear-lag mode over 0.30 (example 18).
 - Mode 1 flattens the trailing-edge cell: its long, thin glass panels are the softest frame.
 - Mode 2 bends the aft panels the same way.

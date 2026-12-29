@@ -574,8 +574,22 @@ $\kappa_{xx} = -r_n^c\,(\mathbf q\cdot\Omega_j)\,b_j'$. The bending that a chang
 left out here, because $\mathbf S$ (§3.14) counts its work. On a section that changes along the beam
 (§3.12) $\varphi' = (\mathbf q\cdot\Omega_j)\,b_j' + (\mathbf q\cdot\Omega_j)_{,x}\,b_j$.
 
-The term is small for thin centred walls. Where a laminate sits off its line, its membrane and
-bending strains couple and it is not.
+The same warping through the wall is sheared where the amplitudes lag behind the beam's twist. In a uniform
+beam the walls twist by $\kappa_{xs} = -2\phi$, of which the warping gives $-\phi$. With other amplitudes than
+those that go with the beam strains it gives as much as they stand for,
+
+$$
+\Delta\kappa_{xs} = -\,\mathbf q\cdot\sum_j\Omega_j\,(\mathbf b - \mathbf M\boldsymbol\psi)_j ,
+\tag{R5.19a}
+$$
+
+the same in every wall, with $\mathbf M\boldsymbol\psi$ as in §3.13. As for an arm there, the stress of the Saint-Venant state
+does no work on it, together with the shear $\gamma_{xn}$ through the wall that the wall's law does not hold, so only the stress of the lag itself counts. The Benscoter
+section has the same term, $-d$ (R4.1). With all amplitudes held, the torsional entry of the GBT section is then $GJ + S$ of the
+Benscoter section, and both follow the 2D section where laminates sit off their lines (bug log GB-015).
+
+These terms are small for thin centred walls. Where a laminate sits off its line, its membrane and
+bending strains couple and they are not.
 
 ### 3.16 Mode bases rebuilt at every station of a tapered beam
 

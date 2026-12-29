@@ -72,7 +72,7 @@ requests.
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the warping shear and GBT shear stiffnesses grow with the number of elements | Fixed | #541 | – |
-| [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Open | – | – |
+| [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #PRN | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -296,7 +296,7 @@ along the pieces under it (`junctions.trimmed_walls`). Where a wall really has n
 is, now with a `UserWarning` that names the section points. Where it is only the bend of the two walls that carry on that has no room, a web there still
 ends at their face. What remains uncut: a wall that
 keeps less than a fifth of its whole length, one that turns by more than 30° within the depth of the cut, and three or more walls with no two that
-carry on, or two walls within about 17° of each other. The last kind gave no warning at first; since #541 it does, with no result moved. A warning and not an error, because sections with such a joint
+carry on, or two walls within about 17° of each other. The last kind gave no warning at first; since #541 it does, with no result moved, and since #PRN only where the two walls' overlap is at least 0.1 % of the walls' area. A warning and not an error, because sections with such a joint
 have been solved so far, and the rest of the section is trimmed. Sections whose joints all had room keep their results
 bit for bit.
 
@@ -1471,7 +1471,7 @@ with its own stress only: the walls' flow runs on through the arm, which does no
 | GBT torsion entry [N m^2] | 1.036e8, 1.119e8, 1.460e8 | 1.034e8 at all three |
 | warping inertia [kg m^4 / m] | 1.2351, 1.2372, 1.2380 | 1.2402, 1.2389, 1.2384 |
 
-With 10 mm caps the first is within 1 % of the 2D section's. With 70 mm caps it is 20 % below it, for another reason, [GB-015](#gb-015).
+With 10 mm caps the first is within 1 % of the 2D section's. With 70 mm caps it was 20 % below it, for another reason, [GB-015](#gb-015).
 
 **Why the tests missed it.** The tests of the option ran the Benscoter and GBT sections with one element per wall, where the error is smallest (8 % on the GBT
 shear entry), and the $GA$ and $GJ$ that are compared with solids do not hold it.
@@ -1488,24 +1488,45 @@ with its warping free is the 6 x 6; the warping shear stiffness against the 2D s
 
 ### GB-015
 
-**Status:** Open, found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)).
+**Status:** Fixed in #PRN, found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). Defaults moved.
 
 **Affected versions.** 0.22.0, 0.23.0, 0.24.0 and 0.25.0, all run, with the same number. Earlier ones: not run. The default is affected.
 
-**Symptom.** `benscoter_stiffness[6, 6]` of thin walls is too small where a laminate is offset from its reference line, and depends on where the line is drawn.
-On a 1.4 m by 0.66 m box with 70 mm caps inside their lines it is 3.90e7 N m^2 where the 2D section has 5.19e7 (-25 %); with the caps centred on their
-lines it is within 1 %, and with 10 mm caps within 1.3 % either way. The 6 x 6, the warping stiffness and the mass are not affected.
+**Symptom.** The warping shear stiffness of thin walls, `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping`, was too small where a
+laminate is offset from its reference line, and depended on where the line is drawn. The GBT section lacked as much in its
+torsional entry. On a 1.4 m by 0.66 m box with two 20 mm webs, against the 2D section's `benscoter_stiffness[6, 6]`:
+
+| caps | `"points"`, before | fixed | `"faces"`, before | fixed |
+|---|---|---|---|---|
+| 70 mm, inside their lines | -25.0 % | +0.0 % | -20.3 % | +3.3 % |
+| 70 mm, webs leaning 0.25 m | -24.5 % | +1.2 % | -21.3 % | +2.9 % |
+| 30 mm at 20°, inside their lines | -10.1 % | +0.1 % | -9.1 % | +1.0 % |
+| 30 mm, inside their lines | -6.9 % | +0.9 % | -4.4 % | +3.1 % |
+| 70 mm, on their lines | -1.0 % | -0.3 % | +2.2 % | +2.8 % |
+| 10 mm, inside their lines | +1.3 % | +2.0 % | +0.2 % | +0.9 % |
+
+The $6 \times 6$, the warping stiffness and the mass are not affected. In a beam it shows in restrained torsion near a clamp.
 
 **Evidence.** The script in #539.
 
-**Root cause.** Not certain yet. Likely the warping deviation shears the walls but does not twist them: the warping varies through a wall as
-well as along it, so the deviation also has a twisting strain, $\kappa_{xs} = -d$. A trial with it gives 5.20e7 on that box.
+**Root cause.** The torsional warping varies along a wall and through it, by $-n\,r_n$, and $r_n$ grows along the wall. The deviation
+of the warping amplitude from the twist rate therefore also twists the walls, $\Delta\kappa_{xs} = -d$. Both sections had only its shear of the walls' mid-lines.
 
-**Fix.** Not made yet: a default moves.
+**Fix.** The term is in `benscoter_stiffness` (R4 section 3.1), in the prismatic and tapered GBT sections (R5.19a), in their strains, and in the layup
+derivatives of both. The beam's own stress does no work on it.
 
-**Stored results.** Not known yet.
+**Stored results.** Six worked examples, stored again; all their checks pass at their tolerances. $S$ of the isotropic boxes of 03 and 08 moves by up to 0.11 %, towards the 2D section.
+In 10 the beam's twist rate moves by at most 0.003 %. The restrained-warping decay length of the blade section of 18 and 19 goes from 0.22 to 0.21 chords. In 19 a square
+box with equal walls had $S = 0$ to round-off and a decay length of $10^{12}$ m; it is now 0.14 m, the rectangle's. In 49 the thin-walled GBT rates move by up to 0.8 %.
 
-**Similar code.** Whether the GBT stiffness leaves out the same part is not known yet.
+**Why the tests missed it.** The checks against the 2D section compared $S$ for walls centred on their lines only. For caps off their lines
+they compared the warping stiffness and inertia ([GB-011](#gb-011)), not $S$. No test drew one section on two sets of lines and compared more than the $6 \times 6$.
+
+**Similar code.** The GBT section had the same fault. The solid engine has the strain in full. The term was in the axial strain of both sections already (GB-011).
+
+**Regression tests.** In `tests/test_thin_walled_junctions.py`: `test_the_warping_shear_of_caps_off_their_lines_is_the_solid_sections`,
+`test_the_warping_stiffness_does_not_depend_on_where_the_lines_are` and `test_the_gbt_section_has_the_benscoter_warping_shear`; in
+`tests/test_thin_walled_derivatives.py`: `test_gbt_matrices_of_walls_off_their_lines`.
 
 ## Closed forms (CF)
 

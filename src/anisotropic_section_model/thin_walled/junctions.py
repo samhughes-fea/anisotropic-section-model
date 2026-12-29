@@ -74,6 +74,8 @@ CARRY_ON = 30.0
 MIN_SINE = 0.3
 #: the least part of a wall's length that its ends leave
 ROOM = 0.2
+#: two walls folded onto each other are worth a warning from this part of the walls' area on
+OVERLAP = 1e-3
 _COS = float(np.cos(np.radians(CARRY_ON)))
 _GAUSS = np.polynomial.legendre.leggauss(4)
 #: the pieces of a wall in order, each with the section point it starts from: ``((wall id, point), ...)``
@@ -415,6 +417,27 @@ def _unowned(walls: _Walls, left: _Left, kinds: Optional[Mapping[int, Optional[_
     return tuple(sorted(out))
 
 
+def _slight(walls: _Walls, points: Iterable[int]) -> Tuple[int, ...]:
+    """Those of ``points`` where just two walls meet, at a sharp angle, and overlap by less than ``OVERLAP`` of all walls'
+    area: a trailing edge of thin skins. Where the stacks reach ``h`` from their lines towards each other, together, and the
+    lines are an angle ``t`` apart, they overlap out to where the lines are ``h`` apart: ``h**2 / 4 cot(t / 2)``."""
+    area = sum(float(np.real(walls.stack(w, w.start).thickness)) * walls.length(w.wall_id) for w in walls.section.walls)
+    out = []
+    for pid in points:
+        here = walls.at[pid]
+        if len(here) != 2:
+            continue
+        a, b = (walls.out(w, pid) for w in here)
+        reach = 0.0
+        for w, other in zip(here, (b, a)):
+            z, side = np.real(walls.stack(w, pid).z), float(np.sign(other @ walls.normal(w, pid)))
+            reach += max(float(np.max(side * z)), 0.0)
+        cos = float(np.clip(a @ b, -1.0, 1.0))
+        if 0.25 * reach**2 * np.sqrt(1.0 + cos) < OVERLAP * area * np.sqrt(1.0 - cos):
+            out.append(pid)
+    return tuple(out)
+
+
 def _slides(walls: _Walls, runs: Sequence[_Run], ends) -> Dict[_Run, Tuple[int, int]]:
     """``{run: (m, n)}`` of the runs whose first ``m`` or last ``n`` pieces have to share (``_shared``)."""
     out = {run: _shared(walls, run, ends) for run in runs}
@@ -503,18 +526,22 @@ class Trimmed(NamedTuple):
     """A section whose walls end at each other's faces (``trimmed_walls``): the ``section`` with every piece of a wall
     on that wall's own material, the walls' ``ends`` ``{wall id: (start, end)}`` on it, and the section points
     ``left`` as they are because a wall there has no room to end short of them. At the points ``unowned`` there is no
-    rule for where a wall ends: three or more walls meet with no two that carry on, or two within about 17 degrees."""
+    rule for where a wall ends: three or more walls meet with no two that carry on, or two within about 17 degrees. At those of
+    them that are ``slight`` too little material is counted twice to matter (``_slight``)."""
 
     section: Any
     ends: Dict[int, Tuple[WallEnd, WallEnd]]
     left: Tuple[int, ...]
     unowned: Tuple[int, ...] = ()
+    slight: Tuple[int, ...] = ()
 
     def warn(self, stacklevel: int = 2) -> None:
-        """Warn of the points in ``left`` and ``unowned``: ending the walls at faces does nothing there."""
+        """Warn of the points in ``left`` and ``unowned`` but the ``slight`` ones: ending the walls at faces does
+        nothing there."""
         for points, why in ((self.left, f"a wall there would keep less than {ROOM:g} of its length, or turns too far within the cut"),
-                            (self.unowned, "three or more walls meet there with no two that carry on, or two walls within "
-                                           "about 17 degrees of each other")):
+                            (tuple(p for p in self.unowned if p not in self.slight),
+                             "three or more walls meet there with no two that carry on, or two walls within "
+                             "about 17 degrees of each other")):
             if points:
                 shown = ", ".join(map(str, points[:8])) + (f" and {len(points) - 8} more" if len(points) > 8 else "")
                 warnings.warn(f'junctions="faces" leaves walls at section points {shown} running to the point, as '
@@ -554,8 +581,8 @@ def trimmed_walls(section, laminates: Mapping[int, WallLaminate], joints: Option
         ends = _ends(walls, left, kinds)
     # where a web stands on a bend with no room, the web is cut and only the bend itself is left: not worth a warning
     bends = {pid for pid in left.turns if len(walls.at[pid]) == 2}
-    return Trimmed(slid, _footed(walls, ends), tuple(sorted(left.joints | bends)),
-                   _unowned(walls, left, kinds, ends))
+    unowned = _unowned(walls, left, kinds, ends)
+    return Trimmed(slid, _footed(walls, ends), tuple(sorted(left.joints | bends)), unowned, _slight(walls, unowned))
 
 
 def wall_ends(section, laminates: Mapping[int, WallLaminate], joints: Optional[Joints] = None
