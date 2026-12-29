@@ -175,7 +175,7 @@ def _gbt_values(modes, base=None):
         X = X.copy()
         X[:, :GBT_MODES] = X[:, :GBT_MODES] @ np.linalg.solve(X0.T @ C0 @ X[:, :GBT_MODES], X0.T @ C0 @ X0)
         modes.__dict__["_modes"] = (lam, X)
-        modes.__dict__["warping_lag"] = WarpingLag(modes.analysis, like=base.warping_lag)
+        modes.__dict__["_warping_lag"] = WarpingLag(modes.analysis, like=base._warping_lag)
     TX, TY = modes.geometric_tensor(GBT_MODES, 0)
     return [modes.stiffness(GBT_MODES, 0), modes.mass(GBT_MODES, 0), TX, TY]
 

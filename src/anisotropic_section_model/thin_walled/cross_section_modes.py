@@ -475,25 +475,25 @@ class CrossSectionModes:
     # Warping modes (shear-deformable warping)
     # ------------------------------------------------------------------ #
     @cached_property
-    def warping_lag(self) -> WarpingLag:
+    def _warping_lag(self) -> WarpingLag:
         """The section's own warping fields, and what the walls strain when they lag behind the beam."""
         return WarpingLag(self.analysis)
 
     @property
     def n_sv_warping(self) -> int:
         """Warping modes that are always carried: the warping of the section forces."""
-        return self.warping_lag.forces.shape[1]
+        return self._warping_lag.forces.shape[1]
 
     @property
     def n_shear_modes(self) -> int:
         """Extra (shear-lag) warping modes available beyond the section forces' own."""
-        return self.warping_lag.shear_lag_modes[0].shape[1]
+        return self._warping_lag.shear_lag_modes[0].shape[1]
 
     @property
     def warping_eigenvalues(self) -> npt.NDArray[np.float64]:
         """Shear over stretch stiffness of each warping mode (1 / length^2): the section forces' own, then the
         shear-lag ones. A mode's end effect fades over about one over its root."""
-        return np.concatenate([self.warping_lag.eigenvalues, self.warping_lag.shear_lag_modes[1]])
+        return np.concatenate([self._warping_lag.eigenvalues, self._warping_lag.shear_lag_modes[1]])
 
     def warping_mode(self, j: int) -> npt.NDArray[np.float64]:
         """Warping mode ``j`` on the Saint-Venant warping DOFs (``analysis.point_dof`` for section points)."""
@@ -501,10 +501,10 @@ class CrossSectionModes:
 
     def _check_warping(self, n_shear: int) -> npt.NDArray[np.float64]:
         if n_shear == 0:
-            return self.warping_lag.modes
+            return self._warping_lag.modes
         if n_shear < 0 or n_shear > self.n_shear_modes:
             raise ValueError(f"asked for {n_shear} shear-lag modes; the section has {self.n_shear_modes}")
-        return np.hstack([self.warping_lag.modes, self.warping_lag.shear_lag_modes[0][:, :n_shear]])
+        return np.hstack([self._warping_lag.modes, self._warping_lag.shear_lag_modes[0][:, :n_shear]])
 
     def n_warping(self, n_shear: int = 0) -> int:
         """Warping amplitudes per node for ``n_shear`` extra shear-lag modes."""
@@ -555,7 +555,7 @@ class CrossSectionModes:
                 gam = self._fields(ex, xi)["gam"] @ X[self._element_dofs(ex)]
                 K[o_a:, o_a:] += g.weight * self._shear[lid] * np.outer(gam, gam)
         for g in self.analysis._foot_points:      # the buried ends that slip (thin_walled.junctions)
-            slip = self.warping_lag.end_slip(g, Om)
+            slip = self._warping_lag.end_slip(g, Om)
             K[:o_b, :o_b] += g.weight * g.K[1, 1] * np.outer(slip, slip)
         return 0.5 * (K + K.T)
 
@@ -565,7 +565,7 @@ class CrossSectionModes:
         n = 6 + 2 * p + 3 * m
         o_a = 6 + 2 * p
         H = np.zeros((5, n))
-        H[_BEAM_ROWS, :o_a] = self.warping_lag.wall_strains(g, Om)
+        H[_BEAM_ROWS, :o_a] = self._warping_lag.wall_strains(g, Om)
         e, xi = self._locate(g.wall_id, g.position)
         f = self._fields(e, xi)
         q = X[self._element_dofs(e)]
@@ -598,7 +598,7 @@ class CrossSectionModes:
         Pi[0, [0, 4, 5]] = [1.0, z, -y]
         Pi[1, [1, 3]] = [1.0, -z]
         Pi[2, [2, 3]] = [1.0, y]
-        Pi[:, 6:6 + p] = (lag or self.warping_lag).displacement(g, Om)
+        Pi[:, 6:6 + p] = (lag or self._warping_lag).displacement(g, Om)
         o = 6 + p
         Pi[1, o:o + m] = v_k * t[0] + w_k * nn[0]
         Pi[2, o:o + m] = v_k * t[1] + w_k * nn[1]
@@ -653,9 +653,12 @@ class CrossSectionModes:
                     np.outer(e["t"], f["v"]) + np.outer(e["n"], f["w"]))
         return out / np.sqrt(sum(e["le"] for e in self._elements))
 
-    def alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float = 1.0, lag: Optional[WarpingLag] = None) -> "GBTFields":
-        """The modes ``X`` (frame DOFs) and warping fields ``Om`` as ``gbt_alignment.align_gbt_pair`` compares them.
-        ``lag``: where ``Om`` come from, when not the section's own."""
+    def alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float = 1.0) -> "GBTFields":
+        """The modes ``X`` (frame DOFs) and warping fields ``Om`` as ``gbt_alignment.align_gbt_pair`` compares them."""
+        return self._alignment_fields(X, Om, match)
+
+    def _alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float, lag: Optional[WarpingLag] = None) -> "GBTFields":
+        """``alignment_fields``; ``lag``: where ``Om`` come from, when not the section's own."""
         return GBTFields(self.node_xy - self.node_xy.mean(axis=0), self._motion_map @ X, np.array(Om),
                          self._moments(X, Om, lag), match)
 

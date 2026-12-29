@@ -176,19 +176,19 @@ class TaperedCrossSectionModes:
         out = []
         for s in self.stations:
             if s is mid:
-                out.append(_Station(s, X0, Om0, s.warping_lag))
+                out.append(_Station(s, X0, Om0, s._warping_lag))
                 continue
             X, match = s._check(n_modes), 1.0
             D = s._motion_map @ X
             A, match = metric_turn(D0.T, D.T)
             X = X @ A.T
             # the section forces' own warping continues by itself: the same forces at every station
-            lag = WarpingLag(s.analysis, like=mid.warping_lag)
+            lag = WarpingLag(s.analysis, like=mid._warping_lag)
             Om = lag.modes
             if n_shear:
                 own = Om0[:, Om.shape[1]:]
                 if s.n_shear_modes >= n_shear:
-                    lagging = s.warping_lag.shear_lag_modes[0][:, :n_shear]
+                    lagging = s._warping_lag.shear_lag_modes[0][:, :n_shear]
                     A, cos = metric_turn(own.T, lagging.T)
                     own, match = lagging @ A.T, min(match, cos)
                 Om = np.hstack([Om, own])
@@ -205,7 +205,7 @@ class TaperedCrossSectionModes:
         stiffness continues them there. ``gbt_alignment.align_gbt_pair`` joins two elements by
         them: at the station they share both hold the same modes."""
         at = self._aligned(n_modes, n_shear)
-        first, second = (s.modes.alignment_fields(s.X, s.Om, s.match, s.lag) for s in (at[1], at[3]))
+        first, second = (s.modes._alignment_fields(s.X, s.Om, s.match, s.lag) for s in (at[1], at[3]))
         return first, second
 
     @staticmethod

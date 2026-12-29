@@ -107,7 +107,7 @@ def test_a_uniform_beam_has_the_6x6_and_leaves_the_warping_alone(shape, plies, j
     nothing pulls on the warping: the stress of a uniform beam does no work on a lag, by equilibrium."""
     modes = CrossSectionModes(_random(1, shape, plies, junctions))
     K6, K, p = modes.analysis.stiffness, modes.stiffness(0, 0), modes.n_warping(0)
-    b, rate = modes.warping_lag.beam_amplitudes(p)
+    b, rate = modes._warping_lag.beam_amplitudes(p)
     follow = np.vstack([np.eye(6), rate, b])
     d = np.sqrt(np.diag(K))
     np.testing.assert_allclose(_scaled(follow.T @ K @ follow, K6), _scaled(K6), rtol=0, atol=1e-8)
@@ -305,7 +305,7 @@ def test_points_that_slide_along_a_wall_change_nothing(plies):
     walls = [(0, 1, 0), (1, 2, 0), (2, 3, 1), (3, 4, 2), (4, 5, 2), (5, 0, 3)]
     one = _analysis(points, walls, [(ALUMINIUM if plies == "isotropic" else CARBON, rng.uniform(0.004, 0.02), PLIES[plies](rng)) for _ in range(4)], (0.0,) * 4)
     tapered = _stations(one, lambda p, x: p + np.array([0.1 * x if abs(p[0]) < 0.1 else 0.0, 0.0]))
-    b, rate = tapered.modes.warping_lag.beam_amplitudes(tapered.modes.n_warping(0))
+    b, rate = tapered.modes._warping_lag.beam_amplitudes(tapered.modes.n_warping(0))
     follow = np.vstack([np.eye(6), rate, b])
     np.testing.assert_allclose(_scaled(follow.T @ tapered.stiffness(0) @ follow, one.stiffness), _scaled(one.stiffness), rtol=0, atol=1e-4)
 

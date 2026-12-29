@@ -834,7 +834,7 @@ _LAG_STEP = 1e-30
 
 
 def _moved_lag(modes, lid: int, dlaw: np.ndarray, d: SectionDerivative) -> Tuple[Any, float]:
-    """``(moved, step)``: ``modes.warping_lag`` with the laws and the solution an imaginary ``step`` along the
+    """``(moved, step)``: ``modes._warping_lag`` with the laws and the solution an imaginary ``step`` along the
     derivative. ``WarpingLag`` only multiplies and solves, so the imaginary part of any of its results over
     ``step`` is that result's exact derivative, with the force directions of the kept fields held."""
     from anisotropic_section_model.thin_walled.warping_lag import WarpingLag
@@ -847,7 +847,7 @@ def _moved_lag(modes, lid: int, dlaw: np.ndarray, d: SectionDerivative) -> Tuple
                  W0=d.warping_fields[0], W1=d.warping_fields[1])
     solution = {k: sol[k] + 1j * _LAG_STEP * v for k, v in rates.items()}
     law = an._wall_laws[lid] + 1j * _LAG_STEP * dlaw
-    return WarpingLag(an, laws={lid: law}, solution=solution, like=modes.warping_lag), _LAG_STEP
+    return WarpingLag(an, laws={lid: law}, solution=solution, like=modes._warping_lag), _LAG_STEP
 
 
 def gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: int = 0):
@@ -893,7 +893,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     moved, step = _moved_lag(modes, param.laminate_id, dlaw4, d)
     Omc = moved.modes
     if n_shear:
-        lagging = modes.warping_lag.shear_lag_rates(moved, step, n_shear)
+        lagging = modes._warping_lag.shear_lag_rates(moved, step, n_shear)
         Omc = np.hstack([Omc, Om[:, p - n_shear:] + 1j * step * lagging])
     o_b, rows = 6 + 2 * p, [0, 1, 2, 4]
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
