@@ -84,6 +84,7 @@ requests.
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Fixed | #596 | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Open | – | – |
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Open | – | – |
+| [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-027](#gb-027) | GBT | Angle derivatives of thin-walled GBT sections miss 4 to 9 % of the rate on channels where a ply is at exactly 0 or 90 degrees | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
@@ -1745,6 +1746,43 @@ No warning is given. A tapered closed box is within 2 % with the taper's part. B
 
 **Similar code.** Sections with distortional modes and `gbt_neighbours` are right.
 
+### GB-025
+
+**Status:** Open, found 2026-12-29 ([#602](https://github.com/samhughes-fea/anisotropic-section-model/issues/602)).
+
+**Affected versions.** 0.18.0, 0.22.0 and 0.25.0, all run, default included. Earlier ones: not run.
+
+**Symptom.** The eigenvalues of a section's distortional modes change with the reference lines, for one and the same body. On a 0.6 m by 0.4 m box with 12 mm walls the first moves by 6 to 9 % when the lines go from the mid-planes to a face, and
+those of the walls' local modes are about 3.5 times too low.
+
+**Effect on results.** Local buckling loads from GBT modes are too high, on the unsafe side. That box under uniform compression, 12 mm aluminium, ten modes, by the section's own matrices for a wave along a long beam; a wall with clamped edges has 176 MPa:
+
+| Lines on | Modes alone | A beam, no shear-lag modes (default) | A beam, 4 shear-lag modes |
+|---|---:|---:|---:|
+| mid-planes | 131 MPa | 131 | 131 |
+| outer faces | 298 (2.3) | 199 (1.52) | 147 (1.12) |
+| inner faces | 321 (2.5) | 228 (1.74) | 160 (1.22) |
+
+A beam's warping and bending take part of the false stiffness off. With 4 mm walls the factors are 1.6 and 1.7, and with carbon walls ([45/-45/0]s, outer faces) 1.47, or 1.11 with the shear-lag modes. A pinned beam model gave 187 to 190 MPa where this gives 199. The shear-lag modes help less elsewhere:
+on a made-up wing with spar caps 4 mm off its lines (a 1 m pinned column, 20 elements, 12 modes) the
+load is 1.39 times too high by default (840 kN against 605 with zero offsets) and still 1.29 times with four of them (758 against 586). Distortion of the
+whole box moves by a few per cent. Sections on their mid-planes, the $6 \times 6$ and beams without distortional modes are right.
+
+**How to reproduce.** The script in #602.
+
+**Root cause.** A mode's wall neither stretches round the section nor shears at its reference line. Both belong at the laminate's own planes ($B_{22}/A_{22}$ and $B_{66}/A_{66}$). Set at a line off them, the layers slide as the wall bends and it resists bending along the beam
+with $D + A h^2$. With the two conditions at the laminate's planes, a trial gives one body the same modes on either set of lines ($10^{-6}$).
+
+**Fix.** None yet. From #604 on, asking for distortional modes warns where laminates sit off their lines. The threshold is a uniform wall a tenth of its thickness off its line. On that box a beam's load is 1 % too high at a twentieth of the
+thickness, 5 to 6 % at a tenth, 20 to 23 % at a fifth and 1.5 to 1.7 times at a half, at 4 mm and at 12 mm; other laminates are judged by the same ratio of $D_{11} + A_{11} e^2$ to $D_{11}$. Only lines on the mid-planes avoid it;
+`gbt_shear_modes=4` takes off a part that differs from section to section.
+
+**Test of the warning.** `tests/test_gbt_alignment.py::test_modes_of_walls_off_their_lines_warn`.
+
+**Why the tests missed it.** No test draws one body on two sets of lines and compares its distortional modes.
+
+**Similar code.** The warping of the beam had the same fault (GB-008).
+
 ### GB-027
 
 **Status:** Open, found 2026-12-29 in the review of #596 ([#607](https://github.com/samhughes-fea/anisotropic-section-model/issues/607)).
@@ -1765,6 +1803,7 @@ one flange turns, 5 % on a [0] and 9 % on a [0/90/0] channel, 0.1 % on a box, 2 
 **Why the tests missed it.** None compares a channel's angle derivative at 0° or 90° with sections built on both sides. One test of the shear-lag modes takes a quarter of the usual step to stay clear of such a change.
 
 **Similar code.** The number of fields may also differ between two stations of a beam. Not looked at.
+
 
 ## Closed forms (CF)
 
