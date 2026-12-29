@@ -35,6 +35,7 @@ form of the NACA 0012, within 0.1 %. An own bond goes into the solid section by 
 | `GJ`, flapwise shear stiffness and shear centre, pressed, pinched and with a blunt base 12 mm high | numerics | solid section | 0.13 %, 0.26 % and 1.2 mm | 1 % and 5 mm (0.5 % of the chord), a thin wall's own accuracy where it is two skins thick |
 | Stiffness across touching skins, (R1.19) | equations | the strip of (R1.18), solved by finite differences | 0.02 % | 0.5 %, two grids extrapolated |
 | Length over which skins touch, sharp and blunt edges | equations | the geometry of two straight skins | round-off | 1e-6 |
+| A leaning base numbered either way round, and mirrored | equations | itself | round-off | 1e-9 in `GJ` |
 | Torsion of a wedge whose skins touch | equations | Bredt's cell closed where the flow has crossed, and the skins as one plate behind it | 0.2 % | 0.5 %, the walls' own twisting where the cell ends |
 | **Thickness derivatives of the solid section with the kernel's node rates** | numerics | the section built again | **39 %** (`GA_X`), 10 % (`GJ`), 7 % (chordwise `EI`) | 1 %: **fails**, SM-036 |
 
@@ -65,6 +66,7 @@ The same with a blunt base, on the NACA thickness forms opened up by a wedge. Th
 |---|---|---|---|---|---|---|---|---|
 | 12 % thick, 9 mm skin, 10 mm base | −0.16 | −0.05 | −4.20 | +0.20 | −2.20 | +0.11 | −19.7 | −1.4 |
 | the same, pinched | +0.35 | −0.04 | −3.10 | +0.21 | −1.63 | +0.11 | −15.1 | −1.4 |
+| 12 % thick, 9 mm skin, 10 mm base, one corner 4 mm ahead of the other | −0.16 | −0.05 | −3.76 | +0.18 | −1.95 | +0.10 | −17.7 | −1.5 |
 | 12 % thick, 9 mm skin, 14 mm base | −0.07 | −0.05 | −1.23 | +0.26 | −0.61 | +0.15 | −7.2 | −1.1 |
 | 12 % thick, 9 mm skin, 17 mm base: the skins do not touch | +0.02 | −0.05 | −0.16 | −0.16 | −0.08 | −0.08 | −2.9 | −2.9 |
 | 12 % thick, 3 mm skin, 5 mm base | 0.00 | −0.02 | +0.04 | +0.30 | −0.05 | +0.09 | −2.6 | −1.5 |

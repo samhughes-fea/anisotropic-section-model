@@ -95,6 +95,65 @@ def test_skins_apart_at_the_base_do_not_touch():
     assert ThinWalledSectionAnalysis(blunt_wedge(1.01 * T), laminates())._contacts == []
 
 
+def _ring(upper, lower, backwards=False, mirrored=False):
+    """A section round ``upper`` from its base forward and back along ``lower``, its points numbered either way round."""
+    ring = [*upper, *lower[::-1]]
+    ring = [(x, -y) for x, y in ring] if mirrored else ring
+    points = dict(enumerate(ring[::-1] if backwards else ring, start=1))
+    walls = [MidlineWall(i, i, i % len(ring) + 1, 1) for i in points]
+    return MidlineGeometry(points, walls, touching=TouchingSkins(blunt_edges(points, walls)))
+
+
+@pytest.mark.parametrize("base, ahead", [(0.98, 0.2), (0.98, -0.2), (0.6, 0.3), (0.98, 0.0)])
+@pytest.mark.parametrize("n", [(6, 6), (3, 9)])
+def test_a_leaning_base_reads_the_same_from_either_corner(base, ahead, n):
+    """Equations: numbered the other way round, or mirrored, it is the same section, here with a base that leans by ``ahead``
+    thicknesses and skins that touch over a short length. Round-off."""
+    def skin(x, side, m):
+        s = np.linspace(0.0, 0.3, m + 1)
+        return [(x - k, side * (0.5 * base * T + np.tan(np.radians(3.0)) * k)) for k in s]
+
+    upper, lower = skin(ahead * T, 1.0, n[0]), skin(0.0, -1.0, n[1])
+    K, lengths = [], []
+    for backwards in (False, True):
+        for mirrored in (False, True):
+            section = _ring(upper, lower, backwards, mirrored)
+            contacts = section.touching.contacts(section, laminates())
+            lengths += [_length(section, contacts, side) for side in "ab"]
+            K.append(ThinWalledSectionAnalysis(section, laminates()).stiffness[5, 5])
+    assert min(lengths) > 0.0 and lengths == pytest.approx([lengths[0]] * 8, rel=1e-6)
+    assert K == pytest.approx([K[0]] * 4, rel=1e-9)
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+def test_the_contact_ends_where_the_skins_part_between_a_walls_ends(backwards):
+    """Equations: one skin is a single wall, the other rises from it, comes back and runs on beside it. The skins touch
+    from the base to where they first part, as in ``test_the_skins_of_a_blunt_edge_touch_from_its_base``."""
+    rise = 0.1
+    base = 0.6 * T
+    x = np.array([0.0, 0.08, 0.16, 0.4])
+    upper = [(-a, b) for a, b in zip(x, base + rise * np.array([0.0, 0.08, 0.0, 0.0]))]
+    section = _ring(upper, [(0.0, 0.0), (-0.4, 0.0)], backwards)
+    half = 0.5 * np.arctan(rise)
+    # the front end is an edge like the other: look at the one at x = 0
+    edge = next(e for e in section.touching.edges if section.points[e[0]][0] == 0.0)
+    contacts = TouchingSkins((edge,)).contacts(section, laminates())
+    want = (T * np.cos(half) - base * np.cos(half)) / (2.0 * np.sin(half))      # the base stands on the lower skin
+    assert _length(section, contacts, "a") == pytest.approx(want, rel=0.02)
+    assert want < 0.08
+
+
+def test_a_short_first_wall_does_not_hide_a_blunt_edge():
+    """Two skins that close towards the base but for a first wall of a tenth of its height, which leans the other way."""
+    base = 0.5 * T
+    def skin(side):
+        return [(0.0, side * 0.5 * base), (-0.1 * base, side * 0.46 * base), (-0.3, side * (0.5 * base + 0.03))]
+
+    section = _ring(skin(1.0), skin(-1.0))
+    assert section.touching.edges == ((1, 6),)
+    assert section.touching.contacts(section, laminates())
+
+
 def test_a_flat_box_whose_skins_touch_all_along_counts_them_once():
     box = {1: (0.0, 0.0), 2: (0.2, 0.0), 3: (0.2, 0.5 * T), 4: (0.0, 0.5 * T)}
     walls = [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)]
