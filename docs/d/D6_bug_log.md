@@ -1257,9 +1257,18 @@ cell against the other wrong, most where a load acts on one web or one cell. The
 **Root cause.** In the missing mode the cells rack in opposite senses while the walls shear. The GBT modes keep
 the walls free of membrane shear, so they hold that motion with warping stiffness.
 
+**Why the tests missed it.** No test compares these modes' decay rates with the 2D section's on more than one cell. Example 49
+compares an I-section and single-cell boxes, and the box of
+`tests/test_thin_walled_junctions.py::test_the_slowest_end_effect_of_a_gbt_beam_follows_the_solid_section` has two
+webs but one closed cell. No test catches it yet.
+
+**Similar code.** `TaperedCrossSectionModes`, and whatever is built on the thin-walled modes, uses the same fields
+and has the same gap. The solid section's modes (`SolidCrossSectionModes`) do not: on the carbon box they are
+within 1 to 2 % of the slowest rate with 2, 6 and 12 modes (34 % off with one).
+
 **Fix.** Not merged yet. Proposed in [#478](https://github.com/samhughes-fea/anisotropic-section-model/pull/478), which is open and has a known fault on braced cells.
-Until then, use the solid engine's spectrum (`SectionSpectrum`, or `solid_mode_basis(kind="spectral")`), on a 2D
-mesh or on shear-deformable walls, where the end effects of a section with several cells matter.
+Until then, where the end effects of a section with several cells matter, use the solid engine: its GBT modes with
+two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind="spectral")`).
 
 ## Closed forms (CF)
 
