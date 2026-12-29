@@ -199,6 +199,7 @@ sa = SectionAnalysis.from_thin_walled(stations[2], gbt_modes=2,
 sa.tapered                                               # True: the 6 x 6 has the taper's coupling too
 ```
 
+A section that keeps its shape takes `gbt=True` in place of `gbt_modes`. An open one needs its neighbours then too, since its warping changes along the beam.
 All five stations must use the same fixed section axes. At the end of a beam repeat the end station. The coupling of the taper is in the result, so
 `with_taper` refuses it.
 

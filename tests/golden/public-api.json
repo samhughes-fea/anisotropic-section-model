@@ -634,7 +634,7 @@
   },
   "anisotropic_section_model.gbt_alignment.GBTFields": {
    "kind": "class",
-   "signature": "(nodes: 'npt.NDArray[np.float64]', motion: 'npt.NDArray[np.float64]', warping: 'npt.NDArray[np.float64]', moments: 'npt.NDArray[np.float64]', match: 'float' = 1.0) -> None",
+   "signature": "(nodes: 'npt.NDArray[np.float64]', motion: 'npt.NDArray[np.float64]', warping: 'npt.NDArray[np.float64]', moments: 'npt.NDArray[np.float64]', match: 'float' = 1.0, open_walls: 'bool' = False) -> None",
    "members": {
     "distance": "(self, other: \"'GBTFields'\") -> 'float'",
     "same_points": "(self, other: \"'GBTFields'\") -> 'bool'",

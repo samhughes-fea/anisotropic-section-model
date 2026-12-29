@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- `SectionAnalysis.from_thin_walled` takes `gbt_neighbours` with `gbt=True` and no distortional modes (D6 GB-023). A tapered open section needs them: without, a clamped channel deflects up to 1.5 and twists up to 1.9 times too much. `with_taper` and `align_gbt_pair` now warn where such a section goes without. No result changes, closes #594 (#600).
 - `solid.WallMesh` warns where a sandwich web has its face laminate on one side of the core, or mostly on one side, or a wall is joined at one of its faces, and says how much shear stiffness each such wall loses (D6 SM-040, R2 section 6). The section is then up to a third too soft in shear, or too stiff between skins of ±45° plies only. The fault is in 0.22.0 to 0.25.0 and stays open; 2D meshes and thin walls do not have it. No result changes, refs #570 (#580).
 - The ANBA4 and OpenSG writers dropped the tilt of a ply out of the wall plane without a warning, so the outside program solved another section (D6 SM-041). Both now refuse a tilted mesh by name, as the BECAS and VABS writers do, and `write_anba4` refuses a general anisotropic material. No stored result is affected (#574) (#575).
 - Taking plies off shear-deformable walls gave wrong numbers without a warning: `drop_mesh` and `delamination_release(width=)` on a `WallMesh` now raise `NotImplementedError` and point to the 2D mesh, as do `corner_field`, `corner_sectors`, `interface_length` and `SectionJump`, which stopped with a bare `KeyError` or a wrong reason (D6 SM-037). 2D meshes are not affected (#562) (#572).
