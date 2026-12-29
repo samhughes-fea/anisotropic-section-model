@@ -19,6 +19,7 @@
 
 - Results computed for a published reference blade leave the repository. Worked example 07 checks the windIO to BeamDyn conversion on a made-up blade whose files are written without the package; `--iea15` compares the IEA 15 MW files locally and stores nothing. The bug log's entries SM-004 to SM-008 and SM-013 to SM-017, V5 and the README keep their findings without that blade's numbers (#525) (#527).
 - The bug log's entries TW-005 and TW-006 and worked example 03's README no longer give results for a published blade. Docs only (#535) (#536).
+- The numbers beside a published blade's name say where they come from, in `blade-numbers:` comments (#553).
 - Worked examples 02, 05, 06 and 14 and one test name each wall's label when they give laminates to shell-fem's `BladeBuilder.build`. The look-up by wall kind goes in shell-fem 0.4.0. No result changes (#462) (#558).
 
 ### Added
@@ -681,6 +682,7 @@ No default changes, and laminate-constitutive-model 0.14.0 is now the lowest ver
   shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
   matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
   station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
+  <!-- blade-numbers: public-inputs, the made-up blades of examples 02, 05, 06 and 14 -->
 
 - The section-from-geometry tests check sections against shell-fem on the kernel's
   curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)

@@ -20,6 +20,8 @@ warps, what it carries, how it reaches a beam model, and how far to trust it. Wi
 chapter they build up from the simplest case. The numbers give the order the examples were
 written in and do not change.
 
+<!-- blade-numbers: public-inputs, the examples' own made-up sections; the IEA 15 MW row gives no result -->
+
 | Chapter | # | Example | What it shows | Reference | Checks | Run time |
 |---|---|---|---|---|---:|---:|
 | **1 · Foundations** | 08 | [Isotropic sections](08_isotropic_sections/) | Both section engines where the answer is exact: thin-wall theory on a tube, slit tube, I-beam, channel and two-cell box (GJ, EΓ, shear centres); the solid section on rectangles and thick tubes; where thin-wall theory stops; the solid section's warping constant, shear centre and 4 × 4 | closed forms | 61 | 35 s |
