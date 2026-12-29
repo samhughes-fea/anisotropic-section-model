@@ -19,10 +19,10 @@ Tip displacement, beam over shell, 48 elements and 32 walls (`results.json`). "M
 | | modes, changing sections | 1.013 | 1.002 | 0.995 |
 | transition: changes over the first 6 m | rigid | 0.896 | 0.880 | 0.364 |
 | | modes, each section prismatic | 0.897 | 0.880 | 0.367 |
-| | modes, changing sections | 1.005 | 0.976 | 0.980 |
+| | modes, changing sections | 1.004 | 0.975 | 0.981 |
 | steep: changes over the first 4 m, then tapers to half its size | rigid | 0.709 | 0.840 | 0.695 |
 | | modes, each section prismatic | 0.709 | 0.840 | 0.700 |
-| | modes, changing sections | 0.986 | 0.935 | 0.971 |
+| | modes, changing sections | 0.977 | 0.934 | 0.969 |
 
 The twist needs short elements. On the transition, with 20 walls and four modes, it is 0.953, 0.973 and 0.983 of the
 shell's with 24, 48 and 96 elements.

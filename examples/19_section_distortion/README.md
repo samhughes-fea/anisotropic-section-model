@@ -46,7 +46,7 @@ length is (4/λ)^{1/4}.
 
 The blade's cut uses fewer points than the kernel's default (161), which is enough: the two
 lowest eigenvalues agree within 0.12 % on 31 to 61 points, and within 0.2 % of the cuts on 81
-and 161 points (2.388 and 20.77 1/m⁴ at 161). Before geometry kernel 0.9.12 the finer cuts had
+and 161 points (2.127 and 20.50 1/m⁴ at 161). Before geometry kernel 0.9.12 the finer cuts had
 sliver walls beside the spar caps, and their eigenvalues were wrong (D6 GB-005, #125).
 
 ```bash
@@ -75,15 +75,24 @@ all eight boxes.
 - A square box with equal walls does not warp in torsion, so its Benscoter length is
   infinite. Its distortional mode is the same shape as on the rectangle.
 
-**Blade section.** The lowest three distortional modes have λ = 2.39, 20.7 and 150 1/m⁴,
-and decay over 1.12, 0.65 and 0.40 chords. The Benscoter torsional warping decays over 0.22
-chords, and the slowest shear-lag mode over 0.30 (example 18).
+**Blade section.** The lowest three distortional modes have λ = 2.13, 20.5 and 150 1/m⁴,
+and decay over 1.16, 0.65 and 0.40 chords. The Benscoter torsional warping decays over 0.22
+chords, and the slowest shear-lag mode over 0.29 (example 18).
 - Mode 1 flattens the trailing-edge cell: its long, thin glass panels are the softest frame.
 - Mode 2 bends the aft panels the same way.
 - Mode 3 squeezes the nose cell.
 
-**What it means.** Distortion is the out-of-plane mode that reaches furthest: about a
-chord along a blade, and several box widths along a spar. A beam model with only the
+**What is missing here.** The section has three cells, and they can also rack against each
+other while their walls shear. Thin-walled GBT leaves this motion out, because its modes keep
+the walls free of membrane shear (D6 GB-013, #470). The 2D section has it
+(`SectionSpectrum`, elements of 10 mm): its two slowest end effects decay over 4.3 and 1.4
+chords, both further than the distortion above. Its next three lengths, 1.05, 0.59 and 0.35
+chords, belong to the three modes above, whose lengths leave out the walls' shear.
+
+**What it means.** In-plane deformation reaches further than restrained warping: several box
+widths along a spar, about a chord along this blade section for the modes above, and more
+than four chords where its cells rack against each other. For the end effects of a section
+with several cells, use the 2D section. A beam model with only the
 6 × 6 is right only where distortion has died out, or where ribs and webs stop it. Near
 the root, at load introductions and at web terminations, the section needs either a GBT
 or shell model or a diaphragm closer than about a decay length. The trailing-edge panel
