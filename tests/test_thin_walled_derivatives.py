@@ -51,6 +51,13 @@ def _box(n_sub=2):
                            [MidlineWall(w, w, w % 4 + 1, 1 if w in (1, 3) else 2) for w in range(1, 5)])
 
 
+def _ellipse(n=16):
+    """A curved wall in ``n`` straight pieces, of one laminate above and another below."""
+    a = 2.0 * np.pi * np.arange(n) / n
+    return MidlineGeometry({i: (0.15 * np.cos(v), 0.1 * np.sin(v)) for i, v in enumerate(a)},
+                           [MidlineWall(i, i, (i + 1) % n, 1 if i < n // 2 else 2) for i in range(n)])
+
+
 def _laminates(plies, param=None, h=0.0, offset=0.0):
     out = {}
     for lid, stack in plies.items():
@@ -66,8 +73,8 @@ def _laminates(plies, param=None, h=0.0, offset=0.0):
     return out
 
 
-def _analysis(param=None, h=0.0, plies=COMPOSITE, offset=0.0, **kw):
-    return ThinWalledSectionAnalysis(_box(), _laminates(plies, param, h, offset), **kw)
+def _analysis(param=None, h=0.0, plies=COMPOSITE, offset=0.0, section=None, **kw):
+    return ThinWalledSectionAnalysis(section or _box(), _laminates(plies, param, h, offset), **kw)
 
 
 def _five_point(values, h):
@@ -210,8 +217,15 @@ def test_gbt_matrices_of_walls_off_their_lines(parameter):
     _check_gbt("kirchhoff", param, h, COMPOSITE, offset=0.02)
 
 
-def _check_gbt(theory, param, h, plies, offset=0.0):
-    kw = dict(plies=plies, hoop="restrained", n_sub=3, offset=offset)
+@pytest.mark.parametrize("parameter", ["flange angle", "flange thickness"])
+def test_gbt_matrices_of_a_curved_wall_in_pieces(parameter):
+    """There the walls' twist goes with the shear of the torsional warping, which the ply moves."""
+    param, h = PARAMETERS[parameter]
+    _check_gbt("kirchhoff", param, h, COMPOSITE, section=_ellipse(), n_sub=1)
+
+
+def _check_gbt(theory, param, h, plies, offset=0.0, section=None, n_sub=3):
+    kw = dict(plies=plies, hoop="restrained", n_sub=n_sub, offset=offset, section=section)
     base = CrossSectionModes(_analysis(**kw), theory)
     d = _engine_section_derivative(base.analysis, param)
     dK, dM, (dTX, dTY) = _engine_gbt_section_derivative(base, d, GBT_MODES, 0)

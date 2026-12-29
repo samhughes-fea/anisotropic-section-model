@@ -537,7 +537,8 @@ class CrossSectionModes:
         return np.hstack([np.linalg.solve(on.T @ (an._matrices["E"] @ on), on.T @ R), np.eye(p)])
 
     def _twist_lag(self, p: int) -> npt.NDArray[np.float64]:
-        """``kappa_xs`` (6 + p,), the same in every wall, of the warping amplitudes' lag per ``[psi6, b]``.
+        """``kappa_xs`` (6 + p,), the same in every straight wall, of the warping amplitudes' lag per ``[psi6, b]``.
+        On a curve drawn in straight pieces ``ThinWalledSectionAnalysis._warping_twist_at`` times it.
 
         The warping varies through a wall by ``-n r_n`` times the twist rate that the amplitudes stand for
         (``_twist_carried``), and ``r_n`` changes along the wall by one per unit length. Where the
@@ -545,21 +546,21 @@ class CrossSectionModes:
         q, _ = self._twist_carried
         return -(q @ self._warping_basis[0][:, :p]) @ self._warping_lag(p)
 
-    def _add_twist_lag(self, K: np.ndarray, rows: Sequence[Tuple[float, np.ndarray, np.ndarray, np.ndarray]], p: int) -> None:
-        """Adds the energy of ``_twist_lag`` to a stiffness. ``rows``: per wall point the weight, the law's row of
-        ``M_xs`` (5,), the walls' shear per warping amplitude (p,) and their strains per ``b'`` (5, p). As for the arms, the stress of
-        the Saint-Venant state does no work on it (the twist is half of the strain of the warping through
-        the wall, and ``gamma_xn`` the other), so only the lag's own stress counts."""
+    def _add_twist_lag(self, K: np.ndarray, rows: Sequence[Tuple[float, float, np.ndarray, np.ndarray, np.ndarray]], p: int) -> None:
+        """Adds the energy of ``_twist_lag`` to a stiffness. ``rows``: per wall point the weight, the wall's part of the twist
+        (``_warping_twist_at``), the law's row of ``M_xs`` (5,), the walls' shear per warping amplitude (p,) and their
+        strains per ``b'`` (5, p). As for the arms, the stress of the Saint-Venant state does no work on it (the twist is half
+        of the strain of the warping through the wall, and ``gamma_xn`` the other), so only the lag's own stress counts."""
         if not p:
             return
         lag, kxs = self._warping_lag(p), self._twist_lag(p)
-        own = sum(w * law[4] for w, law, _, _ in rows)
-        shear = sum(w * law[1] * row for w, law, row, _ in rows) @ lag
-        axial = sum(w * (law @ strains) for w, law, _, strains in rows)
+        own = sum(w * part**2 * law[4] for w, part, law, _, _ in rows)
+        shear = sum(w * part * law[1] * row for w, part, law, row, _ in rows) @ lag
+        axial = sum(w * part * (law @ strains) for w, part, law, _, strains in rows)
         at, along = np.r_[:6, 6 + p:6 + 2 * p], np.arange(6, 6 + p)
         if self._n_field > self.analysis.n_dof:
             jump = self._arm_deviation(p)[0]
-            shear = shear + sum(w * law[1] * g.arm_shear for (w, law, _, _), g in zip(rows, self.analysis._gauss_points)
+            shear = shear + sum(w * part * law[1] * g.arm_shear for (w, part, law, _, _), g in zip(rows, self.analysis._gauss_points)
                                 if g.arm_shear is not None) @ jump
         cross = np.outer(kxs, shear)
         K[np.ix_(at, at)] += own * np.outer(kxs, kxs) + cross + cross.T
@@ -722,7 +723,7 @@ class CrossSectionModes:
         for g in self.analysis._gauss_points:
             H, e = self._strain_map(g, X, Om, lag=False)
             lid = e["wall"].laminate_id
-            rows.append((g.weight, self._laws[lid][4], H[1, 6 + p:6 + 2 * p], H[:, 6:6 + p]))
+            rows.append((g.weight, self.analysis._warping_twist_at(g), self._laws[lid][4], H[1, 6 + p:6 + 2 * p], H[:, 6:6 + p]))
             K += g.weight * H.T @ self._laws[lid] @ H
             if self._shear[lid] > 0.0:
                 ex, xi = self._locate(g.wall_id, g.position)
@@ -826,7 +827,7 @@ class CrossSectionModes:
         H[3, o_a + 2 * m:] = -(f["th_s"] @ q)
         H[:, 3:6] = H[:, 3:6] @ self._shear_reach
         if lag and p:
-            H[4, np.r_[:6, 6 + p:o_a]] += self._twist_lag(p)
+            H[4, np.r_[:6, 6 + p:o_a]] += self.analysis._warping_twist_at(g) * self._twist_lag(p)
             if g.arm_shear is not None:
                 H[1, np.r_[:6, 6 + p:o_a]] += g.arm_shear @ self._arm_deviation(p)[0]
         return H, e

@@ -583,9 +583,9 @@ $$
 \tag{R5.19a}
 $$
 
-the same in every wall, with $\mathbf M\boldsymbol\psi$ as in §3.13. As for an arm there, the stress of the Saint-Venant state
+the same in every straight wall and $1-\gamma_1/R$ times it on a curve (R4.1a), with $\mathbf M\boldsymbol\psi$ as in §3.13. As for an arm there, the stress of the Saint-Venant state
 does no work on it, together with the shear $\gamma_{xn}$ through the wall that the wall's law does not hold, so only the stress of the lag itself counts. The Benscoter
-section has the same term, $-d$ (R4.1). With all amplitudes held, the torsional entry of the GBT section is then $GJ + S$ of the
+section has the same term (R4.1). With all amplitudes held, the torsional entry of the GBT section is then $GJ + S$ of the
 Benscoter section, and both follow the 2D section where laminates sit off their lines (bug log GB-015).
 
 These terms are small for thin centred walls. Where a laminate sits off its line, its membrane and

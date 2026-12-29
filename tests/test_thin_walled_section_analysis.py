@@ -314,6 +314,15 @@ def test_the_benscoter_wall_strains_do_the_work_of_the_benscoter_stiffness(hoop)
             for xi, wi in zip(x, w):
                 B = sec.benscoter_wall_strains_at(wall.wall_id, 0.5 * (a + b) + 0.5 * (b - a) * xi)
                 K += 0.5 * (b - a) * wi * B.T @ law @ B
+    # the beam's stress does no work on the walls' twist by ``d``: with it goes a shear through the wall that the
+    # wall's law does not have (R4 section 3.1)
+    twist = np.zeros(8)
+    for g in sec._law_points:
+        G = sec._benscoter_wall_strains(g)
+        twist[:6] -= g.weight * (g.law.K @ G)[g.law.kept[3], :6]
+    assert np.abs(twist).max() > 0.0
+    K[6] -= twist
+    K[:, 6] -= twist
     d = np.sqrt(np.diag(sec.benscoter_stiffness))
     np.testing.assert_allclose(K / np.outer(d, d), sec.benscoter_stiffness / np.outer(d, d), atol=1e-9)
 

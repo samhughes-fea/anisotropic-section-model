@@ -632,22 +632,26 @@ def _wall_points(an):
     return [(walls[g.wall_id], g) for g in an._gauss_points]
 
 
+def _torsional_warping_derivative(an, dmx) -> np.ndarray:
+    """That of ``an._torsion_fields[1]``, ``dmx`` being the rates of the section's matrices.
+
+    ``E omega = -R[:, 5]`` with the constant (and the rigid motions in the plane) fixed; the constraint only sets those,
+    which strain no wall or are taken out by the caller, so it is not differentiated."""
+    from anisotropic_section_model.thin_walled.section_analysis import _bordered, _solve
+
+    x, nl = an._torsion_fields[1], an.n_law_dof
+    rhs = np.zeros(x.size)
+    rhs[:nl] = -dmx["R"][:, 5] - dmx["E"] @ x[:nl]
+    return _solve(_bordered(an._matrices["E"], an._torsion_constraint), rhs)
+
+
 def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
     """``(d benscoter_stiffness, d warping_inertia)``, right-handed (module docstring, step 5)."""
-    from anisotropic_section_model.thin_walled.section_analysis import _bordered, _mass_moments, _solve
+    from anisotropic_section_model.thin_walled.section_analysis import _mass_moments
 
     nd, nl = an.n_dof, an.n_law_dof
-    m = an._matrices
     omega, c = an._torsion_warping
-    x = an._torsion_fields[1]
-    # d omega: E omega = -R[:, 5] with the constant (and the rigid motions in the plane) fixed; the
-    # constraint only sets those, which strain no wall or are taken out again below, so it is
-    # not differentiated
-    D1 = an._torsion_constraint
-    n = x.size
-    rhs = np.zeros(n)
-    rhs[:nl] = -dmx["R"][:, 5] - dmx["E"] @ x[:nl]
-    dx = _solve(_bordered(m["E"], D1), rhs)
+    dx = _torsional_warping_derivative(an, dmx)
     domega = dx[:nd]
 
     # the rigid part of omega, removed in the axial energy; the in-plane response's own change
@@ -675,6 +679,7 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
         out[1, 0] = float(g.B_local[1] @ domega[g.dofs]) - (dc[1] * t_z - dc[2] * t_y)
         out[0, 1] = float(g.Nx_local[0] @ domega[g.dofs]) - (dc[0] + dc[1] * z - dc[2] * y)
         out[2, 1] = -float(an._rigid_axial_field(g)[2] @ dc)
+        out[3, 0] = an._turning[g.wall_id] * float(g.B_local[1] @ domega[g.dofs])
         return out
 
     U = an._benscoter_response
@@ -695,7 +700,8 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
         KdG = law.K @ dGm
         dK8 += g.weight * (dGm.T @ law.K @ Gm + Gm.T @ KdG)
         k = law.kept[3]                                # the beam strains' stress does no work on the twist of ``d``
-        twist = -g.weight * (KdG[k, :6] + (dlaw[k] @ Gm[:, :6] if own else 0.0))
+        twist = g.weight * (-an._warping_twist_at(g) * (KdG[k, :6] + (dlaw[k] @ Gm[:, :6] if own else 0.0))
+                            + dfield(g)[3, 0] * (law.K @ Gm)[k, :6])
         dK8[6, :6] -= twist
         dK8[:6, 6] -= twist
         # the warping and its slope through the wall, against the wall's mass moments
@@ -989,6 +995,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     o_a = 6 + 2 * p + 2 * m
 
     # the twist of the warping amplitudes' lag (modes._add_twist_lag)
+    domega = _torsional_warping_derivative(an, dmx)[:an.n_dof]
     at, along = np.r_[:6, 6 + p:6 + 2 * p], np.arange(6, 6 + p)
     kxs = modes._twist_lag(p) if p else np.zeros(6)
     lag = modes._warping_lag(p) if p else np.zeros((0, 6))
@@ -1021,12 +1028,15 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dK += g.weight * (dH.T @ KH + KH.T @ dH)
         if own:
             dK += g.weight * H.T @ dlaw @ H
-        k, dk = g.weight * law[4], g.weight * (dlaw[4] if own else np.zeros(5))
-        firm, dfirm = firm + k[4], dfirm + dk[4]
+        part = an._warping_twist_at(g)
+        d_part = -an._turning[g.wall_id] * float(g.B_local[1] @ domega[g.dofs])
+        k = g.weight * part * law[4]
+        dk = g.weight * (d_part * law[4] + (part * dlaw[4] if own else 0.0))
+        firm, dfirm = firm + part * k[4], dfirm + part * dk[4] + d_part * k[4]
         shear, dshear = shear + k[1] * H[1, at[6:]], dshear + dk[1] * H[1, at[6:]] + k[1] * dH[1, at[6:]]
         axial, daxial = axial + k @ H[:, along], daxial + dk @ H[:, along] + k @ dH[:, along]
-        H[4, at] += kxs
-        dH[4, at] += dkxs
+        H[4, at] += part * kxs
+        dH[4, at] += part * dkxs + d_part * kxs
         if modes._shear[lid] > 0.0:
             f = modes._fields(ex, xi)
             gam = f["gam"] @ q

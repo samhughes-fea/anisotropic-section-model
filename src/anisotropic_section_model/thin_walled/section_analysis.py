@@ -1275,10 +1275,41 @@ class ThinWalledSectionAnalysis:
         om, om_s = self._omega_at(g)
         warp = np.zeros((4, 2))
         warp[1, 0] = om_s   # d = psi - phi shears the walls
-        warp[3, 0] = -1.0   # and twists them: the slope of the warping through the wall, -r_n, changes along it
+        warp[3, 0] = -self._warping_twist_at(g)   # and twists them: its slope through the wall, -r_n, changes along it
         warp[0, 1] = om     # psi' stretches them
         warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp
+
+    @cached_property
+    def _turning(self) -> Dict[int, float]:
+        """``{wall id: curvature}`` [1/m] of the curve that the wall is a straight piece of: half the turn at either end
+        where two walls carry on (``junctions.CARRY_ON``), over its length. 0 between sharp corners."""
+        from anisotropic_section_model.thin_walled.junctions import _joint_kind
+
+        sec = self.section
+        at: Dict[int, List[Tuple[Any, int]]] = {}
+        for w in sec.walls:
+            at.setdefault(w.start, []).append((w, 0))
+            at.setdefault(w.end, []).append((w, 1))
+        turn = {w.wall_id: 0.0 for w in sec.walls}
+        for ends in at.values():
+            out = np.array([(1.0 - 2.0 * e) * sec.tangent(w) for w, e in ends])
+            kind = _joint_kind(out)
+            if kind is None or not kind.carry:
+                continue
+            i, j = kind.pair
+            angle = float(np.arctan2(out[j][0] * out[i][1] - out[j][1] * out[i][0], -(out[i] @ out[j])))   # in along i, out along j
+            for k, sign in ((i, 1.0), (j, -1.0)):
+                w, e = ends[k]
+                turn[w.wall_id] += 0.5 * angle * sign * (2.0 * e - 1.0)
+        return {i: a / sec.length(sec.wall(i)) for i, a in turn.items()}
+
+    def _warping_twist_at(self, g: _GaussPoint) -> float:
+        """How much the torsional warping of a unit twist rate twists the wall at a Gauss point, as a part of the ``1`` of a
+        straight wall: ``1 - gamma / R`` on a curve of radius ``R``, with ``gamma`` the shear of its line (R4 section 3.1). A round
+        tube does not warp, along its wall or through it."""
+        turning = self._turning[g.wall_id]
+        return 1.0 - turning * float(g.B_local[1] @ self._torsion_warping[0][g.dofs] + g.Z[1, 5]) if turning else 1.0
 
     @cached_property
     def _benscoter_response(self) -> npt.NDArray[np.float64]:
@@ -1302,7 +1333,7 @@ class ThinWalledSectionAnalysis:
             K8 += g.weight * G.T @ g.law.K @ G
             # The twist of ``d`` is half of its secondary warping's strain. The other half, ``gamma_xn``, a wall's
             # law does not have, and over both the beam strains' own stress does no work: none here either
-            twist = -g.weight * (g.law.K @ G)[g.law.kept[3], :6]
+            twist = -g.weight * self._warping_twist_at(g) * (g.law.K @ G)[g.law.kept[3], :6]
             K8[6, :6] -= twist
             K8[:6, 6] -= twist
             if g.arm_shear is not None:
@@ -1330,7 +1361,8 @@ class ThinWalledSectionAnalysis:
         warping is the Saint-Venant warping of ``psi[:6]`` plus ``omega * d`` with
         ``d = psi - phi`` (``psi`` the warping amplitude, ``omega`` the torsional warping
         about the shear centre). Then ``eps_xx += omega psi'``, ``kappa_xx += -r_n psi'`` (the
-        warping through the wall's thickness), ``gamma_xs += omega_s d`` and ``kappa_xs -= d``.
+        warping through the wall's thickness), ``gamma_xs += omega_s d`` and ``kappa_xs -= d``
+        (less on a curve drawn in straight pieces, ``_warping_twist_at``).
         The leading 6 x 6 block is ``stiffness``; ``K[6, 6]`` is the warping shear stiffness
         (``G (I_p - J)``-like) and ``K[7, 7]`` is ``warping_constant``.
         """

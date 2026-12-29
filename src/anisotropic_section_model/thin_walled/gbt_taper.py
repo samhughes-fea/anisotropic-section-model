@@ -310,10 +310,10 @@ class TaperedCrossSectionModes:
         links = self._link_rates()
         index = {id(e): k for k, e in enumerate(cm._elements)}
         K = np.zeros((n, n))
-        rows: List[Tuple[float, _Array, _Array, _Array]] = []
+        rows: List[Tuple[float, float, _Array, _Array, _Array]] = []
         for g in cm.analysis._gauss_points:
             H, _ = cm._strain_map(g, X, Om, lag=False)
-            rows.append((g.weight, cm._laws[cm._locate(g.wall_id, g.position)[0]["wall"].laminate_id][4],
+            rows.append((g.weight, cm.analysis._warping_twist_at(g), cm._laws[cm._locate(g.wall_id, g.position)[0]["wall"].laminate_id][4],
                          H[1, 6 + p:o_a].copy(), H[:, 6:6 + p].copy()))
             e, xi = cm._locate(g.wall_id, g.position)
             k = index[id(e)]

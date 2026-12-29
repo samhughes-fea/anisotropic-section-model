@@ -38,7 +38,8 @@ def test_box_closed_form(aluminium):
     assert np.allclose(s.shear_centre, 0.0, atol=1e-12)
     assert np.max(np.abs(s.omega)) == pytest.approx(b * h / 4 * (b - h) / (b + h), rel=1e-10)
     assert s.EGamma_primary == pytest.approx(E * T * b**2 * h**2 * (b - h) ** 2 / (24 * (b + h)), rel=1e-10)
-    assert s.Ip == pytest.approx(G * T * (2 * b * (h / 2) ** 2 + 2 * h * (b / 2) ** 2), rel=1e-10)
+    # the walls' mid-lines, and their own twist by the warping through their thickness (R4 section 3.1)
+    assert s.Ip == pytest.approx(G * T * (2 * b * (h / 2) ** 2 + 2 * h * (b / 2) ** 2) + s.GJ_walls / 4, rel=1e-10)
     # membrane thin-wall theory; the coupled analysis adds the flanges' own bending stiffness
     EI_membrane = E * T * (2 * b * (h / 2) ** 2 + 2 * h**3 / 12)
     assert s.classical["EI_XX"] == pytest.approx(EI_membrane, rel=1e-10)

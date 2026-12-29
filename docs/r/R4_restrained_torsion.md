@@ -58,7 +58,21 @@ with this term does $S$ not depend on where a wall's reference line is drawn: mo
 $\partial_s\omega$ by $e$. In a thin centred wall it adds $\int D_{66}\,ds$ to $S$, a quarter of the walls'
 own part of $GJ$.
 
-With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma} - \mathbf{e}_{\kappa_{xs}},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
+On a curve of radius $R$ the slope changes less. With $h$ the distance of the wall's tangent from the shear centre,
+$r_n$ grows along the curve by $1 - h/R$ per unit length, and layers off the line are longer or shorter by $n/R$, which takes
+$\partial_s\omega/R$ off. Together
+
+$$
+\Delta\kappa_{xs} = -\,(1 - \gamma_1/R)\,d , \qquad \gamma_1 = h + \partial_s\omega ,
+\tag{R4.1a}
+$$
+
+with $\gamma_1$ the shear of the line in a unit Saint-Venant twist. A round tube has $\gamma_1 = R$ and does not warp at all;
+a slit one has $\gamma_1 = 0$ and twists as a strip. A curve is drawn here as straight walls: where two of them carry on, within 30° of a straight line,
+half of the turn goes to each, over its length, as $1/R$. At sharper corners the walls are straight. An ellipse of half axes 1 and
+0.95 m with a 0.1 m wall has $S$ within 2 % of the 2D section's this way; as straight walls it would be 3.6 times too stiff.
+
+With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma} - (1-\gamma_1/R)\,\mathbf{e}_{\kappa_{xs}},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
 for the eight strains $[\boldsymbol\psi, d, \varphi']$, the section stiffness is
 
 \begin{equation*}
@@ -86,7 +100,7 @@ caps inside their lines $\int A\,\omega^2 ds$ alone is 0.60 of the solid section
 The warping inertia $\int\rho\,\omega^2 dA$ takes the same linear warping through the wall.
 
 The leading $6 \times 6$ block is $\mathbf{K}$. $S$ is the stiffness of the warping
-deviation in shear; for uncoupled thin walls it is $I_p^G - J_m$ of (R1.12), plus $\int D_{66}\,ds$. The
+deviation in shear; for uncoupled thin walls it is $I_p^G - J_m$ of (R1.12), plus $\int (1-\gamma_1/R)^2 D_{66}\,ds$. The
 `ThinWalledSection` reports $S$ as `S_warping`, and $I_p = S + J_m$ as `Ip`.
 
 ### 3.2 Timoshenko–Vlasov stiffness
@@ -271,7 +285,7 @@ the same mesh without walls against $S + G t \oint r_t^2\,ds$;
 `tests/test_thin_walled_junctions.py` checks $K_{8,77}$ and the warping inertia of boxes whose caps sit
 inside their reference lines against the solid section
 (`test_the_benscoter_warping_of_caps_off_their_lines_is_the_solid_sections`), $S$ the same way
-(`test_the_warping_shear_of_caps_off_their_lines_is_the_solid_sections`), and that a box has one $\mathbf K_8$
+(`test_the_warping_shear_of_caps_off_their_lines_is_the_solid_sections`, `test_the_warping_shear_of_a_curved_wall_in_straight_pieces`), and that a box has one $\mathbf K_8$
 wherever its lines are drawn (`test_the_warping_stiffness_does_not_depend_on_where_the_lines_are`).
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).

@@ -153,10 +153,49 @@ def test_the_warping_stiffness_does_not_depend_on_where_the_lines_are(hoop):
                                rtol=0, atol=1e-9)
 
 
-@pytest.mark.parametrize("junctions", ["points", "faces"])
+def _tube(b, n, angle=0.0, t=0.1, slit=False):
+    """An ellipse of half axes 1 and ``b`` in ``n`` straight walls, closed or slit along its length."""
+    a = 2.0 * np.pi * np.arange(n + 1) / n
+    points = {i: (np.cos(v), b * np.sin(v)) for i, v in enumerate(a[:n + 1 if slit else n])}
+    walls = [MidlineWall(i + 1, i, i + 1 if slit else (i + 1) % n, 1) for i in range(n)]
+    return MidlineGeometry(points, walls), {1: WallLaminate([make_ply(GLASS, 0.6 * t, angle), make_ply(GLASS, 0.4 * t, 0)])}
+
+
+@pytest.mark.parametrize("b, tol", [(0.95, 0.02), (0.8, 0.02), (0.5, 0.03)])
+def test_the_warping_shear_of_a_curved_wall_in_straight_pieces(b, tol):
+    """On a curve the warping through the wall changes less along it than on a straight wall, and on a round tube not at
+    all. With the straight walls' twist the first tube would be 3.6 times too stiff."""
+    section, laminates = _tube(b, 96)
+    solid = SolidSectionAnalysis(SectionMesh.from_thin_walled(section, laminates, elements_along=1, rows_per_ply=1))
+    K = ThinWalledSectionAnalysis(section, laminates).benscoter_stiffness
+    assert K[6, 6] == pytest.approx(solid.benscoter_stiffness[6, 6], rel=tol)
+
+
+def test_a_round_tube_does_not_warp_and_a_slit_one_twists_as_a_strip():
+    strip = 2.0 * np.pi * 4.0e9 * 0.1**3 / 12.0                         # the walls' twisting stiffness, once
+    closed, slit = (ThinWalledSectionAnalysis(*_tube(1.0, 48, slit=s)) for s in (False, True))
+    assert closed.benscoter_stiffness[6, 6] < 1e-4 * strip
+    assert [closed._warping_twist_at(g) for g in closed._gauss_points] == pytest.approx([0.0] * len(closed._gauss_points), abs=5e-3)
+    assert [slit._warping_twist_at(g) for g in slit._gauss_points] == pytest.approx([1.0] * len(slit._gauss_points), abs=1e-6)
+
+
+def test_layup_derivatives_of_the_warping_shear_of_a_curved_wall():
+    def rebuilt(step=0.0):
+        return ThinWalledSectionAnalysis(*_tube(0.8, 24, angle=15.0 + step))
+
+    h, param = 0.02, LayupParameter(1, 0, "angle")
+    a, b, c, e = (rebuilt(k * h).benscoter_stiffness for k in (-2, -1, 1, 2))
+    d = _engine_section_derivative(rebuilt(), param, benscoter=True).benscoter_stiffness
+    scale = np.sqrt(np.diag(rebuilt().benscoter_stiffness))
+    np.testing.assert_allclose(d / np.outer(scale, scale), (a - 8.0 * b + 8.0 * c - e) / (12.0 * h) / np.outer(scale, scale),
+                               atol=1e-8)
+
+
+@pytest.mark.parametrize("junctions", ["points", "faces", "tube"])
 def test_the_gbt_section_has_the_benscoter_warping_shear(junctions):
     """With every amplitude held the twist is carried by the Saint-Venant torsion and the warping shear together."""
-    an = ThinWalledSectionAnalysis(_box(), {1: _cap(0.07), 2: _web(20e-3)}, junctions=junctions, hoop="restrained")
+    section, laminates = _tube(0.8, 24) if junctions == "tube" else (_box(), {1: _cap(0.07), 2: _web(20e-3)})
+    an = ThinWalledSectionAnalysis(section, laminates, junctions="points" if junctions == "tube" else junctions, hoop="restrained")
     K, B = CrossSectionModes(an).stiffness(0), an.benscoter_stiffness
     assert K[5, 5] == pytest.approx(B[5, 5] + B[6, 6], rel=1e-9)
 
