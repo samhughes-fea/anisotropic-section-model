@@ -84,6 +84,7 @@ requests.
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Fixed | #596 | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Open | – | – |
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Open | – | – |
+| [GB-027](#gb-027) | GBT | Angle derivatives of thin-walled GBT sections miss 4 to 9 % of the rate on channels where a ply is at exactly 0 or 90 degrees | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1743,6 +1744,27 @@ No warning is given. A tapered closed box is within 2 % with the taper's part. B
 **Why the tests missed it.** The tapered beams of the tests are closed sections.
 
 **Similar code.** Sections with distortional modes and `gbt_neighbours` are right.
+
+### GB-027
+
+**Status:** Open, found 2026-12-29 in the review of #596 ([#607](https://github.com/samhughes-fea/anisotropic-section-model/issues/607)).
+
+**Affected versions.** 0.18.0 and 0.21.0 to 0.25.0, all run with the same numbers. Earlier ones: not run. #596 does not change it.
+
+**Symptom.** A layer at exactly 0° or 90° gives a GBT section one warping field fewer than at any small angle. The beam jumps there, by up to 7e-4 of the flexibility of a 1.5 m carbon channel, and the angle derivative lacks the field's part: 4 % of the largest rate when
+one flange turns, 5 % on a [0] and 9 % on a [0/90/0] channel, 0.1 % on a box, 2 to 4 % on an L.
+
+**Effect on results.** Angle gradients of GBT beams at 0° and 90° plies are a few per cent off. The stiffness is right within the jump. Thickness derivatives, angle derivatives at other angles and the $6 \times 6$ are not affected.
+
+**How to reproduce.** The script in #607.
+
+**Root cause.** The field's shear energy grows with the square of the angle, and a field below a fixed share is left out. The derivative holds the fields of the section as it is. A new field changes the beam at first order, because its stiffness goes to zero with it.
+
+**Fix.** None yet. Take a central difference over about a degree there.
+
+**Why the tests missed it.** None compares a channel's angle derivative at 0° or 90° with sections built on both sides. One test of the shear-lag modes takes a quarter of the usual step to stay clear of such a change.
+
+**Similar code.** The number of fields may also differ between two stations of a beam. Not looked at.
 
 ## Closed forms (CF)
 

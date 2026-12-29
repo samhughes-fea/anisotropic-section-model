@@ -856,7 +856,9 @@ def gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: i
     ``modes`` is the ``CrossSectionModes`` of the section and ``d`` its ``section_derivative``
     (for the warping fields). The results are in the layout of ``SectionAnalysis.gbt_stiffness``,
     ``gbt_mass`` and ``gbt_geometric`` for ``n_modes`` and ``n_shear``, in the frame of ``d``
-    (B as ``section_derivative`` gives it).
+    (B as ``section_derivative`` gives it). The warping fields are those of the section as it is: a ply at
+    exactly 0 or 90 degrees gains one as it turns, and its angle derivative misses that part, up to 9 % of the
+    rate of a channel (D6 GB-027).
     """
     from anisotropic_section_model.section_analysis import _FIELD_MAPS
 

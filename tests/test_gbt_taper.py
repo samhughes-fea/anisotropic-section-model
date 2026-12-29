@@ -163,8 +163,8 @@ def _benchmark():
 
 def test_changing_tube_follows_its_shell():
     """Tip flap, edge and twist of a circle that turns into an ellipse: within 4 % of the shell on a
-    coarse beam, where the modes on prismatic sections leave the beam 9 %, 11 % and 63 % short. Six modes: with
-    four the twist is 4.8 % short, and 3.1 % with these."""
+    coarse beam, where the modes on prismatic sections leave the beam 9 %, 11 % and 63 % short. Six modes on 24
+    elements: with four the twist is 4.8 % short, and 3.1 % with these. Shorter elements do the same: with four modes it is 2.7 % on 48 and 1.7 % on 96."""
     run = _benchmark()
     changing = run.beam_over_shell("transition", 24, 20, 6)
     prismatic = run.beam_over_shell("transition", 24, 20, 6, tapered=False)

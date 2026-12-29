@@ -24,5 +24,8 @@ Tip displacement, beam over shell, 48 elements and 32 walls (`results.json`). "M
 | | modes, each section prismatic | 0.709 | 0.840 | 0.700 |
 | | modes, changing sections | 0.986 | 0.935 | 0.971 |
 
+The twist needs short elements. On the transition, with 20 walls and four modes, it is 0.953, 0.973 and 0.983 of the
+shell's with 24, 48 and 96 elements.
+
 The modes alone do nothing: on prismatic sections no load reaches them. Straight walls inscribed in the
 curve leave the 32-wall section about 1 % soft.
