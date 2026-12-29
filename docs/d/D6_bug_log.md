@@ -1431,7 +1431,7 @@ the beam, $\kappa_{xx} = -r_n\varphi'$. (This entry first said that the Benscote
 [GB-011](#gb-011).)
 
 **Fix.** The warping amplitudes carried it, with its
-rate on sections that change along the beam and its layup derivative. That term caused [GB-019](#gb-019) and [GB-021](#gb-021), and #596 replaced it: the walls' bending in a uniform beam belongs to the beam strains (R5 section 3.15).
+rate on sections that change along the beam and its layup derivative. That term caused [GB-019](#gb-019) and [GB-021](#gb-021), and #596 replaced it: the walls bend with the section's own twist rate, as far as that follows the warping (R5 section 3.15). A first form of #596 left the bending out; a clamped channel then distorted 24 to 28 % too much (folded plates, `benchmarks/gbt_channel_distortion`). It was not released.
 
 **Verification.** `tests/test_warping_lag.py`; R5 section 7 has the solid models.
 
@@ -1553,7 +1553,7 @@ the wall's first element, and the energy of a jump goes as one over the element'
 **Affected versions.** 0.22.0 to 0.25.0, all run, with the same number. Earlier ones: not run.
 
 **Symptom.** The warping shear stiffness is too small where a laminate is offset from its reference line, and depends on where the line is drawn: 25 % for 70 mm caps inside their lines on a 1.4 m by 0.66 m box.
-The GBT section lacked as much. A clamped 3 m carbon box, 1.0 m by 0.3 m with 30 mm caps drawn on their outer faces, twists 2.4 % less with the fix.
+The GBT section lacked as much. A clamped 3 m carbon box, 1.0 m by 0.3 m with 30 mm caps drawn on their outer faces, twists 0.7 % less with the fix.
 
 **How to reproduce.** The script in #539.
 
@@ -1623,7 +1623,7 @@ L with plies at 20° and 10° deflects 10 and 21 % more under the two shear forc
 **Root cause.** A warping field stood for a twist rate (the term of [GB-010](#gb-010)), 1 on the torque's warping and 0 on the shear forces'. Where the torque's warping is a combination of theirs there is no such field, and the code
 measured the twist by a small rest.
 
-**Fix.** No field stands for a twist rate. An amplitude carries the warping that can lag, and the walls' own bending and twist stay with the beam strains (R5 section 3.15).
+**Fix.** No field stands for a twist rate. An amplitude carries the warping that can lag. The walls' own bending and twist go with the beam strains, and follow a lag only as far as equilibrium ties the twist to it (R5 section 3.15).
 
 **Why the tests missed it.** They use boxes and channels, whose torque has a warping of its own.
 

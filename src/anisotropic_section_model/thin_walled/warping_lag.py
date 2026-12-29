@@ -17,6 +17,9 @@ rest, the turning of the walls' normals and of their rigid arms, belongs to the 
 can be, in the walls' shear stiffness, to that of the walls' layers (at ``B_66 / A_66`` from the line,
 where a shear flow does not twist the wall).
 
+The section's shears and twist change where the lag does, and that rest follows them
+(``following``): equilibrium with the forces the beam carries says how far.
+
 The beam's displacement is the average that the stress of a uniform beam takes, so that stress does no
 work on a lag. It holds by equilibrium, because ``v`` is one of the fields the section's warping
 equation is solved in.
@@ -330,15 +333,55 @@ class WarpingLag:
         b[0, :n], b[1, :n] = self.carried @ self.stiffness, self.carried @ force_rates() @ self.stiffness
         return b[0], b[1]
 
+    @cached_property
+    def following(self) -> Tuple[_Array, _Array]:
+        """``(k_d, k_g)`` (3, p): the rates of ``kin`` along the beam, beyond a uniform beam's, that the lag of the kept
+        fields and its growth bring. By equilibrium with constant ``Q``, ``C F + S (F - b) = C Q``."""
+        V, Vi, C, K6, T = self.forces, self.carried, self.flexibility, self.stiffness, force_rates()
+        Om = self.modes
+        n = V.shape[1]
+        Sv = np.zeros((n, n), dtype=np.result_type(Om, self.lag_shear))
+        for g in self.analysis._gauss_points:
+            l = self.lags(g, Om)[0]
+            Sv += g.weight * l.T @ self.law(g) @ l
+        for g in self.analysis._foot_points:
+            l = self.slips(g, Om)[0]
+            Sv += g.weight * g.K[1, 1] * np.outer(l, l)
+        hold = Vi.T @ Sv                                     # (6, p): the forces that a lag puts on the section
+        share = K6 @ np.linalg.inv(np.eye(6) + hold @ Vi @ K6)
+        r_g, r_d = share @ hold, -share @ C @ T @ K6 @ hold
+        turn = (self.lag_shear @ Om)[3:]
+        rest = self.kin - turn @ Vi
+        return rest @ r_d, turn + rest @ r_g
+
+    def _follow(self, g, Om: _Array) -> Tuple[_Array, _Array]:
+        """``lags`` with the walls' normals and arms that follow the section's own shears and twist."""
+        l, e = self.lags(g, Om)
+        n = self.forces.shape[1]
+        E = self._following_strains(g)
+        l[:, :n] += E @ self.following[0]
+        e[:, :n] += E @ self.following[1]
+        return l, e
+
+    def _following_strains(self, g) -> _Array:
+        """Wall strains (4, 3) of a rate of ``kin`` at fixed beam strains."""
+        E = g.Y[:, 3:].astype(np.result_type(self.shears, self.answer))
+        E[0] -= g.Nx_local[0] @ self.shears[g.dofs]
+        return E + self.answer_strains(g) @ self.answer @ self.rest
+
     def wall_strains(self, g, Om: _Array) -> _Array:
         """Wall strains (4, 6 + 2p) per ``[psi, b', b]`` at a wall point; the first columns of ``Om`` are ``modes``."""
-        l, e = self.lags(g, Om)
+        l, e = self._follow(g, Om)
         b, rate = self.beam_amplitudes(Om.shape[1])
         return np.hstack([self._uniform(g) @ self.stiffness - l @ b - e @ rate, e, l])
 
     def end_slip(self, g, Om: _Array) -> _Array:
         """The slip (6 + 2p,) of a buried end per ``[psi, b', b]``."""
         l, e = self.slips(g, Om)
+        n = self.forces.shape[1]
+        slip = -g.B_local[1] @ self.shears[g.dofs] @ (self.answer @ self.rest)[3:]
+        l[:n] += slip @ self.following[0]
+        e[:n] += slip @ self.following[1]
         b, rate = self.beam_amplitudes(Om.shape[1])
         uniform = g.B_local[1] @ np.asarray(self.solution["W0"])[g.dofs] @ self.stiffness
         return np.concatenate([uniform - l @ b - e @ rate, e, l])

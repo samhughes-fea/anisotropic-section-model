@@ -5,7 +5,8 @@ its reviews. Kinds of check, by their names here:
 
 - equations: a uniform beam gives the 6 x 6 back, the energy is never negative, the axes and the section's lines do not
   matter, a taper that is none changes nothing. Bounds are round-off unless a reason is given.
-- code to code: decay rates of the 2D section; a tapered channel against a 3D body (``CHANNELS``).
+- code to code: decay rates of the 2D section; a tapered channel against a 3D body (``CHANNELS``);
+  the distortion of a clamped channel against folded plates (``DISTORTION``).
 """
 
 from __future__ import annotations
@@ -91,6 +92,37 @@ def _cantilever(sections, length):
             r[s] += 0.5 * h * B.T @ Kb @ F
             S += 0.5 * h * F.T @ C @ F
     return S + r[p:].T @ np.linalg.solve(G[p:, p:], r[p:])
+
+
+def _torque(K, m, length, held, n=24, grade=1.15):
+    """Tip twist per unit torque and the amplitudes ``a`` a quarter from the clamp, of a beam of one GBT stiffness with ``m`` modes. The tip
+    keeps its shape; ``held``: it does not warp either. Elements are short at the ends; cubic ``a``, linear ``b``."""
+    p, C = (len(K) - 6 - 3 * m) // 2, np.linalg.inv(K[:6, :6])
+    i, nd = np.arange(6, len(K)), p + 2 * m
+    Kb = K[np.ix_(i, range(6))] @ C
+    Kr = K[np.ix_(i, i)] - Kb @ K[np.ix_(range(6), i)]
+    h = grade ** np.arange(n // 2)
+    h = np.r_[h, h[::-1]] * length / (2 * h.sum())
+    G, f = np.zeros(((n + 1) * nd,) * 2), np.zeros((n + 1) * nd)
+    for e, le in enumerate(h):
+        s = slice(e * nd, (e + 2) * nd)
+        for x, w in zip(*np.polynomial.legendre.leggauss(4)):
+            t = 0.5 * (1.0 + x)
+            shape = np.array([[(12 * t - 6) / le**2, (6 * t - 4) / le, (6 - 12 * t) / le**2, (6 * t - 2) / le],
+                              [(6 * t**2 - 6 * t) / le, 1 - 4 * t + 3 * t**2, (6 * t - 6 * t**2) / le, 3 * t**2 - 2 * t],
+                              [1 - 3 * t**2 + 2 * t**3, le * (t - 2 * t**2 + t**3), 3 * t**2 - 2 * t**3, le * (t**3 - t**2)]])
+            B, one = np.zeros((len(i), 2 * nd)), np.eye(p)
+            B[:p, :p], B[:p, nd:nd + p], B[p:2 * p, :p], B[p:2 * p, nd:nd + p] = -one / le, one / le, 0.5 * one, 0.5 * one
+            for k in range(m):
+                B[2 * p + k::m, :][:3, [p + 2 * k, p + 2 * k + 1, nd + p + 2 * k, nd + p + 2 * k + 1]] = shape
+            G[s, s] += 0.5 * le * w * B.T @ Kr @ B
+            f[s] -= 0.5 * le * w * B.T @ Kb[:, 5]
+    tip = n * nd + np.r_[np.arange(0 if held else p), p + 1 + 2 * np.arange(0 if held else m)].astype(int)
+    free, u = np.r_[np.arange(nd, n * nd), tip], np.zeros(len(f))
+    d = 1.0 / np.sqrt(np.diag(G)[free])
+    u[free] = d * np.linalg.solve(G[np.ix_(free, free)] * np.outer(d, d), d * f[free])
+    x, u_at = np.r_[0.0, np.cumsum(h)], u.reshape(n + 1, nd)
+    return C[5, 5] * length + f @ u, np.array([np.interp(0.25 * length, x, u_at[:, p + 2 * k]) for k in range(m)])
 
 
 every_section = pytest.mark.parametrize("junctions", ["points", "faces"])
@@ -257,6 +289,51 @@ def test_a_strip_twists_alike_whichever_way_it_lies(plies, junctions):
         assert np.isfinite(K).all()
         twist.append(K[5, 5])
     assert twist == pytest.approx([twist[0]] * 4, rel=1e-6)
+
+
+#: Clamped channels, 1.2 m, web 0.12 m: wall, flange, Poisson's ratio and the turn of a flange's chord less the web's [rad] a quarter from the clamp
+#: per 20 N m, with a rigid tip and with one that only keeps its shape. Folded plates, ``benchmarks/gbt_channel_distortion``
+DISTORTION = [(0.002, 0.10, 0.3, 2.5223e-4, 7.2551e-4), (0.004, 0.14, 0.3, 7.1116e-5, 2.0407e-4),
+              (0.002, 0.10, 0.0, 4.1341e-4, 1.1960e-3), (0.004, 0.14, 0.0, 1.1193e-4, 3.2239e-4)]
+
+
+@pytest.mark.parametrize("wall, flange, nu, rigid, warps", DISTORTION)
+def test_the_twist_that_changes_along_a_channel_bends_its_walls(wall, flange, nu, rigid, warps):
+    """Where the warping lags the twist rate changes, which bends the walls along the beam and by Poisson's ratio in the section too (D6 GB-010).
+    Without it the distortion is 24 to 28 % too large, and right where Poisson's ratio is zero. The bound of 2 % is for what GBT leaves out,
+    the shear of a distortion's own membrane: at half the length, four flanges, that is up to 60 % of a much smaller turn."""
+    points = [(flange, -0.06), (0.0, -0.06), (0.0, 0.06), (flange, 0.06)]
+    shear = 70e9 / (2 + 2 * nu)
+    an = _analysis(points, [(0, 1, 0), (1, 2, 0), (2, 3, 0)], [(card_from_constants(70e9, 70e9, shear, nu + 1e-9, shear, shear, 2700.0), wall, (0.0,))], (0.0,), n_sub=4)
+    modes = CrossSectionModes(an)
+    fields = [modes.mode(k) for k in range(8)]
+    tip, foot, head = (int(np.argmin(np.linalg.norm(fields[0]["xy"] - np.array(p), axis=1))) for p in points[:3])
+    turn = np.array([(f["dz"][tip] - f["dz"][foot]) / flange + (f["dy"][head] - f["dy"][foot]) / 0.12 for f in fields])
+    K = modes.stiffness(8, 0)
+    for held, ref in ((True, rigid), (False, warps)):
+        assert 20.0 * abs(turn @ _torque(K, 8, 1.2, held)[1]) == pytest.approx(ref, rel=0.02)
+
+
+@pytest.mark.parametrize("offset, depth", [(0.5, 0.35), (0.0, 0.315)])
+def test_a_box_with_thick_caps_twists_less_when_it_is_clamped(offset, depth):
+    """The box of D6 GB-010: 12 m, 70 mm caps drawn on their outer faces or through their middle. The first twisted 4 % more
+    than its solid model once."""
+    an = _analysis([(-0.7, -depth), (0.7, -depth), (0.7, depth), (-0.7, depth)], [(0, 1, 0), (1, 2, 1), (2, 3, 0), (3, 0, 1)],
+                   [(ALUMINIUM, 0.07, (0.0,)), (ALUMINIUM, 0.02, (0.0,))], (offset, 0.0), "faces")
+    twist = _torque(CrossSectionModes(an).stiffness(3, 0), 3, 12.0, True)[0] / (12.0 * an.flexibility[5, 5])
+    assert 0.995 < twist < 1.0
+
+
+@pytest.mark.parametrize("wall", [0.002, 0.01, 0.03])
+def test_an_i_beam_twists_as_a_benscoter_beam(wall):
+    """One warping field that a torque drives is Benscoter's (D6 GB-011). There the amplitude bends the walls, here the twist that follows it: 1e-4
+    apart at a wall of a tenth of the depth, which falls with the square of the wall."""
+    points = [(-0.1, 0.15), (0.0, 0.15), (0.1, 0.15), (-0.1, -0.15), (0.0, -0.15), (0.1, -0.15)]
+    an = _analysis(points, [(0, 1, 0), (1, 2, 0), (3, 4, 0), (4, 5, 0), (1, 4, 0)], [(ALUMINIUM, wall, (0.0,))], (0.0,))
+    turn = np.eye(8)[[0, 1, 2, 3, 4, 5, 7, 6]]                         # from [psi, b', b] to [psi, d, b'], d = b - phi
+    turn[6, 5] = -1.0
+    benscoter = _torque(turn.T @ an.benscoter_stiffness @ turn, 0, 2.0, False)[0]
+    assert _torque(CrossSectionModes(an).stiffness(0, 0), 0, 2.0, False)[0] == pytest.approx(benscoter, rel=0.12 * wall**2 + 1e-8)
 
 
 # ---------------------------------------------------------------------------- sections that change along the beam

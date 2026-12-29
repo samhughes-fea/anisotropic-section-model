@@ -575,6 +575,21 @@ There is no cross term. $\mathbf v$ is one of the fields the section's warping e
 $\int\Phi^\mathsf T\mathbf K\,\mathbf B\mathbf v = \mathbf T^\mathsf T\mathbf L_v$, and $\int\Phi^\mathsf T\mathbf K\tilde{\mathbf Z} = \mathbf I + \mathbf T^\mathsf T\mathbf L_r$: the
 uniform beam's stress does no work on a lag. A beam whose warping is free therefore has the $6 \times 6$, wherever the lines are drawn, and the stiffness cannot be negative.
 
+**What follows the lag.** The shears and the twist of the section are not free of the lag: they change where it changes, and the walls' normals and arms, the rest of (R5.17), follow them. Their rate stretches and bends the walls.
+The section strains have no $\boldsymbol\chi'$, but equilibrium gives it. With $\mathbf C$ the section's flexibility and $\mathbf S$ the shear stiffness of a lag per unit force, a section that carries the forces $\mathbf Q$ has
+
+$$
+\mathbf C\mathbf F + \mathbf S\,(\mathbf F - \mathbf b) = \mathbf C\mathbf Q
+\quad\Rightarrow\quad
+\mathbf F' - \mathbf T\mathbf F = (\mathbf C + \mathbf S)^{-1}\big(\mathbf S\,\mathbf g - \mathbf C\,\mathbf T\,\mathbf C^{-1}\mathbf S\,\mathbf d\big) ,
+\tag{R5.18a}
+$$
+
+with $\mathbf Q' = \mathbf T\mathbf Q$. The rate of $\boldsymbol\chi$ beyond a uniform beam's follows from it, and adds $(\mathbf Y_0 + n\mathbf Y_2 - \mathbf A)\,\boldsymbol\chi'$ less its average to $\mathbf l$ and $\mathbf e$.
+It is again the strain of a displacement, so the sum of squares and the zero work stay. The two ends of the scale come out by themselves. A channel is held by its warping, $\mathbf S \gg \mathbf C$, and its walls bend with
+$\mathbf b'$, the secondary warping of a thin-walled beam. The warping of an L hardly shears its walls, $\mathbf S \to 0$, and its amplitude, which nothing ties to the twist, bends nothing.
+The bending matters most through Poisson's ratio, since a wall that bends along the beam bends in the section too: without it a clamped channel distorts 24 to 28 % too much.
+
 **Which fields are kept.** A lag matters as far as it shears the walls' layers. In section forces of unit energy, which do not depend on the axes, the singular values of that
 shear sort the six fields, and those below $10^{-10}$ of the energy are left out: such a warping comes with its force, without a lag. Two fields are left on a round
 tube, three on a slit one and on an isotropic box, two on an L of isotropic walls, more with coupled laminates. The matrix is that of `CrossSectionModes.stiffness`, in the kept amplitudes and scaled to a unit
@@ -599,8 +614,7 @@ station they share (§3.17). They must not share the six force amplitudes: the f
 **Layup derivatives.** Every step is a product or a solve, so the laws and the solution take an imaginary step of $10^{-30}$ in the ply's angle or thickness, and the derivative is the
 imaginary part over the step, without a difference. The force directions are held. The shear-lag modes move by the first-order change of their eigenvectors.
 
-**What is left out.** Where a lag makes the shears and the twist change along the beam, the arms' and the normals' part of (R5.17) stretches the walls with $\boldsymbol\chi'$. The strains of a GBT section have
-no such rate. It is small where the walls' lines warp. On an L, a T or an X, whose walls warp through their thickness only, it is all that a clamp holds, so these keep their free twist: a 2 m carbon L with
+**What is left out.** An L, a T or an X has walls that warp through their thickness only. A clamp holds that warping, which is the twist rate's own and has no amplitude here, so these keep their free twist: a 2 m carbon L with
 legs of 0.4 m gives 1.00 of the free twist at any layup, where a plate model gives 0.70 with 0° plies, 1.03 with 20° and 10°, and 1.18 with 20° and −10°.
 
 ### 3.16 Mode bases rebuilt at every station of a tapered beam
@@ -782,7 +796,9 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 - With `junctions="faces"` a web that passes upright along the beam changes sides at its foot, and the
   modes of the two elements there do not match (cosines down to 0.3): the twist of such a beam is 3 to 5 %
   too small (section 7).
-- A lag that changes the section's shears and twist along the beam does not bend the walls (§3.15). An L, T or X does not feel a clamp.
+- A distortion's own membrane does not shear. On a beam a few flanges long under a torque the section then distorts too much near the clamp: 12 % on a 0.6 m channel with a 0.12 m web, 0.10 m flanges and 2 mm walls, and
+  60 % with 0.14 m flanges and 4 mm walls, where the distortion is a small difference. At 1.2 m both are within 2 % (`benchmarks/gbt_channel_distortion`).
+- An L, T or X, whose walls warp through their thickness only, does not feel a clamp (§3.15).
 - With `junctions="faces"` (§3.13) the layup derivatives of the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
@@ -855,14 +871,14 @@ neither the elements nor the stations inside them depend on the bases their sect
 
 `tests/test_warping_lag.py` checks §3.15 on random sections of nine outlines with isotropic, off-axis, unsymmetric and balanced walls. Equations: a uniform beam has the $6 \times 6$ and does no work on a
 lag ($10^{-7}$), no negative energy, the axes ($10^{-5}$) and the reference lines ($10^{-6}$ with two walls at a joint, 2 % where a web meets a cap) do not matter, equal stations give the straight section, a taper that is only
-points sliding along walls changes nothing, and a leg bent by a thousandth of its length does what a straight leg does. Code to code: a box of 6 mm and 12 mm unsymmetric walls has the 2D section's slowest rate within 4 %, and
+points sliding along walls changes nothing, and a leg bent by a thousandth of its length does what a straight leg does. A thin I-beam twists as Benscoter's (4e-5 off without the walls' bending). Code to code: clamped channels of 1.2 m distort as folded plates within 2 %, with Poisson's ratio and without, with a rigid tip and one that warps (`benchmarks/gbt_channel_distortion`); a box of 6 mm and 12 mm unsymmetric walls has the 2D section's slowest rate within 4 %, and
 clamped channels of 2 m, straight and with flanges that shrink by 0.3 per metre, follow a 3D body with 16 elements:
 
 | Beam over body | $V_y$ | $V_z$ | Torque |
 |---|---:|---:|---:|
 | straight channel | 0.974 | 0.983 | 0.971 |
-| both sides shrink by 0.25 per metre | 0.966 | 0.987 | 0.974 |
-| the flanges shrink by 0.3 per metre | 0.965 | 0.990 | 0.980 |
+| both sides shrink by 0.25 per metre | 0.966 | 0.990 | 0.971 |
+| the flanges shrink by 0.3 per metre | 0.965 | 0.991 | 0.974 |
 
 `tests/test_gbt_shear_reach.py` checks §3.14: on a box with thick caps on, inside and outside their
 lines, the GBT section condensed to six strains is the section's $6 \times 6$ within 0.5 % (1.22 and 1.54
