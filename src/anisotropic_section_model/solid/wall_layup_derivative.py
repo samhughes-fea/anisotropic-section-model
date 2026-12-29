@@ -90,11 +90,7 @@ def _difference(an, param) -> _Difference:
 
 def _to_material(an, stresses: Iterable[Array]) -> Array:
     """Stresses (6, ...) in section axes at the points of ``an``, in each point's material axes."""
-    from anisotropic_section_model.solid.section_analysis import _stress_turn, material_axes
-
-    mesh = an.mesh
-    return np.array([np.linalg.solve(_stress_turn(p, material_axes(mesh.theta[p.element], p.alpha, mesh.tilt_of(p.element))), s)
-                     for p, s in zip(an._points, stresses)])
+    return np.array([an._to_ply(p, s) for p, s in zip(an._points, stresses)])
 
 
 def _mass_integrals(an) -> Dict[str, float]:

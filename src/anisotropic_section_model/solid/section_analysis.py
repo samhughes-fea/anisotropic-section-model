@@ -1798,10 +1798,14 @@ class SolidSectionAnalysis:
             sig = C @ (eps - free_strain)
         else:
             sig = C @ eps
-        th, al, ph = self.mesh.theta[e], p.alpha, self.mesh.tilt_of(e)
-        s_mat = np.linalg.solve(_stress_turn(p, material_axes(th, al, ph)), sig)
-        s_wall = np.linalg.solve(_stress_turn(p, material_axes(0.0, al, ph)), sig)
-        return PointStress(e, float(p.y), float(p.z), eps, sig, s_mat, s_wall)
+        return PointStress(e, float(p.y), float(p.z), eps, sig, self._to_ply(p, sig), self._to_ply(p, sig, 0.0))
+
+    def _to_ply(self, p, stress: npt.NDArray[np.float64], theta: Optional[float] = None) -> npt.NDArray[np.float64]:
+        """A stress (6, ...) in section axes at the point ``p`` in the axes of its ply, or of a ply at ``theta``
+        (0: the wall's axes)."""
+        e = p.element
+        axes = material_axes(self.mesh.theta[e] if theta is None else theta, p.alpha, self.mesh.tilt_of(e))
+        return np.asarray(np.linalg.solve(_stress_turn(p, axes), stress))
 
     def point_stresses(self, forces: Optional[npt.ArrayLike] = None,
                        benscoter: Optional[npt.ArrayLike] = None, hygrothermal=None,
