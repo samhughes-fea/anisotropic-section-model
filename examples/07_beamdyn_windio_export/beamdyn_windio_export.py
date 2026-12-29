@@ -4,20 +4,24 @@
 ``ThinWalledSection`` of every cut and writes a complete BeamDyn deck (primary and blade
 files) and the windIO 2.0 blade fields. The example checks it three ways:
 
-1. **Against the IEA 15 MW reference files.** The turbine's windIO file, converted by
-   ``BeamDynBlade.from_windio``, is written as a BeamDyn blade file and compared with
-   the official ``IEA-15-240-RWT_BeamDyn_blade.dat`` entry by entry; the official deck
-   is read and rewritten for OpenFAST 4 and 5 and read back. The two files are
-   downloaded (public, Apache-2.0) from the IEA-15-240-RWT repository at a fixed commit
-   into ``data/reference/`` (git-ignored); without a network that part is skipped.
+1. **Against files it did not write.** ``_shared/made_up_blade.py`` writes a made-up 60 m
+   blade as a windIO file and as a BeamDyn deck without using this package. The windIO file,
+   converted by ``BeamDynBlade.from_windio``, is compared with the deck entry by entry; the
+   deck is read, rewritten for OpenFAST 4 and 5 and read back.
 2. **In BeamDyn itself**, when ``BEAMDYN_DRIVER`` points at OpenFAST's
-   ``beamdyn_driver``: the official and rewritten IEA 15 MW decks under the same tip
-   load, and a twisted, coupled, offset prismatic blade swept from the geometry against
-   ``TimoshenkoBeam`` on its section, under all six tip loads and self-weight.
+   ``beamdyn_driver``: the made-up blade's deck and the one written from its windIO file
+   under the same tip load, and a twisted, coupled, offset prismatic blade swept from the
+   geometry against ``TimoshenkoBeam`` on its section, under all six tip loads and
+   self-weight.
 3. **A tapered, twisted, prebent blade** with 15° carbon caps, swept at 11 stations;
    its deck and windIO file are written to ``data/`` and drawn along the span.
 
 Figure: the tapered blade's stiffness, couplings and mass along the span.
+
+``--iea15`` makes the first check on the IEA 15 MW reference turbine's own two files instead,
+downloaded (public, Apache-2.0) from the IEA-15-240-RWT repository at a fixed commit into
+``data/reference/`` (git-ignored). It prints its checks and stores nothing: results for
+published blades are not kept in this repository.
 """
 
 import argparse
@@ -38,6 +42,7 @@ import numpy as np
 from _shared.checks import Checks
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save
 from _shared.binding import by_kind  # noqa: E402
+from _shared.made_up_blade import write_deck, write_windio
 from anisotropic_section_model import BeamDynBlade, TimoshenkoBeam
 from anisotropic_section_model.axes import point_from_swapped
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
@@ -87,54 +92,63 @@ def run_beamdyn(driver, primary, tip_load=(0.0,) * 6, gravity=(0.0,) * 3):
     return [values[n] for n in TIP]
 
 
-# ---------------------------------------------------------------- 1. IEA 15 MW
-def fetch_reference():
+# ---------------------------------------------------------------- 1. a windIO file against a deck
+def compare_files(windio_file, deck, driver, version, work, tip_force):
+    """The windIO file converted to BeamDyn against ``deck``, the deck rewritten, and both in BeamDyn."""
+    reference = BeamDynBlade.read(deck)
+    windio = BeamDynBlade.from_windio(windio_file, n_key_points=len(reference.key_points))
+    out = {"stations": len(reference.eta), "key_points": len(reference.key_points),
+           "K_max_rel_diff": float(np.max(np.abs(windio.stiffness - reference.stiffness)) /
+                                   np.max(np.abs(reference.stiffness))),
+           "M_max_rel_diff": float(np.max(np.abs(windio.mass - reference.mass)) / np.max(np.abs(reference.mass))),
+           "eta_max_diff": float(np.max(np.abs(windio.eta - reference.eta))),
+           "kp_max_diff_m": float(np.max(np.abs(windio.key_points - reference.key_points))),
+           "twist_max_diff_deg": float(np.max(np.abs(windio.twist - reference.twist)))}
+    exact = True
+    for v in (4, 5):
+        back = BeamDynBlade.read(reference.write(work / f"rewritten_v{v}.dat", damping=reference.damping, version=v))
+        exact &= all(np.array_equal(getattr(back, a), getattr(reference, a))
+                     for a in ("eta", "stiffness", "mass", "key_points", "twist"))
+    out["rewrite_exact"] = bool(exact)
+    if driver:
+        load = (tip_force, 0, 0, 0, 0, 0)  # flapwise
+        options = dict(damping=reference.damping, version=version, quadrature=2, refine=2, order_elem=10)
+        if version >= 5:  # the deck is in OpenFAST 4's format
+            deck = reference.write(work / "reference.dat", **options)
+        out["beamdyn_tip_deck"] = run_beamdyn(driver, deck, load)
+        out["beamdyn_tip_from_windio"] = run_beamdyn(driver, windio.write(work / "from_windio.dat", **options), load)
+    return out
+
+
+def check_files(c, name, source, res):
+    c.close(f"{name}: windIO -> BeamDyn stiffness against the deck", res["K_max_rel_diff"], 0.0, 1e-10, source, scale=1.0)
+    c.close(f"{name}: windIO -> BeamDyn mass against the deck", res["M_max_rel_diff"], 0.0, 1e-15, source, scale=1.0)
+    c.true(f"{name}: the deck rewritten (OpenFAST 4 and 5) reads back exactly", res["rewrite_exact"], source)
+    if "beamdyn_tip_deck" in res:
+        c.close(f"{name} in BeamDyn: tip deflection from windIO against the deck",
+                res["beamdyn_tip_from_windio"][0], res["beamdyn_tip_deck"][0], 1e-4, "BeamDyn")
+
+
+def made_up(driver, version, work):
+    return compare_files(write_windio(work / "made_up.yaml"), write_deck(work / "made_up_BeamDyn.dat"), driver, version,
+                         work, 1e4)
+
+
+def iea15():
+    """The same check on the IEA 15 MW files: printed, never stored."""
     REFERENCE.mkdir(parents=True, exist_ok=True)
     for name, rel in IEA_FILES.items():
         path = REFERENCE / name
         if not path.exists():
             with urllib.request.urlopen(IEA_URL + rel, timeout=60) as r:
                 path.write_bytes(r.read())
-    return REFERENCE
-
-
-def iea15(driver, version, work):
-    try:
-        ref = fetch_reference()
-    except OSError as exc:
-        print(f"IEA 15 MW check skipped (no reference files: {exc})")
-        return None
-    official = BeamDynBlade.read(ref / "IEA-15-240-RWT_BeamDyn.dat")
-    windio = BeamDynBlade.from_windio(ref / "IEA-15-240-RWT.yaml", n_key_points=len(official.key_points))
-    out = {"stations": len(official.eta), "key_points": len(official.key_points),
-           "K_max_rel_diff": float(np.max(np.abs(windio.stiffness - official.stiffness)) /
-                                   np.max(np.abs(official.stiffness))),
-           "M_max_rel_diff": float(np.max(np.abs(windio.mass - official.mass)) / np.max(np.abs(official.mass))),
-           "eta_max_diff": float(np.max(np.abs(windio.eta - official.eta))),
-           "kp_max_diff_m": float(np.max(np.abs(windio.key_points - official.key_points))),
-           "twist_max_diff_deg": float(np.max(np.abs(windio.twist - official.twist)))}
-    exact = True
-    for v in (4, 5):
-        back = BeamDynBlade.read(official.write(work / f"iea15_v{v}.dat", damping=official.damping, version=v))
-        exact &= all(np.array_equal(getattr(back, a), getattr(official, a))
-                     for a in ("eta", "stiffness", "mass", "key_points", "twist"))
-    out["rewrite_exact"] = bool(exact)
-    print(f"IEA 15 MW: windIO -> BeamDyn blade file against the official one: K {out['K_max_rel_diff']:.1e}, "
-          f"M {out['M_max_rel_diff']:.1e} (largest difference over the largest entry); rewritten deck read back "
-          f"{'exactly' if exact else 'NOT exactly'}")
-    if driver:
-        load = (1e5, 0, 0, 0, 0, 0)  # 100 kN flapwise at the tip
-        options = dict(damping=official.damping, version=version, quadrature=2, refine=2, order_elem=10)
-        if version >= 5:  # the official deck is in OpenFAST 4's format
-            official.write(work / "iea15_official.dat", **options)
-            primary = work / "iea15_official.dat"
-        else:
-            primary = ref / "IEA-15-240-RWT_BeamDyn.dat"
-        out["beamdyn_tip_official"] = run_beamdyn(driver, primary, load)
-        out["beamdyn_tip_from_windio"] = run_beamdyn(driver, windio.write(work / "iea15_windio.dat", **options), load)
-        print(f"  BeamDyn, 100 kN flapwise tip load: tip deflection {out['beamdyn_tip_official'][0]:.4f} m "
-              f"(official deck), {out['beamdyn_tip_from_windio'][0]:.4f} m (from windIO)")
-    return out
+    driver = os.environ.get("BEAMDYN_DRIVER")
+    with tempfile.TemporaryDirectory() as tmp:
+        res = compare_files(REFERENCE / "IEA-15-240-RWT.yaml", REFERENCE / "IEA-15-240-RWT_BeamDyn.dat", driver,
+                            driver_version(driver) if driver else 5, Path(tmp), 1e5)
+    c = Checks("07 IEA 15 MW files (local)")
+    check_files(c, "IEA 15 MW", "IEA-15-240-RWT", res)
+    c.report()
 
 
 # ---------------------------------------------------------------- 2. BeamDyn vs the section beam
@@ -192,7 +206,7 @@ def solve():
     tmp = tempfile.TemporaryDirectory()
     work = Path(tmp.name)
     lib = create_default_library()
-    out = {"openfast_version": version if driver else None, "iea15": iea15(driver, version, work)}
+    out = {"openfast_version": version if driver else None, "made_up": made_up(driver, version, work)}
     if driver:
         out["prismatic"] = prismatic_check(lib, driver, version, work)
     blade, z = tapered_blade(lib)
@@ -248,7 +262,7 @@ def plot(res):
 
 #: results that need BeamDyn itself: kept from the last run that had a driver when this one has none
 DRIVER_RESULTS = ("openfast_version", "prismatic", "tapered_beamdyn_tip_1kN_flap")
-DRIVER_IEA = ("beamdyn_tip_official", "beamdyn_tip_from_windio")
+DRIVER_MADE_UP = ("beamdyn_tip_deck", "beamdyn_tip_from_windio")
 
 
 def keep_driver_results(res, saved):
@@ -257,29 +271,19 @@ def keep_driver_results(res, saved):
     for k in DRIVER_RESULTS:
         if saved.get(k) is not None:
             res[k] = saved[k]
-    if res.get("iea15") and saved.get("iea15"):
-        for k in DRIVER_IEA:
-            if k in saved["iea15"]:
-                res["iea15"][k] = saved["iea15"][k]
+    for k in DRIVER_MADE_UP:
+        if k in saved.get("made_up", {}):
+            res["made_up"][k] = saved["made_up"][k]
     res["beamdyn_results_from"] = "an earlier run with BEAMDYN_DRIVER set"
     return res
 
 
 def check(res) -> Checks:
     c = Checks("07 BeamDyn and windIO export")
-    iea = res.get("iea15")
-    if iea:
-        c.close("IEA 15 MW: windIO -> BeamDyn stiffness against the official blade file", iea["K_max_rel_diff"], 0.0,
-                1e-10, "IEA-15-240-RWT", scale=1.0)
-        c.close("IEA 15 MW: windIO -> BeamDyn mass against the official blade file", iea["M_max_rel_diff"], 0.0, 1e-15,
-                "IEA-15-240-RWT", scale=1.0)
-        c.true("IEA 15 MW: the official deck rewritten (OpenFAST 4 and 5) reads back exactly", iea["rewrite_exact"],
-               "IEA-15-240-RWT")
-        if "beamdyn_tip_official" in iea:
-            c.close("IEA 15 MW in BeamDyn: tip deflection from windIO against the official deck",
-                    iea["beamdyn_tip_from_windio"][0], iea["beamdyn_tip_official"][0], 1e-4, "BeamDyn")
-    else:
-        c.true("IEA 15 MW reference files reachable (skipped offline)", True, "network")
+    made = res["made_up"]
+    check_files(c, "made-up blade", "independent writer", made)
+    c.close("made-up blade: windIO -> BeamDyn reference axis (m) and twist (deg) against the deck",
+            max(made["kp_max_diff_m"], made["twist_max_diff_deg"]), 0.0, 1e-12, "independent writer", scale=1.0)
     for row in res.get("prismatic") or []:
         c.close(f"BeamDyn against TimoshenkoBeam, {row['load']}", row["max_diff"], 0.0, 1e-4, "BeamDyn", scale=1.0)
     t = res["tapered"]
@@ -291,7 +295,11 @@ def check(res) -> Checks:
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--reuse", action="store_true", help="redraw from data/results.json")
+    parser.add_argument("--iea15", action="store_true", help="only check the IEA 15 MW files; prints, stores nothing")
     args = parser.parse_args()
+    if args.iea15:
+        iea15()
+        return
     saved = json.loads(RESULTS.read_text()) if RESULTS.exists() else None
     if args.reuse and saved:
         res = saved
