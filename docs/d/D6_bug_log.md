@@ -76,7 +76,7 @@ requests.
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Fixed | #603 | Unreleased |
-| [GB-025](#gb-025) | GBT | Thin-walled GBT modes depended on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads came out up to 1.8 times too high | Fixed | #PRNUM | next |
+| [GB-025](#gb-025) | GBT | Thin-walled GBT modes depended on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads came out up to 1.8 times too high | Fixed | #608 | next |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1537,7 +1537,7 @@ two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind
 
 ### GB-025
 
-**Status:** Fixed, found 2026-12-29 ([#602](https://github.com/samhughes-fea/anisotropic-section-model/issues/602), #PRNUM).
+**Status:** Fixed, found 2026-12-29 ([#602](https://github.com/samhughes-fea/anisotropic-section-model/issues/602), #608).
 
 **Affected versions.** 0.18.0, 0.22.0 and 0.25.0, all run, default included. Earlier ones: not run.
 
