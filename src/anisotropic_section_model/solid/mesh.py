@@ -233,6 +233,10 @@ class SectionMesh:
         """The rows of ``nodes`` that hold a wall's normal in place of a point (``WallMesh``): none."""
         return np.zeros(0, dtype=np.int64)
 
+    def _between_points(self, e: int, xi: float, eta: float, values: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``values`` at the points of element ``e`` read at ``xi`` (``WallMesh``, whose bonds need them)."""
+        raise NotImplementedError
+
     def with_thickening(self, points: Sequence[Any], stresses: npt.NDArray[np.float64], rates=None) -> npt.NDArray[np.float64]:
         """The forces ``stresses`` on the strains at ``points`` with those of the strains that depend on
         them (``WallMesh``): the same."""

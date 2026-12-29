@@ -140,3 +140,17 @@ def test_the_bonds_let_a_joint_turn_out_of_plane(lean):
         held = p.B @ field[p.dofs]
         # against the shear strains the field makes in the walls, 1.5 at most
         assert np.abs(held).max() < 1e-9
+
+
+@pytest.mark.parametrize("name", ["solid", "sandwich"])
+def test_a_corner_too_sharp_for_a_law_keeps_its_angle(name):
+    """A closed wedge of 25 degrees, as at a trailing edge: the walls of its 2D corner would overlap. The normals are bonded there all the
+    same, and the section is that of the 2D mesh within the 2 % that the overlap leaves open."""
+    laminates = {1: sandwich((45,)) if name == "sandwich" else WallLaminate(plies((20, -20), 4e-3))}
+    half = 6.0 * np.tan(np.radians(12.5))
+    wedge = {"points": np.array([(0.0, -half), (6.0, 0.0), (0.0, half)]), "pairs": [(0, 1), (1, 2), (2, 0)]}
+    with pytest.warns(UserWarning, match=r"corners at the points \[2\] keep their angles"):
+        got = named_stiffness(shell(laminates, **wedge))
+    ref = named_stiffness(SolidSectionAnalysis(SectionMesh.from_thin_walled(cells(near=NEAR, **wedge), laminates, elements_along=6)))
+    for key in ("EA", "EI_flap", "EI_edge", "GJ", "GA_edge", "GA_flap"):
+        assert got[key] == pytest.approx(ref[key], rel=0.02), key

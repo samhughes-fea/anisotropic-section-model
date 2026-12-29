@@ -25,7 +25,7 @@ import scipy.sparse.linalg as spla
 from anisotropic_section_model.solid.wall_corner import FREE, Array, CellWall, JointLaw, WallPly, _abd, _to_wall
 from anisotropic_section_model.solid.wall_mesh import WallMesh
 
-__all__ = ["matched_law", "wall_cell"]
+__all__ = ["bonds_only", "matched_law", "wall_cell"]
 
 #: a fine cell's walls are first cut this many thicknesses of the thickest from the joint, outside the foot of a
 #: wall that stands on another, and in so many places in all. The number does not depend on the walls'
@@ -34,16 +34,23 @@ _FIRST_CUT, _N_CUTS = 1.5, 7
 _GAUSS = np.polynomial.legendre.leggauss(3)
 
 
+def bonds_only(plies: Sequence[Sequence[WallPly]], through: Optional[Tuple[int, int, float]] = None) -> JointLaw:
+    """The law of a joint of walls of ``plies`` that keeps its angles and does not slip: its walls' normals are bonded, and no more."""
+    n = len(plies)
+    none, zero = np.zeros((n - 1, n - 1)), np.zeros(n - 1)
+    free = tuple(np.zeros((n - 1, len(p), 4)) for p in plies)
+    return JointLaw(zero, none, none, np.zeros((n - 1, n)), free, none, through, zero, zero, zero, free)
+
+
 @dataclass
 class _HeldWalls(WallMesh):
     """Walls whose joints keep their angles while each normal follows the walls it is bonded to: what is
     there without any law."""
 
+    _bonds_only = True
+
     def _joint_law(self, ends) -> JointLaw:
-        n = len(ends)
-        none = np.zeros((n - 1, n - 1))
-        return JointLaw(np.zeros(n - 1), none, none, np.zeros((n - 1, n)), (), none, self._runs_through(self._angles(ends)),
-                        *(3 * [np.zeros(n - 1)]), ())
+        return bonds_only([()] * len(ends), self._runs_through(self._angles(ends)))
 
     _corner_law = _joint_law
 
@@ -78,7 +85,8 @@ def _states(walls: Sequence[CellWall], ends: Sequence[float]) -> List[List[Tuple
     others; a moment that turns each of the others against the first; a force along either axis out of each of the
     others and back through the first, with no moment about the joint; and each free strain of each ply; and a twist rate of
     the beam about the joint."""
-    n, plan = len(walls), []
+    n = len(walls)
+    plan: List[List[Tuple[Array, float, Optional[Tuple[int, int]]]]] = []
     held, free = [0, 3, 5], [1, 2, 4]
     ABD, middle = [], []
     for w in walls:
@@ -102,7 +110,7 @@ def _states(walls: Sequence[CellWall], ends: Sequence[float]) -> List[List[Tuple
         plan.append([(state(k, forces=(0.0, 0.0, -share[k, i])), 0.0, None) for k in range(n)])
     for i in range(n - 1):
         for axis in np.eye(2):
-            load = []
+            load: List[Tuple[Array, float, Optional[Tuple[int, int]]]] = []
             for k, w in enumerate(walls):
                 t = np.array([np.cos(w.out), np.sin(w.out)])
                 normal, force = np.array([-t[1], t[0]]), share[k, i] * axis
@@ -174,12 +182,12 @@ def _compliance(mesh, walls: Sequence[CellWall], ends: Sequence[float]) -> Array
 
     K, R = an._matrices["E"], an._matrices["R"]
     inside = work.copy()                                      # and what the free strains do inside the walls
-    first = 1 + 4 * (len(walls) - 1) + 4 * np.concatenate([[0], np.cumsum([len(w.plies) for w in walls])])
+    at_wall = 1 + 4 * (len(walls) - 1) + 4 * np.concatenate([[0], np.cumsum([len(w.plies) for w in walls])])
     for point in an._points:
         k, ply = mesh.plies[point.element][0] - 1, mesh.plies[point.element][1]
         strain = np.linalg.inv(_to_wall(float(np.degrees(walls[k].out))))[:, FREE]
-        at = int(first[k]) + 4 * ply
-        inside[point.dofs, at:at + 4] += point.weight * (point.B.T @ (point.C @ strain))
+        at_ply = int(at_wall[k]) + 4 * ply
+        inside[point.dofs, at_ply:at_ply + 4] += point.weight * (point.B.T @ (point.C @ strain))
     rhs = an.T.T @ inside
     rhs[:, 0] -= np.asarray(R[:, 0]).ravel()
     rhs[:, -1] -= np.asarray(R[:, 5]).ravel()

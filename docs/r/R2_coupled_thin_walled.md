@@ -662,6 +662,9 @@ with $S_x$ the wall's transverse shear stiffness. That is about 0.3 thicknesses 
 foam core. The walls of the section do this turning themselves. A law that holds it too counts it twice, and in a sandwich that was the
 larger part of the law: the edgewise shear stiffness of a two-cell box with [45/foam/45] walls came out 37 to 55 % too high (D6, SM-035).
 
+A corner sharper than about 30° has no such 2D section without the two walls overlapping. It keeps its angle and does not slip, its normals are bonded as below,
+and a `UserWarning` names it. A wedge of 12 to 25° between two skins is then within 2 % of the 2D mesh in every stiffness, 3 % in the edgewise shear of a sandwich.
+
 **What the normals are bonded to.** The end of a wall lies on the wall beside it, so its normal, a line along that wall, must turn along the beam as
 the wall's own warping does. With $\mathbf{t}_k$ and $\mathbf{n}_k$ the direction and the normal of the wall $k$ that ends and $h$ the wall it ends on,
 

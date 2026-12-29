@@ -81,14 +81,15 @@ def _law(turn: float, A: Sequence[WallPly], B: Sequence[WallPly], laminates, for
          pieces: Sequence[Sequence[float]], order: int, known: Dict[Any, Any]) -> Union[CornerLaw, JointLaw]:
     """The law of a corner of walls ``A`` and ``B``, given as the path runs; ``forward`` says of each whether
     it is drawn that way. ``pieces`` are the walls' elements from there on (``_pieces``)."""
-    from anisotropic_section_model.solid.wall_joint_cell import matched_law
+    from anisotropic_section_model.solid.wall_joint_cell import bonds_only, matched_law
 
     if abs(turn) < SHALLOW:
         return corner_law(turn, A, B)
     leg = _LEG * max(sum(p.high - p.low for p in w) for w in (A, B))
     walls = [CellWall(np.pi, [p.reversed() for p in A]), CellWall(turn, B)]
     inward = (forward[0], not forward[1])
-    return matched_law(leg, walls, laminates, inward, pieces, False, order, None, known)
+    law = matched_law(leg, walls, laminates, inward, pieces, False, order, None, known)
+    return bonds_only((A, B)) if law is None else law         # so sharp that the 2D corner's walls overlap
 
 
 def _joint_stiffness(law: JointLaw, jumps: Array, bend: float) -> Array:
@@ -148,12 +149,22 @@ class WallJoints(WallShape):
         """Height of the joint of wall node ``j`` above the wall's reference line."""
         return float(-self.offsets[j] @ self.nodes[2 * j + 1]) if self.offsets.size else 0.0
 
+    #: whether no joint is to have more than bonds, so that none misses its law
+    _bonds_only = False
+
     def _corner_laws(self, smooth) -> None:
         """The law of every corner of two walls that turns, except at the points ``smooth``: the path runs
         along the first wall into the corner and along the second out of it."""
+        sharp = []
         for point, ends in self._wall_ends().items():
             if len(ends) == 2 and point not in smooth and abs(np.sin(self._turn(ends))) >= _IN_LINE:   # else in line, or folded back
-                self.corner_laws[point] = self._corner_law(ends)
+                law = self.corner_laws[point] = self._corner_law(ends)
+                if isinstance(law, JointLaw) and not law.compliance.any():
+                    sharp.append(point)
+        if sharp and not self._bonds_only:
+            warnings.warn(f"section {self.section_id}: the corners at the points {sharp} keep their angles in spite of "
+                          "corners='straining': they are so sharp that the 2D section of the corner overlaps itself (R2 section 3.13)",
+                          UserWarning, stacklevel=3)
 
     def _corner_law(self, ends) -> Union[CornerLaw, JointLaw]:
         from anisotropic_section_model.thin_walled import WallLaminate
@@ -225,7 +236,7 @@ class WallJoints(WallShape):
         first = {int(s): stack[0] for s, stack in self._stacks().items()}
         out = []
         for _, stack, xi in ends:
-            station, lengths = int(self.stations[stack[0]]), []  # type: ignore[index, arg-type]
+            station, lengths = int(self.stations[stack[0]]), []  # type: ignore[index]
             row = 0 if xi > 0.0 else -2
             while True:
                 own = self.elements[first[station]][:self._own(first[station])]
