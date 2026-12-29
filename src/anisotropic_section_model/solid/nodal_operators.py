@@ -47,6 +47,12 @@ class NodalOperators:
     to_nodes : csr_matrix (3 n_nodes, N)
         The displacement ``(u_x, u_y, u_z)`` of every mesh node, node by node: ``to_nodes @ U``. The
         identity on a mesh without ties.
+    strain : csr_matrix (6 p, N)
+        The strain ``strain @ U`` that ``U`` alone gives at the section's ``p`` points: six rows a point,
+        ``[eps_xx, eps_yy, eps_zz, gamma_yz, gamma_xz, gamma_xy]``. Sections with corresponding meshes have
+        the same points in the same order.
+    stiffness : csr_matrix (6 p, 6 p)
+        The points' material stiffness times their share of the area: ``ss = strain^T stiffness strain``.
     """
 
     xx: sp.csr_matrix
@@ -55,6 +61,8 @@ class NodalOperators:
     mass: sp.csr_matrix
     rigid: npt.NDArray[np.float64]
     to_nodes: sp.csr_matrix
+    strain: sp.csr_matrix
+    stiffness: sp.csr_matrix
 
     @property
     def size(self) -> int:
@@ -79,6 +87,10 @@ def nodal_operators(analysis: "SolidSectionAnalysis") -> NodalOperators:
     ``SolidSectionAnalysis.between``: its nodes lie midway and its rates are their difference over the
     length, which is what makes a rigid motion of the element strain nothing.
 
+    ``strain`` and ``stiffness`` are for a beam code that compares the strains of an element's two ends. Take
+    each end's ``strain`` from its own mesh without ``taper_rates``: read on the middle section instead, a
+    curved wall that bends without stretching seems to stretch where its curvature changes along the beam.
+
     A ``WallMesh`` is refused, because its unknowns are not nodal displacements, and so is
     ``initial_curvature``, because a rigid motion of a curved beam is not made of ``rigid`` alone.
     """
@@ -91,5 +103,13 @@ def nodal_operators(analysis: "SolidSectionAnalysis") -> NodalOperators:
         raise NotImplementedError("nodal_operators does not take a section with initial_curvature")
     T, full = analysis.T, _Operators(analysis).full
     xx, xs, ss, mass = ((T.T @ full[k] @ T).tocsr() for k in ("xx", "xs", "ss", "M"))
-    return NodalOperators(xx=xx, xs=xs, ss=ss, mass=mass, to_nodes=T,
+    points = analysis._energy_points
+    rows = np.arange(6 * len(points)).reshape(-1, 6)
+    ij = [np.broadcast_arrays(r[:, None], np.asarray(p.dofs)[None, :]) for r, p in zip(rows, points)]
+    strain = sp.csr_matrix((np.concatenate([p.B.ravel() for p in points]),
+                            (np.concatenate([i.ravel() for i, _ in ij]), np.concatenate([j.ravel() for _, j in ij]))),
+                           shape=(rows.size, T.shape[0]))
+    stiffness = sp.bsr_matrix((np.array([p.weight * p.C for p in points]), np.arange(len(points)),
+                               np.arange(len(points) + 1))).tocsr()
+    return NodalOperators(xx=xx, xs=xs, ss=ss, mass=mass, to_nodes=T, strain=(strain @ T).tocsr(), stiffness=stiffness,
                           rigid=np.asarray(analysis.node_map.restrict(analysis._full_modes)))

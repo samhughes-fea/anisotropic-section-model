@@ -82,6 +82,25 @@ def test_the_energy_of_a_tapered_station_is_never_negative(build):
     assert lam[0] > -1e-13 * lam[-1]
 
 
+@pytest.mark.parametrize("build", [_block, _tied])
+def test_the_points_strains_and_stiffness_give_ss(build):
+    start = build()
+    end = _far_end(start)
+    ends = [nodal_operators(SolidSectionAnalysis(m)) for m in (start, end)]
+    for ops in (*ends, nodal_operators(SolidSectionAnalysis.between(start, end, LENGTH))):
+        assert ops.strain.shape == (ops.stiffness.shape[0], ops.size)
+        assert abs(ops.strain.T @ ops.stiffness @ ops.strain - ops.ss).max() < 1e-12 * abs(ops.ss).max()
+    # on its own nodes a section's turn strains nothing; on the other end's nodes it does
+    turn = ends[0].rigid[:, 3]
+    size = np.abs(ends[0].strain).max() * np.abs(turn).max()
+    assert np.abs(ends[0].strain @ turn).max() < 1e-12 * size
+    assert np.abs(ends[1].strain @ turn).max() > 1e-3 * size
+    # the shears' order: sections sliding along x by their own y
+    slide = ends[0].to_nodes.T @ np.kron(start.nodes[:, 0], [1.0, 0.0, 0.0])
+    if not start.ties:
+        assert np.allclose((ends[0].strain @ slide).reshape(-1, 6), [0, 0, 0, 0, 0, 1])
+
+
 def test_mass_load_and_sizes():
     mesh = _tied()
     an = SolidSectionAnalysis(mesh)

@@ -285,6 +285,14 @@ at the middle, with its own rates, leaves an error where the outline is curved a
 (`from_thin_walled`, `from_gmsh`, `from_kernel`, `solid.structured`, `solid.from_geometry`);
 `solid.from_kernel`: `kernel_layer_split`, `kernel_mesh_fields` (R3.9) and
 `kernel_thickness_velocities` (R3.11).
+**Comparing the two ends' strains.** One integration point at an element's middle does not see a motion that
+alternates from node to node. A beam code that has to resist it compares the strains
+$\mathbf{B}_i\mathbf{U}_i$ of the two ends. Each $\mathbf{B}_i$ is then taken on that end's own nodes, without the
+drift. On the middle section a curved wall that bends without stretching would seem to stretch wherever its
+curvature changes along the beam, against the membrane stiffness. `strain` and `stiffness` give $\mathbf{B}$ and
+$\mathbf{C}\,dA$ at the section's points, with
+$\mathbf{K}_{ss} = \mathbf{B}^{\mathsf T}(\mathbf{C}\,dA)\,\mathbf{B}$.
+
 `solid.nodal_operators` and its `NodalOperators` (R3.13), with the mass, the rigid motions and
 `SectionLoad`s on the same unknowns.
 `SolidSection` reports the results in B by (R0.6).
@@ -334,7 +342,8 @@ at the middle, with its own rates, leaves an error where the outline is curved a
   two meshers close the trailing edge differently.
 - `tests/test_nodal_operators.py`: (R3.13) strains nothing in a rigid motion of a tapered,
   laminated member (1e-12 of the stretching energy), gives a mode basis' stiffness and mass when
-  projected on its fields (1e-9), and is never negative; plain meshes and meshes with ties.
+  projected on its fields (1e-9), and is never negative; the points' strains and stiffness give $\mathbf{K}_{ss}$ (1e-12); plain meshes
+  and meshes with ties.
 - `tests/test_isotropic_sections.py`: a solid rectangle against the isotropic closed
   forms, and its shear coefficient against 5/6.
 - `tests/test_benchmark_becas_same_mesh.py`: BECAS on the same meshes, term by term.

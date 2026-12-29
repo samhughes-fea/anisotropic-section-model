@@ -1058,7 +1058,7 @@
   },
   "anisotropic_section_model.solid.NodalOperators": {
    "kind": "class",
-   "signature": "(xx: 'sp.csr_matrix', xs: 'sp.csr_matrix', ss: 'sp.csr_matrix', mass: 'sp.csr_matrix', rigid: 'npt.NDArray[np.float64]', to_nodes: 'sp.csr_matrix') -> None",
+   "signature": "(xx: 'sp.csr_matrix', xs: 'sp.csr_matrix', ss: 'sp.csr_matrix', mass: 'sp.csr_matrix', rigid: 'npt.NDArray[np.float64]', to_nodes: 'sp.csr_matrix', strain: 'sp.csr_matrix', stiffness: 'sp.csr_matrix') -> None",
    "members": {
     "load": "(self, load: \"'SectionLoad'\") -> 'npt.NDArray[np.float64]'",
     "size": "property -> int"
@@ -1067,6 +1067,8 @@
     "mass",
     "rigid",
     "ss",
+    "stiffness",
+    "strain",
     "to_nodes",
     "xs",
     "xx"

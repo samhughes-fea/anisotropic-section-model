@@ -254,6 +254,7 @@ ops = nodal_operators(station)
 ops.xx, ops.xs, ops.ss, ops.mass      # sparse, (N, N), in the mesh's axes (x, y, z)
 ops.rigid                             # (N, 6): the section's rigid motions
 ops.load(section_load)                # a SectionLoad on the same unknowns
+ops.strain, ops.stiffness             # strains at the section's points and their stiffness times area
 ```
 
 It is not part of the section contract: `SectionAnalysis` does not carry it.
