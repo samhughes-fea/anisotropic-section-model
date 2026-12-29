@@ -50,25 +50,17 @@ the Brazier terms of a basis are `ModeBasis.geometric_tensor` and `brazier`
    :members:
 ```
 
-## Thin-walled engine and layup parameters
+## Frames, indices and units of the contract's fields
 
 ```{eval-rst}
-.. autoclass:: anisotropic_section_model.thin_walled.ThinWalledSectionAnalysis
-   :members:
+.. autodata:: anisotropic_section_model.section_analysis.B_FRAME
 
-.. autoclass:: anisotropic_section_model.thin_walled.MidlineGeometry
-   :members:
+.. autodata:: anisotropic_section_model.section_analysis.CLASSICAL_INDEX
 
-.. autoclass:: anisotropic_section_model.thin_walled.MidlineWall
-   :members:
+.. autodata:: anisotropic_section_model.section_analysis.SECTION_CONSTANTS
 
-.. autoclass:: anisotropic_section_model.thin_walled.WallLaminate
-   :members:
-
-.. autofunction:: anisotropic_section_model.thin_walled.laminate.card_from_constants
-
-.. autofunction:: anisotropic_section_model.thin_walled.laminate.make_ply
-
-.. autoclass:: anisotropic_section_model.thin_walled.layup_sensitivity.LayupParameter
-   :members:
+.. autodata:: anisotropic_section_model.section_analysis.MASS_KEYS
 ```
+
+The engine classes that build a section, and the layup parameters, are on [the thin-walled engine](thin_walled.md)
+and [the solid engine](solid.md).

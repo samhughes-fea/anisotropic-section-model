@@ -27,8 +27,8 @@ an = solid.analysis                   # the engine, a SolidSectionAnalysis
 
 Walls that are thin but shear through their thickness, such as sandwich panels, can go to the
 same engine without a 2D mesh, as `WallMesh.from_thin_walled(section.geometry, section.analysis.laminates)`.
-Its options for corners, web joints and wall ends (`corners=`, `junctions=`), and what it does not
-do yet, are in [U7](U7_limitations.md#limitations).
+[U9](U9_thin_walled_how_to.md#give-the-walls-their-shear-through-the-thickness) has its options and
+[U7](U7_limitations.md#limitations) what it does not do yet.
 
 ## Know which axes a call takes
 

@@ -1,0 +1,310 @@
+# U9 · How-to guides: thin-walled sections and shear-deformable walls
+
+[U3](U3_how_to.md) builds a thin-walled section and reads its stiffness, its strength and its
+derivatives. These recipes take the same walls further: onto curved, twisted and tapered beams,
+under heat and distributed loads, into distortion, and onto walls that shear through their
+thickness. The first recipe says which of the package's three section models to pick. Each recipe says what to call and how to
+read the answer; the theory is in the [R manual](../r/index.md) page it names, and how closely
+the models agree is in the [V manual](../v/index.md) and [U7](U7_limitations.md).
+
+The recipes share the box of the [tutorial](U2_tutorial.md):
+
+```python
+import numpy as np
+from laminate_constitutive_model import HygrothermalState, Laminate, create_default_library
+from anisotropic_section_model import *
+from anisotropic_section_model.section_analysis import SectionAnalysis
+from anisotropic_section_model.solid import *
+from anisotropic_section_model.thin_walled import *
+
+card = create_default_library().get("T300/5208")
+skin = Laminate.from_angles(card, [45, -45, 0, 0, -45, 45], ply_thickness=0.25e-3)
+web = Laminate.from_angles(card, [45, -45, -45, 45], ply_thickness=0.25e-3)
+points = [(0.05, -0.15), (0.05, 0.15), (-0.05, 0.15), (-0.05, -0.15)]
+section = ThinWalledSection(points, [(0, 1, skin, "suction_cap"), (1, 2, web, "te_web"),
+                                     (2, 3, skin, "pressure_cap"), (3, 0, web, "le_web")])
+geometry, laminates = section.geometry, section.analysis.laminates   # for the engine
+```
+
+`ThinWalledSection` works in the public frame B, `(X, Y)`; the classes of `thin_walled` and `solid`
+work in the engine frame, whose section axes `(y, z)` are B's `(Y, X)`.
+[U8](U8_solid_how_to.md#know-which-axes-a-call-takes) lists which call takes which. The one exception is
+the same in both engines: `initial_curvature` is always in B.
+
+## Choose a section model
+
+Three models solve the same section. All three give the coupled 6 × 6, the mass and the ply
+stresses, and hand them to a beam code through the same section contract.
+
+| | `ThinWalledSection` | `solid.WallMesh` | `SolidSection` on a 2D mesh |
+|---|---|---|---|
+| Walls | thin plates that do not shear through their thickness | plates that do | every ply meshed |
+| Theory | [R2](../r/R2_coupled_thin_walled.md) sections 3.1 to 3.11 | R2 sections 3.12 to 3.21 | [R3](../r/R3_solid_section.md) |
+| Input | points and laminates | the same points and laminates | a mesh |
+| Curved, twisted beam | 6 × 6, centres, mass | everything | everything but solid GBT |
+| Tapered beam | the coupling, added with `with_taper` | solved | solved |
+| Thermal and moisture loads | straight beams | all beams | all beams |
+| Loads along the beam, end effects, frequencies, damping | no | yes | yes |
+| Distortion for a beam code | GBT modes | decaying modes | decaying modes or solid GBT |
+| Stress concentrations at corners, free edges and ply drops | no | no | yes |
+
+Start with `ThinWalledSection`: it is the quickest and the one to use in a design loop on thin, solid
+laminates. Move to `WallMesh` for sandwich walls, or for an output that the first
+column does not have. Move to the 2D mesh for thick walls, for the shape of the stress through the wall at a corner, and
+to check either of the others. [U7](U7_limitations.md#limitations) gives the limits of thickness, curvature
+and layup to choose by.
+
+To see what the choice costs on your own section, solve it with two models and compare:
+
+```python
+thin = section.analysis                                                     # thin plates
+walls = SolidSectionAnalysis(WallMesh.from_thin_walled(geometry, laminates))    # walls that shear
+solid = SolidSectionAnalysis(SectionMesh.from_thin_walled(geometry, laminates))    # every ply meshed
+for name, model in (("thin", thin), ("walls", walls)):
+    print(name, np.diag(model.stiffness) / np.diag(solid.stiffness) - 1.0)      # N, V_y, V_z, T, M_y, M_z
+```
+
+`compare_analyses(solid, thin)` gives the same comparison as a table of named terms.
+
+## Choose what a thin-walled section does in its own plane
+
+A section under load moves in its own plane: its walls contract and bend round.
+`wall_bending=` says whether they push against each other as they do
+([R2](../r/R2_coupled_thin_walled.md) sections 3.1 and 3.10):
+
+```python
+rigid = ThinWalledSection(points, section.walls, wall_bending="restrained")
+```
+
+| `wall_bending` | The section |
+|---|---|
+| `"deformable"` (default) | moves in its plane as a frame of its walls |
+| `"restrained"` | keeps its shape, and no wall curves round |
+| `"free"` | keeps its shape, and each wall curves as if it were alone |
+
+Keep the default, unless you compare with textbook shear flow, which is `"restrained"`. The engine class
+`ThinWalledSectionAnalysis` calls the option `hoop=`.
+
+Where a web stands on a thick cap, the section points put part of the web inside the cap. With
+`junctions="faces"` each wall ends where its own material does (R2 section 3.11):
+
+```python
+faces = ThinWalledSectionAnalysis(geometry, laminates, junctions="faces")
+wall_ends(geometry, laminates)            # {wall: (start, end)}; `clear` is the length inside the wall it meets
+```
+
+## Solve a thin-walled section on a curved or twisted beam
+
+Give the local curvatures about X and Y and the pretwist rate about +Z, in 1/m. They enter the solve,
+so the walls may warp and move in the plane in response ([R12](../r/R12_initial_curvature.md)
+section 8):
+
+```python
+rate = (0.0, 0.0, np.radians(1.0))                                          # 1 deg/m about +Z
+twisted = ThinWalledSectionAnalysis(geometry, laminates, initial_curvature=rate)
+twisted.stiffness, twisted.shear_centre, twisted.mass_properties             # engine frame
+sa_twisted = SectionAnalysis.from_thin_walled(twisted)                      # the same in B, for a beam code
+```
+
+Do not call `with_pretwist` on it afterwards: that adds the twist a second time. Wall strains, ply
+stresses and thermal loads on a curved beam need [walls that shear](#give-the-walls-their-shear-through-the-thickness)
+or a 2D mesh.
+
+## Add a taper to a thin-walled section
+
+On a tapered beam the walls lean towards each other, so an axial force or a bending moment also makes a shear
+force ([R9](../r/R9_pretwist_taper.md)). For a blade from the geometry kernel,
+`section_taper_from_geometry` works the coupling out from the cuts on either side of a station, and
+`with_taper` adds it. `blade` is a `BladeGeometry`, and `bind` gives each wall its `WallLaminate`, as in
+[U3](U3_how_to.md#on-the-geometry-kernels-own-solid-mesh):
+
+```python
+taper = section_taper_from_geometry(blade, 1.0, bind, step=0.05)
+cut = thin_walled_from_cut(blade.section_at(1.0), bind)
+sa = SectionAnalysis.from_thin_walled(ThinWalledSectionAnalysis(cut.section, cut.laminates)).with_taper(taper)
+```
+
+`with_taper` keeps the section's shape. If the tapered section also distorts, use
+[GBT on neighbouring cuts](#follow-distortion-on-a-section-that-changes-along-the-beam) or a tapered `WallMesh`.
+
+## Find thermal and residual stresses in the walls
+
+The load is the change from the stress-free state, the service temperature less the cure
+temperature for a cure residual ([R14](../r/R14_hygrothermal_sections.md)). The plies' expansion
+coefficients come from their material cards:
+
+```python
+cooling = section.hygrothermal(HygrothermalState(delta_temperature=-100.0))
+cooling.free_strains                       # B: the strains of a beam left free
+cooling.forces                             # the thermal forces: F = K @ (strains - free_strains) = K @ strains - forces
+
+heated_cap = section.hygrothermal({"suction_cap": HygrothermalState(delta_temperature=40.0)})   # one wall only
+sun = section.hygrothermal(LinearSectionField(delta_temperature=20.0,                  # at the origin
+                                              temperature_gradient=(100.0, 0.0)))     # K/m along X and Y
+```
+
+`cooling.response` has the walls' residual stresses. To check strength under heat and section forces together, name the load
+when the check is built and give its amplitude when it is evaluated:
+
+```python
+check = SectionStrength.from_thin_walled(section, loads={"cure": HygrothermalState(delta_temperature=-100.0)})
+forces = np.array([2.0e3, 0.0, 5.0e3, 0.0, 1.0e3, 200.0])          # [F_X, F_Y, N, M_X, M_Y, M_Z] in B
+check.evaluate(forces, loads={"cure": 1.0}).critical()
+```
+
+## Give a beam code the section's distortion
+
+A closed section under a torque or a load on one wall also changes shape, and that change of shape travels along the
+beam. GBT carries it as extra unknowns of the beam element ([R5](../r/R5_gbt.md) sections 3.1 to 3.4):
+
+```python
+sa = SectionAnalysis.from_thin_walled(section.analysis, gbt_modes=2, gbt_shear_modes=1)
+sa.gbt_stiffness.shape
+```
+
+`gbt_modes` counts the distortional modes and `gbt_shear_modes` the extra shear-lag ones.
+[U3](U3_how_to.md#follow-restrained-torsion-and-distortion) solves a whole prismatic beam with them.
+A sandwich wall bends round mostly by shearing its core: give it
+`gbt_wall_theory="mindlin"` (R5 section 3.5), which leaves the 6 × 6 as it is.
+
+The other route is a mode basis: the section's own decaying modes, solved on walls that shear
+(R2 section 3.12):
+
+```python
+sa = SectionAnalysis.from_thin_walled(section.analysis, mode_basis="spectral", mode_basis_modes=4)
+sa.mode_basis.stiffness.shape
+```
+
+| Use | When |
+|---|---|
+| `gbt_modes=` | 1d-fem's GBT element; thin walls on a straight beam; comparison with published GBT |
+| `mode_basis="spectral"` | sandwich walls, curved or twisted beams, or end effects that must decay at the section's own rate |
+
+With `mode_basis=` the whole section is solved again on walls that shear, so its 6 × 6 can differ a little from
+`section.analysis.stiffness`.
+
+## Follow distortion on a section that changes along the beam
+
+When a section changes shape along the beam, bending, shear and torsion themselves drive the distortion.
+GBT then needs the section at five stations around the one you want
+([R5](../r/R5_gbt.md) section 3.12). Cuts of a blade have their points in different places, so put them on the same walls first:
+
+```python
+z, step = 1.0, 0.25                                      # take step as half the element's length
+cuts = [thin_walled_from_cut(blade.section_at(z + k * step), bind) for k in (-2, -1, 0, 1, 2)]
+same = matched_sections(cuts, n_around=40)
+stations = [ThinWalledSectionAnalysis(s.section, s.laminates) for s in same]
+sa = SectionAnalysis.from_thin_walled(stations[2], gbt_modes=2,
+                                      gbt_neighbours=[stations[i] for i in (0, 1, 3, 4)], gbt_step=step)
+sa.tapered                                               # True: the 6 x 6 has the taper's coupling too
+```
+
+All five stations must use the same fixed section axes. At the end of a beam repeat the end station. The coupling of the taper is in the result, so
+`with_taper` refuses it.
+
+## Give the walls their shear through the thickness
+
+`WallMesh.from_thin_walled` takes the same points and laminates and gives a section whose walls shear, which is what
+makes a sandwich wall soft. It goes to the solid engine's solver in place of a 2D mesh
+([R2](../r/R2_coupled_thin_walled.md) section 3.12):
+
+```python
+mesh = WallMesh.from_thin_walled(geometry, laminates)
+an = SolidSectionAnalysis(mesh)
+SolidSection(mesh).timoshenko_stiffness()                 # the same, in B
+SectionAnalysis.from_solid(an)                            # the same, for a beam code
+```
+
+Each wall is one element of fourth order. Give `elements_along=2` or more where a wall
+meets many others or carries a load that varies along it, and repeat with twice as many to see that the answer has settled.
+Do not use `order=2` with one element per wall: it locks, and a warning says so.
+
+Four options say what happens where walls meet and along them:
+
+| Option | Default | Use the other value when |
+|---|---|---|
+| `corners=` | `"rigid"`: the angle between two walls stays | `"straining"` for pressure on off-axis plies, for spring-in under temperature, and for ±45° webs (R2 sections 3.13 and 3.17) |
+| `junctions=` | `"points"`: walls run to their section points | `"faces"` for webs on thick caps (R2 section 3.16) |
+| `curves={wall: points}` | straight walls | a wall is curved and you know points on it (R2 section 3.14) |
+| `ramps={wall: laminate}` | one laminate along a wall | the plies thicken along the wall; give the laminate at its end (R2 section 3.18) |
+
+```python
+strained = WallMesh.from_thin_walled(geometry, laminates, corners="straining")
+
+first = geometry.walls[0]                                 # the suction cap, from (y, z) = (-0.15, 0.05) on
+crowned = WallMesh.from_thin_walled(geometry, laminates, elements_along=2,
+                                    curves={first.wall_id: [(-0.075, 0.058), (0.0, 0.061), (0.075, 0.058)]})
+
+thicker = WallLaminate.from_laminate(Laminate.from_angles(card, [45, -45, 0, 0, -45, 45], ply_thickness=0.35e-3))
+ramped = WallMesh.from_thin_walled(geometry, laminates, elements_along=2, ramps={first.wall_id: thicker})
+```
+
+What each option is worth, and what the walls still leave out, is in
+[R2](../r/R2_coupled_thin_walled.md) section 6 and [example 64](../../examples/64_corner_boxes/).
+
+## Use the solid engine's recipes on walls
+
+A `WallMesh` is a mesh, so the recipes of [U8](U8_solid_how_to.md) work with it. Build it as above, then call the same functions:
+
+```python
+cool = HygrothermalState(delta_temperature=-100.0)
+curved = SolidSectionAnalysis(mesh, initial_curvature=rate)                      # curved and twisted beams
+curved.hygrothermal(cool).free_strains                                           # heat, on any of them
+
+pressure = SectionLoad.pressure(mesh, 1.0e4)                                     # loads along the beam
+SectionLoads(an).response(pressure).strain_offset
+
+spectrum = SectionSpectrum(an, n_modes=4)                                        # how far an end effect reaches
+[m.decay_length for m in spectrum.modes]
+spectrum.cut_on_frequencies(2) / (2.0 * np.pi)                                   # Hz
+
+check = SectionStrength.from_solid(an, SectionStrength.ply_strengths(section),
+                                   loads={"cure": cool, "pressure": pressure})   # ply strength
+check.evaluate(forces, loads={"cure": 1.0, "pressure": 1.0}).critical()
+
+basis = SectionAnalysis.from_solid(an, mode_basis="spectral", mode_basis_modes=4).mode_basis
+```
+
+| Recipe in U8 | On a `WallMesh` |
+|---|---|
+| [Orient the plies](U8_solid_how_to.md#orient-the-plies) | `with_tilt`, `with_helical_fibres`, `angle_rates=` and general materials work the same way (R2 section 3.19) |
+| [Find the frequency range](U8_solid_how_to.md#find-the-frequency-range-of-a-beam-model) | works, with spin and prestress too; take four elements along each wall for a prestress by a torque (R2 section 3.21) |
+| [Get the damping matrix](U8_solid_how_to.md#get-the-damping-matrix) | `an.damping_matrix` (R2 section 3.19) |
+| `mode_basis="solid_gbt"` | refused with a `NotImplementedError`: use `"spectral"` |
+| Free edges, corners, ply drops | not available: these need the plies meshed |
+
+## Taper walls that shear
+
+Give the rate at which each section point moves along the beam, in the engine's `(y, z)`, and
+how fast each laminate thickens relative to its thickness ([R2](../r/R2_coupled_thin_walled.md) sections 3.15 and 3.20):
+
+```python
+moves = {i: (0.0, -0.05 * z) for i, (y, z) in geometry.points.items()}           # depth falls by 5 % per metre
+rates = mesh.taper_rates(moves, thickness_rates={0: -0.02})                      # and the skins thin by 2 % per metre
+tapered = SolidSectionAnalysis(mesh, taper_rates=rates, wall_rates=mesh.wall_rates(rates))
+tapered.hygrothermal(cool).free_strains
+```
+
+`wall_rates=` turns the plies with their walls, as laid-up plies do; without it they keep their directions in
+the section. A tapered section needs straight walls and `junctions="points"`, and cannot carry decaying modes in a mode basis yet.
+
+## Differentiate walls with respect to the layup
+
+Both kinds of wall have exact derivatives in the ply angles and thicknesses, through the parameters of
+[U3](U3_how_to.md#take-layup-derivatives) ([R8](../r/R8_layup_derivatives.md) sections 3.17 to 3.21):
+
+```python
+p = LayupParameter(laminate_id=0, ply=0, kind="angle")            # the skin's innermost ply, per degree
+section_derivative(section.analysis, p).stiffness                 # thin plates
+section_derivative(twisted, p).stiffness                          # on a twisted beam
+
+modes = CrossSectionModes(section.analysis)                       # the GBT matrices: stiffness, mass, geometric
+dK, dM, dG = gbt_section_derivative(modes, section_derivative(modes.analysis, p), n_modes=2)
+
+d = solid_section_derivative(an, p, mode_basis="spectral", mode_basis_modes=4,
+                             hygrothermal={"cure": cool})         # walls that shear
+d.stiffness
+```
+
+Check a derivative against a finite difference once on your own section: change the ply, build the section again and
+compare.
