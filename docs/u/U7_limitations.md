@@ -67,6 +67,12 @@
   or leave out a small triangle at the base, without an error (its BG-246). Compare the
   mesh's area region by region with `cut.solid_regions()`. Thin-walled sections and sharp
   trailing edges are not affected.
+  Ply-thickness derivatives of a skin are wrong on any kernel mesh whose skins are pressed into the
+  trailing edge (D6 SM-036): 10 % in the torsional stiffness on one section. Build the section again instead.
+- **Trailing edges of thin walls.** Where the two skins touch, thin walls are too soft in torsion and
+  flapwise shear, by 0.5 to 3.4 % and 0.9 to 6 % on sections of skins alone ([V16](../v/V16_trailing_edge.md),
+  D6 TW-011). Use the solid section where the shear centre matters. `bond_laminate=` is for the
+  thin-walled section only: the kernel's mesh has the skins' plies in its bond.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
