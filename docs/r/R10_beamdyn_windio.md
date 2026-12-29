@@ -126,8 +126,8 @@ move with the reference point; the rotation (R10.1)–(R10.2) and a twisted cut 
 untwisted local matrices; the kernel's twist sign; a sweep along a tapered blade; BeamDyn
 files and windIO fields that round-trip; and, when `BEAMDYN_DRIVER` is set, the BeamDyn
 driver against `TimoshenkoBeam` (`test_beamdyn_driver_matches_timoshenko_beam`).
-[Example 07](../../examples/07_beamdyn_windio_export/) writes and compares the IEA 15 MW
-blade.
+[Example 07](../../examples/07_beamdyn_windio_export/) compares a made-up
+blade's windIO file with a BeamDyn deck of it, both written without this package.
 
 The measured errors are tabulated in [V5](../v/V5_beams_beamdyn.md).
 
