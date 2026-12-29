@@ -85,6 +85,7 @@ requests.
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Fixed | #600 | Unreleased |
 | [GB-024](#gb-024) | GBT | The 2D section's GBT modes bent the walls 1.6 times too much where the twist rate changes, on meshes with mitred corners | Fixed | #599 | Unreleased |
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
+| [GB-026](#gb-026) | GBT | The signs of the GBT modes and warping fields of a symmetric section depended on round-off | Fixed | #606 | Unreleased |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
@@ -1837,6 +1838,38 @@ thickness, 5 to 6 % at a tenth, 20 to 23 % at a fifth and 1.5 to 1.7 times at a 
 **Why the tests missed it.** No test draws one body on two sets of lines and compares its distortional modes.
 
 **Similar code.** The warping of the beam had the same fault (GB-008).
+
+### GB-026
+
+**Status:** Fixed, found 2026-12-29 ([#605](https://github.com/samhughes-fea/anisotropic-section-model/issues/605), [#606](https://github.com/samhughes-fea/anisotropic-section-model/pull/606)).
+
+**Affected versions.** Every version with the GBT modes up to 0.25.0, on both engines and in the closed-form
+`gbt` module. 0.25.0 was run.
+
+**Symptom.** The same symmetric section, solved on another machine or in another release, gave some modes and warping fields the
+other way round.
+
+**Effect on results.** None on the stiffness, the decay rates or a beam's displacements. Stored mode shapes and mode amplitudes
+changed sign: examples 18 and 19 gave other signs here than the ones stored. A program that mixes the fields of two solves of one
+section gets wrong numbers. A beam program's wall stresses on a tapered box went from 37 % over to 101 % under a 3D solid when the thin-walled
+engine's matrices became sparse (#386), which only changed a sign.
+
+**How to reproduce.** Move the corners of a box by 1e-14 m and compare the modes, as the regression test does.
+
+**Root cause.** A field is made positive at its largest entry. On a symmetric section several entries tie for it, often with opposite
+signs, and round-off chose between them.
+
+**Fix.** Entries within 1e-6 of the largest count as tied, and the first of them decides (`_mode_sign`). Where there is no tie the sign
+is what it was. The corner modes of `solid.corner` follow the same rule. Two modes with the same eigenvalue (a square, a round
+tube) can still come out mixed: any mix of them is as right as another, and no sign rule can choose. `align_gbt_pair` joins those.
+
+**Regression test.** `tests/test_mode_signs.py::test_moving_a_symmetric_section_by_round_off_turns_no_mode_round`.
+
+**Why the tests missed it.** They compare what does not depend on the sign, or fix the sign themselves. GB-007 made one machine repeat
+itself and left the tie in place.
+
+**Similar code.** The spectrum's modes and the mode bases of neighbouring sections are joined by `align_mode_basis`, which does not depend on
+the sign.
 
 ### GB-029
 
