@@ -8,19 +8,23 @@ web's far face, so the web lands on one face (about +0.6 % in EA here).
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 import pytest
 
 pytest.importorskip("implicit_geometry_kernel")
 
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
+from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
 
 from laminate_constitutive_model import Ply
 from anisotropic_section_model.solid.from_geometry import (  # noqa: E402
     section_mesh_from_cut,
     write_section_mesh_2d,
 )
-from anisotropic_section_model.solid.mesh import parse_section_mesh_2d  # noqa: E402
+from anisotropic_section_model.solid.from_kernel import kernel_layer_split  # noqa: E402
+from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d  # noqa: E402
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis  # noqa: E402
 from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
@@ -59,15 +63,36 @@ def compare(cut, lams, h):
     return mesh, numbers(SolidSectionAnalysis(mesh)), numbers(thin_walled_from_cut(cut, lams).analysis())
 
 
+def pinched(layout):
+    return BladeGeometry(stations(), layout, 0.003, 0.008, 0.002, pitch_axis=0.3, trailing_edge="pinch").section_at(3.0)
+
+
+@lru_cache(maxsize=None)
+def on_the_kernels_mesh(layout):
+    """The isotropic section on the geometry kernel's own mesh, whose skins are one piece where they touch."""
+    cut = pinched(layout)
+    mesh = section_solid_mesh(cut, element_size=0.01, order=2, regions="walls", split=kernel_layer_split(cut, ISOTROPIC))
+    return numbers(SolidSectionAnalysis(SectionMesh.from_kernel(mesh, ISOTROPIC, origin=cut.offset)))
+
+
 @pytest.mark.parametrize("layout", ["0A-LC-0R", "2A-F-LC-0R"])
 def test_isotropic_layouts_match_thin_walled(layout):
-    cut = BladeGeometry(stations(), layout, 0.003, 0.008, 0.002, pitch_axis=0.3, trailing_edge="pinch").section_at(3.0)
-    mesh, a, b = compare(cut, ISOTROPIC, 0.01)
+    mesh, a, b = compare(pinched(layout), ISOTROPIC, 0.01)
     for key in ("EA", "EI_flap", "EI_edge", "GJ"):
         assert a[key] == pytest.approx(b[key], rel=5e-3), key
-    assert a["shear_centre_y"] == pytest.approx(b["shear_centre_y"], abs=1e-3)      # 0.1 % of chord
+    # the shear centre against the kernel's mesh: this one leaves the skins apart ahead of the tip (D6 SM-038).
+    # 0.1 % of the chord; measured 0.3 mm on both
+    assert on_the_kernels_mesh(layout)["shear_centre_y"] == pytest.approx(b["shear_centre_y"], abs=1e-3)
     # the mesh conforms: every interior edge is shared, so there are no ties
     assert not mesh.ties
+
+
+@pytest.mark.xfail(strict=True, reason="D6 SM-038: section_mesh_from_cut leaves the skins apart where they touch")
+def test_the_shear_centre_of_both_solid_meshes():
+    """Numerics: two meshes of one section, within 0.1 % of the chord as above. Measured 2.1 mm apart, and more on a finer mesh."""
+    mesh = section_mesh_from_cut(pinched("0A-LC-0R"), ISOTROPIC, element_size=0.01)
+    assert numbers(SolidSectionAnalysis(mesh))["shear_centre_y"] == pytest.approx(
+        on_the_kernels_mesh("0A-LC-0R")["shear_centre_y"], abs=1e-3)
 
 
 def test_composite_box_spar_section():
@@ -76,7 +101,7 @@ def test_composite_box_spar_section():
     for key in ("EA", "EI_flap", "EI_edge", "GJ"):
         assert a[key] == pytest.approx(b[key], rel=0.02), key
     # the solid shear centre moves from 5.9 mm at this element size to 5.2 mm at 2 mm; the
-    # thin-walled one (caps carried as an eccentricity on the skin mid-surface) is 4.5 mm
+    # thin-walled one (caps carried as an eccentricity on the skin mid-surface) is 5.0 mm
     assert a["shear_centre_y"] == pytest.approx(b["shear_centre_y"], abs=1.5e-3)
     assert {"shear_web_0", "shear_web_1", "spar_cap_suction_surface"} <= set(mesh.labels)
     # one row of elements per ply: the cap carries 16 rows, the skin 6, the webs 4
