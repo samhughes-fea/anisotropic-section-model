@@ -7,6 +7,8 @@ This page is the test it has to pass first. The limits were set before the runs.
 
 **Result, 2026-12-29, on 0.25.0: not ready.** On solid laminates the walls agree with the 2D mesh as well as or
 better than today's. What stands against the switch is listed under [What fails](#what-fails). No default has changed.
+Since then #573 has mended the joints of sandwich walls ([D6](../d/D6_bug_log.md) SM-035) and of thin webs under thick caps, and the rows of
+those two sections are its results; the others were not run again.
 
 ## Method
 
@@ -43,11 +45,11 @@ Errors against the 2D mesh in percent. "Today" is `ThinWalledSectionAnalysis`.
 | Channel, quasi-isotropic | today | +0.31 | +0.41 | +0.83 | −0.20 | +0.27 | +1.53 |
 | | shear-deformable | +0.31 | +0.41 | +0.83 | −0.20 | +0.26 | −1.37 |
 | Two cells, 6 mm caps, 3 mm webs | today | −0.14 | −0.15 | −0.62 | +5.33 | +0.92 | +3.19 |
-| | shear-deformable | −0.23 | −0.25 | −0.65 | +4.91 | +0.40 | +2.92 |
+| | shear-deformable | −0.22 | −0.24 | −0.64 | −0.33 | −0.17 | −0.07 |
 | Box, sandwich | today | −0.01 | −0.70 | −0.85 | −0.64 | −0.30 | +1.52 |
 | | shear-deformable | +0.00 | −0.90 | −0.87 | −1.66 | −1.08 | −0.70 |
 | Two cells, sandwich | today | +0.91 | +0.40 | +0.14 | +6.53 | +116.98 | +1.67 |
-| | shear-deformable | −0.05 | −0.91 | −0.77 | −2.41 | +57.36 | +0.59 |
+| | shear-deformable | −0.05 | −0.46 | −0.34 | −0.72 | −1.24 | +0.04 |
 
 - **Decay rates** are within 2.5 % on solid laminates of 4 mm and 5.9 % off where the wall is a tenth of the depth.
 - **Closed forms.** A box and a tube's EA and EI, and Bredt's GJ of one and two cells, are within 0.25 %. The
@@ -62,8 +64,7 @@ Errors against the 2D mesh in percent. "Today" is `ThinWalledSectionAnalysis`.
 |---|---|---|
 | Walls that change along the beam (tapered, steered or graded) cannot end at faces | every output refused | strict expected failure |
 | Mode bases with decaying modes on such walls, and damping where the loss stiffness changes along the beam | refused | strict expected failures |
-| Joints of sandwich walls with off-axis faces ([D6](../d/D6_bug_log.md) SM-035) | GA +57 %, decay rates 54 % | strict expected failure |
-| Caps of 6 mm on webs of 3 mm | GA flap +4.9 % (today +5.3 %) | strict expected failure |
+| Decay rate of two cells of sandwich walls, one of the six slowest | 4.7 % | strict expected failure |
 | EI edge of a [20/−20]s channel, and of two cells with 6 mm 0° caps on 4 mm webs | +1.3 % and −1.1 % (today the same) | – |
 | Decay rate of a box whose walls are a tenth of its depth | 5.9 % | – |
 | Loss stiffness of two cells with 6 mm caps on 3 mm webs, and of a quasi-isotropic channel (limit 3 % of the largest term) | 10.8 % and 3.2 % | – |

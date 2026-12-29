@@ -240,7 +240,7 @@ Four options say what happens where walls meet and along them:
 
 | Option | Default | Use the other value when |
 |---|---|---|
-| `corners=` | `"rigid"`: the angle between two walls stays | `"straining"` for pressure on off-axis plies, for spring-in under temperature, and for ±45° webs (R2 sections 3.13 and 3.17) |
+| `corners=` | `"rigid"`: the angle between two walls stays | `"straining"` for pressure on off-axis plies, for spring-in under temperature, for ±45° webs, and for sandwich webs with their face laminate on one side of the core (R2 sections 3.13 and 3.17, D6 SM-040) |
 | `junctions=` | `"points"`: walls run to their section points | `"faces"` for webs on thick caps (R2 section 3.16) |
 | `curves={wall: points}` | straight walls | a wall is curved and you know points on it (R2 section 3.14) |
 | `ramps={wall: laminate}` | one laminate along a wall | the plies thicken along the wall; give the laminate at its end (R2 section 3.18) |

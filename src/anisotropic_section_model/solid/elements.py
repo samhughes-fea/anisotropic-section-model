@@ -16,6 +16,7 @@ ELEMENT_TYPES, n_nodes, shape, quadrature.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Dict, Tuple
 
 import numpy as np
@@ -71,11 +72,19 @@ def shape(kind: str, xi: float, eta: float) -> Tuple[npt.NDArray[np.float64], np
     raise ValueError(f"unknown section element type {kind!r}")
 
 
+@lru_cache(maxsize=None)
+def gauss(n: int) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Gauss's ``n`` points on ``(-1, 1)`` and their weights (read only: everyone shares them)."""
+    x, w = np.polynomial.legendre.leggauss(n)
+    x.flags.writeable = w.flags.writeable = False
+    return x, w
+
+
 def quadrature(kind: str) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """Points ``(m, 2)`` and weights ``(m,)``: 3 x 3 Gauss on ``Q8``, 2 x 2 on ``Q4``, 7-point
     (degree 5) on ``T6``."""
     if kind in ("Q8", "Q4"):
-        x, w = np.polynomial.legendre.leggauss(3 if kind == "Q8" else 2)
+        x, w = gauss(3 if kind == "Q8" else 2)
         pts = np.array([[a, b] for a in x for b in x])
         wts = np.array([wa * wb for wa in w for wb in w])
         return pts, wts

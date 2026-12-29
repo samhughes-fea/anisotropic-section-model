@@ -40,12 +40,14 @@
   webs need `junctions="faces"` there too (R2 section 3.16; not on tapered sections yet). Pressure on
   a box with off-axis plies needs corners that change their angle (`corners="straining"`, R2
   section 3.13, [example 64](../../examples/64_corner_boxes/)): the default rigid ones lose most of the twist it gives. With straining
-  corners the twist is within 4 % of a 2D mesh's on thin walls, 6 % where a 4 mm wall meets a 10 mm one, and up to about 15 % on
+  corners the twist is within 4 % of a 2D mesh's on thin walls and where a 4 mm wall meets a 10 mm one, and up to about 15 % on
   a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
-  box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
-  a sandwich box, whose corners give. On open sections
-  they are 2 to 4 % soft in torsion. A sandwich web with its face laminate on one side of the core, or mostly on one side, loses up to half
-  or more of its shear stiffness on them (between skins of ±45° plies only, the section is up to 50 % too stiff in shear instead), and a box drawn at its walls' faces with `junctions="points"` up to a quarter or more, with a `UserWarning` (R2 (R2.37), D6 SM-040): use thin walls or a 2D mesh there. Rigid corners do not spring in with temperature as a
+  box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates; on a sandwich
+  box, whose corners give, they are up to 19 % high with rigid corners and within 7 % with straining ones. With straining corners the ply stresses of sandwich
+  walls near a joint are up to a third off: read them with rigid corners, or with short elements and four wall thicknesses away (R2 section 6). Tapered sections with
+  sandwich walls at sharp corners or joints are refused with them (D6 SM-045). On open sections
+  they are 2 to 4 % soft in torsion. With rigid corners a sandwich web with its face laminate on one side of the core, or mostly on one side, loses up to half
+  or more of its shear stiffness (between skins of ±45° plies only, the section is up to 50 % too stiff in shear instead), and a box drawn at its walls' faces with `junctions="points"` up to a quarter or more, with a `UserWarning` (R2 (R2.37), D6 SM-040): use straining corners, thin walls or a 2D mesh there. Rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do; shear-deformable ones can be curved (`curves=`, R2 section 3.14) where you give points on them,

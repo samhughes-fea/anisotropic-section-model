@@ -9,8 +9,10 @@
 """
 import numpy as np
 import pytest
+from laminate_constitutive_model import create_default_library
 
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.solid import SectionLoad, SectionMesh, SolidMaterial, SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.solid.section_loads import SectionLoads
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 
@@ -268,12 +270,32 @@ def test_walls_nearly_in_line_with_two_offsets_are_tied(turn):
     np.testing.assert_allclose(np.diag(k)[[0, 1, 2]], np.diag(thin)[[0, 1, 2]], rtol=0.05)
 
 
-def test_straining_corners_of_two_offsets():
-    """Their corner laws are solved on such a mesh, which was not joined. On thin carbon walls a corner's own give changes the torsional
-    stiffness by less than 0.1 %, as it does with one offset all round; it was 1 % with two."""
-    card = card_from_constants(130e9, 9e9, 5e9, 0.3, 5e9, 3e9, 1550.0)
-    plies = [make_ply(card, 1e-3, a) for a in (45, -45, 45)]
-    for offsets in ((0, 0, 0, 0), (1, -1, 1, -1)):
-        box, laminates = _four([(0.0, 0.0), (1.0, 0.0), (1.0, 0.4), (0.0, 0.4)], [WallLaminate(plies, offset=1e-3 * o) for o in offsets])
-        rigid, straining = (SolidSectionAnalysis(WallMesh.from_thin_walled(box, laminates, corners=c)).stiffness[5, 5] for c in ("rigid", "straining"))
-        assert straining == pytest.approx(rigid, rel=1e-3)
+@pytest.mark.parametrize("offset", [0.3e-3, 1e-3])
+def test_straining_corners_of_two_offsets(offset):
+    """Their corner laws are solved on such a mesh, which was not joined. Under pressure nearly all of this box's twist comes from the
+    corners, so its twist shows a wrong law. Reference: the 2D section, a third of a wall's thickness per element at the corners.
+    Tolerance 2 %: with one offset all round the two differ by 1.2 %. The twist was several times too large, with the wrong sign."""
+    card, width, depth, t = create_default_library().get("T300/5208"), 0.4, 0.2, 4e-3
+    plies = [make_ply(card, t / 4, a) for a in (20, -20, -20, 20)]
+    laminates = {1: WallLaminate(plies), 2: WallLaminate(plies, offset=offset)}
+    corners = np.array([(-width / 2, -depth / 2), (width / 2, -depth / 2), (width / 2, depth / 2), (-width / 2, depth / 2)])
+
+    def twist(steps, mesh_of, **options):
+        points, laminate = [], []
+        for k, (p, q) in enumerate(zip(corners, np.roll(corners, -1, axis=0))):
+            along = (q - p) / np.linalg.norm(q - p)
+            side = [p, *(p + s * along for s in steps), *(q - s * along for s in steps[::-1])]
+            points += side
+            laminate += len(side) * [1 + k % 2]
+        n = len(points)
+        box = MidlineGeometry({i + 1: tuple(p) for i, p in enumerate(points)},
+                              [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, laminate[i]) for i in range(n)])
+        mesh = mesh_of(box, laminates, **options)
+
+        def inside(y, z):                   # the inner faces, within the walls' lines
+            return max(abs(y) - width / 2, abs(z) - depth / 2) < -1e-9
+
+        return SectionLoads(SolidSectionAnalysis(mesh)).response(SectionLoad.pressure(mesh, 1e5, where=inside)).strain_offset[5]
+
+    solid = twist((3 * t, 8 * t), SectionMesh.from_thin_walled, elements_along=12)
+    assert twist((), WallMesh.from_thin_walled, elements_along=2, corners="straining") == pytest.approx(solid, rel=0.02)
