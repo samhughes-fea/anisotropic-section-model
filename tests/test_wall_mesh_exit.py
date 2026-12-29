@@ -56,7 +56,6 @@ _GBT = ("solid GBT mode basis", "GBT matrices", "section contract with GBT")
 _DECAYING = ("spectral mode basis", "section contract with a mode basis", "prestress geometric stiffness",
              "general prestress and Brazier terms", "spin softening and Coriolis",
              "cut-on frequencies and frequency limit")
-_TAPERED = tuple(g for g, (_, tapered, _m) in grid.GEOMETRIES.items() if tapered)
 #: sections that change along the beam, by their shape or their material
 _CHANGING = tuple(g for g, (_, tapered, material) in grid.GEOMETRIES.items() if tapered or material)
 
