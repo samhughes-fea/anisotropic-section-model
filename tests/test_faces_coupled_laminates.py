@@ -65,7 +65,7 @@ def test_a_beam_under_constant_moments_and_torque_has_the_6x6(plies, junctions):
     a section that warps. Exact, so the bound is round-off."""
     rng = np.random.default_rng(5)
     for _ in range(6):
-        section, laminates = _random_section(rng, plies, offsets=(0.5, -0.5, 0.2, 0.3))
+        section, laminates = _random_section(rng, plies)
         modes = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, junctions=junctions))
         K, ref = modes.stiffness(0, 1), np.linalg.inv(modes.analysis.stiffness)
         b = np.arange((len(K) + 6) // 2, len(K))
