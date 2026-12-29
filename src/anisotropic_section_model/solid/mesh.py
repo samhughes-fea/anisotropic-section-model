@@ -441,7 +441,8 @@ class SectionMesh:
           the face of the wall they meet. At a point where exactly two walls meet, one ending
           and the next starting there, with the same ply thicknesses in the same order, both
           strips end on the line that bisects the corner, and each ply row shares its nodes
-          with the same row of the other wall. At a T-junction, or a corner of two walls with
+          with the same row of the other wall. Their laminates need the same offset for that; with
+          two offsets the plies do not meet and the section is refused (D6 SM-048). At a T-junction, or a corner of two walls with
           different plies, one wall (the web; at a corner the later one listed) stops at the
           other's face, and that face has a node at each of the web's (``_wall_feet``). The mesh
           then conforms, with no overlap. Only a wall that ends against a thicker one under a
@@ -622,6 +623,13 @@ class SectionMesh:
                   if pid in corners or (pid in feet and feet[pid].butted is None) for n in v}
         nodes, elements, rank = _merge_nodes(nodes, elements, return_map=True, rates=rates, shared=mitred)
         edges = {k: [int(rank[n]) for n in v] for k, v in edges.items()}
+        apart = [pid for pid, (i, j) in sorted(corners.items()) if set(edges[(i, pid)]) != set(edges[(j, pid)])]
+        if apart:                                            # nothing else would join them: the section would be open there
+            shown = ", ".join(map(str, apart[:8])) + (f" and {len(apart) - 8} more" if len(apart) > 8 else "")
+            raise ValueError(f"the walls at section points {shown} cannot be mitred: their laminates have the same ply thicknesses "
+                             "but different offsets, so their plies do not meet (D6 SM-048). Draw the lines so that both "
+                             'have one offset, or use junctions="butt" ("tie" where the walls are nearly in line), or for a '
+                             'WallMesh corners="rigid"')
         tie_points: List[Tuple[int, int, float, float]] = []
         order = {pid: f.tied for pid, f in feet.items()}
         if junctions != "tie":
