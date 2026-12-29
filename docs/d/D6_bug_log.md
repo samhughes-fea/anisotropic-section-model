@@ -73,8 +73,8 @@ requests.
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
-| [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #PRNUM | – |
-| [GB-017](#gb-017) | restrained torsion | The Benscoter couplings of the warping deviation with the beam strains depend on where a wall's line is drawn | Fixed | #593, #PRNUM | – |
+| [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #601 | – |
+| [GB-017](#gb-017) | restrained torsion | The Benscoter couplings of the warping deviation with the beam strains depend on where a wall's line is drawn | Fixed | #593, #601 | – |
 | [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depended on the section's axes and the number of elements | Fixed | #593 | – |
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -1451,7 +1451,7 @@ two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind
 
 ### GB-015
 
-**Status:** Fixed for the Benscoter section in #PRNUM, not yet released, found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected. The GBT section's part is not in this fix.
+**Status:** Fixed for the Benscoter section in #601, not yet released, found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected. The GBT section's part is not in this fix.
 
 **Affected versions.** 0.22.0 to 0.25.0, all run, with the same number. Earlier ones: not run.
 
@@ -1487,7 +1487,7 @@ No test drew one section on two sets of lines and compared more than the 6 x 6.
 
 ### GB-017
 
-**Status:** Fixed for the Benscoter section, for `junctions="faces"` in #593 and for the default in #PRNUM, not yet released, found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)).
+**Status:** Fixed for the Benscoter section, for `junctions="faces"` in #593 and for the default in #601, not yet released, found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)).
 
 **Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Others: not run. The default is affected.
 
