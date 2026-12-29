@@ -29,6 +29,10 @@ cuts them from an implicit-geometry-kernel ``BladeGeometry``. The rates are thos
 material fibres in fixed axes, so a section that turns along the beam (pretwist ``k``) adds
 ``r' = k (-z, y)``: the helical fibres' share of the same coupling. Their stretch under a twist
 rate is ``SectionAnalysis.with_pretwist``.
+
+The section keeps its shape. On a thin elliptical tube whose sections do (ribs), the deflections are
+within 2 % of a shell model's up to a chord slope of 0.86 and within 3 % up to 1.1. A tube with nothing to
+hold its shape deflects more than this says, 1.5 times edgewise at a slope of 0.68 (R9 section 3.9).
 """
 
 from __future__ import annotations

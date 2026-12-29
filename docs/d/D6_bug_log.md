@@ -57,6 +57,7 @@ requests.
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
 | [SM-037](#sm-037) | solid engine | Taking plies off a `WallMesh` section (`drop_mesh`, `delamination_release`) gives wrong numbers without a warning; other corner and ply-end calls stop with a bare `KeyError` | Fixed | #572 | Unreleased |
+| [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #PRN | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1031,6 +1032,41 @@ a 2D mesh's `SectionMesh.outline`, which `WallMesh` replaces with its own.
 **Fix.** Each call asks the mesh first and raises a `NotImplementedError` that names it and points to the 2D mesh.
 
 **Check.** `tests/test_wall_mesh.py::test_corners_and_jumps_are_refused_by_name`.
+
+### SM-042
+
+**Status:** Fixed (#PRN), found 2026-12-29 ([#582](https://github.com/samhughes-fea/anisotropic-section-model/issues/582)). The fix is a warning:
+the limit is the theory's and stays.
+
+**Affected versions.** 0.20.0 to 0.25.0, all run. In 0.18.0 and 0.19.0 the tapered solve was not reached (SM-002).
+
+**Symptom.** `SolidSectionAnalysis(mesh, taper_rates=)` on a steep, thin closed section gives compliances that are
+several times too large, without a warning. `SolidSectionAnalysis.between` does the same.
+
+**Effect on results.** A made-up thin elliptical tube with a chord slope of up to 0.68 and walls of 6, 12 and 24 mm (R9
+section 3.9): its tip deflection under its own weight is 1.40 times a shell model's edgewise and 1.01 flapwise, against a shell whose
+sections keep their shape. At 2.15 m from the root the edgewise bending compliance is 9 times the prismatic section's, and the
+twist compliance 238 times. `taper_order=2` gives 1.17. Prismatic sections with `solid_section_taper` or `section_taper` are not affected
+(1.01).
+
+**How to reproduce.** The script in [#582](https://github.com/samhughes-fea/anisotropic-section-model/issues/582).
+
+**Root cause.** The solve expands the section's change of shape in the taper, each station deforming as if its neighbours did the
+same. That needs the section to change slowly against its slowest end effect. Here its shape changes at 0.55 per metre and that end effect
+decays at 0.51. Walls of unequal thickness are needed too: they make the taper load the change of shape in bending. With 6 mm all
+round the same tube is within 1 %. Below a tenth of the rate the error falls as the taper squared, on 2D meshes and on `WallMesh`
+alike, so the equations are right to their order. `corners="rigid"` and `"straining"` differ by a tenth.
+
+**Why the tests missed it.** They check gentle tapers of thicker sections: the shape changes at less than a tenth of the slowest decay rate.
+
+**Similar code.** The tapered mode bases, end zones and load corrections start from the same solution, so they raise the same
+warning. The layup derivatives of a tapered section are those of the solution it warns about.
+
+**Fix.** The solve finds the slowest decay rate where the taper's own warping has more than a tenth of a section force's energy, and warns if the
+section changes its shape faster than a tenth of it. The message names the section forces and what to use instead. No result changes. R9 section 3.9 gives the
+limit, its evidence and the range of the Resal coupling.
+
+**Check.** `tests/test_taper_too_fast.py`.
 
 ## GBT and restrained torsion (GB)
 
