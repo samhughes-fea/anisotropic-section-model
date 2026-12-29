@@ -196,6 +196,7 @@ flapwise shear, and put the shear centre too far forward, without a warning. EA,
 | NACA 0012, 3 mm skin | -1.1 % | -1.7 % | -10 mm |
 | NACA 0012, 9 mm skin | -3.4 % | -6.2 % | -28 mm |
 | NACA 0012, 9 mm skin, pinched | -2.3 % | -4.3 % | -20 mm |
+| 12 % thick, 9 mm skin, 10 mm blunt base | -2.2 % | -4.2 % | -20 mm |
 
 **How to reproduce.** The script in [#542](https://github.com/samhughes-fea/anisotropic-section-model/issues/542).
 
@@ -211,12 +212,12 @@ Walls read off a shell mesh (`from_blade_mesh`) or given one by one still have t
 
 **Fix.** Lines across between the two skins wherever they touch, stiff in shear only, with a stiffness that follows from the exact
 solution of a strip whose flow leaves through one face ([R1](../r/R1_thin_wall.md) section 3.10, `thin_walled.skin_contact`). It moves the default
-results of sections whose skins touch at a sharp trailing edge, pressed or pinched. `trailing_edge_bond="omit"` is unchanged.
+results of sections whose skins touch at a trailing edge, sharp or blunt, pressed or pinched. `trailing_edge_bond="omit"` is unchanged.
 On the sections above GJ is within 0.13 %, the shear stiffness within 0.3 % and the shear centre within 1.5 mm.
 The classical values and GBT's distortional modes keep the old path.
 
 **Check.** `tests/test_trailing_edge_thin_vs_solid.py::test_the_torsion_and_shear_of_the_trailing_edge` against the solid section, medial and
-pinched, thin and shear-deformable walls, which fails before the fix, and `tests/test_skin_contact.py`.
+pinched and with a blunt base, thin and shear-deformable walls, which fails before the fix, and `tests/test_skin_contact.py`.
 
 ### TW-008
 

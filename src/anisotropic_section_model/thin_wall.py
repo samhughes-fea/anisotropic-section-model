@@ -136,8 +136,8 @@ class ThinWalledSection:
         face, a cap on one side of a core), whose GJ it reads low. The two are the same for symmetric walls. The classical values
         (``classical``) of a deformable section are those of ``"restrained"``.
     touching:
-        Where two skins touch ahead of a sharp edge, so that shear flow crosses from one to the other
-        (R1 section 3.10). ``"find"`` looks at every edge sharper than 60 degrees where two walls meet;
+        Where two skins touch ahead of a trailing edge, so that shear flow crosses from one to the other
+        (R1 section 3.10). ``"find"`` looks at every edge sharper than 60 degrees where two walls meet, and at blunt ones;
         a ``thin_walled.TouchingSkins`` names the edges, points and walls by index. The constructors that
         read a cut give its trailing edge's. By default no flow crosses between walls given one by one or read off a shell mesh, and a
         ``UserWarning`` says so where it matters; ``"omit"`` leaves the warning out. The
@@ -577,7 +577,7 @@ class ThinWalledSection:
         from anisotropic_section_model.thin_walled import TouchingSkins
 
         if touching == "find":
-            return TouchingSkins.at_sharp_edges(dict(enumerate(self._points)), walls)
+            return TouchingSkins.at_edges(dict(enumerate(self._points)), walls)
         if touching is not None and not isinstance(touching, TouchingSkins):
             raise ValueError(f"touching must be 'find', 'omit' or a TouchingSkins, got {touching!r}")
         return touching
@@ -586,11 +586,13 @@ class ThinWalledSection:
         """Warn where the skins of walls given one by one touch for more than ``_TOUCHING`` of the outline (TW-011)."""
         from anisotropic_section_model.thin_walled import TouchingSkins
 
-        skins = TouchingSkins.at_sharp_edges(geometry.points, geometry.walls)
+        skins = TouchingSkins.at_edges(geometry.points, geometry.walls)
         found = {p: share for p, share in skins.share(geometry, laminates).items() if share > _TOUCHING}
         if found:
-            x, y = point_from_swapped(self._points[max(found, key=lambda p: found[p])])
-            warnings.warn(f"the two skins touch near the sharp edge at ({x:.4g}, {y:.4g}), over {100.0 * max(found.values()):.1f} % of the "
+            edge = max(found, key=lambda p: found[p])
+            corners = [point_from_swapped(self._points[p]) for p in (edge if isinstance(edge, tuple) else (edge,))]
+            x, y = np.mean(corners, axis=0)
+            warnings.warn(f"the two skins touch near the edge at ({x:.4g}, {y:.4g}), over {100.0 * max(found.values()):.1f} % of the "
                           "walls' length, and no shear flow crosses between them there: the section is too soft in "
                           "torsion and flapwise shear, by about as much, and its shear centre is off (R1 section 3.10). "
                           "touching='find' lets it cross, touching='omit' keeps this result without the warning",

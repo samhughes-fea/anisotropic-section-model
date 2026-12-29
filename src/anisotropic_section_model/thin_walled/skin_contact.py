@@ -28,7 +28,7 @@ bending and no mass, which are the walls' already. The derivation is in
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, Dict, List, Mapping, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Dict, List, Mapping, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -36,11 +36,16 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.thin_walled.laminate import WallLaminate
     from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry, MidlineWall
 
-__all__ = ["SkinContact", "TouchingSkins", "sharp_edges", "skin_contacts"]
+__all__ = ["SkinContact", "TouchingSkins", "blunt_edges", "sharp_edges", "skin_contacts"]
+
+# a trailing edge whose skins may touch: the point where they meet, or the two corners of a blunt one
+Edge = Union[int, Tuple[int, int]]
 
 #: two walls that leave their common point at less than this angle [degrees] are the two sides of
 #: a trailing edge; wider, and the point is a corner of the outline
 SHARPEST = 60.0
+#: a point where the outline turns by more than this [degrees] is a corner, such as a blunt edge's two
+CORNER = 45.0
 #: how much further shear flow runs, in thicknesses, before it has crossed from a skin to the one it
 #: touches: ``2 ln 2 / pi``, of a strip that slides on one half of its face and is held on the other
 CROSSING = 2.0 * float(np.log(2.0)) / float(np.pi)
@@ -48,12 +53,13 @@ CROSSING = 2.0 * float(np.log(2.0)) / float(np.pi)
 
 @dataclass(frozen=True)
 class TouchingSkins:
-    """The sharp edges of a section whose two skins may touch ahead of them.
+    """The trailing edges of a section whose two skins may touch ahead of them.
 
     Attributes
     ----------
-    edges : tuple of int
-        Section points (ids) where two walls, and no others but a bond's, close to a sharp edge.
+    edges : tuple of int or (int, int)
+        Per edge its section point (id), where two walls, and no others but a bond's, close to a sharp edge.
+        For a blunt edge, its two corners, between which the base's walls run.
     spare : dict int -> float
         Wall id to how much further its material would reach into the section [m] than its laminate
         does: what a skin pressed into the room it has was thinned by. The skins touch where the
@@ -62,7 +68,7 @@ class TouchingSkins:
         Ids of the walls that run on from an edge (a trailing-edge bond), which are no skins.
     """
 
-    edges: Tuple[int, ...]
+    edges: Tuple[Edge, ...]
     spare: Mapping[int, float] = field(default_factory=dict)
     bond: Tuple[int, ...] = ()
 
@@ -71,27 +77,35 @@ class TouchingSkins:
     crossing: ClassVar[float] = CROSSING
 
     @classmethod
-    def at_sharp_edges(cls, points: Mapping[int, Any], walls: Sequence["MidlineWall"]) -> "TouchingSkins":
-        """The sharp edges found among ``walls``: points where two walls close to one, and nothing else meets."""
-        return cls(sharp_edges(points, walls))
+    def at_edges(cls, points: Mapping[int, Any], walls: Sequence["MidlineWall"]) -> "TouchingSkins":
+        """The edges found among ``walls``: points where two walls, and no others, close to a sharp edge, and the
+        corners of blunt ones (``sharp_edges``, ``blunt_edges``)."""
+        return cls((*sharp_edges(points, walls), *blunt_edges(points, walls)))
 
     def renumbered(self, point: Callable[[int], int], wall: Callable[[int], int]) -> "TouchingSkins":
         """The same edges with other point and wall ids."""
-        return TouchingSkins(tuple(point(p) for p in self.edges), {wall(k): v for k, v in self.spare.items()},
+        edges = tuple((point(p[0]), point(p[1])) if isinstance(p, tuple) else point(p) for p in self.edges)
+        return TouchingSkins(edges, {wall(k): v for k, v in self.spare.items()},
                              tuple(wall(k) for k in self.bond))
+
+    def points(self) -> Tuple[int, ...]:
+        """The ids of the section points that ``edges`` names."""
+        return tuple(p for e in self.edges for p in (e if isinstance(e, tuple) else (e,)))
 
     def contacts(self, section: "MidlineGeometry", laminates: Mapping[int, "WallLaminate"]) -> List["SkinContact"]:
         """Where the walls of ``section`` with ``laminates`` touch."""
         walls = [w for w in section.walls if w.wall_id not in self.bond]
         found: List[SkinContact] = []
         for edge in self.edges:
-            found += skin_contacts(section.points, walls, edge,
+            new = skin_contacts(section.points, walls, edge,
                                    lambda w, top: self.spare.get(w.wall_id, 0.0) + float(
                                        laminates[w.laminate_id].interfaces[-1] if top else -laminates[w.laminate_id].interfaces[0]),
                                    lambda w: laminates[w.laminate_id])
+            known = {frozenset((c.wall_a, c.wall_b)) for c in found}     # skins that touch from one edge to the other
+            found += [c for c in new if frozenset((c.wall_a, c.wall_b)) not in known]
         return found
 
-    def share(self, section: "MidlineGeometry", laminates: Mapping[int, "WallLaminate"]) -> Dict[int, float]:
+    def share(self, section: "MidlineGeometry", laminates: Mapping[int, "WallLaminate"]) -> Dict[Edge, float]:
         """The edges whose skins touch, with how long they touch, on both sides together, over the length of all
         the walls. Without lines across, thin walls are too soft in torsion by half to three quarters of that, and
         in flapwise shear by up to one and a half times it (one-cell sections of skins alone)."""
@@ -130,7 +144,8 @@ class SkinContact:
 class _Skin:
     """One skin as a path that leaves the trailing-edge vertex, up to its first joint or free end."""
 
-    def __init__(self, points: Mapping[int, Any], first: "MidlineWall", vertex: int, at: Mapping[int, List["MidlineWall"]]) -> None:
+    def __init__(self, points: Mapping[int, Any], first: "MidlineWall", vertex: int, at: Mapping[int, List["MidlineWall"]],
+                 other: int) -> None:
         self.walls: List["MidlineWall"] = []    # in order from the vertex
         self.forward: List[bool] = []           # whether each runs away from it
         here, k = vertex, first
@@ -139,7 +154,7 @@ class _Skin:
             self.forward.append(k.start == here)
             here = k.end if k.start == here else k.start
             onward = [j for j in at[here] if j is not k]
-            if len(onward) != 1 or here == vertex:
+            if len(onward) != 1 or here in (vertex, other):
                 break
             k = onward[0]
         P = [points[vertex]]
@@ -147,7 +162,7 @@ class _Skin:
             P.append(points[k.end if forward else k.start])
         self.points = np.array(P)
         self.arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(self.points, axis=0), axis=1))])
-        if here == vertex:                      # right round a section without webs: this skin is half of it
+        if here in (vertex, other):             # right round a section without webs: this skin is half of it
             n = max(1, int(np.searchsorted(self.arc, (0.5 + 1e-9) * self.arc[-1], side="right")) - 1)
             self.walls, self.forward = self.walls[:n], self.forward[:n]
             self.points, self.arc = self.points[:n + 1], self.arc[:n + 1]
@@ -199,9 +214,78 @@ def sharp_edges(points: Mapping[int, Any], walls: Sequence["MidlineWall"]) -> Tu
     return tuple(p for p, there in _joined(walls).items() if _is_sharp(points, p, there))
 
 
-def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], vertex: int,
+def _angle(u: np.ndarray, v: np.ndarray) -> float:
+    """The angle between two directions [degrees]."""
+    return float(np.degrees(np.arctan2(abs(u[0] * v[1] - u[1] * v[0]), u @ v)))
+
+
+def blunt_edges(points: Mapping[int, Any], walls: Sequence["MidlineWall"]) -> Tuple[Tuple[int, int], ...]:
+    """The two corners of each blunt edge: a base that turns a corner at both ends into two skins which close
+    towards it, and is shorter than either. Whether the skins touch is for the laminates to say."""
+    at = _joined(walls)
+    X = {p: np.asarray(points[p], float) for p in at}
+
+    def away(p: int, w: "MidlineWall") -> np.ndarray:
+        return X[w.end if w.start == p else w.start] - X[p]
+
+    corners = {p for p, there in at.items() if len(there) == 2 and _angle(away(p, there[0]), -away(p, there[1])) > CORNER}
+
+    def run(p: int, w: "MidlineWall") -> Tuple[int, "MidlineWall", float]:
+        """From the corner ``p`` along ``w`` to the next corner, joint or free end: the point, the last wall, the length."""
+        here, length = p, 0.0
+        while True:
+            length += float(np.linalg.norm(away(here, w)))
+            here = w.end if w.start == here else w.start
+            if here in corners or len(at[here]) != 2:
+                return here, w, length
+            w = next(k for k in at[here] if k is not w)
+
+    out = []
+    for p in sorted(corners):
+        for base in at[p]:
+            q, last, length = run(p, base)
+            if q not in corners or q <= p:
+                continue
+            skins = [next(k for k in at[c] if k is not w) for c, w in ((p, base), (q, last))]
+            u, v = away(p, skins[0]), away(q, skins[1])
+            u, v = u / np.linalg.norm(u), v / np.linalg.norm(v)
+            if (_angle(u, v) < SHARPEST and (v - u) @ (X[q] - X[p]) > -1e-9 * length
+                    and length < min(run(p, skins[0])[2], run(q, skins[1])[2])):
+                out.append((p, q))
+    return tuple(out)
+
+
+def _skins_of(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edge: Edge) -> Any:
+    """The two skins that leave ``edge``, or ``None`` where it is no edge of two skins."""
+    at = _joined(walls)
+    if not isinstance(edge, tuple):
+        if not _is_sharp(points, edge, at.get(edge, [])):
+            return None
+        return tuple(_Skin(points, w, edge, at, edge) for w in at[edge])
+    if edge not in blunt_edges(points, walls) and edge[::-1] not in blunt_edges(points, walls):
+        return None
+    p, q = edge
+    return _Skin(points, _leaves(points, at, p, q), p, at, q), _Skin(points, _leaves(points, at, q, p), q, at, p)
+
+
+def _leaves(points: Mapping[int, Any], at: Mapping[int, List["MidlineWall"]], p: int, q: int) -> "MidlineWall":
+    """The wall of the skin at the corner ``p`` of a blunt edge, not of the base that runs to the corner ``q``."""
+    def base(w: "MidlineWall") -> float:
+        here, length = p, 0.0
+        while True:
+            length += float(np.linalg.norm(np.asarray(points[w.end]) - np.asarray(points[w.start])))
+            here = w.end if w.start == here else w.start
+            if here == q or here == p or len(at[here]) != 2:
+                return length if here == q else np.inf
+            w = next(k for k in at[here] if k is not w)
+
+    first, second = at[p]
+    return second if base(first) < base(second) else first
+
+
+def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edge: Edge,
                   depth: Callable[["MidlineWall", bool], float], laminate: Callable[["MidlineWall"], Any]) -> List[SkinContact]:
-    """The parts of the two walls that meet at ``vertex``, and of those that carry them on, that touch.
+    """The parts of the two walls that meet at ``edge``, and of those that carry them on, that touch.
 
     Parameters
     ----------
@@ -209,8 +293,8 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], ver
         Section points by id.
     walls : sequence of MidlineWall
         Without a bond that runs on from the edge.
-    vertex : int
-        The sharp edge's point.
+    edge : int or (int, int)
+        The sharp edge's point, or the two corners of a blunt one (``blunt_edges``).
     depth : callable
         ``depth(wall, top)``: how far the wall's material reaches from its reference line to the inside
         of the section [m], which is the side its normal points to if ``top``.
@@ -220,16 +304,16 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], ver
     Returns
     -------
     list of SkinContact
-        In order from the vertex; empty where the vertex is no sharp edge (a corner of a blunt
-        trailing edge, a free end) or the skins do not touch. Each skin counts up to its first joint
+        In order from the edge; empty where ``edge`` is none (one corner of a blunt trailing edge,
+        a free end) or the skins do not touch there. Each skin counts up to its first joint
         with a third wall.
     """
-    at = _joined(walls)
-    if not _is_sharp(points, vertex, at.get(vertex, [])):
+    skins = _skins_of(points, walls, edge)
+    if skins is None:
         return []
-    a, b = (_Skin(points, w, vertex, at) for w in at[vertex])
-    ways = a.points[1] - a.points[0], b.points[1] - b.points[0]
-    turn = bool(ways[0][0] * ways[1][1] - ways[0][1] * ways[1][0] > 0.0)      # whether ``b`` lies to the left of ``a``
+    a, b = skins
+    way, over = a.points[1] - a.points[0], b.points[1] - a.points[0]
+    turn = bool(way[0] * over[1] - way[1] * over[0] > 0.0)      # whether ``b`` lies to the left of ``a``
     reach = _reach(a, b, lambda skin, i: depth(skin.walls[i], skin.forward[i] == (turn if skin is a else not turn)))
     if reach is None:
         return []
@@ -267,6 +351,8 @@ def _reach(a: _Skin, b: _Skin, depth: Callable[[_Skin, int], float]) -> Any:
         lean = np.sqrt(max(1.0 - (float(d @ run) / distance) ** 2, 0.25)) if distance > 0.0 else 1.0   # to the skins' normals
         return distance / lean - depth(a, i) - depth(b, j), t
 
+    if gap(0.0)[0] > 0.0:                       # a base too high for the skins to touch
+        return None
     last = 0.0
     for s in a.arc[1:]:
         if gap(s)[0] > 0.0:

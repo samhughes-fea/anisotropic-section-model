@@ -303,9 +303,10 @@ def _on_walls(g: GeometrySection, middle: GeometrySection, mid: _Outline, ends: 
     if touching is not None:
         # the same edges, at the points nearest to them, and each wall's spare from the wall it is read from
         at = np.array([points[p] for p in sorted(points)])
-        near = {e: sorted(points)[int(np.argmin(np.linalg.norm(at - g.section.points[e], axis=1)))] for e in touching.edges}
+        near = {e: sorted(points)[int(np.argmin(np.linalg.norm(at - g.section.points[e], axis=1)))] for e in touching.points()}
         spare = {k: touching.spare[wid] for k, (_, _, (cut, _, wid)) in enumerate(rows, start=1) if cut is g and wid in touching.spare}
         bond = tuple(k for k, (_, _, (_, _, wid)) in enumerate(rows, start=1) if wid in touching.bond)
-        touching = TouchingSkins(tuple(near.values()), spare, bond)
+        edges = TouchingSkins(touching.edges).renumbered(near.__getitem__, int).edges
+        touching = TouchingSkins(edges, spare, bond)
     section = MidlineGeometry(points, walls, laminates.keys(), section_id=g.section.section_id, touching=touching)
     return GeometrySection(section, laminates, names, layers, stacks, g.origin, g.z)

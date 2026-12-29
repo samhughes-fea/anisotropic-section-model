@@ -1935,12 +1935,13 @@
   },
   "anisotropic_section_model.thin_walled.TouchingSkins": {
    "kind": "class",
-   "signature": "(edges: 'Tuple[int, ...]', spare: 'Mapping[int, float]' = <factory>, bond: 'Tuple[int, ...]' = ()) -> None",
+   "signature": "(edges: 'Tuple[Edge, ...]', spare: 'Mapping[int, float]' = <factory>, bond: 'Tuple[int, ...]' = ()) -> None",
    "members": {
-    "at_sharp_edges": "classmethod (cls, points: 'Mapping[int, Any]', walls: \"Sequence['MidlineWall']\") -> \"'TouchingSkins'\"",
+    "at_edges": "classmethod (cls, points: 'Mapping[int, Any]', walls: \"Sequence['MidlineWall']\") -> \"'TouchingSkins'\"",
     "contacts": "(self, section: \"'MidlineGeometry'\", laminates: \"Mapping[int, 'WallLaminate']\") -> \"List['SkinContact']\"",
+    "points": "(self) -> 'Tuple[int, ...]'",
     "renumbered": "(self, point: 'Callable[[int], int]', wall: 'Callable[[int], int]') -> \"'TouchingSkins'\"",
-    "share": "(self, section: \"'MidlineGeometry'\", laminates: \"Mapping[int, 'WallLaminate']\") -> 'Dict[int, float]'"
+    "share": "(self, section: \"'MidlineGeometry'\", laminates: \"Mapping[int, 'WallLaminate']\") -> 'Dict[Edge, float]'"
    },
    "attributes": [
     "bond",

@@ -116,7 +116,7 @@ class MidlineGeometry:
             if self.length(w) <= 1e-12 * scale:
                 raise ValueError(f"{tag}: wall {w.wall_id} has zero length")
         if self.touching is not None:
-            unknown = sorted(set(self.touching.edges) - set(self.points))
+            unknown = sorted(set(self.touching.points()) - set(self.points))
             if unknown:
                 raise ValueError(f"{tag}: touching skins name unknown points {unknown}")
 
