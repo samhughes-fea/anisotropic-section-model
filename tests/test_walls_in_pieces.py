@@ -11,7 +11,7 @@ import pytest
 from scipy.linalg import eigh
 from test_thin_walled_junctions import CARBON, GLASS, H, _box, _cap, _diagonal, _web
 
-from anisotropic_section_model.solid import SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.thin_walled import (CrossSectionModes, MidlineGeometry, MidlineWall,
                                                    TaperedCrossSectionModes, ThinWalledSectionAnalysis, WallLaminate,
                                                    make_ply, trimmed_walls, wall_ends)
@@ -359,3 +359,53 @@ def test_joints_with_a_rule_are_not_named():
             warnings.simplefilter("error")
             assert trimmed_walls(_box(lean), LAMINATES).unowned == ()
             _faces(_box(lean))
+
+
+def _meshed(section, laminates=None, along=1):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return SectionMesh.from_thin_walled(section, laminates or LAMINATES, elements_along=along, rows_per_ply=1)
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.25])
+@pytest.mark.parametrize("n", [4, 8, 16])
+def test_the_2d_mesh_of_walls_in_pieces(lean, n):
+    """D6 SM-033 (#528): from 8 pieces on (5 to 7 with leaning webs) the webs' feet were tied into the caps, with 3 %
+    too much mass and 17 % too little flapwise shear stiffness. The meshes differ along the walls: 1 % in shear."""
+    whole, pieces = _meshed(_box(lean), along=16), _meshed(_split(_box(lean), n), along=max(1, 16 // n))
+    assert not pieces.ties and pieces.n_parts() == 1
+    a, b = (SolidSectionAnalysis(m) for m in (pieces, whole))
+    assert a.mass_properties["m"] == pytest.approx(b.mass_properties["m"], rel=1e-9)
+    np.testing.assert_allclose(_diagonal(a.stiffness), _diagonal(b.stiffness), rtol=0.01)
+
+
+@pytest.mark.parametrize("lean, piece, on_the_face", [(0.0, 20e-3, True), (0.1, 20e-3, True), (0.0, 4e-3, True), (0.1, 4e-3, False)])
+def test_the_2d_mesh_of_a_foot_on_a_curved_wall_in_pieces(lean, piece, on_the_face):
+    """Points that slide along a curved wall turn its pieces a little; the strips still share their nodes. Where the slid
+    pieces would fold on the inside of the bend, the foot is tied as it was, with a warning."""
+    section, laminates = _arch(lean, 3, 3, piece=piece, turn=5.0), _arch_laminates()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        mesh = SectionMesh.from_thin_walled(section, laminates, elements_along=1)
+    assert mesh.n_parts() == 1
+    named = " ".join(str(w.message) for w in caught)
+    assert on_the_face == (" 7" not in named.split("run to the point")[0])
+
+
+def test_the_nodes_of_slid_pieces_move_with_the_plies():
+    """``velocities`` hold the points between the pieces, and the area changes as that of whole walls."""
+    def area_rate(mesh, key):
+        v = mesh.velocities[key]
+        return sum(q.weight * np.sum(q.dN * v[q.nodes].T) for q in mesh.quadrature_points())
+
+    pieces, whole = _meshed(_split(_box(0.25), 16)), _meshed(_box(0.25), along=4)
+    assert len(pieces.velocities) == 5
+    for key in pieces.velocities:
+        assert area_rate(pieces, key) == pytest.approx(area_rate(whole, key), rel=1e-8)
+
+
+def test_the_2d_mesh_names_the_walls_it_leaves_overlapping():
+    points = {1: (0, 0), 2: (0.5, 0), 3: (-0.25, 0.433), 4: (-0.25, -0.433)}
+    section = MidlineGeometry(points, [MidlineWall(i, 1, i + 1, 1) for i in (1, 2, 3)])
+    with pytest.warns(UserWarning, match="section points 1 run to the point and are tied"):
+        SectionMesh.from_thin_walled(section, {1: WallLaminate([make_ply(GLASS, 5e-3, 0)])}, elements_along=2)

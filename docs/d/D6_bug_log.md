@@ -56,7 +56,7 @@ requests.
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
-| [SM-033](#sm-033) | solid mesh | `SectionMesh.from_thin_walled` ties web feet, without a warning, where walls are drawn in short pieces | Open | – | – |
+| [SM-033](#sm-033) | solid mesh | `SectionMesh.from_thin_walled` ties web feet, without a warning, where walls are drawn in short pieces | Fixed | #PRNUM | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1034,7 +1034,7 @@ entry in the stiffness), they keep their values to round-off.
 
 ### SM-033
 
-**Status:** Open, found 2026-12-29 ([#528](https://github.com/samhughes-fea/anisotropic-section-model/issues/528)).
+**Status:** Fixed, not yet released, found 2026-12-29 ([#528](https://github.com/samhughes-fea/anisotropic-section-model/issues/528)).
 
 **Affected versions.** 0.22.0 to 0.25.0. Before 0.22.0 every web was tied ([SM-022](#sm-022)).
 
@@ -1048,11 +1048,30 @@ leaning webs it starts at fewer pieces (7 there, not 4), and the errors are 3.7 
 **Root cause.** `solid.mesh._wall_feet` leaves a joint to the ties where a wall would keep less than a fifth of its length,
 and takes the length of the drawn piece at the joint. A leaning web's foot also has to fit on one piece of the wall under it.
 
-**What rests on it.** One worked example, no test or tolerance. Every test file that calls the mesher and the 24 examples that use it or the option were run with a trace. Example 46 (thin walls
-against PreComp) meshes a section of 470 walls whose five web feet stand on pieces of 2 to 4 mm and are tied, so its 2D
-reference counts the webs' feet twice. How much that moves its comparison is not known yet. `tests/test_wall_feet.py` has a joint without room on purpose.
+**Fix.** Pieces of one laminate that carry on through mitred points, each within 30° of the one before, are one wall here too, and the whole
+wall has to have the room (`solid.drawn_pieces`). The points between its pieces slide along it so that every piece keeps a strip of its own. Where a slid piece
+would fold on the inside of a tight bend the foot is left to the ties, as before. Walls that overlap and are tied are now named in a `UserWarning`: joints without room,
+three or more walls with no two that carry on, four or more walls. Meshes whose feet all had room are the same, bit for bit.
 
-**Workaround.** Draw each straight wall in one piece and use `elements_along`.
+| Box of [TW-009](#tw-009), flapwise shear stiffness [N] | before | after |
+|---|---|---|
+| upright webs, 1 to 7 pieces per wall | 2.504e8 to 2.509e8 | the same |
+| upright webs, 8 | 2.074e8 | 2.504e8 |
+| upright webs, 16 and 33 | tied | 2.491e8, 2.486e8 |
+| leaning webs, 7 | 1.554e8 | 1.920e8 |
+
+The rest of the spread is the finer mesh along the walls.
+
+**Stored results.** Worked example 46 (thin walls against PreComp) moves. Its section is drawn in 470 walls, and both feet of the front web stood on pieces of 2 to 7 mm, tied. Its 2D reference is now
+0.3 % lighter, 0.3 to 0.4 % softer in extension and bending, 1.1 % in torsion and 2.9 % in flapwise shear, and its shear centre moves by 10 mm. Every check of the example still holds at
+its tolerance. No other example, no V page, no golden number and no tolerance rests on such a mesh: every test file that calls the mesher and the 24 examples that
+use it were run with a trace. Whether a stored tidalshell result does is not known yet.
+
+**Why the tests missed it.** They mesh walls drawn in one piece; the joint without room in `tests/test_wall_feet.py` was there on purpose.
+
+**Regression tests.** `tests/test_walls_in_pieces.py`: 4 to 16 pieces per wall against one, feet on curved walls, the nodes' velocities with the ply thicknesses, the warning.
+
+**Workaround.** Before the fix: draw each straight wall in one piece and use `elements_along`.
 
 ## GBT and restrained torsion (GB)
 
