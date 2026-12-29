@@ -55,7 +55,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.gbt_alignment import MIN_MATCH, GBTFields, metric_turn
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
-from anisotropic_section_model.thin_walled.junctions import shared_joints
+from anisotropic_section_model.thin_walled.junctions import shared_joints, trimmed_walls
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
 __all__ = ["TaperedCrossSectionModes"]
@@ -146,17 +146,23 @@ class TaperedCrossSectionModes:
 
         def rebuilt(station: CrossSectionModes, other: Optional[ThinWalledSectionAnalysis]) -> CrossSectionModes:
             an = station.analysis._joined_as(joints, other)
-            if other is None and an._ends == station.analysis._ends:
+            if other is None and an._ends == station.analysis._ends and in_place(station.analysis):
                 return station
             if other is not None and set(an._slip_dofs) != set(other._slip_dofs):
                 raise ValueError("a wall meets another at a joint of one station and runs along it at the next: the "
                                  "stations are too far apart, or take junctions=\"points\"")
             return CrossSectionModes(an, wall_theory=station.wall_theory, shear_model=station._shear_model)
 
-        joints = shared_joints([(s.section, s.analysis.laminates) for s in stations], 2)
+        def in_place(a: ThinWalledSectionAnalysis) -> bool:
+            """Whether the pieces of its walls already lie where the shared joints put them."""
+            points = trimmed_walls(a._drawn, a.laminates, joints).section.points
+            return all(np.array_equal(p, a.section.points[pid]) for pid, p in points.items())
+
+        joints = shared_joints([(s.analysis._drawn, s.analysis.laminates) for s in stations], 2)
         middle = rebuilt(stations[2], None)
         mid = middle.analysis
-        return tuple(middle if s is stations[2] else s if joints_of(s.analysis) == joints_of(mid) else rebuilt(s, mid)
+        return tuple(middle if s is stations[2]
+                     else s if joints_of(s.analysis) == joints_of(mid) and in_place(s.analysis) else rebuilt(s, mid)
                      for s in stations)
 
     # ------------------------------------------------------------------ #

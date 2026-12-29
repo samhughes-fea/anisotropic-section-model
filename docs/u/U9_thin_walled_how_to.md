@@ -85,13 +85,29 @@ rigid = ThinWalledSection(points, section.walls, wall_bending="restrained")
 Keep the default, unless you compare with textbook shear flow, which is `"restrained"`. The engine class
 `ThinWalledSectionAnalysis` calls the option `hoop=`.
 
-Where a web stands on a thick cap, the section points put part of the web inside the cap. With
+Where a web stands on a thick cap, the section points put part of the web inside the cap. Where a thick skin is drawn on its
+outside, its laminates do not meet at the corners, and the section is a few per cent too soft in torsion ([U7](U7_limitations.md)). With
 `junctions="faces"` each wall ends where its own material does (R2 section 3.11):
 
 ```python
 faces = ThinWalledSectionAnalysis(geometry, laminates, junctions="faces")
 wall_ends(geometry, laminates)            # {wall: (start, end)}; `clear` is the length inside the wall it meets
 ```
+
+**If it warns that it leaves the walls at some section points running to the point**, a wall there would keep less than a
+fifth of its length, or turns by more than 30° close to the joint. Those points are solved as with `"points"`, and
+all others end at faces. Like the default, that counts the material inside the other
+walls twice. The warning names the first eight points; `trimmed_walls(geometry, laminates).left` has them all. For each:
+
+- **A web drawn in pieces with a sliver of another laminate at its foot.** Only pieces of one `laminate_id` that run the same way
+  count as one wall. Give the sliver the web's laminate and draw it from the same end, and the web has room.
+- **A wall that bends sharply beside the joint.** Draw the bend where the corner is, or with a larger radius, if that is the real shape.
+- **Walls that really are too thick for the space**, such as a short web between thick caps. Redrawing does not help. Solve the section
+  as a 2D mesh (`SectionMesh.from_thin_walled`, or from the geometry) at least once, and use that where the difference
+  matters. The mesher has a warning of its own where it cannot stand a wall on a face either; then mesh the real geometry.
+
+If the points are few and the walls there are thin or short, little is counted twice and the warning can be accepted: compare the mass with
+that of the real section to see how much.
 
 ## Solve a thin-walled section on a curved or twisted beam
 
@@ -199,6 +215,7 @@ sa = SectionAnalysis.from_thin_walled(stations[2], gbt_modes=2,
 sa.tapered                                               # True: the 6 x 6 has the taper's coupling too
 ```
 
+A section that keeps its shape takes `gbt=True` in place of `gbt_modes`. An open one needs its neighbours then too, since its warping changes along the beam.
 All five stations must use the same fixed section axes. At the end of a beam repeat the end station. The coupling of the taper is in the result, so
 `with_taper` refuses it.
 

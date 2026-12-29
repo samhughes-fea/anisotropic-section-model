@@ -255,7 +255,8 @@ E\Gamma = \int\mathbf{a}^\top\,\mathbf{k}_{c,ax}\,\mathbf{a}\,ds,
 \end{equation*}
 
 with $\mathbf{k}_{c,ax}$ the $[\varepsilon_{xx}, \kappa_{xx}]$ block of the wall law. For uncoupled
-walls (R2.14) is (R1.11).
+walls (R2.14) is (R1.11). A wall's end that hangs from its joint by a rigid arm $\mathbf v$ (§3.11) warps by
+$-(\mathbf r\times\mathbf v)$ per unit twist rate more than the joint, and $\omega$ has that part.
 
 ### 3.9 Mass properties
 
@@ -359,7 +360,8 @@ on a skin is a laminate offset from the skin's mid-surface, never a moved wall. 
 **Which wall owns a joint.** Two walls that carry on through a joint, within 30° of a straight
 line, own it; any other wall there is a web that stands on their face, a distance
 $d = n_f/\sin\theta$ from the section point, with $n_f$ the height of that face above the reference
-line and $\theta$ the angle between the walls. Two walls that carry on end at the bisector of their
+line and $\theta$ the angle between the walls. Where the two that carry on are of different thickness, the web stands at the edge of the thicker one, a cap,
+and runs on beside it: $n_f$ is then the nearer of their two faces (bug log TW-010). Two walls that carry on end at the bisector of their
 turn, which shortens a stack laid inside a curved skin by its offset times the turn. Two walls at
 a corner end where their mid-planes meet, and that point is the joint of both, also of a wall whose mid-plane is on its reference
 line (bug log TW-012). With every reference
@@ -412,6 +414,15 @@ the section point instead, the flow would cross the length $a\cot\theta$ of the 
 side of the web: $GA$ moves by 0.2 % for each millimetre under a 70 mm cap, 5 % at 37°. The node is
 an element end of the wall under it, since a flow that enters inside a cubic element is poorly
 carried (2.8 % with one element, 0.8 % with four).
+
+**A wall drawn in pieces** is one wall. Pieces of one laminate that run on the same way, each within 30° of the one before, are taken together:
+it is the whole wall that has to keep a fifth of its length between its ends, and a cut may be deeper than the first
+piece. The points between the pieces then slide along the wall: where the first piece would keep nothing, or less than a fifth of
+its length and of the next one's, the pieces up to twice the depth of the cut share the wall's own
+material evenly. Section points where other walls meet, corners, changes of laminate and all ids stay
+(`trimmed_walls`; `analysis.section` is the section with the points moved). A leaning web's foot is found
+the same way along the pieces of the wall under it, round turns of less than 30°. The stiffness and mass of a straight wall are then those of the wall drawn whole, to
+round-off. A wall that turns by more than 30° over the pieces that share has no one direction there: its joint is left at the section point, with a warning. Before that, a web in short pieces was not trimmed at all (bug log TW-009).
 
 **What it changes** (2D solid sections with the webs standing on the caps' faces as
 reference; a 1.4 m by 0.66 m box, carbon caps laid inside their reference line, $\pm45°$ glass webs;
@@ -1047,6 +1058,20 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   nothing. Second, the ply stresses in the wall's plane are laminate theory's, but the
   transverse shear stresses are uniform through each ply: right in resultant, not in shape.
   Third, the thickness does not change (`strain` has no $\varepsilon_{nn}$).
+- **Shear-deformable walls whose shear flow acts beside their line (3.12).** That of a sandwich web with its face on one side does, and that
+  of any wall drawn at one of its faces. It makes a twisting moment about the line the wall is joined at. At a joint the moment drops to zero, as at the corners of an open section above, and the wall bends out of its plane
+  instead. With $a$, $b$ and $d$ the terms of the inverse of the wall's 6 x 6 $ABD$ for $\gamma_{xs}$ and $\kappa_{xs}$ about that line, $S$ its transverse shear
+  stiffness along the beam and $h$ its height, the wall's shear compliance grows by the part
+
+  $$ r = \frac{b^2}{a\,d - b^2}\,\frac{\tanh x}{x}, \qquad x = \frac{h}{2}\sqrt{S\,d}, \tag{R2.37} $$
+
+  so the wall loses $r/(1+r)$ of its shear stiffness; half of $r$ if one end only meets other walls. A 0.5 m web with 4 mm of ±45° glass on 20 mm
+  of foam loses 55 %, with 3 mm and 1 mm on its two sides 7 %, with 2 mm on each nothing. A web twice as high loses 38 % and 4 %. The section loses
+  the web's share of that: a 1 m x 0.5 m glass box whose web carries half of the shear 33 %. Between skins of ±45° plies only the section comes out too stiff all the same, by 17 % on a
+  1.2 m x 0.4 m box (D6 SM-040). Walls that turn into one another are joined at
+  their mid-planes with `junctions="faces"` and at their section points with `"points"`: there a box of 10 mm aluminium, 0.2 m high and drawn at its faces, is 9 % too
+  soft and an 8 mm [30/−20/10] carbon one up to 28 %. A web is joined at its section points with either. `WallMesh.from_thin_walled` names the walls that lose
+  more than about 5 %, with the number of (R2.37), in a `UserWarning` (D6 SM-040). Kirchhoff walls and the 2D mesh do not have the fault.
 - **Decay rates of shear-deformable walls.** On 4 mm solid laminates and sections of 0.2 to 0.4 m
   the six slowest decaying modes, straight or curved and twisted, are within 3 % of the 2D
   mesh's, and waves along the beam down to 0.8 m long on a 0.4 m box within 4 %. A *sandwich*
@@ -1118,7 +1143,8 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
 - **Walls in separate pieces** have nothing to hold them in place in the section plane, so a
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
-  so does a joint that would leave a wall less than a fifth of its length.
+  so does a joint that would leave a wall less than a fifth of its length, with a warning that names it. With
+  `junctions="faces"` the shear and torsion entries of the GBT stiffness grow with the number of elements along the walls (bug log GB-014, open).
 - **One quadratic element per wall locks.** A shear-deformable wall (3.12) that is one element of order 2 between
   two corners cannot bend with a curvature that changes sign except by shearing through its thickness, so a section
   of such walls is far too stiff when it changes shape: a 1.2 m by 0.6 m box with 8 mm walls has a slowest decay

@@ -105,7 +105,7 @@ torsional, extension and bending warping, shear lag), ``"in-plane deformation"``
 Beam bases against the spectrum (P3)
 -----------------------------------
 A beam theory's restrained modes have decay rates of their own: the exponential solutions
-``X e^{lambda x}`` of its section matrices, a polynomial eigenproblem in ``lambda`` of the
+``X e^{lambda x}`` of its section matrices, an eigenproblem in ``lambda`` of the
 section stiffness alone (no span, no mesh along it). ``gbt_decay_rates`` solves it for a
 GBT stiffness (thin-walled or 2D, strains ``[psi6, b', b, a'', a', a]``) and
 ``benscoter_decay_rates`` for Benscoter's 8 x 8; ``SectionSpectrum.compare`` matches them
@@ -1244,58 +1244,36 @@ class SectionSpectrum:
         return out
 
 
-def _decay_rates(K: npt.NDArray[np.float64], L0: npt.NDArray[np.float64], L1: npt.NDArray[np.float64],
-                 L2: npt.NDArray[np.float64], scale: float) -> npt.NDArray[np.complex128]:
-    """Decaying exponential solutions ``X e^{lambda x}`` of the 1D model with energy
-    ``int e^T K e dx / 2``, ``e = L0 X + L1 X' + L2 X''``: the roots of
-    ``sum_ij (-1)^i L_i^T K L_j lambda^(i+j) X = 0`` (Euler-Lagrange), by companion
-    linearisation in ``mu = lambda scale``. Returns ``Re lambda < 0``, slowest first; the
-    roots at ``lambda = 0`` (the rigid motions and their chains) are left out."""
-    nd = L0.shape[1]
-    Ls = [L0, L1 / scale, L2 / scale ** 2]
-    P = [np.zeros((nd, nd)) for _ in range(5)]
-    for i in range(3):
-        for j in range(3):
-            P[i + j] += (-1) ** i * (Ls[i].T @ K @ Ls[j])
-    deg = 4
-    while deg > 0 and not np.any(P[deg]):
-        deg -= 1
-    N = nd * deg
-    A = np.zeros((N, N))
-    B = np.eye(N)
-    for k in range(deg - 1):
-        A[k * nd:(k + 1) * nd, (k + 1) * nd:(k + 2) * nd] = np.eye(nd)
-    for k in range(deg):
-        A[(deg - 1) * nd:, k * nd:(k + 1) * nd] = -P[k]
-    B[(deg - 1) * nd:, (deg - 1) * nd:] = P[deg]
-    mu = sla.eig(A, B, right=False)
-    mu = mu[np.isfinite(mu)]
-    mu = mu[(mu.real < -1e-4 * np.abs(mu)) & (np.abs(mu) > 1e-3)]
+def _decay_rates(K: npt.NDArray[np.float64], p: int, m: int, scale: float) -> npt.NDArray[np.complex128]:
+    """Decaying exponential solutions of the beam with energy ``int e^T K e dx / 2`` on the
+    strains ``e = [psi6, b'(p), b(p), a''(m), a'(m), a(m)]``: ``Re lambda < 0`` [1/m], slowest first.
+
+    The six section forces ``S`` obey ``S' = T S`` whatever the section, and ``T`` has the
+    eigenvalues 0 and ``+-i |k|`` only (``k`` the beam's curvature), so ``S = 0`` in every
+    solution that decays. The six beam strains are therefore condensed out first. The rigid
+    motions and their chains, twelve roots at zero that round-off scatters (D6 SM-046), go with
+    them, and no root has to be filtered out. What is left is solved as a first-order system in
+    ``b, a, a'`` and their forces (R13.6a), in ``x / scale``."""
+    n_v, n_q = p + m, p + 2 * m
+    if n_q == 0:
+        return np.zeros(0, dtype=np.complex128)
+    K = 0.5 * (K + K.T)
+    A = K[6:, 6:] - K[6:, :6] @ sla.solve(K[:6, :6], K[:6, 6:], assume_a="pos")
+    size = np.repeat([1.0 / scale, 1.0, 1.0 / scale ** 2, 1.0 / scale, 1.0], [p, p, m, m, m])
+    A = 0.5 * (A + A.T) * np.outer(size, size)
+    v = np.r_[0:p, 2 * p:2 * p + m]                                         # b', a''
+    q = np.r_[p:2 * p, 2 * p + 2 * m:2 * p + 3 * m, 2 * p + m:2 * p + 2 * m]  # b, a, a'
+    E = np.zeros((n_q, n_v))                                                # q' = J q + E v
+    E[np.r_[0:p, p + m:n_q], np.arange(n_v)] = 1.0
+    J = np.zeros((n_q, n_q))
+    J[np.arange(p, p + m), np.arange(p + m, n_q)] = 1.0
+    X = sla.solve(A[np.ix_(v, v)], np.hstack([A[np.ix_(v, q)], E.T]), assume_a="pos")
+    F, G = J - E @ X[:, :n_q], E @ X[:, n_q:]
+    H = np.block([[F, G], [A[np.ix_(q, q)] - A[np.ix_(q, v)] @ X[:, :n_q], -F.T]])
+    mu = sla.eigvals(H)
+    mu = mu[mu.real < 0.0]
     mu = mu[np.lexsort((mu.imag, -mu.real))]
     return mu / scale
-
-
-def _beam_rows(ne: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """``L0, L1`` rows of the six beam strains ``[eps, kappa_y, kappa_z, gamma_xy, gamma_xz,
-    phi]`` from ``(u, v, w, theta_x, theta_y, theta_z)`` (engine frame), padded to ``ne``."""
-    L0 = np.zeros((ne, 6))
-    L1 = np.zeros((ne, 6))
-    L1[0, 0] = L1[1, 4] = L1[2, 5] = L1[3, 1] = L1[4, 2] = L1[5, 3] = 1.0
-    L0[3, 5] = -1.0
-    L0[4, 4] = 1.0
-    return L0, L1, np.zeros((ne, 6))
-
-
-def _turning_rows(ne: int, rates: Sequence[float]) -> npt.NDArray[np.float64]:
-    """The turning frame's part ``k x u``, ``k x theta`` of the six beam strains (rows as
-    ``_beam_rows``: ``gamma = (eps, gamma_xy, gamma_xz)`` in rows 0, 3, 4 and
-    ``kappa = (phi, kappa_y, kappa_z)`` in rows 5, 1, 2), padded to ``ne``."""
-    k1, k2, k3 = (float(v) for v in rates)
-    kx = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
-    L0 = np.zeros((ne, 6))
-    L0[np.ix_([0, 3, 4], [0, 1, 2])] = kx
-    L0[np.ix_([5, 1, 2], [3, 4, 5])] = kx
-    return L0
 
 
 def gbt_decay_rates(stiffness: npt.ArrayLike, n_modes: int, scale: float = 1.0,
@@ -1304,34 +1282,17 @@ def gbt_decay_rates(stiffness: npt.ArrayLike, n_modes: int, scale: float = 1.0,
     section stiffness ``stiffness`` on the strains ``[psi6, b'(p), b(p), a''(m), a'(m), a(m)]``
     (``CrossSectionModes.stiffness`` or ``SolidCrossSectionModes.stiffness``, ``m = n_modes``).
     ``scale`` [m] only conditions the eigenproblem (use the section's size, e.g.
-    ``SectionSpectrum.length``). On a curved or twisted beam give its ``initial_curvature``
-    ``(k1, k2, k3)`` (engine frame, as the section was solved): the beam strains are then
-    those of the turning frame, ``u' + k x u + e1 x theta`` and ``theta' + k x theta``, and
-    the cross-section amplitudes are their fields' own (R5 section 3.10); the central roots
-    ``+-i |k|`` are left out with the rigid motions (any root with ``|Re lambda| < 1e-4 |lambda|``)."""
+    ``SectionSpectrum.length``) and does not change the rates. For a curved or twisted beam give
+    the stiffness of the section solved with that curvature: the rates follow from it alone, as
+    the section forces of a decaying solution are zero (R13 section 6a). ``initial_curvature``
+    ``(k1, k2, k3)`` is accepted and makes no difference."""
     K = np.asarray(stiffness, dtype=np.float64)
     m = int(n_modes)
     ne = K.shape[0]
     p = (ne - 6 - 3 * m) // 2
     if 6 + 2 * p + 3 * m != ne or p < 0:
         raise ValueError(f"a GBT stiffness of size {ne} does not have {m} cross-section modes")
-    nd = 6 + p + m
-    b0, b1, _ = _beam_rows(ne)
-    if initial_curvature is not None and any(initial_curvature):
-        b0 = b0 + _turning_rows(ne, initial_curvature)
-    L0 = np.zeros((ne, nd))
-    L1 = np.zeros((ne, nd))
-    L2 = np.zeros((ne, nd))
-    L0[:, :6], L1[:, :6] = b0, b1
-    for j in range(p):
-        L1[6 + j, 6 + j] = 1.0                       # b'
-        L0[6 + p + j, 6 + j] = 1.0                   # b
-    r = 6 + 2 * p
-    for k in range(m):
-        L2[r + k, 6 + p + k] = 1.0                   # a''
-        L1[r + m + k, 6 + p + k] = 1.0               # a'
-        L0[r + 2 * m + k, 6 + p + k] = 1.0           # a
-    return _decay_rates(K, L0, L1, L2, scale)
+    return _decay_rates(K, p, m, scale)
 
 
 def benscoter_decay_rates(benscoter_stiffness: npt.ArrayLike, scale: float = 1.0) -> npt.NDArray[np.complex128]:
@@ -1343,14 +1304,9 @@ def benscoter_decay_rates(benscoter_stiffness: npt.ArrayLike, scale: float = 1.0
     K = np.asarray(benscoter_stiffness, dtype=np.float64)
     if K.shape != (8, 8):
         raise ValueError("benscoter_stiffness must be 8 x 8")
-    b0, b1, _ = _beam_rows(8)
-    L0 = np.zeros((8, 7))
-    L1 = np.zeros((8, 7))
-    L0[:, :6], L1[:, :6] = b0, b1
-    L0[6, 6] = 1.0
-    L1[6, 3] = -1.0
-    L1[7, 6] = 1.0
-    return _decay_rates(K, L0, L1, np.zeros((8, 7)), scale)
+    T = np.eye(8)[:, [0, 1, 2, 3, 4, 5, 7, 6]]       # strains from [psi6, psi', psi]
+    T[6, 5] = -1.0                                   # d = psi - theta_x'
+    return _decay_rates(T.T @ K @ T, 1, 0, scale)
 
 
 def _tensor(v: npt.ArrayLike, engineering: bool) -> npt.NDArray[np.complex128]:

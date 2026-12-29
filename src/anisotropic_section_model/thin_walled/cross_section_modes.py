@@ -76,15 +76,17 @@ CrossSectionModes.
 
 from __future__ import annotations
 
+import warnings
 from functools import cached_property
 from typing import Dict, List, Tuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.linalg import eigh, null_space, qr, solve_triangular, svd
+from scipy.linalg import eigh, null_space, qr, solve_continuous_are, solve_triangular, svd
 
 from laminate_constitutive_model import FSDTModel
 
+from anisotropic_section_model._mode_sign import mode_signs
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
@@ -101,6 +103,12 @@ _SV_FIELD_TOL = 1e-10
 #: The shortest wall element, as a fraction of the section's size, that the distortional
 #: modes resolve: the round-off of a wall's curvature grows as ``1 / le^2``.
 _MIN_ELEMENT = 1e-6
+#: A mode bends a wall that sits off its reference line too stiffly along the beam (D6 GB-025). From this ratio on the
+#: section warns: that of a uniform wall a tenth of its thickness off the line, whose buckling load is then 5 % too high.
+_SLID = 1.12
+#: A clamp takes some of a beam's length out of its twist. A section without all its shear-lag modes warns when it takes more
+#: than they do by this fraction of the section's size (D6 GB-029): a beam of five such sizes then twists 5 % too little.
+_CLAMP_EXCESS = 0.25
 
 
 def ring_shear_stiffness(laminate, model=None) -> float:
@@ -164,7 +172,7 @@ class CrossSectionModes:
             raise NotImplementedError("cross-section modes of a section solved with initial_curvature are "
                                       "not available yet; build them on the straight section")
         if analysis.hoop != "restrained":
-            analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
+            analysis = ThinWalledSectionAnalysis(analysis._drawn, analysis.laminates, hoop="restrained",
                                                  n_sub=analysis.n_sub, junctions=analysis.junctions)
         self.analysis = analysis
         self.section = analysis.section
@@ -203,6 +211,13 @@ class CrossSectionModes:
             for k in range(1, len(an._breaks[w.wall_id]) - 1):
                 xy.append(a + an._breaks[w.wall_id][k] * sec.tangent(w))
                 between[(w.wall_id, k)] = len(xy) - 1
+
+        def under(host: int, k: int) -> int:
+            """The node of wall ``host`` that another wall's end stands on."""
+            wall = sec.wall(host)
+            ends = {0: wall.start, len(an._breaks[host]) - 1: wall.end}
+            return node_of_point[ends[k]] if k in ends else between[(host, k)]
+
         self._elements: List[Dict] = []
         self._wall_elements: Dict[int, List[int]] = {}
         for w in sec.walls:
@@ -210,9 +225,12 @@ class CrossSectionModes:
             t, n = sec.tangent(w), sec.normal(w)
             ends = an._breaks[w.wall_id]
             last = len(ends) - 2
-            joints = [between[an._stands[(w.wall_id, e)]] if (w.wall_id, e) in an._stands
+            joints = [under(*an._stands[(w.wall_id, e)]) if (w.wall_id, e) in an._stands
                       else node_of_point[w.end if e else w.start] for e in (0, 1)]
             nodes = [joints[0]] + [between[(w.wall_id, k)] for k in range(1, last + 1)] + [joints[1]]
+            for e, node in enumerate(joints):
+                if (w.wall_id, e) not in an._stands and an._ends[w.wall_id][e].rise:
+                    xy[node] = an._frame_node(w, e * (last + 1))      # a corner's joint is where the mid-planes meet
             self._wall_elements[w.wall_id] = []
             for k in range(last + 1):
                 le = float(ends[k + 1] - ends[k])
@@ -438,7 +456,7 @@ class CrossSectionModes:
             q = X[self._element_dofs(e)]
             peak = np.maximum(peak, np.maximum(np.abs(f["v"] @ q), np.abs(f["w"] @ q)))
         X = X / peak
-        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
+        return X * mode_signs(X)
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.float64]:
@@ -474,7 +492,23 @@ class CrossSectionModes:
             B += wt * (E0.T @ K @ E0 + self._shear[lid] * np.outer(g, g))
         return {"C": C, "D": D, "B": B}
 
+    @cached_property
+    def _slid_walls(self) -> List[int]:
+        """Walls whose laminate sits so far off its reference line that a mode bends it as more than
+        ``_SLID`` times its own stiffness along the beam (D6 GB-025)."""
+        def slid(lam) -> bool:
+            A, B, D = lam.A(), lam.B(), lam.D()
+            e = 2.0 * B[2, 2] / A[2, 2] - B[1, 1] / A[1, 1]       # the shear's plane and the hoop force's
+            return bool(A[0, 0] * e**2 > (_SLID - 1.0) * (D[0, 0] - B[0, 0] ** 2 / A[0, 0]))
+        off = {k for k, lam in self.analysis.laminates.items() if slid(lam)}
+        return [w.wall_id for w in self.section.walls if w.laminate_id in off]
+
     def _check(self, n_modes: int) -> npt.NDArray[np.float64]:
+        if n_modes > 0 and self._slid_walls:
+            walls = ", ".join(map(str, self._slid_walls[:6])) + (" and others" if len(self._slid_walls) > 6 else "")
+            warnings.warn(f"the laminates of walls {walls} sit off their reference lines, which makes distortional modes too stiff: "
+                          "local buckling loads can come out up to 1.8 times too high, on the unsafe side (D6 GB-025). Draw the "
+                          "lines on the walls' mid-planes; shear-lag modes take off only a part of it", UserWarning, stacklevel=3)
         if n_modes < 0 or n_modes > self.n_modes:
             raise ValueError(f"asked for {n_modes} cross-section modes; the section has {self.n_modes}")
         return self._modes[1][:, :n_modes]
@@ -549,7 +583,7 @@ class CrossSectionModes:
             X = np.zeros((an.n_dof, 0))
         Om = np.hstack([Wsv, X])
         Om = Om / np.abs(Om).max(axis=0)
-        Om = Om * np.sign(Om[np.argmax(np.abs(Om), axis=0), np.arange(Om.shape[1])])
+        Om = Om * mode_signs(Om)
         mu = np.einsum("ik,ij,jk->k", Om, E, Om) / np.einsum("ik,ij,jk->k", Om, A, Om)
         return Om, Wsv.shape[1], mu
 
@@ -580,6 +614,78 @@ class CrossSectionModes:
     def n_warping(self, n_shear: int = 0) -> int:
         """Warping amplitudes per node for ``n_shear`` extra shear-lag modes."""
         return self.n_sv_warping + n_shear
+
+    def _warn_of_stiff_clamps(self, n_shear: int) -> None:
+        """Warn where the section twists too little near a clamp for want of shear-lag modes (D6 GB-029)."""
+        excess = self.clamp_excess(n_shear)
+        if excess > _CLAMP_EXCESS:
+            warnings.warn(f"with {n_shear} shear-lag modes this section is too stiff in torsion near a clamp (D6 GB-029): each clamp takes "
+                          f"{excess:.2g} section sizes too much out of a beam's twisting length. Ask for all {self.n_shear_modes} shear-lag "
+                          "modes (gbt_shear_modes)", UserWarning, stacklevel=3)
+
+    def clamp_excess(self, n_shear: int = 0) -> float:
+        """How much more of a beam's length a clamp takes out of its twist with ``n_shear`` shear-lag modes than it should, by
+        the section's size. Zero when nothing is missing.
+
+        In a uniform beam under a torque the warping amplitudes ``b`` stand at ``b_u``. A clamp holds them at zero, and the energy of
+        their way back to ``b_u`` is the twist that is lost. Its equation ``G_aa b'' + Q b' - G_bb b = 0`` (``K`` with the beam
+        strains condensed out, ``a`` for ``b'``, ``Q = G_ab - G_ba``) sends ``b_u`` first into ``G_bb^-1 Q b_u``. Where the warping
+        that the section carries does not hold that one field the clamp is too stiff. It stands for all the shear-lag modes here: the
+        difference is within 5 % of theirs where it matters."""
+        if n_shear >= self.n_shear_modes or self.n_warping(n_shear) == 0:
+            return 0.0
+        n, N, no_modes = self.n_warping(n_shear), self.n_warping(self.n_shear_modes), self._check(0)
+        every = self._check_warping(self.n_shear_modes)
+
+        def stiffness(Om, kept):
+            """The columns of the beam strains and of the first ``kept`` fields of ``Om``, and the diagonal of the block of ``b``."""
+            p = Om.shape[1]
+            some = np.r_[:6 + kept, 6 + p:6 + p + kept]
+            K, own = np.zeros((6 + 2 * p, 6 + 2 * kept)), np.zeros(p)
+            for g in self.analysis._gauss_points:
+                H, e = self._strain_map(g, no_modes, Om)
+                law, b = self._laws[e["wall"].laminate_id], H[:, 6 + p:]
+                K += g.weight * H.T @ (law @ H[:, some])
+                own += g.weight * np.sum(b * (law @ b), axis=0)
+            for g in self.analysis._foot_points:
+                slip = g.B_local[1] @ Om[g.dofs]
+                K[6 + p:, 6 + kept:] += g.weight * g.K[1, 1] * np.outer(slip, slip[:kept])
+                own += g.weight * g.K[1, 1] * slip**2
+            return K, own
+
+        def condensed(K, C):
+            """``K`` without the rows of the beam strains, and these condensed out of the fields' columns."""
+            return K[6:, 6:] - K[6:, :6] @ C @ K[:6, 6:]
+
+        def lost(K):
+            """The length that the clamp takes out of the twist."""
+            p = (len(K) - 6) // 2
+            C = np.linalg.inv(K[:6, :6])
+            G, r = condensed(K, C), (K[6 + p:, :6] @ C)[:, 5]
+            size = 1.0 / np.sqrt(np.diag(G)[p:])
+            G = G * np.outer(np.r_[size, size], np.r_[size, size])
+            uniform = np.linalg.solve(G[p:, p:], r * size)
+            Z = solve_continuous_are(np.zeros((p, p)), np.eye(p), G[p:, p:], G[:p, :p], s=G[p:, :p])
+            return float(uniform @ Z @ uniform / (C[5, 5] + uniform @ (r * size)))
+
+        K, diagonal = stiffness(every, n)
+        own = np.r_[:6 + n, 6 + N:6 + N + n]
+        C, few = np.linalg.inv(K[:6, :6]), 0.5 * (K[own] + K[own].T)
+        G, Kb = condensed(K, C), K[6 + N:, :6]
+        b_u = np.linalg.solve(G[N:N + n, n:], (Kb[:n] @ C)[:, 5])
+        # the shear-lag modes do not share shear energy among themselves
+        Gbb = np.diag(diagonal)
+        Gbb[:, :n] = K[6 + N:, 6 + n:]
+        Gbb[:n] = Gbb[:, :n].T
+        Gbb -= Kb @ C @ Kb.T
+        new = np.linalg.solve(Gbb, (G[:N, n:] - G[N:, :n]) @ b_u)[n:]          # what the kept fields do not hold of it
+        points = np.array(list(self.analysis.section.points.values()), dtype=float)
+        size = float(np.linalg.norm(np.ptp(points, axis=0)))
+        if new @ Gbb[n:, n:] @ new <= 1e-12 * size**2 * (b_u @ G[N:N + n, n:] @ b_u):
+            return 0.0                                                          # round-off
+        field = every[:, n:] @ new
+        K, _ = stiffness(np.column_stack([every[:, :n], field / np.abs(field).max()]), n + 1)
+        return max(lost(few) - lost(0.5 * (K + K.T)), 0.0) / size
 
     # ------------------------------------------------------------------ #
     # GBT section stiffness, mass and wall loads
@@ -791,7 +897,8 @@ class CrossSectionModes:
 
     def alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float = 1.0) -> "GBTFields":
         """The modes ``X`` (frame DOFs) and warping fields ``Om`` as ``gbt_alignment.align_gbt_pair`` compares them."""
-        return GBTFields(self.node_xy - self.node_xy.mean(axis=0), self._motion_map @ X, np.array(Om), self._moments(X, Om), match)
+        return GBTFields(self.node_xy - self.node_xy.mean(axis=0), self._motion_map @ X, np.array(Om), self._moments(X, Om), match,
+                         self.analysis.section.n_cells == 0)
 
     def geometric_tensor(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """Second-order (geometric) terms of the in-plane motion, linear in the GBT strains.

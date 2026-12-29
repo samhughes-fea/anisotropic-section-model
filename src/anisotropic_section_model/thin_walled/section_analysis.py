@@ -239,6 +239,8 @@ class _GaussPoint:
     U_local: npt.NDArray[np.float64]   # (1 or 3, e) displacement: warping, then u_y, u_z
     deformable: Optional["_GaussPoint"] = None
     rigid: Optional[npt.NDArray[np.float64]] = None   # (e, 3) unknowns when the wall moves with its first end
+    #: (3,) membrane shear that the rigid arms of the element's ends make, per ``[gamma_xy, gamma_xz, phi]``: part of ``Z``
+    arm_shear: Optional[npt.NDArray[np.float64]] = None
 
     @property
     def law(self) -> "_GaussPoint":
@@ -365,6 +367,9 @@ class ThinWalledSectionAnalysis:
         if junctions not in JUNCTION_OPTIONS:
             raise ValueError(f"junctions must be one of {JUNCTION_OPTIONS}, got {junctions!r}")
         self.junctions = junctions
+        #: the section as it was given; ``section`` has the pieces of a wall slid onto its own material
+        #: (``junctions="faces"``, ``thin_walled.junctions.trimmed_walls``)
+        self._drawn = section
         #: the breaks, stands and foot nodes given by another station (``_joined_as``)
         self._joints_of: Optional[Tuple[Dict, Dict, Dict]] = None
         if junctions == "faces":
@@ -372,9 +377,12 @@ class ThinWalledSectionAnalysis:
                 raise NotImplementedError('junctions="faces" needs hoop="deformable" (or "restrained", the section '
                                           'under the GBT modes): with hoop="free" a section rigid in its plane is '
                                           "textbook shear flow, whose walls run to the section points")
-            from anisotropic_section_model.thin_walled.junctions import wall_ends
+            from anisotropic_section_model.thin_walled.junctions import trimmed_walls
 
-            self._ends = wall_ends(section, self.laminates)
+            trimmed = trimmed_walls(section, self.laminates)
+            trimmed.warn(stacklevel=2)
+            self.section, self._ends = trimmed.section, trimmed.ends
+            section = self.section
         else:
             from anisotropic_section_model.thin_walled.junctions import WallEnd
 
@@ -467,21 +475,37 @@ class ThinWalledSectionAnalysis:
                 if end.host is None:
                     continue
                 host = sec.wall(end.host)
-                pid = w.end if e else w.start
+                joint = w.end if e else w.start
+                pid = joint if end.near is None else end.near
                 s = float(end.lean) if host.start == pid else sec.length(host) - float(end.lean)
                 s0, s1 = self.wall_span(host.wall_id)
                 gap = 0.02 * (s1 - s0) / self.n_sub
                 if s0 + gap < s < s1 - gap:
                     feet.append((w.wall_id, e, host.wall_id, s, gap))
+                    continue
+                # beside a point between two pieces of the wall under it, the end hangs from that point
+                side = int(s > 0.5 * (s0 + s1))
+                point = host.end if side else host.start
+                if point != joint and end.lean > 0.0 and self._runs_on(point):
+                    self._stands[(w.wall_id, e)] = (host.wall_id, -1 if side else 0)
         for _, _, under, s, gap in feet:
             ends = self._breaks[under]
             if np.min(np.abs(ends - s)) > gap:
                 self._breaks[under] = np.sort(np.append(ends, s))
         for wall_id, e, under, s, _ in feet:
             self._stands[(wall_id, e)] = (under, int(np.argmin(np.abs(self._breaks[under] - s))))
+        self._stands = {key: (under, i % len(self._breaks[under])) for key, (under, i) in self._stands.items()}
         for under, ends in self._breaks.items():
             even = np.linspace(ends[0], ends[-1], self.n_sub + 1)
             self._foot_nodes[under] = [i for i, s in enumerate(ends) if np.min(np.abs(even - s)) > 1e-12 * ends[-1]]
+
+    def _runs_on(self, pid: int) -> bool:
+        """Whether section point ``pid`` lies between two walls, and no more, that carry on into each other."""
+        from anisotropic_section_model.thin_walled.junctions import CARRY_ON
+
+        out = [self.section.tangent(w) * (1.0 if w.start == pid else -1.0) for w in self.section.walls
+               if pid in (w.start, w.end)]
+        return len(out) == 2 and float(out[0] @ out[1]) <= -np.cos(np.radians(CARRY_ON))
 
     def _joined_as(self, joints: "Joints", other: Optional["ThinWalledSectionAnalysis"] = None
                    ) -> "ThinWalledSectionAnalysis":
@@ -490,11 +514,11 @@ class ThinWalledSectionAnalysis:
         neighbour that has them already, the same feet have a node under them too, on the same wall and
         in the same element. Two stations of a beam need that to be compared unknown by unknown
         (``thin_walled.gbt_taper``); each keeps its own faces and lengths."""
-        from anisotropic_section_model.thin_walled.junctions import wall_ends
+        from anisotropic_section_model.thin_walled.junctions import trimmed_walls
 
-        sec = self.section
-        c = type(self)(sec, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
-        c._ends = wall_ends(sec, self.laminates, joints)
+        c = type(self)(self._drawn, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
+        c.section, c._ends, _ = trimmed_walls(self._drawn, self.laminates, joints)
+        sec = c.section
         if other is None:
             c._build_dofs()
             return c
@@ -509,8 +533,12 @@ class ThinWalledSectionAnalysis:
                     if stand == (w.wall_id, i):
                         end = c._ends[wall_id][e]
                         web = sec.wall(wall_id)
-                        lean = 0.0 if end.host is None else float(end.lean)
-                        feet.append(lean if w.start == (web.end if e else web.start) else sec.length(w) - lean)
+                        foot = sec.points[web.end if e else web.start]
+                        if end.host is not None:
+                            under = sec.wall(end.host)
+                            near = (web.end if e else web.start) if end.near is None else end.near
+                            foot = sec.points[near] + (float(end.lean) if under.start == near else -float(end.lean)) * sec.tangent(under)
+                        feet.append(float((foot - sec.points[w.start]) @ sec.tangent(w)))
                 gap = 0.02 * (s1 - s0) / self.n_sub
                 ends = np.insert(ends, i, np.clip(np.mean(feet), ends[i - 1] + gap, ends[i] - gap))
             breaks[w.wall_id] = ends
@@ -603,11 +631,13 @@ class ThinWalledSectionAnalysis:
         Z[3, 5] = -2.0
         Y = np.zeros((4, 6))
         Y[2, 3], Y[2, 4], Y[2, 5] = -nrm[0], -nrm[1], -rn
+        arm_shear = None
         for j, v in offs:
             # no shear along v: the node's warping is the joint's less v . (gamma_xy, gamma_xz) + (r x v) phi
             node = a + (s0 if j == 0 else s1) * t
             link = -np.array([0.0, 0.0, 0.0, v[0], v[1], node[0] * v[1] - node[1] * v[0]])
             Z[1] += dNs[j] * link
+            arm_shear = dNs[j] * link[3:] + (0.0 if arm_shear is None else arm_shear)
             Y[0] += Nsh[j] * link
         B = np.zeros((4, 4))
         B[1] = dNs
@@ -625,9 +655,9 @@ class ThinWalledSectionAnalysis:
                     B[1, c], Nx[0, c] = dNs[j], Nsh[j]
                 dofs = np.append(dofs, [d for _, d in slips])
             return _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
-                               w.wall_id, p, nrm, thickness, Nx[:1])
+                               w.wall_id, p, nrm, thickness, Nx[:1], arm_shear=arm_shear)
         point = _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
-                            w.wall_id, p, nrm, thickness, Nx[:1])
+                            w.wall_id, p, nrm, thickness, Nx[:1], arm_shear=arm_shear)
         # the same point with all six wall strains: the four above, and those of the wall's
         # movement in the section plane (thin_walled.in_plane)
         from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
@@ -686,7 +716,9 @@ class ThinWalledSectionAnalysis:
         if (w.wall_id, e) in self._stands:        # from the node under it on the wall it stands on
             host, i = self._stands[(w.wall_id, e)]
             under = self.section.wall(host)
-            p = self.section.endpoints(under)[0] + self._breaks[host][i] * self.section.tangent(under)
+            start, far = self.section.endpoints(under)
+            p = (start if i == 0 else far if i == len(self._breaks[host]) - 1
+                 else start + self._breaks[host][i] * self.section.tangent(under))
             a, b = self.section.endpoints(w)
             return (b - float(end.clear) * self.section.tangent(w) if e else a + float(end.clear) * self.section.tangent(w)) - p
         if end.corner:
@@ -1097,7 +1129,7 @@ class ThinWalledSectionAnalysis:
         ``kappa_xx = -r_n`` (before ``omega`` is made orthogonal to extension and bending)."""
         y, z = g.position
         out = np.zeros((4, 1))
-        out[0, 0] = g.Nx_local[0] @ self._torsion_fields[0][g.dofs]
+        out[0, 0] = g.Nx_local[0] @ self._torsion_fields[0][g.dofs] + g.Y[0, 5]
         out[2, 0] = -(y * g.normal[1] - z * g.normal[0])
         return out
 
@@ -1162,14 +1194,7 @@ class ThinWalledSectionAnalysis:
 
     def omega_at(self, wall_id: int, s: float) -> float:
         """Torsional warping ``omega`` (as ``point_warping``) at distance ``s`` along a wall."""
-        omega, c = self._torsion_warping
-        w = self.section.wall(wall_id)
-        a, _ = self.section.endpoints(w)
-        t = self.section.tangent(w)
-        k, xi = self._element_at(wall_id, s)
-        Nsh, _ = _cubic_lagrange(xi)
-        y, z = a + s * t
-        return float(Nsh @ omega[self._wall_dofs[wall_id][3 * k:3 * k + 4]] - (c[0] + c[1] * z - c[2] * y))
+        return self._omega_at(self.point_at(wall_id, s))[0]
 
     def point_warping(self) -> Dict[int, float]:
         """Torsional warping ``omega`` at each section point (per unit twist rate).
@@ -1196,12 +1221,17 @@ class ThinWalledSectionAnalysis:
     # Benscoter (restrained warping with an independent warping amplitude)
     # ------------------------------------------------------------------ #
     def _omega_at(self, g: _GaussPoint) -> Tuple[float, float]:
-        """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point."""
+        """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point.
+
+        A wall end that hangs off its joint by a rigid arm warps by the arm's share more than the joint does (``_point``), and
+        ``omega`` holds that share. The plane taken off lies along the walls. A buried end (no ``thickness``) runs through none of them: its ``d omega / ds`` is a
+        slip, which a plane does not have (D6 GB-020)."""
         omega, c = self._torsion_warping
         y, z = g.position
         t_y, t_z = g.normal[1], -g.normal[0]
-        om = float(g.Nx_local[0] @ omega[g.dofs]) - (c[0] + c[1] * z - c[2] * y)
-        om_s = float(g.B_local[1] @ omega[g.dofs]) - (c[1] * t_z - c[2] * t_y)
+        om = float(g.Nx_local[0] @ omega[g.dofs] + g.Y[0, 5]) - (c[0] + c[1] * z - c[2] * y)
+        arm = 0.0 if g.arm_shear is None else g.arm_shear[2]
+        om_s = float(g.B_local[1] @ omega[g.dofs] + arm) - (c[1] * t_z - c[2] * t_y if g.thickness else 0.0)
         return om, om_s
 
     def _omega_slope_at(self, g: _GaussPoint) -> float:
@@ -1257,7 +1287,32 @@ class ThinWalledSectionAnalysis:
                 inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
+        if self.junctions != "points":
+            K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
         return K8, float(inertia)
+
+    @staticmethod
+    def _benscoter_coupling(K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1), from ``K8`` with the walls' sum in it.
+
+        The flow through the walls' rigid arms does part of that work, so it is not the walls' sum but follows from equilibrium:
+        the stress does work on a warping as fast as its axial part grows along the beam, which is that of the moments
+        ``My' = Vz`` and ``Mz' = -Vy``. On sections that hardly warp this can be more than the shear stiffness ``K[6, 6]`` allows.
+        The step from the sum to equilibrium then stops where half of the energy that the sum leaves to ``d`` is left, so
+        the stiffness never turns negative. Takes a complex ``K8`` (a derivative is the imaginary part over the step)."""
+        grown = np.zeros((6, 6))
+        grown[1, 4], grown[2, 3] = 1.0, -1.0
+        rest = [0, 1, 2, 3, 4, 5, 7]
+        scale = np.sqrt(np.maximum(np.diag(K8).real[rest], 1e-300))
+        block, summed = K8[np.ix_(rest, rest)] / np.outer(scale, scale), K8[6, rest] / scale
+        step = np.zeros(7, dtype=K8.dtype)
+        step[:6] = K8[7, :6] @ np.linalg.solve(K8[:6, :6], grown @ K8[:6, :6]) / scale[:6] - summed[:6]
+        x, y = np.linalg.solve(block, np.column_stack([summed, step])).T
+        square, cross, spare = step @ y, summed @ y, 0.5 * (K8[6, 6] - summed @ x)
+        part = 1.0
+        if (square + 2.0 * cross).real > spare.real:
+            part = (np.sqrt(cross**2 + square * spare) - cross) / square if spare.real > 0.0 else 0.0
+        return (summed + part * step)[:6] * scale[:6]
 
     @property
     def benscoter_stiffness(self) -> npt.NDArray[np.float64]:

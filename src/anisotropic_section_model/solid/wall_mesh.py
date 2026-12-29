@@ -54,6 +54,8 @@ __all__ = ["WallMesh"]
 SMOOTH = 30.0
 #: the least share of a wall's length that must be left on its shorter face between tilted directors
 _SHORTEST = 0.2
+#: a wall is named when it is more compliant in shear than laminate theory by more than this part (R2 section 6)
+_SOFT_WEB = 0.05
 
 
 def _smooth_pairs(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine]) -> List[Tuple[_End, _End]]:
@@ -122,46 +124,58 @@ def _warn_of_locking_walls(section, smooth: Sequence[Tuple[_End, _End]], count: 
                       "order >= 3 or elements_along >= 2 (SM-031)", UserWarning, stacklevel=3)
 
 
+def _warn_of_webs_beside_their_line(mesh, section, smooth: Sequence[Tuple[_End, _End]], lines: Sequence[WallLine],
+                                    count: Mapping[int, int], faces: bool) -> None:
+    """Name the walls whose shear flow acts far beside the line they are joined at, as that of a sandwich web with its face on one side
+    of the core does (D6 SM-040). Its twisting moment drops to zero where it meets another wall (R2 (R2.37)), so it is too soft in shear."""
+    chain = list(range(len(lines)))                           # walls that carry on in one another are one
+    for (i, _), (j, _) in smooth:
+        a, b = chain[i], chain[j]
+        chain = [a if c == b else c for c in chain]
+    carried = {end for pair in smooth for end in pair}
+    plies: Dict[int, List[int]] = {}
+    for e, conn in enumerate(mesh.elements):
+        number = mesh.spans[int(conn[0]) // 2][0]
+        if number not in plies or mesh.stations[e] == mesh.stations[plies[number][0]]:
+            plies.setdefault(number, []).append(e)
+    soft = {}
+    for c in sorted(set(chain)):
+        walls = [i for i, d in enumerate(chain) if d == c]
+        met = [count[_point(section, (i, k))] for i in walls for k in (0, 1) if (i, k) not in carried]
+        held = sum(n > 1 for n in met)
+        turned = faces and max(met, default=0) == 2           # such walls meet where their mid-planes do, others at their lines
+        length = sum(lines[i].length for i in walls)
+        for i in walls:
+            ABD, shear = np.zeros((6, 6)), 0.0
+            heights = [mesh._faces(e, 0.0) for e in plies[i]]
+            line = 0.5 * (min(h[0] for h in heights) + max(h[1] for h in heights)) if turned else 0.0
+            for e, (lo, hi) in zip(plies[i], heights):
+                lo, hi, C = lo - line, hi - line, mesh._wall_stiffness(e)
+                powers = np.array([[hi - lo, (hi ** 2 - lo ** 2) / 2], [(hi ** 2 - lo ** 2) / 2, (hi ** 3 - lo ** 3) / 3]])
+                ABD += np.kron(powers, C[np.ix_([0, 1, 5], [0, 1, 5])])
+                shear += (hi - lo) * C[4, 4]
+            F = np.linalg.inv(ABD)
+            a, b, d = F[2, 2], F[2, 5], F[5, 5]
+            x = 0.5 * length * np.sqrt(shear * d)
+            more = 0.5 * held * b * b / (a * d - b * b) * np.tanh(x) / x
+            if more > _SOFT_WEB:
+                soft[section.walls[i].wall_id] = round(100.0 * more / (1.0 + more))
+    if soft:
+        named = ", ".join(f"{w} (about {part} %)" for w, part in soft.items())
+        warnings.warn(f"section {mesh.section_id}: these walls lose part of their shear stiffness, because their plies carry shear beside the "
+                      "line they are joined at, as a sandwich web with its face on one side of the core does, or a wall drawn at one of its "
+                      f"faces: {named}. The section's shear stiffness is off, mostly too low. Use a 2D mesh or thin walls (D6 SM-040)", UserWarning, stacklevel=3)
+
+
 def _point(section, end: _End) -> int:
     w = section.walls[end[0]]
     return int((w.start, w.end)[end[1]])
 
 
-def _ends_at_faces(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine]):
-    """``thin_walled.junctions.wall_ends``; with curved walls or walls whose laminate changes,
-    point by point on the walls' tangents there with their laminates at the point."""
-    from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, wall_ends
-
-    if all(line.curve is None for line in lines) and all(a is b for a, b in laminates):
-        return wall_ends(section, {w.laminate_id: lam for w, (lam, _) in zip(section.walls, laminates)})
-    out: Dict[int, List[Any]] = {w.wall_id: [None, None] for w in section.walls}
-    for pid, place in section.points.items():
-        points: Dict[int, Any] = {0: tuple(place)}
-        walls: List[Any] = []
-        sides: List[Tuple[int, int]] = []
-        here: Dict[int, Any] = {}
-        for w, line, both in zip(section.walls, lines, laminates):
-            for side in (0, 1):
-                if (w.start, w.end)[side] == pid:
-                    k = len(walls) + 1
-                    away = (1.0 - 2.0 * side) * line.length * line.tangent(float(side))
-                    points[k] = tuple(np.asarray(place, dtype=np.float64) + away)
-                    here[k] = both[side]
-                    walls.append(MidlineWall(k, *((k, 0) if side else (0, k)), k))
-                    sides.append((w.wall_id, side))
-        if len(walls) < 2:
-            continue
-        ids = {k + 1: wall_id for k, (wall_id, _) in enumerate(sides)}
-        local = wall_ends(MidlineGeometry(points, walls), here)
-        for k, (wall_id, side) in enumerate(sides):
-            end = local[k + 1][side]
-            out[wall_id][side] = end if end.host is None else end._replace(host=ids[end.host])
-    return out
-
-
-def _wall_cuts(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine], smooth: Sequence[Tuple[_End, _End]],
+def _wall_cuts(section, ends: Mapping[int, Any], laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine], smooth: Sequence[Tuple[_End, _End]],
                straining: bool) -> Tuple[Dict[int, List[Tuple[float, int]]], Dict[int, Array], Dict[int, Tuple[Tuple[float, float], float]]]:
-    """Where each wall's own part starts, ends and carries another wall (``junctions="faces"``).
+    """Where each wall's own part starts, ends and carries another wall (``junctions="faces"``), from
+    its ``ends`` (``thin_walled.trimmed_walls``).
 
     Returns ``{wall id: [(fraction of the wall, joint), ...]}`` in order along the wall,
     ``{joint: its place}`` and the feet's ``WallMesh.grips``. A joint is a section point, the point
@@ -171,7 +185,6 @@ def _wall_cuts(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[Wa
     host's thickness of the section point stands at it: the part of the host in between would be
     too short to have strains of its own.
     """
-    ends = _ends_at_faces(section, laminates, lines)
     walls = {w.wall_id: (w, line) for w, line in zip(section.walls, lines)}
     laminates_of = {w.wall_id: both for w, both in zip(section.walls, laminates)}
     places = {int(p): np.asarray(x, dtype=np.float64) for p, x in section.points.items()}
@@ -193,9 +206,18 @@ def _wall_cuts(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[Wa
                                  + end.rise * line.normal(at))
             else:
                 host, under = walls[end.host]
-                foot = 0.0 if host.start == pid else 1.0
+                from_ = pid if end.near is None else end.near
+                foot = 0.0 if host.start == from_ else 1.0
                 near = np.ptp(laminates_of[end.host][int(foot)].interfaces) if straining else 1e-9 * line.length
-                if abs(end.lean) > near:
+                along = 0.0 if end.near is None else np.linalg.norm(
+                    under.at(foot + (1.0 - 2.0 * foot) * float(end.lean) / under.length) - section.points[pid])
+                if end.near is not None and along <= near:
+                    pass                              # within the host's thickness of the joint, in several pieces
+                elif end.near is not None and min(end.lean, under.length - end.lean) <= near:
+                    # beside a point between two pieces of the wall under it, the end hangs from that point
+                    beside = foot if end.lean <= under.length - end.lean else 1.0 - foot
+                    foot, joint = beside, int(host.end if beside else host.start)
+                elif abs(end.lean) > near:
                     foot += (1.0 - 2.0 * foot) * float(end.lean) / under.length
                     key = (end.host, round(foot, 9))
                     if key not in feet:
@@ -335,10 +357,18 @@ class WallMesh(WallThickening):
             raise ValueError(f"curves given for walls {unknown} that the section does not have")
         lines = [WallLine(section.points[w.start], section.points[w.end], curves.get(w.wall_id)) for w in section.walls]
         ends = _end_laminates(section, laminates, ramps or {})
+        own_parts = None                          # of walls that end at each other's faces
+        if junctions == "faces":
+            from anisotropic_section_model.thin_walled import trimmed_walls
+
+            trimmed = trimmed_walls(section, laminates, lines=lines, far=ramps)
+            trimmed.warn(stacklevel=2)
+            section, own_parts = trimmed.section, trimmed.ends
+            lines = [WallLine(section.points[w.start], section.points[w.end], curves.get(w.wall_id)) for w in section.walls]
         smooth = _smooth_pairs(section, ends, lines)
         if order == 2 and elements_along == 1:
             _warn_of_locking_walls(section, smooth, count)
-        cuts, places, grips = _wall_cuts(section, ends, lines, smooth, corners == "straining") if junctions == "faces" else ({}, {}, {})
+        cuts, places, grips = _wall_cuts(section, own_parts, ends, lines, smooth, corners == "straining") if own_parts is not None else ({}, {}, {})
         nodes: List[Array] = []
         joints: List[int] = []
         offsets: List[Array] = []
@@ -397,6 +427,7 @@ class WallMesh(WallThickening):
         if corners == "straining":
             mesh._find_joint_laws()
             mesh._corner_laws({_point(section, a) for a, _ in smooth})
+        _warn_of_webs_beside_their_line(mesh, section, smooth, lines, count, junctions == "faces")
         mesh.made_from = (section, dict(laminates), {"elements_along": elements_along, "order": order, "materials": materials,
                                                      "junctions": junctions, "corners": corners, "curves": curves, "ramps": ramps})
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
