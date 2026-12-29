@@ -104,6 +104,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.stage_log import stage
+from anisotropic_section_model.thin_walled.layer_warping import layer_shears, layer_warping
 from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_density
 from anisotropic_section_model.thin_walled.thin_walled_geometry import (
     MidlineGeometry,
@@ -239,7 +240,7 @@ class _GaussPoint:
     U_local: npt.NDArray[np.float64]   # (1 or 3, e) displacement: warping, then u_y, u_z
     deformable: Optional["_GaussPoint"] = None
     rigid: Optional[npt.NDArray[np.float64]] = None   # (e, 3) unknowns when the wall moves with its first end
-    #: (3,) shear strain of the wall per ``[gamma_xy, gamma_xz, phi]`` that the rigid arms of its ends make
+    #: (3,) membrane shear that the rigid arms of the element's ends make, per ``[gamma_xy, gamma_xz, phi]``: part of ``Z``
     arm_shear: Optional[npt.NDArray[np.float64]] = None
 
     @property
@@ -1112,7 +1113,7 @@ class ThinWalledSectionAnalysis:
         ``kappa_xx = -r_n`` (before ``omega`` is made orthogonal to extension and bending)."""
         y, z = g.position
         out = np.zeros((4, 1))
-        out[0, 0] = g.Nx_local[0] @ self._torsion_fields[0][g.dofs]
+        out[0, 0] = g.Nx_local[0] @ self._torsion_fields[0][g.dofs] + g.Y[0, 5]
         out[2, 0] = -(y * g.normal[1] - z * g.normal[0])
         return out
 
@@ -1177,14 +1178,7 @@ class ThinWalledSectionAnalysis:
 
     def omega_at(self, wall_id: int, s: float) -> float:
         """Torsional warping ``omega`` (as ``point_warping``) at distance ``s`` along a wall."""
-        omega, c = self._torsion_warping
-        w = self.section.wall(wall_id)
-        a, _ = self.section.endpoints(w)
-        t = self.section.tangent(w)
-        k, xi = self._element_at(wall_id, s)
-        Nsh, _ = _cubic_lagrange(xi)
-        y, z = a + s * t
-        return float(Nsh @ omega[self._wall_dofs[wall_id][3 * k:3 * k + 4]] - (c[0] + c[1] * z - c[2] * y))
+        return self._omega_at(self.point_at(wall_id, s))[0]
 
     def point_warping(self) -> Dict[int, float]:
         """Torsional warping ``omega`` at each section point (per unit twist rate).
@@ -1211,12 +1205,17 @@ class ThinWalledSectionAnalysis:
     # Benscoter (restrained warping with an independent warping amplitude)
     # ------------------------------------------------------------------ #
     def _omega_at(self, g: _GaussPoint) -> Tuple[float, float]:
-        """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point."""
+        """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point.
+
+        A wall end that hangs off its joint by a rigid arm warps by the arm's share more than the joint does (``_point``), and
+        ``omega`` holds that share. The plane taken off lies along the walls. A buried end (no ``thickness``) runs through none of them: its ``d omega / ds`` is a
+        slip, which a plane does not have (D6 GB-020)."""
         omega, c = self._torsion_warping
         y, z = g.position
         t_y, t_z = g.normal[1], -g.normal[0]
-        om = float(g.Nx_local[0] @ omega[g.dofs]) - (c[0] + c[1] * z - c[2] * y)
-        om_s = float(g.B_local[1] @ omega[g.dofs]) - (c[1] * t_z - c[2] * t_y)
+        om = float(g.Nx_local[0] @ omega[g.dofs] + g.Y[0, 5]) - (c[0] + c[1] * z - c[2] * y)
+        arm = 0.0 if g.arm_shear is None else g.arm_shear[2]
+        om_s = float(g.B_local[1] @ omega[g.dofs] + arm) - (c[1] * t_z - c[2] * t_y if g.thickness else 0.0)
         return om, om_s
 
     def _omega_slope_at(self, g: _GaussPoint) -> float:
@@ -1237,12 +1236,20 @@ class ThinWalledSectionAnalysis:
 
     def _benscoter_field(self, g: _GaussPoint) -> npt.NDArray[np.float64]:
         """Wall strains (4, 2) of the warping deviation ``d`` and the amplitude gradient ``psi'``."""
-        om, om_s = self._omega_at(g)
         warp = np.zeros((4, 2))
-        warp[1, 0] = om_s   # d = psi - phi shears the walls
-        warp[0, 1] = om     # psi' stretches them
+        warp[1, 0] = float(g.B_local[1] @ self._layer_warping[g.dofs])   # d = psi - phi shears the walls' layers
+        warp[0, 1] = self._omega_at(g)[0]                                # psi' stretches the walls
         warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp
+
+    @cached_property
+    def _layer_shears(self) -> npt.NDArray[np.float64]:
+        return layer_shears(self)
+
+    @cached_property
+    def _layer_warping(self) -> npt.NDArray[np.float64]:
+        """The torsional warping (n_dof,) of the walls' layers, constant through each wall (``layer_warping``)."""
+        return layer_warping(self, *self._torsion_warping, self._layer_shears)
 
     @cached_property
     def _benscoter_response(self) -> npt.NDArray[np.float64]:
@@ -1272,7 +1279,31 @@ class ThinWalledSectionAnalysis:
                 inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
+        K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
         return K8, float(inertia)
+
+    @staticmethod
+    def _benscoter_coupling(K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1), from ``K8`` with the walls' sum in it.
+
+        The flow through the walls' rigid arms and the walls' bending do part of that work, so it is not the walls' sum but follows
+        from equilibrium, and a uniform beam that is free to warp has no ``d`` and the 6 x 6: the stress does work on a warping as
+        fast as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and ``Mz' = -Vy``. On sections that hardly warp this can be more than the shear stiffness ``K[6, 6]`` allows.
+        The step from the sum to equilibrium then stops where half of the energy that the sum leaves to ``d`` is left, so
+        the stiffness never turns negative. Takes a complex ``K8`` (a derivative is the imaginary part over the step)."""
+        grown = np.zeros((6, 6))
+        grown[1, 4], grown[2, 3] = 1.0, -1.0
+        rest = [0, 1, 2, 3, 4, 5, 7]
+        scale = np.sqrt(np.maximum(np.diag(K8).real[rest], 1e-300))
+        block, summed = K8[np.ix_(rest, rest)] / np.outer(scale, scale), K8[6, rest] / scale
+        step = np.zeros(7, dtype=K8.dtype)
+        step[:6] = K8[7, :6] @ np.linalg.solve(K8[:6, :6], grown @ K8[:6, :6]) / scale[:6] - summed[:6]
+        x, y = np.linalg.solve(block, np.column_stack([summed, step])).T
+        square, cross, spare = step @ y, summed @ y, 0.5 * (K8[6, 6] - summed @ x)
+        part = 1.0
+        if (square + 2.0 * cross).real > spare.real:
+            part = (np.sqrt(cross**2 + square * spare) - cross) / square if spare.real > 0.0 else 0.0
+        return (summed + part * step)[:6] * scale[:6]
 
     @property
     def benscoter_stiffness(self) -> npt.NDArray[np.float64]:
@@ -1282,7 +1313,8 @@ class ThinWalledSectionAnalysis:
         warping is the Saint-Venant warping of ``psi[:6]`` plus ``omega * d`` with
         ``d = psi - phi`` (``psi`` the warping amplitude, ``omega`` the torsional warping
         about the shear centre). Then ``eps_xx += omega psi'``, ``kappa_xx += -r_n psi'`` (the
-        warping through the wall's thickness) and ``gamma_xs += omega_s d``.
+        warping through the wall's thickness) and ``gamma_xs += v_s d``, with ``v`` the warping of the
+        walls' layers (``layer_warping``; ``omega`` where laminates are symmetric about their lines).
         The leading 6 x 6 block is ``stiffness``; ``K[6, 6]`` is the warping shear stiffness
         (``G (I_p - J)``-like) and ``K[7, 7]`` is ``warping_constant``.
         """

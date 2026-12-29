@@ -77,11 +77,12 @@ requests.
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
-| [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the GBT shear stiffnesses and the Benscoter warping shear stiffness grow with the number of elements | Fixed for GBT, open for Benscoter | #596 | – |
-| [GB-015](#gb-015) | GBT, restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed for GBT, open for Benscoter | #596 | – |
-| [GB-017](#gb-017) | GBT, restrained torsion | The Benscoter couplings of the warping with the beam strains, and the GBT stiffness at held warping, depend on where a wall's line is drawn | Fixed for GBT, open for Benscoter | #596 | – |
+| [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the GBT shear stiffnesses and the Benscoter warping shear stiffness grow with the number of elements | Fixed | #596, #593, #601 | – |
+| [GB-015](#gb-015) | GBT, restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #596, #593, #601 | – |
+| [GB-017](#gb-017) | GBT, restrained torsion | The Benscoter couplings of the warping with the beam strains, and the GBT stiffness at held warping, depend on where a wall's line is drawn | Fixed | #596, #593, #601 | – |
 | [GB-018](#gb-018) | GBT | The number of thin-walled warping fields depends on where the axes are; a slit tube lacks one | Fixed | #596 | – |
 | [GB-019](#gb-019) | GBT | End effects of an L or a triangle with angled plies are up to hundreds of metres long and depend on the direction of the axes | Fixed | #596 | – |
+| [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depended on the section's axes and the number of elements | Fixed | #593 | – |
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Fixed | #596 | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Fixed | #603 | Unreleased |
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Open | – | – |
@@ -1605,7 +1606,7 @@ two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind
 
 ### GB-014
 
-**Status:** Fixed for the GBT section in #596, open for `benscoter_stiffness[6, 6]` (#593). Found 2026-12-29 ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531)).
+**Status:** Fixed for the GBT section in #596, for the Benscoter terms in #593 and #601. Found 2026-12-29 ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531)).
 
 **Affected versions.** 0.22.0, the first with the option, to 0.25.0, all run, with the same numbers. `junctions="points"`, the default, is not affected.
 
@@ -1634,7 +1635,7 @@ the wall's first element, and the energy of a jump goes as one over the element'
 
 ### GB-015
 
-**Status:** Fixed for the GBT section in #596, open for `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping`. Found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected.
+**Status:** Fixed for the GBT section in #596, for the Benscoter terms in #593 and #601.S_warping`. Found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected.
 
 **Affected versions.** 0.22.0 to 0.25.0, all run, with the same number. Earlier ones: not run.
 
@@ -1655,7 +1656,7 @@ The GBT section lacked as much. A clamped 3 m carbon box, 1.0 m by 0.3 m with 30
 
 ### GB-017
 
-**Status:** Fixed for the GBT section in #596, open for `benscoter_stiffness[6, :6]` (#593 for `junctions="faces"`). Found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)). The default is affected.
+**Status:** Fixed for the GBT section in #596, for the Benscoter terms in #593 and #601. Found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)). The default is affected.
 
 **Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Others: not run.
 
@@ -1716,6 +1717,43 @@ measured the twist by a small rest.
 **Similar code.** The Benscoter section takes the torque's warping as a field of its own and is not affected.
 
 **Regression tests.** `tests/test_warping_lag.py`: `test_no_end_effect_is_much_longer_than_the_section` and `test_the_axes_do_not_matter`.
+
+### GB-020
+
+**Status:** Fixed in #593, not yet released, found 2026-12-29 ([#584](https://github.com/samhughes-fea/anisotropic-section-model/issues/584)).
+
+**Affected versions.** 0.22.0, the first with `junctions="faces"` on thin walls, to 0.25.0, all run, with the same numbers. The default is not affected.
+
+**Symptom.** Where a web ends on the face of another wall, `ThinWalledSectionAnalysis.benscoter_stiffness[6, 6]`, the shear stiffness of the torsional warping, depended on where the section's
+axes are and grew with the number of elements along the walls. A two-cell section of isotropic walls, 0.9 m by 0.4 m, 12 mm and 8 mm thick (2D section: 4.634e6):
+
+| Axes moved by, elements per wall | `"points"` | `"faces"`, before | fixed |
+|---|---|---|---|
+| (0, 0), 1 | 4.404e6 | 5.698e6 | 4.388e6 |
+| (-0.4, -0.2) m, 1 | 4.404e6 | 4.438e6 | 4.388e6 |
+| (3, -2) m, 1 | 4.404e6 | 1.197e8 | 4.388e6 |
+| (0, 0), 16 | 4.404e6 | 6.066e6 | 4.391e6 |
+
+The warping stiffness moved by up to 1.6 % with the axes on this section, and by up to 24 % with the elements on one of off-axis plies. The couplings of the warping deviation with the beam strains were up to 0.04
+of the diagonal's scale off there, and 0.5 on a T.
+
+**Effect on results.** Restrained torsion near a clamp with the option, where a web stands on a face. The 6 x 6 and the GBT stiffness are not affected, nor sections without such a web.
+
+**Evidence.** The script in [#584](https://github.com/samhughes-fea/anisotropic-section-model/issues/584).
+
+**Root cause.** The torsional warping lacked two things where a wall ends on another's face. The end hangs from its joint by a rigid arm, which warps with the twist rate, and the walls' first elements bridged the
+jump that was left, with an energy that goes as one over their length. And the warping is measured from a plane through the section, whose slope was taken off the warping's slope
+at every wall point, also at the buried end of the web, whose slip has no such part.
+
+**Fix.** Both are in `omega` and its slope now. The arms take the walls' shear flow on, so the couplings are taken from equilibrium (R4.1b) and not from the walls' work, as far as the shear stiffness allows.
+
+**Stored results.** None: no example or benchmark uses the option.
+
+**Why the tests missed it.** They have the axes in the middle of sections with symmetry, and one element per wall. None compared this entry with the 2D section's for the option.
+
+**Similar code.** The GBT section has the first fault in its shear entries at held warping ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531), open). The wall points of the solid engine's `WallMesh` do not use this warping.
+
+**Regression tests.** `tests/test_benscoter_faces.py`.
 
 ### GB-021
 
@@ -1874,6 +1912,7 @@ put the nodes elsewhere.
 **Why the tests missed it.** The tests of webs compare a $6 \times 6$ with 2D sections within 1 %, and `tests/test_gbt_own_planes.py` has an upright web on its own middle.
 
 **Similar code.** `WallMesh.from_thin_walled(junctions="faces")` places its feet by the same rule; the effect there is not measured.
+
 
 ## Closed forms (CF)
 

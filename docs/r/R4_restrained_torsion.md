@@ -38,7 +38,7 @@ describe the same field, and the beam of §3.3 uses Benscoter's sign.) By (R2.5)
 deviation shears the walls and its gradient stretches them:
 
 \begin{equation*}
-\Delta\gamma_{xs} = \partial_s\omega\;d,
+\Delta\gamma_{xs} = \partial_s v\;d,
 \qquad
 \Delta\varepsilon_{xx} = \omega\;\varphi' ,
 \qquad
@@ -52,7 +52,33 @@ The last is the secondary warping: a wall's normals stay normal, so the warping 
 from the reference line is $\omega + n\,\omega_{,n}$, with $r_n$ the tangential distance from the shear
 centre.
 
-With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
+**What can deviate.** The normals of the walls turn because the section twists, so the secondary warping follows the twist
+rate and not the warping amplitude; so does the warping of the rigid arms that wall ends hang from (R2 §3.11). The amplitude
+carries the rest, $v$, which is constant through each wall. The warping of a unit twist rate is split as
+
+$$
+\omega + n\,\omega_{,n} = v + (\omega + n\,\omega_{,n} - v),
+\qquad
+v = \omega + A,
+\tag{R4.1a}
+$$
+
+and only $v$ shears the walls when the amplitude deviates, by $\partial_s v$ at every height and with no twist $\Delta\kappa_{xs}$.
+$A(s)$ is a field on the section's own warping unknowns, so that $v$ is continuous where walls meet. It takes the slope of $v$ as near as it can to that of the
+walls' layers, the ones a shear flow does not twist, at $e = B_{66}/A_{66}$ from the line, whose warping slopes by $e$ less than the line's:
+
+$$
+\min_A \int A_{66}\,\Big(\partial_s A - a + \frac{B_{66}}{A_{66}}\Big)^2 ds ,
+\tag{R4.1c}
+$$
+
+with $a$ the shear that the rigid arms make per unit twist rate and, for a buried web end, its slip in place of the bracket. The
+planes that are taken off $\omega$ get the same treatment, so that $v$ does not depend on the axes. $A = 0$ where all laminates are symmetric
+about their lines and the walls run to the section points. On a closed cell with one laminate all round it shears nothing, as the $e$ of equal walls cannot close.
+In a box with thick caps inside their lines and centred webs it does: with the line's $\partial_s\omega$ in place of
+$\partial_s v$, $S$ was 25 % too small with 70 mm caps (D6 GB-015).
+
+With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s v\,\mathbf{e}_{\gamma},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
 for the eight strains $[\boldsymbol\psi, d, \varphi']$, the section stiffness is
 
 \begin{equation*}
@@ -63,6 +89,24 @@ S = K_{8,66},
 E\Gamma = K_{8,77} .
 \tag{R4.2}
 \end{equation*}
+
+The couplings of $d$ with the six beam strains are not summed over the walls. $\varphi'$ carries the whole warping, so a uniform beam that is free to warp has
+$d = 0$, and with it the $6\times6$, only if the beam strains' own stress does work on $d$ as fast as its axial part grows along the
+beam. That growth is that of the moments $M_y' = V_z$ and $M_z' = -V_y$. With $\mathbf c$ the couplings
+$\mathbf K_{8,7}$ of $\varphi'$ with the six strains and $\mathbf T$ the matrix that takes the forces to those rates,
+
+$$
+\mathbf K_{8,6} = \mathbf c\,\mathbf K^{-1}\,\mathbf T\,\mathbf K .
+\tag{R4.1b}
+$$
+
+It is zero without coupling of stretch and shear, and agrees with the 2D section with it (D6 GB-017). The sum over the walls
+leaves out the work of their bending moments and of the flow over the rigid arms.
+
+On sections that hardly warp, strips from one point for example, these couplings can ask for more than $S$ allows, and $\mathbf K_8$ would be indefinite.
+The walls' sum $\mathbf s$ cannot, being a sum of squares with $S$. So the couplings go from $\mathbf s$ towards (R4.1b), $\mathbf s + \lambda\,\boldsymbol\Delta$, all the
+way ($\lambda = 1$) unless less than half of the energy would be left that $\mathbf s$ leaves to $d$ with the other strains free, and as far as that half if so.
+Half is a choice; any share between nothing and all keeps $\mathbf K_8$ positive. A uniform beam that is free to warp then still has a small false $d$ on such a section.
 
 $E\Gamma$ is (R2.14). With the axial entries $A$, $B$, $D$ of an uncoupled wall it is
 $\int (A\,\omega^2 - 2B\,\omega r_n + D\,r_n^2)\,ds$. In a centred thin wall the last two terms are
@@ -232,9 +276,14 @@ leading-order model in the taper.
   more, 1d-fem.
 - On a tapered section the restrained warping (its $\mathbf K_8$ blocks and their stresses)
   is the prismatic station's: leading order in the taper (§5).
-- The secondary (through-thickness) warping follows the twist rate $\theta'$, but $\mathbf{K}_8$ lets it
-  follow the warping amplitude $\varphi$ with the primary one, as the solid section does. The two are the
+- The secondary (through-thickness) warping follows the twist rate $\theta'$, but $\mathbf{K}_8$ lets its
+  stretch follow the gradient $\varphi'$ of the warping amplitude with the primary one, as the solid section does. The two are the
   same in Vlasov's limit ($d = 0$).
+- The 2D section also counts the twist of the walls that $d$ makes, $\int D_{66}\,ds$ in a thin centred wall. It is not in the thin-walled $S$, which
+  is 0.5 to 3 % below a conforming 2D mesh on thin and sandwich boxes, 7 % on one with 30 mm walls and 45 % on one with 30 mm walls of ±45° plies,
+  whose $S$ is 5 % of $GJ$. With 30 mm caps on sandwich webs, where $S$ is 8 % of $GJ$, it is about 80 % low.
+- With `junctions="faces"` and webs on foam sandwich caps $S$ is about 13 % above the 2D section's, wherever the lines are drawn.
+- On an L, T or X, whose walls hardly warp along their lines, that twist of the walls is most of the 2D section's $S$.
 - On a mesh of thin walls without wall stations the solid section's $S$ includes the
   secondary warping's through-thickness shear (§5); mesh the walls with
   `SectionMesh.from_thin_walled` or `section_mesh_from_cut`.
@@ -253,6 +302,8 @@ length $\sqrt{E\Gamma/S}$ on a thin box meshed wall by wall against the thin-wal
 the same mesh without walls against $S + G t \oint r_t^2\,ds$;
 `tests/test_solid_benscoter.py` checks the same on a box and an I-section.
 
+`tests/test_layer_warping.py` checks $S$ and its couplings of walls off their lines against the 2D section, and one section on two sets of
+lines to round-off.
 `tests/test_thin_walled_junctions.py` checks $K_{8,77}$ and the warping inertia of boxes whose caps sit
 inside their reference lines against the solid section
 (`test_the_benscoter_warping_of_caps_off_their_lines_is_the_solid_sections`).
