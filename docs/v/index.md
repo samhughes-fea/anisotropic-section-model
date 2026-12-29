@@ -25,6 +25,7 @@ back.
 | [V12](V12_vabs.md) | VABS | A published VABS 4.1 run; the same-mesh cases that wait for a licence | R3, R7, R12 | `test_benchmark_vabs_same_mesh.py`, `benchmarks/vabs_same_mesh` |
 | [V13](V13_code_coverage.md) | Every check against every code | What each code has checked, what differs and why, what is missing | all | – |
 | [V14](V14_shell_reference_cases.md) | shell-fem's reference cases | Clamped boxes and tubes solved as shells: pressure, gravity, rotation, pretwist, curvature, taper, sandwich walls, heat and moisture, a clamp, a ply drop, a steered tape, a general material | R2, R3, R12, R13 | `test_benchmark_shell_reference_cases.py`, `benchmarks/shell_reference_cases` |
+| [V15](V15_shear_deformable_walls.md) | Exit test of the shear-deformable walls | Every output of `solid.WallMesh`, and its stiffness, mass, decay rates and taper against the 2D mesh, before it can become the thin-walled default; what still fails | R2 | `test_wall_mesh_exit.py` |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -89,4 +90,5 @@ V11_solid_beams_3d
 V12_vabs
 V13_code_coverage
 V14_shell_reference_cases
+V15_shear_deformable_walls
 ```

@@ -54,6 +54,7 @@ requests.
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
+| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of three sandwich walls with off-axis faces far too stiff in shear, without a warning | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -943,6 +944,36 @@ They are exactly zero on straight sections. On curved and twisted ones, where th
 entry in the stiffness), they keep their values to round-off.
 
 **Regression test.** `tests/test_mode_basis_translations.py`.
+
+### SM-035
+
+**Status:** Open, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
+
+**Affected versions.** 0.24.0, the first with the law of a joint of three walls (#476), and 0.25.0. Only
+`WallMesh.from_thin_walled(corners="straining")` with sandwich walls at such a joint; no default and no stored result.
+
+**Symptom.** A two-cell box of 0.4 m by 0.2 m with walls of 1 mm T300/5208 faces at 45° on a 10 mm foam core has 57 % too
+much edgewise shear stiffness against the 2D mesh, and its slowest decay rates are 54 % off. With rigid corners the stiffness
+is 13 % too high. With the faces at 0° both are within 2 %, and with [45/−45]s walls and no core within 0.4 %. #532 has a
+script with another carbon (+37 %).
+
+**Root cause.** The law comes from a small 2D section of the joint, less what the walls beside it already do.
+`solid.wall_joints._joint_points` also takes off the turn a wall's normal makes in a boundary layer at a free end
+(`_layer`), for the two walls that run through the joint too. Their normals are tied together and make no such turn. For
+these walls that term (3e-5) is larger than the joint's whole compliance (2e-5), so a negative compliance is left.
+
+**What the full fix needs.** Leaving the term out for the two through walls turns +57 % into −11 % and leaves solid
+laminates as they are, so it is not the whole answer. The law also depends on how long the small section's walls
+are drawn (51 % at 4 to 8 thicknesses, 115 % at 40), because a sandwich wall's shear reaches further than the legs do.
+
+**Similar code.** Corners of two sandwich walls take off the same term, rightly: neither runs through. A one-cell sandwich
+box is within 1.7 %, with decay rates 18 % off (R2 section 6).
+
+**Why the tests missed it.** The joint tests with straining corners have solid laminates only; the sandwich case of
+`tests/test_wall_mesh_faces.py` has rigid corners.
+
+**Check.** `tests/test_wall_mesh_exit.py::test_walls_agree_with_the_2d_mesh[two cells, sandwich]`, a strict expected failure
+until the fix.
 
 ## GBT and restrained torsion (GB)
 

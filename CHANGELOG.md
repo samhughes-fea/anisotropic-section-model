@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Exit test of the shear-deformable walls before they can become the thin-walled default ([V15](docs/v/V15_shear_deformable_walls.md), `tests/test_wall_mesh_exit.py`, #533): every output on every geometry, and stiffness, mass, decay rates and taper against the 2D mesh. They do not pass yet, and V15 lists why. One new fault is logged and open: joints of three sandwich walls with `corners="straining"` are far too stiff in shear (D6 SM-035, #532). No default and no result changes (#PRNUM).
+
 ### Fixed
 
 - D6 bug log: GB-013, thin-walled GBT modes miss the slowest end effect of a section with several cells (up to 247 % off on a carbon two-cell box), without a warning. SM-010 has its row in the index, and GB-012 names its pull request. Docs only; GB-013 is open (#470) (#524).
