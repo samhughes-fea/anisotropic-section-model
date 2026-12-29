@@ -140,9 +140,21 @@ unknowns `X(x)` has exponential solutions `X e^{lambda x}` where
 
 $$\sum_{i,j=0}^{2} (-1)^i\, \mathbf L_i^{\mathsf T} \mathbf K \mathbf L_j\, \lambda^{i+j}\, \mathbf X = \mathbf 0 \tag{R13.6}$$
 
-(the Euler-Lagrange equations of `int e^T K e dx / 2`), a polynomial eigenproblem of degree
-four solved by companion linearisation in `mu = lambda L` (L the section size). Its roots at 0 are the rigid
+(the Euler-Lagrange equations of `int e^T K e dx / 2`). Twelve of its roots are 0, the rigid
 motions and their chains; the others are the theory's restrained modes.
+
+The zero roots are taken out before the solve. The section forces obey
+$\mathbf S' = \mathbf T_k \mathbf S$ whatever the section, and the eigenvalues of $\mathbf T_k$ are 0
+and $\pm i|\mathbf k|$ only (§6b), so $\mathbf S = \mathbf 0$ in every solution that decays. The six beam strains then
+follow from the other strains $\mathbf e_r$ (`b', b, a'', a', a`), and the energy is that of
+
+$$\bar{\mathbf K} = \mathbf K_{rr} - \mathbf K_{r6} \mathbf K_{66}^{-1} \mathbf K_{6r} \tag{R13.6a}$$
+
+With $\mathbf q = (\mathbf b, \mathbf a, \mathbf a')$ and their forces this is a first-order system with constant
+coefficients, whose eigenvalues are the `p + 2 m` decaying roots and their mirror images. None is zero and none has to
+be filtered out. Round-off scatters the twelve zero roots of (R13.6) by a fractional power of its size, which
+put false slow rates into the result up to 0.25.0 (D6 SM-046). The rates also follow from $\mathbf K$ alone on a
+curved or twisted beam: the curvature acts through the section's stiffness.
 
 - GBT ([R5](R5_gbt.md)): unknowns the six beam motions, the `p` warping amplitudes `b` and
   the `m` deformation amplitudes `a`, strains `[psi6, b', b, a'', a', a]`
@@ -428,7 +440,9 @@ first-order amplitudes drift as fast as the branches'.
 Beam bases (`tests/test_beam_decay_rates.py`, example 49): `benscoter_decay_rates` gives
 `lambda^2 = GJ S / (EI_w (GJ + S))` on a decoupled 8 x 8 and `gbt_decay_rates` the roots
 of `C lambda^4 - D lambda^2 + B = 0` on one decoupled mode, both to 1e-10; on an
-I-section Benscoter from the 2D section has the slowest exact mode to 1e-3.
+I-section Benscoter from the 2D section has the slowest exact mode to 1e-3. The rates do not depend on `scale`,
+there are `p + 2 m` of them, and each makes (R13.6) singular with its rigid motions in, on a straight and on a
+curved beam.
 
 ## 8. References
 

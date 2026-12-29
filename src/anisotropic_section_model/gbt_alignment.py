@@ -53,6 +53,7 @@ GBTFields, align_gbt_pair, gbt_signature, mass_transform, metric_turn, rotate_gb
 from __future__ import annotations
 
 import logging
+import warnings
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
@@ -68,11 +69,13 @@ MIN_MATCH = 0.9
 _REG = 1e-9
 #: share of the identity in the fields' Gram matrix (rows of unit length): bounds the turn of
 #: fields that are nearly alike in what they are compared by
-_GRAM_REG = 1e-10
+_GRAM_REG = 1e-12
 #: a field smaller than this fraction of the largest is none (a padded warping field, say)
 _NULL = 1e-6
 #: two frames whose nodes differ by less than this fraction of the section are the same points
 _SAME_POINTS = 1e-9
+#: two outlines closer than this (``GBTFields.distance``) are one section's
+_SAME_OUTLINE = 1e-6
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,8 @@ class GBTFields:
         Moments of the fields (``CrossSectionModes.shape_moments``).
     match : float
         How well the fields here continue those of the section's own middle (the lowest cosine).
+    open_walls : bool
+        The walls close no cell (D6 GB-023).
     """
 
     nodes: npt.NDArray[np.float64]
@@ -99,6 +104,7 @@ class GBTFields:
     warping: npt.NDArray[np.float64]
     moments: npt.NDArray[np.float64]
     match: float = 1.0
+    open_walls: bool = False
 
     def turned(self, Rw: np.ndarray, Rm: np.ndarray) -> "GBTFields":
         """With the warping modes turned by ``Rw`` and the distortional ones by ``Rm`` (rows)."""
@@ -109,7 +115,7 @@ class GBTFields:
         for start, R in ((6, Rw), (6 + p, Rm), (6 + p + m, Rm)):
             stop = start + R.shape[0]
             W[start:stop] = R @ W[start:stop]
-        return GBTFields(self.nodes, self.motion @ Rm.T, self.warping @ Rw.T, W, self.match)
+        return GBTFields(self.nodes, self.motion @ Rm.T, self.warping @ Rw.T, W, self.match, self.open_walls)
 
     def with_warping_fields(self, p: int, n_shear: int) -> "GBTFields":
         """With ``p`` warping fields: the ones missing displace nothing and stand after the
@@ -121,7 +127,7 @@ class GBTFields:
         at = have - n_shear
         W = np.insert(self.warping, [at] * (p - have), 0.0, axis=1)
         return GBTFields(self.nodes, self.motion, W, np.insert(self.moments, [6 + at] * (p - have), 0.0, axis=0),
-                         self.match)
+                         self.match, self.open_walls)
 
     def distance(self, other: "GBTFields") -> float:
         """How far apart the two sections' outlines are (size and second moments of the wall points)."""
@@ -137,6 +143,12 @@ class GBTFields:
         return (self.nodes.shape == other.nodes.shape and self.motion.shape == other.motion.shape
                 and self.warping.shape == other.warping.shape
                 and bool(np.abs(self.nodes - other.nodes).max() < _SAME_POINTS * np.ptp(self.nodes, axis=0).max()))
+
+
+def _warn_open_taper() -> None:
+    warnings.warn("an open thin-walled section changes along the beam and its GBT matrices leave out the change of its "
+                  "warping: deflections and twist can be up to twice too large, or 14 % too small with with_taper, however short the "
+                  "elements (D6 GB-023). Give from_thin_walled gbt_neighbours and gbt_step", UserWarning, stacklevel=3)
 
 
 def _blocks(sa) -> Tuple[int, int]:
@@ -308,7 +320,8 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
     reference's fields, or between a section's middle and its shared end where that is lower. A
     match below ``MIN_MATCH`` is logged. ``signatures`` may pass
     ``(gbt_signature(reference), gbt_signature(section))`` already computed; sections that carry
-    ``gbt_ends`` do not need them.
+    ``gbt_ends`` do not need them. Two open sections without distortional modes that differ at the
+    station they share leave out the change of the warping and warn (D6 GB-023).
     """
     if _blocks(reference) != _blocks(section):
         raise ValueError("the two sections carry different numbers of GBT warping or distortional modes")
@@ -320,6 +333,9 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
         (Sw_r, Sm_r), (Sw, Sm) = ((f.warping.T, f.motion.T) for f in shared)
     else:
         (Sw_r, Sm_r), (Sw, Sm) = (_moment_rows(f.moments, *_blocks(reference)) for f in shared)
+    if (shared is not None and not section.gbt_modes and shared[0].open_walls and shared[1].open_walls
+            and shared[0].distance(shared[1]) > _SAME_OUTLINE):
+        _warn_open_taper()
     Rw, cw = metric_turn(Sw_r, Sw)
     Rm, cm = metric_turn(Sm_r, Sm)
     match = min(cw, cm, *(f.match for f in shared or ()))
