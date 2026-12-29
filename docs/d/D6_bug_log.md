@@ -61,13 +61,17 @@ requests.
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [SM-033](#sm-033) | solid mesh | `SectionMesh.from_thin_walled` ties web feet, without a warning, where walls are drawn in short pieces | Fixed | #586 | – |
 | [SM-034](#sm-034) | solid engine | Round-off gave some round tubes a solid-GBT warping field they do not have | Fixed | #540 | Unreleased |
-| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of three sandwich walls with off-axis faces far too stiff in shear, without a warning | Open | – | – |
+| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of sandwich walls with off-axis faces far too stiff in shear, and leaves webs with a face on one side far too soft, without a warning | Fixed | #573 | Unreleased |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
 | [SM-037](#sm-037) | solid engine | Taking plies off a `WallMesh` section (`drop_mesh`, `delamination_release`) gives wrong numbers without a warning; other corner and ply-end calls stop with a bare `KeyError` | Fixed | #572 | Unreleased |
 | [SM-038](#sm-038) | solid mesh | `section_mesh_from_cut` leaves the skins of a sharp or pinched trailing edge apart where they touch: too soft in torsion and flapwise shear | Open | – | – |
+| [SM-039](#sm-039) | solid engine | Heat on tapered shear-deformable walls keeps the corners' laws of the station, so the free strains are wrong, without a warning | Fixed | #573 | Unreleased |
 | [SM-040](#sm-040) | solid engine | Shear-deformable walls are too soft in shear where a sandwich web has its face on one side of the core: the web loses half of its shear stiffness or more | Open, warns | #580 | – |
 | [SM-041](#sm-041) | solid mesh | The ANBA4 and OpenSG writers drop a tilted ply's tilt without a warning | Fixed | #575 | Unreleased |
 | [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #583 | Unreleased |
+| [SM-043](#sm-043) | solid engine | Restrained warping of walls with `corners="straining"` leaves out the joints' energy: the stiffness hangs on the element length, up to 5 times too high | Fixed | #573 | Unreleased |
+| [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
+| [SM-045](#sm-045) | solid engine | A tapered section with sandwich walls at sharp corners or joints comes out wrong with `corners="straining"` | Open, refused | #573 | – |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
 | [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
@@ -1207,33 +1211,67 @@ use it were run with a trace. Whether a stored result downstream does is not kno
 
 ### SM-035
 
-**Status:** Open, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
+**Status:** Fixed in #573, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
 
 **Affected versions.** 0.24.0, the first with the law of a joint of three walls (#476), and 0.25.0. Only
-`WallMesh.from_thin_walled(corners="straining")` with sandwich walls at such a joint; no default and no stored result.
+`WallMesh.from_thin_walled(corners="straining")`; no default.
 
-**Symptom.** A two-cell box of 0.4 m by 0.2 m with walls of 1 mm T300/5208 faces at 45° on a 10 mm foam core has 57 % too
-much edgewise shear stiffness against the 2D mesh, and its slowest decay rates are 54 % off. With rigid corners the stiffness
-is 13 % too high. With the faces at 0° both are within 2 %, and with [45/−45]s walls and no core within 0.4 %. #532 has a
-script with another carbon (+37 %).
+**Symptom.** Against the 2D mesh, on made-up sections:
 
-**Root cause.** The law comes from a small 2D section of the joint, less what the walls beside it already do.
-`solid.wall_joints._joint_points` also takes off the turn a wall's normal makes in a boundary layer at a free end
-(`_layer`), for the two walls that run through the joint too. Their normals are tied together and make no such turn. For
-these walls that term (3e-5) is larger than the joint's whole compliance (2e-5), so a negative compliance is left.
+| | before | fixed |
+|---|---|---|
+| two-cell box of 0.4 m by 0.2 m, 1 mm T300/5208 faces at 45° on a 10 mm foam core: edgewise shear stiffness | +58 % | -1.1 % |
+| the same: slowest decay rate | +14 % | 0.0 % |
+| the same with another carbon: edgewise shear stiffness | +38 % | -2.8 % |
+| two-cell box of 1.2 m by 0.4 m, a web with its face on one side of the core: flapwise shear stiffness | -20 to -26 % | -0.1 % |
 
-**What the full fix needs.** Leaving the term out for the two through walls turns +57 % into −11 % and leaves solid
-laminates as they are, so it is not the whole answer. The law also depends on how long the small section's walls
-are drawn (51 % at 4 to 8 thicknesses, 115 % at 40), because a sandwich wall's shear reaches further than the legs do.
+**Evidence.** The script in #532.
 
-**Similar code.** Corners of two sandwich walls take off the same term, rightly: neither runs through. A one-cell sandwich
-box is within 1.7 %, with decay rates 18 % off (R2 section 6).
+**Root cause.** The law of a corner was a small 2D section of it less laminate theory. Next to its end a wall's normal turns
+along the beam over a length of 0.3 thicknesses in a solid laminate and 3 to 4 in a sandwich (R2.24f). Shear-deformable walls do that
+themselves, so the law counted it twice. A term meant to take it off again (`_layer`) was wrong for walls that run through a joint. And nothing
+held the end of a web's normal to the wall it stands on, so the web's twisting moment dropped to zero there.
 
-**Why the tests missed it.** The joint tests with straining corners have solid laminates only; the sandwich case of
-`tests/test_wall_mesh_faces.py` has rigid corners.
+**Fix.** The small section is compared with the same corner made of shear-deformable walls, by the work of the forces at its ends (R2.24e), and
+the normals are bonded to the walls they meet (R2.24g). Every sharp corner and joint of three walls uses it (`solid.wall_joint_cell`).
+A joint of three walls that cannot be drawn as a 2D section, a web between unlike skins for example, keeps its angles but has the bonds and
+the walls' part of the law; on the box of #570 with unlike skins its web was 31 % too soft and is within 1 %. A `UserWarning` names such joints, and those of four or more walls.
 
-**Check.** `tests/test_wall_mesh_exit.py::test_walls_agree_with_the_2d_mesh[two cells, sandwich]`, a strict expected failure
-until the fix.
+**Stored results.** Example 64: the twist of its five sharp boxes under pressure moves by up to 1.5 %. No golden value.
+
+**Why the tests missed it.** The joint tests with straining corners had solid laminates only, and the sandwich case of `tests/test_wall_mesh_faces.py`
+has rigid corners. No test had a web with one face.
+
+**Similar code.** Corners in small steps (`CornerLaw`) come from laminate theory and have no such term. Rigid corners have the second half of the
+fault, [SM-040](#sm-040). The Kirchhoff walls have no normals that turn on their own.
+
+**Regression tests.** `tests/test_wall_joint_sandwich.py`.
+
+### SM-039
+
+**Status:** Fixed in #573, found 2026-12-29 ([#569](https://github.com/samhughes-fea/anisotropic-section-model/issues/569)) by the check of SM-035.
+
+**Affected versions.** 0.25.0, the first in which tapered walls take thermal loads (#507). Only `corners="straining"` with `taper_rates` and a
+thermal or moisture load, where the angle between two walls changes along the beam.
+
+**Symptom.** On a 0.4 m by 0.2 m box with 4 mm [20/−20]s walls whose upper wall slides sideways by 5 mm per metre, cooled by 100 K, the taper gives
+a twist rate of −34.8e-6 rad/m, against −50.0e-6 on the 2D mesh. Fixed: −50.3e-6.
+
+**Evidence.** The script in #569. A field of free strains that a tapered box can follow without stress has to come back as it is; it did not.
+
+**Root cause.** `SolidSectionAnalysis._moved` made the sections a step ahead and behind with `dataclasses.replace`, which keeps the
+corners' laws. The stiffness side takes their change along the beam.
+
+**Fix.** The mesh makes its own moved copy (`SectionMesh._with`), and walls find their laws again.
+
+**Stored results.** None.
+
+**Why the tests missed it.** `test_cooling_a_tapered_box` allowed 1.2e-6 per metre and was 0.9e-6 off, a fifth of what it measures. It now allows 0.05e-6. It also left the twist rate out.
+
+**Similar code.** Every other place that copies a mesh with moved nodes was read. The second-order taper keeps the laws on purpose (R2 section 3.19). The derivatives of
+walls draw the walls anew.
+
+**Regression tests.** `tests/test_wall_mesh_tapered.py::test_cooling_a_tapered_box` and `::test_free_strains_a_tapered_box_can_follow_make_no_stress`.
 
 ### SM-036
 
@@ -1329,6 +1367,8 @@ checked on EA, flapwise bending and GJ, not on the shear centre.
 **Affected versions.** 0.22.0 to 0.25.0, all four run, the same size in each. `WallMesh` only, with either `junctions=`, and with either `corners=` since that option came in 0.24.0.
 `ThinWalledSectionAnalysis` and the 2D mesh are not affected.
 
+**Fixed for `corners="straining"`** by #573. Rigid corners, the default, still have it.
+
 **Symptom.** A sandwich web with all or most of its face laminate on one side of the core is too soft in shear on shear-deformable walls, and the section's shear stiffness is off. So is a wall whose reference line is not near its mid-plane.
 
 **Effect on results.** The shear stiffness along the web only; bending, torsion and the shear stiffness across it move by less than 0.5 %. The web by itself, 0.5 m
@@ -1348,7 +1388,7 @@ Walls drawn at one of their faces have it too: with `junctions="points"` a 0.4 m
 **Root cause.** The shear flow of such a web acts beside its mid-plane and makes a twisting moment there. A solid joint passes that moment on. In the walls each
 wall's normal is free to turn along the beam at its ends, so the moment drops to zero and the web bends out of its plane (R2 (R2.37)).
 
-**Workaround.** The 2D mesh, or thin walls.
+**Workaround.** `corners="straining"`, the 2D mesh, or thin walls.
 
 **What a fix needs.** The normals of walls that meet must be held together along the beam. That moves results of the default, so it needs the maintainer's yes.
 
@@ -1422,6 +1462,81 @@ section changes its shape faster than a tenth of it, or the root of the taper's 
 limit, its evidence and the error of the Resal coupling.
 
 **Check.** `tests/test_taper_too_fast.py`.
+
+### SM-043
+
+**Status:** Fixed (#573), found 2026-12-29 ([#589](https://github.com/samhughes-fea/anisotropic-section-model/issues/589)) by the review of #573.
+
+**Affected versions.** 0.24.0, the first with `corners=`, and 0.25.0, both run. `corners="straining"` only.
+
+**Symptom.** `SolidSectionAnalysis.benscoter_stiffness` and `warping_constant` of shear-deformable walls hang on the length of the elements.
+
+**Effect on results.** 0.4 m x 0.2 m boxes with 45° faces on a 10 mm core, two and eight elements to a wall, against the 2D mesh. Shear part $S$: one cell -0.5 and +69 %, two cells
++25 and +170 %, two cells that lean by 30° +86 and +452 %; $E\Gamma$ of the last two +19 and +76 %, +13 and +165 %. After the fix $S$ is within 1 % and $E\Gamma$ within 1 %
+(3 % on the leaning box). With ±45° faces $S$ is 3 % low on that box, 17 % on one of 0.16 m x 0.12 m. No stored result of this repository uses it.
+
+**How to reproduce.** The script in #589.
+
+**Root cause.** The sum took the plies' strain energy only. A joint's law has an energy of its own, negative where short elements spread its slip.
+
+**Fix.** The joints' points of the strain energy are in the sum for $E\Gamma$. In $S$ they nearly cancel the walls' own energy (+467 and -368 % of $S$ on a 45° box), so $S$ hung on the
+element length still and came out negative on small ±45° boxes; it is taken from the same walls with rigid corners.
+
+**Why the tests missed it.** They compared it on solid laminates, where the joints slip little.
+
+**Similar code.** The 6 x 6, mode bases, decaying modes, loads and thermal response sum over the joints already. Solid GBT refuses these walls. The energy of a web's foot (R2 section 3.16) is
+still left out of $E\Gamma$, for the default corners too: a part in 1e4 of the couplings.
+
+**Regression test.** `tests/test_wall_joint_sandwich.py::test_restrained_warping_does_not_hang_on_the_element_length`.
+
+### SM-044
+
+**Status:** Fixed (#573), found 2026-12-29 ([#590](https://github.com/samhughes-fea/anisotropic-section-model/issues/590)) by the review of #573.
+
+**Affected versions.** 0.25.0, run; 0.24.0 cannot run the script. `corners="straining"` only.
+
+**Symptom.** The part of a sandwich box's flexibility that comes from its taper hangs on the length of the elements.
+
+**Effect on results.** A 0.4 m x 0.2 m box with 45° faces on a 10 mm core whose upper wall slides by 25 mm per metre: that part was off by up to 39 % of the
+flexibility's diagonal with two elements to a wall, 1.4 % with four and 0.7 % with sixteen, where its largest term is 2.1 %. Now 0.2 to 0.5 % (rigid corners: 0.6 %). That is the part that is odd in the slope. The part that is even in it is not cured on sandwich walls,
+so they are refused ([SM-045](#sm-045)); the fix serves solid walls. On 4 mm solid walls it is 0.02 % (rigid corners: 0.11 %).
+No stored result of this repository uses it.
+
+**How to reproduce.** The script in #590.
+
+**Root cause.** The law of a joint holds in the axes of the joint's line, which slopes on a tapered beam. It was read from strains along the beam.
+
+**Fix.** The strains are turned to the joint's axes (R2.25a).
+
+**Why the tests missed it.** The tapered tests had solid laminates.
+
+**Similar code.** The laws of shallow corners (R2.23) are still read along the beam. They hold two strains near zero and store no energy, so nothing grows on short elements; what the slope changes there is not known yet.
+
+**Regression test.** `tests/test_wall_joint_sandwich.py::test_what_a_slide_does`.
+
+### SM-045
+
+**Status:** Open, found 2026-12-29 ([#597](https://github.com/samhughes-fea/anisotropic-section-model/issues/597)) by the second and third reviews of #573, which refuses such sections with an error.
+
+**Affected versions.** 0.25.0, which returns the numbers without a warning. `corners="straining"` only.
+
+**Symptom.** What a taper changes in a section's flexibility is wrong, and hangs on the length of the elements, where a sandwich wall ends at a sharp corner or a joint of three walls.
+
+**Effect on results.** A one-cell 0.4 m x 0.2 m box with 45° faces on a 10 mm core that slides up: the edgewise bending flexibility is 4.4 % too high at 10 mm per metre and 5.3 % too low at 25 mm with two
+elements to a wall, +1.8 and -7.9 % with eight. The 2D mesh changes by 0.03 % at most, rigid corners by 0.3 %. A height that grows by 10 % per metre: 7.6 % in torsion. Two-cell 0.4 m x 0.2 m boxes on a 10 mm core with the fix of SM-044. 45° faces, sliding up by 25 mm per metre: the flapwise bending flexibility is 8 % off with two
+elements to a wall, 1.6 % with three, 0.3 % with eight. [20/−70] faces, sliding sideways: 0.4 % of the diagonal with two, 3.8 % with eight. Rigid corners: within 1.3 % in all four of these cases. No stored result
+of this repository uses it.
+
+**How to reproduce.** #597.
+
+**Root cause.** Not known yet. It is not the bonds of the normals, the turn about the joint's line, the law's rate along the beam or the stiffness of the constraints. A quarter of the 8 % is of first
+order in the slope. On one cell the error grows faster than the slope squared and then changes sign, as near a singular stiffness; the joints' stiffness has large negative eigenvalues there.
+
+**Workaround.** `corners="rigid"` or the 2D mesh. Solid laminates are right.
+
+**Why the tests missed it.** The test of SM-044 had one cell and took the part that is odd in the slope only.
+
+**Check.** `tests/test_wall_joint_sandwich.py::test_tapered_sandwich_joints_are_refused`.
 
 ### SM-046
 
