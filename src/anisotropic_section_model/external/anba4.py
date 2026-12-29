@@ -50,7 +50,7 @@ from typing import Dict, List, Optional, Sequence
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.solid import SectionMesh
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial
 
 THETA_SIGN = 1.0
 ALPHA_SIGN = 1.0
@@ -69,7 +69,7 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
 
     A ``Q4`` or ``Q8`` cell becomes two triangles, split along the diagonal from its first
     corner; a ``T6`` keeps its corners. Every mid-side node is put at its edge midpoint, so
-    curved edges are straightened. Materials and angles are copied to both triangles.
+    curved edges are straightened. Materials, angles and tilts are copied to both triangles.
     """
     if mesh.ties:
         raise ValueError("straight_t6: the mesh ties nodes; ANBA4 takes conforming meshes only")
@@ -90,7 +90,7 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
             nodes.append(0.5 * (nodes[a] + nodes[b]))
         return mids[key]
 
-    elements, kinds, mats, theta, alpha = [], [], [], [], []
+    elements, kinds, mats, theta, alpha, tilt = [], [], [], [], [], []
     for e, conn in enumerate(mesh.elements):
         c = [corner(int(n)) for n in conn[:3 if mesh.kinds[e] == "T6" else 4]]
         tris = [c] if len(c) == 3 else [[c[0], c[1], c[2]], [c[0], c[2], c[3]]]
@@ -100,7 +100,9 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
             mats.append(mesh.material_ids[e])
             theta.append(mesh.theta[e])
             alpha.append(mesh.alpha[e])
-    return SectionMesh(np.array(nodes), elements, kinds, mats, theta, alpha, dict(mesh.materials))
+            tilt.append(mesh.tilt_of(e))
+    return SectionMesh(np.array(nodes), elements, kinds, mats, theta, alpha, dict(mesh.materials),
+                       tilt=None if mesh.tilt is None else tilt)
 
 
 def _material(p) -> Dict[str, object]:
@@ -117,12 +119,20 @@ def write_anba4(mesh: SectionMesh, path, loads: Sequence[Sequence[float]] = (),
 
     ``loads`` are ANBA4 load vectors ``[Fx, Fy, Fz, Mx, My, Mz]`` (BECAS's order) at which the
     driver also recovers the cell-mean stresses. Raises ``ValueError`` on any element that is
-    not a straight-sided ``T6``.
+    not a straight-sided ``T6``, on a tilted ply (``SectionMesh.tilt``: ANBA4 takes two angles)
+    and on a general anisotropic material.
     """
     ts = THETA_SIGN if theta_sign is None else theta_sign
     as_ = ALPHA_SIGN if alpha_sign is None else alpha_sign
     if mesh.ties:
         raise ValueError("write_anba4: the mesh ties nodes; ANBA4 takes conforming meshes only")
+    if mesh.tilt is not None and any(mesh.tilt):
+        raise ValueError("write_anba4: the mesh tilts its plies out of the wall plane (SectionMesh.tilt), "
+                         "and ANBA4 takes two angles per element")
+    general = sorted(m for m, mat in mesh.materials.items() if not isinstance(mat, SolidMaterial))
+    if general:
+        raise ValueError(f"write_anba4: materials {general} are general anisotropic (GeneralSolidMaterial), "
+                         "and the adapter writes orthotropic constants only")
     X = np.asarray(mesh.nodes, dtype=np.float64)
     size = float(np.ptp(X, axis=0).max())
     vertex: Dict[int, int] = {}
