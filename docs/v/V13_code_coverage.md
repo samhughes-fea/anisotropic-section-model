@@ -15,7 +15,12 @@ solve the same discrete problem, so they should agree to round-off.
 | Thermal strains and stresses | – | – | same mesh | – | – |
 | Pretwist | – | – | 3D segment, 0.4 % | published strip; ready | within 0.4 % |
 | Initial curvature | – | – | – | **ready, waits for a licence** | – |
+| Layup derivatives (angle, tilt, thickness) | – | finite differences, 11 parameters ([V17](V17_anba4_derivatives.md)) | – | – | – |
+| Damping matrix | – | from its elastic solution, 3 sections ([V18](V18_anba4_damping.md)) | – | waits for a licence | – |
 | Taper | – | – | 3D segment, homogeneous strips 0.3 % | – | thin boxes, 0.4 to 3 % |
+| Waves and cut-on frequencies | – | – | – | – | same mesh, 2 sections ([V19](V19_calculix_section_waves.md)) |
+| Geometric stiffness of a steady stress | – | – | – | trapeze term, waits for a licence | same mesh, waves of 2 sections (V19) |
+| Spin: softening, centrifugal stress, Coriolis | – | – | – | – | same mesh, a cross-ply tube about its own axis (V19) |
 
 A dash means that the code does not offer the quantity for a section, or that its check would
 repeat one already made.
@@ -49,4 +54,7 @@ repeat one already made.
 ## Still to run
 
 - Abaqus on the 3D beams of V11 (the deck and reader are ready; CalculiX has solved them).
+- Section dynamics that no separate code has checked: the Coriolis term with off-axis plies or a spin axis
+  across the beam, a steady shear force, curved, twisted and tapered sections, and shear-deformable walls
+  ([V19](V19_calculix_section_waves.md) says why).
 - VABS on the same meshes, with initial twist and curvature, once there is a licence.
