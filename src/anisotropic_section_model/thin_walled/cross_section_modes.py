@@ -88,7 +88,7 @@ from laminate_constitutive_model import FSDTModel
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
-from anisotropic_section_model.thin_walled.warping_lag import NOT_CARRIED, lag_work, solve_carried, uniform_work
+from anisotropic_section_model.thin_walled.warping_lag import lag_work, shear_reach, solve_carried, uniform_work
 
 #: GBT wall strains (5 x 5 law, ``N_ss`` released)
 GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
@@ -548,7 +548,7 @@ class CrossSectionModes:
         walls, reach = sol["P0"].copy(), np.eye(6)
         size = self._per_size
         walls[3:5] += solve_carried(plane.T @ A @ plane, plane.T @ A @ W, np.array([1.0, size, size]))[1:]
-        reach[3:, 3:] = np.linalg.pinv(self._shear_flow_share, rcond=NOT_CARRIED).T
+        reach[3:, 3:] = self._shear_reach
         return np.linalg.solve(Om.T @ A @ Om, Om.T @ A @ W) @ solve_carried(walls, reach, np.array([1.0, 1.0 / size, 1.0 / size, 1.0, 1.0, 1.0 / size]))
 
     @cached_property
@@ -571,12 +571,12 @@ class CrossSectionModes:
         ``Gamma (b - M psi)`` (R5 section 3.13)."""
         return self._warping_basis[0][self.analysis.n_dof:, :p] @ self._warping_lag(p)
 
-    def _lag_work(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
+    def _lag_work(self, X: np.ndarray, Om: np.ndarray, tapered=None) -> npt.NDArray[np.float64]:
         """What ``_wall_energy`` counts too much where walls end at faces (``warping_lag.lag_work``), per strain of ``stiffness``."""
         n = 6 + 2 * Om.shape[1] + 3 * X.shape[1]
         if self._n_field == self.analysis.n_dof:
             return np.zeros((n, n))
-        return lag_work(*uniform_work(self, X, Om, lambda law: law), self._warping_lag(Om.shape[1]))
+        return lag_work(self._warping_lag(Om.shape[1]), *uniform_work(self, X, Om, lambda law: law, tapered))
 
     @cached_property
     def _warping_basis(self) -> Tuple[npt.NDArray[np.float64], int, npt.NDArray[np.float64]]:
@@ -742,7 +742,7 @@ class CrossSectionModes:
         so the work ``V gamma`` is kept instead: the shear flow answers ``(I + G) V`` and,
         conjugate to it, the shear strains ``S = (I + G)^-T``.
         """
-        return np.linalg.inv(self._shear_flow_share).T
+        return shear_reach(self._shear_flow_share, self.analysis)
 
     @cached_property
     def _shear_flow_share(self) -> npt.NDArray[np.float64]:
