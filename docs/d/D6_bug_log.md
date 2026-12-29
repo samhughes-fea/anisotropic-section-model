@@ -1500,9 +1500,8 @@ line is drawn. On a made-up box without symmetry, 1 m by 0.25 m with walls of 6 
 
 **Root cause.** The work of the beam strains' stress on `d` was summed over the walls' lines. That leaves out what the walls' bending moments do on the warping through their thickness.
 
-**Fix.** The couplings follow from equilibrium (R4.1b) with the default `hoop="deformable"`, and so do their layup derivatives. With `hoop="free"` or `"restrained"` they stay the walls' sum, of the corrected
-deviation of [GB-015](#gb-015): those from equilibrium made the stiffness negative on 5 % of random sections of strips from one point, which an independent review found before release. That sum is up to 0.05 off the
-2D section on the box above, 0.12 before.
+**Fix.** The couplings follow from equilibrium (R4.1b), and so do their layup derivatives. Taken in full they made the stiffness negative on 5 % of random sections of strips from one point with `hoop="free"` or `"restrained"`,
+which an independent review found before release. They now go as far towards equilibrium as leaves half of the energy that the walls' sum leaves (R4 section 3.1). Boxes, channels and all sections with the default `hoop` that were tried take them in full.
 
 **Stored results.** None hold a coupling that moves.
 

@@ -688,7 +688,7 @@ def _benscoter_derivative(an, laminate_id, dlaw, dwall, dmx, dm, sol, dsol, dKs)
     P0, P1, W0, W1 = sol
     dP0, dP1, dW0, dW1 = dsol
     Ks = an._stiffness
-    dK8 = np.zeros((8, 8))
+    K8, dK8 = np.zeros((8, 8)), np.zeros((8, 8))
     dI = 0.0
     for w, g in points:
         law = g.law
@@ -697,6 +697,7 @@ def _benscoter_derivative(an, laminate_id, dlaw, dwall, dmx, dm, sol, dsol, dKs)
         Gm = np.hstack([Phi @ Ks, an._field_strains(g, an._benscoter_field(g), U)])
         dGm = np.hstack([law.strains(dP0, dP1, dW0, dW1) @ Ks + Phi @ dKs, an._field_strains(g, dfield(g), dU)])
         KdG = law.K @ dGm
+        K8 += g.weight * Gm.T @ law.K @ Gm
         dK8 += g.weight * (dGm.T @ law.K @ Gm + Gm.T @ KdG)
         # the warping and its slope through the wall, against the wall's mass moments
         om, dom = an._benscoter_field(g)[[0, 2], 1], dfield(g)[[0, 2], 1]
@@ -706,12 +707,9 @@ def _benscoter_derivative(an, laminate_id, dlaw, dwall, dmx, dm, sol, dsol, dKs)
             dK8 += g.weight * Gm.T @ dlaw @ Gm
             dI += g.weight * float(om @ np.array([[dm[0], dm[1]], [dm[1], dm[2]]]) @ om)
     dK8 = 0.5 * (dK8 + dK8.T)
-    dK8[:6, :6] = dKs
-    if an.deformable:        # the couplings of ``d`` (``an._benscoter_coupling``): ``c K^-1 T K`` with the couplings ``c`` of ``psi'``
-        c7, T = an._benscoter[0][7, :6], np.zeros((6, 6))
-        T[1, 4], T[2, 3] = 1.0, -1.0
-        y, dc7 = np.linalg.solve(Ks, c7), dK8[7, :6]
-        dK8[6, :6] = dK8[:6, 6] = np.linalg.solve(Ks, dc7 - dKs @ y) @ T @ Ks + y @ T @ dKs
+    dK8[:6, :6], K8[:6, :6] = dKs, Ks
+    # the couplings of ``d`` are a smooth function of the walls' sum: a complex step
+    dK8[6, :6] = dK8[:6, 6] = an._benscoter_coupling(K8 + 1e-30j * dK8).imag / 1e-30
     return dK8, float(dI)
 
 
