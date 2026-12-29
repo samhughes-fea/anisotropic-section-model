@@ -117,6 +117,7 @@ joints and in the comparison of a tapered beam's stations. All five read `corner
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
+| [GB-016](#gb-016) | GBT | Tapered GBT sections with `junctions="faces"` compared the arms of different walls where an arm vanishes at one station | Fixed | #557 | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1479,6 +1480,48 @@ within 1 to 2 % of the slowest rate with 2, 6 and 12 modes (34 % off with one).
 **Fix.** Not merged yet. Proposed in [#478](https://github.com/samhughes-fea/anisotropic-section-model/pull/478), which is open and has a known fault on braced cells.
 Until then, where the end effects of a section with several cells matter, use the solid engine: its GBT modes with
 two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind="spectral")`).
+
+### GB-016
+
+**Status:** Fixed, not yet released, found 2026-12-29 ([#556](https://github.com/samhughes-fea/anisotropic-section-model/issues/556)).
+
+**Affected versions.** 0.22.0 (the first with the option) to 0.25.0; 0.22.0 and 0.25.0 run, with the same numbers. Only tapered GBT sections
+(`gbt_neighbours`, `TaperedCrossSectionModes`) with `junctions="faces"`.
+
+**Symptom.** The taper terms are wrong, in the 6 x 6 as well as in the GBT stiffness, where a wall's end has an arm to its joint at some
+of the stations and none at others. Two pieces of a cap have none where they run in line. Straight pieces that slope can also have an arm of
+1e-17 m at one station and exactly none at the next, so a box without anything special about it is affected by chance: 6 of 120 boxes
+with straight sloping caps were. The error grows as the stations close in.
+
+| Box with 70 mm caps, flat at the station before; largest ratio to the right value | step 0.4 m | 0.1 m | 0.025 m |
+|---|---|---|---|
+| 6 x 6, flapwise shear | 1.034 | 1.28 | 4.35 |
+| 6 x 6, torsion | 1.015 | 1.13 | 2.53 |
+| GBT stiffness, flapwise shear | 1.029 | 1.23 | 3.72 |
+
+There is no largest effect: it has no bound as the step goes to zero. Among the boxes with straight caps the worst was 1.20, at 0.1 m. On three
+clamped 12 m beams, where few elements are hit and shear matters little, tip deflections and twist moved by about 0.1 % at most.
+
+**Evidence.** The script in #556.
+
+**Root cause.** Each station listed its arms and left out those of zero length, and the lists of the stations before, at and after were paired
+by position. Where they left out different ones, the walls behind the gap were compared with other walls. The difference of two
+walls' arms over the step then counted as a rate, and went into the axial strain.
+
+**Fix.** The arms are matched by wall and end, and an arm that a station does not have counts as zero there.
+
+**Why the tests missed it.** In every tapered test section each arm was there at all five stations or at none.
+
+**Similar code.** The warping that relieves the membrane shear (`_relief`) reads the arms of the middle station only; an arm of zero adds nothing
+to it, so it is right. The slips are compared in number and by wall when the stations are joined. The GBT frame, the section
+solve and the section with initial curvature take each wall's own arms at one station.
+
+**Regression tests.** `tests/test_gbt_taper.py::test_an_arm_that_vanishes_at_one_station_keeps_its_wall`: flat caps before, at or
+after the middle station, against caps bent there by 0.1 micrometre.
+
+**Stored results.** None in this repository uses the option. Judged tidalshell beams move by less than 0.0012 % (their check).
+
+**Workaround.** Bend or shift the point by a micrometre, so that every station has every arm.
 
 ## Closed forms (CF)
 
