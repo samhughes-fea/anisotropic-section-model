@@ -1046,6 +1046,20 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   nothing. Second, the ply stresses in the wall's plane are laminate theory's, but the
   transverse shear stresses are uniform through each ply: right in resultant, not in shape.
   Third, the thickness does not change (`strain` has no $\varepsilon_{nn}$).
+- **Shear-deformable walls whose shear flow acts beside their line (3.12).** That of a sandwich web with its face on one side does, and that
+  of any wall drawn at one of its faces. It makes a twisting moment about the line the wall is joined at. At a joint the moment drops to zero, as at the corners of an open section above, and the wall bends out of its plane
+  instead. With $a$, $b$ and $d$ the terms of the inverse of the wall's 6 x 6 $ABD$ for $\gamma_{xs}$ and $\kappa_{xs}$ about that line, $S$ its transverse shear
+  stiffness along the beam and $h$ its height, the wall's shear compliance grows by the part
+
+  $$ r = \frac{b^2}{a\,d - b^2}\,\frac{\tanh x}{x}, \qquad x = \frac{h}{2}\sqrt{S\,d}, \tag{R2.37} $$
+
+  so the wall loses $r/(1+r)$ of its shear stiffness; half of $r$ if one end only meets other walls. A 0.5 m web with 4 mm of ±45° glass on 20 mm
+  of foam loses 55 %, with 3 mm and 1 mm on its two sides 7 %, with 2 mm on each nothing. A web twice as high loses 38 % and 4 %. The section loses
+  the web's share of that: a 1 m x 0.5 m glass box whose web carries half of the shear 33 %. Between skins of ±45° plies only the section comes out too stiff all the same, by 17 % on a
+  1.2 m x 0.4 m box (D6 SM-040). Walls that turn into one another are joined at
+  their mid-planes with `junctions="faces"` and at their section points with `"points"`: there a box of 10 mm aluminium, 0.2 m high and drawn at its faces, is 9 % too
+  soft and an 8 mm [30/−20/10] carbon one up to 28 %. A web is joined at its section points with either. `WallMesh.from_thin_walled` names the walls that lose
+  more than about 5 %, with the number of (R2.37), in a `UserWarning` (D6 SM-040). Kirchhoff walls and the 2D mesh do not have the fault.
 - **Decay rates of shear-deformable walls.** On 4 mm solid laminates and sections of 0.2 to 0.4 m
   the six slowest decaying modes, straight or curved and twisted, are within 3 % of the 2D
   mesh's, and waves along the beam down to 0.8 m long on a 0.4 m box within 4 %. A *sandwich*

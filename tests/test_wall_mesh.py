@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
-from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.solid import (SectionJump, SectionMesh, SolidSectionAnalysis, WallMesh, corner_field,
+                                             corner_sectors, delamination_release, drop_mesh, interface_length)
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
                                                    WallLaminate)
@@ -202,6 +203,21 @@ def test_section_contract_and_what_is_refused_by_name():
     assert record.stiffness.shape == (6, 6) and record.benscoter_stiffness.shape == (8, 8)
     with pytest.raises(NotImplementedError, match="shear-deformable walls"):
         SolidCrossSectionModes(an)
+
+
+def test_corners_and_jumps_are_refused_by_name():
+    """SM-037: these need the plies meshed. Taking a ply off left the others with its height and thickness, so the
+    release rate was wrong in silence; the rest stopped with a bare ``KeyError``."""
+    an = walls(loop(BOX), SANDWICH)
+    F = [1e3, 0, 0, 0, 0, 0]
+    for call, name in ((lambda: drop_mesh(an.mesh, removed=[0]), "drop_mesh"),
+                       (lambda: delamination_release(an, [0], F, width=0.4), "delamination_release"),
+                       (lambda: interface_length(an.mesh, [0]), "interface_length"),
+                       (lambda: corner_field(an, 0, F), "corner_field"),
+                       (lambda: corner_sectors(an.mesh, 0), "corner_sectors"),
+                       (lambda: SectionJump(an, an, node_map=np.arange(len(an.mesh.nodes))), "SectionJump")):
+        with pytest.raises(NotImplementedError, match=f"{name}.*shear-deformable walls"):
+            call()
 
 
 def test_input_checks():

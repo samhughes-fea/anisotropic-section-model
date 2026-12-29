@@ -19,7 +19,8 @@ per ply, and no overlaps or ties:
   one face.
 - **Trailing edge**: where the section is thinner than two skins, the skin columns are
   shortened to reach the camber line from each side, so the material there is the
-  solid wedge the two skins fill.
+  solid wedge the two skins fill. The two sides share nodes at the tip only, so where the
+  skins touch ahead of it no shear flow crosses between them, and a warning says so (D6 SM-038).
 
 The section is placed like the thin-walled one (``thin_walled.from_geometry``):
 coordinates ``(y, z) = (x, y)`` of the blade frame, measured from the pitch-axis point.
@@ -182,6 +183,20 @@ def _medial_depth(origin, direction, outer: np.ndarray, gap: float, ccw: bool) -
     return 0.5 * (lo + hi)
 
 
+def _skins_touch(loop: "_Loop", thickness: float) -> bool:
+    """Whether the skins' inner faces meet ahead of the trailing edge, where ``loop`` starts.
+
+    They do where the mid-line of the other skin is less than one thickness away along the
+    normal. Looked for within four thicknesses of the edge, on both sides, whatever the mesh.
+    """
+    for s in thickness * np.arange(1.0, 4.25, 0.5):
+        for at in (s, loop.length - s):
+            n_out = loop.outward(at, 0.05 * thickness)
+            if _ray_gap(loop.at(at), -n_out, loop.P, skip=1e-3 * thickness, ccw=loop.ccw) < thickness:
+                return True
+    return False
+
+
 # ----------------------------------------------------------------------------- the mesher
 #: how far a cap edge ends beyond the foot of a web it reaches under, as a fraction of the cap's thickness
 _CAP_MARGIN = 0.02
@@ -320,6 +335,12 @@ def _section_mesh_from_cut(
     if len({round(v, 12) for v in t_skin.values()}) != 1:
         raise ValueError("section_mesh_from_cut needs one skin thickness around the section")
     ts = next(iter(t_skin.values()))
+    if _skins_touch(loop, ts):
+        warnings.warn("ASM's own section mesher leaves the two skins apart where they touch ahead of the trailing edge "
+                      "(issue 565): the section is too soft in torsion and flapwise shear, its shear centre is too far "
+                      "forward, and a finer mesh is worse. Mesh the cut with implicit_geometry_kernel.mesh."
+                      "section_solid_mesh (split=solid.from_kernel.kernel_layer_split(cut, laminates)) and bind it with "
+                      "SectionMesh.from_kernel", UserWarning, stacklevel=3)
 
     # caps: the arc of the loop they are bonded to
     cap_ranges = []                                           # (label, s0, s1, laminate)

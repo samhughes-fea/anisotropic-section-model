@@ -1,0 +1,60 @@
+{
+ "face_120mm": {
+  "EA": 1225929234.185504,
+  "EI_flap": 2522302.5996936755,
+  "EI_edge": 32618346.81845165,
+  "y_tc": 0.5615269270828508
+ },
+ "face_80mm": {
+  "EA": 1217286156.1236691,
+  "EI_flap": 840846.6722321551,
+  "EI_edge": 32072910.98379873,
+  "y_tc": 0.5610068786887388
+ },
+ "face_60mm": {
+  "EA": 1212964617.0927517,
+  "EI_flap": 360426.24146558123,
+  "EI_edge": 31787715.417454947,
+  "y_tc": 0.5607509623731928
+ },
+ "face_45mm": {
+  "EA": 1209723462.8195639,
+  "EI_flap": 157718.45657070275,
+  "EI_edge": 31568208.253154527,
+  "y_tc": 0.5605608464104296
+ },
+ "face_30mm": {
+  "EA": 1206482308.5463758,
+  "EI_flap": 90087.41440628037,
+  "EI_edge": 31343805.389258515,
+  "y_tc": 0.560372305518895
+ },
+ "face_20mm": {
+  "EA": 1204321539.0309172,
+  "EI_flap": 120035.82876805414,
+  "EI_edge": 31191445.071707677,
+  "y_tc": 0.5602474929106904
+ },
+ "composite_30mm": {
+  "EA": 1532808146.2791414,
+  "EI_flap": 104893.97547907758,
+  "EI_edge": 21867762.010981042,
+  "y_tc": 0.5815519242325511
+ },
+ "_provenance": {
+  "program": "PreComp",
+  "version": "WISDEM 4.3.0",
+  "recorded": "2026-12-29",
+  "command": "python benchmarks/precomp_flatback/run.py --precomp",
+  "adapter": "anisotropic_section_model.external.precomp.run_precomp",
+  "input_sha256": {
+   "face_120mm": "d44fa58618e0d0838457478f0fb4232d7e6ecf7a8cc31ed6311bf84113a664a7",
+   "face_80mm": "3b1828dcb168ad2a6ecbaec63d16790ea29eee4a31dd19280c7f803002f0e596",
+   "face_60mm": "fcc8e320fdcfa31bbbfad31ef04c6df965836baaf7558e9043c30c20c07c3a61",
+   "face_45mm": "2a90f521eef52b12e98f6778790c7c681b928598b3d5e4309b45daa933148474",
+   "face_30mm": "ce793b64b37ce7939001b27180eac53bd5254b6a44661b6846088f18a0f8e980",
+   "face_20mm": "5db11b4c0e066204af57caa3b0fdd8dc5de62fdeb6c97fd8da59906e1843f014",
+   "composite_30mm": "0d4089e6428bc782ea36a44f80619dc147dc322f6185ff1d70d4e79c2ea8184e"
+  }
+ }
+}

@@ -15,6 +15,7 @@ solve the same discrete problem, so they should agree to round-off.
 | Thermal strains and stresses | – | – | same mesh | – | – |
 | Pretwist | – | – | 3D segment, 0.4 % | published strip; ready | within 0.4 % |
 | Initial curvature | – | – | – | **ready, waits for a licence** | – |
+| Layup derivatives (angle, tilt, thickness) | – | finite differences, 11 parameters ([V17](V17_anba4_derivatives.md)) | – | – | – |
 | Taper | – | – | 3D segment, homogeneous strips 0.3 % | – | thin boxes, 0.4 to 3 % |
 
 A dash means that the code does not offer the quantity for a section, or that its check would

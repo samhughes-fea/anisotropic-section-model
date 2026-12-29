@@ -73,8 +73,10 @@ python examples/06_blade_from_implicit_geometry/blade_from_implicit_geometry.py 
    ```python
    from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
    mesh = quadratic_shell_mesh(shell_mesh(geo, h=0.05, zs=np.linspace(0, 6, 13)), geo)
-   blade = BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(
-       {"skin": skin, "cap": cap, "web": web}, FSDTModel())
+   laminates = {"skin_suction_surface": skin, "skin_pressure_surface": skin,       # by region, or by label
+                "spar_cap_suction_surface": cap, "spar_cap_pressure_surface": cap,
+                "shear_web_0": web, "shear_web_1": web}
+   blade = BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(laminates, FSDTModel())
    props = beam_section_properties(blade)
    ```
 

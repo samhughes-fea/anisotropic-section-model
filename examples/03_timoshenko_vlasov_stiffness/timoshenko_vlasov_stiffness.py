@@ -320,6 +320,7 @@ def figure_warping(box):
     save(fig, __file__, "box_spar_warping.png")
 
 
+# blade-numbers: public-inputs, plot settings only
 def figure_iea(rows):
     s = np.array([r["span"] for r in rows])
     summ = {k: [at_centres(np.asarray(r[f"{k}_K6"])) for r in rows] for k in ("shell", "thin", "pub")}
