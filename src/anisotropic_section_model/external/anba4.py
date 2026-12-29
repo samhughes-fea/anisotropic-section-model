@@ -123,13 +123,18 @@ def _material(p) -> Dict[str, object]:
 
 def write_anba4(mesh: SectionMesh, path, loads: Sequence[Sequence[float]] = (),
                 theta_sign: Optional[float] = None, alpha_sign: Optional[float] = None,
-                tol: float = 1e-9) -> Path:
+                tol: float = 1e-9, groups: Optional[Sequence[int]] = None) -> Path:
     """Write ``mesh`` (straight ``T6``, as ``straight_t6`` gives) as a ``run_anba4.py`` input file.
 
     ``loads`` are ANBA4 load vectors ``[Fx, Fy, Fz, Mx, My, Mz]`` (BECAS's order) at which the
     driver also recovers the cell-mean stresses. Raises ``ValueError`` on any element that is
     not a straight-sided ``T6``, on a tilted ply (``SectionMesh.tilt``: ANBA4 takes two angles)
     and on a general anisotropic material.
+
+    ``groups`` numbers each element's group from 0 (its ply, say). The driver then also returns
+    ``stress_products``, ``int s_ia s_jb dA`` over each group, shape ``(groups, 6, 6, 6, 6)`` on
+    ``[i, a, j, b]``, with ``s_ia`` the stress ``a`` in ANBA4's material axes under the unit load
+    ``i``: with a ply's compliance they give its strain energy, with its loss law its loss.
     """
     ts = THETA_SIGN if theta_sign is None else theta_sign
     as_ = ALPHA_SIGN if alpha_sign is None else alpha_sign
@@ -166,6 +171,10 @@ def write_anba4(mesh: SectionMesh, path, loads: Sequence[Sequence[float]] = (),
         material=[number[m] for m in mesh.material_ids],
         fibre=[float(ts * t) for t in mesh.theta], plane=[float(as_ * a) for a in mesh.alpha],
         loads=[[float(v) for v in load] for load in loads])
+    if groups is not None:
+        if sorted(set(groups)) != list(range(max(groups) + 1)) or len(groups) != len(cells):
+            raise ValueError("write_anba4: groups needs one number per element, counted from 0 without gaps")
+        data["groups"] = [int(g) for g in groups]
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
