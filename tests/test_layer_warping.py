@@ -129,10 +129,27 @@ def test_the_stiffness_is_never_negative(walls, plies, junctions, hoop):
         assert np.linalg.eigvalsh(_scaled(K, K))[0] > 0.0
 
 
+def _limited_angle():
+    """Two strips from one point, whose couplings stop short of equilibrium with a section rigid in its plane."""
+    section = MidlineGeometry({1: (0.0, 0.0), 2: (0.4, 0.0), 3: (0.0, 0.4)}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 1, 3, 2)])
+    return section, {1: _stack(CARBON, 0.012, [20]), 2: _stack(CARBON, 0.008, [45, -45])}
+
+
+def test_the_couplings_of_an_angle_stop_short_of_equilibrium():
+    section, laminates = _limited_angle()
+    analysis = ThinWalledSectionAnalysis(section, laminates, hoop="free")
+    K, turn = analysis.benscoter_stiffness, np.zeros((6, 6))
+    turn[1, 4], turn[2, 3] = 1.0, -1.0
+    equilibrium = K[7, :6] @ np.linalg.solve(K[:6, :6], turn @ K[:6, :6])
+    d = np.sqrt(np.diag(K)[:6])
+    assert np.abs((equilibrium - K[6, :6]) / d).max() > 0.01 * np.sqrt(K[6, 6])
+
+
+@pytest.mark.parametrize("drawing", [_uneven_box, _limited_angle])
 @pytest.mark.parametrize("hoop", ["free", "restrained", "deformable"])
 @pytest.mark.parametrize("kind, h, tol", [("angle", 0.02, 1e-8), ("thickness", 2e-7, 1e-7)])
-def test_layup_derivatives_match_rebuilt_sections(hoop, kind, h, tol):
-    section, laminates = _uneven_box()
+def test_layup_derivatives_match_rebuilt_sections(drawing, hoop, kind, h, tol):
+    section, laminates = drawing()
 
     def stiffness(step):
         return ThinWalledSectionAnalysis(section, {**laminates, 1: _with_ply(laminates[1], 0, kind, step)}, hoop=hoop).benscoter_stiffness
