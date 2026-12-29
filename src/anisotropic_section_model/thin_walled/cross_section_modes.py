@@ -86,6 +86,7 @@ CrossSectionModes.
 
 from __future__ import annotations
 
+import warnings
 from functools import cached_property
 from typing import Dict, List, Tuple
 
@@ -111,6 +112,9 @@ _SV_FIELD_TOL = 1e-10
 #: The shortest wall element, as a fraction of the section's size, that the distortional
 #: modes resolve: the round-off of a wall's curvature grows as ``1 / le^2``.
 _MIN_ELEMENT = 1e-6
+#: A mode bends a wall that sits off its reference line too stiffly along the beam (D6 GB-025). From this ratio on the
+#: section warns: that of a uniform wall a tenth of its thickness off the line, whose buckling load is then 5 % too high.
+_SLID = 1.12
 
 
 def ring_shear_stiffness(laminate, model=None) -> float:
@@ -585,7 +589,23 @@ class CrossSectionModes:
             B += wt * (E0.T @ K @ E0 + self._shear[lid] * np.outer(g, g))
         return {"C": C, "D": D, "B": B}
 
+    @cached_property
+    def _slid_walls(self) -> List[int]:
+        """Walls whose laminate sits so far off its reference line that a mode bends it as more than
+        ``_SLID`` times its own stiffness along the beam (D6 GB-025)."""
+        def slid(lam) -> bool:
+            A, B, D = lam.A(), lam.B(), lam.D()
+            e = 2.0 * B[2, 2] / A[2, 2] - B[1, 1] / A[1, 1]       # the shear's plane and the hoop force's
+            return bool(A[0, 0] * e**2 > (_SLID - 1.0) * (D[0, 0] - B[0, 0] ** 2 / A[0, 0]))
+        off = {k for k, lam in self.analysis.laminates.items() if slid(lam)}
+        return [w.wall_id for w in self.section.walls if w.laminate_id in off]
+
     def _check(self, n_modes: int) -> npt.NDArray[np.float64]:
+        if n_modes > 0 and self._slid_walls:
+            walls = ", ".join(map(str, self._slid_walls[:6])) + (" and others" if len(self._slid_walls) > 6 else "")
+            warnings.warn(f"the laminates of walls {walls} sit off their reference lines, which makes distortional modes too stiff: "
+                          "local buckling loads can come out up to 1.8 times too high, on the unsafe side (D6 GB-025). Draw the "
+                          "lines on the walls' mid-planes; shear-lag modes take off only a part of it", UserWarning, stacklevel=3)
         if n_modes < 0 or n_modes > self.n_modes:
             raise ValueError(f"asked for {n_modes} cross-section modes; the section has {self.n_modes}")
         return self._modes[1][:, :n_modes]

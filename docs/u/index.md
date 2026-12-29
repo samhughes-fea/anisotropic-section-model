@@ -19,6 +19,7 @@ is listed. It says what to do; the derivations are in the
 | U6 | [Stability, deprecation and migration](U6_stability.md) |
 | U7 | [Known limitations and performance](U7_limitations.md) |
 | U8 | [How-to guides: the solid section](U8_solid_how_to.md): curved, twisted and tapered beams, thermal and distributed loads, end effects, mode bases, frequencies, corners, ply drops, derivatives |
+| U9 | [How-to guides: thin-walled sections and shear-deformable walls](U9_thin_walled_how_to.md): which section model to choose, curved, twisted and tapered beams, thermal loads, distortion, corners and wall ends, derivatives |
 
 ```{toctree}
 :maxdepth: 1
@@ -33,4 +34,5 @@ U4_conventions
 U6_stability
 U7_limitations
 U8_solid_how_to
+U9_thin_walled_how_to
 ```

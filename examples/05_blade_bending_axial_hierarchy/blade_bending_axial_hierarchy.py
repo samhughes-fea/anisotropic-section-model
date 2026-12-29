@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 
+from _shared.binding import by_label
 from _shared.checks import Checks
 from _shared.plotting import REFERENCE, SERIES, TEXT_SECONDARY, plt, save
 from _shared.frames import add_load, mesh_xy, section_displacement, section_xy, yx
@@ -76,7 +77,7 @@ def build(lib):
     geo = BladeGeometry(stations, "2D-F-LC-0R", lams["skin"].thickness, spar_cap_thickness=lams["cap"].thickness,
                         shear_web_thickness=lams["web"].thickness, web_positions=WEBS, pitch_axis=0.3, trailing_edge="pinch")
     mesh = quadratic_shell_mesh(shell_mesh(geo, h=H, zs=list(np.linspace(0.0, LENGTH, N_SPAN + 1))), geo)
-    return BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(lams, FSDTModel())
+    return BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(by_label(mesh, lams), FSDTModel())
 
 
 def walls_named(section, *prefixes):
