@@ -86,7 +86,8 @@ class WallEnd(NamedTuple):
     material. ``shear``: shear flow per slip [N/m^2] of the buried part, ``None`` if rigid.
     ``rise``: at a corner, the height [m] of the walls' joint above this wall's reference line,
     along its normal: the joint is where the mid-planes meet, and the wall's end hangs from it
-    along its own normal, as every point of a Kirchhoff wall does. ``host`` and ``lean``: a wall that
+    along its own normal, as every point of a Kirchhoff wall does. ``corner``: whether the end is at a corner; ``rise`` is 0
+    there for a wall whose mid-plane is on its line. ``host`` and ``lean``: a wall that
     ends on a face stands a distance ``lean`` [m] along wall ``host`` from the section point, where
     the normal of ``host`` through its foot meets the reference line; 0 for a wall square to the face.
     ``near``: the section point that ``lean`` is measured from where ``host`` is a piece further along the wall
@@ -101,6 +102,7 @@ class WallEnd(NamedTuple):
     lean: Any = 0.0
     grip: Any = 0.0
     near: Any = None
+    corner: bool = False
 
 
 class _Stack:
@@ -214,7 +216,7 @@ def _joint(out: Array, normal: Array, stacks: List[_Stack], kind: Optional[_Kind
         return ends
     # a corner: the mid-planes n_i . p = mid_i meet at p; each wall ends there
     p = np.linalg.solve(np.array([normal[a], normal[b]]), np.array([stacks[a].mid, stacks[b].mid]))
-    return [WallEnd(float(out[i] @ p), None, float(stacks[i].mid)) for i in (0, 1)]
+    return [WallEnd(float(out[i] @ p), None, float(stacks[i].mid), corner=True) for i in (0, 1)]
 
 
 class _Walls:
@@ -320,7 +322,7 @@ def _ends(walls: _Walls, left: _Left = _Left(), kinds: Optional[Mapping[int, Opt
         for w, end in zip(here, _joint(out, nrm, [walls.stack(w, pid) for w in here], kind)):
             if end.host is not None:
                 end = end._replace(host=here[end.host].wall_id)
-            elif pid in left.turns and end.rise == 0.0:
+            elif pid in left.turns and not end.corner:
                 end = WallEnd()
             found[(w.wall_id, pid)] = end
     return {i: (found.get((i, w.start), WallEnd()), found.get((i, w.end), WallEnd())) for i, w in walls.walls.items()}
@@ -374,7 +376,7 @@ def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, O
         def leave(tips: Iterable[Tuple[int, WallEnd]]) -> None:
             for pid, e in tips:
                 if e.clear > 0.0:                # on a bisector, or at a face or a corner
-                    (turns if e.host is None and e.rise == 0.0 else joints).add(pid)
+                    (turns if e.host is None and not e.corner else joints).add(pid)
 
         for run in runs:
             tips = [(pid, ends[i][side]) for pid, i, side in _run_ends(walls, run)]
@@ -386,7 +388,7 @@ def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, O
             leave(tip for tip, bent in zip(tips, _bent(walls, run, _shared(walls, run, ends))) if bent)
             for i, _ in run:
                 w = walls.walls[i]
-                bends = [(pid, e) for pid, e in zip((w.start, w.end), ends[i]) if e.host is None and e.rise == 0.0]
+                bends = [(pid, e) for pid, e in zip((w.start, w.end), ends[i]) if e.host is None and not e.corner]
                 if walls.length(i) - sum(_cut(e) for _, e in bends) < ROOM * walls.length(i):
                     leave(bends)
         found = _Left(frozenset(joints), frozenset(turns))

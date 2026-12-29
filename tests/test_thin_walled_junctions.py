@@ -207,6 +207,30 @@ def test_walls_given_by_their_outer_faces_end_where_their_mid_planes_meet():
     np.testing.assert_allclose(_diagonal(an.stiffness), _diagonal(ref.stiffness), rtol=1e-9)
 
 
+def _capped_box(faces):
+    """A one-cell box of thick caps and thin webs. The webs are drawn on their mid-lines, the caps on their
+    outer faces (``faces``) or on their mid-lines too: the same section."""
+    t, b, h = 0.03, 0.5, 0.1
+    z = h if faces else h - 0.5 * t
+    points = {1: (-b, -z), 2: (b, -z), 3: (b, z), 4: (-b, z)}
+    section = MidlineGeometry(points, [MidlineWall(i, i, i % 4 + 1, 2 - i % 2) for i in range(1, 5)])
+    web = WallLaminate([make_ply(GLASS, 5e-3, a) for a in (45, -20)])
+    return section, {1: WallLaminate([make_ply(CARBON, t, 10)], offset=0.5 * t if faces else 0.0), 2: web}
+
+
+def test_a_corner_of_a_centred_wall_and_one_off_its_line():
+    """Both walls hang from the point where their mid-planes meet (D6 TW-012)."""
+    (outer, a), (mid, b) = _capped_box(True), _capped_box(False)
+    got = ThinWalledSectionAnalysis(outer, a, junctions="faces")
+    ref = ThinWalledSectionAnalysis(mid, b)
+    d = 1.0 / np.sqrt(np.diag(ref.stiffness))
+    np.testing.assert_allclose(d[:, None] * got.stiffness * d, d[:, None] * ref.stiffness * d, rtol=0, atol=1e-9)
+    # the same beside a web a hair off its line
+    a[2] = WallLaminate(a[2].plies, offset=1e-9)
+    near = ThinWalledSectionAnalysis(outer, a, junctions="faces").stiffness
+    np.testing.assert_allclose(_diagonal(near), _diagonal(got.stiffness), rtol=1e-6)
+
+
 def test_more_elements_along_a_wall_change_nothing():
     section, laminates = _box(0.25), {1: _cap(0.07), 2: _web(20e-3)}
     one = ThinWalledSectionAnalysis(section, laminates, junctions="faces").stiffness

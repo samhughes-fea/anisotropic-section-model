@@ -150,7 +150,7 @@ def _wall_cuts(section, ends: Mapping[int, Any], laminates: Sequence[Tuple[Any, 
     for number, (i, (w, line)) in enumerate(walls.items()):
         for side, (pid, end) in enumerate(zip((w.start, w.end), ends[i])):
             joint = int(pid)
-            if end is None or (number, side) in carries_on or (end.host is None and end.rise == 0.0):
+            if end is None or (number, side) in carries_on or (end.host is None and not end.corner):
                 cuts[i].append((float(side), joint))          # walls that carry on meet at the section point
                 continue
             clear = float(end.clear)

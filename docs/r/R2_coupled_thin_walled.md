@@ -363,7 +363,8 @@ $d = n_f/\sin\theta$ from the section point, with $n_f$ the height of that face 
 line and $\theta$ the angle between the walls. Where the two that carry on are of different thickness, the web stands at the edge of the thicker one, a cap,
 and runs on beside it: $n_f$ is then the nearer of their two faces (bug log TW-010). Two walls that carry on end at the bisector of their
 turn, which shortens a stack laid inside a curved skin by its offset times the turn. Two walls at
-a corner end where their mid-planes meet, and that point is their joint. With every reference
+a corner end where their mid-planes meet, and that point is the joint of both, also of a wall whose mid-plane is on its reference
+line (bug log TW-012). With every reference
 line on its mid-plane and no webs, nothing moves.
 
 **The buried part.** Between its section point and its face a wall has no stiffness and no
