@@ -202,6 +202,9 @@ with 30 mm caps drawn on their outer faces and 10 mm webs on their mid-lines, ag
 The error grows as the box gets shallower beside the caps' thickness: 4 % in both on a box of 0.66 m with the same caps. Axial and
 bending stiffnesses and mass are right to 0.2 %.
 
+On a section without symmetry `CrossSectionModes` also loses the two sideways shifts: `n_rigid` is 1 in place of 3, and the shifts
+come back as two distortion modes without stiffness, ahead of the real ones.
+
 **Evidence.** The script in #547.
 
 **Root cause.** The two walls of a corner end where their mid-planes meet and hang from that point along their normals, by the height
@@ -210,6 +213,7 @@ centred wall from the section point. The other wall hung from the right point, s
 section strained it.
 
 **Fix.** `WallEnd.corner` says that the end is at a corner; no rule reads it off `rise` any more (R2 section 3.11).
+`CrossSectionModes` refuses a section that cannot shift sideways without straining its walls, where it left the shift out.
 
 **Stored results.** None: no example or benchmark of this repository uses the option.
 
@@ -219,7 +223,8 @@ lines or neither was.
 **Similar code.** The same reading of `rise` was in the walls' shear flow across an arm, in the wall mesh, in the rule for crowded
 joints and in the comparison of a tapered beam's stations. All five read `corner` now. The 2D mesh does not use these ends.
 
-**Regression tests.** `tests/test_thin_walled_junctions.py::test_a_corner_of_a_centred_wall_and_one_off_its_line` and
+**Regression tests.** `tests/test_thin_walled_junctions.py::test_a_corner_of_a_centred_wall_and_one_off_its_line`,
+`::test_gbt_keeps_both_rigid_shifts_of_a_box_without_symmetry` and `::test_gbt_refuses_walls_that_do_not_meet`, and
 `tests/test_wall_mesh_faces.py::test_a_corner_of_a_centred_wall_and_one_off_its_line`.
 
 ### TW-010
