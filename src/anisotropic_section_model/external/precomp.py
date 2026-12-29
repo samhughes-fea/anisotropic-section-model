@@ -2,8 +2,9 @@
 
 PreComp (Bir, NREL/TP-500-38929, 2006) is a thin-wall section code: it measures each wall
 inward from the outer surface, stacks every lamina at its full thickness and returns
-EA, the flap and edge bending stiffnesses about the tension centre, GJ, the centres and the
-mass. WISDEM ships it as ``wisdem.precomp`` (Apache-2.0). This adapter takes a section as
+EA, the flap and edge bending stiffnesses, GJ, the centres and the mass. The bending
+stiffnesses are about the centroid of the two surfaces alone, webs left out, which is not the
+tension centre of a section with webs. WISDEM ships it as ``wisdem.precomp`` (Apache-2.0). This adapter takes a section as
 plain inputs (:class:`PrecompSection`), calls WISDEM's ``properties`` and returns the
 numbers with the WISDEM version that made them (:class:`PrecompResult`).
 
@@ -101,7 +102,10 @@ class PrecompResult:
     ``precomp.properties``), so it sits within about a millimetre of the tension centre
     ``x_tc, y_tc``. It is not a shear centre: on a two-web blade section the solid
     section's shear centre is centimetres away (worked example 46). PreComp's GJ is that of
-    the outer cell alone; it leaves out the webs."""
+    the outer cell alone; it leaves out the webs.
+
+    ``EI_flap``, ``EI_edge`` and ``EI_flap_edge`` are about ``x_sc, y_sc``, the surfaces'
+    centroid without the webs, not about ``x_tc, y_tc`` (verification V8)."""
 
     EA: float
     EI_flap: float
