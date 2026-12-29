@@ -213,6 +213,9 @@ class CrossSectionModes:
             joints = [between[an._stands[(w.wall_id, e)]] if (w.wall_id, e) in an._stands
                       else node_of_point[w.end if e else w.start] for e in (0, 1)]
             nodes = [joints[0]] + [between[(w.wall_id, k)] for k in range(1, last + 1)] + [joints[1]]
+            for e, node in enumerate(joints):
+                if (w.wall_id, e) not in an._stands and an._ends[w.wall_id][e].rise:
+                    xy[node] = an._frame_node(w, e * (last + 1))      # a corner's joint is where the mid-planes meet
             self._wall_elements[w.wall_id] = []
             for k in range(last + 1):
                 le = float(ends[k + 1] - ends[k])
