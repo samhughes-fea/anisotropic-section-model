@@ -73,6 +73,7 @@ requests.
 | [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
 | [SM-045](#sm-045) | solid engine | A tapered section with sandwich walls at sharp corners or joints comes out wrong with `corners="straining"` | Open, refused | #573 | – |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
+| [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1582,6 +1583,50 @@ no difference to the rates of a given stiffness and is accepted as before.
 **Check.** `tests/test_beam_decay_rates.py::test_no_rate_comes_from_the_rigid_motions` (numerics: the number of rates, no dependence on `scale`, and
 each rate put into the full equation), `test_no_true_rate_is_missing` (at `scale` from a hundredth to
 twenty times the section's width) and `test_benscoter_has_one_rate`.
+
+### SM-048
+
+**Status:** Open, found 2026-12-29 ([#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622)) while checking #601 on random sections. Such a corner is refused with an error since #623; it cannot be mitred yet.
+
+**Affected versions.** 0.8.1, 0.9.0, 0.12.0, 0.17.0 and 0.19.0 to 0.25.0, all run, with the same numbers. 0.8.0 is not affected: it ignored the offsets ([SM-001](#sm-001)).
+#586, not yet released, did not bring it in or change it.
+
+**Symptom.** Two walls meet at a corner, one ending and the next starting there, with the same ply thicknesses but laminates at different
+offsets from their lines. `SectionMesh.from_thin_walled` with `"auto"` (the default) or `"mitre"` did not join them, and did not say so. The section was open at that corner, or in several loose parts.
+
+**Effect on results.** Everything that rests on a closed section: torsion and shear above all, and the warping and stresses with them. Box of 1 m by
+0.4 m, walls of one 3 mm ply at 45°, torsional stiffness [N m^2]:
+
+| Offsets of the four laminates [mm] | 16 elements along a wall | 32 | thin walls |
+|---|---|---|---|
+| 0, 0, 0, 0 | 1.534e7 | 1.531e7 | 1.526e7 |
+| 1, 1, 1, 1 | 1.521e7 | 1.518e7 | 1.510e7 |
+| -1, 0, 0, 0 | 7.21e6 | 2.2e5 | 1.530e7 |
+| 1, -1, 1, -1 | 8.6e4 | 3.9e3 | 1.518e7 |
+
+Offsets that differ by whole plies leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
+offsets of 1, -1, 1 and -1 mm the torsional stiffness is 0.8 to 1.1 % low, and falls as the mesh is refined.
+
+`WallMesh.from_thin_walled(corners="straining")` solves the law of each corner on such a mesh, so it had the fault too: up to 1 % in torsion on that box. Its default, `corners="rigid"`, does not.
+
+A joint of three walls, a corner of walls with different ply thicknesses, `junctions="butt"` where the walls turn by more than 17° and `"tie"` are not affected: on these boxes the last two give 1.52e7 to 1.54e7.
+
+**Stored results.** None in this repository: the tests that use this mesher, the worked examples and the benchmarks have no such corner.
+
+**How to reproduce.** The script in [#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622).
+
+**Root cause.** A corner is mitred where the two walls have the same ply thicknesses (`mesh._mitre_points`). Their offsets were not compared. Each wall
+then ends on the corner's bisector at its own offset, so the two walls' nodes lie apart and are not merged. The step that ties walls together passes over mitred
+corners, as their nodes are taken to be shared. A singular or nearly singular section still gives numbers, which move with the mesh. The offsets came into the mesh with the fix of SM-001, and
+the test for a mitre was not changed with them.
+
+**Why the tests missed it.** Every tested section with offsets had one offset all round, or walls of different thickness, which stand on each other's faces.
+
+**Similar code.** Where two walls carry on under a web their offsets are compared (`_wall_feet`). Thin walls and `WallMesh` with rigid corners join walls at the section point. The geometry kernel's section meshes do not use laminate offsets.
+
+**Fix.** For now an error that names the points and the ways round it: lines that give both laminates one offset, `junctions="butt"`, `"tie"`, or `corners="rigid"` for a `WallMesh`. A mitre for two offsets is separate work.
+
+**Check.** The mesher now compares the nodes of the two walls at every mitred corner. `tests/test_wall_feet.py::test_a_corner_of_two_offsets_is_never_left_open` and `test_offsets_that_differ_by_whole_plies_are_refused_too` (numerics, against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %).
 
 ## GBT and restrained torsion (GB)
 
