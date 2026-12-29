@@ -91,7 +91,7 @@ the same laminate all round $\partial_s w = 0$: the layer is sheared as the line
 
 What stays with walls run to the section points is the error in their length and in the area they enclose, as in the $6\times6$: $S$ is off by about the offset over the radius or the depth, as it was before the twist
 was counted. For ellipses of half axes 0.5 and 0.25 m with the material 5 or 10 mm to one side of the line it is 2.4 and 4.8 %, against the same section on its mid-line. For near-round tubes of half axes 0.5
-and 0.475 m with 20 mm walls it is 2 %, in 8 pieces too. With `"faces"` it is 0.1 % or less on all of them.
+and 0.475 m with 20 mm walls it is 2 %, in 8 pieces too. With `"faces"` it is 0.2 % or less on all of them.
 
 With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma} - (1-\gamma_1/R)\,\mathbf{e}_{\kappa_{xs}},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
 for the eight strains $[\boldsymbol\psi, d, \varphi']$ (on a curve $\mathbf e_\gamma$ takes the shears above too), the section stiffness is
