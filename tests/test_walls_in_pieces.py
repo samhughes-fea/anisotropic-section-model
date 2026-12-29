@@ -192,6 +192,18 @@ def test_a_joint_with_no_room_says_so():
         ThinWalledSectionAnalysis(section, laminates)
 
 
+@pytest.mark.parametrize("off", [0.0, 1e-9])
+def test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred(off):
+    """A shallow box, caps on their outer faces and webs on their mid-lines, or a hair off them. A web has no room between the caps, so
+    all the walls run to the section points; leaving only the webs there doubled the torsional stiffness."""
+    section = MidlineGeometry({1: (0.0, 0.0), 2: (1.0, 0.0), 3: (1.0, 0.036), 4: (0.0, 0.036)},
+                              [MidlineWall(i, i, i % 4 + 1, 2 - i % 2) for i in range(1, 5)])
+    laminates = {1: WallLaminate([make_ply(CARBON, 0.03, 0)], offset=0.015), 2: WallLaminate([make_ply(CARBON, 0.01, 0)], offset=off)}
+    with pytest.warns(UserWarning, match="section points 1, 2, 3, 4 "):
+        got = _faces(section, laminates)
+    _close(got.stiffness, ThinWalledSectionAnalysis(section, laminates).stiffness, 1e-12)
+
+
 def _arch(lean, left, right, piece=2e-3, turn=1.0, m=6):
     """A box whose top is an arc in 2 mm pieces that turn 1 degree each, of laminate ``left`` and ``right`` of the
     foot of a web that leans ``lean`` over its height."""

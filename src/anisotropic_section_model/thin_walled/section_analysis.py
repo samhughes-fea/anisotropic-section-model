@@ -717,7 +717,7 @@ class ThinWalledSectionAnalysis:
                  else start + self._breaks[host][i] * self.section.tangent(under))
             a, b = self.section.endpoints(w)
             return (b - float(end.clear) * self.section.tangent(w) if e else a + float(end.clear) * self.section.tangent(w)) - p
-        if end.rise:
+        if end.corner:
             return -float(end.rise) * self.section.normal(w)
         return (1.0 if e == 0 else -1.0) * float(end.clear) * self.section.tangent(w)
 
@@ -1471,7 +1471,7 @@ class ThinWalledSectionAnalysis:
             a, b = self.section.endpoints(w)
             span = self.wall_span(w.wall_id)
             for e, (s, d, p) in enumerate(((span[0], span[0], a), (span[1], self.section.length(w) - span[1], b))):
-                if not d or self._ends[w.wall_id][e].rise:       # at a corner the walls' own parts meet
+                if not d or self._ends[w.wall_id][e].corner:     # at a corner the walls' own parts meet
                     continue
                 g = self.point_at(w.wall_id, s).law
                 q = (g.K @ g.strains(sol["P0"], sol["P1"], sol["W0"], sol["W1"]))[g.kept[1]]
