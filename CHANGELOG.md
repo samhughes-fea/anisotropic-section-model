@@ -669,6 +669,7 @@ No default changes, and laminate-constitutive-model 0.14.0 is now the lowest ver
   shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
   matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
   station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
+  <!-- blade-numbers: public-inputs, the made-up blades of examples 02, 05, 06 and 14 -->
 
 - The section-from-geometry tests check sections against shell-fem on the kernel's
   curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)

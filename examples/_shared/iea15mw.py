@@ -134,6 +134,7 @@ def _straighten_slivers(mesh, assignments):
                 nodes[m] = 0.5 * (corners[k] + corners[(k + 1) % 4])
 
 
+# blade-numbers: public-inputs, mesh tolerances only
 def build_segment(st, length, n_span, h_perimeter, element="quad8_curved", tip_chord=None, twist=(0.0, 0.0),
                   straighten_slivers=False):
     """A shell segment with the section of station ``st``, on the geometry kernel's mesh.
