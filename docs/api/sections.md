@@ -38,7 +38,7 @@ The trailing-edge bond of a medial trailing edge ([R1](../r/R1_thin_wall.md) sec
 
 ```{eval-rst}
 .. automodule:: anisotropic_section_model.thin_walled.trailing_edge_bond
-   :members: pressed_bond_laminate, pressed_skin_laminate, medial_trailing_edge, MedialTrailingEdge, BondSegment
+   :members: own_bond_laminate, pressed_bond_laminate, pressed_skin_laminate, medial_trailing_edge, MedialTrailingEdge, BondSegment
 ```
 
 Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
