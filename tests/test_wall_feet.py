@@ -204,7 +204,7 @@ def _four(corners, walls):
     return MidlineGeometry(dict(enumerate(corners, 1)), [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)]), dict(enumerate(walls, 1))
 
 
-@pytest.mark.parametrize("offsets", [(-1, 0, 0, 0), (0, 0, 1, 0), (1, -1, 1, -1), (1e-3, 0, 0, 0)])
+@pytest.mark.parametrize("offsets", [(-1, 0, 0, 0), (0, 0, 1, 0), (1, -1, 1, -1), (1e-3, 0, 0, 0), (0, 0.5, 0, 0.5), (0, 3, 0, 3), (0, 6, 0, 6)])
 @pytest.mark.parametrize("plies", [(3e-3,), (1e-3, 1e-3, 1e-3)])
 def test_a_corner_of_two_offsets_is_never_left_open(offsets, plies):
     """Walls of one stack whose laminates sit at different offsets [mm] were mitred without their plies meeting, and nothing else joined

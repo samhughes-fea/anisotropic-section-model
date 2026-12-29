@@ -1489,7 +1489,7 @@ offsets from their lines. `SectionMesh.from_thin_walled` with `"auto"` (the defa
 | -1, 0, 0, 0 | 7.21e6 | 2.2e5 | 1.530e7 |
 | 1, -1, 1, -1 | 8.6e4 | 3.9e3 | 1.518e7 |
 
-Offsets that differ by whole plies leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
+Offsets that differ by whole or half plies, by less than the stack, leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
 offsets of 1, -1, 1 and -1 mm the torsional stiffness is 0.8 to 1.1 % low, and falls as the mesh is refined.
 
 `WallMesh.from_thin_walled(corners="straining")` solves the law of each corner on such a mesh, so it had the fault too: up to 1 % in torsion on that box. Its default, `corners="rigid"`, does not.
