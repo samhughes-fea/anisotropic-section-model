@@ -18,10 +18,10 @@ from typing import Any, Callable, Dict, List, Mapping, Tuple
 
 import numpy as np
 
-from anisotropic_section_model.thin_walled.junctions import CARRY_ON
-
 __all__: List[str] = []
 
+#: two pieces within this angle [degrees] of a straight line are one wall, as in ``thin_walled.junctions``
+CARRY_ON = 30.0
 #: the least part of a wall's length that must stay between the lines of its feet
 ROOM = 0.2
 _COS = float(np.cos(np.radians(CARRY_ON)))
