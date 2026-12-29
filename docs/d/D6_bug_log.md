@@ -81,6 +81,7 @@ requests.
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depended on the section's axes and the number of elements | Fixed | #593 | – |
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Open | – | – |
+| [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Fixed | #603 | Unreleased |
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Fixed | #600 | Unreleased |
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
@@ -1712,6 +1713,28 @@ free amplitude releases energy. The end effects of [#581](https://github.com/sam
 **Why the tests missed it.** The tests of that term use boxes and channels. No test holds the warping of a section that hardly warps. No test catches it yet.
 
 **Similar code.** The tapered GBT section has the same term. The Benscoter section takes the torque's warping as a field of its own; not checked for this effect.
+
+### GB-022
+
+**Status:** Fixed in #603, found 2026-12-29 ([#595](https://github.com/samhughes-fea/anisotropic-section-model/issues/595)).
+
+**Affected versions.** 0.22.0, the first with the option, and 0.25.0, both run. Those between: not run. The default is not affected.
+
+**Symptom.** With `junctions="faces"` and laminates off their lines, the first distortional mode of an L or a Z was the rigid rotation of the section, with zero stiffness (`n_rigid` 3 in place of 4). An offset of a millionth of the thickness was enough.
+
+**Effect on results.** A beam that asked for `n` modes got one real mode fewer, and its twist had two unknowns for one motion, so its matrix was close to singular. The $6 \times 6$ is not affected.
+
+**How to reproduce.** The script in #595.
+
+**Root cause.** The joint of a corner is where the two mid-planes meet. The frame of the modes hung its walls from there, but kept the section point as the joint's position, and turned the section with it.
+
+**Fix.** The frame's node is at the joint. Its rate along the beam goes into `TaperedCrossSectionModes` too: with laminates off their lines the flexibility of tapered closed boxes moves by up to 0.04 %, and by up to 0.8 % with a flange outside the cell.
+
+**Regression test.** `tests/test_thin_walled_junctions.py::test_an_open_section_turns_as_a_rigid_body`.
+
+**Why the tests missed it.** The tests of the option use closed boxes. Their walls shear when they twist, so the rotation is no rigid mode there.
+
+**Similar code.** `ThinWalledSectionAnalysis._frame_node` had the position right. Joints under the foot of a web and walls that carry on sit on their lines.
 
 ### GB-023
 
