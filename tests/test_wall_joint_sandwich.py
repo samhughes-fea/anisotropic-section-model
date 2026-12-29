@@ -3,6 +3,8 @@
 Numerics: made-up boxes against the 2D mesh of the same section, whose elements are graded towards the joints. The reference counts
 each piece of material once (no ties, the walls' own mass). The tolerances are what a mid-line model leaves out: terms of the first order in the thickness over a
 wall's width (12 mm over 150 mm here), which halve with every doubling of the size."""
+import warnings
+
 import numpy as np
 import pytest
 from laminate_constitutive_model import create_default_library
@@ -143,15 +145,19 @@ def test_the_bonds_let_a_joint_turn_out_of_plane(lean):
         assert np.abs(held).max() < 1e-9
 
 
+@pytest.mark.parametrize("degrees", [16.0, 25.0])
 @pytest.mark.parametrize("name", ["solid", "sandwich"])
-def test_a_corner_too_sharp_for_a_law_keeps_its_angle(name):
-    """A closed wedge of 25 degrees, as at a trailing edge: the walls of its 2D corner would overlap. The normals are bonded there all the
-    same, and the section is that of the 2D mesh within the 2 % that the overlap leaves open."""
+def test_a_sharp_wedge(name, degrees):
+    """A closed wedge, as at a trailing edge. At 25 degrees its corner has a law. At 16 degrees the walls of the small 2D section would overlap: the
+    corner keeps its angle and says so, its normals are bonded all the same, and the section is that of the 2D mesh within the 2 % that the overlap
+    leaves open."""
     laminates = {1: sandwich((45,)) if name == "sandwich" else WallLaminate(plies((20, -20), 4e-3))}
-    half = 6.0 * np.tan(np.radians(12.5))
+    half = 6.0 * np.tan(np.radians(0.5 * degrees))
     wedge = {"points": np.array([(0.0, -half), (6.0, 0.0), (0.0, half)]), "pairs": [(0, 1), (1, 2), (2, 0)]}
-    with pytest.warns(UserWarning, match=r"corners at the points \[2\] keep their angles"):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         got = named_stiffness(shell(laminates, **wedge))
+    assert [str(w.message) for w in caught if "corners at the points [2] keep their angles" in str(w.message)] if degrees < 18.0 else not caught
     ref = named_stiffness(SolidSectionAnalysis(SectionMesh.from_thin_walled(cells(near=NEAR, **wedge), laminates, elements_along=6)))
     for key in ("EA", "EI_flap", "EI_edge", "GJ", "GA_edge", "GA_flap"):
         assert got[key] == pytest.approx(ref[key], rel=0.02), key
