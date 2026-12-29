@@ -156,19 +156,42 @@ def test_a_corner_too_sharp_for_a_law_keeps_its_angle(name):
         assert got[key] == pytest.approx(ref[key], rel=0.02), key
 
 
-def test_restrained_warping_counts_the_joints():
-    """D6 SM-043. The shear and warping stiffness of restrained warping do not hang on how short the walls' elements are, and the warping
-    stiffness is the 2D mesh's within 1 %. The walls' share alone was 7 % and, on a web that leans, 170 % of the 2D mesh's more on short elements than on long."""
-    laminates = {1: sandwich((45,)), 2: sandwich((45,))}
+@pytest.mark.parametrize("angles, one_face, shear, stretch", [((45,), False, 0.01, 0.01), ((45, -45), False, 0.04, 0.015), ((45, -45), True, 0.04, 0.015)],
+                         ids=["45", "+-45", "+-45, web with one face"])
+def test_restrained_warping_does_not_hang_on_the_element_length(angles, one_face, shear, stretch):
+    """D6 SM-043. [numerics] The shear and warping stiffness of restrained warping against the 2D mesh, on long and short elements. The warping
+    stiffness is within 1 %, 1.5 % with +-45 faces. The shear part comes from the same walls with rigid corners: 1 % with 45 degree faces and 4 % with +-45 ones, where it is a tenth to
+    a third of GJ and so the smaller number. The walls' share alone was up to 170 % off, the sum with the joints' up to 100 % on the web with one face."""
+    web = WallLaminate([*plies(angles, 2e-3), make_ply(FOAM, 10e-3, 0)]) if one_face else sandwich(angles)
+    laminates = {1: sandwich(angles), 2: web}
     long, short = (shell(laminates, elements_along=n).benscoter_stiffness for n in (2, 8))
     ref = solid(laminates, NEAR).benscoter_stiffness
-    assert short[6, 6] == pytest.approx(long[6, 6], rel=0.02)
+    assert short[6, 6] == pytest.approx(long[6, 6], rel=1e-3)
     for K in (long, short):
-        assert K[7, 7] == pytest.approx(ref[7, 7], rel=0.01)
+        assert K[6, 6] == pytest.approx(ref[6, 6], rel=shear)
+        assert K[7, 7] == pytest.approx(ref[7, 7], rel=stretch)
         np.testing.assert_array_equal(K, K.T)
+        d = np.diag(K) ** -0.5
+        assert np.linalg.eigvalsh(K * np.outer(d, d))[0] > 0.0
         # the warping deviation takes no part in the six beam strains' energy (1e-4 is what the foot of the web has)
-        scale = np.sqrt(np.diag(K)[:6] * K[6, 6])
-        assert np.abs(K[:6, 6] / scale).max() < 1e-3
+        assert np.abs(K[:6, 6] * d[:6] * d[6]).max() < 1e-3
+
+
+def test_tapered_sandwich_joints_are_refused():
+    """D6 SM-045, open. What a taper does where three walls meet, one of them a sandwich, hangs on the element length: an error, not a number. Rigid corners
+    and solid walls give one."""
+    def flexibility(laminates, corners):
+        mesh = WallMesh.from_thin_walled(cells(), laminates, corners=corners, elements_along=2)
+        rates = np.zeros_like(mesh.nodes)
+        rates[::2] = [0.0, 0.025]
+        return SolidSectionAnalysis(mesh, taper_rates=rates, wall_rates=mesh.wall_rates(rates)).flexibility
+
+    solid_wall = WallLaminate(plies((45,), 4e-3))
+    for laminates in ({1: sandwich((45,)), 2: sandwich((45,))}, {1: solid_wall, 2: sandwich((45,))}):
+        with pytest.raises(NotImplementedError, match=r"meet in threes, as at the points \[2, 5\].*SM-045.*rigid"):
+            flexibility(laminates, "straining")
+        assert np.all(np.isfinite(flexibility(laminates, "rigid")))
+    assert np.all(np.isfinite(flexibility({1: solid_wall, 2: solid_wall}, "straining")))
 
 
 @pytest.mark.parametrize("name, tol", [("solid", 5e-4), ("sandwich", 5e-3)])

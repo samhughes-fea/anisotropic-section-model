@@ -1130,10 +1130,10 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   so the wall loses $r/(1+r)$ of its shear stiffness; half of $r$ if one end only meets other walls. A 0.5 m web with 4 mm of ±45° glass on 20 mm
   of foam loses 55 %, with 3 mm and 1 mm on its two sides 7 %, with 2 mm on each nothing. A web twice as high loses 38 % and 4 %. The section loses
   the web's share of that: a 1 m x 0.5 m glass box whose web carries half of the shear 33 %. Between skins of ±45° plies only the section comes out too stiff all the same, by 17 % on a
-  1.2 m x 0.4 m box (D6 SM-040). Walls that turn into one another are joined at
+  1.2 m x 0.4 m box (D6 SM-040). `corners="straining"` has neither error (3.17). With rigid corners, walls that turn into one another are joined at
   their mid-planes with `junctions="faces"` and at their section points with `"points"`: there a box of 10 mm aluminium, 0.2 m high and drawn at its faces, is 9 % too
   soft and an 8 mm [30/−20/10] carbon one up to 28 %. A web is joined at its section points with either. `WallMesh.from_thin_walled` names the walls that lose
-  more than about 5 %, with the number of (R2.37), in a `UserWarning` (D6 SM-040). Kirchhoff walls and the 2D mesh do not have the fault.
+  more than about 5 % with rigid corners, with the number of (R2.37), in a `UserWarning` (D6 SM-040). Kirchhoff walls and the 2D mesh do not have the fault.
 - **Decay rates of shear-deformable walls.** On 4 mm solid laminates and sections of 0.2 to 0.4 m
   the six slowest decaying modes, straight or curved and twisted, are within 3 % of the 2D
   mesh's, and waves along the beam down to 0.8 m long on a 0.4 m box within 4 %. A *rigid sandwich*
@@ -1186,8 +1186,9 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   along the web** (D6, SM-040), and more where that web carries most of the shear; with `corners="straining"` it is within 2 %, and within 1 % between
   unlike skins. Where the web leans by 30° and has no 2D joint, $GA$ along it is 9 % high with one face and within 2 % with two; with `junctions="faces"` the decaying modes of such sections are refused with an error.
   Four sandwich walls in a cross have no law: $GA$ is 20 % high one way and 10 % low the other.
-- **Other outputs with sandwich joints.** The warping stiffness $E\Gamma$ is within 1.5 %, and 22 % low on a box that leans by 30° (rigid corners: 47 %). Its shear part $S$ is 0 to 7 %
-  low, and 17 % low with ±45° faces and two elements to a wall, 11 % with eight (rigid corners: 2 %). The twist under pressure is within 10 % and the axial strain within 21 % (rigid corners: 12 and 50 %); the loss stiffness within 1 % of
+- **Other outputs with sandwich joints.** The warping stiffness $E\Gamma$ is within 1.5 %, and 22 % low on a box that leans by 30° (rigid corners: 47 %). Its shear part $S$ is that of
+  the same walls with rigid corners: between straining ones it would be a small difference of the walls' and the joints' energies, which hangs on the element length and can come out negative. It is 0 to 7 %
+  low, 17 % on a ±45° box of 0.16 m x 0.12 m, where it is 3 % of $GJ$. The twist under pressure is within 10 % and the axial strain within 21 % (rigid corners: 12 and 50 %); the loss stiffness within 1 % of
   the diagonal (17 %). **Face stresses** in the elements beside a joint, and with two elements to a wall anywhere on it, are off by up to a third of the
   peak under torque, because an element spreads the joint's slip over its length. With eight they are within 3 % from four wall thicknesses on. Rigid corners do not have this: within 1 %.
 - **Waves that never decay.** With `corners="straining"` the energy of the section's warping rate is not positive in a few directions, a wave a wall thickness or two long at the
@@ -1195,7 +1196,8 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
 - **Tapered beams (3.15).** Compared by the part of the 6 x 6 that is odd in the taper, plies turning with
   their walls, on 4 mm walls of a 0.4 m x 0.2 m box whose corners move by up to 10 mm per metre: within
   2 % of the largest such term of the 2D mesh for section points that move at will (a one-cell sandwich box whose upper wall slides by 25 mm per metre: 0.2 to 0.5 % of the compliance's diagonal, where the largest term is 2.1 %), 6 % for walls that turn
-  against each other (rigid corners: 20 %) and 1 % on a two-cell box. At four times the rates the two differ
+  against each other (rigid corners: 20 %) and 1 % on a two-cell box. **With `corners="straining"` a tapered section with sandwich walls that meet in threes is
+  refused** (D6 SM-045): what the taper adds there was up to 8 % of the compliance's diagonal off, and hung on the element length. With rigid corners it is within 1.3 %. At four times the rates the two differ
   by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
   out, are as large.
 - **Curved walls (3.14).** One curved wall for each corner of the 0.4 m x 0.2 m box gives the twist under pressure within

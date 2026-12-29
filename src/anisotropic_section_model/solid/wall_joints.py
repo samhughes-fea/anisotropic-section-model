@@ -39,6 +39,8 @@ _HOLD_TURN, _HOLD_NORMALS = 5.0, 100.0
 _STILL = (0.0, 0.0)
 #: the compliance a joint has at least, as a part of ``1 / (C t^2)`` of its walls
 _LEAST_GIVE = 1e-3
+#: a wall is a sandwich where the transverse shear modulus of a ply is below this part of its stiffest ply's
+_SOFT_CORE = 0.1
 #: how many of a wall's elements from a joint on the joint's law looks at, and how many thicknesses of the thickest
 #: wall it looks along them. Longer walls would bring only round-off into the law
 _PIECES, _REACH = 3, 15.0
@@ -279,6 +281,24 @@ class WallJoints(WallShape):
             out.joint_laws[point] = law
         return out
 
+    def _refuse_tapered_sandwich_joints(self) -> None:
+        """What a taper does at a joint of three walls hangs on the element length where a wall is a sandwich (D6 SM-045)."""
+        def soft(stack: Sequence[int]) -> bool:
+            shear = [self._ply_stiffness(e)[4, 4] for e in stack]
+            return bool(min(shear) < _SOFT_CORE * max(shear))
+
+        ends = self._wall_ends()
+        points = [point for point in self.joint_laws if any(soft(stack) for _, stack, _ in ends[point])]
+        if points:
+            raise NotImplementedError(f"section {self.section_id}: corners='straining' does not give a tapered section with sandwich walls that "
+                                      f"meet in threes, as at the points {points}: what the taper adds hangs on the length of the elements "
+                                      "there (D6 SM-045). Use corners='rigid' or a 2D mesh, SectionMesh.from_thin_walled")
+
+    def with_rigid_corners(self) -> "SectionMesh":
+        if not (self.corner_laws or self.joint_laws):
+            return self
+        return replace(self, corner_laws={}, joint_laws={}, thickens=False, _leaning=None)
+
     def with_tilt(self, tilt: Optional[Sequence[float]]) -> "SectionMesh":
         """The same mesh with the plies' tilts ``tilt`` (degrees, one per element, or ``None``)."""
         return self._with(tilt=None if tilt is None else list(tilt))
@@ -413,6 +433,8 @@ class WallJoints(WallShape):
         plies have turned by their rates ``angles``."""
         if taper is not None and self.offsets.any():
             self.require("a tapered section whose walls end at each other's faces")
+        if taper is not None:
+            self._refuse_tapered_sandwich_joints()
         out = self._corners(rates, taper)
         if taper is None:
             return out + self._feet(rates, len(self.elements) + len(out))

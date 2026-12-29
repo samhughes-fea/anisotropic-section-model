@@ -250,6 +250,10 @@ class SectionMesh:
         """This mesh with some fields changed, and what follows from them (``WallMesh``: its corners' laws)."""
         return replace(self, **changes)
 
+    def with_rigid_corners(self) -> "SectionMesh":
+        """This mesh, or for a ``WallMesh`` whose corners change their angles the same walls with corners that do not."""
+        return self
+
     def corner_points(self, rates: Optional[Tuple[float, float, float]] = None,
                       taper: Optional[npt.NDArray[np.float64]] = None,
                       turns: Optional[Dict[int, npt.NDArray[np.float64]]] = None,

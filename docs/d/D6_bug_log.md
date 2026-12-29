@@ -65,6 +65,7 @@ requests.
 | [SM-041](#sm-041) | solid mesh | The ANBA4 and OpenSG writers drop a tilted ply's tilt without a warning | Fixed | #575 | Unreleased |
 | [SM-043](#sm-043) | solid engine | Restrained warping of walls with `corners="straining"` leaves out the joints' energy: the stiffness hangs on the element length, up to 5 times too high | Fixed | #573 | Unreleased |
 | [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
+| [SM-045](#sm-045) | solid engine | A taper's effect where three sandwich walls meet is wrong with `corners="straining"` | Open, refused | #573 | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1165,6 +1166,8 @@ checked on EA, flapwise bending and GJ, not on the shear centre.
 **Affected versions.** 0.22.0 to 0.25.0, all four run, the same size in each. `WallMesh` only, with either `junctions=`, and with either `corners=` since that option came in 0.24.0.
 `ThinWalledSectionAnalysis` and the 2D mesh are not affected.
 
+**Fixed for `corners="straining"`** by #573. Rigid corners, the default, still have it.
+
 **Symptom.** A sandwich web with all or most of its face laminate on one side of the core is too soft in shear on shear-deformable walls, and the section's shear stiffness is off. So is a wall whose reference line is not near its mid-plane.
 
 **Effect on results.** The shear stiffness along the web only; bending, torsion and the shear stiffness across it move by less than 0.5 %. The web by itself, 0.5 m
@@ -1184,7 +1187,7 @@ Walls drawn at one of their faces have it too: with `junctions="points"` a 0.4 m
 **Root cause.** The shear flow of such a web acts beside its mid-plane and makes a twisting moment there. A solid joint passes that moment on. In the walls each
 wall's normal is free to turn along the beam at its ends, so the moment drops to zero and the web bends out of its plane (R2 (R2.37)).
 
-**Workaround.** The 2D mesh, or thin walls.
+**Workaround.** `corners="straining"`, the 2D mesh, or thin walls.
 
 **What a fix needs.** The normals of walls that meet must be held together along the beam. That moves results of the default, so it needs the maintainer's yes.
 
@@ -1231,21 +1234,22 @@ material by name, where it stopped with a bare `AttributeError`.
 **Symptom.** `SolidSectionAnalysis.benscoter_stiffness` and `warping_constant` of shear-deformable walls hang on the length of the elements.
 
 **Effect on results.** 0.4 m x 0.2 m boxes with 45° faces on a 10 mm core, two and eight elements to a wall, against the 2D mesh. Shear part $S$: one cell -0.5 and +69 %, two cells
-+25 and +170 %, two cells that lean by 30° +86 and +452 %; $E\Gamma$ of the last two +19 and +76 %, +13 and +165 %. After the fix $S$ is -2 to -4 % and $E\Gamma$ within 1 %
-(-22 % on the leaning box). With ±45° faces $S$ goes from -1 to -17 %. No stored result of this repository uses it.
++25 and +170 %, two cells that lean by 30° +86 and +452 %; $E\Gamma$ of the last two +19 and +76 %, +13 and +165 %. After the fix $S$ is within 1 % and $E\Gamma$ within 1 %
+(-22 % on the leaning box). With ±45° faces $S$ is 3 % low on that box, 17 % on one of 0.16 m x 0.12 m. No stored result of this repository uses it.
 
 **How to reproduce.** The script in #589.
 
 **Root cause.** The sum took the plies' strain energy only. A joint's law has an energy of its own, negative where short elements spread its slip.
 
-**Fix.** The joints' points of the strain energy are in the sum. Points that only hold the walls' normals take no part in $S$, as the walls' through-thickness shear does not (GB-003).
+**Fix.** The joints' points of the strain energy are in the sum for $E\Gamma$. In $S$ they nearly cancel the walls' own energy (+467 and -368 % of $S$ on a 45° box), so $S$ hung on the
+element length still and came out negative on small ±45° boxes; it is taken from the same walls with rigid corners.
 
 **Why the tests missed it.** They compared it on solid laminates, where the joints slip little.
 
 **Similar code.** The 6 x 6, mode bases, decaying modes, loads and thermal response sum over the joints already. Solid GBT refuses these walls. The energy of a web's foot (R2 section 3.16) is
 still left out of $E\Gamma$, for the default corners too: a part in 1e4 of the couplings.
 
-**Regression test.** `tests/test_wall_joint_sandwich.py::test_restrained_warping_counts_the_joints`.
+**Regression test.** `tests/test_wall_joint_sandwich.py::test_restrained_warping_does_not_hang_on_the_element_length`.
 
 ### SM-044
 
@@ -1256,7 +1260,7 @@ still left out of $E\Gamma$, for the default corners too: a part in 1e4 of the c
 **Symptom.** The part of a sandwich box's flexibility that comes from its taper hangs on the length of the elements.
 
 **Effect on results.** A 0.4 m x 0.2 m box with 45° faces on a 10 mm core whose upper wall slides by 25 mm per metre: that part was off by up to 39 % of the
-flexibility's diagonal with two elements to a wall, 1.4 % with four and 0.7 % with sixteen, where its largest term is 2.1 %. Now 0.2 to 0.5 % (rigid corners: 0.6 %). On 4 mm solid walls it is 0.02 % (rigid corners: 0.11 %).
+flexibility's diagonal with two elements to a wall, 1.4 % with four and 0.7 % with sixteen, where its largest term is 2.1 %. Now 0.2 to 0.5 % (rigid corners: 0.6 %). Joints of three sandwich walls are not cured and are refused ([SM-045](#sm-045)). On 4 mm solid walls it is 0.02 % (rigid corners: 0.11 %).
 No stored result of this repository uses it.
 
 **How to reproduce.** The script in #590.
@@ -1270,6 +1274,29 @@ No stored result of this repository uses it.
 **Similar code.** The laws of shallow corners (R2.23) are still read along the beam. They hold two strains near zero and store no energy, so nothing grows on short elements; what the slope changes there is not known yet.
 
 **Regression test.** `tests/test_wall_joint_sandwich.py::test_what_a_slide_of_the_upper_wall_does`.
+
+### SM-045
+
+**Status:** Open, found 2026-12-29 ([#597](https://github.com/samhughes-fea/anisotropic-section-model/issues/597)) by the second review of #573, which refuses such sections with an error.
+
+**Affected versions.** 0.25.0, which returns the numbers without a warning. `corners="straining"` only.
+
+**Symptom.** The part of a section's flexibility that comes from its taper is wrong, and hangs on the length of the elements, where three walls meet and one is a sandwich.
+
+**Effect on results.** Two-cell 0.4 m x 0.2 m boxes on a 10 mm core with the fix of SM-044. 45° faces, sliding up by 25 mm per metre: the flapwise bending flexibility is 8 % off with two
+elements to a wall, 1.6 % with three, 0.3 % with eight. [20/−70] faces, sliding sideways: 0.4 % of the diagonal with two, 3.8 % with eight. Rigid corners: within 1.3 % in all four cases. No stored result
+of this repository uses it.
+
+**How to reproduce.** #597.
+
+**Root cause.** Not known yet. It is not the bonds of the normals, the turn about the joint's line, the law's rate along the beam or the stiffness of the constraints. A quarter of the 8 % is of first
+order in the slope.
+
+**Workaround.** `corners="rigid"` or the 2D mesh. Sandwich boxes without a web and solid laminates are right.
+
+**Why the tests missed it.** The test of SM-044 has one cell.
+
+**Check.** `tests/test_wall_joint_sandwich.py::test_tapered_sandwich_joints_are_refused`.
 
 ## GBT and restrained torsion (GB)
 

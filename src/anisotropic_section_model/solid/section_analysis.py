@@ -877,6 +877,17 @@ class SolidSectionAnalysis:
         return st
 
     @cached_property
+    def _held_angles(self) -> Optional["SolidSectionAnalysis"]:
+        """The same walls with joints that keep their angles, where the mesh has joints that do not. ``None`` otherwise."""
+        rigid = self.mesh.with_rigid_corners()
+        if rigid is self.mesh:
+            return None
+        k = self.initial_curvature
+        out = SolidSectionAnalysis(rigid, initial_curvature=k if any(k) else None)
+        out._stiffness_shift, out._loss_shift = self._stiffness_shift, self._loss_shift
+        return out
+
+    @cached_property
     def _slight(self) -> "SolidSectionAnalysis":
         """This section with ``_SLIGHT`` times its change along the beam (nodes, angles, materials). What a
         response gains there, over ``_SLIGHT``, is its first-order change with the taper and no more."""
@@ -1609,18 +1620,16 @@ class SolidSectionAnalysis:
             om = p.N @ self._omega_tilde[p.dofs[0::3]]
             inertia += p.weight * mesh.density(p.element) * om * om
         for p in self._energy_points[len(self._points):]:
-            if not (p.is_law or p.holds):                     # a wall's foot (R2 section 3.16) takes ``gamma_xn`` only
-                continue
-            G = np.zeros((6, 8))
-            G[:, :6] = self._phi(p, self._solution["P0"], self._solution["W0"], self._solution["W1"]) @ self._stiffness
-            G[:, 6:] = self._warping_columns(p)
-            cross += p.weight * (p.C @ G[:, :6]).T @ G[:, 6]
-            if p.holds:
-                G[:, 6] = 0.0                                 # the walls' normals follow the twist, as in ``_primary_shear``
-            K8 += p.weight * G.T @ p.C @ G
+            if p.is_law or p.holds:                           # not a wall's foot (R2 section 3.16), which takes ``gamma_xn`` only
+                G = np.zeros((6, 8))
+                G[:, :6] = self._phi(p, self._solution["P0"], self._solution["W0"], self._solution["W1"]) @ self._stiffness
+                G[:, 7] = self._warping_columns(p)[:, 1]
+                K8 += p.weight * G.T @ p.C @ G
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = self._stiffness
         K8[:6, 6] = K8[6, :6] = cross
+        if self._held_angles is not None:                     # else ``S`` is a small difference of large energies (R2 section 3.17)
+            K8[6] = K8[:, 6] = self._held_angles._benscoter[0][6]
         return K8, float(inertia), X
 
     @property
