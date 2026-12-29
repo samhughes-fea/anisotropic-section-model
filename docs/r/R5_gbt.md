@@ -192,6 +192,11 @@ and mass-orthonormal among themselves. `solid.mode_basis.solid_mode_basis` build
   companion $s$ ($\mathbf K_{ss}\mathbf s = -\mathbf K_{sx}\boldsymbol\omega$, rigid
   in-plane motion removed). The companions let a wall thin and stretch round, which the
   slaved GBT imposes instead ($\sigma_{nn} = 0$, $N_{ss} = 0$).
+  The $\Omega_j$ are the directions of the Saint-Venant warping, each force's column scaled to
+  unit size, whose share is above $10^{-5}$ of the largest. A direction can vanish at one station of a
+  beam: a box of unbalanced plies has six, one of which is $10^{-6}$ where all its walls are equally thick.
+  Close to that station it is hardly determined and turns fast. `n_warping` keeps the given
+  number of directions, those of largest share, so that every station carries the same fields.
 - `"spectral"` (P2b): the `"beam"` fields plus the real and imaginary parts of the
   $n$ slowest decaying eigenvectors $\boldsymbol\phi_k$ of the section (R13) and of their
   partners at $-\lambda_k$, the same mode decaying from the other end of the beam; a
