@@ -19,6 +19,10 @@
 - The bug log's entries TW-005 and TW-006 and worked example 03's README no longer give results for a published blade. Docs only (#535) (#536).
 - Worked examples 02, 05, 06 and 14 and one test name each wall's label when they give laminates to shell-fem's `BladeBuilder.build`. The look-up by wall kind goes in shell-fem 0.4.0. No result changes (#462) (#558).
 
+### Added
+
+- V8 checks PreComp at a flatback trailing edge against a solid section that counts each piece of material once (`benchmarks/precomp_flatback`, made-up section). Where both face stacks fit in the face height PreComp's edge stiffness is 1.7 % high there; where they do not it is 7 to 28 % high and no reference. The `external.precomp` docstrings now say that WISDEM's `EI_flap` and `EI_edge` are about the surfaces' centroid without the webs, not the tension centre (D6 DC-003). No result changes (#436) (#544).
+
 ## [0.25.0] - 2026-12-28
 
 **Results that change.**
