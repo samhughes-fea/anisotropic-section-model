@@ -286,6 +286,14 @@ trailing-edge regions to 0.01 %. `trailing_edge_bond="omit"` keeps the walls as 
 were before the rule (no bond, full stacks), which is the pinched trailing edge's
 section.
 
+**Your own bond.** `bond_laminate=` puts another laminate in the bond's walls, an adhesive
+joint for example. Its plies are listed along the bond's $e_n$, from the pressure side's
+face to the suction side's, with angles from the beam axis toward the trailing edge. A
+laminate of thickness $T_b$ is scaled to each wall, every ply by $h / T_b$; a callable
+`bond_laminate(h)` gives each wall a laminate of its own, which must be $h$ thick. The skins
+ahead of the bond stay pressed, so the bond is all that changes: its axial stiffness and
+mass come in as $\sum E_1 h L$ and $\sum \rho h L$ over its walls.
+
 ## 4. Algorithm
 
 1. For each wall, compute $Et$, $Gt$, $D_{11}$, $D_{66}$ from the laminate's ABD
@@ -318,9 +326,13 @@ closed forms are `rectangle_properties`, `i_section_properties` and
   without the bond and without pressed skins (section 3.9).
 - The trailing-edge bond (section 3.9) is a thin wall however short it is. Where the
   two skins close on each other the section there is solid, and the walls' shear flow
-  does not see it: against the kernel's solid section the rule moves $EA$ and $EI$ by
-  0.1 % or less and $GJ$ by 0.1 to 0.5 % further from the solid, because the pressed
-  skins are thinner in the closed cell's circuit.
+  does not see it. Against the kernel's solid section $EA$ and $EI$ are within 0.2 %, but
+  $GJ$ is up to 3.4 % low, the flapwise shear stiffness 6 % low and the shear centre 28 mm
+  too far forward on a 1 m chord with 9 mm skins and no webs ([V16](../v/V16_trailing_edge.md), D6 TW-011).
+  Without the rule (`"omit"`) the torsion is about a third closer, because the skins keep their
+  thickness in the closed cell's circuit, but the material there is counted twice.
+- The bond's walls stop where the section is two plies thin. What lies behind is left out,
+  about 4 % of the bond's area on the section of V16.
 - (R1.14) is an approximation to the series solution: within 0.2 % for a square and
   0.1 % at an aspect ratio of 2. The solid section (R3) gives the exact value.
 
@@ -333,6 +345,8 @@ and centroid (R1.15); the thin tube's shear coefficient of ½; and the classical
 coupled values agreeing on balanced, symmetric walls. `tests/test_thin_walled_trailing_edge_bond.py`:
 the bond laminate (R1.16), the pressed skins' outer face, and the trailing edge's area
 against the kernel's regions on all three thin-walled routes.
+`tests/test_trailing_edge_thin_vs_solid.py`: the trailing edge and an own bond laminate against
+the solid section ([V16](../v/V16_trailing_edge.md)).
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md).
 

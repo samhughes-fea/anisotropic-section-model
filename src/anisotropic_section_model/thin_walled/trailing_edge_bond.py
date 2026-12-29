@@ -38,6 +38,15 @@ line (the laminate's offset grows by ``(T - d) / 2``). The two pressed stacks th
 on the mid-line, and the bond continues it aft, so the section's material is counted
 once, as in the kernel's solid regions.
 
+A caller's own bond (``bond_laminate=``) takes the place of the two pressed stacks in the
+bond's walls, for an adhesive joint or an insert, for example. Its plies are listed along
+the bond's ``e_n``: the pressure side's face first, the suction side's last, each angle
+measured from the beam axis toward the trailing edge. The bond's thickness ``h`` changes
+along it, so a laminate is scaled to each segment's ``h`` (every ply by the same factor),
+and a callable ``bond_laminate(h)`` gives each segment a laminate of its own, which must be
+``h`` thick: two plies of fixed thickness with adhesive filling the rest, for example. The
+skins ahead of the bond stay pressed into their depth.
+
 Each bond segment, between two of the branch's points, is one wall at the mean of its
 two points' thicknesses. The bond lies on the mid-line, so its laminate is centred
 (no offset).
@@ -47,15 +56,16 @@ The kernel is read by duck typing; this module imports nothing of it.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 from laminate_constitutive_model import Laminate, Ply
 
 __all__ = ["BOND_KIND", "TRAILING_EDGE_BOND_RULES", "BondSegment", "MedialTrailingEdge", "medial_trailing_edge",
-           "pressed_bond_laminate", "pressed_skin_laminate"]
+           "own_bond_laminate", "pressed_bond_laminate", "pressed_skin_laminate"]
 
 #: kind of the kernel's trailing-edge bond branch on a shell graph
 BOND_KIND = "trailing_edge_bond"
@@ -75,11 +85,14 @@ class BondSegment:
         Indices of its two points in the section's point list (the mid-surface's
         points, then the bond's own points appended after them).
     laminate : laminate_constitutive_model.Laminate
-        Both skin stacks pressed into ``thickness`` (``pressed_bond_laminate``).
+        Both skin stacks pressed into ``thickness`` (``pressed_bond_laminate``), or the
+        caller's own (``own_bond_laminate``).
     thickness : float
         The bond's thickness on this segment [m], the mean of its ends'.
     name : str
         ``"trailing_edge_bond"``, or ``"trailing_edge_bond_<i>"`` for a second bond.
+    shear_correction : float, optional
+        That of the caller's own ``WallLaminate``; ``None`` for any other laminate.
     """
 
     start: int
@@ -87,6 +100,7 @@ class BondSegment:
     laminate: Laminate
     thickness: float
     name: str
+    shear_correction: Optional[float] = None
 
 
 def _lcm_plies(laminate: Any) -> List[Ply]:
@@ -134,6 +148,64 @@ def pressed_bond_laminate(top: Any, bottom: Any, thickness: float, name: str = B
     plies = [Ply(p.material, float(p.thickness) * scale, -float(p.angle)) for p in reversed(lower)]
     plies += [Ply(p.material, float(p.thickness) * scale, float(p.angle)) for p in upper]
     return Laminate(plies, name)
+
+
+def own_bond_laminate(bond: Union[Any, Callable[[float], Any]], thickness: float, name: str = BOND_KIND,
+                      thickness_tol: Optional[float] = 0.01) -> Laminate:
+    """A caller's own laminate for a bond wall of ``thickness``.
+
+    Parameters
+    ----------
+    bond : laminate_constitutive_model.Laminate, WallLaminate or callable
+        Plies along the bond's ``e_n``, from the pressure side's face to the suction side's.
+        A laminate is scaled to ``thickness``, every ply by the same factor. A callable
+        ``bond(thickness)`` gives a laminate of that thickness, which is taken as it is.
+    thickness : float
+        The bond's thickness ``h`` on this wall [m].
+    name : str
+    thickness_tol : float or None
+        Allowed relative difference between a callable's laminate and ``thickness``;
+        ``None`` skips the check.
+
+    Returns
+    -------
+    laminate_constitutive_model.Laminate
+        Centred on the bond's mid-line.
+
+    Raises
+    ------
+    TypeError
+        ``bond``, or what it returns, is not a laminate.
+    ValueError
+        A thickness that is not positive, a laminate with an offset (the bond fills the
+        section, so its laminate is centred) or without thickness, or a callable's laminate
+        that is not ``thickness`` thick.
+    """
+    h = float(thickness)
+    if not (np.isfinite(h) and h > 0.0):
+        raise ValueError(f"the bond thickness must be positive, got {thickness!r}")
+    return Laminate(_own_plies(bond, h, thickness_tol)[0], name)
+
+
+def _own_plies(bond: Any, h: float, thickness_tol: Optional[float]) -> Tuple[List[Ply], Optional[float]]:
+    """The plies of the caller's bond at thickness ``h``, and its shear correction if it has one."""
+    given = not hasattr(bond, "plies") and callable(bond)
+    lam = bond(h) if given else bond
+    if not hasattr(lam, "plies"):
+        raise TypeError(f"the trailing-edge bond needs a Laminate, or a callable that returns one, got {type(lam).__name__}")
+    if float(getattr(lam, "offset", 0.0)) != 0.0:
+        raise ValueError(f"the trailing-edge bond's laminate has an offset of {float(lam.offset):g} m; it fills the "
+                         "section's thickness, so it must be centred")
+    plies = _lcm_plies(lam)
+    total = sum(float(p.thickness) for p in plies)
+    if total <= 0.0:
+        raise ValueError("the trailing-edge bond's laminate has no thickness")
+    if not given:
+        plies = [Ply(p.material, float(p.thickness) * h / total, float(p.angle)) for p in plies]
+    elif thickness_tol is not None and abs(total - h) > thickness_tol * h:
+        raise ValueError(f"the trailing-edge bond is {h * 1e3:.4g} mm thick here but bond_laminate returned "
+                         f"{total * 1e3:.4g} mm (thickness_tol {thickness_tol:g})")
+    return plies, getattr(lam, "shear_correction", None)
 
 
 def _normal(direction: np.ndarray) -> np.ndarray:
@@ -210,7 +282,8 @@ def _depths_at_points(cut, P: np.ndarray, tol: float) -> np.ndarray:
 
 
 def medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any],
-                         stack_of: Callable[[int], Any], rule: str = "pressed") -> MedialTrailingEdge:
+                         stack_of: Callable[[int], Any], rule: str = "pressed",
+                         bond_laminate: Any = None, thickness_tol: Optional[float] = 0.01) -> MedialTrailingEdge:
     """The trailing-edge changes of ``cut`` under ``rule``: pressed skins and bond walls.
 
     Parameters
@@ -227,15 +300,33 @@ def medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any],
         ``stack_of(k)`` is the laminate of segment ``k`` (any laminate with plies),
         inside first, as the wall would have it with no trailing-edge rule.
     rule : {"pressed", "omit"}
+    bond_laminate : laminate_constitutive_model.Laminate, WallLaminate or callable, optional
+        The caller's own laminate for the bond's walls, in place of the two pressed stacks
+        (``own_bond_laminate``).
+    thickness_tol : float or None
+        For a callable ``bond_laminate``, as in ``own_bond_laminate``.
 
     Raises
     ------
     ValueError
-        An unknown rule, or a bond that does not start on a mid-surface vertex joined by
-        exactly two segments.
+        An unknown rule, a ``bond_laminate`` with ``rule="omit"``, or a bond that does not
+        start on a mid-surface vertex joined by exactly two segments.
+
+    Warns
+    -----
+    UserWarning
+        ``bond_laminate`` is given and the cut has no bond to put it in.
     """
-    if rule not in TRAILING_EDGE_BOND_RULES:
-        raise ValueError(f"trailing_edge_bond must be one of {TRAILING_EDGE_BOND_RULES}, got {rule!r}")
+    bond_rule(rule, bond_laminate)
+    out = _medial_trailing_edge(cut, points, segments, stack_of, rule, bond_laminate, thickness_tol)
+    if bond_laminate is not None and not out.bond:
+        warnings.warn(f"the section at z = {float(getattr(cut, 'z', float('nan'))):g} has no trailing-edge bond, so "
+                      "bond_laminate is not used", UserWarning, stacklevel=3)
+    return out
+
+
+def _medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any], stack_of: Callable[[int], Any], rule: str,
+                          bond_laminate: Any, thickness_tol: Optional[float]) -> MedialTrailingEdge:
     P = np.asarray(points, float)[:, :2]
     if rule == "omit" or getattr(cut, "shell_graph", None) is None:
         return MedialTrailingEdge(P, {}, [])
@@ -288,14 +379,21 @@ def medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any],
         n += len(B) - 1
         for i in range(len(B) - 1):
             t = 0.5 * float(h[i] + h[i + 1])
-            walls.append(BondSegment(ids[i], ids[i + 1], pressed_bond_laminate(faces["top"], faces["bottom"], t, name),
-                                     t, name))
+            if bond_laminate is None:
+                walls.append(BondSegment(ids[i], ids[i + 1],
+                                         pressed_bond_laminate(faces["top"], faces["bottom"], t, name), t, name))
+            else:
+                plies, shear_correction = _own_plies(bond_laminate, t, thickness_tol)
+                walls.append(BondSegment(ids[i], ids[i + 1], Laminate(plies, name), t, name, shear_correction))
     return MedialTrailingEdge(np.vstack(out_points), pressed, walls)
 
 
-def bond_rule(rule: Optional[str]) -> str:
-    """``rule``, checked; ``None`` is the default, ``"pressed"``."""
+def bond_rule(rule: Optional[str], bond_laminate: Any = None) -> str:
+    """``rule``, checked; ``None`` is the default, ``"pressed"``. A bond left out has no laminate."""
     rule = "pressed" if rule is None else rule
     if rule not in TRAILING_EDGE_BOND_RULES:
         raise ValueError(f"trailing_edge_bond must be one of {TRAILING_EDGE_BOND_RULES}, got {rule!r}")
+    if bond_laminate is not None and rule == "omit":
+        raise ValueError("bond_laminate is the laminate of the trailing-edge bond, which trailing_edge_bond='omit' "
+                         "leaves out: give one of the two")
     return rule
