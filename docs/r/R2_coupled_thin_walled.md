@@ -803,13 +803,20 @@ finite is the reaction $\mathbf{r} = C\varepsilon$. The corner's part of the equ
 is therefore taken with $\mathbf{r}'$ from the station's own prismatic solution and its change along the
 beam, where the large parts cancel exactly. The result then does not depend on $C$.
 
-A joint moves across the section as the beam tapers, by $\mathbf{V}$ per unit length. The shear flow that works on the slip there is the
-one along the joint's own line, so with $V_s = \mathbf{V}\cdot\mathbf{t}$ the flow of (R2.24a) is
+A joint moves across the section as the beam tapers, by $\mathbf{V}$ per unit length. The law (R2.24a) is that of a straight beam, so it holds
+in the axes of the joint's own line, $\mathbf{x}' = \mathbf{x} + V_s\,\mathbf{t} + V_n\,\mathbf{n}$ with $V_s = \mathbf{V}\cdot\mathbf{t}$ and
+$V_n = \mathbf{V}\cdot\mathbf{n}$. The strains it reads at a wall's end are turned to them, to first order:
 
 \begin{equation*}
-q = N_{xs} - V_s\,N_{xx} .
+\varepsilon_{x'x'} = \varepsilon_{xx} + V_s\gamma_{xs} + V_n\gamma_{xn}, \quad
+\varepsilon_{s's'} = \varepsilon_{ss} - V_s\gamma_{xs}, \quad
+\gamma_{x's'} = \gamma_{xs} + 2V_s(\varepsilon_{ss} - \varepsilon_{xx}) + V_n\gamma_{sn} ,
 \tag{R2.25a}
 \end{equation*}
+
+the turn of the walls is that about the joint's line, and what a short element spreads of the slip (R2.24b) is that of the
+straight beam. The transverse shear strains here are those of each ply under a shear stress that is uniform through the wall: a wall's mean
+$\gamma_{sn}$ is the core's, and in the stiff faces of a sandwich it would make a false flow.
 
 ### 3.16 Shear-deformable walls that end at each other's faces
 
@@ -885,8 +892,10 @@ than that wall's thickness stands at the section point: the piece in between wou
 of its own. The moments and hoop forces act about and along the mid-planes, wherever the reference lines are.
 
 The 2D joint is drawn as the 2D mesh of the whole section draws it: the web stands on the face of the wall
-it meets. Joints that this mesh can only tie (four or more walls, three with no two within 30° of a line,
-two walls in line with different plies) keep their angles, and a `UserWarning` names their section points.
+it meets. Joints of three walls that this mesh can only tie (no two within 30° of a line, two in line with different plies, a thick
+wall that leans) keep their angles, and a `UserWarning` names their section points. They still have the bonds (R2.24g) and the part of (R2.24e) that
+needs no 2D joint, the walls on a fine mesh less those on the section's own elements, so a web keeps its shear stiffness between unlike
+skins. Corners too sharp to draw have the same. Joints of four or more walls stay rigid, with a warning.
 
 ### 3.18 Walls whose laminate changes along them
 
@@ -1155,17 +1164,23 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   sides, 9 %. Use the 2D mesh where such a section's twist under pressure matters. With rigid web joints it is 35 % too small with
   [20/−20]s walls and half with [45/−45]s. The law also carries shear stiffness: with rigid corners and
   joints that box is 15 % soft in $GA_z$ with [45/−45]s walls, and within 1.5 % with `corners="straining"`. Joints of
-  four or more walls, and others the small 2D section cannot mesh without ties, stay rigid, with a `UserWarning`.
-- **Sandwich joints (3.13, 3.17).** On two-cell boxes of 0.4 m x 0.2 m with 1 mm faces on a 10 mm core, $EA$, $EI$ and $GJ$ are within 1 % of the 2D
-  mesh's and $GA$ within 3 % with `junctions="faces"`, 5 % with `"points"`. The rest is of the first order in the thickness over a wall's
-  width: at 2 and 4 times the size $GA$ is within 0.6 and 0.1 % with faces. With `"points"` about 1 % stays, because the web's foot is counted
-  twice. **With rigid corners, the default, a web with a face on one side of its core only makes the section 18 to 27 % too soft in shear
-  along the web** (D6, SM-040), with sandwich or solid skins; with `corners="straining"` it is within 1 %. On such a section with a web that leans and `junctions="faces"`
-  the decaying modes are refused with an error.
+  four or more walls stay rigid, and others the small 2D section cannot mesh without ties keep their angles, each with a `UserWarning`.
+- **Sandwich joints (3.13, 3.17).** On 21 made-up boxes of one to three cells with 1 to 4 mm faces on cores of 10 to 25 mm, solid walls among them, and
+  `junctions="faces"`: $EA$, $EI$ and $GJ$ are within 1 % of the 2D mesh's (2 % on a 25 mm core) and $GA$ within 4.3 %, 5.1 % on a core of 20 MPa. With `"points"` $GA$ is within 6 %, 8 % on a 25 mm
+  core. The slowest decay rate is within 5.1 %, 7.3 % with `"points"`. The rest is of the first order in the thickness over a wall's
+  width: at 2 and 4 times the size $GA$ is within 0.6 and 0.2 %. Skins with one face only are 2 to 5 % low in $EA$ and $EI$ with rigid corners too. **With rigid corners, the default, a web with a face on one side of its core only makes the section 18 to 27 % too soft in shear
+  along the web** (D6, SM-040), and more where that web carries most of the shear; with `corners="straining"` it is within 2 %, and within 1 % between
+  unlike skins. Where the web leans by 30° and has no 2D joint, $GA$ along it is 9 % high with one face and within 2 % with two; with `junctions="faces"` the decaying modes of such sections are refused with an error.
+  Four sandwich walls in a cross have no law: $GA$ is 20 % high one way and 10 % low the other.
+- **Other outputs with sandwich joints.** The warping stiffness $E\Gamma$ is within 1.5 %, and 22 % low on a box that leans by 30° (rigid corners: 47 %). Its shear part $S$ is 0 to 7 %
+  low, and 17 % low with ±45° faces and two elements to a wall, 11 % with eight (rigid corners: 2 %). The twist under pressure is within 10 % and the axial strain within 21 % (rigid corners: 12 and 50 %); the loss stiffness within 1 % of
+  the diagonal (17 %). **Face stresses** in the elements beside a joint, and with two elements to a wall anywhere on it, are off by up to a third of the
+  peak under torque, because an element spreads the joint's slip over its length. With eight they are within 3 % from four wall thicknesses on. Rigid corners do not have this: within 1 %.
+- **Waves that never decay.** With `corners="straining"` the energy of the section's warping rate is not positive in a few directions, a wave a wall thickness or two long at the
+  corners. Such waves, 10 to 28 mm long on 12 mm walls, are not physical, and `SectionSpectrum` leaves them out.
 - **Tapered beams (3.15).** Compared by the part of the 6 x 6 that is odd in the taper, plies turning with
   their walls, on 4 mm walls of a 0.4 m x 0.2 m box whose corners move by up to 10 mm per metre: within
-  2 % of the largest such term of the 2D mesh for section points that move at will (a two-cell sandwich box: 20 to 70 % of a term that is itself under 1 % of the
-  diagonal, so 0.5 % of the compliance), 6 % for walls that turn
+  2 % of the largest such term of the 2D mesh for section points that move at will (a one-cell sandwich box whose upper wall slides by 25 mm per metre: 0.2 to 0.5 % of the compliance's diagonal, where the largest term is 2.1 %), 6 % for walls that turn
   against each other (rigid corners: 20 %) and 1 % on a two-cell box. At four times the rates the two differ
   by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
   out, are as large.

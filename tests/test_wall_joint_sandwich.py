@@ -154,3 +154,69 @@ def test_a_corner_too_sharp_for_a_law_keeps_its_angle(name):
     ref = named_stiffness(SolidSectionAnalysis(SectionMesh.from_thin_walled(cells(near=NEAR, **wedge), laminates, elements_along=6)))
     for key in ("EA", "EI_flap", "EI_edge", "GJ", "GA_edge", "GA_flap"):
         assert got[key] == pytest.approx(ref[key], rel=0.02), key
+
+
+def test_restrained_warping_counts_the_joints():
+    """D6 SM-043. The shear and warping stiffness of restrained warping do not hang on how short the walls' elements are, and the warping
+    stiffness is the 2D mesh's within 1 %. The walls' share alone was 7 % and, on a web that leans, 170 % of the 2D mesh's more on short elements than on long."""
+    laminates = {1: sandwich((45,)), 2: sandwich((45,))}
+    long, short = (shell(laminates, elements_along=n).benscoter_stiffness for n in (2, 8))
+    ref = solid(laminates, NEAR).benscoter_stiffness
+    assert short[6, 6] == pytest.approx(long[6, 6], rel=0.02)
+    for K in (long, short):
+        assert K[7, 7] == pytest.approx(ref[7, 7], rel=0.01)
+        np.testing.assert_array_equal(K, K.T)
+        # the warping deviation takes no part in the six beam strains' energy (1e-4 is what the foot of the web has)
+        scale = np.sqrt(np.diag(K)[:6] * K[6, 6])
+        assert np.abs(K[:6, 6] / scale).max() < 1e-3
+
+
+@pytest.mark.parametrize("name, tol", [("solid", 5e-4), ("sandwich", 5e-3)])
+def test_what_a_slide_of_the_upper_wall_does(name, tol):
+    """D6 SM-044. The upper wall of a one-cell box slides by 25 mm per metre, and what that adds to the flexibility, as a part of its
+    diagonal, is at most 0.021. The tolerance is below the error of rigid corners, 1.1e-3 on solid walls and 5.6e-3 on sandwich ones, whatever
+    the length of the elements. The sandwich was 0.39 off with two elements to a wall."""
+    laminates = {1: sandwich((45,)) if name == "sandwich" else WallLaminate(plies((45,), 4e-3))}
+    points, pairs = CELLS[[0, 2, 3, 5]], [(0, 1), (1, 2), (2, 3), (3, 0)]
+
+    def change(kind, near=(), **kw):
+        def mesh(x):
+            moved = points + np.array([(0.0, 0.0), (0.0, 0.0), (10.0 * x, 0.0), (10.0 * x, 0.0)])
+            section = cells(near=near, points=moved, pairs=pairs)
+            if kind == "solid":
+                return SectionMesh.from_thin_walled(section, laminates, elements_along=6)
+            return WallMesh.from_thin_walled(section, laminates, corners="straining", **kw)
+
+        d, station = 1e-6, mesh(0.0)
+        rates = 0.025 * (mesh(d).nodes - mesh(-d).nodes) / (2.0 * d)
+        F = [np.asarray(SolidSectionAnalysis(station, taper_rates=s * rates, wall_rates=station.wall_rates(s * rates)).flexibility)
+             for s in (1.0, -1.0)]
+        scale = np.sqrt(np.diag(F[0]))
+        return 0.5 * (F[0] - F[1]) / np.outer(scale, scale)
+
+    ref = change("solid", NEAR)
+    for elements_along in (2, 16):
+        assert np.abs(change("walls", elements_along=elements_along) - ref).max() < tol
+
+
+@pytest.mark.parametrize("web, tol", [(ONE_FACE, 0.015), (sandwich((45, -45), face=2e-3, core=20e-3), 0.01)], ids=["one face", "two faces"])
+def test_a_web_between_skins_of_different_plies(web, tol):
+    """Its joint has no small 2D section, so it keeps its angles, but the normals are bonded: the web keeps its shear stiffness. It was 31 %
+    too soft with its face on one side. The 2D mesh has ties where the skin gets thicker."""
+    pairs = [(0, 1), (5, 0), (4, 5), (1, 2), (2, 3), (3, 4), (1, 4)]
+    points = 2.0 * CELLS * [1.5, 1.0]
+
+    def section(near=()):
+        g = cells(near=near, points=points, pairs=pairs)
+        n = len(g.walls) // 7
+        return MidlineGeometry(g.points, [MidlineWall(w.wall_id, w.start, w.end, 2 if i // n == 6 else 3 if i // n > 2 else 1)
+                                          for i, w in enumerate(g.walls)])
+
+    laminates = {1: WallLaminate(plies((45, 0, -45, -45, 0, 45), 6e-3)), 2: web,
+                 3: WallLaminate(plies((45, 0, 0, -45, -45, 0, 0, 45), 8e-3))}
+    with pytest.warns(UserWarning, match=r"three walls at the points \[2, 5\] keep their angles"):
+        got = SolidSectionAnalysis(WallMesh.from_thin_walled(section(), laminates, corners="straining", junctions="faces", elements_along=2))
+    ref = SolidSectionAnalysis(SectionMesh.from_thin_walled(section((0.03, 0.07)), laminates, elements_along=6))
+    a, b = named_stiffness(got), named_stiffness(ref)
+    for key in ("GA_flap", "GA_edge", "GJ"):
+        assert a[key] == pytest.approx(b[key], rel=tol), key

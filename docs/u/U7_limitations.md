@@ -37,7 +37,7 @@
   corners the twist is within 4 % of a 2D mesh's on thin walls and where a 4 mm wall meets a 10 mm one, and up to about 15 % on
   a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
   box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness, and up to 27 % where a sandwich web has its face laminate on one side of the core only (D6 SM-040).
-  Decay rates are within 3 % of a 2D mesh's on solid laminates; on a sandwich box, whose corners give, they are up to 19 % high with rigid corners and within 6 % with straining ones. On open sections
+  Decay rates are within 3 % of a 2D mesh's on solid laminates; on a sandwich box, whose corners give, they are up to 19 % high with rigid corners and within 7 % with straining ones. With straining corners the ply stresses of sandwich walls near a joint are up to a third off: read them with rigid corners, or with short elements and four wall thicknesses away (R2 section 6). On open sections
   they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`

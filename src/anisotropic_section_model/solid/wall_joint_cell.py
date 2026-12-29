@@ -39,7 +39,7 @@ def bonds_only(plies: Sequence[Sequence[WallPly]], through: Optional[Tuple[int, 
     n = len(plies)
     none, zero = np.zeros((n - 1, n - 1)), np.zeros(n - 1)
     free = tuple(np.zeros((n - 1, len(p), 4)) for p in plies)
-    return JointLaw(zero, none, none, np.zeros((n - 1, n)), free, none, through, zero, zero, zero, free)
+    return JointLaw(zero, none, none, np.zeros((n - 1, n)), free, none, through, zero, zero, zero, free, False)
 
 
 @dataclass
@@ -208,9 +208,10 @@ def _compliance(mesh, walls: Sequence[CellWall], ends: Sequence[float]) -> Array
 
 
 def matched_law(leg: float, walls: Sequence[CellWall], laminates, inward: Sequence[bool], pieces: Sequence[Sequence[float]],
-                faces: bool, order: int, through: Optional[Tuple[int, int, float]], known: Dict[Any, Any]) -> Optional[JointLaw]:
+                faces: bool, order: int, through: Optional[Tuple[int, int, float]], known: Dict[Any, Any]) -> JointLaw:
     """The law of the joint of ``walls``: what it gives more as a 2D section than as walls that keep their angles there
-    (R2 (R2.24e)), both with walls ``leg`` long. None where the 2D section does not mesh without ties.
+    (R2 (R2.24e)), both with walls ``leg`` long. Where the 2D section does not mesh without ties the joint keeps its angles and
+    the law has only what a coarse mesh of walls misses (``JointLaw.solid``).
 
     The section's own elements may be too long to follow the normals near the joint. ``pieces`` are the lengths of
     those along each wall, from the joint on, and the law gets what they miss: the compliance of the walls
@@ -236,10 +237,11 @@ def matched_law(leg: float, walls: Sequence[CellWall], laminates, inward: Sequen
     if key not in known:
         mesh = _joint_mesh(walls, inward, leg, laminates)
         known[key] = None if mesh.ties else _compliance(mesh, walls, [leg] * n) - fine([leg] * n)
-    if known[key] is None:
-        return None
-    more = known[key] + fine(ends) - on_walls(ends, [[float(x) for x in cuts] for cuts in own], 1, order)
+    solid = known[key]
+    more = (0.0 if solid is None else solid) + fine(ends) - on_walls(ends, [[float(x) for x in cuts] for cuts in own], 1, order)
     flows, moments, pulls = slice(1, n), slice(n, 2 * n - 1), slice(2 * n - 1, 4 * n - 3)
+    if solid is None:                                         # the walls keep their angles
+        more[moments], more[:, moments] = 0.0, 0.0
     share = np.vstack([-np.ones(n - 1), np.eye(n - 1)])
     along = np.array([[np.cos(w.out), np.sin(w.out)] for w in walls])
     hoop = (share[:, :, None] * along[:, None, :]).reshape(n, -1)
@@ -251,4 +253,4 @@ def matched_law(leg: float, walls: Sequence[CellWall], laminates, inward: Sequen
     free, free_slips = (tuple(part.reshape(n - 1, -1, 4) for part in np.split(more[rows, 4 * n - 3:-1], cuts, axis=1))
                         for rows in (moments, flows))
     return JointLaw(more[moments, 0], more[moments, flows], more[moments, moments], slips, free, more[flows, flows], through,
-                    more[flows, 0], more[moments, -1], more[flows, -1], free_slips)
+                    more[flows, 0], more[moments, -1], more[flows, -1], free_slips, solid is not None)

@@ -1577,8 +1577,8 @@ class SolidSectionAnalysis:
         as in the thin-walled engine. Keeping ``gamma_xn = -r_t d`` adds ``G t int r_t^2 ds`` to
         ``S`` (GB-003, #143). Elements of no wall (``SectionMesh.stations`` ``None``) keep it all.
         """
-        if self.mesh.stations is None or self.mesh.stations[p.element] is None:
-            return strain
+        if self.mesh.stations is None or p.element >= len(self.mesh.elements) or self.mesh.stations[p.element] is None:
+            return strain                                     # the second: a joint's own strain
         es = np.array([np.cos(np.radians(p.alpha)), np.sin(np.radians(p.alpha))])
         out = strain.copy()
         g = strain[[_XY, _XZ]]                                # (gamma_xy, gamma_xz)
@@ -1608,6 +1608,16 @@ class SolidSectionAnalysis:
             X += self._geometric_rows(p, CG[:, 6:])
             om = p.N @ self._omega_tilde[p.dofs[0::3]]
             inertia += p.weight * mesh.density(p.element) * om * om
+        for p in self._energy_points[len(self._points):]:
+            if not (p.is_law or p.holds):                     # a wall's foot (R2 section 3.16) takes ``gamma_xn`` only
+                continue
+            G = np.zeros((6, 8))
+            G[:, :6] = self._phi(p, self._solution["P0"], self._solution["W0"], self._solution["W1"]) @ self._stiffness
+            G[:, 6:] = self._warping_columns(p)
+            cross += p.weight * (p.C @ G[:, :6]).T @ G[:, 6]
+            if p.holds:
+                G[:, 6] = 0.0                                 # the walls' normals follow the twist, as in ``_primary_shear``
+            K8 += p.weight * G.T @ p.C @ G
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = self._stiffness
         K8[:6, 6] = K8[6, :6] = cross

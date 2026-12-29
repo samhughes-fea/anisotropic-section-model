@@ -68,6 +68,8 @@ class CornerPoint:
         self.turns: List[int] = []
         self.normals: List[int] = []                          # the places in ``dofs`` of the ends' directors
         self.bonds = False                                    # whether it holds the walls' whole strains (``_bonds``)
+        #: whether it is the law of a joint, with an energy of its own, or a stiffness that holds a strain near zero (``_shallow_point``)
+        self.is_law = self.holds = False
         self.Cd: Optional[Array] = None
         # as a point of a tapered section (``_Point``): the law moves with the section
         self.k, self.Tb, self.rate, self.C0, self.B0 = None, None, None, C, B

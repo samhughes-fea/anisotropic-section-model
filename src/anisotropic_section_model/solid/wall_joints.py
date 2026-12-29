@@ -23,7 +23,7 @@ from anisotropic_section_model.solid.material import GeneralSolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.wall_corner import (FREE, SHALLOW, CellWall, CornerLaw, JointLaw, WallPly,
                                                          _to_wall, corner_law, shares)
-from anisotropic_section_model.solid.wall_shape import _IN_LINE, Array, CornerPoint, WallShape, _line
+from anisotropic_section_model.solid.wall_shape import _IN_LINE, _SHEAR, Array, CornerPoint, WallShape, _condensed, _line
 
 __all__ = ["WallJoints"]
 
@@ -35,6 +35,8 @@ _LEG, _LEG_ELEMENTS = 8.0, 8
 #: ``M / (C t^2)`` itself; a much larger value would lock a mode basis, whose fields meet the
 #: law only together
 _HOLD_TURN, _HOLD_NORMALS = 5.0, 100.0
+#: the motion of a joint that stays where it is along the beam (``_along``)
+_STILL = (0.0, 0.0)
 #: the compliance a joint has at least, as a part of ``1 / (C t^2)`` of its walls
 _LEAST_GIVE = 1e-3
 #: how many of a wall's elements from a joint on the joint's law looks at, and how many thicknesses of the thickest
@@ -81,15 +83,14 @@ def _law(turn: float, A: Sequence[WallPly], B: Sequence[WallPly], laminates, for
          pieces: Sequence[Sequence[float]], order: int, known: Dict[Any, Any]) -> Union[CornerLaw, JointLaw]:
     """The law of a corner of walls ``A`` and ``B``, given as the path runs; ``forward`` says of each whether
     it is drawn that way. ``pieces`` are the walls' elements from there on (``_pieces``)."""
-    from anisotropic_section_model.solid.wall_joint_cell import bonds_only, matched_law
+    from anisotropic_section_model.solid.wall_joint_cell import matched_law
 
     if abs(turn) < SHALLOW:
         return corner_law(turn, A, B)
     leg = _LEG * max(sum(p.high - p.low for p in w) for w in (A, B))
     walls = [CellWall(np.pi, [p.reversed() for p in A]), CellWall(turn, B)]
     inward = (forward[0], not forward[1])
-    law = matched_law(leg, walls, laminates, inward, pieces, False, order, None, known)
-    return bonds_only((A, B)) if law is None else law         # so sharp that the 2D corner's walls overlap
+    return matched_law(leg, walls, laminates, inward, pieces, False, order, None, known)
 
 
 def _joint_stiffness(law: JointLaw, jumps: Array, bend: float) -> Array:
@@ -120,6 +121,16 @@ def _joint_stiffness(law: JointLaw, jumps: Array, bend: float) -> Array:
     out = reads.T @ spring @ reads
     out[m:, m:] -= own
     return np.asarray(0.5 * (out + out.T))
+
+
+def _along(drift: Tuple[float, float]) -> Array:
+    """What takes strains in wall axes to the axes of a joint that moves by ``drift`` along the wall and across it per unit length
+    of the beam (6, 6), to first order (R2 (R2.25a))."""
+    s, n = drift
+    T = np.eye(6)
+    T[0, 5], T[1, 5], T[5, 0], T[5, 1], T[4, 3], T[3, 4] = s, -s, -2.0 * s, 2.0 * s, s, -s
+    T[0, 4], T[2, 4], T[4, 0], T[4, 2], T[5, 3], T[3, 5] = n, -n, -2.0 * n, 2.0 * n, n, -n
+    return T
 
 
 @lru_cache(maxsize=None)
@@ -159,7 +170,7 @@ class WallJoints(WallShape):
         for point, ends in self._wall_ends().items():
             if len(ends) == 2 and point not in smooth and abs(np.sin(self._turn(ends))) >= _IN_LINE:   # else in line, or folded back
                 law = self.corner_laws[point] = self._corner_law(ends)
-                if isinstance(law, JointLaw) and not law.compliance.any():
+                if isinstance(law, JointLaw) and not law.solid:
                     sharp.append(point)
         if sharp and not self._bonds_only:
             warnings.warn(f"section {self.section_id}: the corners at the points {sharp} keep their angles in spite of "
@@ -187,18 +198,24 @@ class WallJoints(WallShape):
 
     def _find_joint_laws(self) -> None:
         """The law of every joint of three walls, each from the joint solved as a small 2D section.
-        A joint of more walls, or whose 2D section does not mesh without ties, stays rigid, with a warning."""
-        rigid = []
+        One whose 2D section does not mesh without ties keeps its angles, and one of more walls stays rigid, each with a warning."""
+        rigid, bonded = [], []
         for point, ends in self._wall_ends().items():
             law = self._joint_law(ends) if len(ends) == 3 else None
             if law is not None:
                 self.joint_laws[point] = law
+                if not law.solid:
+                    bonded.append(point)
             elif len(ends) > 2:
                 rigid.append(point)
         if rigid:
-            warnings.warn(f"section {self.section_id}: the joints of three or more walls at the points {rigid} keep their angles in "
-                          "spite of corners='straining': there is no law for four or more walls, for three of which no "
-                          "two run on in one line, or for two in line with different plies (R2 section 3.17)", UserWarning, stacklevel=3)
+            warnings.warn(f"section {self.section_id}: the joints of four or more walls at the points {rigid} keep their angles in "
+                          "spite of corners='straining', and walls whose plies carry shear beside their line lose shear stiffness there "
+                          "(R2 section 3.17, D6 SM-040)", UserWarning, stacklevel=3)
+        if bonded and not self._bonds_only:
+            warnings.warn(f"section {self.section_id}: the joints of three walls at the points {bonded} keep their angles in spite of "
+                          "corners='straining': no small 2D section can be drawn where no two walls run on in one line, where "
+                          "two in line have different plies, or where a thick wall leans (R2 section 3.17)", UserWarning, stacklevel=3)
 
     def _start(self, j: int, out: Array) -> float:
         """How far along its line, going ``out``, the wall of end node ``j`` starts from its joint."""
@@ -288,24 +305,36 @@ class WallJoints(WallShape):
                           tilt=[self.tilt_of(e) + step * r for e, r in enumerate(rates[:, 1])] if rates[:, 1].any() else self.tilt, **changes)
 
     def _end_strains(self, stack: Sequence[int], xi: float, rates, taper=None,
-                     flow: bool = False, drift: float = 0.0) -> Tuple[Array, Array, Array]:
+                     flow: bool = False, drift: Tuple[float, float] = _STILL) -> Tuple[Array, Array, Array]:
         """``(Z, B, N_x)`` rows (3, ...) of a wall's mean strains ``(xx, ss, xs)`` at its end, with
-        ``flow`` the forces ``(N_ss, N_xs - drift N_xx)`` in place of the last two (``_drift``).
+        ``flow`` the forces ``(N_ss, N_xs)`` in place of the last two, all in the axes of a joint that moves by ``drift`` (``_along``).
         With ``taper`` the strains take in the points' drift along the beam (``_taper_point``)."""
         reads = self._end_reads(stack, xi, flow, drift)
         parts = [[H @ op for op in self._ply_strains(e, xi, eta, rates, taper)] for e, eta, H in reads]
         Z, B, Nx = (sum(rows[1:], rows[0]) for rows in zip(*parts))
         return Z, B, Nx
 
-    def _drift(self, stack: Sequence[int], xi: float, taper: Optional[Array]) -> float:
-        """How fast a joint moves along the wall that ends there, going down a tapered beam. The shear flow into the
-        joint is the one along its own line, ``N_xs - drift N_xx`` (R2 (R2.25a))."""
-        if taper is None:
-            return 0.0
-        rows = self.elements[stack[0]][:self._own(stack[0])]
-        return float(taper[rows[-2] if xi > 0.0 else rows[0]] @ self._direction(stack[0], xi))
+    def _own_shear(self, stack: Sequence[int], e: int) -> Array:
+        """What takes the strains of the wall ``stack`` to those of its ply ``e`` (6, 6): its transverse shear strains are those
+        of a transverse shear stress that is uniform through the wall, small in the faces of a sandwich."""
+        block = np.ix_(_SHEAR, _SHEAR)
+        thick = [float(np.ptp(self.heights[k])) for k in stack]
+        stress = sum(t * self._wall_stiffness(k)[block] for t, k in zip(thick, stack)) / sum(thick)
+        ply = _condensed(WallPly(self._ply_stiffness(e), *self.heights[e]), np.eye(2))[block]
+        out = np.eye(6)
+        out[block] = np.linalg.solve(ply, stress)
+        return out
 
-    def _end_reads(self, stack: Sequence[int], xi: float, flow: bool = False, drift: float = 0.0) -> List[Tuple[int, float, Array]]:
+    def _drift(self, stack: Sequence[int], xi: float, taper: Optional[Array]) -> Tuple[float, float]:
+        """How fast a joint moves along and across the wall that ends there, going down a tapered beam. The joint's law holds
+        along its own line (R2 (R2.25a))."""
+        if taper is None:
+            return _STILL
+        rows = self.elements[stack[0]][:self._own(stack[0])]
+        rate, t = taper[rows[-2] if xi > 0.0 else rows[0]], self._direction(stack[0], xi)
+        return float(rate @ t), float(rate @ [-t[1], t[0]])
+
+    def _end_reads(self, stack: Sequence[int], xi: float, flow: bool = False, drift: Tuple[float, float] = _STILL) -> List[Tuple[int, float, Array]]:
         """``(element, eta, H (3, 6))`` at the points through a wall's end whose strains (wall axes) make up
         ``_end_strains``, the sum of ``H`` times them."""
         out, height = [], 0.0
@@ -313,13 +342,15 @@ class WallJoints(WallShape):
             lo, hi = self._faces(e, xi)
             w = 0.5 * (hi - lo)
             C = self._wall_stiffness(e) if flow else np.eye(6)
-            read = np.vstack([np.eye(6)[0], C[1], C[5] - drift * C[0]])
+            read = np.vstack([np.eye(6)[0], C[1], C[5]])
+            if drift != _STILL:
+                read = read @ _along(drift) @ self._own_shear(stack, e)
             out += [(e, eta, w * read) for eta in _TWO]
             height += 2.0 * w
         scale = np.array([1.0, *(2 * [height if flow else 1.0])])[:, None] / height
         return [(e, eta, scale * H) for e, eta, H in out]
 
-    def _corner_reads(self, stack: Sequence[int], xi: float, take: Array, flow: bool = False, drift: float = 0.0
+    def _corner_reads(self, stack: Sequence[int], xi: float, take: Array, flow: bool = False, drift: Tuple[float, float] = _STILL
                       ) -> List[Tuple[int, float, float, Array]]:
         """A corner point's ``reads`` at a wall's end, where its strain takes ``take`` (6, 3) times
         ``_end_strains``."""
@@ -461,7 +492,7 @@ class WallJoints(WallShape):
         dofs = (3 * nodes[:, None] + np.arange(3)[None, :]).ravel()
         out = CornerPoint(number, dofs, Z, B, Nx, stiffness, np.zeros(nodes.size))
         out.stacks = [stack[0] for _, stack, _ in pair]
-        out.reads, out.turns, out.normals = reads, [1, 5], normals
+        out.reads, out.turns, out.normals, out.holds = reads, [1, 5], normals, True
         return out
 
     def _joint_points(self, ends, law: JointLaw, first: int, rates, taper) -> List["CornerPoint"]:
@@ -487,6 +518,10 @@ class WallJoints(WallShape):
             B[turns, at + 1:at + 3] += np.outer(side, [-nz, ny])
             axial = law.axial / n
             drift = self._drift(stack, xi, taper)
+            if taper is not None:                             # the turn about the joint's own line
+                B[turns, at] += side * drift[0]
+                to = 3 * (base[k] + (self._own(stack[0]) - 2 if xi > 0.0 else 0))
+                Nx[turns, to + 1:to + 3] += drift[1] * np.outer(side, [nz, -ny])
             ops = self._end_strains(stack, xi, rates, taper, True, drift)
             for to, op in zip((Z, B[:, part], Nx[:, part]), ops):
                 to[turns] -= np.outer(axial, op[0])
@@ -506,7 +541,9 @@ class WallJoints(WallShape):
                 own.append((e, x, eta, H @ _to_wall(self._angle(e, x))))
             reads.append(own)
             normals += [at, at + 1, at + 2]
-            G = np.vstack([np.outer(to_flow[:, k] * away, ops[1][2]), np.outer(law.slips[:, k], ops[1][1])])
+            # along the joint's own line the walls are those of a straight beam
+            still = ops[1] if taper is None else self._end_strains(stack, xi, rates, None, True)[1]
+            G = np.vstack([np.outer(to_flow[:, k] * away, still[2]), np.outer(law.slips[:, k], still[1])])
             jumps += G @ np.linalg.pinv(self._wall_part(stack)[0], rcond=1e-11, hermitian=True) @ G.T
             t = self._thickness(stack, xi)
             C = self._wall_stiffness(stack[0])
@@ -522,7 +559,7 @@ class WallJoints(WallShape):
         stiffness = np.zeros((6, 6))
         stiffness[:size, :size] = _joint_stiffness(law, jumps, bend)
         point(Z, B, Nx, stiffness)
-        out[0].reads, out[0].turns = reads, list(range(n - 1))
+        out[0].reads, out[0].turns, out[0].is_law = reads, list(range(n - 1)), True
         if law.through is not None:
             i, j, angle = law.through
             B = np.zeros((6, dofs.size))
@@ -532,11 +569,11 @@ class WallJoints(WallShape):
             stiffness = np.zeros((6, 6))
             stiffness[5, 5] = _HOLD_NORMALS * shear
             point(np.zeros((6, 6)), B, np.zeros((6, dofs.size)), stiffness)
-            out[-1].turns = [5]
+            out[-1].turns, out[-1].holds = [5], True
         Z, B, Nx, reads, count = self._bonds(ends, law, base, rates, taper)
         point(Z, B, Nx, np.diag(np.where(np.arange(6) < count, _HOLD_NORMALS * shear, 0.0)))
         out[-1].reads, out[-1].turns, out[-1].normals = reads, list(range(count)), normals
-        out[-1].bonds = True
+        out[-1].bonds = out[-1].holds = True
         return out
 
     def _bonds(self, ends, law: JointLaw, base: Array, rates, taper):
@@ -569,7 +606,7 @@ class WallJoints(WallShape):
                 at = [(xi, 1.0, 0.0), *((x * float(np.sign(xi)), 0.0, w) for x, w in _past_jumps(self._own(e) // 2 - 1))]
                 for eta in _TWO:
                     for x, across, share_xs in at:
-                        H = weight * take * [0.0, 0.0, 0.0, 0.0, across, share_xs]
+                        H = weight * take * [0.0, 0.0, 0.0, 0.0, across, share_xs] @ _along(self._drift(stack, xi, taper))
                         for to, op in zip((Z, B[:, part], Nx[:, part]), self._ply_strains(e, x, eta, rates, taper)):
                             to += H @ op
                         own.append((e, x, eta, H @ _to_wall(self._angle(e, x))))

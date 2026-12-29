@@ -210,6 +210,8 @@ class JointLaw:
     twist: Array
     twist_slips: Array
     free_slips: Tuple[Array, ...]
+    #: whether it takes in the joint's own material; without it the walls keep their angles and their normals are bonded
+    solid: bool = True
 
 
 def shares(n: int) -> Array:
