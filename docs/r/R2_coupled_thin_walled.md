@@ -255,7 +255,8 @@ E\Gamma = \int\mathbf{a}^\top\,\mathbf{k}_{c,ax}\,\mathbf{a}\,ds,
 \end{equation*}
 
 with $\mathbf{k}_{c,ax}$ the $[\varepsilon_{xx}, \kappa_{xx}]$ block of the wall law. For uncoupled
-walls (R2.14) is (R1.11).
+walls (R2.14) is (R1.11). A wall's end that hangs from its joint by a rigid arm $\mathbf v$ (§3.11) warps by
+$-(\mathbf r\times\mathbf v)$ per unit twist rate more than the joint, and $\omega$ has that part.
 
 ### 3.9 Mass properties
 
