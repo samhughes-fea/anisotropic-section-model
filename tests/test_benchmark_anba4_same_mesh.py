@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "benchmarks" / "anba4_same_mesh"
 
 from anisotropic_section_model.external import anba4  # noqa: E402
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis  # noqa: E402
+from anisotropic_section_model.solid import GeneralSolidMaterial, SectionMesh, SolidMaterial, SolidSectionAnalysis  # noqa: E402
 
 
 def _bench():
@@ -136,3 +136,20 @@ def test_converged_meshes_close_on_asm(stored, bench):
         errs = [r["anba4_vs_asm_converged"] for r in c["rows"]]
         assert all(b < a for a, b in zip(errs, errs[1:])), case
         assert errs[-1] < 1e-3, case
+
+
+def test_the_writer_refuses_tilted_and_general_plies(tmp_path):
+    """ANBA4 takes two angles and orthotropic constants: SM-041 dropped the third angle in silence."""
+    nodes = np.array([[0.0, 0.0], [0.02, 0.0], [0.02, 0.01], [0.0, 0.01]])
+    carbon = SolidMaterial.transversely_isotropic(131e9, 8.7e9, 4.6e9, 0.31, 3.1e9)
+
+    def mesh(material, tilt):
+        return anba4.straight_t6(SectionMesh(nodes, [np.arange(4)], ["Q4"], [1], [0.0], [0.0], {1: material}, tilt=tilt))
+
+    assert mesh(carbon, [10.0]).tilt == [10.0, 10.0]
+    with pytest.raises(ValueError, match="tilt"):
+        anba4.write_anba4(mesh(carbon, [10.0]), tmp_path / "x.json")
+    with pytest.raises(ValueError, match="general anisotropic"):
+        anba4.write_anba4(mesh(GeneralSolidMaterial(carbon.stiffness()), None), tmp_path / "x.json")
+    assert not (tmp_path / "x.json").exists()
+    anba4.write_anba4(mesh(carbon, [0.0]), tmp_path / "x.json")

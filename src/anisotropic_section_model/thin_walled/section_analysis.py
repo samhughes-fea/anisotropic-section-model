@@ -694,7 +694,7 @@ class ThinWalledSectionAnalysis:
             p = self.section.endpoints(under)[0] + self._breaks[host][i] * self.section.tangent(under)
             a, b = self.section.endpoints(w)
             return (b - float(end.clear) * self.section.tangent(w) if e else a + float(end.clear) * self.section.tangent(w)) - p
-        if end.rise:
+        if end.corner:
             return -float(end.rise) * self.section.normal(w)
         return (1.0 if e == 0 else -1.0) * float(end.clear) * self.section.tangent(w)
 
@@ -1288,7 +1288,8 @@ class ThinWalledSectionAnalysis:
 
         The flow through the walls' rigid arms and the walls' bending do part of that work, so it is not the walls' sum but follows
         from equilibrium, and a uniform beam that is free to warp has no ``d`` and the 6 x 6: the stress does work on a warping as
-        fast as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and ``Mz' = -Vy``. On sections that hardly warp this can be more than the shear stiffness ``K[6, 6]`` allows.
+        fast as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and ``Mz' = -Vy``.
+        On sections that hardly warp this can be more than the shear stiffness ``K[6, 6]`` allows.
         The step from the sum to equilibrium then stops where half of the energy that the sum leaves to ``d`` is left, so
         the stiffness never turns negative. Takes a complex ``K8`` (a derivative is the imaginary part over the step)."""
         grown = np.zeros((6, 6))
@@ -1490,7 +1491,7 @@ class ThinWalledSectionAnalysis:
             a, b = self.section.endpoints(w)
             span = self.wall_span(w.wall_id)
             for e, (s, d, p) in enumerate(((span[0], span[0], a), (span[1], self.section.length(w) - span[1], b))):
-                if not d or self._ends[w.wall_id][e].rise:       # at a corner the walls' own parts meet
+                if not d or self._ends[w.wall_id][e].corner:     # at a corner the walls' own parts meet
                     continue
                 g = self.point_at(w.wall_id, s).law
                 q = (g.K @ g.strains(sol["P0"], sol["P1"], sol["W0"], sol["W1"]))[g.kept[1]]

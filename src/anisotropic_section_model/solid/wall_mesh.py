@@ -54,6 +54,8 @@ __all__ = ["WallMesh"]
 SMOOTH = 30.0
 #: the least share of a wall's length that must be left on its shorter face between tilted directors
 _SHORTEST = 0.2
+#: a wall is named when it is more compliant in shear than laminate theory by more than this part (R2 section 6)
+_SOFT_WEB = 0.05
 
 
 def _smooth_pairs(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine]) -> List[Tuple[_End, _End]]:
@@ -122,6 +124,49 @@ def _warn_of_locking_walls(section, smooth: Sequence[Tuple[_End, _End]], count: 
                       "order >= 3 or elements_along >= 2 (SM-031)", UserWarning, stacklevel=3)
 
 
+def _warn_of_webs_beside_their_line(mesh, section, smooth: Sequence[Tuple[_End, _End]], lines: Sequence[WallLine],
+                                    count: Mapping[int, int], faces: bool) -> None:
+    """Name the walls whose shear flow acts far beside the line they are joined at, as that of a sandwich web with its face on one side
+    of the core does (D6 SM-040). Its twisting moment drops to zero where it meets another wall (R2 (R2.37)), so it is too soft in shear."""
+    chain = list(range(len(lines)))                           # walls that carry on in one another are one
+    for (i, _), (j, _) in smooth:
+        a, b = chain[i], chain[j]
+        chain = [a if c == b else c for c in chain]
+    carried = {end for pair in smooth for end in pair}
+    plies: Dict[int, List[int]] = {}
+    for e, conn in enumerate(mesh.elements):
+        number = mesh.spans[int(conn[0]) // 2][0]
+        if number not in plies or mesh.stations[e] == mesh.stations[plies[number][0]]:
+            plies.setdefault(number, []).append(e)
+    soft = {}
+    for c in sorted(set(chain)):
+        walls = [i for i, d in enumerate(chain) if d == c]
+        met = [count[_point(section, (i, k))] for i in walls for k in (0, 1) if (i, k) not in carried]
+        held = sum(n > 1 for n in met)
+        turned = faces and max(met, default=0) == 2           # such walls meet where their mid-planes do, others at their lines
+        length = sum(lines[i].length for i in walls)
+        for i in walls:
+            ABD, shear = np.zeros((6, 6)), 0.0
+            heights = [mesh._faces(e, 0.0) for e in plies[i]]
+            line = 0.5 * (min(h[0] for h in heights) + max(h[1] for h in heights)) if turned else 0.0
+            for e, (lo, hi) in zip(plies[i], heights):
+                lo, hi, C = lo - line, hi - line, mesh._wall_stiffness(e)
+                powers = np.array([[hi - lo, (hi ** 2 - lo ** 2) / 2], [(hi ** 2 - lo ** 2) / 2, (hi ** 3 - lo ** 3) / 3]])
+                ABD += np.kron(powers, C[np.ix_([0, 1, 5], [0, 1, 5])])
+                shear += (hi - lo) * C[4, 4]
+            F = np.linalg.inv(ABD)
+            a, b, d = F[2, 2], F[2, 5], F[5, 5]
+            x = 0.5 * length * np.sqrt(shear * d)
+            more = 0.5 * held * b * b / (a * d - b * b) * np.tanh(x) / x
+            if more > _SOFT_WEB:
+                soft[section.walls[i].wall_id] = round(100.0 * more / (1.0 + more))
+    if soft:
+        named = ", ".join(f"{w} (about {part} %)" for w, part in soft.items())
+        warnings.warn(f"section {mesh.section_id}: these walls lose part of their shear stiffness, because their plies carry shear beside the "
+                      "line they are joined at, as a sandwich web with its face on one side of the core does, or a wall drawn at one of its "
+                      f"faces: {named}. The section's shear stiffness is off, mostly too low. Use a 2D mesh or thin walls (D6 SM-040)", UserWarning, stacklevel=3)
+
+
 def _point(section, end: _End) -> int:
     w = section.walls[end[0]]
     return int((w.start, w.end)[end[1]])
@@ -182,7 +227,7 @@ def _wall_cuts(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[Wa
     for number, (i, (w, line)) in enumerate(walls.items()):
         for side, (pid, end) in enumerate(zip((w.start, w.end), ends[i])):
             joint = int(pid)
-            if end is None or (number, side) in carries_on or (end.host is None and end.rise == 0.0):
+            if end is None or (number, side) in carries_on or (end.host is None and not end.corner):
                 cuts[i].append((float(side), joint))          # walls that carry on meet at the section point
                 continue
             clear = float(end.clear)
@@ -397,6 +442,7 @@ class WallMesh(WallThickening):
         if corners == "straining":
             mesh._find_joint_laws()
             mesh._corner_laws({_point(section, a) for a, _ in smooth})
+        _warn_of_webs_beside_their_line(mesh, section, smooth, lines, count, junctions == "faces")
         mesh.made_from = (section, dict(laminates), {"elements_along": elements_along, "order": order, "materials": materials,
                                                      "junctions": junctions, "corners": corners, "curves": curves, "ramps": ramps})
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
