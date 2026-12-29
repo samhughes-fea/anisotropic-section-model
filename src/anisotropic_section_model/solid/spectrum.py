@@ -380,10 +380,7 @@ class SectionSpectrum:
         self.tapered = None
         if getattr(analysis, "taper_rates", None) is not None:
             self.tapered = analysis
-            analysis.mesh.require("a spectrum, a mode basis or a load on a tapered section")
             analysis = analysis._straight
-        if omega != 0.0 or spin is not None or prestress is not None:
-            analysis.mesh.require("a spectrum at a frequency, under a spin or a prestress")
         self.analysis = analysis
         self.n_modes = int(n_modes)
         #: the length [m] that nondimensionalises lambda (the larger extent of the section)
@@ -457,7 +454,7 @@ class SectionSpectrum:
 
         assert self.spin is not None
         T = self.analysis.T
-        soft, cor = spin_operators(_Operators(self.analysis).full["M"], *self.spin)
+        soft, cor = spin_operators(_Operators(self.analysis).full["M"], *self.spin, mesh=self.analysis.mesh)
         soft = T.T @ soft @ T
         return (0.5 * (soft + soft.T)).tocsr(), (T.T @ cor @ T).tocsr()
 
@@ -849,7 +846,8 @@ class SectionSpectrum:
         E, G, M = self._base_ops
         L = self.length
         G0, M0 = G * L, M * L ** 2
-        dE = (mt["E"] - E).tocsr()
+        # a corner is held by a large stiffness, so its second order is taken off
+        dE = (mt["E"] - E - T.T @ tp._corner_squares @ T).tocsr()
         dG = ((mt["Cx"] - mt["Cx"].T) - G0).tocsr()
         dM = (mt["Mx"] - M0).tocsr()
         t = tp._taper_matrices(untilted=True)
@@ -1412,7 +1410,9 @@ def _cut_on_gyroscopic(K: sp.csc_matrix, M: sp.csc_matrix, Gc: Optional[sp.csr_m
     if Gc is None:
         Gc = sp.csr_matrix((n, n))
     Gi = (1j * Gc).tocsc()
-    sigma = 1e-7 * np.sqrt(scale)
+    # the shift is imaginary, so it never meets a real root, and not small beside the first roots, so the
+    # rigid motions at zero do not drown them in round-off
+    sigma = 3e-5j * np.sqrt(scale)
     Q = (K + sigma * Gi - sigma ** 2 * M).astype(np.complex128).tocsc()
     lu = spla.splu(Q)
     GmM = (Gi - sigma * M).tocsr()

@@ -29,26 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.24 (next): GBT fields at an element's ends
-
-Theory in [R5](../r/R5_gbt.md) section 3.17. New optional field on `SectionAnalysis`:
-
-- `gbt_ends`: the GBT fields of a thin-walled section at the two ends of its beam element
-  (`gbt_alignment.GBTFields`), for `align_gbt_pair` only and opaque to a beam code, like
-  `gbt_moments`. `None` on a section meshed in 2D.
-
-A beam code calls `align_gbt_pair` as before and needs no change. Two things it may have relied on:
-
-- The turns `Rw` and `Rm` re-scale the fields as well, so they are not orthogonal: a load of the old
-  basis is turned by `mass_transform(...).T`, and an old amplitude is `Rm.T` times the new one, but
-  `Rm.T` is not the inverse of `Rm`.
-- `signatures=` is not used where both sections carry `gbt_ends`. `gbt_moments` has 120 columns
-  (was 30).
-
-A beam code that gives a section more warping fields (rows of zeros after its Saint-Venant ones)
-leaves `gbt_ends` as it is.
-
-### v3.25 (next): cell shear-flow modes of thin-walled GBT sections
+### v3.26 (next): cell shear-flow modes of thin-walled GBT sections
 
 Theory in [R5](../r/R5_gbt.md) section 3.18. `SectionAnalysis.from_thin_walled` takes one more
 keyword argument:
@@ -66,6 +47,39 @@ New optional field on `SectionAnalysis`:
 themselves. A beam code that builds `CrossSectionModes` itself (for wall loads or stress recovery)
 passes `cell_modes=True` for a section whose `gbt_cell_modes` is not zero. Nothing changes for a
 caller that does not ask.
+
+### v3.25 (0.25.0): the surface a thicker ply keeps in place
+
+Theory in [R8](../r/R8_layup_derivatives.md) section 2 (A1). `LayupParameter` takes one more optional
+field:
+
+- `fixed_surface`: `"mid-plane"` (the default: the laminate's offset is held, as before), `"top"`
+  or `"bottom"`. A blade's skins and caps keep `"top"`, their outer face on the outer mould line.
+
+`ThinWalledSection.fixed_surfaces` and `GeometrySection.fixed_surfaces` give each laminate's, and
+`SectionMesh.from_thin_walled(fixed_surfaces=)` the node velocities that go with it. Derivatives
+of parameters that do not name a surface are unchanged, and no field of the derivative changes
+shape. A solver that keeps a laminate's offset as a number should hold it with the default, and
+move it by minus half the thickness change with `"top"`.
+
+### v3.24 (0.25.0): GBT fields at an element's ends
+
+Theory in [R5](../r/R5_gbt.md) section 3.17. New optional field on `SectionAnalysis`:
+
+- `gbt_ends`: the GBT fields of a thin-walled section at the two ends of its beam element
+  (`gbt_alignment.GBTFields`), for `align_gbt_pair` only and opaque to a beam code, like
+  `gbt_moments`. `None` on a section meshed in 2D.
+
+A beam code calls `align_gbt_pair` as before and needs no change. Two things it may have relied on:
+
+- The turns `Rw` and `Rm` re-scale the fields as well, so they are not orthogonal: a load of the old
+  basis is turned by `mass_transform(...).T`, and an old amplitude is `Rm.T` times the new one, but
+  `Rm.T` is not the inverse of `Rm`.
+- `signatures=` is not used where both sections carry `gbt_ends`. `gbt_moments` has 120 columns
+  (was 30).
+
+A beam code that gives a section more warping fields (rows of zeros after its Saint-Venant ones)
+leaves `gbt_ends` as it is.
 
 ### v3.23 (0.23.0): a tapered section's mode basis for one basis per element
 

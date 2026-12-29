@@ -86,7 +86,7 @@ python examples/05_blade_bending_axial_hierarchy/blade_bending_axial_hierarchy.p
 | Ribs | Shell: skin / webs | GBT, all modes | GBT, rigid section |
 |---|---:|---:|---:|
 | none | 3.823 / 2.275 | 3.823 / 2.389 | 2.789 / 2.659 |
-| every 0.75 m | 2.749 / 2.482 | 2.850 / 2.598 | 2.788 / 2.659 |
+| every 0.75 m | 2.749 / 2.482 | 2.850 / 2.599 | 2.789 / 2.659 |
 
 (Timoshenko gives 2.661 mm.)
 

@@ -34,17 +34,17 @@ docs/r/R2_coupled_thin_walled.md, sections 3.12 and 3.13
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from itertools import product
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
-from laminate_constitutive_model import FSDTModel
 
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.wall_line import WallLine
-from anisotropic_section_model.solid.wall_shape import _SHEAR, Array, _End, _condensed, _line, _through, _tilts
+from anisotropic_section_model.solid.wall_shape import Array, _End, _line, _through, _tilts
 from anisotropic_section_model.solid.wall_thickening import WallThickening
 from anisotropic_section_model.thin_walled.laminate import material_lookup, ply_angle_rad
 
@@ -54,11 +54,6 @@ __all__ = ["WallMesh"]
 SMOOTH = 30.0
 #: the least share of a wall's length that must be left on its shorter face between tilted directors
 _SHORTEST = 0.2
-
-
-def _sqrt(A: Array) -> Array:
-    w, V = np.linalg.eigh(A)
-    return np.asarray((V * np.sqrt(w)) @ V.T)
 
 
 def _smooth_pairs(section, laminates: Sequence[Tuple[Any, Any]], lines: Sequence[WallLine]) -> List[Tuple[_End, _End]]:
@@ -105,6 +100,26 @@ def _folds(z: Sequence[float], line: WallLine, first: float, last: float) -> boo
         turn = sum(float(np.arctan2(a[0] * b[1] - a[1] * b[0], a @ b)) for a, b in zip(at, at[1:]))
     spread = last - first - turn
     return min(float(z[0]) * spread, float(z[-1]) * spread) < (_SHORTEST - 1.0) * line.length
+
+
+def _warn_of_locking_walls(section, smooth: Sequence[Tuple[_End, _End]], count: Mapping[int, int]) -> None:
+    """Warn of the walls that are one quadratic element between two corners (SM-031).
+
+    Such a wall has to bend with its curvature changing sign when the section changes shape
+    (a box that racks). Without transverse shear that takes a deflection of third order, which
+    one quadratic element does not have, so the wall locks: it bends only by shearing through
+    its thickness. A wall that carries on smoothly into another at either end is two elements
+    on one line and does not lock, and neither does a wall with a free end.
+    """
+    carried = {end[0] for pair in smooth for end in pair}
+    found = [w.wall_id for i, w in enumerate(section.walls)
+             if i not in carried and count[w.start] > 1 and count[w.end] > 1]
+    if found:
+        shown = ", ".join(map(str, found[:8])) + (f" and {len(found) - 8} more" if len(found) > 8 else "")
+        warnings.warn(f"walls {shown} are one quadratic element between two corners, which cannot bend with a "
+                      "curvature that changes sign except by shearing through the wall: the section is far too "
+                      "stiff when it changes shape (distortion, and the decay lengths of SectionSpectrum). Use "
+                      "order >= 3 or elements_along >= 2 (SM-031)", UserWarning, stacklevel=3)
 
 
 def _point(section, end: _End) -> int:
@@ -223,20 +238,6 @@ def _material(ply, materials: Optional[Mapping[object, SolidMaterial]]) -> AnySo
     return material_from_card(ply.material) if given is None else given
 
 
-def _shear_scale(lam, materials: Optional[Mapping[object, SolidMaterial]]) -> Array:
-    """``G`` with ``sum_k t_k G^T C_k G = H``, the laminate's transverse shear stiffness:
-    ``G = P^-1/2 (P^1/2 H P^1/2)^1/2 P^-1/2`` with ``P`` the plain sum (5/6 in one ply gives
-    ``G = sqrt(5/6)``)."""
-    P = np.zeros((2, 2))
-    for ply in lam.lcm_plies:
-        C = _condensed(_material(ply, materials).stiffness_in_section(float(np.degrees(ply_angle_rad(ply))), 0.0), np.eye(2))
-        P += ply.thickness * C[np.ix_(_SHEAR, _SHEAR)]
-    H = np.asarray(FSDTModel("equilibrium").transverse_shear_matrix(lam.laminate), dtype=np.float64)
-    r = _sqrt(P)
-    ri = np.linalg.inv(r)
-    return ri @ _sqrt(r @ H @ r) @ ri
-
-
 @dataclass
 class WallMesh(WallThickening):
     """Shear-deformable walls for ``SolidSectionAnalysis`` (build with ``from_thin_walled``).
@@ -257,7 +258,8 @@ class WallMesh(WallThickening):
     joints : ndarray of int
         Per wall node, the section point it stands at when walls meet there, or -1.
     shear_scale : dict
-        ``{laminate_id: (2, 2)}``: the factor on the plies' transverse shear strains.
+        ``{laminate_id: (2, 2)}``: the factor on the plies' transverse shear strains, from the first station
+        that has the laminate.
     corner_laws : dict
         ``{section point: CornerLaw}``: the corners whose angle changes as the walls strain
         (``solid.wall_corner``). The others are rigid.
@@ -267,8 +269,8 @@ class WallMesh(WallThickening):
     Notes
     -----
     So far it gives the 6 x 6, mass, restrained warping, stresses, thermal response, loads
-    along the beam, static spectrum and mode bases of straight, curved and twisted sections, and
-    the 6 x 6 and stresses of tapered ones. Other outputs raise
+    along the beam, static spectrum and mode bases of straight, curved, twisted and tapered
+    sections. Other outputs raise
     ``NotImplementedError``. The ply stresses in the wall's plane are those of laminate theory.
     The transverse shears have the right resultant but not the right shape through the wall,
     and ``strain`` leaves out the thickness change.
@@ -284,6 +286,11 @@ class WallMesh(WallThickening):
         """The walls of a ``thin_walled.MidlineGeometry`` with ``WallLaminate`` s, each wall
         ``elements_along`` elements of the given ``order``. Ply materials become
         ``SolidMaterial.from_ply`` unless ``materials`` maps a ply's material to one.
+
+        A wall that is one quadratic element between two corners (``order=2``,
+        ``elements_along=1``, no smooth neighbour) locks when the section changes shape, and a
+        ``UserWarning`` names such walls: use ``order >= 3``, the default's 4 included, or two or
+        more elements per wall (R2 section 3.12).
 
         ``curves`` gives the walls that are curved: ``{wall id: points}``, one or more points
         ``(y, z)`` on the wall's reference line between its section points, in order from
@@ -329,6 +336,8 @@ class WallMesh(WallThickening):
         lines = [WallLine(section.points[w.start], section.points[w.end], curves.get(w.wall_id)) for w in section.walls]
         ends = _end_laminates(section, laminates, ramps or {})
         smooth = _smooth_pairs(section, ends, lines)
+        if order == 2 and elements_along == 1:
+            _warn_of_locking_walls(section, smooth, count)
         cuts, places, grips = _wall_cuts(section, ends, lines, smooth, corners == "straining") if junctions == "faces" else ({}, {}, {})
         nodes: List[Array] = []
         joints: List[int] = []
@@ -338,7 +347,6 @@ class WallMesh(WallThickening):
         ids: Dict[object, int] = {}
         mats: Dict[int, Any] = {}
         station = 0
-        scales: Dict[int, Array] = {}
         for number, (wall, w, (lam, far)) in enumerate(zip(lines, section.walls, ends)):
             # the wall's own part, cut where another wall stands on it: (fraction, joint) of each cut
             at = cuts.get(w.wall_id, [(0.0, w.start), (1.0, w.end)])
@@ -360,8 +368,6 @@ class WallMesh(WallThickening):
                 u, v = (spans[start + k][1] for k in (0, order))
                 z = lam.interfaces if far is lam else _between_laminates(lam, far, 0.5 * (u + v)).interfaces
                 rise = np.zeros_like(z) if far is lam else 0.5 * (v - u) * (far.interfaces - lam.interfaces)
-                if far is not lam:
-                    scales[station] = _shear_scale(_between_laminates(lam, far, 0.5 * (u + v)), materials)
                 t = nodes[2 * (start + order)] - nodes[2 * start]
                 conn = 2 * (start + np.repeat(np.arange(order + 1), 2)) + np.tile([0, 1], order + 1)
                 for k, ply in enumerate(lam.lcm_plies):
@@ -381,16 +387,42 @@ class WallMesh(WallThickening):
         mesh = cls(np.array(nodes), out["elements"], ["wall"] * len(out["elements"]), out["ids"], out["theta"],
                    out["alpha"], mats, section_id=getattr(section, "section_id", None), plies=out["plies"],
                    stations=out["stations"], heights=out["heights"], slopes=out["slopes"] if ramps else [],
-                   _station_scale=scales, joints=np.array(joints, dtype=np.int64), spans=spans,
+                   joints=np.array(joints, dtype=np.int64), spans=spans,
                    walls=[(int(w.start), int(w.end), int(w.laminate_id)) for w in section.walls],
                    offsets=np.array(offsets), grips=grips, curved=out["curved"], thickens=corners == "straining",
-                   shear_scale={int(i): _shear_scale(laminates[i], materials)
-                                for i in sorted({w.laminate_id for w in section.walls})})
+                   ends=ends)
         if mesh.n_parts() > 1:
             raise ValueError(f"section {mesh.section_id}: its walls are not joined into one piece")
+        mesh._find_shear_scales()
         if corners == "straining":
-            mesh._corner_laws(ends, materials, {_point(section, a) for a, _ in smooth})
-            mesh._find_joint_laws(ends, materials)
+            mesh._find_joint_laws()
+            mesh._corner_laws({_point(section, a) for a, _ in smooth})
+        mesh.made_from = (section, dict(laminates), {"elements_along": elements_along, "order": order, "materials": materials,
+                                                     "junctions": junctions, "corners": corners, "curves": curves, "ramps": ramps})
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
         mesh._tilt(_tilts(mesh.smooth, lines))
         return mesh
+
+    def with_ply_change(self, param, step: float) -> "WallMesh":
+        """The mesh with the ply angle or tilt [degrees] or thickness [m] ``param`` (``LayupParameter``,
+        ``TiltParameter``) changed by ``step``, built anew from the walls it was made from: its faces, corners and wall
+        ends follow. A thickness holds the laminate's offset, or the face that its ``fixed_surface`` names."""
+        if self.made_from is None or self.plies is None:
+            raise ValueError(f"section {self.section_id}: a layup derivative needs a mesh from WallMesh.from_thin_walled")
+        section, laminates, options = self.made_from
+        shift = [step if t == (param.laminate_id, param.ply) else 0.0 for t in self.plies]
+        theta, tilt, out = self.theta, self.tilt, self
+        if param.kind == "tilt":
+            tilt = [self.tilt_of(e) + s for e, s in enumerate(shift)]
+        else:
+            def changed(lam):
+                return lam.with_ply_change(param.ply, param.kind, step, param.fixed_surface)
+
+            walls = {w.wall_id for w in section.walls if w.laminate_id == param.laminate_id}
+            ramps = {w: changed(far) if w in walls else far for w, far in (options["ramps"] or {}).items()}
+            out = type(self).from_thin_walled(section, {**laminates, param.laminate_id: changed(laminates[param.laminate_id])},
+                                              **{**options, "ramps": ramps or None})
+            if param.kind == "angle":
+                theta = [t + s for t, s in zip(self.theta, shift)]
+        # what was set on the mesh after it was made: tilts, turned plies, other materials
+        return out._with(theta=theta, tilt=tilt, materials=self.materials, material_ids=self.material_ids)

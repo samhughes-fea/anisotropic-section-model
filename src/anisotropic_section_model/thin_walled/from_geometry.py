@@ -51,7 +51,7 @@ angles the kernel reports for layers with a fibre rule are passed on as ``angles
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
 import math
@@ -95,6 +95,10 @@ class GeometrySection:
     stack_names: Dict[int, str]
     origin: Tuple[float, float]
     z: float
+    #: laminate id to the surface its walls keep in place when a ply thickens, for
+    #: ``LayupParameter(fixed_surface=)``: ``"top"`` on skins and caps (their outer face, on the
+    #: outer mould line), ``"mid-plane"`` on webs and in the trailing-edge bond
+    fixed_surfaces: Dict[int, str] = field(default_factory=dict)
 
     def analysis(self, hoop: str = "deformable", n_sub: int = 1):
         """``ThinWalledSectionAnalysis`` of the section (``hoop`` as there: a deformable section by default)."""
@@ -132,6 +136,12 @@ def _resolve(lam: Any, key: str, library: Optional[Mapping[int, WallLaminate]]) 
     if library is None or int(lam) not in library:
         raise KeyError(f"region '{key}' names laminate {lam}, which is not defined")
     return library[int(lam)]
+
+
+def fixed_surface_of(wall) -> str:
+    """The surface a ``SectionWall`` keeps in place when its laminate thickens
+    (``LayupParameter.fixed_surface``): its mid-plane for a web, its outer face for a skin or cap."""
+    return "mid-plane" if wall.kind == "web" else "top"
 
 
 def segment_laminates(cut, layers, laminate_for, thickness_tol: Optional[float] = 0.01):
@@ -230,6 +240,7 @@ def thin_walled_from_cut(
     origin: str = "pitch_axis",
     section_id: int = 0,
     trailing_edge_bond: Optional[str] = None,
+    bond_laminate: Any = None,
 ) -> GeometrySection:
     """``GeometrySection`` of an implicit-geometry-kernel ``SectionCut``.
 
@@ -252,6 +263,12 @@ def thin_walled_from_cut(
         both skin stacks pressed into the bond's thickness, with the skins ahead of it
         pressed into their available depth (``"pressed"``, the default;
         ``thin_walled.trailing_edge_bond``), or left out with full skin stacks (``"omit"``).
+    bond_laminate : Laminate, WallLaminate or callable, optional
+        Your own laminate for the bond's walls, in place of the two pressed stacks: plies
+        from the pressure side's face to the suction side's, scaled to the bond's thickness
+        on each wall, or a callable ``bond_laminate(thickness)`` that gives each wall's
+        (``thin_walled.trailing_edge_bond.own_bond_laminate``). The skins ahead of the bond
+        stay pressed.
 
     Raises
     ------
@@ -264,7 +281,7 @@ def thin_walled_from_cut(
         raise ValueError(f"origin must be 'pitch_axis' or 'blade', got {origin!r}")
     from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
-    rule = bond_rule(trailing_edge_bond)
+    rule = bond_rule(trailing_edge_bond, bond_laminate)
     mid = cut.mid_surface()
     chosen: Dict[str, WallLaminate] = {}
 
@@ -285,6 +302,7 @@ def thin_walled_from_cut(
     stack_id: Dict[Tuple[str, ...], int] = {}
     lams: Dict[int, WallLaminate] = {}
     stack_names: Dict[int, str] = {}
+    surfaces: Dict[int, str] = {}
     walls, names, layers = [], {}, {}
     used: set[int] = set()
     for k, seg in enumerate(mid.segments, start=1):
@@ -299,22 +317,27 @@ def thin_walled_from_cut(
             stack_id[seg.layers] = lid
             lams[lid] = lam
             stack_names[lid] = "+".join(seg.layers)
+            surfaces[lid] = fixed_surface_of(cut.wall(seg.layers[-1]))
         walls.append(MidlineWall(k, seg.start + 1, seg.end + 1, stack_id[seg.layers]))
         names[k] = seg.name
         layers[k] = tuple(seg.layers)
         used.update((seg.start + 1, seg.end + 1))
     seg_lam = [lams[w.laminate_id] for w in walls]
-    te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: seg_lam[k], rule)
+    te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: seg_lam[k], rule, bond_laminate,
+                              thickness_tol)
     P = te.points
     for k, lam in te.pressed.items():
         lid = len(lams) + 1
         lams[lid] = WallLaminate(lam.plies, shear_correction=seg_lam[k].shear_correction, offset=lam.offset)
         stack_names[lid] = stack_names[walls[k].laminate_id] + " pressed"
+        surfaces[lid] = surfaces[walls[k].laminate_id]
         walls[k] = MidlineWall(walls[k].wall_id, walls[k].start, walls[k].end, lid)
     for b in te.bond:
         lid = len(lams) + 1
-        lams[lid] = WallLaminate(b.laminate.plies)
+        lams[lid] = (WallLaminate(b.laminate.plies) if b.shear_correction is None
+                     else WallLaminate(b.laminate.plies, shear_correction=b.shear_correction))
         stack_names[lid] = b.name
+        surfaces[lid] = "mid-plane"
         k = len(walls) + 1
         walls.append(MidlineWall(k, b.start + 1, b.end + 1, lid))
         names[k] = b.name
@@ -323,4 +346,5 @@ def thin_walled_from_cut(
     points.update({k + 1: tuple(p - o) for k, p in enumerate(P[len(points):], start=len(points))})
     points = {pid: p for pid, p in points.items() if pid in used}
     section = MidlineGeometry(points, walls, lams.keys(), section_id=section_id)
-    return GeometrySection(section, lams, names, layers, stack_names, (float(o[0]), float(o[1])), float(cut.z))
+    return GeometrySection(section, lams, names, layers, stack_names, (float(o[0]), float(o[1])), float(cut.z),
+                           surfaces)

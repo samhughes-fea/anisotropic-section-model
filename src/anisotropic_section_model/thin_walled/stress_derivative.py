@@ -15,7 +15,8 @@ Each step of ``stress_recovery.wall_point_stress`` is differentiated exactly:
    ``de_u = -K_uu^-1 (dK_uu e_u + dK_uk e_k + K_uk de_k)`` with ``dK = d ABD``
    (``layup_sensitivity.laminate_derivative``), on the walls of the parameter's laminate.
 3. **Ply stresses.** A ply angle turns ``Q_bar`` and ``T_eps`` of its own ply. A ply
-   thickness moves the interfaces (``[j > k] - 1/2``: the stack stays centred), and every
+   thickness moves the interfaces (``[j > k] - 1/2`` when the stack stays centred, less or
+   plus 1/2 when its top or bottom face stays in place, ``fixed_surface``), and every
    sampling height keeps its fraction through its ply, so it moves with the interfaces
    (``dn = dn_k + xi (dn_{k+1} - dn_k)``): a point follows its material.
 4. **Interlaminar stresses.** The cumulative integrals ``I_k(n) = a_k + int_{n_k}^n c_k``
@@ -36,7 +37,7 @@ import numpy as np
 import numpy.typing as npt
 from numpy.polynomial import polynomial as P
 
-from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_angle_rad, strain_rotation
+from anisotropic_section_model.thin_walled.laminate import WallLaminate, interface_derivative, ply_angle_rad, strain_rotation
 from anisotropic_section_model.thin_walled.stress_recovery import _KEPT, _field_rates, _s_stencil
 
 __all__ = ["wall_point_stress_derivative"]
@@ -89,17 +90,12 @@ def _mid_surface(K: Array, dK: Optional[Array], kept: Array, dkept: Array, hoop:
 _FREE_STEP = {"angle": 1e-2, "thickness": 1e-3}
 
 
-def _with_ply(lam: WallLaminate, k: int, kind: str, h: float) -> WallLaminate:
-    from laminate_constitutive_model import Ply
-
-    plies = list(lam.lcm_plies)
-    p = plies[k]
-    plies[k] = Ply(p.material, p.thickness + (h if kind == "thickness" else 0.0),
-                   p.angle + (h if kind == "angle" else 0.0))
-    return WallLaminate(plies, lam.shear_correction, lam.offset)
+def _with_ply(lam: WallLaminate, k: int, kind: str, h: float, fixed_surface: str = "mid-plane") -> WallLaminate:
+    return lam.with_ply_change(k, kind, h, fixed_surface)
 
 
-def _free_polys(lam: WallLaminate, state, ply: Optional[int], kind: Optional[str], degree: int):
+def _free_polys(lam: WallLaminate, state, ply: Optional[int], kind: Optional[str], degree: int,
+                fixed_surface: str = "mid-plane"):
     """``ply_free_strain_polys`` and its derivative. The polynomials are a closed form of
     the plies' angles and interfaces (LCM's expansion, no solve inside), so the derivative
     is their five-point difference on the changed stack, exact to round-off (as R8.18)."""
@@ -109,7 +105,8 @@ def _free_polys(lam: WallLaminate, state, ply: Optional[int], kind: Optional[str
     if ply is None or kind is None:
         return f, [np.zeros_like(c) for c in f]
     h = _FREE_STEP[kind] * (lam.lcm_plies[ply].thickness if kind == "thickness" else 1.0)
-    vals = [ply_free_strain_polys(_with_ply(lam, ply, kind, m * h), state, degree) for m in (-2, -1, 1, 2)]
+    vals = [ply_free_strain_polys(_with_ply(lam, ply, kind, m * h, fixed_surface), state, degree)
+            for m in (-2, -1, 1, 2)]
     q = max(c.shape[1] for v in vals + [f] for c in v)
     pad = lambda c: np.pad(c, ((0, 0), (0, q - c.shape[1])))  # noqa: E731
     f = [pad(c) for c in f]
@@ -130,7 +127,7 @@ def _dT(theta: float) -> Array:
 class _Layup:
     """Per-ply ``Q_bar``, ``T``, ``Q`` and their derivatives, and the interfaces and theirs."""
 
-    def __init__(self, lam: WallLaminate, ply: Optional[int], kind: Optional[str]):
+    def __init__(self, lam: WallLaminate, ply: Optional[int], kind: Optional[str], fixed_surface: str = "mid-plane"):
         self.z = lam.interfaces
         n = len(lam.plies)
         self.dz = np.zeros(n + 1)
@@ -148,8 +145,7 @@ class _Layup:
             T, Q, dT = self.T[k], self.Q[k], self.dT[k]
             self.dQb[k] = dT.T @ Q @ T + T.T @ Q @ dT
         elif kind == "thickness" and ply is not None:
-            k = ply
-            self.dz = np.array([(1.0 if j > k else 0.0) - 0.5 for j in range(n + 1)])
+            self.dz = interface_derivative(len(lam.plies), ply, fixed_surface)
 
     def polys(self, e6: Array, de6: Array, free=None, dfree=None) -> Tuple[List[Array], List[Array]]:
         """Per ply: ``sigma_wall(n) = Q_bar (e0 + n e1 - f(n))`` coefficients (3, q) and their
@@ -260,7 +256,8 @@ def _through_thickness(lay: _Layup, e, ex, es, exs, ess, de, dex, des, dexs, des
 
 def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, element_span: Tuple[float, float],
                                  hoop: str = "free", points_per_ply: int = 3, ply: Optional[int] = None,
-                                 kind: Optional[str] = None, state_field=None) -> Tuple[Array, Array, Array, Array]:
+                                 kind: Optional[str] = None, state_field=None,
+                                 fixed_surface: str = "mid-plane") -> Tuple[Array, Array, Array, Array]:
     """Ply-axis stresses at one wall point and their derivative for one layup parameter.
 
     Parameters
@@ -280,6 +277,9 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
         takes it (``kept`` then holds the free beam's strains): the stresses are net of the
         free strains, whose resultants have LCM's ``free_resultant_derivatives`` and whose
         polynomials through the plies are differentiated by ``_free_polys``.
+    fixed_surface : {"mid-plane", "top", "bottom"}
+        The surface of the laminate that stays in place when the ply thickens, as
+        ``LayupParameter.fixed_surface``.
 
     Returns
     -------
@@ -289,13 +289,13 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
     ply, n : ndarray (rows,)
         Ply index and height of each row.
     """
-    lay = _Layup(laminate, ply, kind)
+    lay = _Layup(laminate, ply, kind, fixed_surface)
     K = laminate.ABD()
     dK = None
     if kind is not None and ply is not None:
         from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, laminate_derivative
 
-        dK, _ = laminate_derivative(laminate, LayupParameter(0, ply, kind))
+        dK, _ = laminate_derivative(laminate, LayupParameter(0, ply, kind, fixed_surface))
     pts = _s_stencil(s, *element_span)
     V = np.vander(pts - s, 3, increasing=True)
     Ci = np.linalg.inv(V)
@@ -310,7 +310,7 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
                                                                          wall_free_resultants)
 
         deg = max(state_degree(st) for st in states)
-        polys = [_free_polys(laminate, st, ply, kind, deg) for st in states]
+        polys = [_free_polys(laminate, st, ply, kind, deg, fixed_surface) for st in states]
         q = max(c.shape[1] for f, _ in polys for c in f)
         pad = lambda c: np.pad(c, ((0, 0), (0, q - c.shape[1])))  # noqa: E731
         F = np.array([[pad(c) for c in f] for f, _ in polys])
@@ -321,7 +321,7 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
             hs[i] = wall_free_resultants(laminate, st)
             dhs[i] = np.zeros(6)
             if kind is not None and ply is not None and not st.is_null:
-                d_angle, d_thick = free_resultant_derivatives(laminate.laminate, st, engine=_ENGINE)
+                d_angle, d_thick = free_resultant_derivatives(laminate.laminate, st, fixed_surface, engine=_ENGINE)
                 dhs[i] = np.asarray((d_angle if kind == "angle" else d_thick)[ply], dtype=np.float64)
     # the strains are linear in the kept strains and the free resultants, so are their rates along the wall
     zero = np.zeros(6)

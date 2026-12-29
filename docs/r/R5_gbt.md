@@ -192,6 +192,11 @@ and mass-orthonormal among themselves. `solid.mode_basis.solid_mode_basis` build
   companion $s$ ($\mathbf K_{ss}\mathbf s = -\mathbf K_{sx}\boldsymbol\omega$, rigid
   in-plane motion removed). The companions let a wall thin and stretch round, which the
   slaved GBT imposes instead ($\sigma_{nn} = 0$, $N_{ss} = 0$).
+  The $\Omega_j$ are the directions of the Saint-Venant warping, each force's column scaled to
+  unit size, whose share is above $10^{-5}$ of the largest. A direction can vanish at one station of a
+  beam: a box of unbalanced plies has six, one of which is $10^{-6}$ where all its walls are equally thick.
+  Close to that station it is hardly determined and turns fast. `n_warping` keeps the given
+  number of directions, those of largest share, so that every station carries the same fields.
 - `"spectral"` (P2b): the `"beam"` fields plus the real and imaginary parts of the
   $n$ slowest decaying eigenvectors $\boldsymbol\phi_k$ of the section (R13) and of their
   partners at $-\lambda_k$, the same mode decaying from the other end of the beam; a
@@ -228,6 +233,22 @@ twisted, a curved and a curved and twisted anisotropic block (`test_mode_basis_c
   numerical eigensolver returns them only to the square or cube root of round-off.
 - The `"spectral"` basis keeps each curved section's decaying roots and their $-\lambda$
   partners as exact roots of the projected equation ($10^{-17}$).
+
+**Translations.** The plane-section fields give one more property, on every section. A translation
+$\mathbf t$ of the whole section, held in $\mathbf q$, has a single displacement gradient,
+$\mathbf k\times\mathbf t$ along the beam: the gradient of $\mathbf u' = \mathbf k\times\mathbf t$.
+Its columns of any form in the displacement gradients are therefore those of $\mathbf u'$,
+
+$$
+\mathbf K_{\cdot,\mathbf u} = \mathbf K_{\cdot,\mathbf u'}\,[\mathbf k\times],
+$$
+
+and the rows likewise: zero on a straight section, tapered or not, and real on a curved or twisted
+one. The stiffness, the loss stiffness, their rates along the beam, the thermal load vectors, the
+geometric stiffness (R17) and the layup derivatives of all these are built so
+(`solid.mode_basis._exact_translations`). The projected products alone leave round-off there, which
+under a long straight beam is an elastic foundation (D6 SM-032). The mass is no such form and keeps
+its translations.
 
 The `"solid_gbt"` basis is built from the GBT fields of the curved section as before; its
 projected matrices are exact for its span. The section contract carries a curved basis
@@ -461,7 +482,7 @@ $$
 \tag{R5.15}
 $$
 
-On a two-cell box with 70 mm caps the slowest end effect of the 2D section (a distortion that
+On a box with two webs, one closed cell and 70 mm caps the slowest end effect of the 2D section (a distortion that
 decays as $e^{(-0.22\pm0.17i)x}$ per metre) is within 5 % with the rule, upright or with webs
 leaning 24°, and 15 % too slow with the walls run to the section points. The faster ones are
 not helped: the second is 21 to 32 % off either way.
@@ -843,6 +864,10 @@ non-rigid fields to $10^{-6}$ (from the moments; the rigid couplings pin a beam 
 only); and on two neighbouring boxes 3 % apart, with one basis scrambled, every aligned
 field continues the other's node by node (cosine above 0.99), in the engine frame and
 through the section contract in B.
+
+`tests/test_mode_basis_translations.py` checks the translations of §3.7 on every matrix and vector over
+$[\mathbf q'; \mathbf q]$ and their layup derivatives, for solid sections (straight, tapered, curved and
+twisted) and walls, and the tip of a 400 m cantilever against the section's flexibility ($10^{-4}$).
 
 `tests/test_gbt_cell_modes.py` checks §3.18: one mode fewer than the cells, none on one cell and none on two triangles that brace each other,
 whose matrices do not change; each mode keeps the walls' lengths, takes no work from a torque's shear flows and leaves

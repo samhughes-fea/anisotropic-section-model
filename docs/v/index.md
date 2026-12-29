@@ -15,7 +15,7 @@ back.
 | [V2](V2_becas_same_mesh.md) | BECAS on the same mesh | The solid section against BECAS run on identical meshes, 23 cases; the BECAS writer and reader | R3 | `test_benchmark_becas_same_mesh.py`, `benchmarks/becas_same_mesh` |
 | [V3](V3_published_becas_vabs.md) | Published BECAS and VABS results | Every published term, couplings included; converged comparisons | R3 | `test_benchmark_vabs_becas.py`, `benchmarks/vabs_becas`, example 11 |
 | [V4](V4_shell_models.md) | Shell models | Sections, restrained torsion, GBT, couplings and taper against shell models and the solid section | R2–R5, R9 | `test_beam_stiffness.py`, `test_torsion.py`, `test_coupled_torsion.py`, examples 01–06, 09, 10, 40, 42 |
-| [V5](V5_beams_beamdyn.md) | Reference beams and BeamDyn | `TimoshenkoBeam` against closed forms; BeamDyn and windIO against the IEA 15 MW files | R6, R10 | `test_timoshenko_beam.py`, `test_beamdyn_export.py`, example 07 |
+| [V5](V5_beams_beamdyn.md) | Reference beams and BeamDyn | `TimoshenkoBeam` against closed forms; BeamDyn and windIO against BeamDyn and independently written files | R6, R10 | `test_timoshenko_beam.py`, `test_beamdyn_export.py`, example 07 |
 | [V6](V6_strength_derivatives.md) | Strength and layup derivatives | Exposures at the strengths, linearity, derivatives against finite differences, ply stresses against a shell model | R7, R8 | `test_ply_failure.py`, `test_strength_checks.py`, `test_strength_layup_derivative.py`, `test_solid_layup_sensitivity.py`, examples 14, 15 and 44 |
 | [V7](V7_examples.md) | The worked examples | Each example's checks, count and margin | all | `test_examples.py`, CI's `examples` job |
 | [V8](V8_precomp_same_section.md) | PreComp on the same section | The thin-walled section against PreComp (through WISDEM) on four tubes, after PreComp's outer perimeter and per-ply hoop condensation | R2 | `test_benchmark_precomp_same_section.py`, `benchmarks/precomp_same_section` |
@@ -25,6 +25,7 @@ back.
 | [V12](V12_vabs.md) | VABS | A published VABS 4.1 run; the same-mesh cases that wait for a licence | R3, R7, R12 | `test_benchmark_vabs_same_mesh.py`, `benchmarks/vabs_same_mesh` |
 | [V13](V13_code_coverage.md) | Every check against every code | What each code has checked, what differs and why, what is missing | all | – |
 | [V14](V14_shell_reference_cases.md) | shell-fem's reference cases | Clamped boxes and tubes solved as shells: pressure, gravity, rotation, pretwist, curvature, taper, sandwich walls, heat and moisture, a clamp, a ply drop, a steered tape, a general material | R2, R3, R12, R13 | `test_benchmark_shell_reference_cases.py`, `benchmarks/shell_reference_cases` |
+| [V16](V16_trailing_edge.md) | The trailing edge of a blade cut | Pressed skins, the bond and an own bond laminate on thin walls against the solid section: stiffness, mass, ply stresses, thickness derivatives | R1, R3, R8 | `test_trailing_edge_thin_vs_solid.py`, `test_thin_walled_trailing_edge_bond.py` |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -89,4 +90,5 @@ V11_solid_beams_3d
 V12_vabs
 V13_code_coverage
 V14_shell_reference_cases
+V16_trailing_edge
 ```

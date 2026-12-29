@@ -90,6 +90,10 @@ $\boldsymbol\sigma_0$, so ASM stores it per stress state:
 - per named load, from the load's stresses at zero section force (R15), per unit amplitude.
   A centrifugal load built at $\Omega = 1$ gives the term per $\Omega^2$.
 
+A translation held in $\mathbf q$ has the gradient of $\mathbf u' = \mathbf k\times\mathbf u$ and no other, so
+its rows and columns of $\mathbf K_\sigma$ follow from those of $\mathbf u'$ and are zero on a straight
+section (R5 section 3.7).
+
 On the rigid in-plane motion and the axial stress, (R17.2) is R11's second-order terms:
 $\int\sigma_{xx}$ on $v'^2$ and $w'^2$, the Wagner term $\int\sigma_{xx}r^2$ on
 $\theta_x'^2$, $\int\sigma_{xx}y$ and $\int\sigma_{xx}z$ on the couplings, and the shear
@@ -342,11 +346,13 @@ $\zeta = (1-\nu^2)\kappa^2R^4/t^2$ and stiffness drop $1.5\zeta$ at small $\zeta
 | (R17.5) | `SectionSpectrum.cut_on_frequencies`; `ModeBasis.cut_on`, `frequency_limit`, `basis_cut_on`, `CUT_ON_TOL` |
 | (R17.6), (R17.7) | `SectionSpectrum(spin=, prestress=)`, `cut_on_frequencies`; `solid.section_dynamics.prestress_operators`, `spin_operators` |
 | (R17.8), (R17.9) | `solid.section_dynamics.mode_stresses`, `geometric_tensor`, `brazier_terms`; `ModeBasis.geometric_tensor`, `brazier`, `prestress_stiffness(state=)`, `brazier_energy`; `solid_mode_basis(geometric_tensor=, brazier=)`, `SectionAnalysis.from_solid(mode_basis_geometric_tensor=, mode_basis_brazier=)` |
+| [R2](R2_coupled_thin_walled.md) section 3.21, thin walls | `solid.section_dynamics.load_operator`; `WallMesh.with_thickening`, `normal_rows`, `hung` |
 | Contract | `mode_basis.geometric`, `load_geometric`, `mass_blocks`, `mass_blocks_rate` (contract 3.16, B); `mode_basis.cut_on`, `frequency_limit` (3.18); `mode_basis.geometric_tensor`, `brazier` (3.19) |
 
 ## 6. Limits
 
-1. **Solid engine only.** The thin-walled versions come with phase 3 of the parity plan (T4).
+1. **The solid engine's solver.** Its shear-deformable thin walls (`WallMesh`) are included, with the terms of
+   [R2](R2_coupled_thin_walled.md) section 3.21. The thin-walled engine itself is not.
 2. **Tapered sections: station values.** `geometric` and `load_geometric` are the tapered
    station's own; their rates along the beam are not computed. The mass blocks carry their
    rate. Within a tapered element the prestress varies mostly through the section forces,
@@ -402,6 +408,7 @@ examples 53 to 55 and part 6 of example 43:
 | (R17.8) | the tensor on the Saint-Venant amplitudes holds `geometric` to $10^{-7}$ (beam and spectral bases, isotropic and coupled boxes, curved and twisted block); it is `prestress_stiffness` of the mode stresses on any basis (solid GBT, tapered) | `test_the_tensor_holds_the_geometric_stiffness_of_the_unit_forces`, `test_the_tensor_is_the_prestress_stiffness_of_the_mode_stresses`, `test_curved_twisted_and_tapered_tensors_hold_the_geometric_stiffness` |
 | (R17.9) | a long 2D tube's ovalisation within 2 % of Brazier's $\zeta$ and stiffness drop within 3 % of $1.5\zeta$ at $\zeta \le 1$ %, solid-GBT and spectral bases | `test_brazier_flattening_of_a_long_tube`, example 43 |
 | Contract 3.19 | the tensor and Brazier terms keep every energy in frame B and map back | `test_section_contract_carries_the_tensor_and_brazier_in_b` |
+| [R2](R2_coupled_thin_walled.md) section 3.21 | shear-deformable walls: a rigid rotation is free on seven sections; spinning tube and laminated box, tension and torque against ring theory, the beam and the solid section | `test_wall_mesh_dynamics.py` |
 | Example 53 | a 12 m strip built from the mode basis: flap Southwell coefficient 1.1936 against a rotating Euler-Bernoulli beam's 1.1933 {cite:p}`hodges1981`; lag the flap less 1 | `examples/53_rotating_section` |
 
 ## 8. References

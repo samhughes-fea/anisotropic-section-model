@@ -2,7 +2,7 @@
 
 Worked examples of the section theory. Each one explains the physics, shows the results
 in figures, and compares them with a reference: a closed form, a published result
-(BECAS, VABS, the IEA 15 MW reference files) or a shell model built with
+(BECAS, VABS, BeamDyn) or a shell model built with
 [shell-fem](https://github.com/samhughes-fea/shell-fem). Each example also **checks
 itself**. It ends with a table of checks against its references and fails if any is out
 of tolerance, so running it is a test, and CI runs all of them.
@@ -59,7 +59,7 @@ written in and do not change.
 |  | 64 | [Corner boxes](64_corner_boxes/) | A box with sharp corners and one with curved corners under pressure, on shear-deformable walls (`WallMesh.from_thin_walled(corners="straining")`): corners that change their angle as the walls strain give the solid section's twist within 6.5 % (sharp) and 1.5 % (curved) in five layups; rigid corners give 2 to 7 % of it on the sharp angle-ply boxes | 2D solid section | 13 | 70 s |
 | **7 · From geometry to a beam model** | 45 | [The section contract](45_section_contract/) | What a beam code may rely on: one channel built by `from_isotropic`, `from_thin_walled`, `from_solid` and `from_matrices` (EA, EI, G J_t, centres and mass agree; κGA is not a thin-walled shear stiffness); the centres a 6 × 6 implies; the reference axis and the twist (`to_beamdyn_frame`); frame B and the modifiers' refusals | closed forms, round trips | 48 | 5 s |
 |  | 06 | [Blade from its implicit geometry](06_blade_from_implicit_geometry/) | Any of the 40 section layouts lofted along a blade, cut anywhere and meshed; the thin-walled section and the shell model from the same cut, against shell-fem's [example 20](https://github.com/samhughes-fea/shell-fem/tree/main/examples/20_blade_beam_properties/) model; a tapered, twisted segment | shell-fem example 20 | 16 | 1 min |
-|  | 07 | [BeamDyn and windIO export](07_beamdyn_windio_export/) | A blade swept station by station into an OpenFAST BeamDyn deck and windIO 2.0 elastic properties: the IEA 15 MW windIO file reproduces the official BeamDyn blade file, and BeamDyn matches `TimoshenkoBeam` on a twisted, coupled section | IEA 15 MW files, BeamDyn | 14 | 10 s |
+|  | 07 | [BeamDyn and windIO export](07_beamdyn_windio_export/) | A blade swept station by station into an OpenFAST BeamDyn deck and windIO 2.0 elastic properties: a made-up blade's windIO file reproduces the BeamDyn deck written for it without this package, and BeamDyn matches `TimoshenkoBeam` on a twisted, coupled section | independent files, BeamDyn | 15 | 10 s |
 | **8 · Verification and range of use** | 11 | [Solid sections against BECAS and VABS](11_solid_sections_vs_becas_vabs/) | `SolidSectionAnalysis` on every published BECAS and VABS validation section, term by term: identical to BECAS on its own mesh; within 0.2 % of VABS on a coupled composite pipe | BECAS, VABS, closed forms | 114 | 1 min |
 |  | 17 | [Solution verification: GCI](17_solution_verification_gci/) | The grid convergence index of every 6 × 6 term, with the suite's gci package: Q8 at h⁴ and Q4 at h² on an isotropic square, and h^(4/3) on the CAS and CUS boxes, where the inner corners are singular; every term within 0.06 % on the finest mesh. The thin-walled engine is exact on straight walls and converges at h² on curved ones | closed forms, Richardson extrapolation | 133 | 80 s |
 |  | 40 | [Where the thin-walled engine is good enough](40_thin_walled_range_of_use/) | The thin-walled engine against the solid one on the same walls: thick monolithic walls (t/D 1/80 to 1/5), foam and balsa sandwich walls, an unsymmetric wall laminate, a tube drawn as 8 to 128 walls, and pretwist and curvature. Within 1 % on the 6 × 6 up to t/D = 1/30 and from 5 walls per radian; Kirchhoff walls make a cored box's distortion mode 12 % (5 mm balsa) to over 4 times (40 mm foam) too stiff; Mindlin walls bring a sandwich ring within 4 %, but not a box whose corners join two cored walls. Its range of use, in U7 | solid section, closed forms | 46 | 4 min |
@@ -157,6 +157,7 @@ examples/
 │   ├── checks.py               Checks: comparisons against references, with tolerances, as a test
 │   ├── plotting.py             plot style, colours, save()
 │   ├── composite_box.py        the CAS / CUS box beams as thin-wall, solid and shell models (09, 10)
+│   ├── made_up_blade.py       a made-up blade as a windIO file and a BeamDyn deck, written without the package
 │   ├── iea15mw.py              IEA 15 MW blade stations as BladeBuilder regions and laminates
 │   ├── private_data.py     finds the private blade data checkout (IEA 15 MW sections)
 │   └── torsion.py              box spar shell, ribs, shear-flow torques, shell twist, bimoment

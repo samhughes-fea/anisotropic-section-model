@@ -69,8 +69,8 @@ later, whose top-level names this package imports):
 ```bash
 pip install "laminate-constitutive-model @ git+https://github.com/samhughes-fea/laminate-constitutive-model@v0.14.0"
 # for the tests and examples (the kernel needs the system GEOS library: libgeos-dev):
-pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.18"
-pip install "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@5cc060e1d9a9fb00f782b106c7937825c78f2829"
+pip install "implicit-geometry-kernel @ git+https://github.com/samhughes-fea/implicit-geometry-kernel@v0.9.19"
+pip install "shell-fem @ git+https://github.com/samhughes-fea/shell-fem@v0.3.0"
 pip install -e .             # NumPy and the constitutive model
 pip install -e ".[sparse]"   # + SciPy sparse solves for GBT
 pip install -e ".[examples]" # + SciPy and matplotlib for the examples
@@ -245,21 +245,21 @@ blade = BeamDynBlade.from_geometry(geo, laminates, z=np.linspace(0.0, 20.0, 11))
 blade.write("blade_BeamDyn.dat", damping=[3e-3] * 6)  # primary file + blade_BeamDyn_blade.dat (OpenFAST 5)
 blade.write("blade_BeamDyn.dat", version=4)           # the format OpenFAST 3 and 4 read
 blade.write_windio("blade.yaml")                      # reference_axis, twist, elastic_properties
-BeamDynBlade.read("IEA-15-240-RWT_BeamDyn.dat"), BeamDynBlade.from_windio("IEA-15-240-RWT.yaml")
+BeamDynBlade.read("blade_BeamDyn.dat"), BeamDynBlade.from_windio("blade.yaml")
 ```
 
 Each station's 6 × 6 stiffness and mass (`ThinWalledSection.mass_matrix`) are taken
 about the pitch axis in the chord-aligned frame. B is BeamDyn's frame, so only the twist
 is taken off; the kernel's twist input changes sign on the way, as BeamDyn's twist turns
-the leading edge towards the pressure side. The IEA 15 MW windIO file written this way reproduces the official BeamDyn blade
-file to 1e-12, and BeamDyn (OpenFAST 4.1 and 5.0) on a written deck matches
+the leading edge towards the pressure side. A made-up blade's windIO file, converted this way, reproduces the BeamDyn deck
+written for it without this package, and BeamDyn (OpenFAST 4.1 and 5.0) on a written deck matches
 `TimoshenkoBeam` on the section ([example 07](examples/07_beamdyn_windio_export/)).
 
 ## Examples
 
 Twenty-six worked examples in [examples/](examples/). Each has its script, figures and a
 README on the physics and the results, and each checks itself against its references
-(closed forms, BECAS and VABS, the IEA 15 MW files, shell models built with shell-fem). The
+(closed forms, BECAS and VABS, BeamDyn, shell models built with shell-fem). The
 [index](examples/README.md) groups them into chapters:
 1. **Foundations:** isotropic sections against the closed forms (08), the centres and axes
    of a section (12), and shear coefficients (16).
@@ -306,8 +306,8 @@ python examples/run_all.py --reuse   # re-check from the committed results, in s
   on all 40 layouts (`tests/test_section_from_geometry.py`).
 - BeamDyn export (`tests/test_beamdyn_export.py`, example 07): the mass matrix against
   a thin box's closed forms; a twisted cut gives the untwisted local matrices; files
-  read back exactly; the IEA 15 MW windIO file reproduces its official BeamDyn blade
-  file. With `BEAMDYN_DRIVER` set, BeamDyn on a written deck matches `TimoshenkoBeam`
+  read back exactly; a made-up blade's windIO file reproduces the BeamDyn deck written for it
+  without this package. With `BEAMDYN_DRIVER` set, BeamDyn on a written deck matches `TimoshenkoBeam`
   under six tip loads and self-weight.
 - Every worked example's checks (`tests/test_examples.py` on the committed results; CI's
   `examples` job solves them from scratch).

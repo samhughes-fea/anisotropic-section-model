@@ -56,7 +56,7 @@ Public names: ``prestress_stiffness``, ``mass_blocks``, ``spin_softening``, ``gy
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -65,7 +65,7 @@ import scipy.sparse as sp
 from anisotropic_section_model.solid.section_analysis import _operators
 
 __all__ = ["prestress_stiffness", "prestress_operators", "mass_blocks", "spin_softening", "gyroscopic",
-           "spin_operators", "mode_stresses", "geometric_tensor", "brazier_terms"]
+           "spin_operators", "load_operator", "mode_stresses", "geometric_tensor", "brazier_terms"]
 
 _XX, _YY, _ZZ, _YZ, _XZ, _XY = range(6)
 #: Voigt index of the stress component ``sigma_ij`` (i, j in x, y, z)
@@ -77,16 +77,146 @@ def _gradient_operators(p):
     + Lq[c, i] g`` for the element's nodal field ``g`` (node-major ``g_x, g_y, g_z``)."""
     n = p.N.size
     B_plain = _operators(p.y, p.z, p.N, p.dN)[1]
-    extra = p.B - B_plain                     # the frame's turning and the drift, in the d/dx rows
+    B, Nx = p.plain if p.plain is not None else (p.B, p.Nx)
+    extra = B - B_plain                       # the frame's turning and the drift, in the d/dx rows
     rows = (_XX, _XY, _XZ)                    # the d/dx rows of u_x, u_y, u_z
     Lp = np.zeros((3, 3, 3 * n))
     Lq = np.zeros((3, 3, 3 * n))
     for c in range(3):
-        Lp[c, 0] = p.Nx[rows[c]]
+        Lp[c, 0] = Nx[rows[c]]
         Lq[c, 0] = extra[rows[c]]
         Lq[c, 1, c::3] = p.dN[0]
         Lq[c, 2, c::3] = p.dN[1]
     return Lp, Lq
+
+
+def _corner_forces(analysis, stresses: npt.NDArray[np.float64]) -> List[Tuple[Any, npt.NDArray[np.float64]]]:
+    """``(point, force (6, s))`` of the mesh's further points of the strain energy (the corners of a
+    ``WallMesh``) under the ``s`` stress states ``stresses`` (m, 6, s) of the walls (R2 (R2.35)).
+
+    The walls' forces that a corner's law reads follow from the stresses of the end elements. The
+    moments and couples on its turns follow from equilibrium of the walls' normals there."""
+    held = analysis._energy_points[len(analysis._points):]
+    if not held:
+        return []
+    pts = analysis._points
+    of: Dict[int, list] = {}
+    for k, p in enumerate(pts):
+        of.setdefault(p.element, []).append(k)
+    ns = stresses.shape[2]
+    rest = np.zeros((analysis.n_full, ns))
+    for k, p in enumerate(pts):
+        rest[p.dofs] += p.weight * p.B.T @ stresses[k]
+    # what each law reads from the walls
+    reads = []
+    for h in held:
+        strain = np.zeros((6, ns))
+        for end in h.reads:
+            ks = [k for e in dict.fromkeys(e for e, *_ in end) for k in of[e]]
+            J = np.vstack([pts[k].C @ np.hstack([pts[k].Z, pts[k].Nx, pts[k].B]) for k in ks])
+            size = np.linalg.norm(J, axis=0)
+            size[size == 0.0] = 1.0
+            H = np.zeros((6, J.shape[1]))
+            for e, xi, eta, part in end:
+                q = analysis.mesh.ply_point(e, xi, eta, analysis._rates, analysis.taper_rates)
+                H += part @ np.hstack([q.Z, q.Nx, q.B])
+            strain += (H / size) @ np.linalg.lstsq(J / size, np.vstack([stresses[k] for k in ks]), rcond=1e-10)[0]
+        strain[h.turns] = 0.0
+        reads.append(strain)
+    # force = own + G m, with m on the turns: from C with the turns eliminated
+    own, by_turn = [], []
+    for h, strain in zip(held, reads):
+        a = h.turns
+        G = np.zeros((6, len(a)))
+        f = h.C @ strain
+        if a:
+            G = h.C[:, a] @ np.linalg.inv(h.C[np.ix_(a, a)])
+            f = f - G @ f[a]
+        own.append(f)
+        by_turn.append(G)
+    rows = np.unique(np.concatenate([h.dofs[h.normals] for h in held if h.normals] or [np.zeros(0, dtype=np.int64)]))
+    if not rows.size:
+        return list(zip(held, own))
+    # the free motions of those normals alone (a normal keeps its length: its reaction does no work)
+    T = analysis.T.tocsc()
+    inside = np.zeros(analysis.n_full)
+    inside[rows] = 1.0
+    for end, *_ in analysis.mesh.hung():                         # a wall's end that hangs from a normal goes with it
+        inside[3 * end:3 * end + 3] = 1.0
+    touch = abs(T).sign()
+    turns = np.flatnonzero(np.isclose(touch.T @ inside, np.asarray(touch.sum(axis=0)).ravel()))
+    free = T[:, turns].T.tocsr()
+    starts = np.cumsum([0, *(G.shape[1] for G in by_turn)])
+    A, b = np.zeros((turns.size, int(starts[-1]))), -(free @ rest)
+    for h, f, G, at in zip(held, own, by_turn, starts):
+        full = np.zeros((analysis.n_full, 6))
+        np.add.at(full, h.dofs, h.B.T)
+        b -= free @ full @ f
+        A[:, at:at + G.shape[1]] = free @ full @ G
+    m = np.linalg.lstsq(A, b, rcond=1e-10)[0]
+    return [(h, f + G @ m[at:at + G.shape[1]]) for h, f, G, at in zip(held, own, by_turn, starts)]
+
+
+def _along_normals(mesh, forces: npt.NDArray[np.float64]) -> Dict[int, npt.NDArray[np.float64]]:
+    """The work (s,) of nodal forces ``forces`` (n_full, s) as a normal's end draws in when it turns by one
+    radian, per row of ``normal_rows``, times -2: the forces along it, and those on the wall ends that
+    hang from it."""
+    nodes = mesh.nodes
+    out = {int(row): nodes[row] @ forces[3 * row + 1:3 * row + 3] for row in mesh.normal_rows()}
+    for end, on, offset in mesh.hung():
+        for row in on:
+            out[row] = out[row] + offset @ forces[3 * end + 1:3 * end + 3] / len(on)
+    return {row: along / float(nodes[row] @ nodes[row]) for row, along in out.items()}
+
+
+def load_operator(mesh, force: npt.ArrayLike) -> sp.csr_matrix:
+    """What a load ``force`` (n_nodes, 3) of fixed direction adds to the geometric stiffness of its stresses on
+    the full nodal vector: on thin walls it also acts on the walls' normals, which draw in as they
+    turn (R2 (R2.36)). Zero on a 2D mesh."""
+    f = np.asarray(force, dtype=np.float64).reshape(-1, 1)
+    diagonal = np.zeros(f.size)
+    for row, along in _along_normals(mesh, f).items():
+        diagonal[3 * row:3 * row + 3] = along
+    return sp.diags(diagonal).tocsr()
+
+
+def _prestressed_points(analysis, stresses: npt.NDArray[np.float64], corners=None):
+    """``(dofs, Lq', Lq, w sigma (6, s))``, the gradients of ``_gradient_operators`` and the stress on
+    them: at the quadrature points and, on thin walls (R2 (R2.35)),
+
+    - at the walls' ends, whose strains the corners' laws read: a corner's force works through the
+      quadratic part of those strains as a stress does;
+    - on the walls' normals, which keep their length: the reaction that holds a normal is the
+      stress through the thickness, and works through the quadratic part of that strain. The
+      force on a wall's end that hangs from a face turns with the normal it hangs from;
+    - at the quadrature points again, the stress on the strains that depend on those there (a
+      curved wall's thickening, ``WallMesh.with_thickening``).
+
+    ``corners`` gives the corners' forces where the states are known, in place of ``_corner_forces``."""
+    mesh = analysis.mesh
+    normals = mesh.normal_rows()
+    internal = np.zeros((analysis.n_full, stresses.shape[2])) if normals.size else None
+    pts = analysis._points
+    works = mesh.with_thickening(pts, stresses * np.array([p.weight for p in pts])[:, None, None], analysis._rates)
+    for k, p in enumerate(pts):
+        if internal is not None:
+            internal[p.dofs] += p.weight * p.B.T @ stresses[k]
+        yield (p.dofs, *_gradient_operators(p), works[k])
+    if internal is None:
+        return
+    for h, force in _corner_forces(analysis, stresses) if corners is None else corners:
+        np.add.at(internal, h.dofs, h.B.T @ force)
+        for end in h.reads:
+            for e, xi, eta, H in end:
+                p = mesh.ply_point(e, xi, eta, analysis._rates, analysis.taper_rates)
+                yield (p.dofs, *_gradient_operators(p), H.T @ force)
+    turn = np.zeros((3, 3, 3))
+    turn[[0, 1, 2], 1, [0, 1, 2]] = 1.0                          # the normal's own motion, as one gradient
+    for row, along in _along_normals(mesh, internal).items():
+        dofs = 3 * row + np.arange(3)
+        held = np.zeros((6, stresses.shape[2]))
+        held[_YY] = -along
+        yield dofs, np.zeros((3, 3, 3)), turn, held
 
 
 def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike,
@@ -102,6 +232,12 @@ def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike
     twisted or tapered section is handled as its stiffness is. ``fields_rate`` (n_full, n) is
     the fields' own rate along the beam (``ModeBasis.fields_rate``), or ``None``.
     """
+    return _prestress_stiffness(analysis, fields, stresses, fields_rate)
+
+
+def _prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike,
+                         fields_rate: Optional[npt.NDArray[np.float64]] = None, corners=None) -> npt.NDArray[np.float64]:
+    """``prestress_stiffness``, with the corners' forces ``corners`` if known (``_prestressed_points``)."""
     Phi = np.asarray(fields, dtype=np.float64)
     S = np.asarray(stresses, dtype=np.float64)
     pts = analysis._points
@@ -111,16 +247,14 @@ def prestress_stiffness(analysis, fields: npt.ArrayLike, stresses: npt.ArrayLike
         raise ValueError(f"stresses must be (m, 6, s) with m = {len(pts)} quadrature points, got {S.shape}")
     n = Phi.shape[1]
     ns = S.shape[2]
-    m = len(pts)
+    at = list(_prestressed_points(analysis, S, corners))
+    m = len(at)
     L = np.zeros((m, 3, 3, 2 * n))
-    w = np.zeros(m)
-    for k, p in enumerate(pts):
-        Lp, Lq = _gradient_operators(p)
-        Pe = Phi[p.dofs]
+    for k, (dofs, Lp, Lq, _) in enumerate(at):
+        Pe = Phi[dofs]
         L[k, :, :, :n] = Lp @ Pe
-        L[k, :, :, n:] = Lq @ Pe if fields_rate is None else Lq @ Pe + Lp @ fields_rate[p.dofs]
-        w[k] = p.weight
-    sig = S[:, _VOIGT, :] * w[:, None, None, None]               # (m, 3, 3, s): w sigma_ij
+        L[k, :, :, n:] = Lq @ Pe if fields_rate is None else Lq @ Pe + Lp @ fields_rate[dofs]
+    sig = np.array([row for *_, row in at])[:, _VOIGT, :]         # (m, 3, 3, s): w sigma_ij
     Lr = L.reshape(m * 3, 3, 2 * n)
     out = np.empty((ns, 2 * n, 2 * n))
     for s in range(ns):
@@ -155,7 +289,13 @@ def geometric_tensor(analysis, fields: npt.ArrayLike,
     ``[q'; q]``. A prebuckling state ``E = [q0'; q0]`` adds ``1/2 [q'; q]^T (sum_i E_i T[i])
     [q'; q]`` to the energy per unit length; each ``T[i]`` is symmetric
     (``prestress_stiffness`` of ``mode_stresses``)."""
-    return prestress_stiffness(analysis, fields, mode_stresses(analysis, fields, fields_rate), fields_rate).copy()
+    Phi = np.asarray(fields, dtype=np.float64)
+    # a unit state alone need not be in equilibrium, so the corners' forces come from its strains
+    corners = []
+    for h in analysis._energy_points[len(analysis._points):]:
+        on_q = h.B @ Phi[h.dofs] if fields_rate is None else h.B @ Phi[h.dofs] + h.Nx @ fields_rate[h.dofs]
+        corners.append((h, h.C @ np.hstack([h.Nx @ Phi[h.dofs], on_q])))
+    return _prestress_stiffness(analysis, Phi, mode_stresses(analysis, Phi, fields_rate), fields_rate, corners).copy()
 
 
 def brazier_terms(analysis, fields: npt.ArrayLike, skip: int = 6,
@@ -198,12 +338,11 @@ def prestress_operators(analysis, stresses: npt.ArrayLike) -> Dict[str, sp.csr_m
     nf = analysis.n_full
     rows, cols = [], []
     vals: Dict[str, list] = {"xx": [], "xs": [], "ss": []}
-    for k, p in enumerate(pts):
-        Lp, Lq = _gradient_operators(p)
-        sig = p.weight * S[k][_VOIGT]                                # w sigma_ij
+    for dofs, Lp, Lq, row in _prestressed_points(analysis, S[:, :, None]):
+        sig = row[:, 0][_VOIGT]                                      # w sigma_ij
         Lp2, Lq2 = Lp.reshape(9, -1), Lq.reshape(9, -1)
         Sg = np.kron(np.eye(3), sig)                                 # sum over components c of L_c^T sigma L_c
-        r, c = np.meshgrid(p.dofs, p.dofs, indexing="ij")
+        r, c = np.meshgrid(dofs, dofs, indexing="ij")
         rows.append(r.ravel())
         cols.append(c.ravel())
         vals["xx"].append((Lp2.T @ Sg @ Lp2).ravel())
@@ -213,16 +352,21 @@ def prestress_operators(analysis, stresses: npt.ArrayLike) -> Dict[str, sp.csr_m
     return {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
 
 
-def spin_operators(mass: Any, omega: float, axis: npt.ArrayLike) -> Tuple[sp.csr_matrix, sp.csr_matrix]:
+def spin_operators(mass: Any, omega: float, axis: npt.ArrayLike, mesh=None) -> Tuple[sp.csr_matrix, sp.csr_matrix]:
     """``(K_soft, G)`` on the full nodal vector, sparse, from the full nodal mass
     ``kron(M_s, I_3)``: ``K_soft = omega^2 kron(M_s, a a^T - I)`` and the Coriolis matrix
     ``G = 2 omega kron(M_s, [a x])`` (skew) of a spin ``omega`` [rad/s] about the unit
-    ``axis`` (section axes). Used by ``SectionSpectrum(spin=)``."""
+    ``axis`` (section axes). With ``mesh`` the softening takes in the centrifugal load on a thin
+    wall's normals (``load_operator``). Used by ``SectionSpectrum(spin=)``."""
     Ms = sp.csr_matrix(mass)[0::3, 0::3]
     a = _axis(axis)
     W = np.array([[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]])
     om = float(omega)
-    return (om ** 2 * sp.kron(Ms, np.outer(a, a) - np.eye(3))).tocsr(), (2.0 * om * sp.kron(Ms, W)).tocsr()
+    soft = (om ** 2 * sp.kron(Ms, np.outer(a, a) - np.eye(3))).tocsr()
+    if mesh is not None and mesh.normal_rows().size:
+        at = np.column_stack([np.zeros(len(mesh.nodes)), mesh.nodes]).ravel()
+        soft = (soft + load_operator(mesh, -(soft @ at))).tocsr()
+    return soft, (2.0 * om * sp.kron(Ms, W)).tocsr()
 
 
 def mass_blocks(mass: Any, fields: npt.ArrayLike) -> npt.NDArray[np.float64]:

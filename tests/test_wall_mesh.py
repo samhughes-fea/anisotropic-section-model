@@ -1,16 +1,16 @@
 """Shear-deformable walls on the solid engine's operators (``solid.WallMesh``, R2 section 3.12)."""
 
+import warnings
+
 import numpy as np
 import pytest
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
-from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
                                                    WallLaminate)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
-from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
 from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery
 
 E_ALU, G_ALU = 70e9, 70e9 / 2.6
@@ -45,6 +45,33 @@ def torsion(K):
 CAS = {1: lam((CARBON, T, -20)), 3: lam((CARBON, T, 20)),
        2: lam((CARBON, T / 4, 20), (CARBON, T / 2, -20), (CARBON, T / 4, 20))}
 SANDWICH = {1: lam((CARBON, 1e-3, 45), (FOAM, 20e-3, 0), (CARBON, 1e-3, 45))}
+
+
+def test_a_wall_of_one_quadratic_element_does_not_lock_in_silence():
+    """SM-031. A box racks by bending each wall with a curvature that changes sign between its
+    corners. One quadratic element per wall can do that only by shearing through the wall, so
+    the box's slowest decaying solution, its distortion, is lost: the mesh says so. Order 3,
+    two elements per wall or walls drawn in two parts do not lock and are not named."""
+    from anisotropic_section_model.solid import SectionSpectrum
+
+    points = [(-0.6, -0.3), (0.6, -0.3), (0.6, 0.3), (-0.6, 0.3)]
+    thin = {1: lam((ALU, 8e-3, 0))}
+
+    def slowest(geo, **options):
+        return SectionSpectrum(walls(geo, thin, **options), n_modes=2).modes[0].decay_length
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        right = slowest(loop(points), order=4, elements_along=2)
+        assert slowest(loop(points), order=3) == pytest.approx(right, rel=1e-3)
+        assert slowest(loop(points), order=2, elements_along=2) == pytest.approx(right, rel=0.08)
+        halves = [p for a, b in zip(points, points[1:] + points[:1]) for p in (a, tuple(0.5 * (np.add(a, b))))]
+        assert slowest(loop(halves), order=2) == pytest.approx(right, rel=0.08)
+    # ring and warping stiffness of the racking shape by hand give 4.7 m
+    assert right == pytest.approx(4.7, rel=0.02)
+    with pytest.warns(UserWarning, match=r"walls 1, 2, 3, 4 are one quadratic element.*SM-031"):
+        locked = slowest(loop(points), order=2)
+    assert locked < 0.25 * right
 
 
 def test_strip_in_torsion_converges_to_the_solid_strip():
@@ -173,15 +200,8 @@ def test_section_contract_and_what_is_refused_by_name():
     an = walls(geo, SANDWICH)
     record = SectionAnalysis.from_solid(an)
     assert record.stiffness.shape == (6, 6) and record.benscoter_stiffness.shape == (8, 8)
-    refused = {
-        "second-order taper": lambda: SolidSectionAnalysis(an.mesh, taper_rates=0.01 * an.mesh.nodes, taper_order=2),
-        "GBT": lambda: SolidCrossSectionModes(an),
-        "derivative": lambda: solid_section_derivative(an, LayupParameter(1, 0, "angle")),
-    }
-    for name, call in refused.items():
-        with pytest.raises(NotImplementedError, match="shear-deformable walls"):
-            call()
-            pytest.fail(f"{name} was not refused")
+    with pytest.raises(NotImplementedError, match="shear-deformable walls"):
+        SolidCrossSectionModes(an)
 
 
 def test_input_checks():

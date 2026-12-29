@@ -41,7 +41,9 @@ GEOMETRIES = {"straight": None, "curved": (0.0, -1.0, 0.5), "twisted": (0.8, 0.0
               "curved and twisted": (0.3, -1.0, 0.8)}
 PARAMETERS = {"flange angle": (LayupParameter(1, 1, "angle"), 0.02),
               "flange thickness": (LayupParameter(1, 2, "thickness"), 1e-6),
-              "web thickness": (LayupParameter(2, 0, "thickness"), 1e-6)}
+              "web thickness": (LayupParameter(2, 0, "thickness"), 1e-6),
+              "flange thickness, outer face held": (LayupParameter(1, 2, "thickness", "top"), 1e-6),
+              "web thickness, inner face held": (LayupParameter(2, 0, "thickness", "bottom"), 1e-6)}
 
 
 def _box(n_sub=2):
@@ -58,6 +60,9 @@ def _laminates(plies, param=None, h=0.0):
             rows.append(make_ply(card, t + (h if hit and param.kind == "thickness" else 0.0),
                                  a + (h if hit and param.kind == "angle" else 0.0)))
         out[lid] = WallLaminate(rows)
+        if param is not None and param.laminate_id == lid and param.kind == "thickness":
+            grown = {"mid-plane": 0.0, "top": -0.5 * h, "bottom": 0.5 * h}[param.fixed_surface]
+            out[lid] = WallLaminate(rows, offset=grown)
     return out
 
 
@@ -194,7 +199,7 @@ def test_gbt_matrices(theory, parameter):
     (LCM's ``transverse_shear_derivatives``)."""
     param, h = PARAMETERS[parameter]
     if param.laminate_id == 1 and param.kind == "thickness":
-        param = LayupParameter(1, 2, "thickness")       # the foam core
+        param = LayupParameter(1, 2, "thickness", param.fixed_surface)       # the foam core
     kw = dict(plies=SANDWICH, hoop="restrained", n_sub=3)
     base = CrossSectionModes(_analysis(**kw), theory)
     d = _engine_section_derivative(base.analysis, param)

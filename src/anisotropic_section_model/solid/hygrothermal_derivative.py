@@ -125,6 +125,10 @@ def hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
     from anisotropic_section_model.solid.operator_derivative import (_bond_pair, _gauge, _ops, constraint_rate,
                                                                      matrices_rate)
 
+    from anisotropic_section_model.solid import wall_layup_derivative as walls
+
+    if walls.on_walls(an, param):
+        return walls.hygrothermal(an, load, param)
     if getattr(an, "taper_rates", None) is not None:
         return _tapered_hygrothermal_derivative(an, load, param)
     resp = an.hygrothermal(load)

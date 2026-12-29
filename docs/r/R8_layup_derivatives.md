@@ -15,14 +15,20 @@ fixed: how they change along a statically indeterminate beam is 1d-fem's part
 
 1. **Parameter.** $p$ is one ply $k$ of one laminate: its angle $\theta_k$ (derivatives
    per degree) or its thickness $t_k$ (per metre).
-2. **Assumption A1 (centred stack).** A change of thickness keeps the laminate centred on
-   the wall's mid-surface. With interfaces $n_0 < \dots < n_N$, interface $j$ moves by
+2. **Assumption A1 (what stays in place).** A change of thickness keeps the laminate's
+   mid-plane where it is, at its `offset` from the wall's mid-line. With interfaces $n_0 < \dots < n_N$,
+   interface $j$ moves by
 
    \begin{equation*}
-   \frac{\partial n_j}{\partial t_k} = [\,j > k\,] - \tfrac12 .
+   \frac{\partial n_j}{\partial t_k} = [\,j > k\,] + s, \qquad s = -\tfrac12 .
    \tag{R8.1}
    \end{equation*}
 
+   A skin or cap of a blade keeps its outer face on the outer mould line instead: built
+   again with a thicker ply, its mid-plane moves inward by half the change. Its parameter
+   has `fixed_surface="top"` (plies are listed from the inside out) and $s = -1$;
+   `"bottom"` has $s = 0$. That is (R8.1) plus $\partial o/\partial t_k = s + \tfrac12$ on the
+   laminate's offset $o$, so everything below that takes an interface's rate takes either.
 3. **Assumption A2 (fixed mid-lines).** The wall mid-lines, the sampling positions along
    them and the $s$ stencil of R7 do not move. A sampling height keeps its fraction
    $\xi$ through its ply, so it follows the material.
@@ -130,7 +136,8 @@ $\mathbf{e}_3' = \mathbf{d}_1' \times \mathbf{s}$; the angle derivative of a til
 $\mathbf{d}_1$ in place of $\mathbf{x}$. Tilt and angle derivatives match central
 differences to 1e-5 (`tests/test_solid_general_material.py`).
 For a thickness the nodes move with the velocity $\mathbf{V}$ of the mesh
-(`SectionMesh.velocities`, consistent with (R8.1)), and at each quadrature point
+(`SectionMesh.velocities`, consistent with (R8.1) and with the surface each laminate keeps,
+`SectionMesh.fixed_surfaces`), and at each quadrature point
 
 \begin{equation*}
 \mathbf{J}' = \nabla_\xi\mathbf{N}\,\mathbf{V},
@@ -569,6 +576,40 @@ copies' own responses and stresses, their laws and free resultants held. A sampl
 a strength check keeps its fraction of its wall's own span, as it keeps its fraction through
 its ply, so a point at the end of a web moves with the face the web ends at.
 
+### 3.21 Shear-deformable walls
+
+On the walls of [R2](R2_coupled_thin_walled.md) section 3.12 (`solid.WallMesh`) a ply's thickness moves more than its own
+faces: the heights of the plies above it, the laws of the corners and joints its wall meets (each the solution of a small 2D
+section), the ends of the walls that stand on it, a ramp's far laminate and a curved wall's thickening. An angle changes all
+of these but the geometry. Every output $X$ is therefore differenced on walls drawn anew with the ply changed by $h$:
+
+$$
+\partial X = \frac{X(-2h) - 8X(-h) + 8X(h) - X(2h)}{12h} + O(h^4)
+\tag{R8.27}
+$$
+
+with $h = 0.05°$ for an angle or a tilt and $3\times10^{-4}$ of the ply for a thickness. The steps are set by the mode bases,
+whose nearly dependent fields can turn by much of themselves in a degree (section 6). The surface that the
+parameter's `fixed_surface` names is held (A1), the laminate's offset by default, and so are the taper's rates and a load's nodal forces. A section on walls has some hundred unknowns, so the
+four sections cost less than one solve of a 2D mesh; they are kept with the analysis, and the outputs of one ply share them.
+
+Modes and fields are brought to the station's own gauge before they are differenced: each mode is paired with the nearest
+eigenvalue and turned to the phase with $\boldsymbol\phi_0^H\mathbf{A}\boldsymbol\phi$ real, and a spectral basis' decaying
+fields by the orthogonal matrix that brings them nearest to the station's in the area metric. These are the gauges of
+sections 3.12 and 3.13.
+
+On a 0.4 m × 0.2 m box of [20/−20/−20/20] T300/5208, 4 mm thick, the derivatives against the exact ones of a 2D mesh are
+within 2 % (angle) and 0.6 % (thickness) of the largest entry of the 6 × 6, scaled by its diagonal, 0.3 % in the twist of cooling, 1 % in the slowest
+decaying pair, 1 % in the strains of weight and 1 % in a ply's mean stresses. Decaying modes that the walls get wrong by an
+error that grows with the thickness squared have a thickness derivative wrong by twice that error over the thickness: a
+mode 1 % off at 4 mm is some 20 per metre off.
+
+With `fixed_surface="top"` or `"bottom"` a thicker wall also moves, and the walls it meets get longer or shorter. Walls that run to
+their section points (`junctions="points"`, the default) do not follow that: the bending and torsion derivatives move with the surface and `EA`'s
+does not. With `junctions="faces"` the walls end where the others' faces are, and `EA`'s moves too. On a 0.3 m × 0.2 m box the
+derivative of `EA` with a ply of its 4 mm sides goes from 9.3 (mid-plane held) to 5.9 (top) and 12.3 per metre (bottom) of `EA`, and on
+the 2D mesh from 7.7 to 4.5 and 10.9.
+
 ## 4. Algorithm
 
 1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the
@@ -609,11 +650,23 @@ and `wall_point_stress_derivative(state_field=)` (R8.24), `CrossSectionModes._fi
 with `gbt_section_derivative` (R8.25).
 `SectionStrength.influence_derivative`, `stress_derivative`, `gradients`, `derivative`,
 `derivatives` (R8.12); `SectionStrengthDerivative.critical` and `CriticalDerivative` (R8.13).
+`solid.wall_layup_derivative` (R8.27) stands behind the functions of `solid` for a `WallMesh`, and
+`WallMesh.with_ply_change` draws the walls anew.
 
 ## 6. Limits
 
-- A1: a thickness change grows the stack about the mid-surface; a stack grown from one
-  face (a mould line) differs by a rigid offset of the wall that is not modelled.
+- A1: a thickness parameter holds the laminate's mid-plane unless its `fixed_surface` says
+  otherwise. On skins and caps with a fixed outer shape the default is therefore the wrong
+  derivative, until `fixed_surface` is set. `ThinWalledSection.fixed_surfaces` gives the surface each laminate of a section
+  cut from a blade keeps. On a section with 8 mm caps the two differ by 8 % in the flapwise
+  bending stiffness's derivative and by 29 % in the torsional one's for a cap ply. A 2D mesh
+  carries the choice in its node velocities (`SectionMesh.from_thin_walled(fixed_surfaces=)`),
+  so a parameter that asks for another surface there is refused.
+- A trailing edge pressed into its depth (`thin_walled.trailing_edge_bond`) scales its plies
+  to a fixed total, which no single ply's thickness parameter follows. On a NACA 0012 with 9 mm
+  skins the derivatives of the other walls add up to 6 % less than the section built again in the
+  chordwise bending stiffness and 10 % less in $GJ$ ([V16](../v/V16_trailing_edge.md)). On a geometry kernel
+  mesh the node rates do not follow the pressed skins either (D6 SM-036).
 - A2: wall mid-lines do not move with thickness. The meshed section moves its nodes, so
   the two models' derivatives agree only as the walls get thin.
 - A3: forces fixed; the beam solver adds $\partial f/\partial\mathbf{F}\cdot\mathbf{F}'$.
@@ -643,6 +696,8 @@ with `gbt_section_derivative` (R8.25).
   its size on the grid's box). Its span turns fast with the ply, so the basis is exact to
   first order but far from linear: differences of rebuilt bases need steps of 0.05° of angle
   and 0.0015° of tilt.
+- On shear-deformable walls the derivatives are differences (R8.27) and need walls made by
+  `WallMesh.from_thin_walled`.
 - A tapered spectrum's first-order terms need simple eigenvalues.
 - The derivatives are exact, but a blade cut solved on a tapered and curved or twisted beam
   carries round-off in its 6 × 6 and mode basis (up to 2e-7) and its thermal free beam (up to
@@ -693,9 +748,15 @@ temperature field with either wall law (1e-8) and the contract field that carrie
 superposed thermal ply stresses of a check (in-plane 1e-7, interlaminar 1e-5) and its
 exposure derivatives, and the GBT stiffness, mass and geometric tensors with Kirchhoff and
 Mindlin walls on a foam-cored flange (1e-6, after aligning the rebuilt modes to the base
-basis). `tests/test_hygrothermal_derivative.py`:
+basis), with the mid-plane, the top or the bottom face held. `tests/test_fixed_surface.py`
+checks the Benscoter and second-order terms, a taper, walls that end at faces, shear-deformable walls and a 2D mesh of
+the walls with a face held, and a blade cut's stiffness against `from_layered_cut` with the
+thicker ply (1e-6). `tests/test_hygrothermal_derivative.py`:
 Tsai–Wu exposure derivatives with a superposed thermal load against differences of the
 rebuilt check, to 1e-5.
+
+`tests/test_wall_layup_derivative.py`: a box on shear-deformable walls against the exact derivatives of the 2D mesh, and
+every output of straight, curved, twisted, tapered, ramped, round and two-cell sections against sections drawn anew (1e-3).
 
 The measured errors are tabulated in [V6](../v/V6_strength_derivatives.md).
 

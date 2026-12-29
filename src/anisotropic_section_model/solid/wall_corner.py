@@ -63,12 +63,16 @@ class WallPly:
         """The same ply for a path that runs along the wall the other way."""
         return WallPly(self.stiffness * np.outer(_REVERSED, _REVERSED), -self.high, -self.low)
 
+    def key(self) -> Tuple[bytes, float, float]:
+        """What tells this ply from another."""
+        return self.stiffness.tobytes(), self.low, self.high
+
     @property
     def plane(self) -> Tuple[Array, Array]:
-        """``(Q, d)``: the stiffness with ``sigma_nn = 0`` and ``eps_nn = d . (xx, ss, xs)``."""
-        C = self.stiffness
-        d = -C[2, _PLANE] / C[2, 2]
-        return C[np.ix_(_PLANE, _PLANE)] + np.outer(C[_PLANE, 2], d), d
+        """``(Q, d)``: the stiffness with no stress on the wall's plane and ``eps_nn = d . (xx, ss, xs)``."""
+        C, out = self.stiffness, [2, 3, 4]
+        d = -np.linalg.solve(C[np.ix_(out, out)], C[np.ix_(out, _PLANE)])
+        return C[np.ix_(_PLANE, _PLANE)] + C[np.ix_(_PLANE, out)] @ d, d[0]
 
 
 @dataclass(frozen=True)

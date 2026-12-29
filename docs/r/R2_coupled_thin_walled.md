@@ -843,6 +843,126 @@ shear factors of each element are those of the laminate at its middle, and a cor
 that stands there. The plies keep their angles to the wall's reference line. A ply cannot thin
 to nothing: end it at a section point, where the next wall's laminate lacks it.
 
+### 3.19 Walls of general materials
+
+The walls take the materials of the 2D mesh: any positive definite 6 x 6 stiffness, fibres tilted out of the wall
+(`with_tilt`, `with_helical_fibres`), fibres that turn along the beam (`angle_rates`) and loss factors.
+
+**Plies that couple.** A ply whose fibres lie in the wall has no coupling between its transverse shear
+$\boldsymbol\gamma_t = (\gamma_{sn}, \gamma_{xn})$ and its strains $\mathbf e = (\varepsilon_{xx}, \varepsilon_{ss}, \gamma_{xs})$ in
+the wall's plane. A tilted fibre has. With $\sigma_{nn} = 0$ taken out, such a ply's transverse stress is
+
+\begin{equation*}
+\boldsymbol\tau = \mathbf G\,(\boldsymbol\gamma_t + \mathbf F\,\mathbf e), \qquad \mathbf F = \mathbf G^{-1}\mathbf C_{tp} ,
+\tag{R2.31}
+\end{equation*}
+
+and because $\boldsymbol\tau$ passes from ply to ply, each shears by a different amount. One $\boldsymbol\gamma_t$ for all
+plies, as (R2.19) has, holds alternating tilts back. Ply $k$ takes instead
+
+\begin{equation*}
+\boldsymbol\gamma_{t,k}(\zeta) = \mathbf g_k\Bigl(\boldsymbol\gamma_t + \sum_j \mathbf w_j\,\mathbf F_j\,\bar{\mathbf e}_j\Bigr) - \mathbf F_k\,\mathbf e(\zeta), \qquad
+\mathbf w_j = \Bigl(\sum_i t_i\,\mathbf g_i^\top\mathbf G_i\,\mathbf g_i\Bigr)^{-1} t_j\,\mathbf g_j^\top\mathbf G_j\,\mathbf g_j ,
+\tag{R2.32}
+\end{equation*}
+
+with $\mathbf g_k$ the wall's shear factors and $\bar{\mathbf e}_j$ the mean over ply $j$. Under $\mathbf e$ alone the wall then shears freely,
+and the resultants keep their coupling. Free strains go the same way, with $\mathbf F\mathbf e_T + \boldsymbol\gamma_{t,T}$ for $\mathbf F\mathbf e$. The
+part beyond $\boldsymbol\gamma_t$ is a slide of the layers over each other. On a twisted beam it is carried across fixed
+points like every other field, which adds strains in the plane. The laws of corners and joints (3.13, 3.14's
+thickening) take each ply's stiffness with $\sigma_{nn}$ and $\boldsymbol\tau$ zero.
+
+**Losses.** The loss matrix is a first-order change of the 6 x 6: that of the sections with the moduli
+$\mathbf C \pm h\,\mathbf C''$, by a central difference. The walls' shear factors, condensation and corner laws are
+taken anew for each, so their losses are in.
+
+**Steered fibres.** The rate of each ply's stiffness along the beam enters the first-order taper solution
+([R9](R9_pretwist_taper.md) section 3.5), again by differences of the whole wall law.
+
+**Second-order taper.** `taper_order=2` ([R9](R9_pretwist_taper.md) section 3.6) needs only the section moved along the beam, which 3.15 already
+gives. The corners' laws are held as they are at the station.
+
+### 3.20 Loads, heat and decaying modes on tapered walls
+
+A load along a tapered beam, a temperature and the decaying modes all use the rates of 3.15. Three things are added.
+
+**Forces on unknowns that turn.** The nodal forces $\mathbf f$ do work on the nodal field, whose unknowns change along the beam
+as (R2.25) says. A force that stands still in space therefore has the rate
+
+\begin{equation*}
+\frac{d\mathbf f}{dx} = \mathbf f_{,x} + \mathbf S^\top\mathbf f .
+\tag{R2.33}
+\end{equation*}
+
+It is of first order in the taper, so it enters the first-order equation with the operators' rates
+([R14](R14_hygrothermal_sections.md) section 3f). In the zeroth-order equation its large torques would cancel only up to higher orders of the taper.
+
+**What holds a corner does no work.** The corner's stiffness $C$ (3.13) is a constraint. Its parts of the mass matrix of a decaying mode's rate, and of
+a load's rate, are taken off as in (R2.26), with the reaction from the station's own solution.
+
+**Modes close to each other.** A thermal end zone needs the decaying modes of the tapered station's own operators, found by
+Newton's method from the prismatic ones. Thin walls have modes of nearly the same rate, which mix at once with the taper.
+Where the iteration fails or finds a mode twice, it starts again from the tapered operators on the span of the station's modes.
+
+**Plies that turn with their walls.** Where a wall turns along the beam at the rate $\alpha'$, its material turns too. Its stiffness, loss
+stiffness and free strains then have the rates of a turn about the beam axis,
+
+\begin{equation*}
+\mathbf C_{,x} = \alpha'\left(\mathbf J\mathbf C + \mathbf C\mathbf J^\top\right),
+\tag{R2.34}
+\end{equation*}
+
+with $\mathbf J$ the generator of that turn for stresses in Voigt order. `mesh.wall_rates(taper_rates)` reads $\alpha'$ of each element from the nodes, and
+`SolidSectionAnalysis(wall_rates=)` applies it, on walls and on 2D meshes. Without it the plies keep their directions in space, which is
+right for walls that do not turn.
+
+On a coupled $\pm 20^\circ$ box whose four points all move, the taper's part of the response is within these bounds of the 2D mesh: free
+curvatures of cooling $1.2\times10^{-6}$ per metre beside a shortening of $170\times10^{-6}$, strains under pressure 7 % of the largest, the slowest
+decay rate 3 % and its change along the beam 5 %. A box whose stations turn at 0.002 rad/m has the twisted beam's change of twist
+under pressure to $10^{-3}$. The thermal end zone's rates are within 1 % of the largest. The terms are of first order: at 0.02 rad/m that change is 3 % low.
+
+### 3.21 Spin and prestress
+
+The geometric stiffness of a prestress $\boldsymbol\sigma_0$ ([R17](R17_section_dynamics.md) section 3.2) sums
+$\boldsymbol\sigma_0$ times the quadratic part $\tfrac12 u_{c,i}u_{c,j}$ of the strains over the quadrature points. On walls the
+strain energy also holds strains that are not those of a point: a corner's law reads the walls' strains at their ends (3.13, 3.17), a curved
+wall's thickening follows the strains through it (3.14), and a normal keeps its length. Each is linear in the strains, so
+what works on it works on their quadratic part. With $\mathbf H$ the matrix that takes a law's strain from the strains
+$\boldsymbol\varepsilon_r$ at the points it reads, $\mathbf f$ its force, and $\rho$ the force along a normal $\mathbf d$ that keeps its length,
+
+\begin{equation*}
+\mathbf K_\sigma = \sum_p w_p\,\mathbf L_p^\top\boldsymbol\sigma_0\mathbf L_p
++ \sum_r \mathbf L_r^\top\big(\mathbf H_r^\top\mathbf f\big)\mathbf L_r
+- \sum_{\mathbf d}\frac{\rho}{|\mathbf d|^2}\,\mathbf I_{\mathbf d},
+\tag{R2.35}
+\end{equation*}
+
+where the bracket is read as a stress tensor and $\mathbf I_{\mathbf d}$ is the identity on the motion of the normal's end. The last term is the draw of the end,
+$\tfrac12\beta^2$ of its length as it turns by $\beta$. $\rho$ stands for the stress through the thickness, and takes in the force of a web's end
+that hangs from the normal (3.16). The wall's end moves with it.
+
+Only the walls' stresses are given. The forces a corner's law reads follow from those of the end elements, and its moments from
+equilibrium of the normals there. This is exact where no load acts on the normals at the corner. The unit states of
+$[\mathbf q'; \mathbf q]$ behind the geometric tensor are not in equilibrium one by one, so there $\mathbf f$ comes from their strains.
+
+A load of fixed direction acts on the normals too, with a force $f$ along $\mathbf d$, and adds
+
+\begin{equation*}
+\mathbf K_f = \sum_{\mathbf d}\frac{f}{|\mathbf d|^2}\,\mathbf I_{\mathbf d}.
+\tag{R2.36}
+\end{equation*}
+
+It is part of `ModeBasis.load_geometric`, and for the centrifugal load part of the spectrum's spin softening. It matters for thick walls: 4 % of the
+softening of a rotation on a box with 70 mm caps, $5\times10^{-5}$ on 4 mm walls.
+
+With (R2.35) a rigid rotation is free under any section force, to round-off. Without the corners' part, a torque of 30 kN m on a $\pm20^\circ$ box held
+it on a spring that gave a false resonance at 59 rad/s, beside the first true one at 242 rad/s.
+
+- A tube of 64 straight walls whirls as the inextensional ring within 0.2 %, and as the solid tube within 0.2 %.
+- A $\pm20^\circ$ box spinning at 150 rad/s has the solid section's cut-on frequencies within 0.2 %.
+- Stress round the contour peaks at corners, and a wall's end element spreads it over its length. The change of the cut-ons under a torque
+  needs four elements along a wall (0.04 % of the frequency); with two it is up to 0.7 % off.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -894,10 +1014,10 @@ thermal end zones (`solid.hygrothermal.HygrothermalEndZone`) and the strength ch
 superpose either (`SectionStrength.from_solid(loads=)`).
 `SectionAnalysis.from_thin_walled(mode_basis=)` builds the walls from a
 `ThinWalledSectionAnalysis` and returns the section with its basis. `SolidSectionAnalysis(WallMesh, taper_rates=)`
-gives the 6 x 6 and stresses of a tapered section (3.15). Thermal loads, loads along the beam and spectra on a tapered
-section, a second-order taper, spectra at a frequency or under a spin or
-prestress, a basis' geometric stiffness, solid GBT, damping and layup derivatives raise `NotImplementedError` for these walls until they are
-checked ([D9](../d/D9_roadmap.md)).
+gives the 6 x 6 and stresses of a tapered section (3.15), its free strains, loads, decaying modes and thermal end zones
+(3.20), and a second-order taper (3.19). Spectra at a frequency or under a spin or
+prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_layup_derivatives.md) section 3.21. Solid GBT raises
+`NotImplementedError` for these walls.
 
 ## 6. Limits
 
@@ -985,6 +1105,11 @@ checked ([D9](../d/D9_roadmap.md)).
   0.15 % in all six flexibilities, and angle-ply strips within 2 %, which is what their free edges do. On a 0.4 m x 0.2 m box
   whose caps grow from 4 to 12 mm over 0.15 m, $EA$ and $EI$ are within 2 % and $GA$ and $GJ$ within 4 %, as for a uniform 12 mm box.
   On a tapered beam `WallMesh.taper_rates` takes one relative rate of thickness for the whole of a wall.
+- **General materials (3.19).** On a 0.4 m x 0.2 m T300 box with 4 mm walls against the 2D mesh, differences over the
+  diagonal: the loss matrix 1.5 % straight and 4 % at 0.4 rad/m; fibres tilted by ±12° 1 % and 3.5 %; fibres that follow
+  a beam twisted at 0.4 rad/m 3.5 %; a material without any symmetry 1 % and 4 %; what a second-order taper adds 0.3 %. The
+  free strain of a cooled twisted box with tilted plies is off by 3 % of the untilted one's. Its change of twist is less
+  certain: 2 % off at 0.1 rad/m, 15 % at 0.3 rad/m.
 - **Shear-deformable walls that end at faces (3.16)** are for sections that do not change along the
   beam; a tapered one is refused by name. A wall's elements must be short enough to follow the turn
   of its normal beside a foot: one element along each wall of the thick-cap boxes gives $GA$ and $GJ$ within 1 % of
@@ -993,6 +1118,12 @@ checked ([D9](../d/D9_roadmap.md)).
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
   so does a joint that would leave a wall less than a fifth of its length.
+- **One quadratic element per wall locks.** A shear-deformable wall (3.12) that is one element of order 2 between
+  two corners cannot bend with a curvature that changes sign except by shearing through its thickness, so a section
+  of such walls is far too stiff when it changes shape: a 1.2 m by 0.6 m box with 8 mm walls has a slowest decay
+  length of 0.93 m where 4.66 m is right, and the error grows as the walls thin. `WallMesh.from_thin_walled` warns
+  and names the walls (bug log SM-031). Order 3 or more, the default's 4 included, or two or more elements per wall
+  do not lock; the 6 × 6 of the locked mesh is within 3 %.
 - **Straight walls.** Curved walls are represented by several straight ones. Shear-deformable walls
   (3.12) take a turn below 30° as part of a curve; draw a curve with enough walls to stay below it.
   A tube of 0.4 m x 0.2 m needs 24: with 16 its sharpest turns count as corners.
@@ -1037,6 +1168,9 @@ with rounded corners under pressure, a cooled oval with a web, a gradient read t
 check and the decay rates of a laminated tube (within 0.6 %).
 `tests/test_wall_mesh_ramps.py`: walls that thicken (3.18), strips and a box, against 2D meshes, cooled too, with the box's slowest
 modes, and a ramp drawn either way or cut in two.
+`tests/test_wall_mesh_dynamics.py`: spin and prestress, against ring theory, the beam and 2D meshes.
+`tests/test_wall_mesh_materials.py`: loss factors, steered and tilted fibres, a material without symmetry and a second-order
+taper (3.19) against 2D meshes.
 `tests/test_wall_joint.py`: joints of three walls (3.17) against a fine 2D mesh of a box with a web:
 pressure in one cell, shear stiffness, cooling at a pretwist, and a web drawn either way.
 `tests/test_wall_mesh_curved.py`: what curvature and twist do to the 6 x 6 of two boxes and a

@@ -42,6 +42,18 @@ laminates = lambda wall: {"skin": skin, "cap": cap, "web": web}[wall.kind]
 section = ThinWalledSection.from_geometry(geometry.section_at(1.0), laminates)
 ```
 
+Where the two skins meet at the trailing edge, their plies are pressed into the room there
+is. To put another laminate in the bond behind that point, pass `bond_laminate`. Plies go from
+the pressure side to the suction side. A laminate is scaled to the bond's thickness; a function
+of the thickness gives each wall its own, here two glass plies with adhesive between them:
+
+```python
+def glued(h):
+    return Laminate([Ply(glass, 5e-4, 0.0), Ply(adhesive, h - 1e-3, 0.0), Ply(glass, 5e-4, 0.0)])
+
+section = ThinWalledSection.from_geometry(geometry.section_at(1.0), laminates, bond_laminate=glued)
+```
+
 Laminates list their plies from the inside of the section out; web normals point
 towards the trailing edge. [Example 06](../../examples/06_blade_from_implicit_geometry/)
 cuts all 40 section layouts this way.
@@ -113,7 +125,7 @@ carries the kernel's ply-thickness velocities, which keep the outer mould line w
 `from_cut` keeps the skin's mid-line ([U7]; [R3](../r/R3_solid_section.md) section 3.5
 derives both). `from_cut`, `section_mesh_from_cut` and `compare_cut` without `mesh=` are
 deprecated from 0.22.0 ([U6]). They go once the kernel's mesher handles the sections they
-do, not before 0.25.0: it can still fold an element where a thick cap ends beside a web.
+do, not before 0.26.0: it can still fold an element where a thick cap ends beside a web.
 ASM then builds no section geometry of its own.
 
 What the solid engine does beyond the 6 Ã— 6 is in [U8](U8_solid_how_to.md): curved, twisted and
@@ -220,6 +232,19 @@ d = section_derivative(section.analysis, p)                 # d.stiffness: dK/dÎ
 dd = check.derivative(p, forces)                            # exposures and their derivatives
 dd.critical()                                               # CriticalDerivative at the most exposed point
 ```
+
+A thickness keeps the laminate's mid-plane in place unless the parameter says otherwise. A
+blade built again with a thicker skin or cap ply keeps its outer mould line, so for a section
+cut from a blade take the surface from the section:
+
+```python
+held = section.fixed_surfaces                               # {laminate id: "top" or "mid-plane"}
+t = LayupParameter(0, 0, "thickness", fixed_surface=held[0])
+```
+
+`"top"` is the face the last ply ends on (skins and caps list their plies from the inside
+out); webs keep their mid-plane. For a 2D mesh of the same walls pass
+`SectionMesh.from_thin_walled(..., fixed_surfaces=held)`.
 
 Laminate ids follow the order in which each laminate first appears in the walls; in
 the box, `skin` is 0 and `web` is 1. The exposure derivative is exact at fixed section forces, by default for maximum stress

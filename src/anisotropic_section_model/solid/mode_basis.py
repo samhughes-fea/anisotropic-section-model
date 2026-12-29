@@ -87,7 +87,7 @@ import warnings
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from functools import cached_property
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -500,13 +500,14 @@ class _Operators:
         rows, cols = [], []
         vals: Dict[str, list] = {k: [] for k in keys}
         by_el: Dict[int, list] = {}
-        for p in an._points:
+        for p in an._energy_points:
             by_el.setdefault(p.element, []).append(p)
         for pts in by_el.values():
             d = pts[0].dofs
             nd = d.size
             blk = {k: np.zeros((nd, nd)) for k in keys}
-            rho = float(mesh.density(pts[0].element))
+            e = pts[0].element
+            rho = float(mesh.density(e)) if e < len(mesh.elements) else 0.0
             for p in pts:
                 _, B_x, Nx_x, w_x = _taper_rates(p)
                 w, C, B, Nx = p.weight, p.C0, p.B0, p.Nx
@@ -514,7 +515,11 @@ class _Operators:
                 blk["xx"] += w_x * Nx.T @ CN + w * (Nx_x.T @ CN + CN.T @ Nx_x)
                 blk["xs"] += w_x * Nx.T @ CB + w * (Nx_x.T @ CB + CN.T @ B_x)
                 blk["ss"] += w_x * B.T @ CB + w * (B_x.T @ CB + CB.T @ B_x)
-                blk["M"] += w_x * rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+                if rho:
+                    NN = rho * np.kron(np.outer(p.N, p.N), np.eye(3))
+                    blk["M"] += w_x * NN
+                    if p.S is not None:                  # the unknowns' map changes along the beam
+                        blk["M"] += w * (NN @ p.S + p.S.T @ NN)
                 if p.C0_x is not None:                   # the material's own change
                     CrB, CrN = p.C0_x @ B, p.C0_x @ Nx
                     blk["xx"] += w * Nx.T @ CrN
@@ -533,7 +538,8 @@ class _Operators:
         an = self.analysis
         nf = an.n_full
         mesh = an.mesh
-        damped = bool(mesh.has_damping)
+        walls = an._loss_neighbours if mesh.has_damping else None
+        damped = bool(mesh.has_damping) and walls is None
         keys = ("xx", "xs", "ss", "M", "A") + (("xx_d", "xs_d", "ss_d") if damped else ())
         rows, cols = [], []
         vals: Dict[str, list] = {k: [] for k in keys}
@@ -565,7 +571,12 @@ class _Operators:
             for k in keys:
                 vals[k].append(blk[k].ravel())
         r, c = np.concatenate(rows), np.concatenate(cols)
-        return {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
+        out = {k: sp.csr_matrix((np.concatenate(v), (r, c)), shape=(nf, nf)) for k, v in vals.items()}
+        if walls is not None:
+            h = walls[0]
+            plus, minus = (_Operators(x).full for x in walls[1:])
+            out.update({f"{k}_d": (plus[k] - minus[k]) / (2.0 * h) for k in ("xx", "xs", "ss")})
+        return out
 
     @cached_property
     def metric(self) -> sp.csr_matrix:
@@ -690,10 +701,11 @@ def _projected(Kxx, Kxs, Kss, Phi: npt.NDArray[np.float64],
     return 0.5 * (K + K.T)
 
 
-def _fields(analysis, ops: _Operators, kind: str, n_modes: int):
+def _fields(analysis, ops: _Operators, kind: str, n_modes: int, n_warping: Optional[int] = None):
     """The non-rigid fields of a basis (n_full, n - 6), the kinds and taxonomy names of all
     its fields and, for the ``"spectral"`` basis, the eigenvalue data of each decaying field
-    by its index among the non-rigid ones."""
+    by its index among the non-rigid ones. ``n_warping`` keeps that many of the
+    ``"solid_gbt"`` basis' axial warping fields at most, the best determined ones."""
     extra: Dict[int, dict] = {}
     G = ops.metric
     P = ops.plane
@@ -720,6 +732,8 @@ def _fields(analysis, ops: _Operators, kind: str, n_modes: int):
         if not 0 <= n_modes <= modes.n_modes:
             raise ValueError(f"asked for {n_modes} distortional modes; the section has {modes.n_modes}")
         Om = np.asarray(T @ modes._warping)
+        if n_warping is not None:                       # they come in rising order of their share
+            Om = Om[:, max(Om.shape[1] - int(n_warping), 0):]
         S = np.asarray(modes._poisson)
         D = np.asarray(T @ modes._modes[1][:, :n_modes])
         U = np.asarray(T @ modes._modes[2][:, :n_modes])
@@ -753,8 +767,8 @@ def _fields(analysis, ops: _Operators, kind: str, n_modes: int):
     return E, kinds, taxa, extra
 
 
-def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDArray[np.float64]
-                 ) -> npt.NDArray[np.float64]:
+def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDArray[np.float64],
+                 n_warping: Optional[int] = None) -> npt.NDArray[np.float64]:
     """``Phi_x`` (n_full, n): the rate along a tapered beam, at fixed material point, of the
     fields each station's own basis has (R5 section 3.16).
 
@@ -764,7 +778,8 @@ def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDAr
     given the turn along the beam that ``align_mode_basis`` gives neighbouring stations: it
     makes ``S_ref S^T + eps I`` symmetric (``S`` the fields' ``mode_moments``), so with ``S_x``
     their rate the turn ``W`` (skew) solves ``W P + P W = S S_x^T - S_x S^T``,
-    ``P = S S^T + eps I``."""
+    ``P = S S^T + eps I``. ``n_warping`` is the number of axial warping fields in ``E``: a
+    station that has more of them gives as many (D6 SM-028)."""
     from anisotropic_section_model.gbt_alignment import _REG
 
     V = analysis.taper_rates
@@ -780,7 +795,7 @@ def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDAr
     for step in (h, -h):
         there = analysis._moved(step)
         station = _station(there)
-        F = _fields(station, _Operators(station), kind, n_modes)[0]
+        F = _fields(station, _Operators(station), kind, n_modes, n_warping)[0]
         cosine = 0.0
         if F.shape[1] == E.shape[1]:
             U, c, Vt = np.linalg.svd(GE.T @ F)
@@ -789,7 +804,8 @@ def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDAr
             raise ValueError(
                 f"the {kind!r} basis does not continue along the taper: a step of {step:.3g} along the beam gives "
                 f"{F.shape[1]} non-rigid fields for this station's {E.shape[1]}, with a lowest cosine of "
-                f"{cosine:.2f} between them; change the number of modes or use the 'beam' basis")
+                f"{cosine:.2f} between them; change the number of modes or of warping fields (n_warping) or use "
+                "the 'beam' basis")
         F = F @ (U @ Vt).T
         moved.append(F)
         moments.append(mode_moments(station, F))
@@ -802,10 +818,29 @@ def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDAr
     return np.hstack([P_x, E_x - E @ W])
 
 
+def _exact_translations(A: npt.ArrayLike, rates: Sequence[float], axes: Tuple[int, ...]) -> npt.NDArray[np.float64]:
+    """``A`` with its entries on the three translation amplitudes set from those on their
+    derivatives, on each of ``axes`` (axes over ``[q'; q]``; R5 section 3.7).
+
+    A translation ``t`` of the whole section has one displacement gradient, ``k x t`` along the
+    beam (``k`` the frame's ``rates``), which is that of ``u' = k x t``. The products of the
+    operators give the same up to round-off, which on a straight section, where the entries
+    are zero, is an elastic foundation under a long beam (D6 SM-032)."""
+    out = np.array(A, dtype=np.float64)
+    k1, k2, k3 = (float(k) for k in rates)
+    W = np.array([[0.0, -k3, k2], [k3, 0.0, -k1], [-k2, k1, 0.0]])
+    for axis in axes:
+        X = np.moveaxis(out, axis, -1)
+        n = X.shape[-1] // 2
+        X[..., n:n + 3] = X[..., :3] @ W
+    return out
+
+
 def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
                      loads: Optional[Mapping[str, Any]] = None, *, geometric: bool = False,
                      prestress_loads: Optional[Mapping[str, Any]] = None, geometric_tensor: bool = False,
-                     brazier: bool = False, description: str = "carried") -> ModeBasis:
+                     brazier: bool = False, description: str = "carried",
+                     n_warping: Optional[int] = None) -> ModeBasis:
     """The ``ModeBasis`` of a ``SolidSectionAnalysis`` (engine frame); see the module docstring.
 
     ``n_modes`` is the number of distortional modes of the ``"solid_gbt"`` basis (0 to
@@ -834,20 +869,30 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     per station (``ModeBasis.description``); ``"carried"`` (the default) keeps the station's
     fields on the material points, with the rates of the matrices. It changes nothing on a
     prismatic section.
+
+    ``n_warping`` keeps that many of the ``"solid_gbt"`` basis' axial warping fields, the best
+    determined ones; ``None`` (the default) keeps all the section has. A section's number can
+    change along a beam where one of them vanishes, and ``align_mode_basis`` joins bases of
+    one number only: give every section the smallest number any of them has (R5 section 3.6).
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
-    if geometric or prestress_loads or geometric_tensor or brazier:
-        analysis.mesh.require("a mode basis' geometric stiffness")
     if description not in DESCRIPTIONS:
         raise ValueError(f"unknown description {description!r}; expected one of {DESCRIPTIONS}")
+    if kind != "beam" and analysis.taper_rates is not None:
+        analysis.mesh.require("a mode basis with decaying modes on a tapered section")
+    if n_warping is not None and (kind != "solid_gbt" or n_warping < 0):
+        raise ValueError("n_warping is a number of axial warping fields (0 or more) of the 'solid_gbt' basis")
     ops = _Operators(analysis)
     G = ops.metric
     P = ops.plane
-    E, kinds, taxa, extra = _fields(analysis, ops, kind, n_modes)
+    E, kinds, taxa, extra = _fields(analysis, ops, kind, n_modes, n_warping)
+    warping = kinds.count("gbt_warping")
+    if n_warping is not None and warping < n_warping:
+        raise ValueError(f"asked for {n_warping} axial warping fields; the section has {warping}")
     Phi = np.hstack([P, E])
     rebuilt = ops.tapered and description == "rebuilt"
-    Phi_x = _fields_rate(analysis, ops, kind, n_modes, E) if rebuilt else None
+    Phi_x = _fields_rate(analysis, ops, kind, n_modes, E, warping) if rebuilt else None
     full = ops.full
     K = _projected(full["xx"], full["xs"], full["ss"], Phi, Phi_x)
     M = Phi.T @ (full["M"] @ Phi)
@@ -902,6 +947,7 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
             r = solver.response(load)
             S = np.array([np.real(st[3]) for st in r.stresses])
             load_geo[str(name)] = dyn.prestress_stiffness(analysis, Phi, S, Phi_x)[0]
+            load_geo[str(name)][Phi.shape[1]:, Phi.shape[1]:] += Phi.T @ dyn.load_operator(analysis.mesh, load.force) @ Phi
     tensor = brazier_terms = None
     if geometric_tensor:
         size = (2 * Phi.shape[1]) ** 3 * 8
@@ -911,6 +957,16 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
         tensor = dyn.geometric_tensor(analysis, Phi, Phi_x)
     if brazier:
         brazier_terms = dyn.brazier_terms(analysis, Phi, fields_rate=Phi_x)
+    K = _exact_translations(K, rates, (0, 1))
+    Kd = None if Kd is None else _exact_translations(Kd, rates, (0, 1))
+    K_x = None if K_x is None else _exact_translations(K_x, rates, (0, 1))
+    vectors = {k: _exact_translations(v, rates, (0,)) for k, v in vectors.items()}
+    vector_rates = {k: _exact_translations(v, rates, (0,)) for k, v in vector_rates.items()}
+    geo = None if geo is None else _exact_translations(geo, rates, (1, 2))
+    load_geo = {k: _exact_translations(v, rates, (0, 1)) for k, v in load_geo.items()}
+    tensor = None if tensor is None else _exact_translations(tensor, rates, (0, 1, 2))
+    if brazier_terms is not None:
+        brazier_terms = (_exact_translations(brazier_terms[0], rates, (2,)), brazier_terms[1])
     cut_on, limit = _frequency_limit(analysis, K, M)
     moments = mode_moments(analysis, Phi)
     return ModeBasis(kind=kind, stiffness=K, mass=M, labels=labels, supports=_supports(Phi, G, P), rates=rates,
