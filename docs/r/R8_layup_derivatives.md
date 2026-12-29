@@ -708,6 +708,10 @@ with `gbt_section_derivative` (R8.25).
 
 ## 7. Verification
 
+[V17](../v/V17_anba4_derivatives.md) checks the derivatives of a straight 2D-meshed section (6 × 6, mass,
+ply stresses; angle, tilt and thickness) against finite differences of ANBA4, a separate code, to $10^{-7}$.
+The other checks are against ASM's own rebuilt sections.
+
 `tests/test_section_contract_v2.py`: `test_section_analysis_derivative_matches_central_differences`
 for angles and thicknesses. `tests/test_solid_layup_sensitivity.py`: angle derivatives
 against finite differences, thickness derivatives against rebuilt sections, through tied

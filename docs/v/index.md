@@ -26,6 +26,7 @@ back.
 | [V13](V13_code_coverage.md) | Every check against every code | What each code has checked, what differs and why, what is missing | all | – |
 | [V14](V14_shell_reference_cases.md) | shell-fem's reference cases | Clamped boxes and tubes solved as shells: pressure, gravity, rotation, pretwist, curvature, taper, sandwich walls, heat and moisture, a clamp, a ply drop, a steered tape, a general material | R2, R3, R12, R13 | `test_benchmark_shell_reference_cases.py`, `benchmarks/shell_reference_cases` |
 | [V16](V16_trailing_edge.md) | The trailing edge of a blade cut | Pressed skins, the bond and an own bond laminate on thin walls against the solid section: stiffness, mass, ply stresses, thickness derivatives | R1, R3, R8 | `test_trailing_edge_thin_vs_solid.py`, `test_thin_walled_trailing_edge_bond.py` |
+| [V17](V17_anba4_derivatives.md) | Layup derivatives against ANBA4 | The solid section's exact derivatives for a ply's angle, tilt and thickness (6 × 6, mass matrix, ply stresses) against finite differences of ANBA4, 11 parameters on 3 sections | R8 | `test_benchmark_anba4_layup_derivatives.py`, `benchmarks/anba4_layup_derivatives` |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -62,7 +63,7 @@ licence holders, as BECAS's does, is kept only with the local installation.
 | OpenSG | Multiscale constitutive modelling by the mechanics of structure genome: beam, plate and 3D solid properties with ply stresses; an open alternative to BECAS and VABS {cite:p}`bagla2025opensg` | Apache-2.0 | [manual](https://wenbinyugroup.github.io/OpenSG/index.html), [source](https://github.com/wenbinyugroup/OpenSG) | [V10](V10_opensg.md) |
 | VABS | Variational asymptotic beam sectional analysis {cite:p}`yu2002` | proprietary | [vabs-doc](https://github.com/wenbinyugroup/vabs-doc), the most complete VABS documentation (Sphinx sources) | [V3](V3_published_becas_vabs.md), [V12](V12_vabs.md) |
 | BECAS | Cross-section analysis of anisotropic, inhomogeneous sections of any geometry {cite:p}`blasques2012manual` | licensed (DTU agreement) | user's manual, cited, readable only with a BECAS licence | [V2](V2_becas_same_mesh.md), [V3](V3_published_becas_vabs.md) |
-| ANBA4 | Anisotropic beam section analysis by generalised eigenvectors {cite:p}`morandini2010` | open source | [source](https://github.com/ANBA4/anba4) | [V9](V9_anba4_same_mesh.md) |
+| ANBA4 | Anisotropic beam section analysis by generalised eigenvectors {cite:p}`morandini2010` | open source | [source](https://github.com/ANBA4/anba4) | [V9](V9_anba4_same_mesh.md), [V17](V17_anba4_derivatives.md) |
 | PreComp | Thin-wall blade section properties {cite:p}`bir2006` | free (NREL) | user's guide | [V8](V8_precomp_same_section.md) |
 | CalculiX | General finite elements; whole beams in 3D solids | GPL-2.0 | [site](http://www.calculix.de/) | [V11](V11_solid_beams_3d.md) |
 | Abaqus | General finite elements; whole beams in 3D solids | proprietary | with the installation | [V11](V11_solid_beams_3d.md) |
@@ -91,4 +92,5 @@ V12_vabs
 V13_code_coverage
 V14_shell_reference_cases
 V16_trailing_edge
+V17_anba4_derivatives
 ```

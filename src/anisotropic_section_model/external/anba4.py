@@ -45,7 +45,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -69,10 +69,13 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
 
     A ``Q4`` or ``Q8`` cell becomes two triangles, split along the diagonal from its first
     corner; a ``T6`` keeps its corners. Every mid-side node is put at its edge midpoint, so
-    curved edges are straightened. Materials, angles and tilts are copied to both triangles.
+    curved edges are straightened. Materials, angles, tilts and ply tags are copied to both
+    triangles, and a mid-side node moves at the mean of its corners' ``velocities``, so a layup
+    derivative on the new mesh is that of the straightened section.
     """
     if mesh.ties:
         raise ValueError("straight_t6: the mesh ties nodes; ANBA4 takes conforming meshes only")
+    ends: List[Tuple[int, int]] = []         # the old corner nodes each new node is the mean of
     corners: Dict[int, int] = {}
     nodes: List[npt.NDArray[np.float64]] = []
     mids: Dict[tuple, int] = {}
@@ -80,6 +83,7 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
     def corner(n: int) -> int:
         if n not in corners:
             corners[n] = len(nodes)
+            ends.append((n, n))
             nodes.append(np.asarray(mesh.nodes[n], dtype=np.float64))
         return corners[n]
 
@@ -87,10 +91,11 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
         key = (min(a, b), max(a, b))
         if key not in mids:
             mids[key] = len(nodes)
+            ends.append((ends[a][0], ends[b][0]))
             nodes.append(0.5 * (nodes[a] + nodes[b]))
         return mids[key]
 
-    elements, kinds, mats, theta, alpha, tilt = [], [], [], [], [], []
+    elements, kinds, mats, theta, alpha, parent = [], [], [], [], [], []
     for e, conn in enumerate(mesh.elements):
         c = [corner(int(n)) for n in conn[:3 if mesh.kinds[e] == "T6" else 4]]
         tris = [c] if len(c) == 3 else [[c[0], c[1], c[2]], [c[0], c[2], c[3]]]
@@ -100,9 +105,13 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
             mats.append(mesh.material_ids[e])
             theta.append(mesh.theta[e])
             alpha.append(mesh.alpha[e])
-            tilt.append(mesh.tilt_of(e))
+            parent.append(e)
+    of = np.array(ends)
     return SectionMesh(np.array(nodes), elements, kinds, mats, theta, alpha, dict(mesh.materials),
-                       tilt=None if mesh.tilt is None else tilt)
+                       plies=None if mesh.plies is None else [mesh.plies[e] for e in parent],
+                       velocities=(None if mesh.velocities is None else
+                                   {k: 0.5 * (v[of[:, 0]] + v[of[:, 1]]) for k, v in mesh.velocities.items()}),
+                       tilt=None if mesh.tilt is None else [mesh.tilt[e] for e in parent])
 
 
 def _material(p) -> Dict[str, object]:
