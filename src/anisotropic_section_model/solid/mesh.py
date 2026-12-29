@@ -441,8 +441,9 @@ class SectionMesh:
           the face of the wall they meet. At a point where exactly two walls meet, one ending
           and the next starting there, with the same ply thicknesses in the same order, both
           strips end on the line that bisects the corner, and each ply row shares its nodes
-          with the same row of the other wall. Their laminates need the same offset for that; with
-          two offsets the plies do not meet and the section is refused (D6 SM-048). At a T-junction, or a corner of two walls with
+          with the same row of the other wall. Two laminates at different
+          offsets are mitred on the line through the points where their rows meet, if the walls
+          turn by more than about 17 degrees. At a T-junction, or a corner of two walls with
           different plies, one wall (the web; at a corner the later one listed) stops at the
           other's face, and that face has a node at each of the web's (``_wall_feet``). The mesh
           then conforms, with no overlap. Only a wall that ends against a thicker one under a
@@ -490,7 +491,7 @@ class SectionMesh:
         if junctions == "mitre" and set(joined) - set(corners):
             raise ValueError(f"junctions='mitre': points {sorted(set(joined) - set(corners))} cannot be "
                              "mitred (they need exactly two walls, one ending and one starting there, "
-                             "with the same ply thicknesses)")
+                             "with the same ply thicknesses, and a turn of 17 degrees or more if their offsets differ)")
         if junctions == "tie":
             corners = {}
         if junctions == "butt":
@@ -505,9 +506,11 @@ class SectionMesh:
                               "on another's face for lack of room, or no two of them carry on. Their material inside "
                               "each other is counted twice", UserWarning, stacklevel=2)
         normal_of = {w.wall_id: _wall_normal(section, w) for w in section.walls}
+        laminate_of = {w.wall_id: w.laminate_id for w in section.walls}
+        stepped = {pid for pid, (i, j) in corners.items() if _offsets_differ(laminates[laminate_of[i]], laminates[laminate_of[j]])}
         extend = _butt_extensions(section, laminates, corners) if junctions in ("auto", "butt") else {}
         # walls on a mitred turn that the stack is too thick for: each fills its share of the turn
-        fills = _turn_fills(section, laminates, corners, extend)
+        fills = _turn_fills(section, laminates, {pid: ij for pid, ij in corners.items() if pid not in stepped}, extend)
         extend = {(wid, pid): e for (wid, pid), e in extend.items() if pid not in feet}
         extend_rate = {key: e for key, e in _butt_extension_rates(section, laminates, corners).items()
                        if key[:2] in extend}
@@ -540,13 +543,21 @@ class SectionMesh:
 
             # the nodes are affine in the row offsets and the butt extensions: ``place`` with
             # ``origin=False`` and their derivatives gives the nodes' velocities
-            def place(rows, ext0, ext1, origin=True):
+            def place(rows, ext0, ext1, rows_of, origin=True):
+                def other(pid, k):
+                    return rows_of(laminate_of[corners[pid][k]])
+
                 def at(u, v):
                     # v in [0, 1] runs over the rows; map piecewise linearly onto the ply bounds
                     r = np.interp(v * (len(rows) - 1), np.arange(len(rows)), rows)
                     # a mitred end sits at offset r from both walls' mid-lines (the bisector)
                     pa = r * (n_vec if n0 is None else (n_vec + n0) / (1.0 + n_vec @ n0)) - ext0 * t
                     pb = r * (n_vec if n1 is None else (n_vec + n1) / (1.0 + n_vec @ n1)) + ext1 * t
+                    # with two offsets, where this row's line meets that of the same row of the other wall
+                    if w.start in stepped:
+                        pa = pa + _step(n_vec, n0, np.interp(v * (len(rows) - 1), np.arange(len(rows)), other(w.start, 0)) - r)
+                    if w.end in stepped:
+                        pb = pb + _step(n_vec, n1, np.interp(v * (len(rows) - 1), np.arange(len(rows)), other(w.end, 1)) - r)
                     if origin:
                         pa, pb = pa + a, pb + b
                     p = pa + u * (pb - pa)
@@ -560,7 +571,7 @@ class SectionMesh:
 
             def strip(rows, e0, e1, rows_of, origin=True):
                 """The ``(u, v)`` map of the strip; ``rows_of`` gives the row offsets of any laminate."""
-                at = place(rows, e0, e1, origin)
+                at = place(rows, e0, e1, rows_of, origin)
                 if f0 is None and f1 is None:
                     return at
                 return _footed(at, rows, elements_along,
@@ -581,7 +592,8 @@ class SectionMesh:
 
                 drows = drows_of(w.laminate_id)
                 d0, d1 = extend_rate.get((w.wall_id, w.start, lid), 0.0), extend_rate.get((w.wall_id, w.end, lid), 0.0)
-                if not (np.any(drows) or d0 or d1 or any(lid in f.laminates for f in (f0, f1) if f is not None)):
+                if not (np.any(drows) or d0 or d1 or any(lid in f.laminates for f in (f0, f1) if f is not None)
+                        or any(lid == laminate_of[i] for pid in stepped & {w.start, w.end} for i in corners[pid])):
                     velocity[key].append(np.zeros_like(nodes))
                     continue
                 rate = strip(drows, d0, d1, drows_of, origin=False) if fill is None \
@@ -624,12 +636,8 @@ class SectionMesh:
         nodes, elements, rank = _merge_nodes(nodes, elements, return_map=True, rates=rates, shared=mitred)
         edges = {k: [int(rank[n]) for n in v] for k, v in edges.items()}
         apart = [pid for pid, (i, j) in sorted(corners.items()) if set(edges[(i, pid)]) != set(edges[(j, pid)])]
-        if apart:                                            # nothing else would join them: the section would be open there
-            shown = ", ".join(map(str, apart[:8])) + (f" and {len(apart) - 8} more" if len(apart) > 8 else "")
-            raise ValueError(f"the walls at section points {shown} cannot be mitred: their laminates have the same ply thicknesses "
-                             "but different offsets, so their plies do not meet (D6 SM-048). Draw the lines so that both "
-                             'have one offset, or use junctions="butt" ("tie" where the walls are nearly in line), or for a '
-                             'WallMesh corners="rigid"')
+        if apart:                                            # nothing else would join the walls: the section would be open there
+            raise ValueError(f"internal: the walls at section points {apart} are mitred and share no edge (D6 SM-048)")
         tie_points: List[Tuple[int, int, float, float]] = []
         order = {pid: f.tied for pid, f in feet.items()}
         if junctions != "tie":
@@ -734,7 +742,7 @@ def _mitre_points(section, laminates) -> Dict[int, Tuple[int, int]]:
     """Section points that can be mitred: ``{point: (wall ending there, wall starting there)}``
     for points joining exactly two walls, one ending and one starting there (so their
     normals are on the same side), with the same ply thicknesses and a corner no sharper
-    than about 37 degrees."""
+    than about 37 degrees. Laminates with different offsets also need a turn of 17 degrees or more."""
     out = {}
     for pid in section.points:
         ending = [w for w in section.walls if w.end == pid]
@@ -748,8 +756,22 @@ def _mitre_points(section, laminates) -> Dict[int, Tuple[int, int]]:
             continue
         if 1.0 + _wall_normal(section, w0) @ _wall_normal(section, w1) < 0.2:
             continue
+        if _offsets_differ(laminates[w0.laminate_id], laminates[w1.laminate_id]) and _sine(section, w0.wall_id, w1.wall_id) < _MIN_SINE:
+            continue                                         # nearly in line: the rows of the two walls hardly meet
         out[pid] = (w0.wall_id, w1.wall_id)
     return out
+
+
+def _offsets_differ(a, b) -> bool:
+    """Whether two laminates with the same ply thicknesses sit at different heights over their walls' lines."""
+    return abs(float(getattr(a, "offset", 0.0)) - float(getattr(b, "offset", 0.0))) > 1e-12 * float(a.thickness)
+
+
+def _step(n: np.ndarray, other: np.ndarray, d: float) -> np.ndarray:
+    """How far a mitred end moves along its wall (normal ``n``) where the other wall's row (normal ``other``)
+    sits ``d`` higher over its line than this wall's."""
+    c = float(n @ other)
+    return d * (other - c * n) / (1.0 - c * c)
 
 
 def _trim_local_loops(Q: np.ndarray, T: np.ndarray) -> Tuple[np.ndarray, List[Tuple[int, int]]]:

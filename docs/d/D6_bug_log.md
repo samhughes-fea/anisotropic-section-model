@@ -69,7 +69,7 @@ requests.
 | [SM-041](#sm-041) | solid mesh | The ANBA4 and OpenSG writers drop a tilted ply's tilt without a warning | Fixed | #575 | Unreleased |
 | [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #583 | Unreleased |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
-| [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
+| [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Fixed | #624 (refused since #623) | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1471,7 +1471,7 @@ twenty times the section's width) and `test_benscoter_has_one_rate`.
 
 ### SM-048
 
-**Status:** Open, found 2026-12-29 ([#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622)) while checking #601 on random sections. Such a corner is refused with an error since #623; it cannot be mitred yet.
+**Status:** Fixed (#624), found 2026-12-29 ([#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622)) while checking #601 on random sections. #623 refused such a corner with an error; #624 mitres it.
 
 **Affected versions.** 0.8.1, 0.9.0, 0.12.0, 0.17.0 and 0.19.0 to 0.25.0, all run, with the same numbers. 0.8.0 is not affected: it ignored the offsets ([SM-001](#sm-001)).
 #586, not yet released, did not bring it in or change it.
@@ -1509,9 +1509,12 @@ the test for a mitre was not changed with them.
 
 **Similar code.** Where two walls carry on under a web their offsets are compared (`_wall_feet`). Thin walls and `WallMesh` with rigid corners join walls at the section point. The geometry kernel's section meshes do not use laminate offsets.
 
-**Fix.** For now an error that names the points and the ways round it: lines that give both laminates one offset, `junctions="butt"`, `"tie"`, or `corners="rigid"` for a `WallMesh`. A mitre for two offsets is separate work.
+**Fix.** Each row of plies ends where its line meets that of the same row of the other wall, so the two walls share their nodes at any two offsets. A body drawn on its mid-planes and on any
+other lines now has one mesh and one stiffness, to round-off. Walls that turn by less than 17° with two offsets are tied, since their rows cross far away or nowhere. Sections whose corners have one offset keep their mesh bit for bit.
 
-**Check.** The mesher now compares the nodes of the two walls at every mitred corner. `tests/test_wall_feet.py::test_a_corner_of_two_offsets_is_never_left_open` and `test_offsets_that_differ_by_whole_plies_are_refused_too` (numerics, against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %).
+**Check.** `tests/test_wall_feet.py` (numerics): `test_a_corner_of_two_offsets_is_never_left_open` (torsion against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %),
+`test_a_mitred_section_does_not_depend_on_where_its_lines_are_drawn` and `test_the_nodes_of_a_corner_of_two_offsets_move_with_every_ply` (to round-off),
+`test_walls_nearly_in_line_with_two_offsets_are_tied` and `test_straining_corners_of_two_offsets`. The mesher also stops where two mitred walls share no edge.
 
 ## GBT and restrained torsion (GB)
 

@@ -200,36 +200,80 @@ def test_a_joint_without_room_is_tied():
     assert SectionMesh.from_thin_walled(section, laminates, elements_along=2).ties
 
 
-@pytest.mark.parametrize("offsets", [(-1, 0, 0, 0), (0, 0, 1, 0), (1, -1, 1, -1), (1e-3, 0, 0, 0)])
-def test_a_corner_of_two_offsets_is_never_left_open(offsets):
-    """Walls of one stack whose laminates sit at different offsets [mm]: mitred, their plies would not meet and nothing else would join
-    them, so the box is refused (SM-048). Standing on each other's faces or tied, the walls make a closed box, whose torsional
-    stiffness is within 2 % of thin walls'. With one offset for all it is mitred."""
-    box = MidlineGeometry({1: (0.0, 0.0), 2: (1.0, 0.0), 3: (1.0, 0.4), 4: (0.0, 0.4)}, [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)])
+def _four(corners, walls):
+    return MidlineGeometry(dict(enumerate(corners, 1)), [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)]), dict(enumerate(walls, 1))
 
-    def gj(offsets, junctions):
-        laminates = {i: _wall(3e-3, offset=1e-3 * o) for i, o in enumerate(offsets, 1)}
+
+@pytest.mark.parametrize("offsets", [(-1, 0, 0, 0), (0, 0, 1, 0), (1, -1, 1, -1), (1e-3, 0, 0, 0)])
+@pytest.mark.parametrize("plies", [(3e-3,), (1e-3, 1e-3, 1e-3)])
+def test_a_corner_of_two_offsets_is_never_left_open(offsets, plies):
+    """Walls of one stack whose laminates sit at different offsets [mm] were mitred without their plies meeting, and nothing else joined
+    them (SM-048). The box is closed however its corners are made: its torsional stiffness is within 2 % of thin walls'."""
+    box, laminates = _four([(0.0, 0.0), (1.0, 0.0), (1.0, 0.4), (0.0, 0.4)], [_wall(*plies, offset=1e-3 * o) for o in offsets])
+    thin = ThinWalledSectionAnalysis(box, laminates).stiffness[5, 5]
+    for junctions in ("auto", "mitre", "butt", "tie"):
         mesh = SectionMesh.from_thin_walled(box, laminates, elements_along=6, junctions=junctions)
         assert mesh.n_parts() == 1
-        return SolidSectionAnalysis(mesh).stiffness[5, 5] / ThinWalledSectionAnalysis(box, laminates).stiffness[5, 5]
-
-    points = ", ".join(str(p) for p in range(1, 5) if offsets[p - 1] != offsets[p - 2])
-    for junctions in ("auto", "mitre"):
-        with pytest.raises(ValueError, match=f"section points {points} cannot be mitred"):
-            gj(offsets, junctions)
-        assert gj((1, 1, 1, 1), junctions) == pytest.approx(1.0, abs=0.02)
-    for junctions in ("butt", "tie"):
-        assert gj(offsets, junctions) == pytest.approx(1.0, abs=0.02)
+        assert SolidSectionAnalysis(mesh).stiffness[5, 5] == pytest.approx(thin, rel=0.02)
+        if junctions in ("auto", "mitre"):
+            assert not mesh.ties
 
 
-@pytest.mark.parametrize("offset", [1e-3, 2e-3])
-def test_offsets_that_differ_by_whole_plies_are_refused_too(offset):
-    """Some of the two walls' nodes meet there, so less stiffness is lost and the fault is harder to see (SM-048). The corner law
-    of straining corners is solved on such a mesh as well."""
-    corner = MidlineGeometry({1: (0.0, 0.0), 2: (0.3, 0.0), 3: (0.3, 0.2)}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)])
-    laminates = {1: _wall(1e-3, 1e-3, 1e-3), 2: _wall(1e-3, 1e-3, 1e-3, offset=offset)}
-    with pytest.raises(ValueError, match="section points 2 cannot be mitred"):
-        SectionMesh.from_thin_walled(corner, laminates)
-    with pytest.raises(ValueError, match='corners="rigid"'):
-        WallMesh.from_thin_walled(corner, laminates, corners="straining")
-    WallMesh.from_thin_walled(corner, laminates)
+@pytest.mark.parametrize("seed", range(4))
+def test_a_mitred_section_does_not_depend_on_where_its_lines_are_drawn(seed):
+    """One body on its mid-planes, and with every line moved to a place of its own: the same mesh, 6 x 6 and restrained-warping
+    stiffness, to round-off."""
+    rng = np.random.default_rng(seed)
+    corners = np.array([(0.0, 0.0), (0.5, 0.05), (0.42, 0.3), (-0.05, 0.2)]) + rng.uniform(-0.03, 0.03, (4, 2))
+    t = np.roll(corners, -1, axis=0) - corners
+    t /= np.linalg.norm(t, axis=1)[:, None]
+    n = np.column_stack([-t[:, 1], t[:, 0]])
+    out = rng.uniform(-8e-3, 8e-3, 4)                        # how far each line moves against its normal
+    # corner k is where the moved lines of walls k - 1 and k cross
+    moved = [np.linalg.solve([n[k - 1], n[k]], [n[k - 1] @ corners[k] - out[k - 1], n[k] @ corners[k] - out[k]]) for k in range(4)]
+    plies = [make_ply(CARD, h, a) for h, a in ((2e-3, 20), (1e-3, -45), (3e-3, 70))]
+    a, b = (SolidSectionAnalysis(SectionMesh.from_thin_walled(*_four([tuple(p) for p in points], [WallLaminate(plies, offset=o) for o in offsets]),
+                                                              elements_along=3))
+            for points, offsets in ((corners, np.zeros(4)), (moved, out)))
+    assert len(a.mesh.nodes) == len(b.mesh.nodes)
+    np.testing.assert_allclose(b.mesh.nodes, a.mesh.nodes, atol=1e-12)
+    scale = np.sqrt(np.diag(a.benscoter_stiffness))
+    np.testing.assert_allclose(b.benscoter_stiffness / np.outer(scale, scale), a.benscoter_stiffness / np.outer(scale, scale), atol=1e-8)
+
+
+@pytest.mark.parametrize("surface, moves", [("mid-plane", 0.0), ("bottom", 0.5), ("top", -0.5)])
+def test_the_nodes_of_a_corner_of_two_offsets_move_with_every_ply(surface, moves):
+    """A ply that thickens in all walls at once keeps the corners mitred, so the rebuilt mesh is the reference."""
+    def mesh(k=0, h=0.0):
+        t = [2e-3, 1e-3, 3e-3]
+        t[k] += h
+        return SectionMesh.from_thin_walled(*_four([(0.0, 0.0), (0.5, 0.05), (0.42, 0.3), (-0.05, 0.2)],
+                                                   [_wall(*t, offset=o + moves * h) for o in (2e-3, -1e-3, 0.0, 3e-3)]),
+                                            elements_along=3, fixed_surfaces={i: surface for i in range(1, 5)})
+
+    for k in range(3):
+        rate = (mesh(k, 1e-6).nodes - mesh(k, -1e-6).nodes) / 2e-6
+        np.testing.assert_allclose(sum(mesh().velocities[(i, k)] for i in range(1, 5)), rate, atol=1e-8)
+
+
+@pytest.mark.parametrize("turn", [0.0, 10.0, 16.0, 18.0, 60.0])
+def test_walls_nearly_in_line_with_two_offsets_are_tied(turn):
+    """Their rows cross far away or nowhere, so below 17 degrees they are tied; above it they are mitred."""
+    a = np.radians(turn)
+    bend = MidlineGeometry({1: (0.0, 0.0), 2: (0.3, 0.0), 3: (0.3 + 0.3 * np.cos(a), 0.3 * np.sin(a))}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)])
+    laminates = {1: _wall(3e-3), 2: _wall(3e-3, offset=1e-3)}
+    mesh = SectionMesh.from_thin_walled(bend, laminates, elements_along=12)
+    assert mesh.n_parts() == 1 and bool(mesh.ties) == (turn < 17.0)
+    k, thin = SolidSectionAnalysis(mesh).stiffness, ThinWalledSectionAnalysis(bend, laminates).stiffness
+    np.testing.assert_allclose(np.diag(k)[[0, 1, 2]], np.diag(thin)[[0, 1, 2]], rtol=0.05)
+
+
+def test_straining_corners_of_two_offsets():
+    """Their corner laws are solved on such a mesh, which was not joined. On thin carbon walls a corner's own give changes the torsional
+    stiffness by less than 0.1 %, as it does with one offset all round; it was 1 % with two."""
+    card = card_from_constants(130e9, 9e9, 5e9, 0.3, 5e9, 3e9, 1550.0)
+    plies = [make_ply(card, 1e-3, a) for a in (45, -45, 45)]
+    for offsets in ((0, 0, 0, 0), (1, -1, 1, -1)):
+        box, laminates = _four([(0.0, 0.0), (1.0, 0.0), (1.0, 0.4), (0.0, 0.4)], [WallLaminate(plies, offset=1e-3 * o) for o in offsets])
+        rigid, straining = (SolidSectionAnalysis(WallMesh.from_thin_walled(box, laminates, corners=c)).stiffness[5, 5] for c in ("rigid", "straining"))
+        assert straining == pytest.approx(rigid, rel=1e-3)
