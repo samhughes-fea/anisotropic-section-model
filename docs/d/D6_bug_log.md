@@ -236,6 +236,10 @@ counted twice. A box of 1.4 m by 0.66 m with 70 mm caps and two upright 20 mm we
 With webs that lean 0.25 m each way the errors were +3.7 %, -18 % and -12 %. Shear-deformable walls had 19 % too little
 flapwise shear stiffness.
 
+Two more cases had the same cause. Where only the cap was in short pieces, a leaning web was cut and the mass was right, but its foot was put
+in the wrong place: with 30 mm caps in 33 pieces the flapwise shear stiffness was 1.4 % low with shear-deformable walls and 0.1 % high with
+thin ones. And a web on a tight bend, whose own short pieces have no room to end on the bisectors of their turns, was not cut either.
+
 **Evidence.** The script in #526, on public made-up numbers. Reported from a use of the option on finely drawn sections.
 
 **Root cause.** A joint is left as it is where a wall would keep less than a fifth of its length
@@ -246,7 +250,8 @@ piece of cap at the joint too, and fell back to the section point beyond it.
 **Fix.** Pieces of one laminate that run on in a straight line are one wall, and it is that wall that needs the room
 (R2 section 3.11). The points between its pieces slide along it onto its own material, and a foot is found
 along the pieces under it (`junctions.trimmed_walls`). Where a wall really has no room the joint is still left as it
-is, now with a `UserWarning` that names the section points. A warning and not an error, because sections with such a joint
+is, now with a `UserWarning` that names the section points. Where it is only the bend of the two walls that carry on that has no room, a web there still
+ends at their face. A warning and not an error, because sections with such a joint
 have been solved so far, and the rest of the section is trimmed. Sections whose joints all had room keep their results
 bit for bit.
 
@@ -1390,6 +1395,8 @@ instead of to the warping amplitudes. Either way the warping jumps over the wall
 goes as one over the element's length.
 
 **Fix.** Not made yet.
+
+**Stored results.** No judged tidalshell result changes. None in this repository uses the option.
 
 **Workaround.** None that is exact.
 

@@ -232,3 +232,23 @@ def test_a_web_at_the_edge_of_a_cap_runs_beside_it_to_the_skin(left, right):
     assert wall_ends(section, laminates)[len(section.walls)][0].clear == pytest.approx(4e-3, rel=1e-3)
     whole = wall_ends(_arch(0.0, 3, 3), laminates)[len(section.walls)][0]  # under the cap itself, its face
     assert whole.clear == pytest.approx(23e-3, rel=1e-3)
+
+
+def test_a_foot_on_a_tight_bend_still_ends_at_the_face():
+    """Pieces that turn faster than the wall is thick have no room to end on the bisectors of their turns. That
+    is the wall's own matter: the web on it still ends at its face (it was left at the section point)."""
+    section, laminates = _arch(0.0, 3, 3, piece=0.5e-3, turn=5.0), _arch_laminates()
+    trimmed = trimmed_walls(section, laminates)
+    assert 7 in trimmed.left
+    assert trimmed.ends[len(section.walls)][0].clear == pytest.approx(23e-3, rel=2e-3)
+
+
+def test_the_foot_of_a_leaning_web_lies_on_the_piece_under_it():
+    """Caps in 33 pieces of 18 to 24 mm and whole webs: the foot is past the first piece of the cap. ``WallMesh`` hung it from the
+    section point, with 1.4 % too little flapwise shear stiffness and the right mass."""
+    laminates = {1: _cap(0.03), 2: _web(20e-3)}
+    one, many = (_split(_box(0.25), n, 1) for n in (1, 33))
+    np.testing.assert_allclose(_diagonal(_faces(many, laminates).stiffness), _diagonal(_faces(one, laminates).stiffness), rtol=1e-8)
+    few, many = (SolidSectionAnalysis(WallMesh.from_thin_walled(_split(_box(0.25), n, 1), laminates, junctions="faces")).stiffness
+                 for n in (4, 33))
+    np.testing.assert_allclose(_diagonal(many), _diagonal(few), rtol=1e-3)

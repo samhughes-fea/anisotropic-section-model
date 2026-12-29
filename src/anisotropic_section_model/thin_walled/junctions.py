@@ -301,18 +301,29 @@ def _run_ends(walls: _Walls, run: _Run) -> Tuple[Tuple[int, int, int], Tuple[int
     return (start, a, 0), (walls.walls[b].end, b, 1)
 
 
-def _ends(walls: _Walls, skip: Iterable[int] = (), kinds: Optional[Mapping[int, Optional[_Kind]]] = None
+class _Left(NamedTuple):
+    """Section points left as they are for lack of room: ``joints`` altogether, ``turns`` only in that the two
+    walls that carry on there run to the point and not to the bisector; a web there still ends at their face."""
+
+    joints: FrozenSet[int] = frozenset()
+    turns: FrozenSet[int] = frozenset()
+
+
+def _ends(walls: _Walls, left: _Left = _Left(), kinds: Optional[Mapping[int, Optional[_Kind]]] = None
           ) -> Dict[int, Tuple[WallEnd, WallEnd]]:
-    skip = set(skip)
     found: Dict[Tuple[int, int], WallEnd] = {}
     for pid, here in walls.at.items():
-        if pid in skip:
+        if pid in left.joints:
             continue
         out = np.array([walls.out(w, pid) for w in here])
         nrm = np.array([walls.normal(w, pid) for w in here])
         kind = None if kinds is None else kinds[pid]
         for w, end in zip(here, _joint(out, nrm, [walls.stack(w, pid) for w in here], kind)):
-            found[(w.wall_id, pid)] = end if end.host is None else end._replace(host=here[end.host].wall_id)
+            if end.host is not None:
+                end = end._replace(host=here[end.host].wall_id)
+            elif pid in left.turns and end.rise == 0.0:
+                end = WallEnd()
+            found[(w.wall_id, pid)] = end
     return {i: (found.get((i, w.start), WallEnd()), found.get((i, w.end), WallEnd())) for i, w in walls.walls.items()}
 
 
@@ -321,29 +332,35 @@ def _cut(end: WallEnd) -> float:
 
 
 def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, Optional[_Kind]]] = None,
-             skip: Iterable[int] = ()) -> Set[int]:
-    """Section points whose joint is left as it is: a wall there would keep too little length. ``skip`` are
+             left: _Left = _Left()) -> _Left:
+    """Section points whose joint is left as it is: a wall there would keep too little length. ``left`` are
     the ones known to be. The wall is the whole run of pieces; where two pieces only turn into each other, on the
     bisector, each piece needs the room itself."""
-    skip = set(skip)
     while True:
-        ends = _ends(walls, skip, kinds)
-        short: Set[int] = set()
+        ends = _ends(walls, left, kinds)
+        joints, turns = set(left.joints), set(left.turns)
+
+        def leave(tips: Iterable[Tuple[int, WallEnd]]) -> None:
+            for pid, e in tips:
+                if e.clear > 0.0:                # on a bisector, or at a face or a corner
+                    (turns if e.host is None and e.rise == 0.0 else joints).add(pid)
+
         for run in runs:
             tips = [(pid, ends[i][side]) for pid, i, side in _run_ends(walls, run)]
             length = sum(walls.length(i) for i, _ in run)
             if length - sum(_cut(e) for _, e in tips) < ROOM * length:
-                short |= {pid for pid, e in tips if e.clear > 0.0}
+                leave(tips)
             if len(run) == 1:
                 continue
             for i, _ in run:
                 w = walls.walls[i]
-                turns = [(pid, e) for pid, e in zip((w.start, w.end), ends[i]) if e.host is None and e.rise == 0.0]
-                if walls.length(i) - sum(_cut(e) for _, e in turns) < ROOM * walls.length(i):
-                    short |= {pid for pid, e in turns if e.clear > 0.0}
-        if short <= skip:
-            return skip
-        skip |= short
+                bends = [(pid, e) for pid, e in zip((w.start, w.end), ends[i]) if e.host is None and e.rise == 0.0]
+                if walls.length(i) - sum(_cut(e) for _, e in bends) < ROOM * walls.length(i):
+                    leave(bends)
+        found = _Left(frozenset(joints), frozenset(turns))
+        if found == left:
+            return left
+        left = found
 
 
 def _run_cuts(walls: _Walls, run: _Run, ends) -> Tuple[Array, float, float]:
@@ -420,13 +437,15 @@ def _footed(walls: _Walls, ends: Dict[int, Tuple[WallEnd, WallEnd]]) -> Dict[int
 
 class Joints(NamedTuple):
     """The joints that neighbouring cuts of one beam share: what each is (which walls carry on, which one
-    a web leans over), the section points whose joint is left as it is, the walls drawn in pieces, and the
-    pieces that share the material left at a wall's end."""
+    a web leans over), the section points whose joint is left as it is, the walls drawn in pieces, the
+    pieces that share the material left at a wall's end, and the points where only the bend of the walls that
+    carry on is left as it is."""
 
     kinds: Dict[int, Optional[_Kind]]
     skip: FrozenSet[int]
     runs: Optional[Tuple[_Run, ...]] = None
     slides: Optional[Dict[_Run, Tuple[int, int]]] = None
+    turns: FrozenSet[int] = frozenset()
 
 
 def shared_joints(cuts: Sequence[Tuple[Any, Mapping[int, WallLaminate]]], of: int) -> Joints:
@@ -437,18 +456,17 @@ def shared_joints(cuts: Sequence[Tuple[Any, Mapping[int, WallLaminate]]], of: in
     every = [_Walls(section, laminates) for section, laminates in cuts]
     kinds = {pid: every[of].kind(pid) for pid in cuts[of][0].points}
     runs = _runs(every[of])
-    skip: Set[int] = set()
-    known = -1
-    while len(skip) > known:            # a joint left in one cut lengthens and shortens walls in the others
-        known = len(skip)
+    left, known = _Left(), None
+    while left != known:                # a joint left in one cut lengthens and shortens walls in the others
+        known = left
         for walls in every:
-            skip = _crowded(walls, runs, kinds, skip)
+            left = _crowded(walls, runs, kinds, left)
     slides: Dict[_Run, Tuple[int, int]] = {}
     for walls in every:
-        for run, (m, n) in _slides(walls, runs, _ends(walls, skip, kinds)).items():
+        for run, (m, n) in _slides(walls, runs, _ends(walls, left, kinds)).items():
             a, b = slides.get(run, (0, 0))
             slides[run] = (max(a, m), max(b, n))
-    return Joints(kinds, frozenset(skip), tuple(runs), slides)
+    return Joints(kinds, left.joints, tuple(runs), slides, left.turns)
 
 
 class Trimmed(NamedTuple):
@@ -491,15 +509,15 @@ def trimmed_walls(section, laminates: Mapping[int, WallLaminate], joints: Option
     walls = _Walls(section, laminates, lines, far)
     kinds = None if joints is None else joints.kinds
     runs = _runs(walls) if joints is None or joints.runs is None else joints.runs
-    skip = _crowded(walls, runs) if joints is None else set(joints.skip)
-    ends = _ends(walls, skip, kinds)
+    left = _crowded(walls, runs) if joints is None else _Left(joints.skip, joints.turns)
+    ends = _ends(walls, left, kinds)
     slides = _slides(walls, runs, ends) if joints is None or joints.slides is None else joints.slides
     slid = _slid(walls, slides, ends)
     if slid is not section:
         # a slid piece is straight, so the lines of the curved walls are still theirs
         walls = _Walls(slid, laminates, lines, far)
-        ends = _ends(walls, skip, kinds)
-    return Trimmed(slid, _footed(walls, ends), tuple(sorted(skip)))
+        ends = _ends(walls, left, kinds)
+    return Trimmed(slid, _footed(walls, ends), tuple(sorted(left.joints | left.turns)))
 
 
 def wall_ends(section, laminates: Mapping[int, WallLaminate], joints: Optional[Joints] = None
