@@ -236,7 +236,7 @@ class MedialTrailingEdge:
         Mid-surface segment index to its stack pressed into its available depth, for
         the trailing-edge skin segments that have less depth than their stack.
     bond : list of BondSegment
-    touching : TouchingSkins, optional
+    touching : anisotropic_section_model.thin_walled.skin_contact.TouchingSkins, optional
         The trailing-edge vertices whose skins may touch ahead of them, pinched ones too, in the
         indices of ``points`` and of the walls: the mid-surface's segments, then ``bond``.
     """

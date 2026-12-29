@@ -23,10 +23,6 @@ passes its shear flow over as if the strip ended ``(2 ln 2 / pi) T sqrt(G_xs / G
 plies and over both skins, which act in series. Nothing is fitted. It carries no axial force, no
 bending and no mass, which are the walls' already. The derivation is in
 ``docs/r/R1_thin_wall.md`` section 3.10.
-
-Public API
-----------
-SkinContact, TouchingSkins, sharp_edges, skin_contacts.
 """
 
 from __future__ import annotations
