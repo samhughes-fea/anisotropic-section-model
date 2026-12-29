@@ -10,6 +10,7 @@ import pytest
 
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
+from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.junctions import WallEnd, wall_ends
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, _engine_section_derivative
@@ -478,3 +479,30 @@ def test_the_contract_keeps_the_junctions_under_its_gbt_matrices():
          for hoop, j in (("deformable", "faces"), ("restrained", "faces"), ("deformable", "points"))}
     np.testing.assert_array_equal(K["deformable", "faces"], K["restrained", "faces"])
     assert np.abs(K["deformable", "faces"] / K["deformable", "points"] - 1.0)[0, 0] > 1e-3
+
+
+# ------------------------------------------------------------------------------- the rigid turn of an open section (D6 GB-022)
+_OPEN = {"L": ({1: (0.4, 0.0), 2: (0.0, 0.0), 3: (0.0, 0.4)}, [(1, 2, 1), (2, 3, 2)]),
+         "Z": ({1: (-0.3, 0.0), 2: (0.0, 0.0), 3: (0.0, 0.4), 4: (0.3, 0.4)}, [(1, 2, 1), (2, 3, 2), (3, 4, 1)]),
+         "skew": ({1: (-0.3, 0.1), 2: (0.0, 0.0), 3: (0.1, 0.4), 4: (0.3, 0.5)}, [(1, 2, 1), (2, 3, 2), (3, 4, 1)])}
+
+
+def _open_modes(shape, offset):
+    points, walls = _OPEN[shape]
+    card = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
+    laminates = {k: WallLaminate([make_ply(card, t, 0.0)], offset=offset * t) for k, t in ((1, 0.012), (2, 0.008))}
+    return CrossSectionModes(ThinWalledSectionAnalysis(MidlineGeometry(points, [MidlineWall(i + 1, *w) for i, w in enumerate(walls)]), laminates, junctions="faces"))
+
+
+@pytest.mark.parametrize("offset", [1e-6, 0.5, 1.0, -0.5])
+@pytest.mark.parametrize("shape", sorted(_OPEN))
+def test_an_open_section_turns_as_a_rigid_body(shape, offset):
+    """A corner's joint is where the mid-planes meet, not the section point. Taken at the point, the turn stretched the walls and
+    came back as a first mode without stiffness."""
+    modes, on_lines = _open_modes(shape, offset), _open_modes(shape, 0.0)
+    assert modes.n_rigid == 4 and modes.n_modes == on_lines.n_modes
+    assert modes.eigenvalues[0] > 0.5 * on_lines.eigenvalues[0]
+    corner = MidlineGeometry(_OPEN[shape][0], [MidlineWall(i + 1, *w) for i, w in enumerate(_OPEN[shape][1])])
+    first, second = corner.walls[:2]
+    N = np.array([corner.normal(first), corner.normal(second)])
+    np.testing.assert_allclose(modes.node_xy[1], np.linalg.solve(N, N @ np.array(corner.points[2]) + offset * np.array([0.012, 0.008])), atol=1e-12)

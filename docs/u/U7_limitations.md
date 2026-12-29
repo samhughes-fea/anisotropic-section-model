@@ -22,9 +22,6 @@
   `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).
-- **GBT modes of walls off their reference lines** are too stiff: local buckling loads can come out up to 1.8 times too
-  high, on the unsafe side (D6 GB-025). The section warns. Draw the lines on the walls' mid-planes. Shear-lag modes are no cure: with
-  `gbt_shear_modes=4` a box is still 12 to 22 % too high, and a wing with offset spar caps 29 % (39 % without them).
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
   wall's own transverse shear is left out, which matters most for sandwich walls with
   foam or balsa cores. The cross-section modes can take Mindlin walls instead
