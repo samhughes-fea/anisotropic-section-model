@@ -380,7 +380,10 @@ class CrossSectionModes:
 
     @cached_property
     def _rigid(self) -> npt.NDArray[np.float64]:
-        """Admissible rigid-section modes (columns, frame DOFs): axial, y, z and, if admissible, rotation."""
+        """Admissible rigid-section modes (columns, frame DOFs): axial, y, z and, if admissible, rotation.
+
+        A shift bends no wall, so one that the frame does not admit means that its walls do not meet
+        (D6 TW-012). It is refused: left out here, it would come back as a mode without stiffness."""
         G = self._constraints
         u_cols = np.arange(3, self.n_frame_dof, _NODE_DOF)
         modes = []
@@ -396,6 +399,9 @@ class CrossSectionModes:
             q[u_cols] = u
             if np.linalg.norm(G @ q) <= 1e-9 * max(1.0, np.linalg.norm(q)):
                 modes.append(q)
+            elif not beta.any():
+                raise ValueError("the walls of the section do not meet at their joints: it cannot move sideways "
+                                 "without straining them, so its cross-section modes would be wrong")
         return np.column_stack(modes)
 
     @property
