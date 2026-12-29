@@ -197,8 +197,10 @@ prestressed, spinning shell box waits for shell-fem's prestressed modal solve (s
 roadmap R8, its #140).
 The parity plan's phase 4 brings the documentation site up to date. Its first half, the solid
 engine, is done: the recipes of [U8](../u/U8_solid_how_to.md), the derivations of R3 section 3.5 and
-R9 section 3.8, and the limits of U7 and the R manual. Next, after phase 3: the thin-walled pages,
-the choice between the engines, and every public name in the API reference.
+R9 section 3.8, and the limits of U7 and the R manual. Of the second half the thin-walled recipes and the
+choice between the engines ([U9](../u/U9_thin_walled_how_to.md)), the way through the thin-walled
+derivations ([R](../r/index.md#thin-walled-sections-in-reading-order)) and every public name in the
+[API reference](../api/index.md) are done. The thin-walled limits wait for the choice of the default walls.
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).
 
@@ -227,8 +229,6 @@ Whole shell models are added too: shell-fem's reference cases R1 to R7
 
 ## Later
 
-- **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box
-  closed form (R9.5) have no check of their own ([V](../v/index.md)).
 - **Typing.** Raise `thin_walled`, then `solid`, then the top-level modules to typing level
   3 (`pyproject.toml`).
 

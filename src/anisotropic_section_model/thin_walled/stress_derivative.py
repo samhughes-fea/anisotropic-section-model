@@ -264,16 +264,17 @@ def wall_point_stress_derivative(laminate: WallLaminate, kept, dkept, s: float, 
     ----------
     laminate : WallLaminate
         The wall's laminate.
-    kept, dkept : callable ``s -> (kept strains, their x rate)``
-        The kept-strain field along the wall (``stress_recovery.KeptField``) and its
-        derivative with respect to the parameter at fixed section forces.
+    kept, dkept : callable
+        The kept-strain field along the wall (``stress_recovery.KeptField``), a function of
+        ``s`` that gives ``(kept strains, their x rate)``, and its derivative with respect
+        to the parameter at fixed section forces.
     s, element_span, hoop, points_per_ply
         As ``stress_recovery.wall_point_stress``.
-    ply, kind : int and ``"angle"`` / ``"thickness"``, optional
-        The parameter when it is a ply of this wall's own laminate (per degree, per metre);
+    ply, kind : int and str, optional
+        The parameter (``"angle"`` or ``"thickness"``) when it is a ply of this wall's own laminate (per degree, per metre);
         ``None`` when the laminate itself does not change (only ``dkept`` moves).
-    state_field : callable ``s -> state``, optional
-        A thermal, moisture or residual state along the wall, as ``wall_point_stress``
+    state_field : callable, optional
+        A function of ``s`` that gives a state: a thermal, moisture or residual state along the wall, as ``wall_point_stress``
         takes it (``kept`` then holds the free beam's strains): the stresses are net of the
         free strains, whose resultants have LCM's ``free_resultant_derivatives`` and whose
         polynomials through the plies are differentiated by ``_free_polys``.
