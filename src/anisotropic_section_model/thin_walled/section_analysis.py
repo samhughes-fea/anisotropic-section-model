@@ -104,6 +104,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.stage_log import stage
+from anisotropic_section_model.thin_walled.layer_warping import layer_shears, layer_warping
 from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_density
 from anisotropic_section_model.thin_walled.thin_walled_geometry import (
     MidlineGeometry,
@@ -800,6 +801,17 @@ class ThinWalledSectionAnalysis:
         return modes
 
     @cached_property
+    def _rigid_warping(self) -> npt.NDArray[np.float64]:
+        """``_rigid_modes`` with a wall's end that hangs off a joint at the joint: the unknown there is the
+        joint's warping, the arm's own follows the beam's shear strains (``_point``)."""
+        modes = self._rigid_modes.copy()
+        for w in self.section.walls:
+            for j in (0, len(self._breaks[w.wall_id]) - 1):
+                if np.any(self._arm(w, int(j > 0))):
+                    modes[self._wall_dofs[w.wall_id][3 * j]] = [1.0, *self._frame_node(w, j)]
+        return modes
+
+    @cached_property
     def _law_rigid_modes(self) -> npt.NDArray[np.float64]:
         """Unknowns equal to rigid motions of the section: the three of the warping
         (``_rigid_modes``) and, when the section is deformable, its translations and rotation in
@@ -1224,12 +1236,20 @@ class ThinWalledSectionAnalysis:
 
     def _benscoter_field(self, g: _GaussPoint) -> npt.NDArray[np.float64]:
         """Wall strains (4, 2) of the warping deviation ``d`` and the amplitude gradient ``psi'``."""
-        om, om_s = self._omega_at(g)
         warp = np.zeros((4, 2))
-        warp[1, 0] = om_s   # d = psi - phi shears the walls
-        warp[0, 1] = om     # psi' stretches them
+        warp[1, 0] = float(g.B_local[1] @ self._layer_warping[g.dofs])   # d = psi - phi shears the walls' layers
+        warp[0, 1] = self._omega_at(g)[0]                                # psi' stretches the walls
         warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp
+
+    @cached_property
+    def _layer_shears(self) -> npt.NDArray[np.float64]:
+        return layer_shears(self)
+
+    @cached_property
+    def _layer_warping(self) -> npt.NDArray[np.float64]:
+        """The torsional warping (n_dof,) of the walls' layers, constant through each wall (``layer_warping``)."""
+        return layer_warping(self, *self._torsion_warping, self._layer_shears)
 
     @cached_property
     def _benscoter_response(self) -> npt.NDArray[np.float64]:
@@ -1259,14 +1279,15 @@ class ThinWalledSectionAnalysis:
                 inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
-        if self.junctions != "points":
-            K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
+        K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
         return K8, float(inertia)
 
-    def _benscoter_coupling(self, K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    @staticmethod
+    def _benscoter_coupling(K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1). The flow through the walls' rigid
-        arms does part of it, so it is not taken from the walls but from equilibrium: the stress does work on a warping as fast
-        as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and ``Mz' = -Vy``."""
+        arms and the walls' bending do part of it, so it is not summed over the walls but taken from equilibrium: the stress does
+        work on a warping as fast as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and
+        ``Mz' = -Vy``. A uniform beam that is free to warp then has no ``d``, and the 6 x 6."""
         grown = np.zeros((6, 6))
         grown[1, 4], grown[2, 3] = 1.0, -1.0
         return K8[7, :6] @ np.linalg.solve(K8[:6, :6], grown @ K8[:6, :6])
@@ -1279,7 +1300,8 @@ class ThinWalledSectionAnalysis:
         warping is the Saint-Venant warping of ``psi[:6]`` plus ``omega * d`` with
         ``d = psi - phi`` (``psi`` the warping amplitude, ``omega`` the torsional warping
         about the shear centre). Then ``eps_xx += omega psi'``, ``kappa_xx += -r_n psi'`` (the
-        warping through the wall's thickness) and ``gamma_xs += omega_s d``.
+        warping through the wall's thickness) and ``gamma_xs += v_s d``, with ``v`` the warping of the
+        walls' layers (``layer_warping``; ``omega`` where laminates are symmetric about their lines).
         The leading 6 x 6 block is ``stiffness``; ``K[6, 6]`` is the warping shear stiffness
         (``G (I_p - J)``-like) and ``K[7, 7]`` is ``warping_constant``.
         """

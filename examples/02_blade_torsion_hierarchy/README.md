@@ -83,16 +83,16 @@ Saint-Venant value. The shear centre sits 5 mm aft of the pitch axis.
 |---|---:|---:|
 | Saint-Venant | 0 | 3.1469 |
 | Vlasov | −38.9 | 3.1265 |
-| Benscoter | −6.83 | 3.1433 |
+| Benscoter | −7.14 | 3.1431 |
 | GBT, rigid section | −6.45 | 3.1388 |
 | GBT + distortion | −4.37 | 3.1420 |
 | Shell | | 3.1642 |
 | First element row (0 to 0.25 m, average): shell / GBT + distortion | −2.82 / −2.65 | |
 
 - The section is closed and stiff in shear, so warping restraint barely changes the
-  twist (Benscoter μ = 0.03, decay length 0.22 m). It does create axial warping
+  twist (Benscoter μ = 0.03, decay length 0.21 m). It does create axial warping
   stresses at the root. Vlasov's theory, which treats warping as shear-rigid,
-  overstates the bimoment six times over. The shell twists 0.7% more than every beam
+  overstates the bimoment more than five times over. The shell twists 0.7% more than every beam
   model, the same gap as its GJ.
 - Distortion relieves the restraint further. Near the clamp the cells shear and the
   bimoment drops to 64% of Benscoter's. Over the first element row the shell's bimoment

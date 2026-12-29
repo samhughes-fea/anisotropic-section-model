@@ -73,6 +73,8 @@ requests.
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
+| [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #PRNUM | – |
+| [GB-017](#gb-017) | restrained torsion | The Benscoter couplings of the warping deviation with the beam strains depend on where a wall's line is drawn | Fixed | #593, #PRNUM | – |
 | [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depended on the section's axes and the number of elements | Fixed | #593 | – |
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -1446,6 +1448,67 @@ within 1 to 2 % of the slowest rate with 2, 6 and 12 modes (34 % off with one).
 **Fix.** Not merged yet. Proposed in [#478](https://github.com/samhughes-fea/anisotropic-section-model/pull/478), which is open and has a known fault on braced cells.
 Until then, where the end effects of a section with several cells matter, use the solid engine: its GBT modes with
 two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind="spectral")`).
+
+### GB-015
+
+**Status:** Fixed for the Benscoter section in #PRNUM, not yet released, found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected. The GBT section's part is not in this fix.
+
+**Affected versions.** 0.22.0 to 0.25.0, all run, with the same number. Earlier ones: not run.
+
+**Symptom.** The warping shear stiffness of thin walls, `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping`, was too small where a laminate is offset from its reference line and another is not,
+and depended on where the line is drawn. On a 1.4 m by 0.66 m box with two 20 mm webs, against the 2D section:
+
+| Caps | `"points"`, before | fixed | `"faces"`, before | fixed |
+|---|---|---|---|---|
+| 70 mm, inside their lines | -24.9 % | -1.0 % | -20.2 % | +2.7 % |
+| 70 mm, webs leaning 0.25 m | -24.4 % | +0.2 % | -21.2 % | +2.2 % |
+| 30 mm at 20°, inside their lines | -10.1 % | -0.2 % | -9.0 % | +1.2 % |
+| 70 mm, on their lines | -0.8 % | -0.8 % | +2.3 % | +2.4 % |
+| 10 mm, inside their lines | +1.3 % | +2.0 % | +0.2 % | +0.8 % |
+
+**Effect on results.** Restrained torsion near a clamp. The 6 x 6, the warping stiffness and the mass are not affected.
+
+**Evidence.** The script in #539.
+
+**Root cause.** The torsional warping also varies through a wall, and that part turns with the twist rate and not with the warping amplitude. The deviation of the amplitude from the twist rate was given the
+slope of the warping of the walls' lines. That holds a piece of the turning normals wherever a line lies off its wall's layer.
+
+**Fix.** The deviation takes the warping that is constant through each wall and slopes as the walls' layers do (R4.1a, R4.1c; `thin_walled/layer_warping.py`), with its layup derivative.
+One section on two sets of lines now gives one result, to round-off.
+
+**Stored results.** The made-up blade section of worked examples 02, 18 and 19 has a warping decay length of 0.21 chords, 0.22 before. In 02 the Benscoter root bimoment goes from -6.83 to -7.14 N m² and the tip twist from 3.1433 to 3.1431 mrad. All checks pass at their tolerances.
+
+**Why the tests missed it.** The checks against the 2D section compared this entry for walls centred on their lines only. For caps off their lines they compared the warping stiffness and inertia ([GB-011](#gb-011)).
+No test drew one section on two sets of lines and compared more than the 6 x 6.
+
+**Similar code.** The GBT section has the same fault. The solid engine has the strain in full.
+
+**Regression tests.** `tests/test_layer_warping.py`.
+
+### GB-017
+
+**Status:** Fixed for the Benscoter section, for `junctions="faces"` in #593 and for the default in #PRNUM, not yet released, found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)).
+
+**Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Others: not run. The default is affected.
+
+**Symptom.** `benscoter_stiffness[6, :6]`, the couplings of the warping deviation `d` with the six beam strains, are wrong where a laminate is offset from its reference line, and depend on where the
+line is drawn. On a made-up box without symmetry, 1 m by 0.25 m with walls of 6 to 30 mm, they are up to 0.13 off the 2D section's, over the square root of the two diagonal entries. The 6 x 6 and the diagonal are not affected.
+
+**Effect on results.** A uniform beam that is free to warp had a false deviation and was too soft, by about the square of that number, 1 to 2 %.
+
+**Evidence.** The table in #561.
+
+**Root cause.** The work of the beam strains' stress on `d` was summed over the walls' lines. That leaves out what the walls' bending moments do on the warping through their thickness.
+
+**Fix.** The couplings follow from equilibrium (R4.1b), and so do their layup derivatives.
+
+**Stored results.** None hold a coupling that moves.
+
+**Why the tests missed it.** They compared the diagonal of the 8 x 8, or sections with symmetry, where most couplings are zero.
+
+**Similar code.** The 2D section has the couplings from its own fields.
+
+**Regression tests.** `tests/test_layer_warping.py`: `test_the_couplings_of_laminates_off_their_lines_are_the_2d_sections` and `test_a_section_does_not_depend_on_its_lines`.
 
 ### GB-020
 
