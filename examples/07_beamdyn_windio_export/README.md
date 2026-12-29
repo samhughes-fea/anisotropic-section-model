@@ -61,6 +61,7 @@ windIO 2.0's `elastic_properties` are the same numbers: WISDEM writes them into 
 unchanged. In the IEA 15 MW files, K44 is the edgewise and K55 the flapwise bending
 stiffness, `cm_y` is the mass centre's distance towards the trailing edge, and
 `i_edge`, `i_flap` and `i_cp` are BeamDyn's M44, M55 and −M45.
+<!-- blade-numbers: public-inputs, no blade number here, only the windIO version -->
 
 ## Results
 
