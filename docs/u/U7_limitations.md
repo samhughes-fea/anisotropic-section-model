@@ -19,7 +19,8 @@
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
   A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
   when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
-  `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
+  `with_taper` keeps the section rigid, and leaves out how the warping changes along the beam: on an open thin
+  section with GBT matrices it warns, and `gbt_neighbours` with `gbt=True` carries it (D6 GB-023). A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).
 - **GBT modes of walls off their reference lines** are too stiff: local buckling loads can come out up to 1.8 times too

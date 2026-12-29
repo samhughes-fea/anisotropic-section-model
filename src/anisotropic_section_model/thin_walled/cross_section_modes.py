@@ -880,7 +880,8 @@ class CrossSectionModes:
 
     def alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float = 1.0) -> "GBTFields":
         """The modes ``X`` (frame DOFs) and warping fields ``Om`` as ``gbt_alignment.align_gbt_pair`` compares them."""
-        return GBTFields(self.node_xy - self.node_xy.mean(axis=0), self._motion_map @ X, np.array(Om), self._moments(X, Om), match)
+        return GBTFields(self.node_xy - self.node_xy.mean(axis=0), self._motion_map @ X, np.array(Om), self._moments(X, Om), match,
+                         self.analysis.section.n_cells == 0)
 
     def geometric_tensor(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """Second-order (geometric) terms of the in-plane motion, linear in the GBT strains.

@@ -804,7 +804,8 @@ class SectionAnalysis:
         ``-2, -1, +1, +2`` times ``gbt_step`` along the beam, in the same fixed axes. For a
         beam element take ``gbt_step`` as half its length. The taper's coupling of the beam strains goes into the
         6 x 6, Benscoter and third-order stiffness too and the section is marked ``tapered``,
-        so ``with_taper`` refuses it. The mass and the geometric and Brazier terms stay the
+        so ``with_taper`` refuses it. A section that keeps its shape takes them too, with ``gbt=True`` and no
+        ``gbt_modes``: an open one needs them, since its warping changes along the beam (D6 GB-023). The mass and the geometric and Brazier terms stay the
         prismatic station's.
 
         ``mode_basis`` (``"beam"`` or ``"spectral"``, with ``mode_basis_modes`` decaying modes)
@@ -830,8 +831,8 @@ class SectionAnalysis:
         if gbt_neighbours is not None:
             if len(gbt_neighbours) != 4:
                 raise ValueError(f"gbt_neighbours takes four analyses, at -2, -1, +1 and +2 steps; got {len(gbt_neighbours)}")
-            if not gbt_modes:
-                raise ValueError("gbt_neighbours needs distortional modes (gbt_modes); for a rigid section use with_taper")
+            if not (gbt or gbt_modes or gbt_shear_modes):
+                raise ValueError("gbt_neighbours changes the GBT matrices: pass gbt=True, or gbt_modes for a section that distorts")
             if hygrothermal:
                 raise NotImplementedError("gbt_neighbours on a section that carries hygrothermal loads: the free beam "
                                           "strains would change with the taper's coupling and are not derived yet")
@@ -1274,6 +1275,8 @@ class SectionAnalysis:
         blocks of the Benscoter, third-order and GBT ones. The classical (shear-rigid) stiffness
         is unchanged: the coupling acts through the shear strains only. A section that already
         carries a taper coupling (``tapered``) is refused: a second call would add it again.
+        An open thin-walled section with GBT matrices and no distortional modes warns: the change of its
+        warping is left out (D6 GB-023).
         """
         dK = np.asarray(taper.matrix(), dtype=np.float64)
         if not np.any(dK):
@@ -1288,6 +1291,10 @@ class SectionAnalysis:
         if self.taper_solved:
             raise ValueError("this section was solved on its tapered beam (taper_solved); with_taper would "
                              "count the taper twice")
+        if self.gbt_ends is not None and not self.gbt_modes and self.gbt_ends[0].open_walls:
+            from anisotropic_section_model.gbt_alignment import _warn_open_taper
+
+            _warn_open_taper()
 
         def add(K):
             if K is None:

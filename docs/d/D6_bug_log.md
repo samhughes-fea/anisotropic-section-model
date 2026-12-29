@@ -78,6 +78,7 @@ requests.
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depends on where the section's axes are | Open | – | – |
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Open | – | – |
+| [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Fixed | #600 | Unreleased |
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -1614,6 +1615,36 @@ free amplitude releases energy. The end effects of [#581](https://github.com/sam
 **Why the tests missed it.** The tests of that term use boxes and channels. No test holds the warping of a section that hardly warps. No test catches it yet.
 
 **Similar code.** The tapered GBT section has the same term. The Benscoter section takes the torque's warping as a field of its own; not checked for this effect.
+
+### GB-023
+
+**Status:** Fixed in #600, found 2026-12-29 ([#594](https://github.com/samhughes-fea/anisotropic-section-model/issues/594)).
+
+**Affected versions.** 0.12.0, 0.18.0, 0.22.0 and 0.25.0, all run. Those between and earlier ones: not run.
+
+**Symptom.** `SectionAnalysis.from_thin_walled` refused `gbt_neighbours` without distortional modes and pointed to `with_taper`. Each element then has a straight section, or one with the taper's part of the $6 \times 6$ only. On a
+clamped 2 m channel, against sections that change along their elements, with 32 elements:
+
+| Channel | `V_y` | `V_z` | Torque |
+|---|---|---|---|
+| both sides shrink to half | 1.01 | 1.55 | 1.00 |
+| the same with the taper's part of the $6 \times 6$ | 1.00 | 0.92 | 0.87 |
+| flanges shrink, web straight | 1.01 | 1.42 | 1.92 |
+
+No warning was given. A tapered closed box is within 2 % with the taper's part. Beams of other elements were not looked at.
+
+**How to reproduce.** The script in #594.
+
+**Root cause.** The change of the warping along the beam is left out. It does not vanish with shorter elements.
+
+**Fix.** `gbt_neighbours` is taken with `gbt=True` and no distortional modes; `TaperedCrossSectionModes.stiffness(0)` was right already. `with_taper` on an open section with GBT matrices and no distortional modes warns, and
+so does `align_gbt_pair` where two such sections differ at the station they share. No result moves.
+
+**Regression tests.** `tests/test_gbt_taper.py::test_an_open_section_that_keeps_its_shape_takes_its_neighbours` (two channels within 4 % of 3D bodies) and `test_only_open_sections_that_change_warn`.
+
+**Why the tests missed it.** The tapered beams of the tests were closed sections.
+
+**Similar code.** Sections with distortional modes and `gbt_neighbours` are right.
 
 ### GB-025
 
