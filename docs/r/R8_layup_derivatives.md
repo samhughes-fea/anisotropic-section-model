@@ -544,8 +544,9 @@ $\mathbf{A} = \mathbf{M}(\phi)^{-1}$ gives
 with $S'$ from laminate-constitutive-model's `transverse_shear_derivatives` (its R12.15–R12.16).
 These field rates enter $\mathbf{C}'$ and $\mathbf{B}'$ of (R8.7), with the shear energy
 $S\gamma^2$ and its rate, and the GBT stiffness, mass and geometric tensors by the product
-rule. The admissible space (inextensible, no membrane shear) and the rigid modes do not
-depend on $\phi$.
+rule. The admissible space moves with the laminates' own planes, which
+$\phi$ enters where a laminate is off its line ([R5](R5_gbt.md) section 3.18): a mode's rate then also has a part that
+keeps to the moved constraints, $\mathbf G\,\mathbf x' = -\mathbf G'\mathbf x$, and a rigid mode's warping follows too.
 
 ### 3.20 Walls that end at each other's faces
 

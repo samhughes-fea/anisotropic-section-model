@@ -7,10 +7,11 @@ Each frame node carries an in-plane displacement ``(dy, dz)``, an in-plane
 rotation ``beta`` (right-handed about ``x``) and an axial warping ``u``. On an
 element with tangent ``t`` and normal ``n = (-t_z, t_y)``:
 
-- tangential displacement ``v`` is linear in ``s``, normal displacement ``w`` is a
-  cubic Hermite in ``(n . d, beta)`` (``dw/ds = beta``), warping ``u`` is linear;
-- the Vlasov hypotheses hold: no hoop membrane strain (``dv/ds = 0``) and no
-  membrane shear (``du/ds + v = 0``).
+- normal displacement ``w`` is a cubic Hermite in ``(n . d, beta)`` (``dw/ds = beta``);
+- the Vlasov hypotheses hold at the laminate's own planes (``free_planes``): no hoop
+  force, ``dv/ds = e2 d2w/ds2``, and no shear flow, ``du/ds + v = 2 e6 dw/ds``. For a
+  laminate symmetric about its line both are on the line, ``v`` is constant along a
+  wall and ``u`` linear; elsewhere (R5 section 3.18) they follow ``w``.
 
 A mode is a nodal vector satisfying these constraints. Along the beam a mode
 ``k`` with amplitude ``a_k(x)`` displaces the walls by
@@ -21,7 +22,7 @@ so its wall strains, in the order of the 5 x 5 GBT wall law
 ``[eps_xx, gamma_xs, kappa_xx, kappa_ss, kappa_xs]``, are
 
     a_k'':  [u_k, 0, -w_k, 0, 0]
-    a_k' :  [0, u_k,s + v_k (= 0), 0, 0, -2 w_k,s]
+    a_k' :  [0, u_k,s + v_k (= 2 e6 w_k,s), 0, 0, -2 w_k,s]
     a_k  :  [0, 0, 0, -w_k,ss, 0]
 
 Mindlin walls (opt-in)
@@ -71,7 +72,7 @@ A surface load ``p = p_x e_x + p_s t + p_n n`` on a wall does work
 
 Public API
 ----------
-CrossSectionModes.
+CrossSectionModes, free_planes, ring_shear_stiffness.
 """
 
 from __future__ import annotations
@@ -115,6 +116,16 @@ def ring_shear_stiffness(laminate, model=None) -> float:
     """
     model = FSDTModel("equilibrium") if model is None else model
     return float(np.asarray(model.transverse_shear_matrix(laminate.laminate))[0, 0])
+
+
+def free_planes(laminate, law: npt.NDArray[np.float64]) -> Tuple[float, float]:
+    """``(e2, e6)``: the heights over the reference line at which a wall of a mode does not stretch
+    around the section and does not shear, ``B22 / A22`` and ``B66 / A66`` (the latter of the GBT
+    ``law``, where the hoop force is released). There ``v' = e2 theta'`` leaves no hoop force and
+    ``u' + v = e6 (w' + theta)`` no shear flow, so a wall bends about its laminate's own planes wherever
+    its line is drawn (D6 GB-025)."""
+    A, B = laminate.A(), laminate.B()
+    return float(B[1, 1] / A[1, 1]), float(law[1, 4] / law[1, 1])
 
 
 def _hermite(xi: float, le: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -178,6 +189,7 @@ class CrossSectionModes:
             self._shear = {lid: ring_shear_stiffness(lam, model) for lid, lam in analysis.laminates.items()}
         else:
             self._shear = {lid: 0.0 for lid in analysis.laminates}
+        self._planes = {lid: free_planes(lam, self._laws[lid]) for lid, lam in analysis.laminates.items()}
         self._build_frame()
 
     # ------------------------------------------------------------------ #
@@ -261,7 +273,12 @@ class CrossSectionModes:
         ``th`` is the rotation of the wall normal in the section plane (the node DOF ``beta``) and
         ``gam = w_s - th`` the transverse shear strain ``gamma_sn``; Kirchhoff walls have
         ``th = w_s``, ``th_s = w_ss`` and ``gam = 0``.
+
+        The wall neither stretches nor shears at its laminate's planes ``(e2, e6)`` (``free_planes``):
+        ``v' = e2 th'`` and ``u' + v = e6 (w' + th)`` along the element, so with ``lin`` for linear
+        between the ends ``v = lin(v) + e2 (th - lin(th))`` and ``u = lin(u) + (2 e6 - e2) (w - lin(w))``.
         """
+        e2, e6 = self._planes[e["wall"].laminate_id]
         t, n, le = e["t"], e["n"], e["le"]
         s = xi * le
         if self.wall_theory == "kirchhoff":
@@ -283,24 +300,45 @@ class CrossSectionModes:
             for key, sh in (("w", H), ("w_s", dH), ("w_ss", d2H), ("th", th), ("th_s", th_s), ("gam", gam)):
                 out[key][base:base + 2] += sh[2 * side] * n
                 out[key][base + 2] += sh[2 * side + 1]
+        if e2 or e6:
+            w, w_s, turn = self._from_chord(e, xi, out)
+            out["v"] += e2 * turn
+            out["u"] += (2.0 * e6 - e2) * w
+            out["u_s"] += (2.0 * e6 - e2) * w_s
         return out if e["T"] is None else {key: row @ e["T"] for key, row in out.items()}
 
-    def _field_rates(self, e: Dict, xi: float, dphi: float) -> Dict[str, np.ndarray]:
+    @staticmethod
+    def _from_chord(e: Dict, xi: float, f: Dict[str, np.ndarray]) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Rows of ``w``, ``w_s`` and ``th`` of an element less what is linear between its ends' (``f`` before ``e["T"]``)."""
+        w, w_s, turn = f["w"].copy(), f["w_s"].copy(), f["th"].copy()
+        for base, Lv, dL in ((0, 1.0 - xi, -1.0 / e["le"]), (4, xi, 1.0 / e["le"])):
+            w[base:base + 2] -= Lv * e["n"]
+            w_s[base:base + 2] -= dL * e["n"]
+            turn[base + 2] -= Lv
+        return w, w_s, turn
+
+    def _field_rates(self, e: Dict, xi: float, dphi: float, dplanes: Tuple[float, float] = (0.0, 0.0)) -> Dict[str, np.ndarray]:
         """Rates of the rows of ``_fields`` for a change ``dphi`` of the element's ``phi = 6 D / S``
-        (Mindlin walls; the rows of ``u``, ``u_s`` and ``v`` do not depend on it).
+        (Mindlin walls) and ``dplanes`` of its laminate's planes ``(e2, e6)``, which move ``v``, ``u`` and ``u_s``.
 
         ``A = M(phi)^-1`` gives ``A' = -A M' A`` with ``M'`` the ``phi`` entries of ``M``, and
         ``gamma = -phi a_3`` gives ``gamma' = -(phi' A_3 + phi A_3')``."""
         out = {k: np.zeros(8) for k in ("u", "u_s", "v", "w", "w_s", "w_ss", "th", "th_s", "gam")}
+        lid = e["wall"].laminate_id
+        (e2, e6), (de2, de6) = self._planes[lid], dplanes
+        if de2 or de6:
+            w, w_s, turn = self._from_chord(e, xi, self._fields(dict(e, T=None), xi))
+            out["v"] += de2 * turn
+            out["u"] += (2.0 * de6 - de2) * w
+            out["u_s"] += (2.0 * de6 - de2) * w_s
         if self.wall_theory == "kirchhoff" or dphi == 0.0:
-            return out
+            return out if e["T"] is None else {key: row @ e["T"] for key, row in out.items()}
         n, le = e["n"], e["le"]
         s = xi * le
         A = e["cubic"]
         dMm = np.zeros((4, 4))
         dMm[1, 3] = dMm[3, 3] = dphi
         dA = -A @ dMm @ A
-        lid = e["wall"].laminate_id
         phi = 6.0 * self._laws[lid][3, 3] / self._shear[lid]
         H = np.array([1.0, s, s**2, s**3]) @ dA
         dH = np.array([0.0, 1.0, 2 * s, 3 * s**2]) @ dA
@@ -311,6 +349,9 @@ class CrossSectionModes:
             for key, sh in (("w", H), ("w_s", dH), ("w_ss", d2H), ("th", th), ("th_s", th_s), ("gam", gam)):
                 out[key][base:base + 2] += sh[2 * side] * n
                 out[key][base + 2] += sh[2 * side + 1]
+        out["v"] += e2 * out["th"]
+        out["u"] += (2.0 * e6 - e2) * out["w"]
+        out["u_s"] += (2.0 * e6 - e2) * out["w_s"]
         return out if e["T"] is None else {key: row @ e["T"] for key, row in out.items()}
 
     # ------------------------------------------------------------------ #
@@ -321,12 +362,30 @@ class CrossSectionModes:
         G = np.zeros((2 * len(self._elements), self.n_frame_dof))
         for r, e in enumerate(self._elements):
             d = self._element_dofs(e)
+            e2, e6 = self._planes[e["wall"].laminate_id]
             f0, f1 = self._fields(e, 0.0), self._fields(e, 1.0)
-            G[2 * r, d] = f1["v"] - f0["v"]           # inextensible in s
-            G[2 * r + 1, d] = f0["u_s"] + f0["v"]     # no membrane shear (v constant)
+            G[2 * r, d] = f1["v"] - f0["v"] - e2 * (f1["th"] - f0["th"])                   # no stretch at e2
+            G[2 * r + 1, d] = f0["u_s"] + f0["v"] - e6 * (f0["w_s"] + f0["th"])            # no shear at e6, here and so all along
         # rows of unit length: the no-shear rows carry 1 / le, and a tolerance set by the
         # shortest wall would admit vectors that violate the others (GB-005)
         return G / np.linalg.norm(G, axis=1)[:, None]
+
+    def _constrained_rates(self, lid: int, dphi: float, dplanes: Tuple[float, float], X: npt.NDArray[np.float64]
+                           ) -> npt.NDArray[np.float64]:
+        """``dG X``: what a change of laminate ``lid``'s ring shear and planes adds to the constraints on the
+        nodal vectors ``X``, in the rows of ``_constraints``."""
+        out = np.zeros((2 * len(self._elements), X.shape[1]))
+        (de2, de6), (e2, e6) = dplanes, self._planes[lid]
+        for r, e in enumerate(self._elements):
+            if e["wall"].laminate_id != lid:
+                continue
+            q = X[self._element_dofs(e)]
+            f0, f1 = self._fields(e, 0.0), self._fields(e, 1.0)
+            r0 = self._field_rates(e, 0.0, dphi, dplanes)
+            rows = (f1["v"] - f0["v"] - e2 * (f1["th"] - f0["th"]), f0["u_s"] + f0["v"] - e6 * (f0["w_s"] + f0["th"]))
+            out[2 * r] = -de2 * (f1["th"] - f0["th"]) @ q / np.linalg.norm(rows[0])
+            out[2 * r + 1] = (r0["u_s"] + r0["v"] - de6 * (f0["w_s"] + f0["th"]) - e6 * (r0["w_s"] + r0["th"])) @ q / np.linalg.norm(rows[1])
+        return out
 
     @cached_property
     def _admissible(self) -> npt.NDArray[np.float64]:
@@ -428,12 +487,17 @@ class CrossSectionModes:
         lam = np.einsum("ik,ik->k", Yb, Yb) / np.einsum("ik,ik->k", Yc, Yc)
         return lam, X
 
+    def _own_v(self, e: Dict, f: Dict[str, np.ndarray]) -> np.ndarray:
+        """The row of ``v`` on the laminate's own hoop plane, which is linear along the element."""
+        return f["v"] - self._planes[e["wall"].laminate_id][0] * f["th"]
+
     def _normalise(self, X: np.ndarray) -> np.ndarray:
-        """Scale each column to unit largest in-plane displacement; its largest frame component positive."""
+        """Scale each column to unit largest in-plane displacement, of the laminates' own hoop planes
+        (``free_planes``) so that it does not hang on the lines; its largest frame component positive."""
         peak = np.zeros(X.shape[1])
         for e, f, _, _ in self._gauss():
             q = X[self._element_dofs(e)]
-            peak = np.maximum(peak, np.maximum(np.abs(f["v"] @ q), np.abs(f["w"] @ q)))
+            peak = np.maximum(peak, np.maximum(np.abs(self._own_v(e, f) @ q), np.abs(f["w"] @ q)))
         X = X / peak
         return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
 
@@ -775,7 +839,7 @@ class CrossSectionModes:
     def _motion_map(self) -> npt.NDArray[np.float64]:
         """The frame DOFs' in-plane displacement ``(y, z)`` at three points of each frame element, weighted
         so that its sum of squares is the mean square over the walls. The points are material
-        ones, so sections with the same walls compare point by point (``gbt_alignment.metric_turn``)."""
+        ones, on the laminates' own hoop planes, so sections with the same walls compare point by point (``gbt_alignment.metric_turn``)."""
         xg, wg = np.polynomial.legendre.leggauss(3)
         out = np.zeros((6 * len(self._elements), self.n_frame_dof))
         for k, e in enumerate(self._elements):
@@ -783,7 +847,7 @@ class CrossSectionModes:
             for i, (x, w) in enumerate(zip(xg, wg)):
                 f = self._fields(e, 0.5 * (1.0 + x))
                 out[np.ix_([6 * k + 2 * i, 6 * k + 2 * i + 1], d)] += np.sqrt(0.5 * w * e["le"]) * (
-                    np.outer(e["t"], f["v"]) + np.outer(e["n"], f["w"]))
+                    np.outer(e["t"], self._own_v(e, f)) + np.outer(e["n"], f["w"]))
         return out / np.sqrt(sum(e["le"] for e in self._elements))
 
     def alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float = 1.0) -> "GBTFields":
