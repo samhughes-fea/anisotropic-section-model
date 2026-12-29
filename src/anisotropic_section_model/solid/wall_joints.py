@@ -294,7 +294,7 @@ class WallJoints(WallShape):
                                       f"meet in threes, as at the points {points}: what the taper adds hangs on the length of the elements "
                                       "there (D6 SM-045). Use corners='rigid' or a 2D mesh, SectionMesh.from_thin_walled")
 
-    def with_rigid_corners(self) -> "SectionMesh":
+    def _with_rigid_corners(self) -> "SectionMesh":
         if not (self.corner_laws or self.joint_laws):
             return self
         return replace(self, corner_laws={}, joint_laws={}, thickens=False, _leaning=None)

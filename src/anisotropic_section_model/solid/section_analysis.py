@@ -879,7 +879,7 @@ class SolidSectionAnalysis:
     @cached_property
     def _held_angles(self) -> Optional["SolidSectionAnalysis"]:
         """The same walls with joints that keep their angles, where the mesh has joints that do not. ``None`` otherwise."""
-        rigid = self.mesh.with_rigid_corners()
+        rigid = self.mesh._with_rigid_corners()
         if rigid is self.mesh:
             return None
         k = self.initial_curvature

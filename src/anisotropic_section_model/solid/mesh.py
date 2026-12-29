@@ -250,7 +250,7 @@ class SectionMesh:
         """This mesh with some fields changed, and what follows from them (``WallMesh``: its corners' laws)."""
         return replace(self, **changes)
 
-    def with_rigid_corners(self) -> "SectionMesh":
+    def _with_rigid_corners(self) -> "SectionMesh":
         """This mesh, or for a ``WallMesh`` whose corners change their angles the same walls with corners that do not."""
         return self
 
