@@ -178,7 +178,6 @@ class CrossSectionModes:
             self._shear = {lid: ring_shear_stiffness(lam, model) for lid, lam in analysis.laminates.items()}
         else:
             self._shear = {lid: 0.0 for lid in analysis.laminates}
-        self._deviations: Dict[int, Tuple[np.ndarray, np.ndarray]] = {}    # of _arm_deviation
         self._build_frame()
 
     # ------------------------------------------------------------------ #
@@ -533,26 +532,60 @@ class CrossSectionModes:
             np.add.at(E, np.ix_(d, d), g.weight * g.K[1, 1] * np.outer(row, row))
         return 0.5 * (E + E.T)
 
-    def _arm_deviation(self, p: int) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-        """``(J, dK)`` for the first ``p`` warping fields of a section whose walls end at faces.
+    @cached_property
+    def _uniform_warping(self) -> npt.NDArray[np.float64]:
+        """``M`` (n_sv, 6): the amplitudes of the warping fields in a uniform beam per unit ``psi6``, for a section whose walls end
+        at faces.
 
-        The beam strains ``psi`` alone put the arms at the beam's shear strains, and the
-        amplitudes ``M psi`` of the Saint-Venant warping are what goes with them. The amplitudes are
-        free of ``psi`` in a beam (zero at a clamped end), and there the arms follow the
-        warping: ``J`` (3, 6 + p) is the change ``Gamma (b - M psi)`` of the arms' shear strains per
-        ``[psi6, b]``. ``dK`` (6 + p, 6 + p) is what it adds to the walls' shear energy. The
-        flow through an arm, free of shear, does the work that the rest of the section's
-        stress lacks on such a change, so only the change's own stress counts (R5 section 3.13)."""
-        if p not in self._deviations:
-            an = self.analysis
-            Om, n = self._warping_basis[0][:, :p], an.n_dof
-            Ew, R = an._matrices["E"], an._matrices["R"].copy()
-            R[:, 3:6] = R[:, 3:6] @ self._shear_reach
-            G = Om[:n].T @ (Ew @ Om[:n])
-            free = np.hstack([np.linalg.solve(G, Om[:n].T @ R), np.eye(p)])      # b - M psi
-            dE = Om.T @ self._shear_warping_stiffness @ Om - G
-            self._deviations[p] = (Om[n:] @ free, free.T @ (0.5 * (dE + dE.T)) @ free)
-        return self._deviations[p]
+        They are the Saint-Venant warping in the basis, whose columns are ``A``-orthogonal, and the rest of that warping
+        is a plane field ``y`` or ``z``, which shears the walls as ``gamma_xy`` and ``gamma_xz`` do. So the walls
+        are at the strains ``P0`` of the Saint-Venant solution plus that shear, where the beam is at ``psi6``. Laminates with
+        coupled stretch and shear make the two differ under an axial force and moments too (R5 section 3.13)."""
+        an, sol, A = self.analysis, self.analysis._solution, self._axial_warping_stiffness
+        Om, plane = self._warping_basis[0][:, :self._warping_basis[1]], an._rigid_warping
+        W = np.vstack([sol["W0"], sol["P0"][3:6]]) @ an.stiffness
+        walls, reach = sol["P0"] @ an.stiffness, np.eye(6)
+        walls[3:5] += np.linalg.solve(plane.T @ A @ plane, plane.T @ A @ W)[1:]
+        reach[3:, 3:] = self._shear_reach
+        return np.linalg.solve(Om.T @ A @ Om, Om.T @ A @ W) @ np.linalg.solve(walls, reach)
+
+    def _warping_lag(self, p: int) -> npt.NDArray[np.float64]:
+        """``(p, 6 + p)``: the lag ``b - M psi`` of the first ``p`` warping amplitudes behind a uniform beam's
+        (``_uniform_warping``), per ``[psi6, b]``."""
+        lag = np.hstack([np.zeros((p, 6)), np.eye(p)])
+        lag[:len(self._uniform_warping), :6] = -self._uniform_warping
+        return lag
+
+    def _arm_shear(self, p: int) -> npt.NDArray[np.float64]:
+        """``(3, 6 + p)``: the shear strains by which the arms of walls that end at faces leave the beam's, per ``[psi6, b]``.
+
+        The beam strains ``psi`` alone put the arms at the beam's shear strains, and the amplitudes
+        ``M psi`` of the Saint-Venant warping are what goes with them. The amplitudes are free of
+        ``psi`` in a beam (zero at a clamped end), and there the arms follow the warping, by
+        ``Gamma (b - M psi)`` (R5 section 3.13)."""
+        return self._warping_basis[0][self.analysis.n_dof:, :p] @ self._warping_lag(p)
+
+    def _lag_work(self, energy: npt.NDArray[np.float64], p: int) -> npt.NDArray[np.float64]:
+        """What the walls' strain energy ``energy`` counts too much where walls end at faces: the work of a Saint-Venant
+        stress on the lag ``b - M psi`` of the warping. The flow runs on through the arms, which do not shear, and does no work over wall
+        and arm together (R5 section 3.13).
+
+        With ``s``, ``v`` and ``c`` the wall strains of the uniform beam, of ``b'`` and the modes, and of the lag, the
+        stress of ``s + v`` is that of a uniform beam with the same section forces, at the beam strains
+        ``psi + (s . s)^-1 (s . v)``, and a rest without any. Only the first is left out, so the stiffness
+        is a sum of squares and never negative."""
+        n = len(energy)
+        if not p or self._n_field == self.analysis.n_dof:
+            return np.zeros((n, n))
+        at, rest = np.r_[:6, 6 + p:6 + 2 * p], np.r_[6:6 + p, 6 + 2 * p:n]
+        lag = self._warping_lag(p)
+        uniform = np.vstack([np.eye(6), -lag[:, :6]]).T @ energy[at]
+        ss = uniform[:, at] @ np.vstack([np.eye(6), -lag[:, :6]])
+        on = np.zeros((6, n))
+        on[:, at] = uniform[:, 6 + p:6 + 2 * p] @ lag
+        psi = np.zeros((6, n))
+        psi[:, :6], psi[:, rest] = np.eye(6), np.linalg.solve(ss, uniform[:, rest])
+        return psi.T @ on + on.T @ psi
 
     @cached_property
     def _warping_basis(self) -> Tuple[npt.NDArray[np.float64], int, npt.NDArray[np.float64]]:
@@ -683,12 +716,17 @@ class CrossSectionModes:
         """
         X = self._check(n_modes)
         Om = self._check_warping(n_shear)
+        K = self._wall_energy(X, Om)
+        return K - self._lag_work(K, Om.shape[1])
+
+    def _wall_energy(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
+        """The strain energy of the walls and of the slips under them, per strain of ``stiffness``."""
         m, p = X.shape[1], Om.shape[1]
         n = 6 + 2 * p + 3 * m
         K = np.zeros((n, n))
         o_a = 6 + 2 * p + 2 * m
         for g in self.analysis._gauss_points:
-            H, e = self._strain_map(g, X, Om, arms=False)
+            H, e = self._strain_map(g, X, Om)
             lid = e["wall"].laminate_id
             K += g.weight * H.T @ self._laws[lid] @ H
             if self._shear[lid] > 0.0:
@@ -698,14 +736,7 @@ class CrossSectionModes:
         for g in self.analysis._foot_points:      # the buried ends that slip (thin_walled.junctions)
             slip = g.B_local[1] @ Om[g.dofs]
             K[6 + p:6 + 2 * p, 6 + p:6 + 2 * p] += g.weight * g.K[1, 1] * np.outer(slip, slip)
-        self._add_arm_stiffness(K, p)
         return 0.5 * (K + K.T)
-
-    def _add_arm_stiffness(self, K: np.ndarray, p: int) -> None:
-        """Adds ``dK`` of ``_arm_deviation`` to a stiffness of ``p`` warping amplitudes."""
-        if p and self._n_field > self.analysis.n_dof:
-            at = np.r_[:6, 6 + p:6 + 2 * p]
-            K[np.ix_(at, at)] += self._arm_deviation(p)[1]
 
     @cached_property
     def _shear_reach(self) -> npt.NDArray[np.float64]:
@@ -769,9 +800,8 @@ class CrossSectionModes:
                 break
         return W[:, kept], Psi, A[np.ix_(kept, kept)], kept
 
-    def _strain_map(self, g, X, Om, arms: bool = True) -> Tuple[npt.NDArray[np.float64], Dict]:
-        """``H`` (5, 6 + 2p + 3m): GBT wall strains per strain of ``stiffness`` at a section point.
-        ``arms=False`` leaves the arms of walls that end at faces at the beam's shear strains (``_arm_deviation``)."""
+    def _strain_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:
+        """``H`` (5, 6 + 2p + 3m): GBT wall strains per strain of ``stiffness`` at a section point."""
         m, p = X.shape[1], Om.shape[1]
         n = 6 + 2 * p + 3 * m
         o_a = 6 + 2 * p
@@ -790,8 +820,8 @@ class CrossSectionModes:
         H[4, o_a + m:o_a + 2 * m] = -((f["w_s"] + f["th"]) @ q)
         H[3, o_a + 2 * m:] = -(f["th_s"] @ q)
         H[:, 3:6] = H[:, 3:6] @ self._shear_reach
-        if arms and p and g.arm_shear is not None:
-            H[1, np.r_[:6, 6 + p:o_a]] += g.arm_shear @ self._arm_deviation(p)[0]
+        if p and g.arm_shear is not None:
+            H[1, np.r_[:6, 6 + p:o_a]] += g.arm_shear @ self._arm_shear(p)
         return H, e
 
     def wall_strain_map(self, wall_id: int, s: float, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:

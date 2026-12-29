@@ -73,6 +73,7 @@ requests.
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the warping shear and GBT shear stiffnesses grow with the number of elements | Fixed | #541 | – |
 | [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Open | – | – |
+| [GB-017](#gb-017) | restrained torsion | The Benscoter couplings of the warping deviation with the beam strains depend on where a wall's line is drawn | Open for the default; fixed for `junctions="faces"` | #541 | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1469,6 +1470,10 @@ goes as one over the element's length.
 warping jumps beside a joint (R4 section 2, R5 section 3.13). The shear of an arm that follows the amplitudes and not the beam strains counts
 with its own stress only: the walls' flow runs on through the arm, which does not shear, and does no work on it.
 
+The first version of the fix left out the work between an arm's shear and the axial strains of the warping and the modes, which laminates that couple stretch with
+shear have, and compared the amplitudes with others than the uniform beam's. The GBT stiffness was then negative for some states on 12 of 100 random
+closed sections with such laminates (balanced ones were not affected). It was never released. The stiffness is now a sum of squares by construction (R5.15a).
+
 | Box above, elements per wall | before: 1, 4, 16 | after: 1, 4, 16 |
 |---|---|---|
 | Benscoter warping shear stiffness [N m^2] | 4.16e7, 4.99e7, 8.40e7 | 4.143e7 at all three |
@@ -1486,6 +1491,7 @@ the arms' rate along the beam to the beam strains; it goes with the amplitudes n
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: one to sixteen elements per wall, upright and leaning webs; the GBT section
 with its warping free is the 6 x 6; the warping shear stiffness against the 2D section; tapered GBT sections in pieces.
+`tests/test_faces_coupled_laminates.py`: the GBT stiffness of random sections with tilted, unbalanced plies has no negative eigenvalue.
 
 **Stored results.** No judged tidalshell result changes. None in this repository uses the option.
 
@@ -1511,6 +1517,32 @@ well as along it, so the deviation also has a twisting strain, $\kappa_{xs} = -d
 **Stored results.** Not known yet.
 
 **Similar code.** Whether the GBT stiffness leaves out the same part is not known yet.
+
+### GB-017
+
+**Status:** Fixed for `junctions="faces"` in #541, open for the default, found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)).
+
+**Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Those between and earlier ones: not run. The default is affected.
+
+**Symptom.** `benscoter_stiffness[6, :6]`, the couplings of the warping deviation `d` with the six beam strains, are wrong where a laminate is offset from its
+reference line, and depend on where the line is drawn. On a made-up box without symmetry, 1 m by 0.25 m with walls of 6 to 30 mm, over the
+square root of the two diagonal entries, they are up to 0.13 off the 2D section's. With balanced laminates they should be zero and are up to 0.07. The $6 \times 6$ and
+the diagonal are not affected.
+
+**Evidence.** The table in #561.
+
+**Root cause.** The work of the beam strains' stress on $d$ was summed over the walls' lines. That leaves out what the walls' bending moments do on the warping
+through their thickness, and with `junctions="faces"` what the flow does over the rigid arms.
+
+**Fix.** With `junctions="faces"` the couplings follow from equilibrium (R4.1b). The default is not changed yet, because its results move.
+
+**Stored results.** None use the option.
+
+**Why the tests missed it.** They compared the diagonal of the $8 \times 8$, or sections with symmetry, where most couplings are zero.
+
+**Similar code.** The 2D section has the couplings from its own fields. The GBT section holds the rate of the axial stress in its amplitudes.
+
+**Regression tests.** `tests/test_faces_coupled_laminates.py::test_the_benscoter_couplings_are_the_2d_sections`.
 
 ## Closed forms (CF)
 
