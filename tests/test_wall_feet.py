@@ -200,6 +200,7 @@ def test_a_joint_without_room_is_tied():
     assert SectionMesh.from_thin_walled(section, laminates, elements_along=2).ties
 
 
+<<<<<<< HEAD
 def _four(corners, walls):
     return MidlineGeometry(dict(enumerate(corners, 1)), [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)]), dict(enumerate(walls, 1))
 
@@ -277,3 +278,38 @@ def test_straining_corners_of_two_offsets():
         box, laminates = _four([(0.0, 0.0), (1.0, 0.0), (1.0, 0.4), (0.0, 0.4)], [WallLaminate(plies, offset=1e-3 * o) for o in offsets])
         rigid, straining = (SolidSectionAnalysis(WallMesh.from_thin_walled(box, laminates, corners=c)).stiffness[5, 5] for c in ("rigid", "straining"))
         assert straining == pytest.approx(rigid, rel=1e-3)
+=======
+@pytest.mark.parametrize("offsets", [(-1, 0, 0, 0), (0, 0, 1, 0), (1, -1, 1, -1), (1e-3, 0, 0, 0)])
+def test_a_corner_of_two_offsets_is_never_left_open(offsets):
+    """Walls of one stack whose laminates sit at different offsets [mm]: mitred, their plies would not meet and nothing else would join
+    them, so the box is refused (SM-048). Standing on each other's faces or tied, the walls make a closed box, whose torsional
+    stiffness is within 2 % of thin walls'. With one offset for all it is mitred."""
+    box = MidlineGeometry({1: (0.0, 0.0), 2: (1.0, 0.0), 3: (1.0, 0.4), 4: (0.0, 0.4)}, [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)])
+
+    def gj(offsets, junctions):
+        laminates = {i: _wall(3e-3, offset=1e-3 * o) for i, o in enumerate(offsets, 1)}
+        mesh = SectionMesh.from_thin_walled(box, laminates, elements_along=6, junctions=junctions)
+        assert mesh.n_parts() == 1
+        return SolidSectionAnalysis(mesh).stiffness[5, 5] / ThinWalledSectionAnalysis(box, laminates).stiffness[5, 5]
+
+    points = ", ".join(str(p) for p in range(1, 5) if offsets[p - 1] != offsets[p - 2])
+    for junctions in ("auto", "mitre"):
+        with pytest.raises(ValueError, match=f"section points {points} cannot be mitred"):
+            gj(offsets, junctions)
+        assert gj((1, 1, 1, 1), junctions) == pytest.approx(1.0, abs=0.02)
+    for junctions in ("butt", "tie"):
+        assert gj(offsets, junctions) == pytest.approx(1.0, abs=0.02)
+
+
+@pytest.mark.parametrize("offset", [1e-3, 2e-3])
+def test_offsets_that_differ_by_whole_plies_are_refused_too(offset):
+    """Some of the two walls' nodes meet there, so less stiffness is lost and the fault is harder to see (SM-048). The corner law
+    of straining corners is solved on such a mesh as well."""
+    corner = MidlineGeometry({1: (0.0, 0.0), 2: (0.3, 0.0), 3: (0.3, 0.2)}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)])
+    laminates = {1: _wall(1e-3, 1e-3, 1e-3), 2: _wall(1e-3, 1e-3, 1e-3, offset=offset)}
+    with pytest.raises(ValueError, match="section points 2 cannot be mitred"):
+        SectionMesh.from_thin_walled(corner, laminates)
+    with pytest.raises(ValueError, match='corners="rigid"'):
+        WallMesh.from_thin_walled(corner, laminates, corners="straining")
+    WallMesh.from_thin_walled(corner, laminates)
+>>>>>>> origin/main
