@@ -20,15 +20,17 @@ permissions:
   contents: read
 
 concurrency:
-  # A label other than full-ci gets a group of its own, so it cancels nothing.
-  group: tests-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && format('-{0}', github.run_id) || '' }}
+  # A label other than full-ci gets a group of its own, so it cancels nothing. So do
+  # the nightly and manual runs: GitHub keeps one waiting run per group, and a push to
+  # main would replace a nightly run that waits.
+  group: tests-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && format('-{0}', github.run_id) || '' }}${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && format('-{0}', github.event_name) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   tests:
     # A label other than full-ci starts no new run.
     if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@2df95cc818c0b19c30125cd3b4752cdb8442bb3a # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-tests.yml@915c47c2a3431bfeb0a48fa3c472efd01ea37844 # pinned by the sync
     with:
       package: "anisotropic_section_model"
       python: '["3.11", "3.12"]'
@@ -41,3 +43,5 @@ jobs:
       dist: "worksteal"
       coverage-floor: 0
       examples-shards: 4
+      test-shards: 3
+      guidelines-ref: "915c47c2a3431bfeb0a48fa3c472efd01ea37844"
