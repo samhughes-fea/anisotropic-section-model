@@ -72,7 +72,7 @@ requests.
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the warping shear and GBT shear stiffnesses grow with the number of elements | Fixed | #541 | – |
-| [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #PRN | – |
+| [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #549 | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -296,7 +296,7 @@ along the pieces under it (`junctions.trimmed_walls`). Where a wall really has n
 is, now with a `UserWarning` that names the section points. Where it is only the bend of the two walls that carry on that has no room, a web there still
 ends at their face. What remains uncut: a wall that
 keeps less than a fifth of its whole length, one that turns by more than 30° within the depth of the cut, and three or more walls with no two that
-carry on, or two walls within about 17° of each other. The last kind gave no warning at first; since #541 it does, with no result moved, and since #PRN only where the two walls' overlap is at least 0.1 % of the walls' area. A warning and not an error, because sections with such a joint
+carry on, or two walls within about 17° of each other. The last kind gave no warning at first; since #541 it does, with no result moved, and since #549 only where the two walls' overlap is at least 0.1 % of the walls' area. A warning and not an error, because sections with such a joint
 have been solved so far, and the rest of the section is trimmed. Sections whose joints all had room keep their results
 bit for bit.
 
@@ -1488,7 +1488,7 @@ with its warping free is the 6 x 6; the warping shear stiffness against the 2D s
 
 ### GB-015
 
-**Status:** Fixed in #PRN, found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). Defaults moved.
+**Status:** Fixed in #549, found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). Defaults moved.
 
 **Affected versions.** 0.22.0, 0.23.0, 0.24.0 and 0.25.0, all run, with the same number. Earlier ones: not run. The default is affected.
 
