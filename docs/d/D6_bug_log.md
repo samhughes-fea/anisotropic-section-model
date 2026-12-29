@@ -1814,8 +1814,8 @@ lag, keeps this one, and is right at both angles.
 **Root cause.** The field's shear energy grows with the square of the angle, and a field below a fixed share is left out. The derivative holds the fields of the section as it is. A new field changes the beam at first order, because its stiffness goes to zero with it.
 With the vanished field put in by hand the jump of #607's channel falls from 6.7e-4 to 3e-7.
 
-**Fix.** None yet: which field is missing depends on the ply that turns, so the section alone cannot know it. Until then `gbt_section_derivative` warns, and `missing_warping_fields` counts the fields that a turn brings. It found every case above 0.05 % of 128 channels, boxes, L and I. It also counts fields that hardly matter: a third of
-the sections it found were less than 0.05 % off.
+**Fix.** None yet: which field is missing depends on the ply that turns, so the section alone cannot know it. Until then `gbt_section_derivative` warns, and `missing_warping_fields` counts the fields that a turn brings. It found every case above 0.05 % of 128 channels, boxes, L and I. It also counts fields that hardly matter: 41 of
+the 100 sections it found were less than 0.05 % off.
 
 **Way round.** The mean of the beam's derivatives with the ply 0.1° to either side: within 0.06 % on eight of these sections. One side alone can be 11 % off, and all shear-lag modes do not help. A central difference needs steps of 0.1° or more, since round-off in the
 weak field moves the compliances by 4e-7.
