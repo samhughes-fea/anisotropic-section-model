@@ -87,7 +87,11 @@ def align_mode_basis(reference, section) -> Tuple[Any, dict]:
     """
     ref, mb = _basis(reference), _basis(section)
     if ref.n != mb.n:
-        raise ValueError(f"the two bases carry different numbers of fields ({ref.n} and {mb.n})")
+        warping = [sum(lab.kind == "gbt_warping" for lab in b.labels) for b in (ref, mb)]
+        hint = (f": they have {warping[0]} and {warping[1]} axial warping fields, so build both with "
+                f"n_warping={min(warping)} (mode_basis_warping= of SectionAnalysis.from_solid)"
+                if warping[0] != warping[1] else "")
+        raise ValueError(f"the two bases carry different numbers of fields ({ref.n} and {mb.n}){hint}")
     if ref.frame != mb.frame:
         raise ValueError(f"the two bases are in different frames ({ref.frame} and {mb.frame})")
     S_ref, S = mode_basis_signature(ref), mode_basis_signature(mb)
