@@ -287,6 +287,85 @@ section's derivative, so a station given `with_taper` has the exact derivative o
 holds. A section solved on its tapered beam (section 3.5) needs none of this: its derivative
 comes from its own operators ([R8](R8_layup_derivatives.md) section 3.9).
 
+### 3.9 How fast a section may change
+
+**The solved taper.** Sections 3.5 and 3.6 expand the warping in the taper. The warping includes the
+section's change of shape in its own plane, and the expansion takes it as that of a very long beam,
+in which each station deforms as if its neighbours did the same. That holds while the section changes
+slowly against its end effects: with
+
+\begin{equation*}
+\rho = \frac{\max|\mathbf r' - \text{rigid motion}|}{\max|\mathbf r|},
+\qquad
+\lambda = \min|\lambda_k| ,
+\tag{R9.14}
+\end{equation*}
+
+the relative rate of the shape and the slowest decay rate of the section ([R13](R13_section_spectrum.md)),
+$\rho$ has to be small against $\lambda$. Bending a thin wall is easy, so a thin closed tube has a slow
+$\lambda$, and little holds its shape. Where the walls' thickness changes round the section, the taper also loads
+that change of shape under every section force. The solved compliances then grow far beyond the body's.
+
+A made-up tube shows it: an ellipse 18 m long, round and 0.8 m wide at the root, widening smoothly from 1.6 m to
+3.6 m to a chord of 1.7 m and a depth of 0.6 m, then tapering to 0.6 m by 0.12 m; $E$ = 70 GPa, $\nu = 0$,
+6 mm walls, four times that over the middle third of the chord and twice near its ends. At 2.15 m, near the
+greatest chord slope (0.68), $\rho$ = 0.55 and $\lambda$ = 0.51 per metre. Scaling the rates there gives these
+compliances, over the prismatic section's:
+
+| Part of the rates | $\rho/\lambda$ | $M_z$, first order | $M_z$, second | Twist, first order | Twist, second |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.07 | 9.13 | 2.14 | 238 | 3.8 |
+| 1/2 | 0.53 | 1.10 | 1.09 | 8.2 | 3.4 |
+| 1/4 | 0.27 | 1.014 | 1.015 | 3.9 | 4.5 |
+| 1/8 | 0.13 | 1.003 | 1.003 | 3.5 | 5.6 |
+| 1/16 | 0.07 | 1.001 | 1.001 | 2.2 | 2.7 |
+
+As the taper goes to zero the change goes as its square, as it should. At the full taper the compliances do not only
+grow, they peak sharply at a few stations: with 48 walls round the tube, $M_z$ at 2.15 m is 39 times that of (R9.4), and
+6 times at 2.05 m. So the tube's tip deflection under its own weight depends on where the integration points fall. Over a
+shell model's whose sections keep their shape it is 1.4 to 2.0 edgewise with the first order (44 and 48 walls, 4 to 32
+points on the ramp, no trend towards one value), 1.2 to 1.5 with the second, and 1.01 with (R9.4). With the walls all 6 mm thick the first order gives 1.01, although $\rho/\lambda$ is the
+same: the taper then hardly loads the change of shape in bending.
+
+With `taper_order=2` the change of the taper itself, $\mathbf r''$ (`taper_accelerations`), enters as well, and has to be
+small against $\lambda^2$. It is greatest where a taper starts and ends, where the rate is small: at 1.61 m, 10 mm into the
+ramp, it is four to five times $\lambda^2$ and the solved axial compliance is 20 times the prismatic one on a 2D mesh and
+$10^7$ times on `WallMesh`. Below a twentieth of $\lambda^2$ both change every compliance but the twist by less than 0.3 %. The measure of $\mathbf r''$ by (R9.14) is an
+inverse length squared, so its root counts as a $\rho$.
+
+The solve warns where $\rho > 0.1\,\lambda$ and, for some section force, the taper's own warping has more than a tenth of
+the prismatic section's energy. The tests of sections 3.5 and 3.6 are below $\rho/\lambda = 0.09$. The sandwich beam compared with OpenSG (`benchmarks/opensg_same_mesh`, depth slope 0.10) warns at 0.10 to 0.11, where its solved bending
+is still within 1.2 % of OpenSG's segment, and one box of example 42, with very thin webs, at 0.14. The limit is a judgement: the
+bending compliances above are still right at 0.13, the twist is not converged at 0.07. A section
+without the warning can still be some tens of per cent off in twist if its walls are very thin.
+
+**The Resal coupling.** (R9.4) keeps the section's shape, so this limit is not its own. Its own is that it leaves out what
+the inclined walls do beyond the first order. The largest slope does not tell how much that is. Two tubes whose chord slope
+reaches 0.86 show it, solved as beams under their own weight and compared with shells whose sections keep their shape.
+The first is the tube above, with its chord rising to 1.95 m. The second is 9 m long, round and 0.8 m wide up to
+0.6 m, 1.6 m by 0.4 m at 2 m, and 0.6 m by 0.1 m at the tip, with walls of 30, 60 and 120 mm. At a fifth of the length
+(R9.4) gives 0.98 of the shell's flapwise deflection on the first and 0.90 on the second, where the depth falls by
+up to 0.43 m per metre close to the root. Walls a fifth as thick give 0.90 too, so it is not their thickness.
+
+What tells is how much the coupling changes the result. Over 20 such tubes (ramps 1 to 4 m long, chords of 0.5 to 1.95 m,
+depths of 0.25 to 0.8 m at the ramp's end, equal and unequal walls), edgewise and flapwise, at the ramp's middle and end, a fifth of
+the length and the tip:
+
+| The coupling changes the deflection by | Error left, against the shell |
+|---|---|
+| less than 10 % | up to 7 % |
+| 10 to 25 % | up to 15 %, at most two thirds of the change |
+| more than 25 % | up to 28 %, a fifth to a half of the change |
+
+The error mostly runs past the shell: where the coupling stiffens the beam, the beam is too stiff. These are findings on tubes of one
+family, not a bound. Compare the beam with and without the coupling, and use a shell where the difference is
+more than a tenth and the answer has to be better than that.
+
+**A body that does not keep its shape** is another matter. With nothing to hold them, no ribs, webs or
+bulkheads, the sections of this tube deform where the taper starts and ends, and the shell deflects more than any of these
+sections say: edgewise by 1.5 times at a slope of 0.68 and 1.8 times at 0.86. A beam needs distortion modes there
+([R5](R5_gbt.md) section 3.12), or use a shell.
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
@@ -334,6 +413,9 @@ call is refused, since it would add the coupling again (D6 SA-002).
   it is asymptotic, not convergent: where the taper is fast against the slowest end zone
   the second order adds little and can overshoot (3 % on a thin box's GJ at a depth slope of
   0.05, where the first order is within 0.5 % of a 3D body; section 3.6).
+- The solved taper needs the section to change slowly against its end effects, and warns where it does not
+  (section 3.9). (R9.4) is up to 28 % off a shell on the steepest tubes that keep their shape; how much it
+  changes the result says more about its error than the slope does.
 - With `taper_order=2` the Benscoter data, the spectrum's rates (R13 section 6d) and the
   load corrections (R15 section 6b) of a tapered section stay first order.
 - A2: only the axial stiffness enters the added terms; the shear and transverse stiffness
@@ -367,6 +449,9 @@ quadratically with and without the accelerations, the curved and tapered arch, t
 pretwisted cone, and the operators' rates against the closed forms of section 3.5.
 `tests/test_solid_taper_box_3d.py` checks both orders on a tapered thin box in torsion against
 an independent 3D hex8 model of the whole body.
+
+`tests/test_taper_too_fast.py` checks the warning of section 3.9 at both orders, that a slow taper and a section that
+only turns and moves do not raise it, and the slowest decay rate against the section's spectrum.
 
 Worked example 42 checks `with_taper` on a thin box against (R9.5) and the tapered-beam
 shear formula, the solved taper against plane-stress models of homogeneous and layered
