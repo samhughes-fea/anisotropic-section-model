@@ -85,6 +85,7 @@ from scipy.linalg import eigh, null_space, qr, solve_triangular, svd
 
 from laminate_constitutive_model import FSDTModel
 
+from anisotropic_section_model._mode_sign import mode_signs
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
@@ -432,7 +433,7 @@ class CrossSectionModes:
             q = X[self._element_dofs(e)]
             peak = np.maximum(peak, np.maximum(np.abs(f["v"] @ q), np.abs(f["w"] @ q)))
         X = X / peak
-        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
+        return X * mode_signs(X)
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.float64]:
@@ -543,7 +544,7 @@ class CrossSectionModes:
             X = np.zeros((an.n_dof, 0))
         Om = np.hstack([Wsv, X])
         Om = Om / np.abs(Om).max(axis=0)
-        Om = Om * np.sign(Om[np.argmax(np.abs(Om), axis=0), np.arange(Om.shape[1])])
+        Om = Om * mode_signs(Om)
         mu = np.einsum("ik,ij,jk->k", Om, E, Om) / np.einsum("ik,ij,jk->k", Om, A, Om)
         return Om, Wsv.shape[1], mu
 

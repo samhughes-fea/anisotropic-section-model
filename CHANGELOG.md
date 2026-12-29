@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- The signs of the GBT modes and warping fields of a symmetric section no longer depend on round-off (D6 GB-025). Where several entries tie for the largest, the first now decides. **Some modes of symmetric sections change sign**, and with them their amplitudes and stored shapes. Stiffness, decay rates and displacements do not move (#PRN).
 - `solid.WallMesh` warns where a sandwich web has its face laminate on one side of the core, or mostly on one side, or a wall is joined at one of its faces, and says how much shear stiffness each such wall loses (D6 SM-040, R2 section 6). The section is then up to a third too soft in shear, or too stiff between skins of ±45° plies only. The fault is in 0.22.0 to 0.25.0 and stays open; 2D meshes and thin walls do not have it. No result changes, refs #570 (#580).
 - The ANBA4 and OpenSG writers dropped the tilt of a ply out of the wall plane without a warning, so the outside program solved another section (D6 SM-041). Both now refuse a tilted mesh by name, as the BECAS and VABS writers do, and `write_anba4` refuses a general anisotropic material. No stored result is affected (#574) (#575).
 - Taking plies off shear-deformable walls gave wrong numbers without a warning: `drop_mesh` and `delamination_release(width=)` on a `WallMesh` now raise `NotImplementedError` and point to the 2D mesh, as do `corner_field`, `corner_sectors`, `interface_length` and `SectionJump`, which stopped with a bare `KeyError` or a wrong reason (D6 SM-037). 2D meshes are not affected (#562) (#572).

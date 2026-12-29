@@ -63,6 +63,8 @@ import scipy.linalg as sla
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from anisotropic_section_model._mode_sign import mode_signs
+
 __all__ = ["SolidCrossSectionModes"]
 
 #: distortional modes computed at most
@@ -195,8 +197,7 @@ class SolidCrossSectionModes:
         Rr = self._free(Rf)[yz]
         k = min(self.max_modes + 8, K.shape[0] - 2)
         scale = float(abs(K.diagonal()).max()) / float(abs(M.diagonal()).max())
-        # a seeded start: the modes' signs (fixed by their largest entry, which a symmetric
-        # section may hold twice) then repeat from run to run
+        # a seeded start, so that the modes repeat from run to run
         v0 = np.random.default_rng(0).standard_normal(K.shape[0])
         lam, X = spla.eigsh(K.tocsc(), k=k, M=M.tocsc(), sigma=-1e-6 * scale, which="LM", v0=v0)
         # remove the rigid in-plane motions (M-orthogonal complement), then re-solve in the span
@@ -211,7 +212,7 @@ class SolidCrossSectionModes:
         D = np.zeros((an.n_dof, X.shape[1]))
         D[yz] = X
         D = D / np.abs(D).max(axis=0)
-        D = D * np.sign(D[np.argmax(np.abs(D), axis=0), np.arange(D.shape[1])])
+        D = D * mode_signs(D)
         # axial warping of each mode: min int (grad u + d)^T C (grad u + d), with int u = 0
         Exx = ops["Exx"][x][:, x]
         Exd = ops["Exd"][x][:, yz]
