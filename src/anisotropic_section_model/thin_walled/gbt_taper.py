@@ -311,6 +311,8 @@ class TaperedCrossSectionModes:
         average = (after.lag.uniform_average - before.lag.uniform_average) / d @ F
         turned = lag.answer @ ((after.lag.average @ after.Om - before.lag.average @ before.Om) / d @ lags
                                + (after.lag.rest - before.lag.rest) / d @ answer[3:])
+        # both with the warping that keeps the walls' layers and the arms of their ends free of shear
+        moved = turned - average
         index = {id(e): k for k, e in enumerate(cm._elements)}
         K = np.zeros((n, n))
         points = zip(cm.analysis._gauss_points, before.modes.analysis._gauss_points, after.modes.analysis._gauss_points)
@@ -328,7 +330,7 @@ class TaperedCrossSectionModes:
             H[0] += (g_after.Nx_local[0] @ after.Om[g.dofs] - g_before.Nx_local[0] @ before.Om[g.dofs]) / d @ lags
             H[0] -= tau * (g.B_local[1] @ Om[g.dofs]) @ lags
             H[2] += ((more[2] - less[2]) / d - tau * here[2 + 3]) @ F
-            H[_BEAM_ROWS] += lag.answer_strains(g) @ turned - g.Z @ average
+            H[_BEAM_ROWS] += lag.answer_strains(g) @ moved
             du = (after.warping(k, xi) - before.warping(k, xi)) / d
             H[0, o_a + m:o_a + 2 * m] += r @ at.in_plane(k, xi) + du + (1.0 - xi) * Y[k, 0] + xi * Y[k, 1]
             dd = (after.in_plane(k, xi) - before.in_plane(k, xi)) / d
@@ -343,6 +345,7 @@ class TaperedCrossSectionModes:
         for g in cm.analysis._foot_points:                          # the buried ends that slip
             row = np.zeros(n)
             row[:o_a] = lag.end_slip(g, Om)
+            row -= g.B_local[1] @ lag.shears[g.dofs] @ moved[3:]
             for j, dof in enumerate(g.dofs):
                 if dof in slips:
                     row[o_a + 2 * m:] += g.B_local[1, j] * slips[dof]

@@ -373,6 +373,27 @@ def test_a_tapered_section_does_not_hang_on_the_free_constant(monkeypatch, shape
     np.testing.assert_allclose(_scaled(held[1], held[0]), _scaled(held[0]), rtol=0, atol=1e-7)
 
 
+@pytest.mark.parametrize("shape, narrower, thinner", [("Z", 0.2, 0.0), ("Z", 0.0, 1.0), ("box", 0.2, 0.0), ("L", 0.0, 1.0)])
+def test_the_lines_of_a_tapered_section_do_not_matter(shape, narrower, thinner):
+    """One tapered body with its lines on the walls' mid-planes and on their faces, narrower or thinner by these shares per metre: the tip
+    compliance of a short clamped beam. The bound is second order in the taper. With the changing average taken off without its
+    warping the lines moved it by 0.3 %, 5 %, 0.01 % and 0.2 % in the four cases."""
+    points, walls = SHAPES[shape]
+    walls = [(a, b, 0) for a, b in walls]
+    found = []
+    for on in (0.0, 0.5):
+        five = []
+        for x in (-0.04, -0.02, 0.0, 0.02, 0.04):
+            t, at, ends = 0.012 * (1.0 - thinner * x), [np.array(p) * (1.0 - narrower * x, 1.0 - 2.0 * narrower * x) for p in points], []
+            for n, p in enumerate(at):                     # to where the lines of its walls meet
+                along = [(at[b] - at[a]) / np.linalg.norm(at[b] - at[a]) for a, b, _ in walls if n in (a, b)]
+                rows, sides = [[-u[1], u[0]] for u in along], [-on * t for _ in along]
+                ends.append(p + np.linalg.lstsq(np.array(rows), np.array(sides), rcond=1e-12)[0])
+            five.append(CrossSectionModes(_analysis(ends, walls, [(CARBON, t, (20.0,))], (on,), "faces")))
+        found.append(_cantilever([TaperedCrossSectionModes(five, 0.02).stiffness(0)] * 20, 1.0))
+    np.testing.assert_allclose(_scaled(found[1], found[0]), _scaled(found[0]), rtol=0, atol=5e-4)
+
+
 @pytest.mark.parametrize("plies", ["isotropic", "off-axis", "balanced"])
 def test_points_that_slide_along_a_wall_change_nothing(plies):
     """A straight box with a joint in the middle of each cap that slides along it: still the straight box. The amplitudes of a uniform beam give the

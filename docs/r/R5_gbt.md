@@ -601,14 +601,14 @@ fixed material point, the walls gain
 $$
 \begin{aligned}
 \Delta\varepsilon_{xx} &= \rho\,\mathbf n\cdot\mathbf w + (D - \tau\,\partial_s)\big(\mathbf u\,\mathbf F + \mathbf v\,\mathbf d + (\mathbf Y_0 - \mathbf A)\,\boldsymbol\chi_d\big)
- - \mathbf Z\,\mathbf L'\mathbf F - \tilde{\mathbf Z}\,\mathbf M\,(\mathbf L_v'\mathbf d + \mathbf L_r'\boldsymbol\chi_d) ,\\
+ - \tilde{\mathbf Z}\,\big(\mathbf L'\mathbf F + \mathbf M\,(\mathbf L_v'\mathbf d + \mathbf L_r'\boldsymbol\chi_d)\big) ,\\
 \Delta\kappa_{xx} &= (D - \tau\,\partial_s)(\mathbf Y_2\mathbf P_0)\,\mathbf F ,
 \end{aligned}
 \tag{R5.19a}
 $$
 
 where $\mathbf u$ and $\mathbf L$ are the displacement (R5.17) of a uniform beam and its average, $\mathbf w$ goes with all of the section's shears and twist, and $\boldsymbol\chi_d$ are those that
-answer the lag. The last terms take off what the changing average moves the section by. Without the one in $\mathbf L_r'$ the result depends on a constant added to $\mathbf A$, which means nothing. Two elements share the kept amplitudes at a joint, turned to each other at the
+answer the lag. The last terms take off what the changing average moves the section by. They come with $\tilde{\mathbf Z}$, the warping that keeps the walls' layers and the arms of their ends free of shear; with $\mathbf Z$ alone the result would hang on the section's lines. Without the one in $\mathbf L_r'$ the result depends on a constant added to $\mathbf A$, which means nothing. Two elements share the kept amplitudes at a joint, turned to each other at the
 station they share (§3.17). They must not share the six force amplitudes: the force directions that bring no field turn with the section, and the warping would jump.
 
 **Layup derivatives.** Every step is a product or a solve, so the laws and the solution take an imaginary step of $10^{-30}$ in the ply's angle or thickness, and the derivative is the
