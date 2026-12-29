@@ -1785,7 +1785,7 @@ thickness, 5 to 6 % at a tenth, 20 to 23 % at a fifth and 1.5 to 1.7 times at a 
 
 ### GB-027
 
-**Status:** Open, found 2026-12-29 in the review of #596 ([#607](https://github.com/samhughes-fea/anisotropic-section-model/issues/607)). The derivative warns since #NNN.
+**Status:** Open, found 2026-12-29 in the review of #596 ([#607](https://github.com/samhughes-fea/anisotropic-section-model/issues/607)). The derivative warns since #610.
 
 **Affected versions.** 0.18.0 and 0.21.0 to 0.25.0, all run with the same numbers. Earlier ones: not run. #596 does not settle it, and makes it worse on I-sections (below).
 
