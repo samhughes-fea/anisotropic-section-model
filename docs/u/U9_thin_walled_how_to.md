@@ -306,5 +306,7 @@ d = solid_section_derivative(an, p, mode_basis="spectral", mode_basis_modes=4,
 d.stiffness
 ```
 
+`gbt_section_derivative` warns where the ply's turn breaks a symmetry of the layup and brings a new warping field, as in balanced laminates (D6 GB-027). Then take the mean of the beam's derivatives with the ply 0.1° to either side.
+
 Check a derivative against a finite difference once on your own section: change the ply, build the section again and
 compare.

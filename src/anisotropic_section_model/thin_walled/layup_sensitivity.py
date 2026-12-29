@@ -44,12 +44,13 @@ differentiated exactly, with no finite differences:
 Public API
 ----------
 LayupParameter, laminate_derivative, wall_law_derivative, SectionDerivative,
-section_derivative, gbt_section_derivative, SectionAnalysisDerivative,
+section_derivative, gbt_section_derivative, missing_warping_fields, SectionAnalysisDerivative,
 section_analysis_derivative.
 """
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -60,7 +61,7 @@ from anisotropic_section_model.thin_walled.laminate import OFFSET_RATE, WallLami
 from anisotropic_section_model.thin_walled.wall_stiffness import WALL_RESULTANTS, WALL_STRAINS  # noqa: F401
 
 __all__ = ["LayupParameter", "laminate_derivative", "wall_law_derivative", "SectionDerivative", "section_derivative",
-           "gbt_section_derivative", "SectionAnalysisDerivative", "section_analysis_derivative"]
+           "gbt_section_derivative", "missing_warping_fields", "SectionAnalysisDerivative", "section_analysis_derivative"]
 
 KINDS = ("angle", "thickness")
 
@@ -850,19 +851,52 @@ def _moved_lag(modes, lid: int, dlaw: np.ndarray, d: SectionDerivative) -> Tuple
     return WarpingLag(an, laws={lid: law}, solution=solution, like=modes._warping_lag), _LAG_STEP
 
 
+def missing_warping_fields(modes, d: SectionDerivative) -> int:
+    """Number of warping fields that a GBT section gains as soon as the ply of ``d`` turns.
+
+    A warping that does not lag behind the beam is not a field of the section. Its lag can be zero because of a
+    symmetry that the turn breaks, as with all plies at exactly 0 or 90 degrees or with two equal flanges of which one turns.
+    The section then has more fields on both sides of the angle than at it, and ``gbt_section_derivative`` has no
+    rows for what they add (D6 GB-027). Zero means that the derivative is complete, and it is zero for a thickness.
+    ``modes`` and ``d`` are as in ``gbt_section_derivative``, which warns where this is not zero.
+    """
+    from anisotropic_section_model.thin_walled.warping_lag import FIELD_TOL
+
+    d = _derivative_to_engine(d)
+    param = d.parameter
+    an, lag = modes.analysis, modes._warping_lag
+    lam = an.laminates.get(param.laminate_id)
+    if param.kind != "angle" or lam is None or not lag._idle.shape[1]:
+        return 0
+    moved, step = _moved_lag(modes, param.laminate_id, wall_law_derivative(lam, laminate_derivative(lam, param)[0], an.hoop), d)
+    rate = (moved._layer_shears(moved.fields) @ lag._idle).imag / step
+    kept = lag._layer_shears(lag.modes)
+    if kept.shape[1]:                       # only what is not a lag the section has already
+        Q = np.linalg.qr(kept)[0]
+        rate = rate - Q @ (Q.T @ rate)
+    # the lag energy after a turn of one degree, against the least that makes a field
+    return int(np.sum(np.linalg.svd(rate, compute_uv=False) ** 2 > FIELD_TOL))
+
+
 def gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_shear: int = 0):
     """Derivatives of the GBT section matrices: ``(dK, dM, (dTX, dTY))``.
 
     ``modes`` is the ``CrossSectionModes`` of the section and ``d`` its ``section_derivative``
     (for the warping fields). The results are in the layout of ``SectionAnalysis.gbt_stiffness``,
     ``gbt_mass`` and ``gbt_geometric`` for ``n_modes`` and ``n_shear``, in the frame of ``d``
-    (B as ``section_derivative`` gives it). The warping fields are those of the section as it is: a ply at
-    exactly 0 or 90 degrees gains one as it turns, and its angle derivative misses that part, up to 9 % of the
-    rate of a channel (D6 GB-027).
+    (B as ``section_derivative`` gives it). The warping fields are those of the section as it is. Where the ply's turn
+    brings a new one, a ``UserWarning`` says so, because the derivative lacks its part (``missing_warping_fields``,
+    D6 GB-027). The mean of the responses' derivatives 0.1 degrees to either side of the angle is right there.
     """
     from anisotropic_section_model.section_analysis import _FIELD_MAPS
 
     _points_only(modes.analysis, "the layup derivatives of the GBT matrices")
+    missing = missing_warping_fields(modes, d)
+    if missing:
+        warnings.warn(f"the section gains {missing} warping field{'s' if missing > 1 else ''} as soon as ply {d.parameter.ply} of "
+                      f"laminate {d.parameter.laminate_id} turns, and this angle derivative lacks {'their' if missing > 1 else 'its'} "
+                      "part: a beam's rates can be wrong by a few per cent up to their full size (D6 GB-027). Take the mean of the "
+                      "beam's derivatives with the ply 0.1 degrees to either side", UserWarning, stacklevel=2)
     dK, dM, dG = _engine_gbt_section_derivative(modes, _derivative_to_engine(d), n_modes, n_shear)
     if d.frame == "engine":
         return dK, dM, dG
