@@ -28,6 +28,7 @@ docs/_build/
 benchmarks/anba4_same_mesh/_work/
 benchmarks/anba4_layup_derivatives/_work/
 benchmarks/anba4_damping/_work/
+benchmarks/calculix_section_waves/_work/
 benchmarks/opensg_same_mesh/_work/
 benchmarks/opensg_same_walls/_work/
 benchmarks/solid_beam_3d/_work/
