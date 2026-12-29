@@ -1538,7 +1538,7 @@ of the diagonal's scale off there, and 0.5 on a T.
 jump that was left, with an energy that goes as one over their length. And the warping is measured from a plane through the section, whose slope was taken off the warping's slope
 at every wall point, also at the buried end of the web, whose slip has no such part.
 
-**Fix.** Both are in `omega` and its slope now. The arms take the walls' shear flow on, so the couplings are taken from equilibrium (R4.1b) and not from the walls' work with the default `hoop="deformable"`. With `"restrained"` the walls' work stays.
+**Fix.** Both are in `omega` and its slope now. The arms take the walls' shear flow on, so the couplings are taken from equilibrium (R4.1b) and not from the walls' work, as far as the shear stiffness allows.
 
 **Stored results.** None: no example or benchmark uses the option.
 
