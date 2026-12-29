@@ -56,8 +56,8 @@ requests.
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
-| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of sandwich walls with off-axis faces far too stiff in shear, and leaves webs with a face on one side far too soft, without a warning | Fixed | #PRNUM | Unreleased |
-| [SM-039](#sm-039) | solid engine | Heat on tapered shear-deformable walls keeps the corners' laws of the station, so the free strains are wrong, without a warning | Fixed | #PRNUM | Unreleased |
+| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of sandwich walls with off-axis faces far too stiff in shear, and leaves webs with a face on one side far too soft, without a warning | Fixed | #573 | Unreleased |
+| [SM-039](#sm-039) | solid engine | Heat on tapered shear-deformable walls keeps the corners' laws of the station, so the free strains are wrong, without a warning | Fixed | #573 | Unreleased |
 | [SM-040](#sm-040) | solid engine | Shear-deformable walls with rigid corners are up to 27 % too soft in shear where a web has its face on one side of the core, without a warning | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
@@ -977,7 +977,7 @@ entry in the stiffness), they keep their values to round-off.
 
 ### SM-035
 
-**Status:** Fixed in #PRNUM, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
+**Status:** Fixed in #573, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
 
 **Affected versions.** 0.24.0, the first with the law of a joint of three walls (#476), and 0.25.0. Only
 `WallMesh.from_thin_walled(corners="straining")`; no default.
@@ -1014,7 +1014,7 @@ fault, [SM-040](#sm-040). The Kirchhoff walls have no normals that turn on their
 
 ### SM-039
 
-**Status:** Fixed in #PRNUM, found 2026-12-29 ([#569](https://github.com/samhughes-fea/anisotropic-section-model/issues/569)) by the check of SM-035.
+**Status:** Fixed in #573, found 2026-12-29 ([#569](https://github.com/samhughes-fea/anisotropic-section-model/issues/569)) by the check of SM-035.
 
 **Affected versions.** 0.25.0, the first in which tapered walls take thermal loads (#507). Only `corners="straining"` with `taper_rates` and a
 thermal or moisture load, where the angle between two walls changes along the beam.
