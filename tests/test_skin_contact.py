@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from laminate_constitutive_model import Laminate
 
+from anisotropic_section_model import ThinWalledSection
+from anisotropic_section_model.solid import SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.thin_walled import CrossSectionModes, MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis, section_derivative
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
@@ -180,3 +183,111 @@ def test_no_contact_at_a_blunt_corner_and_unknown_points_are_refused():
     assert an._contacts == []
     with pytest.raises(ValueError, match="unknown points"):
         MidlineGeometry(box, walls, touching=TouchingSkins((9,)))
+
+
+# --------------------------------------------------------------------------- shear-deformable walls
+def wall_mesh(touching=True, elements_along=1, order=4, section=None, **options):
+    return WallMesh.from_thin_walled(section or wedge(touching=touching), laminates(), elements_along=elements_along,
+                                     order=order, **options)
+
+
+@pytest.mark.parametrize("rates", [None, (0.3, 0.0, 0.0), (0.0, 0.4, 0.0), (0.3, 0.2, -0.5)])
+@pytest.mark.parametrize("taper", [False, True])
+def test_the_line_between_shear_deformable_walls_reads_a_linear_field_exactly(rates, taper):
+    """Equations: a displacement field linear across the section strains the line as it strains the solid at
+    the line's middle, on a curved, twisted and tapered beam too: round-off."""
+    from anisotropic_section_model.solid.section_analysis import _curved, _operators
+
+    mesh, rng = wall_mesh(elements_along=2), np.random.default_rng(1)
+    A, c, strain = rng.normal(size=(3, 2)), rng.normal(size=3), rng.normal(size=6)
+    field = np.empty((len(mesh.nodes), 3))
+    field[0::2], field[1::2] = mesh.nodes[0::2] @ A.T + c, mesh.nodes[1::2] @ A.T
+    g = field.ravel()
+    M = rng.normal(size=(2, 2)) * 0.1                       # how the section's points move along the beam
+    points = mesh.corner_points(rates, mesh.nodes @ M.T if taper else None)
+    assert len(points) == len(mesh.contacts) > 0
+    for p in points:
+        t = np.linalg.eigh(p.C[4:, 4:])[1][:, 1]            # the line's direction, on (gamma_xz, gamma_xy)
+        N, dN = np.array([1.0 - p.y - p.z, p.y, p.z]), np.array([[-1.0, 1.0, 0.0], [-1.0, 0.0, 1.0]])
+        corners = np.concatenate([c, c + A[:, 0], c + A[:, 1]])
+        (Z, B, Nx), sg = _operators(p.y, p.z, N, dN), 1.0
+        if rates is not None:
+            Z, B, Nx, sg = _curved(p.y, p.z, N, dN, Z, B, Nx, rates)[:4]
+        want = Z @ strain + B @ corners + Nx @ (2.0 * corners)
+        if taper:
+            drift = A @ (M @ [p.y, p.z]) / sg
+            want[[4, 5]] -= drift[[2, 1]]
+        got = p.Z @ strain + p.B @ g[p.dofs] + p.Nx @ (2.0 * g[p.dofs])
+        assert t @ got[4:] == pytest.approx(t @ want[4:], abs=1e-10)
+
+
+def test_shear_deformable_walls_close_to_the_stiffness_of_thin_ones():
+    """Numerics: the two engines on one thin wedge, 0.1 % in ``GJ`` once the walls are short beside where the skins
+    touch (5 mm against 20 mm; measured 0.02 %). Walls five times longer than that read ``GJ`` 0.8 % high in both."""
+    thin = ThinWalledSectionAnalysis(wedge((20, 20)), laminates()).flexibility[5, 5]
+    fine = SolidSectionAnalysis(wall_mesh(section=wedge((20, 20)))).flexibility[5, 5]
+    assert fine == pytest.approx(thin, rel=1e-3)
+    assert SolidSectionAnalysis(wall_mesh(touching=False)).flexibility[5, 5] > fine * 1.02
+    for other in (wall_mesh(), wall_mesh(order=3), wall_mesh(elements_along=3), wall_mesh(corners="straining", junctions="faces")):
+        assert fine * 0.99 < SolidSectionAnalysis(other).flexibility[5, 5] < fine * 1.001
+
+
+def test_a_uniformly_heated_section_stays_free_of_stress():
+    """Equations: an isotropic section that is heated evenly only grows, touching skins included."""
+    from laminate_constitutive_model import HygrothermalState
+
+    from anisotropic_section_model.solid import SolidMaterial
+
+    alpha = 23e-6
+    mesh = wall_mesh(corners="straining")
+    mesh = mesh._with(materials={k: SolidMaterial.isotropic(E, NU, 2700.0, alpha) for k in mesh.materials})
+    r = SolidSectionAnalysis(mesh).hygrothermal(HygrothermalState(delta_temperature=100.0))
+    assert np.abs(r.free_strains - 100.0 * alpha * np.eye(6)[0]).max() < 1e-6 * 100.0 * alpha
+
+
+def test_the_layup_derivative_of_shear_deformable_walls_follows_the_contact():
+    """Numerics: against the difference of sections built again: 1e-4 of the largest term."""
+    from anisotropic_section_model.solid.layup_sensitivity import _engine_solid_section_derivative
+
+    param, h = LayupParameter(1, 0, "thickness"), 1e-6
+    got = _engine_solid_section_derivative(SolidSectionAnalysis(wall_mesh()), param).stiffness
+    up, down = (SolidSectionAnalysis(WallMesh.from_thin_walled(wedge(), laminates(param=param, step=x))).stiffness for x in (h, -h))
+    want = (up - down) / (2.0 * h)
+    assert np.abs(got - want).max() < 1e-4 * np.abs(want).max()
+
+
+# --------------------------------------------------------------------------- walls given one by one
+def by_hand(offset=0.0, inward=False, **options):
+    """The wedge as a ``ThinWalledSection``, drawn with its normals out or in."""
+    lam = laminates()[1]
+    flip = -1.0 if inward else 1.0
+    lam = Laminate(lam.lcm_plies, offset=flip * offset)
+    g = wedge((10, 10))
+    order = {k: i for i, k in enumerate(g.points)}
+    P = np.array([g.points[k][::-1] for k in g.points])
+    walls = [(order[w.end], order[w.start], lam) if inward else (order[w.start], order[w.end], lam) for w in g.walls]
+    return ThinWalledSection(P, walls, **options)
+
+
+def test_walls_given_one_by_one_warn_where_their_skins_touch():
+    with pytest.warns(UserWarning, match="the two skins touch near the sharp edge at"):
+        without = by_hand()
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        same, found = by_hand(touching="omit"), by_hand(touching="find")
+        plate = Laminate(laminates()[1].lcm_plies)
+        square = ThinWalledSection([(0, 0), (1, 0), (1, 1), (0, 1)], [(i, (i + 1) % 4, plate) for i in range(4)])
+    assert same.GJ == without.GJ < found.GJ and square.n_cells == 1
+    want = ThinWalledSectionAnalysis(wedge((10, 10)), laminates()).flexibility[5, 5]
+    assert 1.0 / found.GJ_free == pytest.approx(want, rel=1e-9)
+    with pytest.raises(ValueError, match="touching must be"):
+        by_hand(touching="yes")
+
+
+@pytest.mark.parametrize("offset", [0.0, 0.001, -0.001])
+def test_which_way_a_wall_is_drawn_does_not_matter(offset):
+    """Equations: how far a skin reaches inward is read on the side the other skin is on: round-off."""
+    out, into = (by_hand(offset, inward, touching="find") for inward in (False, True))
+    assert out.GJ_free == pytest.approx(into.GJ_free, rel=1e-9)

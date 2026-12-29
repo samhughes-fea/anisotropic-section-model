@@ -20,7 +20,8 @@ from anisotropic_section_model.solid.material import GeneralSolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.wall_corner import (FREE, SHALLOW, CellWall, CornerLaw, JointLaw, WallPly,
                                                          _to_wall, corner_law, joint_law, shares)
-from anisotropic_section_model.solid.wall_shape import _IN_LINE, Array, CornerPoint, WallShape, _line
+from anisotropic_section_model.solid.wall_shape import _IN_LINE, Array, CornerPoint, WallShape, _condensed, _line
+from anisotropic_section_model.thin_walled.skin_contact import CROSSING
 
 __all__ = ["WallJoints"]
 
@@ -346,6 +347,47 @@ class WallJoints(WallShape):
                 out += self._joint_points(ends[point], law, first, rates, taper)
             else:
                 out.append(self._shallow_point(ends[point], law, first, rates, taper))
+        for touch in self.contacts:
+            out.append(self._contact_point(*touch, len(self.elements) + len(out), rates, taper))
+        return out
+
+    def _contact_point(self, pair, at, share, number: int, rates, taper) -> "CornerPoint":
+        """A line across from one wall's reference line to the other's where the two touch, which only
+        shears (R1 (R1.17)). The field along it is linear; what a frame that turns or a point that drifts
+        across it sees is the two walls' mean."""
+        from anisotropic_section_model.solid.section_analysis import _curved, _operators
+
+        ends, width, give = [], 0.0, 0.0
+        for e, xi, part in zip(pair, at, share):
+            lo, hi = self._faces(e, xi)
+            conn = self.elements[e]
+            N, dN = self.element_shape(e, xi, -(lo + hi) / (hi - lo))          # on the reference line
+            X = self.nodes[conn]
+            ends.append((N @ X, N, np.linalg.solve(dN @ X, dN)))
+            width += 0.5 * part * float(np.linalg.norm(self._along(e, xi) @ X[0:self._own(e):2]))
+            for ply in self._wall_plies(self._stacks()[int(self.stations[e])], xi):      # type: ignore[index]
+                give += CROSSING**2 * (ply.high - ply.low) / float(_condensed(ply, np.eye(2))[4, 4])
+        (ra, Na, dNa), (rb, Nb, dNb) = ends
+        length = float(np.linalg.norm(rb - ra))
+        t = (rb - ra) / length
+        y, z = 0.5 * (ra + rb)
+        N, dN = 0.5 * np.concatenate([Na, Nb]), 0.5 * np.hstack([dNa, dNb])
+        dN += np.outer(t, np.concatenate([-Na, Nb]) / length - t @ dN)
+        (Z, B, Nx), sg = _operators(y, z, N, dN), 1.0
+        if rates is not None:
+            Z, B, Nx, sg = _curved(y, z, N, dN, Z, B, Nx, rates)[:4]
+        nodes = np.concatenate([self.elements[e] for e in pair])
+        if taper is not None:
+            drift = (N @ taper[nodes]) @ dN / sg
+            B = B.copy()
+            B[0, 0::3] -= drift
+            B[5, 1::3] -= drift
+            B[4, 2::3] -= drift
+        C = np.zeros((6, 6))
+        C[4:, 4:] = width * sg * length**2 / give * np.outer(t[::-1], t[::-1])   # on (gamma_xz, gamma_xy)
+        dofs = (3 * nodes[:, None] + np.arange(3)[None, :]).ravel()
+        out = CornerPoint(number, dofs, Z, B, Nx, C, np.zeros(nodes.size))
+        out.stacks, out.y, out.z = list(pair), float(y), float(z)
         return out
 
     def _shallow_point(self, pair, law: CornerLaw, number: int, rates, taper) -> "CornerPoint":
@@ -501,7 +543,7 @@ class WallJoints(WallShape):
         ends = self._wall_ends()
         held = self._held()
         size = [1 if isinstance(law, CornerLaw) else 1 + int(law.through is not None) for _, law in held]
-        out = np.zeros((sum(size) + len(self.grips), 6))
+        out = np.zeros((sum(size) + len(self.contacts) + len(self.grips), 6))
         if not held:
             return out
         first: Dict[int, int] = {}

@@ -111,6 +111,11 @@ def _line_integral(fi, fj, gi, gj, b):
     return b / 6.0 * (2.0 * fi * gi + fi * gj + fj * gi + 2.0 * fj * gj)
 
 
+#: the share of the walls' length over which skins that touch are warned of (``ThinWalledSection``): the
+#: torsional stiffness is then about 0.3 % low and the flapwise shear stiffness 0.5 % (V16)
+_TOUCHING = 0.005
+
+
 class ThinWalledSection:
     """A thin-walled cross-section: section points and the laminate walls joining them.
 
@@ -131,9 +136,12 @@ class ThinWalledSection:
         face, a cap on one side of a core), whose GJ it reads low. The two are the same for symmetric walls. The classical values
         (``classical``) of a deformable section are those of ``"restrained"``.
     touching:
-        A ``thin_walled.skin_contact.TouchingSkins``, points and walls by index: the sharp edges
-        ahead of which two skins may touch, so that shear flow crosses from one to the other. The
-        constructors that read a cut give its trailing edge's. The classical values leave it out.
+        Where two skins touch ahead of a sharp edge, so that shear flow crosses from one to the other
+        (R1 section 3.10). ``"find"`` looks at every edge sharper than 60 degrees where two walls meet;
+        a ``thin_walled.TouchingSkins`` names the edges, points and walls by index. The constructors that
+        read a cut give its trailing edge's. By default no flow crosses between walls given one by one or read off a shell mesh, and a
+        ``UserWarning`` says so where it matters; ``"omit"`` leaves the warning out. The
+        classical values never have it.
 
     Notes
     -----
@@ -409,7 +417,7 @@ class ThinWalledSection:
         P = te.points
         walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
-        section = cls(point_from_swapped(P), walls, touching=te.touching, **options)
+        section = cls(point_from_swapped(P), walls, touching=te.touching or "omit", **options)
         section.z = float(getattr(cut, "z", 0.0))
         section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
         return section
@@ -471,7 +479,7 @@ class ThinWalledSection:
         P = te.points
         walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
-        section = cls(point_from_swapped(P), walls, touching=te.touching, **options)
+        section = cls(point_from_swapped(P), walls, touching=te.touching or "omit", **options)
         section.z = float(getattr(cut, "z", 0.0))
         section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
         return section
@@ -564,6 +572,30 @@ class ThinWalledSection:
         self.Ip = float(np.sum(Gt * b * self._r_n**2))
         self.S_warping = max(self.Ip - self.J_membrane, 0.0)
 
+    def _touching(self, touching: Any, walls: Sequence) -> Any:
+        """The ``TouchingSkins`` that the argument ``touching`` stands for."""
+        from anisotropic_section_model.thin_walled import TouchingSkins
+        from anisotropic_section_model.thin_walled.skin_contact import sharp_edges
+
+        if touching == "find":
+            return TouchingSkins(sharp_edges(dict(enumerate(self._points)), walls))
+        if touching is not None and not isinstance(touching, TouchingSkins):
+            raise ValueError(f"touching must be 'find', 'omit' or a TouchingSkins, got {touching!r}")
+        return touching
+
+    def _warn_of_touching_skins(self, geometry, laminates) -> None:
+        """Warn where the skins of walls given one by one touch for more than ``_TOUCHING`` of the outline (TW-011)."""
+        from anisotropic_section_model.thin_walled.skin_contact import touching_share
+
+        found = {p: share for p, share in touching_share(geometry, laminates).items() if share > _TOUCHING}
+        if found:
+            x, y = point_from_swapped(self._points[max(found, key=lambda p: found[p])])
+            warnings.warn(f"the two skins touch near the sharp edge at ({x:.4g}, {y:.4g}), over {100.0 * max(found.values()):.1f} % of the "
+                          "walls' length, and no shear flow crosses between them there: the section is too soft in "
+                          "torsion and flapwise shear, by about as much, and its shear centre is off (R1 section 3.10). "
+                          "touching='find' lets it cross, touching='omit' keeps this result without the warning",
+                          UserWarning, stacklevel=5)
+
     def _couple(self, touching: Any = None) -> None:
         """Replace the headline properties with the coupled section analysis.
 
@@ -591,7 +623,9 @@ class ThinWalledSection:
                 laminates[lid] = WallLaminate.from_laminate(w.laminate)
             geometry_walls.append(MidlineWall(k, int(w.start), int(w.end), lid))
         geometry = MidlineGeometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self._points)}, geometry_walls,
-                                   touching=touching)
+                                   touching=None if touching == "omit" else self._touching(touching, geometry_walls))
+        if touching is None:
+            self._warn_of_touching_skins(geometry, laminates)
         self.geometry = geometry
         self.analysis = ThinWalledSectionAnalysis(geometry, laminates, hoop=self.wall_bending)
         a = self.analysis

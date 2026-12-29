@@ -81,7 +81,8 @@ class TouchingSkins:
         found: List[SkinContact] = []
         for edge in self.edges:
             found += skin_contacts(section.points, walls, edge,
-                                   lambda w: self.spare.get(w.wall_id, 0.0) - float(laminates[w.laminate_id].interfaces[0]),
+                                   lambda w, top: self.spare.get(w.wall_id, 0.0) + float(
+                                       laminates[w.laminate_id].interfaces[-1] if top else -laminates[w.laminate_id].interfaces[0]),
                                    lambda w: laminates[w.laminate_id])
         return found
 
@@ -181,7 +182,7 @@ def sharp_edges(points: Mapping[int, Any], walls: Sequence["MidlineWall"]) -> Tu
 
 
 def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], vertex: int,
-                  depth: Callable[["MidlineWall"], float], laminate: Callable[["MidlineWall"], Any]) -> List[SkinContact]:
+                  depth: Callable[["MidlineWall", bool], float], laminate: Callable[["MidlineWall"], Any]) -> List[SkinContact]:
     """The parts of the two walls that meet at ``vertex``, and of those that carry them on, that touch.
 
     Parameters
@@ -193,8 +194,8 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], ver
     vertex : int
         The sharp edge's point.
     depth : callable
-        ``depth(wall)``: how far the wall's material reaches from its reference line to the inside
-        of the section [m].
+        ``depth(wall, top)``: how far the wall's material reaches from its reference line to the inside
+        of the section [m], which is the side its normal points to if ``top``.
     laminate : callable
         ``laminate(wall)``: its laminate, for the stiffness across.
 
@@ -209,7 +210,9 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], ver
     if not _is_sharp(points, vertex, at.get(vertex, [])):
         return []
     a, b = (_Skin(points, w, vertex, at) for w in at[vertex])
-    reach = _reach(a, b, depth)
+    ways = a.points[1] - a.points[0], b.points[1] - b.points[0]
+    turn = bool(ways[0][0] * ways[1][1] - ways[0][1] * ways[1][0] > 0.0)      # whether ``b`` lies to the left of ``a``
+    reach = _reach(a, b, lambda skin, i: depth(skin.walls[i], skin.forward[i] == (turn if skin is a else not turn)))
     if reach is None:
         return []
     Sa, Sb = reach
@@ -226,6 +229,21 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], ver
     return found
 
 
+def touching_share(section: "MidlineGeometry", laminates: Mapping[int, "WallLaminate"]) -> Dict[int, float]:
+    """The sharp edges of ``section`` whose skins touch, with how long they touch, on both sides together, over the
+    length of all the walls. Without lines across, thin walls are too soft in torsion by half to three quarters of
+    that, and in flapwise shear by up to one and a half times it (one-cell sections of skins alone)."""
+    around = sum(section.length(w) for w in section.walls)
+    out = {}
+    for edge in sharp_edges(section.points, section.walls):
+        found = TouchingSkins((edge,)).contacts(section, laminates)
+        length = sum(abs(v - u) * section.length(section.wall(k)) for c in found
+                     for k, (u, v) in ((c.wall_a, c.along_a), (c.wall_b, c.along_b)))
+        if found:
+            out[edge] = length / around
+    return out
+
+
 def _opposite(a: _Skin, b: _Skin, s: float) -> float:
     """The place on ``b`` across from ``s`` on ``a``: the line between them makes the same angle with both."""
     t = b.nearest(a.at(s))
@@ -235,7 +253,7 @@ def _opposite(a: _Skin, b: _Skin, s: float) -> float:
     return t
 
 
-def _reach(a: _Skin, b: _Skin, depth: Callable[["MidlineWall"], float]) -> Any:
+def _reach(a: _Skin, b: _Skin, depth: Callable[[_Skin, int], float]) -> Any:
     """How far from the vertex the skins touch, along each, or ``None`` if they do not."""
     def gap(s: float) -> Tuple[float, float]:
         t = _opposite(a, b, s)
@@ -244,7 +262,7 @@ def _reach(a: _Skin, b: _Skin, depth: Callable[["MidlineWall"], float]) -> Any:
         distance = float(np.linalg.norm(d))
         run = (a.points[i + 1] - a.points[i]) / (a.arc[i + 1] - a.arc[i])
         lean = np.sqrt(max(1.0 - (float(d @ run) / distance) ** 2, 0.25)) if distance > 0.0 else 1.0   # to the skins' normals
-        return distance / lean - depth(a.walls[i]) - depth(b.walls[j]), t
+        return distance / lean - depth(a, i) - depth(b, j), t
 
     last = 0.0
     for s in a.arc[1:]:
