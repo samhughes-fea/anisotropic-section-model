@@ -17,6 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
 | [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
 | [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
@@ -55,8 +56,10 @@ requests.
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
+| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of three sandwich walls with off-axis faces far too stiff in shear, without a warning | Open | – | – |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
 | [SM-037](#sm-037) | solid engine | Taking plies off a `WallMesh` section (`drop_mesh`, `delamination_release`) gives wrong numbers without a warning; other corner and ply-end calls stop with a bare `KeyError` | Fixed | #572 | Unreleased |
+| [SM-038](#sm-038) | solid mesh | `section_mesh_from_cut` leaves the skins of a sharp or pinched trailing edge apart where they touch: too soft in torsion and flapwise shear | Open | – | – |
 | [SM-041](#sm-041) | solid mesh | The ANBA4 and OpenSG writers drop a tilted ply's tilt without a warning | Fixed | #575 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
@@ -180,6 +183,32 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+
+### TW-013
+
+**Status:** Open, fix in draft #568. Found 2026-12-29 ([#567](https://github.com/samhughes-fea/anisotropic-section-model/issues/567)) by a downstream check of #550.
+
+**Affected versions.** No release. It is in the fix of TW-011 (#550), which is not merged. 0.25.0 and main have no lines across touching skins at all.
+
+**Symptom.** Skins that are thin at the trailing edge and thicker just ahead can part and touch again. The lines that let shear flow cross stop where the
+skins first part, and skins apart at the base but touching farther forward get none, without a warning. The section is too soft in torsion and flapwise shear.
+
+**Effect on results.** Made-up section 0.6 m long whose skins touch over 20 mm and again over 120 mm, against the solid section: GJ -16 %, flapwise shear
+stiffness -28 %, shear centre 49 mm off (-20 %, -32 % and 62 mm with no lines at all). The answer also jumps by 5 % in GJ where the thin skins just part.
+Sections whose skins touch over one stretch are not affected.
+
+**How to reproduce.** The script in [#567](https://github.com/samhughes-fea/anisotropic-section-model/issues/567), on the branch of #550.
+
+**Root cause.** The search for the contact walks forward from the edge and ends at the first gap.
+
+**Why the tests missed it.** All of them have skins of one thickness, which part once.
+
+**Similar code.** `solid.WallMesh` takes the same contacts (#554) and has the same fault.
+
+**Fix.** In #568: look at every piece between two wall ends of either skin. GJ is then within 1.2 % of the solid section and the shear centre within 4 mm,
+with thin and shear-deformable walls alike.
+
+**Check.** `tests/test_skin_contact_stretches.py`, in #568: the stretches against closed-form lengths, and the stiffness against a solid section.
 
 ### TW-011
 
@@ -974,6 +1003,36 @@ entry in the stiffness), they keep their values to round-off.
 
 **Regression test.** `tests/test_mode_basis_translations.py`.
 
+### SM-035
+
+**Status:** Open, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
+
+**Affected versions.** 0.24.0, the first with the law of a joint of three walls (#476), and 0.25.0. Only
+`WallMesh.from_thin_walled(corners="straining")` with sandwich walls at such a joint; no default and no stored result.
+
+**Symptom.** A two-cell box of 0.4 m by 0.2 m with walls of 1 mm T300/5208 faces at 45° on a 10 mm foam core has 57 % too
+much edgewise shear stiffness against the 2D mesh, and its slowest decay rates are 54 % off. With rigid corners the stiffness
+is 13 % too high. With the faces at 0° both are within 2 %, and with [45/−45]s walls and no core within 0.4 %. #532 has a
+script with another carbon (+37 %).
+
+**Root cause.** The law comes from a small 2D section of the joint, less what the walls beside it already do.
+`solid.wall_joints._joint_points` also takes off the turn a wall's normal makes in a boundary layer at a free end
+(`_layer`), for the two walls that run through the joint too. Their normals are tied together and make no such turn. For
+these walls that term (3e-5) is larger than the joint's whole compliance (2e-5), so a negative compliance is left.
+
+**What the full fix needs.** Leaving the term out for the two through walls turns +57 % into −11 % and leaves solid
+laminates as they are, so it is not the whole answer. The law also depends on how long the small section's walls
+are drawn (51 % at 4 to 8 thicknesses, 115 % at 40), because a sandwich wall's shear reaches further than the legs do.
+
+**Similar code.** Corners of two sandwich walls take off the same term, rightly: neither runs through. A one-cell sandwich
+box is within 1.7 %, with decay rates 18 % off (R2 section 6).
+
+**Why the tests missed it.** The joint tests with straining corners have solid laminates only; the sandwich case of
+`tests/test_wall_mesh_faces.py` has rigid corners.
+
+**Check.** `tests/test_wall_mesh_exit.py::test_walls_agree_with_the_2d_mesh[two cells, sandwich]`, a strict expected failure
+until the fix.
+
 ### SM-036
 
 **Status:** Open, found 2026-12-29 ([#543](https://github.com/samhughes-fea/anisotropic-section-model/issues/543)) by the check of the trailing edge ([V16](../v/V16_trailing_edge.md)).
@@ -990,7 +1049,7 @@ not use the rates. No stored result of this repository is known to be affected.
 **How to reproduce.** The script in [#543](https://github.com/samhughes-fea/anisotropic-section-model/issues/543).
 
 **Root cause.** The mesh's node rates (`SectionMesh.velocities`) are the kernel's `thickness_velocities`, which do not follow the pressed skins
-(its BG-271, [implicit-geometry-kernel#675](https://github.com/samhughes-fea/implicit-geometry-kernel/issues/675)). With the rates of a mesh built again
+(its BG-274, [implicit-geometry-kernel#675](https://github.com/samhughes-fea/implicit-geometry-kernel/issues/675)). With the rates of a mesh built again
 the derivative is right within 0.4 %, so the derivative itself is not at fault.
 
 **Why the tests missed it.** The derivatives on kernel meshes were checked with the kernel's own rates, never against a section built again at its trailing edge.
@@ -1032,6 +1091,34 @@ a 2D mesh's `SectionMesh.outline`, which `WallMesh` replaces with its own.
 **Fix.** Each call asks the mesh first and raises a `NotImplementedError` that names it and points to the 2D mesh.
 
 **Check.** `tests/test_wall_mesh.py::test_corners_and_jumps_are_refused_by_name`.
+
+### SM-038
+
+**Status:** Open, found 2026-12-29 ([#565](https://github.com/samhughes-fea/anisotropic-section-model/issues/565)) while checking TW-011. It warns since #566.
+
+**Affected versions.** 0.25.0 and main, both run. Older versions were not run. The mesher is deprecated since 0.22.0.
+
+**Symptom.** The solid section of `section_mesh_from_cut`, and so of `SolidSection.from_cut` and of `compare_cut` without `mesh=`, is too soft
+in torsion and flapwise shear, with its shear centre too far forward, where the skins touch ahead of a sharp or pinched trailing edge.
+
+**Effect on results.** Against the geometry kernel's section mesh of the same cut. NACA 0012 of 1 m chord with 9 mm glass skins, 20 mm elements:
+GJ -4.2 %, flapwise shear stiffness -10 %, shear centre 32 mm forward, mass and EA -1.2 %, chordwise bending -3.5 %. A finer mesh is worse:
+on a NACA 0024 with 3 mm isotropic skins the shear centre is 1.8 mm off with 20 mm elements and 4.5 mm with 4 mm ones. No worked example uses this mesher.
+
+**How to reproduce.** The script in [#565](https://github.com/samhughes-fea/anisotropic-section-model/issues/565).
+
+**Root cause.** The two skins share nodes only in the column at the tip. That column is no deeper than the skin half an element away, so the length
+they are joined over shrinks with the element. Ahead of it their nodes reach the middle line but are not joined, and no shear flow crosses there.
+
+**Why the tests missed it.** The mesh was checked against the thin-walled section, which had the same fault (TW-011), so the two agreed. Refinement was
+checked on EA, flapwise bending and GJ, not on the shear centre.
+
+**Similar code.** The kernel's own mesh joins the skins there: its shear centre moves by 0.1 mm from 10 mm elements to 5 mm ones.
+
+**Fix.** None planned: the mesher is to be removed for the kernel's. Until then it warns where the skins touch and names the kernel's mesh
+(`SectionMesh.from_kernel(section_solid_mesh(...))`). No result moves.
+
+**Check.** `tests/test_solid_cut_touching_skins.py`: the warning, through all three ways into the mesher, and none where the skins stay apart.
 
 ### SM-041
 
