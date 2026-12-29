@@ -1489,6 +1489,11 @@ offsets from their lines. `SectionMesh.from_thin_walled` with `"auto"` (the defa
 | -1, 0, 0, 0 | 7.21e6 | 2.2e5 | 1.530e7 |
 | 1, -1, 1, -1 | 8.6e4 | 3.9e3 | 1.518e7 |
 
+Offsets that differ by whole plies leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
+offsets of 1, -1, 1 and -1 mm the torsional stiffness is 0.8 to 1.1 % low, and falls as the mesh is refined.
+
+`WallMesh.from_thin_walled(corners="straining")` solves the law of each corner on such a mesh, so it had the fault too: up to 1 % in torsion on that box. Its default, `corners="rigid"`, does not.
+
 A joint of three walls, a corner of walls with different ply thicknesses, `junctions="butt"` where the walls turn by more than 17° and `"tie"` are not affected: on these boxes the last two give 1.52e7 to 1.54e7.
 
 **Stored results.** None in this repository: the tests that use this mesher, the worked examples and the benchmarks have no such corner.
@@ -1502,11 +1507,11 @@ the test for a mitre was not changed with them.
 
 **Why the tests missed it.** Every tested section with offsets had one offset all round, or walls of different thickness, which stand on each other's faces.
 
-**Similar code.** Where two walls carry on under a web their offsets are compared (`_wall_feet`). Thin walls and `WallMesh` join walls at the section point, and `WallMesh` refuses a section in several parts.
+**Similar code.** Where two walls carry on under a web their offsets are compared (`_wall_feet`). Thin walls and `WallMesh` with rigid corners join walls at the section point. The geometry kernel's section meshes do not use laminate offsets.
 
-**Fix.** For now an error that names the points and the ways round it: lines that give both laminates one offset, `junctions="butt"`, or `"tie"`. A mitre for two offsets is separate work.
+**Fix.** For now an error that names the points and the ways round it: lines that give both laminates one offset, `junctions="butt"`, `"tie"`, or `corners="rigid"` for a `WallMesh`. A mitre for two offsets is separate work.
 
-**Check.** The mesher now compares the nodes of the two walls at every mitred corner. `tests/test_wall_feet.py::test_a_corner_of_two_offsets_is_never_left_open` (numerics, against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %).
+**Check.** The mesher now compares the nodes of the two walls at every mitred corner. `tests/test_wall_feet.py::test_a_corner_of_two_offsets_is_never_left_open` and `test_offsets_that_differ_by_whole_plies_are_refused_too` (numerics, against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %).
 
 ## GBT and restrained torsion (GB)
 

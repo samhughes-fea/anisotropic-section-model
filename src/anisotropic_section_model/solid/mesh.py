@@ -628,7 +628,8 @@ class SectionMesh:
             shown = ", ".join(map(str, apart[:8])) + (f" and {len(apart) - 8} more" if len(apart) > 8 else "")
             raise ValueError(f"the walls at section points {shown} cannot be mitred: their laminates have the same ply thicknesses "
                              "but different offsets, so their plies do not meet (D6 SM-048). Draw the lines so that both "
-                             'have one offset, or use junctions="butt", or "tie" where the walls are nearly in line')
+                             'have one offset, or use junctions="butt" ("tie" where the walls are nearly in line), or for a '
+                             'WallMesh corners="rigid"')
         tie_points: List[Tuple[int, int, float, float]] = []
         order = {pid: f.tied for pid, f in feet.items()}
         if junctions != "tie":

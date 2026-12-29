@@ -10,7 +10,7 @@
 import numpy as np
 import pytest
 
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 
@@ -220,3 +220,16 @@ def test_a_corner_of_two_offsets_is_never_left_open(offsets):
         assert gj((1, 1, 1, 1), junctions) == pytest.approx(1.0, abs=0.02)
     for junctions in ("butt", "tie"):
         assert gj(offsets, junctions) == pytest.approx(1.0, abs=0.02)
+
+
+@pytest.mark.parametrize("offset", [1e-3, 2e-3])
+def test_offsets_that_differ_by_whole_plies_are_refused_too(offset):
+    """Some of the two walls' nodes meet there, so less stiffness is lost and the fault is harder to see (SM-048). The corner law
+    of straining corners is solved on such a mesh as well."""
+    corner = MidlineGeometry({1: (0.0, 0.0), 2: (0.3, 0.0), 3: (0.3, 0.2)}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)])
+    laminates = {1: _wall(1e-3, 1e-3, 1e-3), 2: _wall(1e-3, 1e-3, 1e-3, offset=offset)}
+    with pytest.raises(ValueError, match="section points 2 cannot be mitred"):
+        SectionMesh.from_thin_walled(corner, laminates)
+    with pytest.raises(ValueError, match='corners="rigid"'):
+        WallMesh.from_thin_walled(corner, laminates, corners="straining")
+    WallMesh.from_thin_walled(corner, laminates)
