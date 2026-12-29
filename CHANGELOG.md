@@ -4,11 +4,14 @@
 
 ### Added
 
+- Exit test of the shear-deformable walls before they can become the thin-walled default ([V15](docs/v/V15_shear_deformable_walls.md), `tests/test_wall_mesh_exit.py`, #533): every output on every geometry, and stiffness, mass, decay rates and taper against the 2D mesh. They do not pass yet, and V15 lists why. One new fault is logged and open: joints of three sandwich walls with `corners="straining"` are far too stiff in shear (D6 SM-035, #532). No default and no result changes (#537).
+- Documentation for thin-walled sections: a how-to page ([U9](docs/u/U9_thin_walled_how_to.md)) that says which section model to choose and covers curved, twisted and tapered beams, thermal loads, distortion, shear-deformable walls and layup derivatives; a reading order for the thin-walled derivations ([R](docs/r/index.md)); and every public name in the API reference, with a test that keeps it so. Docs only (#559) (#560).
 - Your own laminate for the trailing-edge bond of a blade cut, refs #360 (R1 section 3.9): `ThinWalledSection.from_geometry(bond_laminate=)`, `from_layered_cut` and `thin_walled_from_cut` take a laminate, scaled to the bond's thickness on each wall, or a function of that thickness. The default stays both skins pressed into the room there is, and no result changes. A cut with no bond warns that the laminate is not used (#545).
 - The trailing edge on thin walls is checked against the solid section ([V16](docs/v/V16_trailing_edge.md), `tests/test_trailing_edge_thin_vs_solid.py`). Axial and bending stiffness, mass and the stresses in the bond agree. Two faults are logged and open: thin walls are too soft in torsion and flapwise shear where the skins touch (D6 TW-011, #542), and ply-thickness derivatives on a geometry kernel mesh are wrong there (D6 SM-036, #543) (#545).
 
 ### Fixed
 
+- Taking plies off shear-deformable walls gave wrong numbers without a warning: `drop_mesh` and `delamination_release(width=)` on a `WallMesh` now raise `NotImplementedError` and point to the 2D mesh, as do `corner_field`, `corner_sectors`, `interface_length` and `SectionJump`, which stopped with a bare `KeyError` or a wrong reason (D6 SM-037). 2D meshes are not affected (#562) (#572).
 - The solid-GBT mode bases of neighbouring sections can be given the same number of fields (D6 SM-028, R5 section 3.6). One warping field of a section can vanish at a station of a beam, a box of unbalanced plies with equally thick walls for example; the basis then had two fields fewer than its neighbours' and `align_mode_basis` refused the pair. `solid_mode_basis(n_warping=)` and `SectionAnalysis.from_solid(mode_basis_warping=)` keep the given number of warping fields, and the refusal says which number to give. A rebuilt basis (`description="rebuilt"`) at such a station is no longer refused. Defaults and results do not change (#431) (#530).
 - D6 bug log: GB-013, thin-walled GBT modes miss the slowest end effect of a section with several cells (up to 247 % off on a carbon two-cell box), without a warning. SM-010 has its row in the index, and GB-012 names its pull request. Docs only; GB-013 is open (#470) (#524).
 - A mode basis no longer puts an elastic foundation of round-off under a long beam (D6 SM-032, R5 section 3.7). The rows and columns of the translations `u`, `v`, `w` (the amplitudes, not their derivatives) in `ModeBasis.stiffness` are zero on a straight section, but held round-off, about 3e-13 of the largest entry, of either sign: the tip deflection of a cantilever of a 0.3 m by 0.12 m box was 6e-6 off at 10 m and 7 % at 100 m, by amounts that differ between computers. They are now exactly zero on straight sections, tapered or not, and on curved and twisted ones follow exactly from the entries of `u'`, `v'`, `w'`. The same holds for the loss stiffness, the rates along a tapered beam, the thermal load vectors, the geometric stiffness, the Brazier terms and the layup derivatives. Results move by round-off except on such beams: in example 53, whose results are stored again, the first flap frequency of a 12 m strip rises by 2.6e-5 (#520) (#521).
@@ -18,6 +21,8 @@
 - ASM's own section mesher warns where it leaves the two skins apart although they touch, ahead of a sharp or pinched trailing edge or a low blunt one (D6 SM-038, #565). `solid.from_geometry.section_mesh_from_cut`, `SolidSection.from_cut` and `solid.compare.compare_cut` without `mesh=` are too soft there in torsion and flapwise shear: GJ 4 % low and the shear centre 32 mm out on a 1 m chord with 9 mm skins. The warning names the geometry kernel's section mesh, which joins the skins. No result moves (#566).
 - Results computed for a published reference blade leave the repository. Worked example 07 checks the windIO to BeamDyn conversion on a made-up blade whose files are written without the package; `--iea15` compares the IEA 15 MW files locally and stores nothing. The bug log's entries SM-004 to SM-008 and SM-013 to SM-017, V5 and the README keep their findings without that blade's numbers (#525) (#527).
 - The bug log's entries TW-005 and TW-006 and worked example 03's README no longer give results for a published blade. Docs only (#535) (#536).
+- The numbers beside a published blade's name say where they come from, in `blade-numbers:` comments (#553).
+- Worked examples 02, 05, 06 and 14 and one test name each wall's label when they give laminates to shell-fem's `BladeBuilder.build`. The look-up by wall kind goes in shell-fem 0.4.0. No result changes (#462) (#558).
 
 ### Added
 
@@ -679,6 +684,7 @@ No default changes, and laminate-constitutive-model 0.14.0 is now the lowest ver
   shell is 0.7 % softer in torsion than the thin-wall models in 02, and 05's shell 6 x 6
   matches within 2 %. Only example 03 (through `_shared/iea15mw.py`) still uses the
   station mesher; it needs the kernel's stepped sub-partitions to move. (#50)
+  <!-- blade-numbers: public-inputs, the made-up blades of examples 02, 05, 06 and 14 -->
 
 - The section-from-geometry tests check sections against shell-fem on the kernel's
   curved second-order mesh (`quadratic_shell_mesh`, `BladeBuilder.from_shell_mesh`)

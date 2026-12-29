@@ -65,6 +65,7 @@ def drop_mesh(mesh: SectionMesh, removed: Sequence[int] = (),
     (the nodes only the removed elements used are dropped), and ``node_map``: for each of its
     nodes, the node of ``mesh`` it is.
     """
+    mesh.require("taking elements off the section (drop_mesh)")
     removed_set = {int(e) for e in removed}
     pocket = dict(pocket or {})
     if removed_set & set(pocket):
@@ -106,6 +107,7 @@ class _Side:
 
     def __init__(self, analysis, sign: int):
         an = analysis
+        an.mesh.require("a jump between two sections (SectionJump)")
         if an.mesh.ties:
             raise NotImplementedError("SectionJump: meshes with tied nodes are not supported; mesh the "
                                       "junctions conformingly")
@@ -417,6 +419,7 @@ def interface_length(mesh: SectionMesh, elements: Sequence[int]) -> float:
     """Length [m] of the boundary between ``elements`` and the rest of the section: the
     front of a delamination that frees them (edges they share with other elements; a
     quadratic edge measured through its mid-side node)."""
+    mesh.require("the length of a delamination's front (interface_length)")
     inside = {int(e) for e in elements}
     owner: Dict[Tuple[int, int], list] = {}
     for e, (conn, kind) in enumerate(zip(mesh.elements, mesh.kinds)):
@@ -474,6 +477,7 @@ def delamination_release(analysis, elements: Sequence[int], forces: npt.ArrayLik
     rest (``interface_length``). Straight prismatic sections, conforming meshes.
     """
     an = analysis
+    an.mesh.require("the energy release of a delamination (delamination_release)")
     if an.mesh.ties:
         raise NotImplementedError("delamination_release: meshes with tied nodes are not supported")
     if an._rates is not None or an.taper_rates is not None:
