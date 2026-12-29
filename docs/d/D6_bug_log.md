@@ -1466,10 +1466,11 @@ ends on the face of another wall. A two-cell section of isotropic walls, 0.9 m b
 
 **How to reproduce.** The script in [#584](https://github.com/samhughes-fea/anisotropic-section-model/issues/584).
 
-**Root cause.** The torsional warping is measured from a plane through the section, whose slope is taken off the warping's slope at every wall point (`_omega_at`). At the buried
-end of a web, which slips under the face, it is taken off too, though that slip has no such part. What is left grows with the distance from the axes.
+**Root cause.** Two terms are missing where a wall ends on another's face. The end hangs from its joint by a rigid arm that warps with the twist rate, and the warping lacks the
+arm's part. And the warping is measured from a plane through the section, whose slope is taken off the warping's slope at every wall point (`_omega_at`), also at the buried end of
+the web, whose slip has no such part. Both grow with the distance from the axes.
 
-**Fix.** Not merged yet. With the slope left on at the buried ends the three rows are the same number, within 0.4 % of `"points"`. Until then, use the default `junctions="points"` for this stiffness.
+**Fix.** Not merged yet. With both terms in place the three rows are the same number, within 0.4 % of `"points"`. Until then, use the default `junctions="points"` for this stiffness.
 
 **Why the tests missed it.** They have the axes at the middle of sections with symmetry, and none moves them. No test catches it yet.
 
