@@ -17,6 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
 | [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
 | [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
@@ -179,6 +180,32 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+
+### TW-013
+
+**Status:** Open, fix in draft #568. Found 2026-12-29 ([#567](https://github.com/samhughes-fea/anisotropic-section-model/issues/567)) by a downstream check of #550.
+
+**Affected versions.** No release. It is in the fix of TW-011 (#550), which is not merged. 0.25.0 and main have no lines across touching skins at all.
+
+**Symptom.** Skins that are thin at the trailing edge and thicker just ahead can part and touch again. The lines that let shear flow cross stop where the
+skins first part, and skins apart at the base but touching farther forward get none, without a warning. The section is too soft in torsion and flapwise shear.
+
+**Effect on results.** Made-up section 0.6 m long whose skins touch over 20 mm and again over 120 mm, against the solid section: GJ -16 %, flapwise shear
+stiffness -28 %, shear centre 49 mm off (-20 %, -32 % and 62 mm with no lines at all). The answer also jumps by 5 % in GJ where the thin skins just part.
+Sections whose skins touch over one stretch are not affected.
+
+**How to reproduce.** The script in [#567](https://github.com/samhughes-fea/anisotropic-section-model/issues/567), on the branch of #550.
+
+**Root cause.** The search for the contact walks forward from the edge and ends at the first gap.
+
+**Why the tests missed it.** All of them have skins of one thickness, which part once.
+
+**Similar code.** `solid.WallMesh` takes the same contacts (#554) and has the same fault.
+
+**Fix.** In #568: look at every piece between two wall ends of either skin. GJ is then within 1.2 % of the solid section and the shear centre within 4 mm,
+with thin and shear-deformable walls alike.
+
+**Check.** `tests/test_skin_contact_stretches.py`, in #568: the stretches against closed-form lengths, and the stiffness against a solid section.
 
 ### TW-011
 
