@@ -225,10 +225,13 @@ def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
     out = {k: np.zeros(s) for k, s in (("E", (nd, nd)), ("C", (nd, nd)), ("R", (nd, 6)), ("L", (nd, 6)),
                                         ("Ly", (nd, 6)), ("A", (6, 6)), ("Q", (6, 6)))}
     lid_of = {w.wall_id: w.laminate_id for w in an.section.walls}
-    for g in (p.law for p in an._gauss_points):
-        K = laws.get(lid_of[g.wall_id])
-        if K is None:
-            continue
+    _add_points(out, ((g, laws[lid_of[g.wall_id]]) for g in (p.law for p in an._gauss_points) if lid_of[g.wall_id] in laws))
+    return out
+
+
+def _add_points(out: Dict[str, np.ndarray], points) -> None:
+    """Add to the matrices ``out`` the shares of ``points``, pairs ``(point, its law)``."""
+    for g, K in points:
         d, wt = g.dofs, g.weight
         KB, KZ, KY = K @ g.B_local, K @ g.Z, K @ g.Y
         ix = np.ix_(d, d)
@@ -239,6 +242,40 @@ def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
         np.add.at(out["Ly"], d, wt * g.B_local.T @ KY)
         out["A"] += wt * g.Z.T @ KZ
         out["Q"] += wt * g.Z.T @ KY
+
+
+def _moved_contacts(an, param: LayupParameter):
+    """The points across the skins that touch (``an._contact_points``) with ``param`` a step ``h`` up and
+    down, everything else held: ``(up, down, h)``, or ``None`` where no skins touch. A ply changes how
+    far the skins touch and how stiffly the shear crosses; both are smooth, so their central
+    difference is good to about ``1e-8`` of them."""
+    from anisotropic_section_model.thin_walled.stress_derivative import _with_ply
+
+    lam = an.laminates.get(param.laminate_id)
+    if lam is None or not an._contacts:
+        return None
+    walls = {w.wall_id for w in an.section.walls if w.laminate_id == param.laminate_id}
+    if not any(c.wall_a in walls or c.wall_b in walls for c in an._contacts):
+        return None
+    key = (param.laminate_id, param.ply, param.kind, param.fixed_surface)
+    cached = an.__dict__.setdefault("_moved_contacts_of", {})
+    if key not in cached:
+        h = _END_STEP[param.kind] * (float(lam.lcm_plies[param.ply].thickness) if param.kind == "thickness" else 1.0)
+        cached[key] = (*(an._points_across(an.section.touching.contacts(
+            an.section, {**an.laminates, param.laminate_id: _with_ply(lam, param.ply, param.kind, sign * h, param.fixed_surface)}))
+            for sign in (1.0, -1.0)), h)
+    return cached[key]
+
+
+def _law_change(an, param: LayupParameter, dlaw: np.ndarray) -> Dict[str, np.ndarray]:
+    """The derivative of the section matrices of ``_assemble`` for ``param``: that of its laminate's law
+    ``dlaw`` and that of the skins' contacts."""
+    out = _assemble(an, {param.laminate_id: dlaw})
+    moved = _moved_contacts(an, param)
+    if moved is not None:
+        up, down, h = moved
+        for points, sign in ((up, 1.0), (down, -1.0)):
+            _add_points(out, ((g, sign / (2.0 * h) * g.K) for g in (p.law for p in points)))
     return out
 
 
@@ -401,7 +438,7 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
     dwall = wall_law_derivative(lam, dABD, "free") if an.deformable else dlaw
 
     m = an._matrices
-    dmx = _assemble(an, {param.laminate_id: dlaw})
+    dmx = _law_change(an, param, dlaw)
     S = an._system
     nd = an.n_law_dof
     # walls that end at each other's faces: the ply also moves those ends, with the laws held
@@ -445,6 +482,7 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
     if moved is not None:
         dF += _rate(moved, lambda c: sum(g.weight * g.strains(P0, P1, W0, W1).T @ g.K @ g.strains(P0, P1, W0, W1)
                                          for g in (p.law for p in c._law_points)))
+    dF += _contact_rate(an, param, lambda g: g.strains(P0, P1, W0, W1))
     dF = 0.5 * (dF + dF.T)
     Ks = an._straight_stiffness
     dK = -Ks @ dF @ Ks
@@ -457,7 +495,7 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
         dmass = {key: value + float(shift[i]) for i, (key, value) in enumerate(dmass.items())}
     dK8, dI = None, 0.0
     if benscoter:
-        dK8, dI = _benscoter_derivative(an, param.laminate_id, dlaw, dmx, dm, (P0, P1, W0, W1),
+        dK8, dI = _benscoter_derivative(an, param, dlaw, dmx, dm, (P0, P1, W0, W1),
                                         (dP0, dP1, dW0, dW1), dK)
     dH = None
     if geometric:
@@ -520,6 +558,21 @@ def _moved_ends(an, param: LayupParameter):
     return out[0], out[1], h
 
 
+def _contact_rate(an, param: LayupParameter, strains) -> Any:
+    """The derivative of ``sum w e^T K e`` over the skins' contacts for ``param``, the fields that give
+    ``strains(law point)`` held."""
+    moved = _moved_contacts(an, param)
+    if moved is None:
+        return 0.0
+    up, down, h = moved
+    total = 0.0
+    for points, sign in ((up, 1.0), (down, -1.0)):
+        for g in points:
+            e = strains(g.law)
+            total = total + sign * g.weight * e.T @ g.law.K @ e
+    return total / (2.0 * h)
+
+
 def _mass_integrals(an) -> np.ndarray:
     """``mass_properties`` as the integrals ``m, my, mz, yy, zz, yz`` (the keys of ``_mass_derivative``)."""
     p = an.mass_properties
@@ -545,7 +598,7 @@ def _curved_derivative(an, param: LayupParameter, lam: WallLaminate, dABD: np.nd
 
     dthick = float(param.kind == "thickness")
     dK = curved_stiffness_derivative(an, an._rates, param.laminate_id, dABD, dthick)
-    if not an.deformable:
+    if not an.deformable or an._contacts:
         dK = dK + dK_straight
     dK = 0.5 * (dK + dK.T)
     F = an._flexibility
@@ -620,7 +673,7 @@ def _in_plane_response_derivative(an, laminate_id, dlaw, field, dfield, U):
         f = law.K[:, law.kept] @ dfield(g)
         if w.laminate_id == laminate_id:
             f = f + dlaw @ an._field_strains(g, field(g), U)
-        out[law.dofs[4:]] -= g.weight * law.B_local[:, 4:].T @ f
+        out[law.dofs[law.warping:]] -= g.weight * law.B_local[:, law.warping:].T @ f
     S, _ = an._in_plane
     out[nd:] = _solve(S, np.vstack([out[nd:], np.zeros((3, U.shape[1]))]))[:an.n_law_dof - nd]
     return out
@@ -632,10 +685,11 @@ def _wall_points(an):
     return [(walls[g.wall_id], g) for g in an._gauss_points]
 
 
-def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
+def _benscoter_derivative(an, param, dlaw, dmx, dm, sol, dsol, dKs):
     """``(d benscoter_stiffness, d warping_inertia)``, right-handed (module docstring, step 5)."""
     from anisotropic_section_model.thin_walled.section_analysis import _bordered, _mass_moments, _solve
 
+    laminate_id = param.laminate_id
     nd, nl = an.n_dof, an.n_law_dof
     m = an._matrices
     omega, c = an._torsion_warping
@@ -652,11 +706,11 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
 
     # the rigid part of omega, removed in the axial energy; the in-plane response's own change
     # does no work on the relaxed fields
-    points = _wall_points(an)
+    points = [*_wall_points(an), *((None, g) for g in an._contact_points)]
     U3, Ut = an._axial_response
     G3, dG3 = np.zeros((3, 3)), np.zeros((3, 3))
     db = np.zeros(3)
-    for w, g in points:
+    for w, g in _wall_points(an):
         M = an._field_strains(g, an._rigid_axial_field(g), U3)
         KM = g.law.K @ M
         G3 += g.weight * M.T @ KM
@@ -688,12 +742,14 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
     dI = 0.0
     for w, g in points:
         law = g.law
-        own = w.laminate_id == laminate_id
+        own = w is not None and w.laminate_id == laminate_id
         Phi = law.strains(P0, P1, W0, W1)
         Gm = np.hstack([Phi @ Ks, an._field_strains(g, an._benscoter_field(g), U)])
         dGm = np.hstack([law.strains(dP0, dP1, dW0, dW1) @ Ks + Phi @ dKs, an._field_strains(g, dfield(g), dU)])
         KdG = law.K @ dGm
         dK8 += g.weight * (dGm.T @ law.K @ Gm + Gm.T @ KdG)
+        if w is None:                                  # skins that touch have no mass or laminate there
+            continue
         # the warping and its slope through the wall, against the wall's mass moments
         om, dom = an._benscoter_field(g)[[0, 2], 1], dfield(g)[[0, 2], 1]
         m0, m1, m2 = _mass_moments(an.laminates[w.laminate_id])
@@ -701,6 +757,12 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
         if own:
             dK8 += g.weight * Gm.T @ dlaw @ Gm
             dI += g.weight * float(om @ np.array([[dm[0], dm[1]], [dm[1], dm[2]]]) @ om)
+    moved = _moved_contacts(an, param)
+    if moved is not None:
+        for points_across, sign in ((moved[0], 1.0), (moved[1], -1.0)):
+            for g in points_across:
+                Gm = an._benscoter_wall_strains(g)
+                dK8 += sign / (2.0 * moved[2]) * g.weight * Gm.T @ g.law.K @ Gm
     dK8 = 0.5 * (dK8 + dK8.T)
     dK8[:6, :6] = dKs
     return dK8, float(dI)
@@ -866,7 +928,7 @@ def _warping_derivative(modes, lid: int, dlaw_r: np.ndarray, d: SectionDerivativ
         full, _, mu = modes._warping_basis
         Xs, mus = full[:, n_sv:], mu[n_sv:]
         E = an._matrices["E"].toarray()
-        dE = _assemble(an, {lid: dlaw_r})["E"]
+        dE = _law_change(an, d.parameter, dlaw_r)["E"]
         Qp = np.hstack([Q, Om[:, :n_sv]])
         dQp = np.hstack([np.zeros_like(Q), out[:, :n_sv]])
         QAQ = Qp.T @ A @ Qp
@@ -958,7 +1020,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     # S = (I + G)^-T of modes._shear_reach: H = H0 S, so dH = -H dG^T S on the shear strains
     if d.beam_strains is None or d.warping_fields is None:
         raise ValueError("the GBT derivative needs a section_derivative that carries its warping fields and beam strains")
-    mx, dmx, sol = an._matrices, _assemble(an, {param.laminate_id: dlaw4}), an._solution
+    mx, dmx, sol = an._matrices, _law_change(an, param, dlaw4), an._solution
     dG = np.zeros((3, 3))
     dG[:, :2] = (dmx["Q"].T @ sol["P1"] + mx["Q"].T @ d.beam_strains[1]
                  + dmx["Ly"].T @ sol["W1"] + mx["Ly"].T @ d.warping_fields[1])[3:6, 3:5]
@@ -1027,6 +1089,16 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
                     + np.einsum("ia,ib,e->abe", Pq, Pq, dRs[0]))
         dTY += w * (np.einsum("ia,ib,e->abe", dPq, Ps, Rs[1]) + np.einsum("ia,ib,e->abe", Pq, dPs, Rs[1])
                     + np.einsum("ia,ib,e->abe", Pq, Ps, dRs[1]))
+    dh = np.zeros(nE)
+    for wk, h, b, dofs in modes._contact_rows(Om):        # skins that touch
+        dh[3:6], dh[6 + p:6 + 2 * p] = h[3:6] @ d_reach, b @ dOm[dofs]
+        row = np.concatenate([h, np.zeros(nE - len(h))])
+        dK += wk * (np.outer(dh, row) + np.outer(row, dh))
+    moved = _moved_contacts(an, param)
+    if moved is not None:
+        for points, sign in ((moved[0], 1.0), (moved[1], -1.0)):
+            for wk, h, _, _ in modes._contact_rows(Om, points):
+                dK[:len(h), :len(h)] += sign / (2.0 * moved[2]) * wk * np.outer(h, h)
     return 0.5 * (dK + dK.T), 0.5 * (dM + dM.T), (dTX, dTY)
 
 

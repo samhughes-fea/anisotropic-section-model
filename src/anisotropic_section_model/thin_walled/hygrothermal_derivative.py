@@ -79,7 +79,7 @@ def hygrothermal_derivative(an, load, param, d=None, ends: bool = True) -> ThinH
     for ``param`` (taken when not given), for the stiffness's share of the forces.
     ``ends=False`` holds the faces the walls end at (``junctions="faces"``): the laws' share alone.
     """
-    from anisotropic_section_model.thin_walled.layup_sensitivity import (_engine_section_derivative, _moved_ends, _rate,
+    from anisotropic_section_model.thin_walled.layup_sensitivity import (_engine_section_derivative, _law_change, _moved_ends, _rate,
                                                                          _system_derivative, _with_multipliers,
                                                                          laminate_derivative,
                                                                          wall_law_derivative)
@@ -119,7 +119,8 @@ def hygrothermal_derivative(an, load, param, d=None, ends: bool = True) -> ThinH
         np.add.at(drhs, g.dofs, g.weight * g.B_local.T @ dhc)
         drhs[nd:nd + 6] += g.weight * g.Z.T @ dhc
     X = _with_multipliers(an, r.warping, r.free_strains, rw)
-    dS = _system_derivative(an, param.laminate_id, wall_law_derivative(lam, dABD, an.hoop),
+    dlaw = wall_law_derivative(lam, dABD, an.hoop)
+    dS = _system_derivative(an, param.laminate_id, dlaw, _law_change(an, param, dlaw),
                             dthick=float(param.kind == "thickness"))
     try:
         dX = np.linalg.solve(S, drhs - dS @ X)

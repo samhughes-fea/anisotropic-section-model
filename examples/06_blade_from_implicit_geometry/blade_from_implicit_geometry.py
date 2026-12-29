@@ -94,8 +94,8 @@ def routes(lams):
     return {
         "thin wall": {
             "from the cut (from_geometry)": section_numbers(ThinWalledSection.from_geometry(geo.section_at(z), lams)),
-            "from the curved mesh": section_numbers(ThinWalledSection.from_blade_mesh(curved, z=z)),
-            "from the flat mesh": section_numbers(ThinWalledSection.from_blade_mesh(flat, z=z)),
+            "from the curved mesh": section_numbers(ThinWalledSection.from_blade_mesh(curved, z=z, touching="omit")),
+            "from the flat mesh": section_numbers(ThinWalledSection.from_blade_mesh(flat, z=z, touching="omit")),
         },
         "shell (beam_section_properties)": {
             "curved mesh": beam_numbers(beam_section_properties(curved)),
@@ -133,8 +133,11 @@ def tapered(lams):
         z_owner = zs[max(i, 1) - 1]
         owned = BladeGeometry(stations, "2D-F-LE-0R", SKIN_T, float(cap_t(z_owner)), 0.004,
                               web_offsets=(0.3, 0.75), pitch_axis=0.3, trailing_edge="pinch")
-        direct = ThinWalledSection.from_geometry(owned.section_at(float(z)), by_kind(lams, cap=cap(z_owner)))
-        meshed = ThinWalledSection.from_blade_mesh(blade, z=float(z))
+        # A shell mesh does not say where its two skins touch, so its section has no shear flow
+        # across the trailing edge (R1 section 3.10): "omit" leaves it out of the direct one too.
+        direct = ThinWalledSection.from_geometry(owned.section_at(float(z)), by_kind(lams, cap=cap(z_owner)),
+                                                 trailing_edge_bond="omit")
+        meshed = ThinWalledSection.from_blade_mesh(blade, z=float(z), touching="omit")
         for name, sec in (("geometry", direct), ("mesh", meshed)):
             for k, v in section_numbers(sec).items():
                 out[name].setdefault(k, []).append(v)

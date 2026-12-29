@@ -54,6 +54,15 @@ def glued(h):
 section = ThinWalledSection.from_geometry(geometry.section_at(1.0), laminates, bond_laminate=glued)
 ```
 
+Shear flow crosses between the two skins wherever they touch there. Walls read off a shell mesh or given one by one do not know
+that their skins touch: they give a `UserWarning` where it matters, and `touching="find"` lets the shear flow cross:
+
+```python
+section = ThinWalledSection.from_blade_mesh(blade, z=1.0, touching="find")
+```
+
+`touching="omit"` keeps the skins apart without the warning, to compare with a shell model, whose skins join only at the trailing edge itself.
+
 Laminates list their plies from the inside of the section out; web normals point
 towards the trailing edge. [Example 06](../../examples/06_blade_from_implicit_geometry/)
 cuts all 40 section layouts this way.

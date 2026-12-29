@@ -1830,14 +1830,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.39979281077751705,
-     "tension centre": 0.3785131447774926,
-     "shear centre": 0.2663118055032754,
+     "tension centre": 0.3785131447774793,
+     "shear centre": 0.26709164960345955,
      "mass centre": 0.3998482635913053
     },
     "flapwise": {
      "geometric centroid": -1.2061043052455102e-17,
-     "tension centre": 3.1835232626676388e-15,
-     "shear centre": 3.128782958245007e-17,
+     "tension centre": 5.196895979762691e-15,
+     "shear centre": 3.6472351799325464e-10,
      "mass centre": 4.764856514550163e-20
     }
    },
@@ -1847,14 +1847,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.40132200393451706,
-     "tension centre": 0.3808915341552359,
-     "shear centre": 0.2864706629374004,
+     "tension centre": 0.3808915341552443,
+     "shear centre": 0.2871484590771043,
      "mass centre": 0.4013399959601221
     },
     "flapwise": {
      "geometric centroid": -3.8296724431112376e-19,
-     "tension centre": 1.0087931637646089e-14,
-     "shear centre": 5.839692253653129e-16,
+     "tension centre": 3.908996298455042e-15,
+     "shear centre": 3.569189471541403e-10,
      "mass centre": 3.3551334754937188e-18
     }
    },
@@ -1864,14 +1864,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.407216020592292,
-     "tension centre": 0.38935667714024813,
-     "shear centre": 0.3077192149857037,
+     "tension centre": 0.38935667714024247,
+     "shear centre": 0.30833020185433957,
      "mass centre": 0.40718719046401586
     },
     "flapwise": {
      "geometric centroid": -7.376745642707114e-18,
-     "tension centre": 2.3198699539609144e-15,
-     "shear centre": -4.92942294305421e-16,
+     "tension centre": -6.247590567117372e-15,
+     "shear centre": 3.390819258226684e-10,
      "mass centre": -2.1283930862360483e-18
     }
    },
@@ -1881,14 +1881,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.4164569858466107,
-     "tension centre": 0.4020766530128651,
-     "shear centre": 0.32842780124419263,
+     "tension centre": 0.4020766530127795,
+     "shear centre": 0.3289925983615941,
      "mass centre": 0.4163764514420236
     },
     "flapwise": {
      "geometric centroid": -2.1935574330577947e-18,
-     "tension centre": -1.3634584595691405e-14,
-     "shear centre": -3.8730938123563823e-16,
+     "tension centre": 2.4949354865466627e-13,
+     "shear centre": 3.1042230943342466e-10,
      "mass centre": -5.3081907235786666e-18
     }
    },
@@ -1898,14 +1898,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.4283269595529159,
-     "tension centre": 0.4178922562517552,
-     "shear centre": 0.34728982074525233,
+     "tension centre": 0.41789225625178744,
+     "shear centre": 0.3478203779354784,
      "mass centre": 0.4281925490763445
     },
     "flapwise": {
      "geometric centroid": 8.091643874642178e-18,
-     "tension centre": -1.115678205249105e-16,
-     "shear centre": 3.0149272591892486e-15,
+     "tension centre": 5.917295706692569e-15,
+     "shear centre": 2.724218216046306e-10,
      "mass centre": 7.347823328278845e-18
     }
    },
@@ -1915,14 +1915,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.44230188665332404,
-     "tension centre": 0.43603221083238997,
-     "shear centre": 0.3631213384265889,
+     "tension centre": 0.4360322108323246,
+     "shear centre": 0.36362401216905754,
      "mass centre": 0.4421129857010835
     },
     "flapwise": {
      "geometric centroid": 6.022610305225651e-18,
-     "tension centre": 9.233791713767395e-14,
-     "shear centre": 3.2957212696718504e-15,
+     "tension centre": -8.91296817703495e-14,
+     "shear centre": 2.2917664905988258e-10,
      "mass centre": 1.8538894729363074e-17
     }
    }
@@ -1934,14 +1934,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.39979281077751705,
-     "tension centre": 0.31097869602453615,
-     "shear centre": 0.25749879066585596,
+     "tension centre": 0.3109786960245377,
+     "shear centre": 0.2579995822712434,
      "mass centre": 0.4041474643682764
     },
     "flapwise": {
      "geometric centroid": -1.2061043052455102e-17,
-     "tension centre": -2.119588679358491e-15,
-     "shear centre": 4.719383078289444e-16,
+     "tension centre": -7.585654181840241e-18,
+     "shear centre": 3.4602275254527296e-10,
      "mass centre": 4.920906997078842e-20
     }
    },
@@ -1951,14 +1951,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.40132200393451706,
-     "tension centre": 0.32731511910684297,
-     "shear centre": 0.2797136837439779,
+     "tension centre": 0.32731511910684274,
+     "shear centre": 0.2801955665245969,
      "mass centre": 0.40547772682254624
     },
     "flapwise": {
      "geometric centroid": -3.8296724431112376e-19,
-     "tension centre": 1.815171996232055e-15,
-     "shear centre": 5.639313467212277e-16,
+     "tension centre": 3.889313816984939e-15,
+     "shear centre": 3.1987684785469365e-10,
      "mass centre": 5.892356945123162e-19
     }
    },
@@ -1968,14 +1968,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.407216020592292,
-     "tension centre": 0.3483197046382537,
-     "shear centre": 0.3029698261458669,
+     "tension centre": 0.34831970463825374,
+     "shear centre": 0.3034506372129423,
      "mass centre": 0.41086102673322655
     },
     "flapwise": {
      "geometric centroid": -7.376745642707114e-18,
-     "tension centre": 2.08678025229788e-15,
-     "shear centre": -8.330076625488498e-16,
+     "tension centre": 4.442787643811539e-16,
+     "shear centre": 2.7431101967468786e-10,
      "mass centre": -1.2987863544487857e-17
     }
    },
@@ -1985,14 +1985,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.4164569858466107,
-     "tension centre": 0.3719727010642122,
-     "shear centre": 0.3263186898473635,
+     "tension centre": 0.3719727010641779,
+     "shear centre": 0.3268067740086336,
      "mass centre": 0.419402203906753
     },
     "flapwise": {
      "geometric centroid": -2.1935574330577947e-18,
-     "tension centre": -3.5921521971016844e-14,
-     "shear centre": -1.1198506590718649e-14,
+     "tension centre": 2.9173632811724946e-14,
+     "shear centre": 2.1907126224415212e-10,
      "mass centre": -8.09421405091602e-18
     }
    },
@@ -2002,14 +2002,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.4283269595529159,
-     "tension centre": 0.39727896267541957,
-     "shear centre": 0.34887501164120716,
+     "tension centre": 0.3972789626754136,
+     "shear centre": 0.3493738115477289,
      "mass centre": 0.4304586755718446
     },
     "flapwise": {
      "geometric centroid": 8.091643874642178e-18,
-     "tension centre": 4.136346923179915e-16,
-     "shear centre": -1.8258648016270335e-15,
+     "tension centre": -1.5302296261608473e-14,
+     "shear centre": 1.6553335265848728e-10,
      "mass centre": -1.6344223312954648e-18
     }
    },
@@ -2019,14 +2019,14 @@
     "le": -0.2984994251190601,
     "chordwise": {
      "geometric centroid": 0.44230188665332404,
-     "tension centre": 0.4236901163353932,
-     "shear centre": 0.36969455596189926,
+     "tension centre": 0.42369011633539455,
+     "shear centre": 0.37020434683546016,
      "mass centre": 0.44355374550539045
     },
     "flapwise": {
      "geometric centroid": 6.022610305225651e-18,
-     "tension centre": -9.02535881482835e-15,
-     "shear centre": -1.2202936709061716e-16,
+     "tension centre": -1.5092198803301642e-14,
+     "shear centre": 1.2060620901146065e-10,
      "mass centre": 1.0833834199719008e-17
     }
    }
@@ -3539,13 +3539,13 @@
       -0.16009543749118454
      ],
      [
-      0.10469762869142055,
+      0.10469762869142053,
       -0.1532434604438895
      ]
     ],
     [
      [
-      0.10469762869142055,
+      0.10469762869142053,
       -0.1532434604438895
      ],
      [
@@ -3659,13 +3659,13 @@
       -0.14625457660753427
      ],
      [
-      -0.10469762869142055,
+      -0.10469762869142053,
       -0.1532434604438895
      ]
     ],
     [
      [
-      -0.10469762869142055,
+      -0.10469762869142053,
       -0.1532434604438895
      ],
      [
@@ -5560,12 +5560,12 @@
      0.10871659547323193
     ],
     "tension centre": [
-     2.08678025229788e-15,
-     0.04982027951919357
+     4.442787643811539e-16,
+     0.04982027951919365
     ],
     "shear centre": [
-     -8.330076625488498e-16,
-     0.004470401026806868
+     2.7431101967468786e-10,
+     0.004951212093882226
     ],
     "mass centre": [
      -1.2987863544487857e-17,

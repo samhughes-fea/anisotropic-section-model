@@ -345,6 +345,7 @@ def thin_walled_from_cut(
         used.update((b.start + 1, b.end + 1))
     points.update({k + 1: tuple(p - o) for k, p in enumerate(P[len(points):], start=len(points))})
     points = {pid: p for pid, p in points.items() if pid in used}
-    section = MidlineGeometry(points, walls, lams.keys(), section_id=section_id)
+    touching = None if te.touching is None else te.touching.renumbered(lambda p: p + 1, lambda k: k + 1)
+    section = MidlineGeometry(points, walls, lams.keys(), section_id=section_id, touching=touching)
     return GeometrySection(section, lams, names, layers, stack_names, (float(o[0]), float(o[1])), float(cut.z),
                            surfaces)

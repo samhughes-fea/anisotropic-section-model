@@ -96,7 +96,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Set, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -122,6 +122,7 @@ GEOMETRIC_TERMS: Tuple[str, ...] = ("N", "S_y", "S_z", "W", "V_y", "V_z", "Q_r")
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.thin_walled.hygrothermal import HygrothermalSectionResponse
     from anisotropic_section_model.thin_walled.junctions import Joints
+    from anisotropic_section_model.thin_walled.skin_contact import SkinContact
 
 #: ``hoop`` options: a section that deforms in its own plane, or one rigid in its plane whose
 #: walls are free of hoop resultants or held against hoop curvature (``wall_law``)
@@ -239,6 +240,7 @@ class _GaussPoint:
     U_local: npt.NDArray[np.float64]   # (1 or 3, e) displacement: warping, then u_y, u_z
     deformable: Optional["_GaussPoint"] = None
     rigid: Optional[npt.NDArray[np.float64]] = None   # (e, 3) unknowns when the wall moves with its first end
+    warping: int = 4                   # how many of the unknowns, the first ones, are warping
 
     @property
     def law(self) -> "_GaussPoint":
@@ -390,6 +392,8 @@ class ThinWalledSectionAnalysis:
                                               "curved or twisted beam bend round the section")
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
+        #: where two skins touch (``section.touching``, ``thin_walled.skin_contact``)
+        self._contacts: List["SkinContact"] = [] if section.touching is None else section.touching.contacts(section, self.laminates)
         used = {w.laminate_id for w in section.walls}
         #: the section moves in its own plane
         self.deformable = hoop == "deformable"
@@ -743,8 +747,57 @@ class ThinWalledSectionAnalysis:
 
     @cached_property
     def _law_points(self) -> List[_GaussPoint]:
-        """Every point that holds strain energy: the walls' Gauss points and the buried ends."""
-        return self._gauss_points + self._foot_points
+        """Every point that holds strain energy: the walls' Gauss points, the buried ends and the
+        skins' contacts."""
+        return self._gauss_points + self._foot_points + self._contact_points
+
+    @cached_property
+    def _contact_points(self) -> List[_GaussPoint]:
+        return self._points_across(self._contacts)
+
+    def _points_across(self, contacts: Sequence["SkinContact"]) -> List[_GaussPoint]:
+        """Where two skins touch (``section.touching``, ``thin_walled.skin_contact``): lines across from
+        one reference line to the other, at Gauss points along each contact, that only shear."""
+        out: List[_GaussPoint] = []
+        for c in contacts:
+            ends = []
+            for wall_id, (first, last) in ((c.wall_a, c.along_a), (c.wall_b, c.along_b)):
+                L = self.section.length(self.section.wall(wall_id))
+                ends.append((wall_id, first * L, last * L, self.wall_span(wall_id)))
+            width = 0.5 * sum(abs(v - u) for _, u, v, _ in ends)
+            for x, wt in zip(_GAUSS_X, _GAUSS_W):
+                a, b = (self.point_at(k, float(np.clip(u + 0.5 * (1.0 + x) * (v - u), *span))) for k, u, v, span in ends)
+                out.append(self._across(a, b, 0.5 * wt * width, c.shear))
+        return out
+
+    def _across(self, a: _GaussPoint, b: _GaussPoint, weight: float, shear: float) -> _GaussPoint:
+        """The line from ``a`` to ``b``, points of two walls that touch, as a wall that only shears."""
+        d = b.position - a.position
+        ell = float(np.linalg.norm(d))
+        t = d / ell
+        nrm = np.array([-t[1], t[0]])
+        p = 0.5 * (a.position + b.position)
+        # each end's warping is its element's, less what an arm to a joint takes of the beam's shears (``_point``)
+        row = np.array([0.0, 0.0, 0.0, t[0], t[1], p[0] * t[1] - p[1] * t[0]]) + (b.Y[0] - a.Y[0]) / ell
+
+        def point(n: int, at: int, pa: _GaussPoint, pb: _GaussPoint, n_dof: int) -> _GaussPoint:
+            dofs, place = np.unique(np.concatenate([pa.dofs, pb.dofs]), return_inverse=True)
+            Z, B, Nx, K = np.zeros((n, 6)), np.zeros((n, len(dofs))), np.zeros((n, len(dofs))), np.zeros((n, n))
+            Z[at] = row
+            K[at, at] = shear * ell**2                # the slip is ``gamma l``
+            np.add.at(B[at], place, np.concatenate([-pa.U_local[0], pb.U_local[0]]) / ell)
+            if n == 6:
+                # the walls' mean movement along the line, and what an arm takes of its own wall's
+                moved = [(0.5 * t + sign * q.Y[0, 3:5] / ell) @ w.U_local[1:] for sign, q, w in ((-1.0, a, pa), (1.0, b, pb))]
+                np.add.at(Nx[at], place, np.concatenate(moved))
+            return _GaussPoint(Z, np.zeros((n, 6)), B, Nx, dofs, n_dof, K, weight, a.wall_id, p, nrm, 0.0,
+                               np.zeros((3 if n == 6 else 1, len(dofs))), warping=int(np.sum(dofs < self.n_dof)))
+
+        base = point(4, 1, a, b, self.n_dof)
+        if not self.deformable:
+            return base
+        assert a.deformable is not None and b.deformable is not None
+        return replace(base, deformable=point(6, 2, a.deformable, b.deformable, self.n_law_dof))
 
     @cached_property
     def _gauss_points(self) -> List[_GaussPoint]:
@@ -1068,7 +1121,7 @@ class ThinWalledSectionAnalysis:
         for g in self._law_points:
             law = g.law
             f = law.K[:, law.kept] @ field(g)
-            out[law.dofs[4:]] -= g.weight * law.B_local[:, 4:].T @ f
+            out[law.dofs[law.warping:]] -= g.weight * law.B_local[:, law.warping:].T @ f
         S, _ = self._in_plane
         out[nd:] = _solve(S, np.vstack([out[nd:], np.zeros((3, n))]))[:self.n_law_dof - nd]
         return out
@@ -1082,7 +1135,7 @@ class ThinWalledSectionAnalysis:
         if law is g:
             return field
         W = U[law.dofs]
-        W[:4] = 0.0   # the warping is in ``field``
+        W[:law.warping] = 0.0   # the warping is in ``field``
         out = law.warping_strains(W)
         out[law.kept] += field
         return out

@@ -168,6 +168,9 @@ class WallShape(SectionMesh):
     _known: Dict[Tuple[Any, ...], Any] = field(default_factory=dict, repr=False)
     #: what ``from_thin_walled`` made it from: ``(section, laminates, its other arguments)``
     made_from: Optional[Tuple[Any, Dict[int, Any], Dict[str, Any]]] = field(default=None, repr=False)
+    #: points where two walls touch (``thin_walled.skin_contact``): the two elements, ``xi`` on each and
+    #: how much of its ``xi`` the point stands for
+    contacts: List[Tuple[Tuple[int, int], Tuple[float, float], Tuple[float, float]]] = field(default_factory=list)
 
     def _wall_of(self) -> List[int]:
         """Per wall node, the place of its wall in the section's list."""

@@ -41,6 +41,13 @@ The trailing-edge bond of a medial trailing edge ([R1](../r/R1_thin_wall.md) sec
    :members: own_bond_laminate, pressed_bond_laminate, pressed_skin_laminate, medial_trailing_edge, MedialTrailingEdge, BondSegment
 ```
 
+Shear flow across two skins that touch ([R1](../r/R1_thin_wall.md) section 3.10):
+
+```{eval-rst}
+.. automodule:: anisotropic_section_model.thin_walled.skin_contact
+   :members: TouchingSkins, SkinContact, skin_contacts, sharp_edges
+```
+
 Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
 
 ```{eval-rst}

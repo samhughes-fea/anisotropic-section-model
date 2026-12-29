@@ -18,13 +18,14 @@ import pytest
 pytest.importorskip("implicit_geometry_kernel")
 
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station  # noqa: E402
+from implicit_geometry_kernel.blade import solid_regions  # noqa: E402
 from implicit_geometry_kernel.mesh import section_solid_mesh  # noqa: E402
 from laminate_constitutive_model import Laminate, Ply  # noqa: E402
 
 from anisotropic_section_model import SolidSection, ThinWalledSection  # noqa: E402
 from anisotropic_section_model.axes import to_engine  # noqa: E402
 from anisotropic_section_model.solid import (  # noqa: E402
-    SectionMesh, SolidMaterial, SolidSectionAnalysis, solid_section_derivative)
+    SectionMesh, SolidMaterial, SolidSectionAnalysis, WallMesh, solid_section_derivative)
 from anisotropic_section_model.solid.from_kernel import kernel_layer_split  # noqa: E402
 from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut  # noqa: E402
@@ -41,8 +42,13 @@ ANGLES = (0, 45, -45, -45, 45, 0)
 
 
 @lru_cache(maxsize=None)
-def cut_of(dt=0.0, trailing_edge="medial"):
+def cut_of(dt=0.0, trailing_edge="medial", base=0.0):
+    """``base``: how high the aerofoil's blunt end is; 0 for the NACA 0012's sharp one."""
     af = Airfoil.naca4("0012")
+    if base:
+        x = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, 121)))
+        y = 0.6 * (0.2969 * np.sqrt(x) - 0.1260 * x - 0.3516 * x**2 + 0.2843 * x**3 - 0.1036 * x**4) + 0.5 * base * x
+        af = Airfoil(np.r_[np.c_[x[::-1], y[::-1]], np.c_[x[1:], -y[1:]]])
     stations = [Station(z, 1.0, af, pitch_axis=0.3) for z in (0.0, 6.0)]
     return BladeGeometry(stations, "0A-LC-0R", SKIN + dt, pitch_axis=0.3, trailing_edge=trailing_edge).section_at(3.0)
 
@@ -51,9 +57,9 @@ def skin(ply=0, dt=0.0):
     return Laminate([Ply(GLASS, SKIN / len(ANGLES) + (dt if j == ply else 0.0), a) for j, a in enumerate(ANGLES)])
 
 
-def solid_mesh(ply=0, dt=0.0):
-    cut, wall = cut_of(dt), WallLaminate(skin(ply, dt).plies)
-    source = section_solid_mesh(cut, element_size=0.02, order=2, regions="walls",
+def solid_mesh(ply=0, dt=0.0, trailing_edge="medial", base=0.0, element_size=0.02):
+    cut, wall = cut_of(dt, trailing_edge, base), WallLaminate(skin(ply, dt).plies)
+    source = section_solid_mesh(cut, element_size=element_size, order=2, regions="walls",
                                 split=kernel_layer_split(cut, lambda w: wall))
     return SectionMesh.from_kernel(source, lambda w: wall, origin=cut.offset)
 
@@ -125,13 +131,28 @@ def test_the_pressed_bond_against_the_solid_section(solid):
     assert s["tension_centre"] == pytest.approx(solid["tension_centre"], abs=5e-4)
 
 
-@pytest.mark.xfail(strict=True, reason="TW-011: the walls' shear flow does not cross between the pressed skins")
-def test_the_torsion_of_the_pressed_trailing_edge(solid):
-    """Numerics: 1 % for ``GJ`` and 0.5 % of the chord for the shear centre, as elsewhere for closed
-    sections of thin walls. Measured: 3.4 % and 28 mm."""
-    s = stiffnesses(pressed())
-    assert s["GJ"] == pytest.approx(solid["GJ"], rel=0.01)
-    assert s["shear_centre"] == pytest.approx(solid["shear_centre"], abs=5e-3)
+@pytest.mark.parametrize("trailing_edge, base", [("medial", 0.0), ("pinch", 0.0), ("medial", 0.012)])
+def test_the_torsion_and_shear_of_the_trailing_edge(trailing_edge, base):
+    """Numerics (TW-011): ``GJ``, the flapwise shear stiffness and the shear centre, where the shear flow has to
+    cross between the two skins. 1 % and 0.5 % of the chord, as elsewhere for closed sections of
+    thin walls. Measured 0.19 %, 0.37 % and 0.8 mm; without the crossing 3.4 %, 6.2 % and 28 mm (medial),
+    2.3 %, 4.3 % and 20 mm (pinched), 1.3 %, 2.6 % and 13 mm (a blunt base 12 mm high, where the skins still touch).
+    The reference's area comes first, within 1e-3 of the regions': the kernel's mesher (0.9.19) needs the smaller
+    elements at the blunt base (measured 0.04 %)."""
+    cut = cut_of(trailing_edge=trailing_edge, base=base)
+    exact = SolidSection(solid_mesh(trailing_edge=trailing_edge, base=base, element_size=0.01 if base else 0.02))
+    area = sum(r.area for r in solid_regions(cut) if r.kind != "core")
+    assert exact.mass_matrix()[0, 0] == pytest.approx(1800.0 * area, rel=1e-3)
+    walls = ThinWalledSection.from_geometry(cut, lambda w: skin())
+    assert walls.GJ_free == pytest.approx(exact.GJ_free, rel=0.01)
+    GA = [1.0 / np.linalg.inv(s.timoshenko_stiffness(s.shear_centre))[0, 0] for s in (walls, exact)]
+    assert GA[0] == pytest.approx(GA[1], rel=0.01)
+    assert walls.shear_centre == pytest.approx(exact.shear_centre, abs=5e-3)
+    # shear-deformable walls: 0.14 %, 0.39 % and 1.4 mm; without the crossing 3.8 %, 6.8 % and 31 mm (medial)
+    mesh = WallMesh.from_thin_walled(walls.geometry, walls.analysis.laminates)
+    F, E = (np.linalg.inv(K) for K in (SolidSectionAnalysis(mesh).stiffness, exact.analysis.stiffness))
+    assert F[5, 5] == pytest.approx(E[5, 5], rel=0.01)
+    assert -F[4, 5] / F[5, 5] == pytest.approx(-E[4, 5] / E[5, 5], abs=5e-3)
 
 
 # ------------------------------------------------------------------------- the caller's own bond laminate

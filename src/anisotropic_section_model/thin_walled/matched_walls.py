@@ -32,6 +32,7 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 import numpy as np
 
 from anisotropic_section_model.thin_walled.from_geometry import GeometrySection
+from anisotropic_section_model.thin_walled.skin_contact import TouchingSkins
 from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry, MidlineWall
 
 #: a turn of the outline sharper than this (degrees) is a corner
@@ -298,5 +299,14 @@ def _on_walls(g: GeometrySection, middle: GeometrySection, mid: _Outline, ends: 
             stacks[number[key]] = cut.stack_names.get(lid, "")
         walls.append(MidlineWall(k, start, end, number[key]))
         names[k], layers[k] = cut.wall_names[wid], cut.wall_layers[wid]
-    section = MidlineGeometry(points, walls, laminates.keys(), section_id=g.section.section_id)
+    touching = g.section.touching
+    if touching is not None:
+        # the same edges, at the points nearest to them, and each wall's spare from the wall it is read from
+        at = np.array([points[p] for p in sorted(points)])
+        near = {e: sorted(points)[int(np.argmin(np.linalg.norm(at - g.section.points[e], axis=1)))] for e in touching.points()}
+        spare = {k: touching.spare[wid] for k, (_, _, (cut, _, wid)) in enumerate(rows, start=1) if cut is g and wid in touching.spare}
+        bond = tuple(k for k, (_, _, (_, _, wid)) in enumerate(rows, start=1) if wid in touching.bond)
+        edges = TouchingSkins(touching.edges).renumbered(near.__getitem__, int).edges
+        touching = TouchingSkins(edges, spare, bond)
+    section = MidlineGeometry(points, walls, laminates.keys(), section_id=g.section.section_id, touching=touching)
     return GeometrySection(section, laminates, names, layers, stacks, g.origin, g.z)
