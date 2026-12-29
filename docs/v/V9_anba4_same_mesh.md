@@ -51,3 +51,4 @@ chains of the section operator. Every 6 × 6 term, couplings included, the mass 
 centres and all six stress components in both axes agree to between 1e-14 and 1e-9 of the
 largest value, on isotropic, orthotropic, layered and blade sections. ANBA4 models straight,
 prismatic sections only, so it checks neither twist, curvature, taper nor thermal loads.
+ANBA4's finite differences also check the layup derivatives ([V17](V17_anba4_derivatives.md)).

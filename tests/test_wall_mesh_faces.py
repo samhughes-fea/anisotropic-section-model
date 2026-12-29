@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from laminate_constitutive_model import HygrothermalProperties, HygrothermalState
-from test_thin_walled_junctions import CARBON, _box, _cap, _diagonal, _sandwich, _solid, _web
+from test_thin_walled_junctions import CARBON, _box, _cap, _capped_box, _diagonal, _sandwich, _solid, _web
 
 from anisotropic_section_model.solid import SectionLoad, SectionMesh, SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
@@ -49,6 +49,16 @@ def test_a_box_drawn_by_its_outer_faces_is_the_box_drawn_by_its_mid_lines():
                     for s, o, j in ((outer, t / 2, "faces"), (inner, 0.0, "points")))
             np.testing.assert_allclose(a, b, rtol=0, atol=1e-10 * np.abs(b).max())
             np.testing.assert_allclose(_diagonal(a), _diagonal(b), rtol=1e-9)
+
+
+def test_a_corner_of_a_centred_wall_and_one_off_its_line():
+    """Caps drawn on their outer faces, webs on their mid-lines: the box drawn by its mid-lines (D6 TW-012)."""
+    (outer, a), (mid, b) = _capped_box(True), _capped_box(False)
+    for corners in ("rigid", "straining"):
+        got, ref = (SolidSectionAnalysis(WallMesh.from_thin_walled(s, L, junctions=j, corners=corners)).stiffness
+                    for s, L, j in ((outer, a, "faces"), (mid, b, "points")))
+        d = 1.0 / np.sqrt(np.diag(ref))
+        np.testing.assert_allclose(d[:, None] * got * d, d[:, None] * ref * d, rtol=0, atol=1e-9)
 
 
 def test_a_leaning_web_does_not_depend_on_where_the_cap_has_its_reference_line():

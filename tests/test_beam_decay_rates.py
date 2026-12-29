@@ -10,7 +10,8 @@ from anisotropic_section_model.solid import (SectionMesh, SectionSpectrum, Solid
                                              benscoter_decay_rates, gbt_decay_rates)
 from anisotropic_section_model.solid.cross_section_modes import SolidCrossSectionModes
 from anisotropic_section_model.solid.material import SolidMaterial
-from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
+from anisotropic_section_model.thin_walled import (CrossSectionModes, MidlineGeometry, MidlineWall,
+                                                   ThinWalledSectionAnalysis, WallLaminate)
 from laminate_constitutive_model import Laminate, create_default_library
 
 BEAM = np.diag([2e9, 5e6, 3e6, 4e8, 4e8, 1e5])         # EA, EIy, EIz, GA, GA, GJ
@@ -108,3 +109,87 @@ def test_gbt_kinematics_over_stiffen_a_curved_box():
     gbt = gbt[np.argmin(np.abs(gbt - exact))]
     assert abs(exact - exact0) < 0.1 * abs(exact0)
     assert abs(gbt - exact) > 0.5 * abs(exact)
+
+
+def _i_section():
+    pts = {1: (-0.05, -0.1), 2: (0.0, -0.1), 3: (0.05, -0.1), 4: (-0.05, 0.1), 5: (0.0, 0.1), 6: (0.05, 0.1)}
+    ends = [(1, 2), (2, 3), (4, 5), (5, 6), (2, 5)]
+    al = WallLaminate.from_laminate(Laminate.from_angles(create_default_library().get("Al-6061-T6"), [0], 2e-3))
+    geom = MidlineGeometry(pts, [MidlineWall(i, a, b, 1) for i, (a, b) in enumerate(ends, 1)])
+    return ThinWalledSectionAnalysis(geom, {1: al})
+
+
+def _aluminium_box():
+    al = WallLaminate.from_laminate(Laminate.from_angles(create_default_library().get("Al-6061-T6"), [0], 2e-3))
+    pts = {1: (-0.2, -0.1), 2: (0.2, -0.1), 3: (0.2, 0.1), 4: (-0.2, 0.1)}
+    return ThinWalledSectionAnalysis(MidlineGeometry(pts, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)]), {1: al})
+
+
+def _carbon_box():
+    ply = create_default_library().get("T300/5208")
+    wall = WallLaminate.from_laminate(Laminate.from_angles(ply, [30, -30, -30, 30], 5e-4))
+    pts = {1: (-0.25, -0.1), 2: (0.25, -0.1), 3: (0.25, 0.1), 4: (-0.25, 0.1)}
+    geom = MidlineGeometry(pts, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)])
+    return SolidSectionAnalysis(SectionMesh.from_thin_walled(geom, {1: wall}, elements_along=8, rows_per_ply=1))
+
+
+def _equation(K, m, lam, k):
+    """The beam's whole equation at ``lam``, its six motions included, in the frame that turns by ``k``:
+    ``L(-lam)^T K L(lam)`` on ``(u, theta, b, a)``. Singular at a decay rate. Built apart from the
+    package's solver, which leaves the six motions out."""
+    ne = K.shape[0]
+    p = (ne - 6 - 3 * m) // 2
+    skew = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
+    e1x = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
+
+    def strains(x):
+        L = np.zeros((ne, 6 + p + m), dtype=complex)
+        L[np.ix_([0, 3, 4], [0, 1, 2])] = L[np.ix_([5, 1, 2], [3, 4, 5])] = x * np.eye(3) + skew
+        L[np.ix_([0, 3, 4], [3, 4, 5])] = e1x
+        for power, first, n, col in ((1, 6, p, 6), (0, 6 + p, p, 6), (2, 6 + 2 * p, m, 6 + p),
+                                     (1, 6 + 2 * p + m, m, 6 + p), (0, 6 + 2 * p + 2 * m, m, 6 + p)):
+            L[first:first + n, col:col + n] = x ** power * np.eye(n)
+        return L
+
+    P = strains(-lam).T @ K @ strains(lam)
+    for _ in range(20):                              # rows and columns to one size
+        r, c = (1.0 / np.sqrt(np.abs(P).max(axis=i)) for i in (1, 0))
+        P = r[:, None] * P * c
+    return np.linalg.svd(P, compute_uv=False)
+
+
+@pytest.mark.parametrize("section, m", [("I", 1), ("I", 2), ("box", 2), ("box", 4), ("box", 6)])
+def test_no_rate_comes_from_the_rigid_motions(section, m):
+    """Numerics (D6 SM-046): a beam with ``p`` warping and ``m`` distortional fields has ``p + 2 m``
+    decaying solutions, and they do not depend on ``scale``. Round-off in the twelve zero roots of the rigid
+    motions and section forces used to add slow ones, up to 0.22 per metre on the I-section (true: 0.35).
+    Each rate makes the beam's whole equation singular, on a straight and on a curved beam: its smallest
+    singular value is under 1e-4 of that 1 % away, which puts the rate within about 1e-6 of the root."""
+    K = CrossSectionModes(_i_section()).stiffness(m) if section == "I" else (
+        SolidCrossSectionModes(_carbon_box()).stiffness(m))
+    p = (K.shape[0] - 6 - 3 * m) // 2
+    rates = gbt_decay_rates(K, m)
+    assert rates.size == p + 2 * m
+    for scale in (0.05, 0.1, 0.2, 0.4, 2.0):
+        np.testing.assert_allclose(gbt_decay_rates(K, m, scale), rates, rtol=1e-7)
+    for k in ((0.0, 0.0, 0.0), (0.2, 0.1, 0.5)):
+        np.testing.assert_allclose(gbt_decay_rates(K, m, initial_curvature=k), rates, rtol=1e-12)
+        for lam in rates[:3]:
+            at, off = _equation(K, m, lam, k), _equation(K, m, 1.01 * lam, k)
+            assert at[-1] < 1e-4 * off[-1]
+
+
+@pytest.mark.parametrize("scale", [0.004, 0.02, 0.04, 0.4, 1.0, 8.0])
+def test_no_true_rate_is_missing(scale):
+    """Numerics (D6 SM-046): the slowest rates of a thin-walled aluminium box are its distortion pair, whatever the
+    ``scale``, from a hundredth of the section's width to twenty times it. At a small ``scale`` the pair was missing."""
+    rates = gbt_decay_rates(CrossSectionModes(_aluminium_box()).stiffness(2), 2, scale)
+    np.testing.assert_allclose(rates[:2], [-0.556304 - 0.549625j, -0.556304 + 0.549625j], rtol=1e-5)
+
+
+@pytest.mark.parametrize("scale", [0.1, 0.4, 1.0])
+def test_benscoter_has_one_rate(scale):
+    """Numerics (D6 SM-046): one warping amplitude has one decaying solution."""
+    rates = benscoter_decay_rates(_carbon_box().benscoter_stiffness, scale)
+    assert rates.size == 1
+    assert rates[0] == pytest.approx(benscoter_decay_rates(_carbon_box().benscoter_stiffness, 0.2)[0], rel=1e-9)

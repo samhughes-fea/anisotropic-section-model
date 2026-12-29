@@ -37,6 +37,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.linalg import eigh, null_space
 
+from anisotropic_section_model._mode_sign import mode_signs
+
 __all__ = ["WarpingLag", "force_rates"]
 
 _Array = npt.NDArray[np.float64]
@@ -223,7 +225,7 @@ class WarpingLag:
             V = V @ Q
             if V.shape[1]:
                 Om = self.fields @ V
-                V = V / Om[np.argmax(np.abs(Om), axis=0), np.arange(V.shape[1])]
+                V = V * mode_signs(Om) / np.abs(Om).max(axis=0)
             self.forces = V
         else:
             self.forces, self._idle, self.eigenvalues = like.forces, like._idle, like.eigenvalues
@@ -278,7 +280,7 @@ class WarpingLag:
             return np.zeros((len(S), 0)), np.zeros(0)
         mu, Y = eigh(N.T @ S @ N, N.T @ E @ N)
         X = N @ Y
-        return X / X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])], mu
+        return X * mode_signs(X) / np.abs(X).max(axis=0), mu
 
     def shear_lag_rates(self, moved: "WarpingLag", step: float, n: int) -> _Array:
         """The rates (n_dof, n) of the first ``n`` shear-lag modes, up to a change of basis among them. ``moved``: this

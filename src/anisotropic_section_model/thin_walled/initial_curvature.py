@@ -125,7 +125,10 @@ class _Model:
             it on the wall it stands on (``thin_walled.junctions``)."""
             p = analysis._frame_node(w, len(breaks[w.wall_id]) - 1 if e else 0)
             if (w.wall_id, e) in stands:
-                return node(("b",) + stands[(w.wall_id, e)], p)
+                host, k = stands[(w.wall_id, e)]
+                under = sec.wall(host)
+                points = {0: under.start, len(breaks[host]) - 1: under.end}
+                return node(("p", points[k]) if k in points else ("b", host, k), p)
             return node(("p", w.end if e else w.start), p)
 
         # per ring element: its wall, nodes, start and length, the wall element it lies in and

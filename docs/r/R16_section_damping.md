@@ -181,8 +181,10 @@ The cost is one more factorisation of the section's system, in complex arithmeti
 | Section 4 | refining a box cut from a thin-walled section along its walls converges $\mathbf{D}$ | `test_box_loss_stiffness_converges_with_the_mesh` |
 | (R16.5) | one loss factor gives $\mu = \eta/(2\pi f)$ | `test_beamdyn_mu_from_the_loss_stiffness` |
 
-A same-mesh comparison with VABS's damping matrix is check C2 of the parity plan, when the
-VABS licence arrives.
+[V18](../v/V18_anba4_damping.md) checks $\mathbf{D}$ of straight sections against a separate code: the
+energy each ply loses in ANBA4's own solution, and ANBA4's stiffness continued to complex moduli, to
+$10^{-7}$. It also measures what section 3.3 says of the energies: under shear forces they miss 0.7 to 13 % of the
+loss. VABS's damping matrix, for curved and twisted sections too, waits for a licence.
 
 ## 8. References
 
