@@ -119,6 +119,12 @@ def _i_section():
     return ThinWalledSectionAnalysis(geom, {1: al})
 
 
+def _aluminium_box():
+    al = WallLaminate.from_laminate(Laminate.from_angles(create_default_library().get("Al-6061-T6"), [0], 2e-3))
+    pts = {1: (-0.2, -0.1), 2: (0.2, -0.1), 3: (0.2, 0.1), 4: (-0.2, 0.1)}
+    return ThinWalledSectionAnalysis(MidlineGeometry(pts, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)]), {1: al})
+
+
 def _carbon_box():
     ply = create_default_library().get("T300/5208")
     wall = WallLaminate.from_laminate(Laminate.from_angles(ply, [30, -30, -30, 30], 5e-4))
@@ -171,6 +177,14 @@ def test_no_rate_comes_from_the_rigid_motions(section, m):
         for lam in rates[:3]:
             at, off = _equation(K, m, lam, k), _equation(K, m, 1.01 * lam, k)
             assert at[-1] < 1e-4 * off[-1]
+
+
+@pytest.mark.parametrize("scale", [0.004, 0.02, 0.04, 0.4, 1.0, 8.0])
+def test_no_true_rate_is_missing(scale):
+    """Numerics (D6 SM-046): the slowest rates of a thin-walled aluminium box are its distortion pair, whatever the
+    ``scale``, from a hundredth of the section's width to twenty times it. At a small ``scale`` the pair was missing."""
+    rates = gbt_decay_rates(CrossSectionModes(_aluminium_box()).stiffness(2), 2, scale)
+    np.testing.assert_allclose(rates[:2], [-0.556313 - 0.549634j, -0.556313 + 0.549634j], rtol=1e-5)
 
 
 @pytest.mark.parametrize("scale", [0.1, 0.4, 1.0])
