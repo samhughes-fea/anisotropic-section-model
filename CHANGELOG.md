@@ -4,6 +4,7 @@
 
 ### Added
 
+- `solid.nodal_operators(analysis)` hands over a meshed section's strain energy and mass on its own nodal unknowns, for a beam that keeps its own section fields (#522; no contract change). It returns a `NodalOperators` with the sparse matrices `xx`, `xs`, `ss` and `mass`, the section's rigid motions, the map to the mesh's nodes, `SectionLoad`s as vectors, and the strains and stiffness at the section's points. Tapered sections carry the drift and the fibre tilt; `WallMesh` and `initial_curvature` are refused (#523).
 - Your own laminate for the trailing-edge bond of a blade cut, refs #360 (R1 section 3.9): `ThinWalledSection.from_geometry(bond_laminate=)`, `from_layered_cut` and `thin_walled_from_cut` take a laminate, scaled to the bond's thickness on each wall, or a function of that thickness. The default stays both skins pressed into the room there is, and no result changes. A cut with no bond warns that the laminate is not used (#545).
 - The trailing edge on thin walls is checked against the solid section ([V16](docs/v/V16_trailing_edge.md), `tests/test_trailing_edge_thin_vs_solid.py`). Axial and bending stiffness, mass and the stresses in the bond agree. Two faults are logged and open: thin walls are too soft in torsion and flapwise shear where the skins touch (D6 TW-011, #542), and ply-thickness derivatives on a geometry kernel mesh are wrong there (D6 SM-036, #543) (#545).
 

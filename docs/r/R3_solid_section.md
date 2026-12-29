@@ -231,6 +231,40 @@ offset term is elementary: $EI$ about the $y$ axis is $A b z_c^2$, so the mould-
 derivative is smaller by $A b z_c$. On a curved wall the offset also shortens the wall. A ply
 that is made thicker on a blade whose outer shape is fixed follows the mould line.
 
+### 3.6 The section's energy on its nodal unknowns
+
+(R3.3) splits the displacement into the beam's motion and a warping. A beam whose section may
+deform in any way needs no split. Let $\mathbf{U}(x)$ be the displacement of the free nodes,
+rigid motions included. (R3.5) is then
+$\boldsymbol\varepsilon = \mathbf{N}_x\,\mathbf{U}' + \mathbf{B}\,\mathbf{U}$, and per unit length
+
+\begin{equation*}
+W = \tfrac12
+\begin{bmatrix}\mathbf{U}'\\ \mathbf{U}\end{bmatrix}^{\mathsf T}
+\begin{bmatrix}\mathbf{K}_{xx} & \mathbf{K}_{xs}\\ \mathbf{K}_{xs}^{\mathsf T} & \mathbf{K}_{ss}\end{bmatrix}
+\begin{bmatrix}\mathbf{U}'\\ \mathbf{U}\end{bmatrix},
+\qquad
+\begin{aligned}
+\mathbf{K}_{xx} &= \textstyle\int \mathbf{N}_x^{\mathsf T}\mathbf{C}\,\mathbf{N}_x\,dA,\\
+\mathbf{K}_{xs} &= \textstyle\int \mathbf{N}_x^{\mathsf T}\mathbf{C}\,\mathbf{B}\,dA,\\
+\mathbf{K}_{ss} &= \textstyle\int \mathbf{B}^{\mathsf T}\mathbf{C}\,\mathbf{B}\,dA .
+\end{aligned}
+\tag{R3.13}
+\end{equation*}
+
+It is the integral of $\boldsymbol\varepsilon^{\mathsf T}\mathbf{C}\boldsymbol\varepsilon$ with no term
+dropped, so it is never negative, whatever fields a beam keeps. On a tapered member
+$\mathbf{U}'$ is the rate at fixed material point, $\mathbf{B}$ loses the drift
+$\mathbf{r}'\cdot\nabla$ in the rows that hold $\partial/\partial x$, and $\mathbf{C}$ follows the tilted
+fibre ([R9](R9_pretwist_taper.md) section 3.5).
+
+**A rigid motion of a tapered element.** An element of length $\ell$ that interpolates $\mathbf{U}$
+linearly between the nodes $\mathbf{r}_1$, $\mathbf{r}_2$ of its two ends takes, at its middle,
+the mean of the two and their difference over $\ell$. A rotation about a transverse axis then strains
+nothing only if the station's nodes are $(\mathbf{r}_1 + \mathbf{r}_2)/2$ and their rates
+$(\mathbf{r}_2 - \mathbf{r}_1)/\ell$, which is `SolidSectionAnalysis.between`. The member's own section
+at the middle, with its own rates, leaves an error where the outline is curved along the beam.
+
 ## 4. Algorithm
 
 1. Build $\mathbf{C}$ at every quadrature point by (R3.1) and (R3.2).
@@ -251,6 +285,16 @@ that is made thicker on a blade whose outer shape is fixed follows the mould lin
 (`from_thin_walled`, `from_gmsh`, `from_kernel`, `solid.structured`, `solid.from_geometry`);
 `solid.from_kernel`: `kernel_layer_split`, `kernel_mesh_fields` (R3.9) and
 `kernel_thickness_velocities` (R3.11).
+**Comparing the two ends' strains.** One integration point at an element's middle does not see a motion that
+alternates from node to node. A beam code that has to resist it compares the strains
+$\mathbf{B}_i\mathbf{U}_i$ of the two ends. Each $\mathbf{B}_i$ is then taken on that end's own nodes, without the
+drift. On the middle section a curved wall that bends without stretching would seem to stretch wherever its
+curvature changes along the beam, against the membrane stiffness. `strain` and `stiffness` give $\mathbf{B}$ and
+$\mathbf{C}\,dA$ at the section's points, with
+$\mathbf{K}_{ss} = \mathbf{B}^{\mathsf T}(\mathbf{C}\,dA)\,\mathbf{B}$.
+
+`solid.nodal_operators` and its `NodalOperators` (R3.13), with the mass, the rigid motions and
+`SectionLoad`s on the same unknowns.
 `SolidSection` reports the results in B by (R0.6).
 
 ## 6. Limits
@@ -296,6 +340,10 @@ that is made thicker on a blade whose outer shape is fixed follows the mould lin
   two meshers' derivatives differ by $-1.083\times10^7$ for the inner and for the outer ply.
   Edgewise they agree less well (3 % for the inner ply, 19 % for the outer one), because the
   two meshers close the trailing edge differently.
+- `tests/test_nodal_operators.py`: (R3.13) strains nothing in a rigid motion of a tapered,
+  laminated member (1e-12 of the stretching energy), gives a mode basis' stiffness and mass when
+  projected on its fields (1e-9), and is never negative; the points' strains and stiffness give $\mathbf{K}_{ss}$ (1e-12); plain meshes
+  and meshes with ties.
 - `tests/test_isotropic_sections.py`: a solid rectangle against the isotropic closed
   forms, and its shear coefficient against 5/6.
 - `tests/test_benchmark_becas_same_mesh.py`: BECAS on the same meshes, term by term.

@@ -243,6 +243,24 @@ an_tapered = SolidSectionAnalysis(mesh, taper_rates=rates[:, ::-1])     # the en
 SectionAnalysis.from_solid(an_tapered, mode_basis="beam", mode_basis_description="rebuilt").mode_basis
 ```
 
+## Give a beam code the section's own unknowns
+
+A beam that chooses its section fields itself, and may choose others at each end of an element, takes
+the section's energy on its nodal displacements ([R3](../r/R3_solid_section.md) section 3.6):
+
+```python
+from anisotropic_section_model.solid import SolidSectionAnalysis, nodal_operators
+
+station = SolidSectionAnalysis.between(mesh_1, mesh_2, length)     # corresponding meshes of the two ends
+ops = nodal_operators(station)
+ops.xx, ops.xs, ops.ss, ops.mass      # sparse, (N, N), in the mesh's axes (x, y, z)
+ops.rigid                             # (N, 6): the section's rigid motions
+ops.load(section_load)                # a SectionLoad on the same unknowns
+ops.strain, ops.stiffness             # strains at the section's points and their stiffness times area
+```
+
+It is not part of the section contract: `SectionAnalysis` does not carry it.
+
 ## Find the frequency range of a beam model
 
 Above a section's first cut-on frequency its cross-section vibrates in a shape of its own

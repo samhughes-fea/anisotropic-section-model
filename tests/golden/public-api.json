@@ -1056,6 +1056,24 @@
     "supports"
    ]
   },
+  "anisotropic_section_model.solid.NodalOperators": {
+   "kind": "class",
+   "signature": "(xx: 'sp.csr_matrix', xs: 'sp.csr_matrix', ss: 'sp.csr_matrix', mass: 'sp.csr_matrix', rigid: 'npt.NDArray[np.float64]', to_nodes: 'sp.csr_matrix', strain: 'sp.csr_matrix', stiffness: 'sp.csr_matrix') -> None",
+   "members": {
+    "load": "(self, load: \"'SectionLoad'\") -> 'npt.NDArray[np.float64]'",
+    "size": "property -> int"
+   },
+   "attributes": [
+    "mass",
+    "rigid",
+    "ss",
+    "stiffness",
+    "strain",
+    "to_nodes",
+    "xs",
+    "xx"
+   ]
+  },
   "anisotropic_section_model.solid.PlyEndField": {
    "kind": "class",
    "signature": "(spectrum: 'Any', frame: 'npt.NDArray[np.float64]', intensities: 'npt.NDArray[np.complex128]', residual: 'float', n_points: 'int', radius: 'float') -> None",
@@ -1547,6 +1565,10 @@
   "anisotropic_section_model.solid.named_stiffness": {
    "kind": "function",
    "signature": "(analysis) -> 'Dict[str, float]'"
+  },
+  "anisotropic_section_model.solid.nodal_operators": {
+   "kind": "function",
+   "signature": "(analysis: \"'SolidSectionAnalysis'\") -> 'NodalOperators'"
   },
   "anisotropic_section_model.solid.parse_section_mesh_2d": {
    "kind": "function",
