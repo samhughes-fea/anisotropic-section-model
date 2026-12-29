@@ -2071,6 +2071,10 @@
    "kind": "function",
    "signature": "(cut, laminates: 'LaminateMap', library: 'Optional[Mapping[int, WallLaminate]]' = None, thickness_tol: 'float' = 0.01, origin: 'str' = 'pitch_axis', section_id: 'int' = 0, trailing_edge_bond: 'Optional[str]' = None) -> 'GeometrySection'"
   },
+  "anisotropic_section_model.thin_walled.trimmed_walls": {
+   "kind": "function",
+   "signature": "(section, laminates: 'Mapping[int, WallLaminate]', joints: 'Optional[Joints]' = None, lines: 'Optional[Sequence[Any]]' = None, far: 'Optional[Mapping[int, WallLaminate]]' = None) -> 'Trimmed'"
+  },
   "anisotropic_section_model.thin_walled.wall_ends": {
    "kind": "function",
    "signature": "(section, laminates: 'Mapping[int, WallLaminate]', joints: 'Optional[Joints]' = None) -> 'Dict[int, Tuple[WallEnd, WallEnd]]'"

@@ -842,7 +842,7 @@ class SectionAnalysis:
         if (gbt or gbt_modes or gbt_shear_modes) and analysis.hoop != "restrained":
             from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
 
-            analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
+            analysis = ThinWalledSectionAnalysis(analysis._drawn, analysis.laminates, hoop="restrained",
                                                  n_sub=analysis.n_sub, junctions=analysis.junctions)
         hygro = _hygrothermal_fields(analysis, hygrothermal)
         K = np.array(analysis.stiffness, dtype=np.float64)
