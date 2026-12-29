@@ -28,7 +28,8 @@ Each distinct ``(material, theta, alpha)`` of the mesh becomes one OpenSG materi
 OpenSG's Voigt order ``11 22 33 23 13 12`` with ``1`` the beam axis is ASM's ``xx yy zz yz
 xz xy``. Elements: ``Q4`` (both codes integrate 2 x 2) and ``T6`` (ASM's node order is
 gmsh's; the quadratures differ, so a ``T6`` mesh agrees to discretisation, not round-off).
-``Q8`` has no OpenSG counterpart and is refused, and so are tied meshes.
+``Q8`` has no OpenSG counterpart and is refused, and so are tied meshes and tilted plies
+(``SectionMesh.tilt``).
 
 ``write_opensg_section(material_axes=True)`` writes the material constants themselves
 (``type: 1``) and each element's material axes (``orientation``) instead, so OpenSG turns
@@ -103,6 +104,9 @@ def _check(mesh: SectionMesh) -> None:
     if bad:
         raise ValueError(f"write_opensg: OpenSG takes Q4 and T6 sections here, not {bad} "
                          "(it has no 8-node quadrilateral)")
+    if mesh.tilt is not None and any(mesh.tilt):
+        raise ValueError("write_opensg: the mesh tilts its plies out of the wall plane (SectionMesh.tilt), "
+                         "and this writer turns each material by theta and alpha only")
 
 
 def _num(v: float) -> str:
