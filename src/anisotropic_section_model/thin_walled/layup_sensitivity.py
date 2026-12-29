@@ -972,7 +972,7 @@ def _uniform_warping_derivative(modes, d: SectionDerivative, dK00, dS, Om, dOm) 
 
 def _twist_of_modes_derivative(modes, flexibility, dtwist, dM0, Om, dOm) -> np.ndarray:
     """The derivative of ``CrossSectionModes._twist_of_modes``; ``dtwist`` that of ``_twist_carried``, ``flexibility`` the 6 x 6's."""
-    from anisotropic_section_model.thin_walled.cross_section_modes import _SAME_WARPING
+    from anisotropic_section_model.thin_walled.warping_lag import SAME_WARPING
 
     out = dtwist @ Om + modes._twist_carried[0] @ dOm
     k = modes.n_sv_warping
@@ -981,7 +981,7 @@ def _twist_of_modes_derivative(modes, flexibility, dtwist, dM0, Om, dOm) -> np.n
         scale = 1.0 / np.sqrt(np.diag(S))
         d_scale = -0.5 * scale**3 * np.diag(flexibility)
         M, dM = modes._uniform_amplitudes[0] * scale, dM0 * scale + modes._uniform_amplitudes[0] * d_scale
-        inv = np.linalg.pinv(M, rcond=_SAME_WARPING)
+        inv = np.linalg.pinv(M, rcond=SAME_WARPING)
         d_inv = (-inv @ dM @ inv + inv @ inv.T @ dM.T @ (np.eye(k) - M @ inv)
                  + (np.eye(6) - inv @ M) @ dM.T @ inv.T @ inv)
         out[:k] = (flexibility[5] * scale + S[5] * d_scale) @ inv + (S[5] * scale) @ d_inv
@@ -989,9 +989,9 @@ def _twist_of_modes_derivative(modes, flexibility, dtwist, dM0, Om, dOm) -> np.n
 
 
 def _lag_work_derivative(energy, d_energy, free, d_free, lag, d_lag) -> np.ndarray:
-    """The derivative of ``CrossSectionModes._lag_work`` from the wall energies ``energy`` and ``free`` (of walls without
+    """The derivative of ``warping_lag.lag_work`` from the wall energies ``energy`` and ``free`` (of walls without
     torsion of their own), the lag's matrix and their rates."""
-    from anisotropic_section_model.thin_walled.cross_section_modes import _TWIST_ONLY
+    from anisotropic_section_model.thin_walled.warping_lag import TWIST_ONLY
 
     n, p = len(energy), len(lag)
     rest, b = np.r_[6:6 + p, 6 + 2 * p:n], np.arange(6 + p, 6 + 2 * p)
@@ -1009,7 +1009,7 @@ def _lag_work_derivative(energy, d_energy, free, d_free, lag, d_lag) -> np.ndarr
 
     ss, d_ss = norm(free, d_free)
     whole, d_whole = norm(energy, d_energy)
-    ss, d_ss = ss + _TWIST_ONLY * np.diag(np.diag(whole)), d_ss + _TWIST_ONLY * np.diag(np.diag(d_whole))
+    ss, d_ss = ss + TWIST_ONLY * np.diag(np.diag(whole)), d_ss + TWIST_ONLY * np.diag(np.diag(d_whole))
     x = np.linalg.solve(ss, fb)
     on[rest] = energy[at] - free[at] + vs @ x
     d_on[rest] = d_energy[at] - d_free[at] + d_vs @ x + vs @ np.linalg.solve(ss, d_fb - d_ss @ x)
@@ -1025,7 +1025,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     with ``dH`` the strains of the derivatives of the distortional modes (``_mode_derivative``)
     and of the warping modes (``_warping_derivative``).
     """
-    from anisotropic_section_model.thin_walled.cross_section_modes import _without_torsion
+    from anisotropic_section_model.thin_walled.warping_lag import without_torsion
 
     param = d.parameter
     an = modes.analysis
@@ -1098,7 +1098,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dH[3, o_a:] -= rates["th_s"] @ q
         H[4, at] += part * kxs
         dH[4, at] += part * dkxs - an._turning[g.wall_id] * float(g.B_local[1] @ domega[g.dofs]) * kxs
-        loose, d_loose = _without_torsion(law), np.zeros_like(law)
+        loose, d_loose = without_torsion(law), np.zeros_like(law)
         if own:
             arm = law[4, 1] / law[1, 1]
             flow = law[4] - arm * law[1]

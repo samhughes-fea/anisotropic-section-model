@@ -88,6 +88,8 @@ from laminate_constitutive_model import FSDTModel
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
+from anisotropic_section_model.thin_walled.warping_lag import (lag_work, twist_of_modes, uniform_amplitudes, uniform_warping,
+                                                                without_torsion)
 
 #: GBT wall strains (5 x 5 law, ``N_ss`` released)
 GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
@@ -97,10 +99,6 @@ _BEAM_ROWS = [0, 1, 2, 4]  # the 4 beam wall strains inside the 5 GBT ones
 _NODE_DOF = 4               # dy, dz, beta, u
 #: A Saint-Venant warping field whose shear energy is below this fraction of its
 #: force's complementary energy is round-off, not a field of the section.
-#: Added to the energy of a uniform beam's strains in walls without torsion of their own, over that with it: a twist of an open section has none.
-_TWIST_ONLY = 1e-12
-#: Singular values below this are warping fields that no section force of a uniform beam brings.
-_SAME_WARPING = 1e-8
 _SV_FIELD_TOL = 1e-10
 #: The shortest wall element, as a fraction of the section's size, that the distortional
 #: modes resolve: the round-off of a wall's curvature grows as ``1 / le^2``.
@@ -128,13 +126,6 @@ def _hermite(xi: float, le: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     dH = np.array([-6 * x + 6 * x**2, le * (1 - 4 * x + 3 * x**2), 6 * x - 6 * x**2, le * (-2 * x + 3 * x**2)]) / le
     d2H = np.array([-6 + 12 * x, le * (-4 + 6 * x), 6 - 12 * x, le * (-2 + 6 * x)]) / le**2
     return H, dH, d2H
-
-
-def _without_torsion(law: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """The wall law without the moment that twists a wall free of shear flow. It is not ``M_xs``, which holds the flow times the
-    offset of the material from the line, but the same for every line."""
-    flow = law[4] - law[4, 1] / law[1, 1] * law[1]
-    return law - np.outer(flow, flow) / flow[4]
 
 
 class CrossSectionModes:
@@ -545,27 +536,12 @@ class CrossSectionModes:
 
     @cached_property
     def _uniform_amplitudes(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-        """``(M0, rho)`` (n_sv, 6) and (3, 6), per unit section force: the Saint-Venant warping in the warping fields, whose
-        columns are ``A``-orthogonal, and its plane part in ``1, y, z``."""
-        sol, A = self.analysis._solution, self._axial_warping_stiffness
-        Om, plane = self._warping_basis[0][:, :self._warping_basis[1]], self.analysis._rigid_warping[:self._n_field]
-        W = np.vstack([sol["W0"], sol["P0"][3:6]])[:self._n_field]
-        M0, rho = (np.linalg.solve(Q.T @ A @ Q, Q.T @ A @ W) for Q in (Om, plane))
-        return M0, rho
+        return uniform_amplitudes(self)
 
     @cached_property
     def _uniform_warping(self) -> npt.NDArray[np.float64]:
-        """``M`` (n_sv, 6): the amplitudes of the warping fields in a uniform beam per unit ``psi6``.
-
-        The Saint-Venant warping has a plane part ``y`` or ``z`` beside them, which shears the walls as ``gamma_xy`` and
-        ``gamma_xz`` do. So the walls are at the strains ``P0`` of the Saint-Venant solution plus that shear, where the
-        beam is at ``psi6``. Laminates with coupled stretch and shear make the two differ under an axial force and
-        moments too (R5 section 3.13)."""
-        an, (M0, rho) = self.analysis, self._uniform_amplitudes
-        walls, reach = an._solution["P0"].copy(), np.eye(6)
-        walls[3:5] += rho[1:]
-        reach[3:, 3:] = self._shear_reach
-        return M0 @ np.linalg.solve(walls, reach)
+        """``M`` (n_sv, 6): the amplitudes of the warping fields in a uniform beam per unit ``psi6``."""
+        return uniform_warping(self)
 
     def _warping_lag(self, p: int) -> npt.NDArray[np.float64]:
         """``(p, 6 + p)``: the lag ``b - M psi`` of the first ``p`` warping amplitudes behind a uniform beam's
@@ -576,18 +552,8 @@ class CrossSectionModes:
 
     @cached_property
     def _twist_of_modes(self) -> npt.NDArray[np.float64]:
-        """The twist rate that each warping mode stands for in the walls' own twist (``_twist_lag``): that of ``_twist_carried``.
-
-        Laminates that couple stretch with shear warp under an axial force and moments too, and the warping of a twist may then
-        be a combination of others. No choice gives every uniform beam its own twist, and this is the nearest
-        one: least squares over the six section forces, each at unit strain energy."""
-        twist = self._twist_carried[0] @ self._warping_basis[0]
-        k = self.n_sv_warping
-        if k > len(self._twist_warping[3]) > 0:
-            S = np.linalg.inv(self.analysis.stiffness)
-            scale = 1.0 / np.sqrt(np.diag(S))
-            twist[:k] = (S[5] * scale) @ np.linalg.pinv(self._uniform_amplitudes[0] * scale, rcond=_SAME_WARPING)
-        return twist
+        """The twist rate that each warping mode stands for in the walls' own twist (``_twist_lag``)."""
+        return twist_of_modes(self)
 
     def _twist_lag(self, p: int) -> npt.NDArray[np.float64]:
         """``kappa_xs`` (6 + p,), the same in every straight wall, of the warping amplitudes' lag per ``[psi6, b]``.
@@ -608,33 +574,9 @@ class CrossSectionModes:
         return self._warping_basis[0][self.analysis.n_dof:, :p] @ self._warping_lag(p)
 
     def _lag_work(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
-        """What ``_wall_energy`` counts too much: stress that does no work on the lag ``b - M psi`` of the warping, per strain
-        of ``stiffness`` (R5 sections 3.13 and 3.15).
-
-        Along a wall the flow of a uniform beam does none over the section, with the rigid arms of walls that end at faces,
-        through which it runs on. Through a wall the lag's twist (``_twist_lag``) is half of its strain and
-        ``gamma_xn``, which the wall law does not have, the other half, and the walls' twisting moment does none over both.
-
-        With ``s``, ``v`` and ``c`` the wall strains of the uniform beam, of ``b'`` and the modes, and of the lag, the
-        work is that of the part of ``s + v`` in the span of the uniform beam's strains and of any twist
-        of the walls. What stays is a sum of squares, so the stiffness is never negative."""
-        m, p = X.shape[1], Om.shape[1]
-        n = 6 + 2 * p + 3 * m
-        if not p:
-            return np.zeros((n, n))
-        lag, rest, b = self._warping_lag(p), np.r_[6:6 + p, 6 + 2 * p:n], np.arange(6 + p, 6 + 2 * p)
-        beam = np.zeros((n, 6))                                            # the uniform beam's psi and b
-        beam[:6], beam[b] = np.eye(6), -lag[:, :6]
-        energy, free = self._wall_energy(X, Om), self._wall_energy(X, Om, twist_free=True)
-        on = np.zeros((n, p))
-        on[:6] = beam.T @ energy[:, b]
-        on[rest] = energy[np.ix_(rest, b)] - free[np.ix_(rest, b)]
-        # a uniform beam that only twists its walls has no energy in ``free``, and does no work there
-        ss = beam.T @ free @ beam + _TWIST_ONLY * np.diag(np.diag(beam.T @ energy @ beam))
-        on[rest] += free[rest] @ beam @ np.linalg.solve(ss, beam.T @ free[:, b])
-        work = np.zeros((n, n))
-        work[:, np.r_[:6, b]] = on @ lag
-        return work + work.T
+        """What ``_wall_energy`` counts too much (``warping_lag.lag_work``), per strain of ``stiffness``."""
+        lag = self._warping_lag(Om.shape[1])
+        return lag_work(self._wall_energy(X, Om), self._wall_energy(X, Om, twist_free=True), lag)
 
     @cached_property
     def _warping_basis(self) -> Tuple[npt.NDArray[np.float64], int, npt.NDArray[np.float64]]:
@@ -769,7 +711,7 @@ class CrossSectionModes:
 
     def _wall_energy(self, X: np.ndarray, Om: np.ndarray, twist_free: bool = False) -> npt.NDArray[np.float64]:
         """The strain energy of the walls and of the slips under them, per strain of ``stiffness``; ``twist_free``
-        that of walls without torsion of their own (``_without_torsion``)."""
+        that of walls without torsion of their own (``warping_lag.without_torsion``)."""
         m, p = X.shape[1], Om.shape[1]
         n = 6 + 2 * p + 3 * m
         K = np.zeros((n, n))
@@ -778,7 +720,7 @@ class CrossSectionModes:
             H, e = self._strain_map(g, X, Om)
             lid = e["wall"].laminate_id
             law = self._laws[lid]
-            K += g.weight * H.T @ (_without_torsion(law) if twist_free else law) @ H
+            K += g.weight * H.T @ (without_torsion(law) if twist_free else law) @ H
             if self._shear[lid] > 0.0:
                 ex, xi = self._locate(g.wall_id, g.position)
                 gam = self._fields(ex, xi)["gam"] @ X[self._element_dofs(ex)]
