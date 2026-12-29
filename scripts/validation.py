@@ -381,6 +381,32 @@ if (ROOT / "benchmarks" / "anba4_same_mesh" / "anba4_reference.json").exists():
               unit="of max")(lambda n=_name: _anba4_stress(n))
 
 
+# --- V17 layup derivatives against ANBA4's finite differences ---------------------------------
+
+_DERIVATIVES: Dict[str, dict] = {}
+
+
+def _anba4_derivative(section, quantity):
+    if section not in _DERIVATIVES:
+        import importlib.util
+
+        folder = ROOT / "benchmarks" / "anba4_layup_derivatives"
+        spec = importlib.util.spec_from_file_location("anba4_layup_derivatives_run", folder / "run.py")
+        bench = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bench)
+        _DERIVATIVES[section] = bench.compare(section, json.loads((folder / "anba4_reference.json").read_text())[section])
+    return max(row[quantity] for row in _DERIVATIVES[section].values())
+
+
+for _name, _what in (("box", "two-cell box, 2 angles and 2 thicknesses"), ("shell", "closed curved wall, 2 angles and 1 thickness"),
+                     ("strip", "tilted strip, 1 angle, 2 tilts and 1 thickness")):
+    for _q, _text in (("K", "6 × 6"), ("M", "mass matrix"), ("stress", "cell-mean ply stresses")):
+        check("V17", f"{_what}: derivatives of the {_text}",
+              "Seven-point differences of ANBA4 (stored by run.py --anba4)", 1e-7,
+              "test_layup_derivatives_match_anba4_differences",
+              unit="of max")(lambda n=_name, q=_q: _anba4_derivative(n, q))
+
+
 # --- V10 OpenSG on the same mesh and on tapered and pretwisted segments ---------------------
 
 _OPENSG_BENCH: list = []
@@ -877,7 +903,7 @@ def main() -> int:
 
     if not args.check:
         OUT.mkdir(parents=True, exist_ok=True)
-        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12", "V14"):
+        for key in ("V1", "V2", "V3", "V4", "V5", "V6", "V8", "V9", "V10", "V11", "V12", "V14", "V17"):
             text = HEADER
             if rows.get(key):
                 text += "Measured by `scripts/validation.py` on the code this site documents:\n\n" + table(rows[key]) + "\n"
