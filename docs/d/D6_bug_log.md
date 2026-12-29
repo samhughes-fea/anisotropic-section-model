@@ -56,6 +56,9 @@ requests.
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
+| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of sandwich walls with off-axis faces far too stiff in shear, and leaves webs with a face on one side far too soft, without a warning | Fixed | #PRNUM | Unreleased |
+| [SM-039](#sm-039) | solid engine | Heat on tapered shear-deformable walls keeps the corners' laws of the station, so the free strains are wrong, without a warning | Fixed | #PRNUM | Unreleased |
+| [SM-040](#sm-040) | solid engine | Shear-deformable walls with rigid corners are up to 27 % too soft in shear where a web has its face on one side of the core, without a warning | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -971,6 +974,93 @@ They are exactly zero on straight sections. On curved and twisted ones, where th
 entry in the stiffness), they keep their values to round-off.
 
 **Regression test.** `tests/test_mode_basis_translations.py`.
+
+### SM-035
+
+**Status:** Fixed in #PRNUM, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
+
+**Affected versions.** 0.24.0, the first with the law of a joint of three walls (#476), and 0.25.0. Only
+`WallMesh.from_thin_walled(corners="straining")`; no default.
+
+**Symptom.** Against the 2D mesh, on made-up sections:
+
+| | before | fixed |
+|---|---|---|
+| two-cell box of 0.4 m by 0.2 m, 1 mm T300/5208 faces at 45° on a 10 mm foam core: edgewise shear stiffness | +58 % | -1.1 % |
+| the same: slowest decay rate | +14 % | 0.0 % |
+| the same with another carbon: edgewise shear stiffness | +38 % | -2.8 % |
+| two-cell box of 1.2 m by 0.4 m, a web with its face on one side of the core: flapwise shear stiffness | -20 to -26 % | -0.1 % |
+
+**Evidence.** The script in #532.
+
+**Root cause.** The law of a corner was a small 2D section of it less laminate theory. Next to its end a wall's normal turns
+along the beam over a length of 0.3 thicknesses in a solid laminate and 3 to 4 in a sandwich (R2.24f). Shear-deformable walls do that
+themselves, so the law counted it twice. A term meant to take it off again (`_layer`) was wrong for walls that run through a joint. And nothing
+held the end of a web's normal to the wall it stands on, so the web's twisting moment dropped to zero there.
+
+**Fix.** The small section is compared with the same corner made of shear-deformable walls, by the work of the forces at its ends (R2.24e), and
+the normals are bonded to the walls they meet (R2.24g). Every sharp corner and joint of three walls uses it (`solid.wall_joint_cell`).
+A joint that has no law now says so in a `UserWarning`.
+
+**Stored results.** Example 64: the twist of its five sharp boxes under pressure moves by up to 1.5 %. No golden value.
+
+**Why the tests missed it.** The joint tests with straining corners had solid laminates only, and the sandwich case of `tests/test_wall_mesh_faces.py`
+has rigid corners. No test had a web with one face.
+
+**Similar code.** Corners in small steps (`CornerLaw`) come from laminate theory and have no such term. Rigid corners have the second half of the
+fault, [SM-040](#sm-040). The Kirchhoff walls have no normals that turn on their own.
+
+**Regression tests.** `tests/test_wall_joint_sandwich.py`.
+
+### SM-039
+
+**Status:** Fixed in #PRNUM, found 2026-12-29 ([#569](https://github.com/samhughes-fea/anisotropic-section-model/issues/569)) by the check of SM-035.
+
+**Affected versions.** 0.25.0, the first in which tapered walls take thermal loads (#507). Only `corners="straining"` with `taper_rates` and a
+thermal or moisture load, where the angle between two walls changes along the beam.
+
+**Symptom.** On a 0.4 m by 0.2 m box with 4 mm [20/−20]s walls whose upper wall slides sideways by 5 mm per metre, cooled by 100 K, the taper gives
+a twist rate of −34.8e-6 rad/m, against −50.0e-6 on the 2D mesh. Fixed: −50.3e-6.
+
+**Evidence.** The script in #569. A field of free strains that a tapered box can follow without stress has to come back as it is; it did not.
+
+**Root cause.** `SolidSectionAnalysis._moved` made the sections a step ahead and behind with `dataclasses.replace`, which keeps the
+corners' laws. The stiffness side takes their change along the beam.
+
+**Fix.** The mesh makes its own moved copy (`SectionMesh._with`), and walls find their laws again.
+
+**Stored results.** None.
+
+**Why the tests missed it.** `test_cooling_a_tapered_box` allowed 1.2e-6 per metre and was 0.9e-6 off, a fifth of what it measures. It now allows 0.05e-6. It also left the twist rate out.
+
+**Similar code.** Every other place that copies a mesh with moved nodes was read. The second-order taper keeps the laws on purpose (R2 section 3.19). The derivatives of
+walls draw the walls anew.
+
+**Regression tests.** `tests/test_wall_mesh_tapered.py::test_cooling_a_tapered_box` and `::test_free_strains_a_tapered_box_can_follow_make_no_stress`.
+
+### SM-040
+
+**Status:** Open, found 2026-12-29 ([#570](https://github.com/samhughes-fea/anisotropic-section-model/issues/570)) by the check of SM-035.
+
+**Affected versions.** 0.25.0, run. Earlier ones were not run.
+
+**Symptom.** `WallMesh.from_thin_walled` with its default, `corners="rigid"`, on a two-cell box of 1.2 m by 0.4 m whose web has all of its 4 mm face laminate on one side of a
+20 mm foam core: the shear stiffness along the web is 27 % too low against the 2D mesh. With half the laminate on each side it is 2 % too low.
+
+**Evidence.** The script in #570.
+
+**Root cause.** The shear flow of such a web acts beside its mid-plane and makes a twisting moment. With rigid corners the end of a wall's normal is free to
+turn along the beam, so the moment drops to zero there and the web bends out of its plane.
+
+**Workaround.** `corners="straining"` (within 1 % after SM-035), or the 2D mesh.
+
+**What a fix needs.** The bond of (R2.24g) with rigid corners too. It moves results of the default, so it needs the maintainer's yes.
+
+**Stored results.** Not known yet for other tools. None in this repository has such a web.
+
+**Why the tests missed it.** No test had a web with one face. That walls lose a twisting moment at their ends was known, and thought to matter on open sections only (R2 section 6).
+
+**Similar code.** Kirchhoff walls have no such normals; there a sandwich web is too stiff, a stated limit.
 
 ### SM-036
 

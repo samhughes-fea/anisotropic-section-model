@@ -21,6 +21,7 @@ import numpy.typing as npt
 import scipy.sparse as sp
 from laminate_constitutive_model import AnisotropicProperties3D, FSDTModel, Laminate, MaterialCard, Ply
 
+from anisotropic_section_model.solid.elements import gauss
 from anisotropic_section_model.solid.mesh import OutlineEdge, SectionMesh
 from anisotropic_section_model.solid.node_map import NodeMap
 from anisotropic_section_model.solid.wall_corner import _PLANE, CornerLaw, JointLaw, WallPly, _to_wall
@@ -66,6 +67,7 @@ class CornerPoint:
         self.reads: List[List[Tuple[int, float, float, Array]]] = []
         self.turns: List[int] = []
         self.normals: List[int] = []                          # the places in ``dofs`` of the ends' directors
+        self.bonds = False                                    # whether it holds the walls' whole strains (``_bonds``)
         self.Cd: Optional[Array] = None
         # as a point of a tapered section (``_Point``): the law moves with the section
         self.k, self.Tb, self.rate, self.C0, self.B0 = None, None, None, C, B
@@ -259,7 +261,7 @@ class WallShape(SectionMesh):
     def _angles(self, ends) -> Tuple[float, ...]:
         """The directions of a joint's walls against the first one's."""
         first = self._out(*ends[0][1:])
-        return tuple(round(float(np.angle(np.exp(1j * (self._out(stack, xi) - first)))), 9) for _, stack, xi in ends)
+        return tuple(round(float(np.angle(np.exp(1j * (self._out(stack, xi) - first)))), 12) for _, stack, xi in ends)
 
     def _centre(self, e: int) -> Array:
         own = self.elements[e][:self._own(e)]
@@ -350,8 +352,8 @@ class WallShape(SectionMesh):
     def element_quadrature(self, e: int) -> Tuple[Array, Array]:
         """Gauss points: ``order + 1`` along the wall, two through the ply (exact on a
         straight section)."""
-        x, wx = np.polynomial.legendre.leggauss(self._own(e) // 2)
-        z, wz = np.polynomial.legendre.leggauss(2)
+        x, wx = gauss(self._own(e) // 2)
+        z, wz = gauss(2)
         return np.array([(a, b) for a in x for b in z]), np.array([p * q for p in wx for q in wz])
 
     def _ply_stiffness(self, e: int) -> Array:
@@ -627,7 +629,7 @@ class WallShape(SectionMesh):
             conn = self.elements[e]
             out.append((conn, middle @ self.nodes[conn], [(w, N, sign * dN[along]) for w, N, dN in shapes]))
 
-        x, wx = np.polynomial.legendre.leggauss(self._own(0) // 2)
+        x, wx = gauss(self._own(0) // 2)
         for stack in stacks.values():
             low = min(stack, key=lambda e: self.heights[e][0])
             top = max(stack, key=lambda e: self.heights[e][1])

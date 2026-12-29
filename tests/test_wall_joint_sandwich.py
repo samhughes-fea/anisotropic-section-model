@@ -1,0 +1,142 @@
+"""Corners and joints of sandwich walls that change their angles (R2 sections 3.13 and 3.17, D6 SM-035).
+
+Numerics: made-up boxes against the 2D mesh of the same section, whose elements are graded towards the joints. The reference counts
+each piece of material once (no ties, the walls' own mass). The tolerances are what a mid-line model leaves out: terms of the first order in the thickness over a
+wall's width (12 mm over 150 mm here), which halve with every doubling of the size."""
+import numpy as np
+import pytest
+from laminate_constitutive_model import create_default_library
+
+from anisotropic_section_model.solid import SectionMesh, SectionSpectrum, SolidSectionAnalysis, WallMesh, wall_joints
+from anisotropic_section_model.solid.compare import named_stiffness
+from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
+from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
+
+CARBON = create_default_library().get("T300/5208")
+FOAM = card_from_constants(80e6, 80e6, 80e6 / 2.6, 0.3, 80e6 / 2.6, 80e6 / 2.6, 100.0)
+#: a box with a web at a quarter of its width from the middle, for a width of 4 and a height of 2
+CELLS = np.array([(-2.0, -1.0), (0.5, -1.0), (2.0, -1.0), (2.0, 1.0), (0.5, 1.0), (-2.0, 1.0)])
+PAIRS = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (1, 4)]
+
+
+def plies(angles, thickness):
+    return [make_ply(CARBON, thickness / len(angles), a) for a in angles]
+
+
+def sandwich(angles, face=1e-3, core=10e-3):
+    return WallLaminate([*plies(angles, face), make_ply(FOAM, core, 0), *plies(angles[::-1], face)])
+
+
+#: the shear flow of this web acts 10 mm beside its mid-plane
+ONE_FACE = WallLaminate([*plies((45, -45, -45, 45), 4e-3), make_ply(FOAM, 20e-3, 0)])
+
+
+def cells(scale=0.1, near=(), points=CELLS, pairs=PAIRS):
+    """The box, the seventh wall with laminate 2, with points at the distances ``near`` from each joint."""
+    at, walls = {i + 1: tuple(scale * p) for i, p in enumerate(points)}, []
+    for k, (a, b) in enumerate(pairs):
+        p, q = scale * points[a], scale * points[b]
+        length, ids = float(np.linalg.norm(q - p)), [a + 1]
+        for d in (*near, *(length - x for x in near[::-1])):
+            at[len(at) + 1] = tuple(p + d / length * (q - p))
+            ids.append(len(at))
+        for i, j in zip(ids, [*ids[1:], b + 1]):
+            walls.append(MidlineWall(len(walls) + 1, i, j, 2 if k == 6 else 1))
+    return MidlineGeometry(at, walls)
+
+
+def solid(laminates, near, scale=0.1, **kw):
+    mesh = SectionMesh.from_thin_walled(cells(scale, near, **kw), laminates, elements_along=6)
+    assert not mesh.ties
+    return SolidSectionAnalysis(mesh)
+
+
+def shell(laminates, scale=0.1, junctions="faces", elements_along=2, corners="straining", **kw):
+    return SolidSectionAnalysis(WallMesh.from_thin_walled(cells(scale, **kw), laminates, corners=corners, junctions=junctions,
+                                                          elements_along=elements_along))
+
+
+def errors(got, ref):
+    a, b = named_stiffness(got), named_stiffness(ref)
+    assert got.mass_properties["m"] == pytest.approx(ref.mass_properties["m"], rel=1e-9)
+    return {k: a[k] / b[k] - 1.0 for k in ("EA", "EI_flap", "EI_edge", "GJ", "GA_edge", "GA_flap")}
+
+
+NEAR = (13.2e-3, 30e-3, 60e-3)
+
+
+@pytest.mark.parametrize("angles", [(45,), (45, -45), (0,)], ids=["45", "45/-45", "0"])
+def test_a_sandwich_box_of_two_cells_has_the_solid_stiffness(angles):
+    """With faces at 45 degrees the edgewise shear stiffness was 58 % too high."""
+    laminates = {1: sandwich(angles), 2: sandwich(angles)}
+    got, ref = shell(laminates), solid(laminates, NEAR)
+    for name, error in errors(got, ref).items():
+        assert abs(error) < (0.02 if name.startswith("GA") else 0.01), name
+    slowest = [min(abs(m.lam) for m in SectionSpectrum(an, n_modes=4).modes) for an in (got, ref)]
+    assert slowest[0] == pytest.approx(slowest[1], rel=0.06)
+
+
+def test_a_sandwich_box_of_one_cell_has_the_solid_stiffness():
+    laminates = {1: sandwich((45,))}
+    corners = {"points": CELLS[[0, 2, 3, 5]], "pairs": [(0, 1), (1, 2), (2, 3), (3, 0)]}
+    for name, error in errors(shell(laminates, **corners), solid(laminates, NEAR, **corners)).items():
+        assert abs(error) < 0.01, name
+
+
+@pytest.mark.parametrize("skin", [sandwich((45, 0, -45), 3e-3, 20e-3), WallLaminate(plies((45, 0, -45, -45, 0, 45), 6e-3))],
+                         ids=["sandwich skins", "solid skins"])
+def test_a_web_with_its_face_on_one_side_of_the_core(skin):
+    """The joints pass on the web's twisting moment. Without that it is 20 to 26 % too soft along the web, as with rigid corners (D6 SM-040)."""
+    laminates = {1: skin, 2: ONE_FACE}
+    ref = solid(laminates, (0.03, 0.07), 0.25)
+    for name, error in errors(shell(laminates, 0.25), ref).items():
+        assert abs(error) < 0.01, name
+
+
+def test_the_error_falls_with_the_size_of_the_box():
+    """So what is left is of a higher order in the thickness, not a wrong term."""
+    laminates = {1: sandwich((45,)), 2: sandwich((45,))}
+    small, large = (errors(shell(laminates, s), solid(laminates, NEAR, s))["GA_edge"] for s in (0.1, 0.2))
+    assert abs(large) < 0.5 * abs(small)
+
+
+def test_the_number_of_elements_does_not_matter():
+    laminates = {1: sandwich((45,)), 2: sandwich((45,))}
+    one, *more = (np.diag(shell(laminates, elements_along=n).stiffness) for n in (1, 2, 4))
+    for other in more:
+        assert other == pytest.approx(one, rel=2e-3)
+
+
+def test_the_law_does_not_depend_on_the_length_of_the_small_section(monkeypatch):
+    """Equations: beyond the joint's own stress field the 2D section and the walls give the same.
+    The small mesh is graded over the length, so its numbers move by a little: 3 % of a slip that is 0.5 % of the box's compliance. (The law
+    before this one more than doubled between legs of 4 to 8 and of 40 thicknesses.)"""
+    laminates = {1: sandwich((45,)), 2: sandwich((45,))}
+
+    def law():
+        return WallMesh.from_thin_walled(cells(), laminates, corners="straining", junctions="faces").joint_laws[2]
+
+    short = law()
+    monkeypatch.setattr(wall_joints, "_LEG", 1.5 * wall_joints._LEG)
+    long = law()
+    for name in ("compliance", "shear_slips", "axial"):
+        a, b = getattr(short, name), getattr(long, name)
+        assert b == pytest.approx(a, abs=0.03 * np.abs(a).max()), name
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.4])
+def test_the_bonds_let_a_joint_turn_out_of_plane(lean):
+    """Equations: a displacement along the beam that is linear in y and z, with the normals following it, strains no bond (R2.24g),
+    whatever angle the web stands at."""
+    points = CELLS.copy()
+    points[4, 0] += lean
+    laminates = {1: sandwich((45,)), 2: ONE_FACE}
+    mesh = WallMesh.from_thin_walled(cells(points=points), laminates, corners="straining")
+    bonds = [p for p in mesh.corner_points() if p.bonds]
+    assert len(bonds) == 6
+    field = np.zeros(3 * len(mesh.nodes))
+    field[0::3] = mesh.nodes @ [0.7, -1.3]
+    for p in bonds:
+        held = p.B @ field[p.dofs]
+        # against the shear strains the field makes in the walls, 1.5 at most
+        assert np.abs(held).max() < 1e-9

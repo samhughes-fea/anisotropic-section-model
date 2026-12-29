@@ -29,7 +29,7 @@ SectionMesh, QuadraturePoint, parse_section_mesh_2d, read_gmsh.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -241,6 +241,10 @@ class SectionMesh:
     def hung(self) -> List[Tuple[int, List[int], npt.NDArray[np.float64]]]:
         """The walls that end on a face (``WallMesh``): none."""
         return []
+
+    def _with(self, **changes: Any) -> "SectionMesh":
+        """This mesh with some fields changed, and what follows from them (``WallMesh``: its corners' laws)."""
+        return replace(self, **changes)
 
     def corner_points(self, rates: Optional[Tuple[float, float, float]] = None,
                       taper: Optional[npt.NDArray[np.float64]] = None,
