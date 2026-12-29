@@ -1322,7 +1322,7 @@ webs but one closed cell. No test catches it yet.
 and has the same gap. The solid section's modes (`SolidCrossSectionModes`) do not: on the carbon box they are
 within 1 to 2 % of the slowest rate with 2, 6 and 12 modes (34 % off with one).
 
-**Fix.** Not merged yet. Proposed in [#478](https://github.com/samhughes-fea/anisotropic-section-model/pull/478), which is open and has a known fault on braced cells.
+**Fix.** Not merged yet. Proposed in [#478](https://github.com/samhughes-fea/anisotropic-section-model/pull/478), which is open. Its fault on braced cells (two triangles on a common wall got a mode made of round-off) is fixed there.
 Until then, where the end effects of a section with several cells matter, use the solid engine: its GBT modes with
 two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind="spectral")`).
 
