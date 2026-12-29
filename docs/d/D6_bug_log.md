@@ -86,6 +86,7 @@ requests.
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Open | – | – |
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-027](#gb-027) | GBT | Angle derivatives of thin-walled GBT sections are wrong, by a few per cent up to the size of the rate, where the ply's turn breaks a symmetry of the layup | Open (warned) | – | – |
+| [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1797,14 +1798,14 @@ the turning ply's laminate has no coupling of stretch and shear ($A_{16} = 0$), 
 | Section and turning ply | Error |
 |---|---|
 | Channel, plies at 0° or 90° | 4 to 9 % |
-| Channel, 0° ply of [45, -45, 0, 0, -45, 45] side walls on caps of angled plies | 17 to 41 % |
-| L; box | 0.4 to 4 %; up to 0.1 % |
+| Channel, 0° ply of [45, -45, 0, 0, -45, 45] side walls on caps of angled plies | 10 to 63 %, with #596 10 to 39 % |
+| L; box | 0.1 to 4 %; up to 0.1 % |
 | I, one flange turning, [0], [0/90/0] or cross-ply | 14 to 24 %, with #596 16 to 24 % |
-| I, one flange turning, balanced or quasi-isotropic, web laid up as the flanges | 1 to 34 %, with #596 15 to 49 % |
-| The same with a web of ±45° | 1 to 30 %, with #596 15 to 103 % |
+| I, one flange turning, balanced or quasi-isotropic, web laid up as the flanges | 1 to 35 %, with #596 14 to 51 % |
+| The same with a web of ±45° | 1 to 31 %, with #596 17 to 107 % |
 
-In the last row the twist's own rate is wrong: next to nothing in truth, and as large as the largest rate in #596. The jump is below 1e-3 of the compliance on most sections. With the side walls of the second row on [30] caps the twist compliance is 28 % larger at
-0.01° than at 0° on a 1.5 m beam and 11 % on a 4 m one; with `gbt_shear_modes=2` it is within 0.5 % at both. Thickness derivatives and the $6 \times 6$ are not affected. No stored result is.
+In the last row the twist's own rate is wrong: next to nothing in truth, and as large as the largest rate in #596. The jump of the stiffness is mostly below 1e-2 of the compliance, but 29 % on the second row's side walls with [30] caps:
+that is [GB-029](#gb-029). Thickness derivatives and the $6 \times 6$ are not affected. No stored result is.
 
 **Up to #596 also beside such a layup.** The fields were kept by their size against the largest, and one just below that limit was left out: 0.2 % of the rate at 0.5° and 0.04 to 0.06 % at 2° on the side walls above. With that field kept the error is 1e-7. #596 judges a field by the energy of its
 lag, keeps this one, and is right at both angles.
@@ -1817,7 +1818,7 @@ With the vanished field put in by hand the jump of #607's channel falls from 6.7
 **Fix.** None yet: which field is missing depends on the ply that turns, so the section alone cannot know it. Until then `gbt_section_derivative` warns, and `missing_warping_fields` counts the fields that a turn brings. It found every case above 0.05 % of 128 channels, boxes, L and I. It also counts fields that hardly matter: 41 of
 the 100 sections it found were less than 0.05 % off.
 
-**Way round.** The mean of the beam's derivatives with the ply 0.1° to either side: within 0.06 % on eight of these sections. One side alone can be 11 % off, and all shear-lag modes do not help. A central difference needs steps of 0.1° or more, since round-off in the
+**Way round.** The mean of the beam's derivatives with the ply 0.1° to either side: within 0.06 % on eight of these sections. One side alone can be 11 % off, and shear-lag modes do not help, not even all of them. A central difference needs steps of 0.1° or more, since round-off in the
 weak field moves the compliances by 4e-7.
 
 **Why the tests missed it.** None compared a channel's angle derivative at a symmetric layup with sections built on both sides. One test of the shear-lag modes takes a quarter of the usual step to stay clear of such a change.
@@ -1825,6 +1826,45 @@ weak field moves the compliances by 4e-7.
 **Test of the warning.** `tests/test_thin_walled_derivatives.py::test_a_ply_whose_turn_brings_a_warping_field`.
 
 **Similar code.** The number of fields may also differ between two stations of a beam. Not looked at. Timoshenko and Benscoter beams have no such choice of fields and are right.
+
+### GB-029
+
+**Status:** Open, found 2026-12-29 beside GB-027 ([#612](https://github.com/samhughes-fea/anisotropic-section-model/issues/612)).
+
+**Affected versions.** 0.18.0 to 0.25.0, all run. Earlier ones: not run. #596 does not change it.
+
+**Symptom.** Without shear-lag modes, which is the default, a thin-walled GBT section with caps of angled plies only and a web that hardly couples stretch and shear is far too stiff in torsion near a clamp, without a warning. On a channel the stiffness also jumps: one ply of a
+balanced web at 0.01° instead of 0° brings a warping field (GB-027) and 29 % more twist on a 1.5 m beam, 12 % on a 4 m one.
+
+**Effect on results.** Twist per unit torque over that of laminated folded plates with the same rigid outline; carbon, 4 mm walls, [30] caps, warping held at the clamp:
+
+| Section, web | Tip | Length | No shear-lag modes | 2 | All |
+|---|---|---:|---:|---:|---:|
+| Channel, [45, -45, 0, 0, -45, 45] | held | 1.5 m | 0.76 | 1.00 | 1.01 |
+| | held | 4 m | 0.89 | 1.00 | 1.00 |
+| | warps | 1.5 m | 0.85 | 1.00 | 1.00 |
+| The same, one 0° ply at 0.01° | held | 1.5 m | 0.98 | 1.01 | 1.01 |
+| I, [0] | held | 1.5 m | 0.53 | 0.66 | 1.00 |
+| | held | 4 m | 0.68 | 0.80 | 1.00 |
+| | warps | 1.5 m | 0.62 | 0.74 | 1.00 |
+
+The plates twist alike at 0° and 0.01°, so the value at the symmetric layup is the wrong one. The I does not jump and is wrong at both. Of 324 channels, boxes, L and I, nine layups for the caps by nine for the web, 12 differ by more than 5 % from the same section with
+all shear-lag modes (1.5 m, warping held at both ends), all with [30] caps. The others differ by less than 4 %. The $6 \times 6$ is not affected. No stored result has been found that is.
+
+**How to reproduce.** `python benchmarks/gbt_channel_distortion/laminated_plates.py`.
+
+**Root cause.** The section keeps the warping in which uniform section forces lag. Near a clamp, caps that couple stretch and shear against a web that does not need other fields too, and those are among the shear-lag modes. One field more, such as the one that a turned ply brings, takes up much of it.
+
+**Fix.** None yet. It means more fields by default, and that moves results. No warning yet: `missing_warping_fields` cannot tell, since most sections with a symmetry gain a field and hardly change, and the I is wrong without gaining one that matters.
+A check would have to compare the end effects with and without the shear-lag modes.
+
+**Way round.** All shear-lag modes: `gbt_shear_modes=CrossSectionModes(analysis).n_shear_modes`, within 1 % of the plates. Two are enough only on the channel with one element per wall; with `n_sub=3` they change little.
+
+**Why the tests missed it.** The checks of a clamped end use isotropic walls, or compare a section with itself. None has caps of angled plies only, against another model.
+
+**Test of the way round.** `tests/test_thin_walled_derivatives.py::test_all_shear_lag_modes_twist_as_laminated_plates`.
+
+**Similar code.** The Benscoter beam has one warping field. Not looked at on such sections.
 
 
 ## Closed forms (CF)

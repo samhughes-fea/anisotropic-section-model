@@ -251,19 +251,32 @@ def _tip(K, dK=None, length=1.5, n=24):
     """Tip compliance (6, 6) of a cantilever with its warping held at both ends, or its rate for the rate ``dK`` of ``K``."""
     p, h = (len(K) - 6) // 2, length / n
     A, dA = np.zeros((2, (n + 1) * (6 + p), (n + 1) * (6 + p)))
+    B = np.zeros((6 + 2 * p, 2 * (6 + p)))
+    for o, D in ((0, -1.0 / h), (6 + p, 1.0 / h)):                         # at mid-element, so that it does not lock
+        B[:6, o:o + 6] = D * np.eye(6)
+        B[0, o + 4], B[1, o + 3] = -0.5, 0.5                               # shear strains less the rotations
+        B[6:6 + p, o + 6:o + 6 + p], B[6 + p:, o + 6:o + 6 + p] = D * np.eye(p), 0.5 * np.eye(p)
     for e in range(n):
         s = slice(e * (6 + p), (e + 2) * (6 + p))
-        for x in (0.5 - 0.5 / 3**0.5, 0.5 + 0.5 / 3**0.5):
-            B = np.zeros((6 + 2 * p, 2 * (6 + p)))
-            for o, N, D in ((0, 1.0 - x, -1.0 / h), (6 + p, x, 1.0 / h)):
-                B[:6, o:o + 6] = D * np.eye(6)
-                B[0, o + 4], B[1, o + 3] = -0.5, 0.5                       # shear strains less the rotations
-                B[6:6 + p, o + 6:o + 6 + p], B[6 + p:, o + 6:o + 6 + p] = D * np.eye(p), N * np.eye(p)
-            A[s, s] += 0.5 * h * B.T @ K @ B
-            dA[s, s] += 0.5 * h * B.T @ (K if dK is None else dK) @ B
+        A[s, s] += h * B.T @ K @ B
+        dA[s, s] += h * B.T @ (K if dK is None else dK) @ B
     free = np.arange(6 + p, len(A) - p)
     U = np.linalg.solve(A[np.ix_(free, free)], np.eye(len(free))[:, -6:])
     return U[-6:] if dK is None else -U.T @ dA[np.ix_(free, free)] @ U
+
+
+@pytest.mark.parametrize("angle", [0.0, 0.01])
+def test_all_shear_lag_modes_twist_as_laminated_plates(angle):
+    """D6 GB-029: a channel with [30] caps, 1.5 m, warping held at both ends. Reference: ``benchmarks/gbt_channel_distortion/laminated_plates.py``,
+    1.792e-3 rad per N m at both angles. Tolerance 1 %: the plates' strips are an eighth of a wall and carry linear warping, 0.6 % softer with twice as many."""
+    points = {1: (0.1, -0.06), 2: (0.0, -0.06), 3: (0.0, 0.06), 4: (0.1, 0.06)}
+    carbon = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
+    laminates = {i: WallLaminate([make_ply(carbon, 4e-3 / len(plies), a) for a in plies])
+                 for i, plies in ((1, [30.0]), (2, [45.0, -45.0, angle, 0.0, -45.0, 45.0]))}
+    walls = [MidlineWall(w, w, w + 1, lid) for w, lid in ((1, 1), (2, 2), (3, 1))]
+    an = ThinWalledSectionAnalysis(MidlineGeometry(points, walls), laminates, hoop="restrained")
+    K = SectionAnalysis.from_thin_walled(an, gbt=True, gbt_shear_modes=CrossSectionModes(an).n_shear_modes).gbt_stiffness
+    assert _tip(K, n=48)[5, 5] == pytest.approx(1.792e-3, rel=0.01)
 
 
 @pytest.mark.parametrize("case", sorted(TURNS))
