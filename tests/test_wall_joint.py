@@ -1,5 +1,5 @@
-"""Joints of three or more walls that change their angles as the walls strain (``solid.wall_corner.
-joint_law``, R2 section 3.17), on a box with a web, against a fine 2D mesh."""
+"""Joints of three or more walls that change their angles as the walls strain (``solid.wall_joint_cell.
+matched_law``, R2 section 3.17), on a box with a web, against a fine 2D mesh."""
 import numpy as np
 import pytest
 from test_wall_corner import BOX, COLD, LAYUPS, P, T, lam, loop, pressed
@@ -105,7 +105,8 @@ def test_joints_the_small_section_cannot_mesh_stay_rigid():
     """Four walls at a point: tied meshes would give a wrong law without a warning."""
     points = {1: (0.0, 0.0), 2: (0.2, 0.0), 3: (0.0, 0.2), 4: (-0.2, 0.0), 5: (0.0, -0.2)}
     cross = MidlineGeometry(points, [MidlineWall(i, 1, i + 1, 1) for i in range(1, 5)])
-    mesh = WallMesh.from_thin_walled(cross, {1: lam(LAYUPS["20/-20"])}, corners="straining")
+    with pytest.warns(UserWarning, match=r"points \[1\] keep their angles"):
+        mesh = WallMesh.from_thin_walled(cross, {1: lam(LAYUPS["20/-20"])}, corners="straining")
     rigid = WallMesh.from_thin_walled(cross, {1: lam(LAYUPS["20/-20"])})
     assert not mesh.joint_laws
     np.testing.assert_array_equal(SolidSectionAnalysis(mesh).stiffness, SolidSectionAnalysis(rigid).stiffness)

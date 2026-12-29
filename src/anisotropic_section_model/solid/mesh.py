@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -235,6 +235,10 @@ class SectionMesh:
         """The rows of ``nodes`` that hold a wall's normal in place of a point (``WallMesh``): none."""
         return np.zeros(0, dtype=np.int64)
 
+    def _between_points(self, e: int, xi: float, eta: float, values: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``values`` at the points of element ``e`` read at ``xi`` (``WallMesh``, whose bonds need them)."""
+        raise NotImplementedError
+
     def with_thickening(self, points: Sequence[Any], stresses: npt.NDArray[np.float64], rates=None) -> npt.NDArray[np.float64]:
         """The forces ``stresses`` on the strains at ``points`` with those of the strains that depend on
         them (``WallMesh``): the same."""
@@ -243,6 +247,14 @@ class SectionMesh:
     def hung(self) -> List[Tuple[int, List[int], npt.NDArray[np.float64]]]:
         """The walls that end on a face (``WallMesh``): none."""
         return []
+
+    def _with(self, **changes: Any) -> "SectionMesh":
+        """This mesh with some fields changed, and what follows from them (``WallMesh``: its corners' laws)."""
+        return replace(self, **changes)
+
+    def _with_rigid_corners(self) -> "SectionMesh":
+        """This mesh, or for a ``WallMesh`` whose corners change their angles the same walls with corners that do not."""
+        return self
 
     def corner_points(self, rates: Optional[Tuple[float, float, float]] = None,
                       taper: Optional[npt.NDArray[np.float64]] = None,
@@ -441,7 +453,8 @@ class SectionMesh:
           the face of the wall they meet. At a point where exactly two walls meet, one ending
           and the next starting there, with the same ply thicknesses in the same order, both
           strips end on the line that bisects the corner, and each ply row shares its nodes
-          with the same row of the other wall. At a T-junction, or a corner of two walls with
+          with the same row of the other wall. Their laminates need the same offset for that; with
+          two offsets the plies do not meet and the section is refused (D6 SM-048). At a T-junction, or a corner of two walls with
           different plies, one wall (the web; at a corner the later one listed) stops at the
           other's face, and that face has a node at each of the web's (``_wall_feet``). The mesh
           then conforms, with no overlap. Only a wall that ends against a thicker one under a
@@ -622,6 +635,13 @@ class SectionMesh:
                   if pid in corners or (pid in feet and feet[pid].butted is None) for n in v}
         nodes, elements, rank = _merge_nodes(nodes, elements, return_map=True, rates=rates, shared=mitred)
         edges = {k: [int(rank[n]) for n in v] for k, v in edges.items()}
+        apart = [pid for pid, (i, j) in sorted(corners.items()) if set(edges[(i, pid)]) != set(edges[(j, pid)])]
+        if apart:                                            # nothing else would join them: the section would be open there
+            shown = ", ".join(map(str, apart[:8])) + (f" and {len(apart) - 8} more" if len(apart) > 8 else "")
+            raise ValueError(f"the walls at section points {shown} cannot be mitred: their laminates have the same ply thicknesses "
+                             "but different offsets, so their plies do not meet (D6 SM-048). Draw the lines so that both "
+                             'have one offset, or use junctions="butt" ("tie" where the walls are nearly in line), or for a '
+                             'WallMesh corners="rigid"')
         tie_points: List[Tuple[int, int, float, float]] = []
         order = {pid: f.tied for pid, f in feet.items()}
         if junctions != "tie":
