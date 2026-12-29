@@ -1259,14 +1259,15 @@ class ThinWalledSectionAnalysis:
                 inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
-        if self.junctions != "points":
+        if self.junctions != "points" and self.deformable:
             K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
         return K8, float(inertia)
 
     def _benscoter_coupling(self, K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1). The flow through the walls' rigid
         arms does part of it, so it is not taken from the walls but from equilibrium: the stress does work on a warping as fast
-        as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and ``Mz' = -Vy``."""
+        as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and ``Mz' = -Vy``. For a deformable section only: on a rigid one these
+        couplings can be larger than the shear stiffness allows, and the walls' sum, which cannot, is kept."""
         grown = np.zeros((6, 6))
         grown[1, 4], grown[2, 3] = 1.0, -1.0
         return K8[7, :6] @ np.linalg.solve(K8[:6, :6], grown @ K8[:6, :6])
