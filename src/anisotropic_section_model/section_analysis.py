@@ -880,6 +880,7 @@ class SectionAnalysis:
                 tapered = TaperedCrossSectionModes([*near[:2], modes, *near[2:]], gbt_step)
                 modes = tapered.modes           # every matrix on one basis
             n_sv = modes.n_sv_warping
+            modes._warn_of_stiff_clamps(gbt_shear_modes)
             K_gbt = (modes if tapered is None else tapered).stiffness(gbt_modes, gbt_shear_modes)
             M_gbt = modes.mass(gbt_modes, gbt_shear_modes)
             mom = modes.shape_moments(gbt_modes, gbt_shear_modes)
