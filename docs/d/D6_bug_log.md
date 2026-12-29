@@ -48,7 +48,7 @@ requests.
 | [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Fixed | #433 | 0.23.0 |
 | [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | 0.22.0 |
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
-| [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Fixed | #PRNUM | – |
+| [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Fixed | #530 | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
@@ -1509,7 +1509,7 @@ and `test_a_round_tube_drawn_by_a_face_is_the_solid_tube`.
 
 ### SM-028
 
-**Status:** Fixed in #PRNUM, found 2026-12-26 ([#431](https://github.com/samhughes-fea/anisotropic-section-model/issues/431)).
+**Status:** Fixed in #530, found 2026-12-26 ([#431](https://github.com/samhughes-fea/anisotropic-section-model/issues/431)).
 
 **Affected versions.** All with the `"solid_gbt"` mode basis, up to 0.25.0.
 
