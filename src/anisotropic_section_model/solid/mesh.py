@@ -554,9 +554,9 @@ class SectionMesh:
                     pa = r * (n_vec if n0 is None else (n_vec + n0) / (1.0 + n_vec @ n0)) - ext0 * t
                     pb = r * (n_vec if n1 is None else (n_vec + n1) / (1.0 + n_vec @ n1)) + ext1 * t
                     # with two offsets, where this row's line meets that of the same row of the other wall
-                    if w.start in stepped:
+                    if n0 is not None and w.start in stepped:
                         pa = pa + _step(n_vec, n0, np.interp(v * (len(rows) - 1), np.arange(len(rows)), other(w.start, 0)) - r)
-                    if w.end in stepped:
+                    if n1 is not None and w.end in stepped:
                         pb = pb + _step(n_vec, n1, np.interp(v * (len(rows) - 1), np.arange(len(rows)), other(w.end, 1)) - r)
                     if origin:
                         pa, pb = pa + a, pb + b
