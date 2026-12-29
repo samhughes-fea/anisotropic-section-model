@@ -92,6 +92,7 @@ docs/element_library/solid_section_analysis.md
 from __future__ import annotations
 
 import copy
+import warnings
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -253,6 +254,11 @@ def _frame_turning(y: float, z: float, N, dN, rates: Tuple[float, float, float],
 
 #: the part of a taper at which its first-order effects are taken (``SolidSectionAnalysis._slight``)
 _SLIGHT = 1e-2
+#: a tapered solve is checked where the taper's own warping has this much of a section force's
+#: prismatic energy (``SolidSectionAnalysis._check_taper``)
+_TAPER_ENERGY = 0.1
+#: and warns where the section changes its shape faster than this part of its slowest decay rate
+_TAPER_RATE = 0.1
 
 
 def _tilt_bond(rate: npt.NDArray[np.float64]) -> Optional[npt.NDArray[np.float64]]:
@@ -436,6 +442,31 @@ def _solve_rate_system(S, N1, N2, Tk: npt.NDArray[np.float64], rhs: npt.NDArray[
     return np.ascontiguousarray(X.real)
 
 
+def _slowest_decay(S, N1, N2) -> float:
+    """``|lambda|`` of the prismatic section's slowest end effect ``y e^(lambda x)``, from its
+    saddle system ``S y = lambda N1 y + lambda^2 N2 y`` with no section force: the largest
+    ``mu = 1 / lambda`` of ``(y, w) -> (S^-1 (N1 y + N2 w), y)``, by Arnoldi on one factorization.
+    A coarse tolerance: it is compared with a threshold."""
+    n = S.shape[0]
+    lu = spla.splu(sp.csc_matrix(S))
+    # w = lambda y in units of the first image's size, so that the two halves are alike
+    start = lu.solve(np.random.default_rng(0).normal(size=n))
+    y = lu.solve(N1 @ start)
+    scale = max(float(np.linalg.norm(y) / np.linalg.norm(start)), 1e-300)
+
+    def image(v):
+        a, b = v[:n], v[n:]
+        return np.concatenate([lu.solve(N1 @ a + N2 @ b / scale), scale * a])
+
+    op = spla.LinearOperator((2 * n, 2 * n), matvec=image, dtype=np.float64)
+    v0 = np.concatenate([start, start]) / np.linalg.norm(start)
+    try:
+        mu = spla.eigs(op, k=1, which="LM", v0=v0, ncv=20, tol=1e-2, maxiter=20, return_eigenvectors=False)
+    except spla.ArpackNoConvergence as err:
+        mu = err.eigenvalues
+    return float(1.0 / np.abs(mu).max()) if len(mu) else np.inf
+
+
 class _RateSolver:
     """``_solve_rate_system`` for many right-hand sides on the same ``S``, ``N1``, ``N2`` and
     ``Tk``: the Schur form and one factorization per diagonal shift are kept and reused (the
@@ -550,6 +581,8 @@ class SolidSectionAnalysis:
         equations, so the Resal effect and the free inclined surfaces are in. The 6 x 6,
         centres and stresses carry the taper; the restrained-warping (Benscoter) data are the
         prismatic section's, with the tapered 6 x 6. Not with ``initial_curvature`` yet.
+        A ``UserWarning`` says when the section changes its shape too fast along the beam for
+        this solve (R9 section 3.9): thin closed sections on a steep taper.
     taper_accelerations : array (n_nodes, 2), optional
         ``d2r/dx2`` of every mesh node, in the mesh's own axes: how the taper itself changes
         along the beam at the station (a depth that varies quadratically, a chord that
@@ -1226,7 +1259,57 @@ class SolidSectionAnalysis:
             K0, K1, rhs = K0 + dK0, K1 + dK1, rhs + drhs
         X = _solve_rate_system(S + K0, N1 + K1, N2, Tk, rhs)
         G, P = X[:nd], X[nd:nd + 6]
+        self._check_taper(S0, N10, N2, X0, G)
         return G, P, G @ Tk + Xx[:nd], P @ Tk + Xx[nd:nd + 6]
+
+    def _shape_rate(self) -> float:
+        """How fast the section changes its shape along the tapered beam [1/length]: the largest
+        rate of a material point over the section's half size, without the section's rigid motion.
+        With ``taper_accelerations`` at least the root of the same measure of them."""
+        rate = self._shape_change()
+        if self.taper_accelerations is None:
+            return rate
+        flare = SolidSectionAnalysis(self.mesh, taper_rates=self.taper_accelerations)
+        return max(rate, float(np.sqrt(flare._shape_change())))
+
+    def _shape_change(self) -> float:
+        """The largest ``taper_rates`` of a material point over the section's half size, without the
+        section's rigid motion."""
+        r = np.array([(p.y, p.z) for p in self._points])
+        V = np.array([p.rate for p in self._points])
+        r = r - r.mean(axis=0)
+        V = V - V.mean(axis=0)
+        turn = np.column_stack([-r[:, 1], r[:, 0]])
+        V = V - turn * float(np.sum(turn * V) / np.sum(turn * turn))
+        return float(np.linalg.norm(V, axis=1).max() / np.linalg.norm(r, axis=1).max())
+
+    def _check_taper(self, S, N1, N2, X0: npt.NDArray[np.float64], G: npt.NDArray[np.float64]) -> None:
+        """Warn where the taper is too fast for its expansion (R9 section 3.9).
+
+        The tapered solve takes the warping as following the section, which holds while the
+        section changes its shape slowly against its end effects. ``S``, ``N1``, ``N2`` and ``X0``
+        are the prismatic station's system and solution, ``G`` the tapered warping. The slowest
+        decay rate is found only where the taper's own warping has energy enough to matter."""
+        if self._dtype is not np.float64:
+            return                                       # the loss twin: its real section has been checked
+        nd = G.shape[0]
+        dG = G - X0[:nd]
+        E = S[:nd, :nd]
+        # P0 is the prismatic flexibility: the strains per unit section force
+        share = np.einsum("ij,ij->j", dG, E @ dG) / np.abs(np.diag(X0[nd:nd + 6]))
+        if share.max() < _TAPER_ENERGY:
+            return
+        rate = self._shape_rate()
+        decay = _slowest_decay(S, N1, N2)
+        if rate <= _TAPER_RATE * decay:
+            return
+        names = ", ".join(n for n, e in zip(("N", "M_y", "M_z", "V_y", "V_z", "T"), share) if e >= _TAPER_ENERGY)
+        warnings.warn(
+            f"the section changes its shape too fast along the beam for the solved taper: at {rate:.2g} per unit "
+            f"length, against {decay:.2g} for its slowest end effect. Its compliances under {names} may be far too "
+            "large. Use the prismatic section with solid_section_taper (or thin_walled.taper.section_taper) where ribs "
+            "or webs hold the section's shape, and a shell model where nothing does (R9 section 3.9).",
+            UserWarning, stacklevel=2)
 
     #: the operators ``_taper_jets`` differentiates along the beam
     _JET_KEYS = ("E", "Cx", "Mx", "R", "L", "A", "D_modes")
@@ -1340,6 +1423,9 @@ class SolidSectionAnalysis:
         X1_x = inv(N1_x @ X0_x + N1 @ X0_xx + 2.0 * (N2_x @ X0_x + N2 @ X0_xx) @ Tk - sk_x(X1))
         X2 = inv(N1 @ X1_x + 2.0 * N2 @ X1_x @ Tk + N2 @ X0_xx)
         X = X0 + X1 + X2
+        t = self._taper_matrices()
+        S0, N10 = saddle(t["E0"], t["R0"], A[0], Dm[0]), first(t["Cx0"], L[0])
+        self._check_taper(S0, N10, N2, _solve_rate_system(S0, N10, N2, Tk, J), X[:nd])
         X_x = X0_x + X1_x
         G, P = X[:nd], X[nd:nd + 6]
         return G, P, G @ Tk + X_x[:nd], P @ Tk + X_x[nd:nd + 6]
