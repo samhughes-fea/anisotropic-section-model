@@ -32,7 +32,7 @@ import numpy as np
 from _shared.checks import Checks
 from _shared.frames import mesh_xy
 from _shared.plotting import SERIES, TEXT_SECONDARY, plt, save
-from _shared.binding import by_kind  # noqa: E402
+from _shared.binding import by_kind, by_label  # noqa: E402
 from anisotropic_section_model import ThinWalledSection
 from implicit_geometry_kernel import Airfoil, BladeGeometry, Station
 from implicit_geometry_kernel.mesh import quadratic_shell_mesh, shell_mesh
@@ -80,7 +80,8 @@ def kernel_blade(geo, lams, zs, curved=True, exclude=(), thickness_tol=0.01):
     mesh = shell_mesh(geo, h=H, zs=list(zs))
     if curved:
         mesh = quadratic_shell_mesh(mesh, geo)
-    return BladeBuilder.from_shell_mesh(mesh, geo, exclude=exclude).build(lams, FSDTModel(), thickness_tol=thickness_tol)
+    return BladeBuilder.from_shell_mesh(mesh, geo, exclude=exclude).build(
+        by_label(mesh, lams), FSDTModel(), thickness_tol=thickness_tol)
 
 
 def routes(lams):

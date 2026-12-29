@@ -17,6 +17,7 @@
 
 - Results computed for a published reference blade leave the repository. Worked example 07 checks the windIO to BeamDyn conversion on a made-up blade whose files are written without the package; `--iea15` compares the IEA 15 MW files locally and stores nothing. The bug log's entries SM-004 to SM-008 and SM-013 to SM-017, V5 and the README keep their findings without that blade's numbers (#525) (#527).
 - The bug log's entries TW-005 and TW-006 and worked example 03's README no longer give results for a published blade. Docs only (#535) (#536).
+- Worked examples 02, 05, 06 and 14 and one test name each wall's label when they give laminates to shell-fem's `BladeBuilder.build`. The look-up by wall kind goes in shell-fem 0.4.0. No result changes (#462) (#PR).
 
 ## [0.25.0] - 2026-12-28
 
