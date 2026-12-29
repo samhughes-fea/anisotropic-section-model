@@ -22,9 +22,3 @@ GBT over folded plates, rigid tip / tip that warps:
 
 Without the bending of the walls by the changing twist (D6 GB-010) the first two rows are 1.24 to 1.28 at 1.2 m and 2.4 m.
 The 0.6 m beam is only four to six flanges long, and GBT leaves out the shear of a distortion's own membrane.
-
-## Caps of angled plies
-
-`laminated_plates.py` (half a minute) twists carbon channels and I-sections with laminated plates, the section rigid in its plane and the warping
-free, and with GBT beams that have none, two or all of the shear-lag modes. With all of them GBT is within 1 % of the plates. Without,
-it is up to 47 % too stiff on sections with [30] caps (D6 GB-029), and within 2 % on [0] sections.

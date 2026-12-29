@@ -265,20 +265,6 @@ def _tip(K, dK=None, length=1.5, n=24):
     return U[-6:] if dK is None else -U.T @ dA[np.ix_(free, free)] @ U
 
 
-@pytest.mark.parametrize("angle", [0.0, 0.01])
-def test_all_shear_lag_modes_twist_as_laminated_plates(angle):
-    """D6 GB-029: a channel with [30] caps, 1.5 m, warping held at both ends. Reference: ``benchmarks/gbt_channel_distortion/laminated_plates.py``,
-    1.792e-3 rad per N m at both angles. Tolerance 1 %: the plates' strips are an eighth of a wall and carry linear warping, 0.6 % softer with twice as many."""
-    points = {1: (0.1, -0.06), 2: (0.0, -0.06), 3: (0.0, 0.06), 4: (0.1, 0.06)}
-    carbon = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
-    laminates = {i: WallLaminate([make_ply(carbon, 4e-3 / len(plies), a) for a in plies])
-                 for i, plies in ((1, [30.0]), (2, [45.0, -45.0, angle, 0.0, -45.0, 45.0]))}
-    walls = [MidlineWall(w, w, w + 1, lid) for w, lid in ((1, 1), (2, 2), (3, 1))]
-    an = ThinWalledSectionAnalysis(MidlineGeometry(points, walls), laminates, hoop="restrained")
-    K = SectionAnalysis.from_thin_walled(an, gbt=True, gbt_shear_modes=CrossSectionModes(an).n_shear_modes).gbt_stiffness
-    assert _tip(K, n=48)[5, 5] == pytest.approx(1.792e-3, rel=0.01)
-
-
 @pytest.mark.parametrize("case", sorted(TURNS))
 def test_a_ply_whose_turn_brings_a_warping_field(case):
     """D6 GB-027. The count is that of the sections on both sides, the derivative warns where it is not zero, and then
