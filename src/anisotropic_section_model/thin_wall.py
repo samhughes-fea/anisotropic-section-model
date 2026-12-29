@@ -331,7 +331,7 @@ class ThinWalledSection:
 
     @classmethod
     def from_geometry(cls, cut, laminates, thickness_tol: float = 0.01, trailing_edge_bond: Optional[str] = None,
-                      **options) -> "ThinWalledSection":
+                      bond_laminate: Any = None, **options) -> "ThinWalledSection":
         """The section of an ``implicit_geometry_kernel.SectionCut`` (``BladeGeometry.section_at(z)``).
 
         Walls follow the cut's wall midlines, one wall per midline segment, and take
@@ -358,11 +358,19 @@ class ThinWalledSection:
         the same way, so the trailing edge's material is counted once.
         ``trailing_edge_bond="omit"`` keeps the walls as before this rule: no bond, full
         stacks.
+
+        ``bond_laminate`` is your own laminate for the bond, an adhesive joint for example,
+        in place of the two pressed stacks. Its plies are listed from the pressure side's
+        face to the suction side's, with angles from the beam axis toward the trailing edge.
+        A ``Laminate`` is scaled to the bond's thickness on each wall; a callable
+        ``bond_laminate(thickness)`` gives each wall's, within ``thickness_tol`` of it
+        (``thin_walled.trailing_edge_bond.own_bond_laminate``). A cut with no bond warns
+        that it is not used.
         """
         from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of
         from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
-        rule = bond_rule(trailing_edge_bond)
+        rule = bond_rule(trailing_edge_bond, bond_laminate)
         mid = cut.mid_surface()
         chosen: Dict[str, Laminate] = {}
 
@@ -392,7 +400,8 @@ class ThinWalledSection:
             walls.append(Wall(seg.start, seg.end, lam, seg.name))
         # the kernel's Cartesian order, with the trailing-edge bond's points after the mid-surface's;
         # trailing-edge skins pressed into their depth (thin_walled.trailing_edge_bond)
-        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule)
+        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate,
+                                  thickness_tol)
         P = te.points
         walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
@@ -431,7 +440,8 @@ class ThinWalledSection:
 
     @classmethod
     def from_layered_cut(cls, cut, layers, laminate_for, thickness_tol: Optional[float] = 0.01,
-                         trailing_edge_bond: Optional[str] = None, **options) -> "ThinWalledSection":
+                         trailing_edge_bond: Optional[str] = None, bond_laminate: Any = None,
+                         **options) -> "ThinWalledSection":
         """The section of a ``SectionCut`` with one laminate per wall segment from its own layers.
 
         ``layers`` is the kernel section jet's ``layer_assignment(extents)`` for ``cut = jet.cut``
@@ -442,16 +452,18 @@ class ThinWalledSection:
         centred, and passes the fibre angles of ``layers.layer_angles`` on as
         ``angles=``). Walls follow the cut's midline segments, named as in
         :meth:`from_geometry`. A trailing-edge bond is added as there
-        (``trailing_edge_bond``): the stacks it presses are the two segments' that meet it.
+        (``trailing_edge_bond``): the stacks it presses are the two segments' that meet it, or
+        it has your own laminate (``bond_laminate``).
         """
         from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of, segment_laminates
         from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
-        rule = bond_rule(trailing_edge_bond)
+        rule = bond_rule(trailing_edge_bond, bond_laminate)
         mid = cut.mid_surface()
         stacks = segment_laminates(cut, layers, laminate_for, thickness_tol)
         walls = [Wall(seg.start, seg.end, lam, seg.name) for seg, (_keys, lam) in zip(mid.segments, stacks)]
-        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule)
+        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate,
+                                  thickness_tol)
         P = te.points
         walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]

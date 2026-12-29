@@ -17,6 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
 | [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
 | [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, so a detailed one took far too much memory | Fixed | #386 | 0.22.0 |
@@ -54,6 +55,7 @@ requests.
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
+| [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -175,6 +177,40 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+
+### TW-011
+
+**Status:** Open, found 2026-12-29 ([#542](https://github.com/samhughes-fea/anisotropic-section-model/issues/542)) by the check of the trailing edge against the solid section ([V16](../v/V16_trailing_edge.md)).
+
+**Affected versions.** 0.25.0 and main, both run. The walls of a pinched trailing edge, which have the fault too, are older; versions before 0.25.0 were not run.
+
+**Symptom.** Where the two skins of a closed section touch at its trailing edge, thin walls are too soft in torsion and in
+flapwise shear, and put the shear centre too far forward, without a warning. EA, the bending stiffnesses and the mass are within 0.2 %.
+
+**Effect on results.** Made-up sections of 1 m chord with glass skins and nothing else, against the solid section:
+
+| Section | GJ | flapwise shear stiffness | shear centre |
+|---|---|---|---|
+| NACA 0024, 3 mm skin | -0.5 % | -0.9 % | -4 mm |
+| NACA 0024, 9 mm skin | -1.5 % | -2.6 % | -12 mm |
+| NACA 0012, 3 mm skin | -1.1 % | -1.7 % | -10 mm |
+| NACA 0012, 9 mm skin | -3.4 % | -6.2 % | -28 mm |
+| NACA 0012, 9 mm skin, pinched | -2.3 % | -4.3 % | -20 mm |
+
+**How to reproduce.** The script in [#542](https://github.com/samhughes-fea/anisotropic-section-model/issues/542).
+
+**Root cause.** In the solid section the shear flow crosses from one skin to the other where they touch. On thin walls it runs on
+to the vertex where the mid-lines meet, through skins that get thinner. Walls put across between the two skins there, stiff in shear only,
+take the NACA 0012 with 9 mm skins to +0.5 % in GJ, +0.8 % in shear and +1 mm.
+
+**Why the tests missed it.** The bond's rule (#441) was checked against the solid section by how far it moves the stiffness (0.1 to 0.5 % in GJ),
+and R1 recorded that, not the whole difference. The shear centre was not compared.
+
+**Similar code.** `solid.WallMesh` takes the same walls and has the same fault (NACA 0012, 9 mm skin: GJ -3.8 %, shear centre -31 mm). The solid section does not have it.
+
+**Fix.** Not known in full yet. Walls across the pressed part are the candidate. They change default results, so the maintainer decides first.
+
+**Check.** `tests/test_trailing_edge_thin_vs_solid.py::test_the_torsion_of_the_pressed_trailing_edge`, a strict expected failure until the fix.
 
 ### TW-008
 
@@ -934,6 +970,35 @@ They are exactly zero on straight sections. On curved and twisted ones, where th
 entry in the stiffness), they keep their values to round-off.
 
 **Regression test.** `tests/test_mode_basis_translations.py`.
+
+### SM-036
+
+**Status:** Open, found 2026-12-29 ([#543](https://github.com/samhughes-fea/anisotropic-section-model/issues/543)) by the check of the trailing edge ([V16](../v/V16_trailing_edge.md)).
+
+**Affected versions.** 0.25.0 and main, both run, with geometry kernel 0.9.19. 0.22.0 is the first that reads these rates.
+
+**Symptom.** The derivative of a kernel-meshed section (`SectionMesh.from_kernel`) for a skin ply's thickness is wrong, without a warning, where
+the skins are pressed into the trailing edge, bonded or pinched.
+
+**Effect on results.** NACA 0012 of 1 m chord with 9 mm glass skins, first ply of both skins, against the section built again: 39 % off in the flapwise
+shear stiffness, 10 % in GJ, 7 % in the chordwise bending stiffness, 1.7 % in EA. Stiffness, stresses and ply-angle derivatives do
+not use the rates. No stored result of this repository is known to be affected.
+
+**How to reproduce.** The script in [#543](https://github.com/samhughes-fea/anisotropic-section-model/issues/543).
+
+**Root cause.** The mesh's node rates (`SectionMesh.velocities`) are the kernel's `thickness_velocities`, which do not follow the pressed skins
+(its BG-271, [implicit-geometry-kernel#675](https://github.com/samhughes-fea/implicit-geometry-kernel/issues/675)). With the rates of a mesh built again
+the derivative is right within 0.4 %, so the derivative itself is not at fault.
+
+**Why the tests missed it.** The derivatives on kernel meshes were checked with the kernel's own rates, never against a section built again at its trailing edge.
+
+**Similar code.** `SectionMesh.from_thin_walled` moves its own nodes and does not press skins. The thin-walled engine's derivatives leave out what a
+pressed laminate does (R8 section 6, a stated limit).
+
+**Fix.** In the kernel, not made yet. Until then take a skin's thickness derivative by building the section again.
+
+**Check.** `tests/test_trailing_edge_thin_vs_solid.py::test_the_solid_derivative_with_the_kernels_node_rates`, an expected failure. It is not strict, because it
+passes as soon as the kernel is right.
 
 ## GBT and restrained torsion (GB)
 
