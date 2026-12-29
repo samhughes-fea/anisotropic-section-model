@@ -71,6 +71,7 @@ requests.
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
 | [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | 0.20.0 |
+| [DC-003](#dc-003) | docs | `external.precomp` said PreComp's `EI_flap` and `EI_edge` are about the tension centre; WISDEM takes them about the surfaces' centroid without the webs | Fixed | #PRNUM | – |
 | [EX-001](#ex-001) | examples, tests | `run_all.py` and the import-boundary test read sources in the locale encoding and failed on Windows | Fixed | #142 | 0.19.0 |
 | [EX-002](#ex-002) | examples | Example 44's 1 % bound on the known #155 butt-joint error failed on CI from platform round-off | Fixed | #167 | 0.20.0 |
 | [EX-003](#ex-003) | examples, tests | Example 50 fails on Windows: its check report and the example test use the cp1252 locale encoding | Fixed | #257 | 0.22.0 |
@@ -1310,6 +1311,25 @@ solid section's shear centre.
 
 **Fix.** The `PrecompResult` docstring says what `x_sc, y_sc` are, and that PreComp's GJ
 leaves out the webs. No behaviour change.
+
+### DC-003
+
+**Status:** Fixed, found 2026-12-29 while writing the flatback check of V8
+([#436](https://github.com/samhughes-fea/anisotropic-section-model/issues/436)).
+
+**Symptom.** The module docstring of `external.precomp` said PreComp returns the flap and edge
+bending stiffnesses about the tension centre.
+
+**Evidence.** WISDEM 4.3.0's `precomp.properties` returns `q11zsqa` and `q11ysqa`, taken about
+the first pass's `z_sc` and `y_sc`, which sum the two surfaces and leave the webs out. On the
+made-up flatback of `benchmarks/precomp_flatback` the recorded `EI_edge` matches the second
+moment about that point to round-off, and is up to 0.03 % above the one about the tension
+centre. The difference is `EA` times the square of the two points' distance.
+
+**Fix.** The docstrings say which point the stiffnesses are about. ASM passes WISDEM's numbers
+through unchanged, so no result moves.
+
+**Regression test.** `tests/test_benchmark_precomp_flatback.py::test_recorded_precomp_is_the_predicted_double_count`.
 
 ### EX-001
 
