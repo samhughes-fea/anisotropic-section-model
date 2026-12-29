@@ -339,7 +339,7 @@ matrices.
 
 On a section solved with `initial_curvature` the GBT matrices could be built the same way,
 with the curved operators (the frame's turning in $\mathbf B$, the metric in the weights),
-and `gbt_decay_rates(..., initial_curvature=)` gives the decay rates of a GBT beam whose
+and `gbt_decay_rates` gives the decay rates of a GBT beam with these matrices, whose
 beam strains turn with the frame ($\mathbf u' + \mathbf k\times\mathbf u + \mathbf e_1\times
 \boldsymbol\theta$, $\boldsymbol\theta' + \mathbf k\times\boldsymbol\theta$). Against the
 exact curved spectrum (R13) they fail. A 0.4 × 0.2 m aluminium box bent to $R = 10$ m

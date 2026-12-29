@@ -63,6 +63,7 @@ requests.
 | [SM-040](#sm-040) | solid engine | Shear-deformable walls are too soft in shear where a sandwich web has its face on one side of the core: the web loses half of its shear stiffness or more | Open, warns | #580 | – |
 | [SM-041](#sm-041) | solid mesh | The ANBA4 and OpenSG writers drop a tilted ply's tilt without a warning | Fixed | #575 | Unreleased |
 | [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #583 | Unreleased |
+| [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale` | Fixed | #616 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1227,6 +1228,41 @@ section changes its shape faster than a tenth of it, or the root of the taper's 
 limit, its evidence and the error of the Resal coupling.
 
 **Check.** `tests/test_taper_too_fast.py`.
+
+### SM-046
+
+**Status:** Fixed (#616), found 2026-12-29 ([#615](https://github.com/samhughes-fea/anisotropic-section-model/issues/615)).
+
+**Affected versions.** 0.21.0, where both functions were added, to 0.25.0, by their code.
+
+**Symptom.** `solid.gbt_decay_rates` and `solid.benscoter_decay_rates` return extra decay rates that the beam does not have. They
+are slow, so they come first in the list, and they move or vanish when `scale` changes.
+
+**Effect on results.** On 20 made-up sections (aluminium and carbon boxes and I-sections, 0 to 6 distortional modes, `scale` the
+section's length or 1.0), a false rate came back in 33 of 200 calls with the 2D mesh's GBT matrices, 69 of 164 with the thin-walled ones and 9
+of 80 for Benscoter. Most are under 0.01 per metre. The largest was 0.22 per metre on an aluminium I-section whose slowest true
+rate is 0.35. The true rates were there, within 0.25 %. `SectionSpectrum.compare` pairs an exact mode with the nearest
+rate, so a false one can also hide a miss: worked example 49 gave GBT without distortional modes an error of 99 % on the carbon box's distortion,
+and it is 1613 %. The section matrices and `SectionSpectrum` are right.
+
+**How to reproduce.** The script in [#615](https://github.com/samhughes-fea/anisotropic-section-model/issues/615).
+
+**Root cause.** The equation was solved with the beam's rigid motions in it. They give twelve roots at zero that hang together
+in chains, and round-off moves such roots by a fractional power of its size. The filter that dropped them, `|lambda scale| < 1e-3`, was
+too tight for that, and a wider one would drop true slow rates.
+
+**Why the tests missed it.** The tests compared the true rates with the nearest in the list. The one that counted the rates used a decoupled
+matrix, where the zero roots stay in place.
+
+**Similar code.** `SectionSpectrum` has its own solver, which takes the rigid motions and their chains out first; on the six
+sections compared its slowest rate lies beside GBT's. The restrained-torsion and GBT beams solve no such eigenproblem.
+
+**Fix.** The section forces of a decaying solution are zero, so the six beam strains are condensed out first (R13 section 6a). No root at zero is left,
+and there is no filter. The rates agree with a 40-digit solution of the full equation on four sections. `initial_curvature` makes
+no difference to the rates of a given stiffness and is accepted as before.
+
+**Check.** `tests/test_beam_decay_rates.py::test_no_rate_comes_from_the_rigid_motions` (numerics: the number of rates, no dependence on `scale`, and
+each rate put into the full equation) and `test_benscoter_has_one_rate`.
 
 ## GBT and restrained torsion (GB)
 
