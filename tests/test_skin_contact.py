@@ -13,7 +13,7 @@ import pytest
 from anisotropic_section_model.thin_walled import CrossSectionModes, MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis, section_derivative
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
-from anisotropic_section_model.thin_walled.skin_contact import CROSSING, TouchingSkins, sharp_edges
+from anisotropic_section_model.thin_walled.skin_contact import CROSSING, TouchingSkins, blunt_edges, sharp_edges
 
 E, NU, T = 70e9, 0.3, 0.004
 G = E / (2.0 * (1.0 + NU))
@@ -35,6 +35,22 @@ def wedge(n=(5, 5), touching=True, spare=None):
     return MidlineGeometry(points, walls, touching=TouchingSkins(edges, spare or {}) if touching else None)
 
 
+def blunt_wedge(base, n=(5, 5), base_walls=1):
+    """``wedge`` cut off where it is ``base`` high, its base (corners 3 and 4) of ``base_walls`` walls."""
+    x = CHORD - 0.5 * base / np.tan(SLOPE)
+    points = {1: (0.0, -HALF), 2: (0.0, HALF), 3: (x, -0.5 * base), 4: (x, 0.5 * base)}
+    walls = [MidlineWall(1, 2, 1, 1)]
+    for first, last, m in ((1, 3, n[0]), (3, 4, base_walls), (4, 2, n[1])):
+        a, b = np.array(points[first]), np.array(points[last])
+        ids = [first, *range(len(points) + 1, len(points) + m), last]
+        points.update({k: tuple(a + (i + 1) / m * (b - a)) for i, k in enumerate(ids[1:-1])})
+        walls += [MidlineWall(len(walls) + i + 1, p, q, 1) for i, (p, q) in enumerate(zip(ids, ids[1:]))]
+    assert sharp_edges(points, walls) == ()
+    edges = blunt_edges(points, walls)
+    assert edges == ((3, 4),)
+    return MidlineGeometry(points, walls, touching=TouchingSkins(edges))
+
+
 def laminates(t=T, param=None, step=0.0):
     lam = WallLaminate.isotropic(E, NU, t)
     return {1: lam if param is None else lam.with_ply_change(param.ply, param.kind, step, param.fixed_surface)}
@@ -54,6 +70,38 @@ def test_the_skins_touch_as_far_as_their_faces_meet(n):
     for side in "ab":
         assert _length(section, contacts, side) == pytest.approx(0.5 * T / np.tan(SLOPE), rel=1e-6)
     assert [c.shear for c in contacts] == pytest.approx([G / (2.0 * CROSSING**2 * T)] * len(contacts))
+
+
+@pytest.mark.parametrize("n, base_walls", [((5, 5), 1), ((7, 4), 3), ((1, 1), 1)])
+@pytest.mark.parametrize("share", [0.02, 0.5, 0.9])
+def test_the_skins_of_a_blunt_edge_touch_from_its_base(n, base_walls, share):
+    """Equations: behind a base ``b`` high the skins touch over ``(T cos a - b) / (2 sin a)`` of each, whether the skins or
+    the base are one wall or several."""
+    base = share * T
+    section = blunt_wedge(base, n, base_walls)
+    contacts = ThinWalledSectionAnalysis(section, laminates())._contacts
+    for side in "ab":
+        assert _length(section, contacts, side) == pytest.approx((T * np.cos(SLOPE) - base) / (2.0 * np.sin(SLOPE)), rel=1e-6)
+
+
+def test_a_small_base_tends_to_the_sharp_edge():
+    """Numerics: a base a thousandth of the skin's thickness high moves the stiffness by under 1e-3."""
+    K, sharp = (ThinWalledSectionAnalysis(s, laminates()).stiffness for s in (blunt_wedge(1e-3 * T), wedge()))
+    assert np.abs(K - sharp).max() < 1e-3 * np.abs(sharp).max()
+    assert K[5, 5] == pytest.approx(sharp[5, 5], rel=1e-3)
+
+
+def test_skins_apart_at_the_base_do_not_touch():
+    assert ThinWalledSectionAnalysis(blunt_wedge(1.01 * T), laminates())._contacts == []
+
+
+def test_a_flat_box_whose_skins_touch_all_along_counts_them_once():
+    box = {1: (0.0, 0.0), 2: (0.2, 0.0), 3: (0.2, 0.5 * T), 4: (0.0, 0.5 * T)}
+    walls = [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)]
+    edges = blunt_edges(box, walls)
+    assert edges == ((1, 4), (2, 3))
+    section = MidlineGeometry(box, walls, touching=TouchingSkins(edges))
+    assert _length(section, section.touching.contacts(section, laminates()), "a") == pytest.approx(0.2)
 
 
 def test_a_pressed_skin_touches_where_the_whole_one_would():
@@ -131,8 +179,9 @@ def test_the_section_does_not_depend_on_its_origin():
     assert np.allclose(P.T @ Km @ P, K, rtol=0.0, atol=1e-8 * np.abs(K).max())
 
 
+@pytest.mark.parametrize("shape", [wedge, lambda: blunt_wedge(0.5 * T)], ids=["sharp", "blunt"])
 @pytest.mark.parametrize("kind", ["thickness", "angle"])
-def test_the_layup_derivatives_follow_the_contact(kind):
+def test_the_layup_derivatives_follow_the_contact(kind, shape):
     """Numerics: against the difference of the section with the ply changed, of the stiffness and of Benscoter's
     terms: 1e-5 of the largest term."""
     from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -142,7 +191,7 @@ def test_the_layup_derivatives_follow_the_contact(kind):
     param = LayupParameter(1, 1, kind, "top") if kind == "thickness" else LayupParameter(1, 1, kind)
 
     def section(step=0.0):
-        return ThinWalledSectionAnalysis(wedge(), {1: lam.with_ply_change(1, kind, step, param.fixed_surface)})
+        return ThinWalledSectionAnalysis(shape(), {1: lam.with_ply_change(1, kind, step, param.fixed_surface)})
 
     from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_section_derivative
 

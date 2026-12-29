@@ -338,6 +338,11 @@ of both from their own $2 G T^3 / 3$.
 lines is less than the sum of what the two stacks reach inward. A skin that was pressed counts with the stack it was laid with.
 The contact ends at the first joint of a skin with a third wall.
 
+A blunt edge has two corners in place of the vertex, with the base's walls between them. Where the base is lower than the two skins are
+thick, they touch from the base forward and the same lines join them. Skins of thickness $T$ that close at $2 a$ touch behind a base
+whose mid-line is $b$ high over $(T \cos a - b) / (2 \sin a)$ of each. An edge drawn round, with no turn of more than
+45° at a corner, is not found.
+
 `trailing_edge_bond="omit"` leaves the lines out, as it does the bond and the pressing. Only sections cut from a blade
 (`from_geometry`, `from_layered_cut`, `from_section_jet`) find their touching skins by themselves. Walls read off a shell mesh (`from_blade_mesh`) or
 given one by one have no lines across, unless `touching=` gives a `TouchingSkins`.

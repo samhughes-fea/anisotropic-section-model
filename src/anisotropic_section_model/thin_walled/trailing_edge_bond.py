@@ -64,7 +64,7 @@ import numpy as np
 
 from laminate_constitutive_model import Laminate, Ply
 
-from anisotropic_section_model.thin_walled.skin_contact import TouchingSkins, sharp_edges
+from anisotropic_section_model.thin_walled.skin_contact import Edge, TouchingSkins, blunt_edges, sharp_edges
 from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineWall
 
 __all__ = ["BOND_KIND", "TRAILING_EDGE_BOND_RULES", "BondSegment", "MedialTrailingEdge", "medial_trailing_edge",
@@ -237,7 +237,7 @@ class MedialTrailingEdge:
         the trailing-edge skin segments that have less depth than their stack.
     bond : list of BondSegment
     touching : anisotropic_section_model.thin_walled.skin_contact.TouchingSkins, optional
-        The trailing-edge vertices whose skins may touch ahead of them, pinched ones too, in the
+        The trailing edges, sharp or blunt, whose skins may touch ahead of them, pinched ones too, in the
         indices of ``points`` and of the walls: the mid-surface's segments, then ``bond``.
     """
 
@@ -328,7 +328,8 @@ def medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any],
     out = _medial_trailing_edge(cut, points, segments, stack_of, rule, bond_laminate, thickness_tol)
     if rule != "omit":
         walls = [MidlineWall(k, int(seg.start), int(seg.end), 0) for k, seg in enumerate(segments)]
-        edges = sharp_edges(dict(enumerate(out.points)), walls)
+        at = dict(enumerate(out.points))
+        edges: Tuple[Edge, ...] = (*sharp_edges(at, walls), *blunt_edges(at, walls))
         if edges:
             bond = tuple(range(len(walls), len(walls) + len(out.bond)))
             out = replace(out, touching=TouchingSkins(edges, _spare(out, stack_of), bond))

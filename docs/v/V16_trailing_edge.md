@@ -32,8 +32,9 @@ form of the NACA 0012, within 0.1 %. An own bond goes into the solid section by 
 | Sign of an own bond's angle | numerics | shear–extension coupling of the solid section | sign right, size 12 % off | 20 %, a small coupling that feels how the skins hold the bond |
 | Axial stress half-way along an adhesive bond, under N and chordwise bending | numerics | solid section | 0.7 % | 2 % |
 | Thickness derivatives of the solid section with the node rates of a mesh built again | numerics | the section built again | 0.4 % | 1 %, the difference's step |
-| `GJ`, flapwise shear stiffness and shear centre, pressed and pinched | numerics | solid section | 0.13 %, 0.26 % and 1.2 mm | 1 % and 5 mm (0.5 % of the chord), a thin wall's own accuracy where it is two skins thick |
+| `GJ`, flapwise shear stiffness and shear centre, pressed, pinched and with a blunt base 12 mm high | numerics | solid section | 0.13 %, 0.26 % and 1.2 mm | 1 % and 5 mm (0.5 % of the chord), a thin wall's own accuracy where it is two skins thick |
 | Stiffness across touching skins, (R1.19) | equations | the strip of (R1.18), solved by finite differences | 0.02 % | 0.5 %, two grids extrapolated |
+| Length over which skins touch, sharp and blunt edges | equations | the geometry of two straight skins | round-off | 1e-6 |
 | Torsion of a wedge whose skins touch | equations | Bredt's cell closed where the flow has crossed, and the skins as one plate behind it | 0.2 % | 0.5 %, the walls' own twisting where the cell ends |
 | **Thickness derivatives of the solid section with the kernel's node rates** | numerics | the section built again | **39 %** (`GA_X`), 10 % (`GJ`), 7 % (chordwise `EI`) | 1 %: **fails**, SM-036 |
 
@@ -57,6 +58,20 @@ Thin walls against the solid section, in percent, and in millimetres for the she
 | NACA 0018, 6 mm skin, two webs, 8 mm carbon caps, pinched | +0.48 | +0.48 | −6.08 | −5.79 | −1.88 | −1.18 | −5.9 | −3.8 |
 | NACA 4418, 9 mm skin, two webs, 8 mm carbon caps | +0.56 | +0.69 | −5.61 | −4.68 | −2.51 | −0.76 | −13.0 | −6.7 |
 
+The same with a blunt base, on the NACA thickness forms opened up by a wedge. The solid meshes are from the geometry kernel's main after
+0.9.19, whose mesher holds the regions' areas there (within 6 mm² of 6000 or more):
+
+| Section | EA | EI flap | GA flap before | after | GJ before | after | Shear centre before | after |
+|---|---|---|---|---|---|---|---|---|
+| 12 % thick, 9 mm skin, 10 mm base | −0.16 | −0.05 | −4.20 | +0.20 | −2.20 | +0.11 | −19.7 | −1.4 |
+| the same, pinched | +0.35 | −0.04 | −3.10 | +0.21 | −1.63 | +0.11 | −15.1 | −1.4 |
+| 12 % thick, 9 mm skin, 14 mm base | −0.07 | −0.05 | −1.23 | +0.26 | −0.61 | +0.15 | −7.2 | −1.1 |
+| 12 % thick, 9 mm skin, 17 mm base: the skins do not touch | +0.02 | −0.05 | −0.16 | −0.16 | −0.08 | −0.08 | −2.9 | −2.9 |
+| 12 % thick, 3 mm skin, 5 mm base | 0.00 | −0.02 | +0.04 | +0.30 | −0.05 | +0.09 | −2.6 | −1.5 |
+| 24 % thick, 9 mm skin, 10 mm base | −0.14 | −0.03 | −1.42 | −0.06 | −0.78 | −0.01 | −6.5 | −0.5 |
+| 24 % thick, 9 mm skin, two webs, 8 mm carbon caps, 10 mm base | +0.39 | +0.49 | −4.27 | −3.90 | −1.32 | −0.64 | −5.4 | −2.9 |
+| 18 % thick, 6 mm skin, two webs, 8 mm carbon caps, 8 mm base, pinched | +0.48 | +0.48 | −5.81 | −5.69 | −1.41 | −1.12 | −4.5 | −3.6 |
+
 What is left with webs is where they meet the thick caps, not the trailing edge. `junctions="faces"` changes every "before" and
 "after" by about the same (0.15 % in GJ with webs, 0.02 % without). Shear-deformable walls
 (`solid.WallMesh`) of the NACA 0012 with 9 mm skins still have the fault: −3.8 % in GJ and −31 mm.
@@ -68,5 +83,5 @@ both skins of the NACA 0012 they are 6 % below the section built again in the ch
 
 `tests/test_trailing_edge_thin_vs_solid.py` holds every row of the checks' table but those of the lines across, which are in
 `tests/test_skin_contact.py`; the one that fails is an expected failure with its
-bug's number. `tests/test_thin_walled_trailing_edge_bond.py` holds the rule for the pressed skins. The table under "Other sections" was
-run once, on main after 0.25.0 with geometry kernel 0.9.19, and is not repeated in CI.
+bug's number. `tests/test_thin_walled_trailing_edge_bond.py` holds the rule for the pressed skins. The tables under "Other sections" were
+run once, on main after 0.25.0 with geometry kernel 0.9.19, and are not repeated in CI.
