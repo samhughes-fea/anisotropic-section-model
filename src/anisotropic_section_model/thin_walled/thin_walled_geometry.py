@@ -29,10 +29,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import warnings
-from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from anisotropic_section_model.thin_walled.skin_contact import TouchingSkins
 
 
 @dataclass(frozen=True)
@@ -70,12 +73,16 @@ class MidlineGeometry:
         walls: Iterable[MidlineWall],
         laminate_ids: Optional[Iterable[int]] = None,
         section_id: int = 0,
+        touching: Optional["TouchingSkins"] = None,
     ) -> None:
         self.section_id = int(section_id)
         self.points: Dict[int, npt.NDArray[np.float64]] = {
             int(k): np.asarray(v, dtype=np.float64).reshape(2) for k, v in points.items()
         }
         self.walls: Tuple[MidlineWall, ...] = tuple(walls)
+        #: the sharp edges ahead of which two skins may touch, so that shear flow crosses there
+        #: (``thin_walled.skin_contact``); ``None`` for a section of walls that meet at its points only
+        self.touching: Optional["TouchingSkins"] = touching
         self._validate(None if laminate_ids is None else set(int(i) for i in laminate_ids))
 
     # ------------------------------------------------------------------ #
@@ -111,6 +118,10 @@ class MidlineGeometry:
         for w in self.walls:
             if self.length(w) <= 1e-12 * scale:
                 raise ValueError(f"{tag}: wall {w.wall_id} has zero length")
+        if self.touching is not None:
+            unknown = sorted(set(self.touching.edges) - set(self.points))
+            if unknown:
+                raise ValueError(f"{tag}: touching skins name unknown points {unknown}")
 
     # ------------------------------------------------------------------ #
     def wall(self, wall_id: int) -> MidlineWall:

@@ -376,7 +376,7 @@
   },
   "anisotropic_section_model.ThinWalledSection": {
    "kind": "class",
-   "signature": "(points, walls: 'Sequence', wall_bending: 'str' = 'deformable')",
+   "signature": "(points, walls: 'Sequence', wall_bending: 'str' = 'deformable', touching: 'Any' = None)",
    "members": {
     "EI_XX": "property -> float",
     "EI_XY": "property -> float",
@@ -1722,7 +1722,7 @@
   },
   "anisotropic_section_model.thin_walled.MidlineGeometry": {
    "kind": "class",
-   "signature": "(points: 'Mapping[int, Tuple[float, float]]', walls: 'Iterable[MidlineWall]', laminate_ids: 'Optional[Iterable[int]]' = None, section_id: 'int' = 0) -> 'None'",
+   "signature": "(points: 'Mapping[int, Tuple[float, float]]', walls: 'Iterable[MidlineWall]', laminate_ids: 'Optional[Iterable[int]]' = None, section_id: 'int' = 0, touching: \"Optional['TouchingSkins']\" = None) -> 'None'",
    "members": {
     "endpoints": "(self, wall: 'MidlineWall') -> 'Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]'",
     "is_closed": "property -> bool",
@@ -1736,6 +1736,7 @@
    "attributes": [
     "points",
     "section_id",
+    "touching",
     "walls"
    ]
   },
@@ -1862,7 +1863,7 @@
   },
   "anisotropic_section_model.thin_walled.ThinWalledSection": {
    "kind": "class",
-   "signature": "(points: 'Mapping[int, Tuple[float, float]]', walls: 'Iterable[MidlineWall]', laminate_ids: 'Optional[Iterable[int]]' = None, section_id: 'int' = 0) -> 'None'",
+   "signature": "(points: 'Mapping[int, Tuple[float, float]]', walls: 'Iterable[MidlineWall]', laminate_ids: 'Optional[Iterable[int]]' = None, section_id: 'int' = 0, touching: \"Optional['TouchingSkins']\" = None) -> 'None'",
    "members": {
     "endpoints": "(self, wall: 'MidlineWall') -> 'Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]'",
     "is_closed": "property -> bool",
@@ -1928,6 +1929,19 @@
     "n_sub",
     "point_dof",
     "section"
+   ]
+  },
+  "anisotropic_section_model.thin_walled.TouchingSkins": {
+   "kind": "class",
+   "signature": "(edges: 'Tuple[int, ...]', spare: 'Mapping[int, float]' = <factory>, bond: 'FrozenSet[int]' = frozenset()) -> None",
+   "members": {
+    "contacts": "(self, section: \"'MidlineGeometry'\", laminates: \"Mapping[int, 'WallLaminate']\") -> \"List['SkinContact']\"",
+    "renumbered": "(self, point: 'Callable[[int], int]', wall: 'Callable[[int], int]') -> \"'TouchingSkins'\""
+   },
+   "attributes": [
+    "bond",
+    "edges",
+    "spare"
    ]
   },
   "anisotropic_section_model.thin_walled.WALL_RESULTANTS": {

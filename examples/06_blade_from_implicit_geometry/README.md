@@ -93,21 +93,23 @@ and compared with the one from the cut; the shell models' own stiffness
 
 | Route | EA | EI flap | EI edge | GJ |
 |---|---|---|---|---|
-| Thin wall from the curved mesh, against the thin wall from the cut | 0.0% | −0.1% | 0.0% | −0.1% |
-| Thin wall from the flat mesh, against the same | 0.0% | −0.3% | −0.1% | −0.4% |
+| Thin wall from the curved mesh, against the thin wall from the cut | 0.0% | −0.1% | 0.0% | −0.3% |
+| Thin wall from the flat mesh, against the same | 0.0% | −0.3% | −0.1% | −0.6% |
 | Shell (`beam_section_properties`), flat mesh against curved mesh | +0.7% | +0.4% | +0.3% | −0.2% |
 
 The curved mesh follows the section: its mid-side nodes lie on the skin, so the section
-it gives is the cut's to 0.1%. The flat mesh cuts the corners of the airfoil and reads
-0.4% low in torsion. The shell on the curved mesh agrees with the thin wall from the cut
-within 0.1% in EA and flapwise EI and 0.3% in GJ.
+it gives is the cut's to 0.1%, but for 0.2% in torsion: a mesh does not say where the two skins
+touch at the trailing edge, so no shear flow crosses there ([R1](../../docs/r/R1_thin_wall.md) section 3.10).
+The flat mesh also cuts the corners of the airfoil and reads
+0.6% low in torsion. The shell on the curved mesh agrees with the thin wall from the cut
+within 0.1% in EA, flapwise EI and GJ.
 
 The thin-walled section's edgewise stiffness is about 11% below the shell's (2.13
 against 2.39 × 10⁷ N m²). The gap is between the two methods, not the meshes, and it is not
 investigated here. Flapwise, the two methods agree: 1.1509 against 1.1509 × 10⁷ N m².
 
 Along the tapered segment, the thin-walled section from the curved shell mesh matches
-`from_geometry` to within 0.08% at every element-edge section. The root is 17
+`from_geometry` (with `trailing_edge_bond="omit"`, for the same reason) to within 0.09% at every element-edge section. The root is 17
 times stiffer than the tip in torsion and 28 times in flapwise bending. Most of that
 comes from the chord: the section scales roughly with chord³ for bending and torsion.
 

@@ -1,0 +1,182 @@
+"""Shear flow that crosses between two skins that touch (``thin_walled.skin_contact``, TW-011).
+
+A wedge of two straight skins closed at the front by a wall: everything about where its skins touch is
+known in closed form. The check against the solid section is in
+``test_trailing_edge_thin_vs_solid.py``.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from anisotropic_section_model.thin_walled import CrossSectionModes, MidlineGeometry, MidlineWall, WallLaminate
+from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis, section_derivative
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
+from anisotropic_section_model.thin_walled.skin_contact import CROSSING, TouchingSkins, sharp_edges
+
+E, NU, T = 70e9, 0.3, 0.004
+G = E / (2.0 * (1.0 + NU))
+CHORD, HALF = 0.5, 0.05                                # the wedge's length and half its height
+SLOPE = np.arctan2(HALF, CHORD)
+
+
+def wedge(n=(5, 5), touching=True, spare=None):
+    """Skins of ``n`` walls from the front corners (1, 2) to the sharp edge (3), going round one way."""
+    points = {1: (0.0, -HALF), 2: (0.0, HALF), 3: (CHORD, 0.0)}
+    walls = [MidlineWall(1, 2, 1, 1)]
+    for first, last, m in ((1, 3, n[0]), (3, 2, n[1])):
+        a, b = np.array(points[first]), np.array(points[last])
+        ids = [first, *range(len(points) + 1, len(points) + m), last]
+        points.update({k: tuple(a + (i + 1) / m * (b - a)) for i, k in enumerate(ids[1:-1])})
+        walls += [MidlineWall(len(walls) + i + 1, p, q, 1) for i, (p, q) in enumerate(zip(ids, ids[1:]))]
+    edges = sharp_edges(points, walls)
+    assert edges == (3,)
+    return MidlineGeometry(points, walls, touching=TouchingSkins(edges, spare or {}) if touching else None)
+
+
+def laminates(t=T, param=None, step=0.0):
+    lam = WallLaminate.isotropic(E, NU, t)
+    return {1: lam if param is None else lam.with_ply_change(param.ply, param.kind, step, param.fixed_surface)}
+
+
+def _length(section, contacts, side):
+    return sum(abs(v - u) * section.length(section.wall(k)) for k, (u, v) in
+               ((getattr(c, f"wall_{side}"), getattr(c, f"along_{side}")) for c in contacts))
+
+
+@pytest.mark.parametrize("n", [(5, 5), (7, 4), (1, 1)])
+def test_the_skins_touch_as_far_as_their_faces_meet(n):
+    """Equations: two skins of thickness ``T`` at an angle ``2 a`` touch over ``T / 2 / tan(a)`` of each, however they
+    are cut into walls. The stiffness across is ``1 / (2 CROSSING^2 T / G)``."""
+    section = wedge(n)
+    contacts = ThinWalledSectionAnalysis(section, laminates())._contacts
+    for side in "ab":
+        assert _length(section, contacts, side) == pytest.approx(0.5 * T / np.tan(SLOPE), rel=1e-6)
+    assert [c.shear for c in contacts] == pytest.approx([G / (2.0 * CROSSING**2 * T)] * len(contacts))
+
+
+def test_a_pressed_skin_touches_where_the_whole_one_would():
+    spare = {w.wall_id: 0.5 * T for w in wedge().walls}
+    section = wedge(spare=spare)
+    contacts = ThinWalledSectionAnalysis(section, laminates())._contacts
+    assert _length(section, contacts, "a") == pytest.approx(T / np.tan(SLOPE), rel=1e-6)
+
+
+def test_the_flow_crosses_in_the_length_of_the_plane_problem():
+    """Numerics: a strip free on one half of its face and held on the other passes its shear flow over as if it
+    ended ``CROSSING`` thicknesses past the change. Finite differences on 20 and 40 cells through the
+    thickness, extrapolated (the error falls with the cell), against ``2 ln 2 / pi``: 0.5 %."""
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import spsolve
+
+    def extra(cells):
+        ahead, m = 3, 6 * cells + 1
+        line = lambda k: sp.diags([np.r_[1.0, 2.0 * np.ones(k - 2), 1.0], -np.ones(k - 1), -np.ones(k - 1)], [0, 1, -1])  # noqa: E731
+        across, along = np.r_[0.5, np.ones(cells - 1), 0.5], np.r_[0.5, np.ones(m - 2), 0.5]
+        A = (sp.kron(line(m), sp.diags(across)) + sp.kron(sp.diags(along), line(cells + 1))).tocsr()
+        b = np.zeros(A.shape[0])
+        b[:cells + 1] = across / cells
+        free = np.setdiff1d(np.arange(len(b)), np.arange(ahead * cells, m) * (cells + 1))
+        w = np.zeros(len(b))
+        w[free] = spsolve(A[free][:, free].tocsc(), b[free])
+        return across @ w[:cells + 1] / cells - ahead
+
+    coarse, fine = extra(20), extra(40)
+    assert 2.0 * fine - coarse == pytest.approx(CROSSING, rel=5e-3)
+
+
+def test_the_cell_ends_where_the_flow_has_crossed():
+    """Equations: Bredt's formula for the cell in front of the contact, its shear flow turning
+    ``CROSSING T`` past where the skins first touch. The contact is made long against ``T`` (it holds the
+    aft third of the wedge). The skins that are held together twist as one plate, which adds
+    ``2 G T d^2`` per length a distance ``d`` apart, as the parallel axis term of ``4 D_66``. 0.5 %."""
+    lam = laminates()
+    reach = CHORD / np.cos(SLOPE) / 3.0
+    spare = {w.wall_id: reach * np.tan(SLOPE) - 0.5 * T for w in wedge().walls}
+    side = CHORD / np.cos(SLOPE) - reach + CROSSING * T
+    back = (reach - CROSSING * T) * np.sin(SLOPE)                 # half the cell's height at its aft end
+    area = side * np.cos(SLOPE) * (HALF + back)
+    bredt = 4.0 * area**2 * G * T / (2.0 * side + 2.0 * HALF)
+    plate = 2.0 * G * T * (2.0 * np.sin(SLOPE)) ** 2 * reach**3 / 3.0
+    total = 2.0 * CHORD / np.cos(SLOPE) + 2.0 * HALF
+    an = ThinWalledSectionAnalysis(wedge((30, 30), spare=dict.fromkeys(range(1, 62), spare[1])), lam)
+    assert 1.0 / an.flexibility[5, 5] == pytest.approx(bredt + plate + G * T**3 / 3.0 * total, rel=5e-3)
+    without = ThinWalledSectionAnalysis(wedge((30, 30), touching=False), lam)
+    assert abs(without.flexibility[5, 5] * bredt - 1.0) > 0.05
+
+
+@pytest.mark.parametrize("options", [{}, {"junctions": "faces"}, {"hoop": "restrained"}, {"n_sub": 2}])
+def test_axial_and_bending_stiffness_do_not_change(options):
+    """Equations: the line across only shears, so a section symmetric about its chord keeps its axial and bending
+    stiffness and its mass, whatever the walls' options."""
+    a, b = (ThinWalledSectionAnalysis(wedge(touching=t), laminates(), **options) for t in (True, False))
+    Fa, Fb = a.flexibility, b.flexibility
+    for i in range(3):
+        assert Fa[i, i] == pytest.approx(Fb[i, i], rel=1e-9)
+    assert Fa[5, 5] < Fb[5, 5] * (1.0 - 1e-4)
+    assert a.mass_properties == b.mass_properties
+
+
+def test_the_section_does_not_depend_on_its_origin():
+    """Equations: moving the axes changes the stiffness by the transfer rule alone."""
+    from anisotropic_section_model.thin_walled.section_analysis import translation_matrix
+
+    base = wedge()
+    y, z = 0.3, -0.2
+    moved = MidlineGeometry({k: p - np.array([y, z]) for k, p in base.points.items()}, base.walls, touching=base.touching)
+    P = translation_matrix(y, z)
+    K = ThinWalledSectionAnalysis(base, laminates()).stiffness
+    Km = ThinWalledSectionAnalysis(moved, laminates()).stiffness
+    assert np.allclose(P.T @ Km @ P, K, rtol=0.0, atol=1e-8 * np.abs(K).max())
+
+
+@pytest.mark.parametrize("kind", ["thickness", "angle"])
+def test_the_layup_derivatives_follow_the_contact(kind):
+    """Numerics: against the difference of the section with the ply changed, of the stiffness and of Benscoter's
+    terms: 1e-5 of the largest term."""
+    from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
+
+    glass = card_from_constants(38.6e9, 8.27e9, 4.14e9, 0.26, 4.14e9, 3.063e9, 1800.0)
+    lam = WallLaminate([make_ply(glass, 0.002, a) for a in (10.0, 45.0)])
+    param = LayupParameter(1, 1, kind, "top") if kind == "thickness" else LayupParameter(1, 1, kind)
+
+    def section(step=0.0):
+        return ThinWalledSectionAnalysis(wedge(), {1: lam.with_ply_change(1, kind, step, param.fixed_surface)})
+
+    from anisotropic_section_model.thin_walled.layup_sensitivity import _engine_section_derivative
+
+    d = _engine_section_derivative(section(), param, benscoter=True)
+    h = 1e-6 if kind == "thickness" else 1e-2
+    up, down = section(h), section(-h)
+    for got, want in ((d.stiffness, (up.stiffness - down.stiffness) / (2 * h)),
+                      (d.benscoter_stiffness, (up.benscoter_stiffness - down.benscoter_stiffness) / (2 * h))):
+        assert np.abs(got - want).max() < 1e-5 * np.abs(want).max()
+    assert section_derivative(section(), param).frame == "B"
+
+
+def test_a_curved_beam_tends_to_the_straight_one():
+    straight = ThinWalledSectionAnalysis(wedge(), laminates()).stiffness
+    curved = ThinWalledSectionAnalysis(wedge(), laminates(), initial_curvature=(1e-7, 0.0, 0.0)).stiffness
+    assert np.allclose(curved, straight, rtol=0.0, atol=1e-6 * np.abs(straight).max())
+
+
+def test_the_gbt_section_twists_as_the_saint_venant_one():
+    """Numerics: free warping condensed out, the GBT stiffness gives the torsional stiffness of the section it is
+    built on: 1e-6."""
+    modes = CrossSectionModes(ThinWalledSectionAnalysis(wedge(), laminates(), hoop="restrained"))
+    K = modes.stiffness(0)
+    p = modes.n_warping()
+    beam, free = np.arange(6), np.arange(6 + p, 6 + 2 * p)
+    Kc = K[np.ix_(beam, beam)] - K[np.ix_(beam, free)] @ np.linalg.solve(K[np.ix_(free, free)], K[np.ix_(free, beam)])
+    assert np.linalg.inv(Kc)[5, 5] == pytest.approx(modes.analysis.flexibility[5, 5], rel=1e-6)
+
+
+def test_no_contact_at_a_blunt_corner_and_unknown_points_are_refused():
+    box = {1: (0.0, 0.0), 2: (0.2, 0.0), 3: (0.2, 0.1), 4: (0.0, 0.1)}
+    walls = [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)]
+    assert sharp_edges(box, walls) == ()
+    an = ThinWalledSectionAnalysis(MidlineGeometry(box, walls, touching=TouchingSkins((1, 2))), laminates())
+    assert an._contacts == []
+    with pytest.raises(ValueError, match="unknown points"):
+        MidlineGeometry(box, walls, touching=TouchingSkins((9,)))

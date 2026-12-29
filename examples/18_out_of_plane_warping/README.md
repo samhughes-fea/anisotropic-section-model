@@ -66,7 +66,7 @@ against its axial stiffness.
 
 **Blade section.** The cut has three cells and three Saint-Venant warping modes. The five
 lowest shear-lag modes decay over 0.30, 0.28, 0.20, 0.18 and 0.15 chords, against the
-Benscoter torsional decay of 0.22 chords. Mode 1 is a trailing-edge-cell mode: the upper and
+Benscoter torsional decay of 0.20 chords. Mode 1 is a trailing-edge-cell mode: the upper and
 lower aft panels warp in opposite senses while the nose and caps barely move. Mode 2 moves
 the nose against the trailing edge, mode 3 the nose against the webs.
 

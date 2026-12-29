@@ -95,8 +95,8 @@ The other walls have E t = 138 and G t = 52 MN/m.
 | Geometric centroid | 0.400 | 0.407 | 0.428 | 0.442 |
 | Tension centre, glass caps | 0.378 | 0.389 | 0.418 | 0.436 |
 | Tension centre, carbon caps | 0.311 | 0.348 | 0.397 | 0.424 |
-| Shear centre, glass caps | 0.266 | 0.308 | 0.347 | 0.363 |
-| Shear centre, carbon caps | 0.257 | 0.303 | 0.349 | 0.370 |
+| Shear centre, glass caps | 0.267 | 0.308 | 0.348 | 0.364 |
+| Shear centre, carbon caps | 0.258 | 0.303 | 0.349 | 0.370 |
 | Mass centre, carbon caps | 0.404 | 0.411 | 0.430 | 0.444 |
 
 - The shear centre sits in the spar box. It moves aft by about 0.1 chord as the rear web

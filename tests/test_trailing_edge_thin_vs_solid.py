@@ -51,8 +51,8 @@ def skin(ply=0, dt=0.0):
     return Laminate([Ply(GLASS, SKIN / len(ANGLES) + (dt if j == ply else 0.0), a) for j, a in enumerate(ANGLES)])
 
 
-def solid_mesh(ply=0, dt=0.0):
-    cut, wall = cut_of(dt), WallLaminate(skin(ply, dt).plies)
+def solid_mesh(ply=0, dt=0.0, trailing_edge="medial"):
+    cut, wall = cut_of(dt, trailing_edge), WallLaminate(skin(ply, dt).plies)
     source = section_solid_mesh(cut, element_size=0.02, order=2, regions="walls",
                                 split=kernel_layer_split(cut, lambda w: wall))
     return SectionMesh.from_kernel(source, lambda w: wall, origin=cut.offset)
@@ -125,13 +125,18 @@ def test_the_pressed_bond_against_the_solid_section(solid):
     assert s["tension_centre"] == pytest.approx(solid["tension_centre"], abs=5e-4)
 
 
-@pytest.mark.xfail(strict=True, reason="TW-011: the walls' shear flow does not cross between the pressed skins")
-def test_the_torsion_of_the_pressed_trailing_edge(solid):
-    """Numerics: 1 % for ``GJ`` and 0.5 % of the chord for the shear centre, as elsewhere for closed
-    sections of thin walls. Measured: 3.4 % and 28 mm."""
-    s = stiffnesses(pressed())
-    assert s["GJ"] == pytest.approx(solid["GJ"], rel=0.01)
-    assert s["shear_centre"] == pytest.approx(solid["shear_centre"], abs=5e-3)
+@pytest.mark.parametrize("trailing_edge", ["medial", "pinch"])
+def test_the_torsion_and_shear_of_the_trailing_edge(trailing_edge):
+    """Numerics (TW-011): ``GJ``, the flapwise shear stiffness and the shear centre, where the shear flow has to
+    cross between the two skins. 1 % and 0.5 % of the chord, as elsewhere for closed sections of
+    thin walls. Measured 0.19 %, 0.37 % and 0.8 mm; without the crossing 3.4 %, 6.2 % and 28 mm (medial),
+    2.3 %, 4.3 % and 20 mm (pinched)."""
+    exact = SolidSection(solid_mesh(trailing_edge=trailing_edge))
+    walls = ThinWalledSection.from_geometry(cut_of(trailing_edge=trailing_edge), lambda w: skin())
+    assert walls.GJ_free == pytest.approx(exact.GJ_free, rel=0.01)
+    GA = [1.0 / np.linalg.inv(s.timoshenko_stiffness(s.shear_centre))[0, 0] for s in (walls, exact)]
+    assert GA[0] == pytest.approx(GA[1], rel=0.01)
+    assert walls.shear_centre == pytest.approx(exact.shear_centre, abs=5e-3)
 
 
 # ------------------------------------------------------------------------- the caller's own bond laminate

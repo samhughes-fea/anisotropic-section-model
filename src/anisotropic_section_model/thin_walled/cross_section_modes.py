@@ -77,7 +77,7 @@ CrossSectionModes.
 from __future__ import annotations
 
 from functools import cached_property
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -622,7 +622,23 @@ class CrossSectionModes:
         for g in self.analysis._foot_points:      # the buried ends that slip (thin_walled.junctions)
             slip = g.B_local[1] @ Om[g.dofs]
             K[6 + p:6 + 2 * p, 6 + p:6 + 2 * p] += g.weight * g.K[1, 1] * np.outer(slip, slip)
+        for w, h, _, _ in self._contact_rows(Om):
+            K[:len(h), :len(h)] += w * np.outer(h, h)
         return 0.5 * (K + K.T)
+
+    def _contact_rows(self, Om: npt.NDArray[np.float64], points: Optional[List[Any]] = None
+                      ) -> List[Tuple[float, npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.int64]]]:
+        """Where skins touch (``thin_walled.skin_contact``): ``(weight, h, b, dofs)`` per point, the shear
+        across ``h`` (6 + 2p,) per ``[psi6, b', b]`` and ``b`` per warping unknown ``dofs``. The
+        distortional modes slide there freely (``points``: others than the section's own): their warping has no shear of its own to give."""
+        p, out = Om.shape[1], []
+        for g in self.analysis._contact_points if points is None else points:
+            h = np.zeros(6 + 2 * p)
+            h[:6] = g.Z[1]
+            h[3:6] = h[3:6] @ self._shear_reach
+            h[6 + p:] = g.B_local[1] @ Om[g.dofs]
+            out.append((float(g.weight * g.K[1, 1]), h, g.B_local[1], g.dofs))
+        return out
 
     @cached_property
     def _shear_reach(self) -> npt.NDArray[np.float64]:

@@ -294,6 +294,54 @@ laminate of thickness $T_b$ is scaled to each wall, every ply by $h / T_b$; a ca
 ahead of the bond stay pressed, so the bond is all that changes: its axial stiffness and
 mass come in as $\sum E_1 h L$ and $\sum \rho h L$ over its walls.
 
+### 3.10 Where the two skins touch
+
+The skins' inner faces meet ahead of the vertex where their mid-lines do, by about
+$T / (2 \tan(\beta / 2))$ of each skin for a wedge of angle $\beta$. From there aft they are one piece, and shear flow
+passes from one to the other. The coupled analysis (R2) puts lines across there, from one
+reference line to the other (`thin_walled.skin_contact`), medial and pinched trailing edges alike. A line of length $l$ and
+direction $\mathbf{t}$ between the points $a$ and $b$ of the two skins shears by
+
+\begin{equation*}
+\gamma = \frac{w_b - w_a}{l} + t_y \gamma_{xy} + t_z \gamma_{xz} + h \phi
++ \mathbf{t} \cdot \tfrac{1}{2} \left( \mathbf{u}_a' + \mathbf{u}_b' \right),
+\tag{R1.17}
+\end{equation*}
+
+a wall's own membrane shear strain ($h$ the line's arm about the origin, $\mathbf{u}$ the movement in
+the section plane), and holds the energy $\tfrac{1}{2} k (l \gamma)^2$ per area. It carries no axial
+force, no bending and no mass: those are the walls'.
+
+**The stiffness across.** Take a strip of thickness $T$ that carries an axial shear flow along $s$. One of its faces is free for
+$s < 0$ and held for $s > 0$, by the other skin's equal and opposite flow. The warping solves $G_{xs} w_{,ss} + G_{xn} w_{,nn} = 0$,
+and conformal mapping gives its exact end correction: the strip acts as if it ended at
+
+\begin{equation*}
+s_0 = \frac{2 \ln 2}{\pi}\, T \sqrt{G_{xs} / G_{xn}} .
+\tag{R1.18}
+\end{equation*}
+
+A thin wall held by a stiffness $k_1$ per area for $s > 0$ has $G_{xs} T w'' = k_1 w$ there, so it acts as if it ended at
+$\sqrt{G_{xs} T / k_1}$. The two agree for $1 / k_1 = (2 \ln 2 / \pi)^2\, T / G_{xn}$, whatever $G_{xs}$. The two skins
+act in series, and $T / G_{xn}$ is summed over the plies:
+
+\begin{equation*}
+\frac{1}{k} = \left( \frac{2 \ln 2}{\pi} \right)^2 \sum_{\text{both skins}} \frac{t_i}{G_{xn,i}} .
+\tag{R1.19}
+\end{equation*}
+
+Nothing is fitted. Farther aft the lines hold the skins together as one plate: they add $2 G T d^2$ to the torsional
+stiffness per length where the reference lines are $d$ apart. For two skins that touch, $d = T$, that makes the $G (2T)^3 / 3$ of one plate
+of both from their own $2 G T^3 / 3$.
+
+**Where they touch.** Opposite points of the two skins touch while the distance between the reference
+lines is less than the sum of what the two stacks reach inward. A skin that was pressed counts with the stack it was laid with.
+The contact ends at the first joint of a skin with a third wall.
+
+`trailing_edge_bond="omit"` leaves the lines out, as it does the bond and the pressing. Only sections cut from a blade
+(`from_geometry`, `from_layered_cut`) find their touching skins by themselves. Walls read off a shell mesh (`from_blade_mesh`), from a section jet or
+given one by one have no lines across, unless `touching=` gives a `TouchingSkins`.
+
 ## 4. Algorithm
 
 1. For each wall, compute $Et$, $Gt$, $D_{11}$, $D_{66}$ from the laminate's ABD
@@ -324,13 +372,11 @@ closed forms are `rectangle_properties`, `i_section_properties` and
   the theory stops on thick tubes.
 - A kernel section jet carries no shell graph, so `from_section_jet` builds its walls
   without the bond and without pressed skins (section 3.9).
-- The trailing-edge bond (section 3.9) is a thin wall however short it is. Where the
-  two skins close on each other the section there is solid, and the walls' shear flow
-  does not see it. Against the kernel's solid section $EA$ and $EI$ are within 0.2 %, but
-  $GJ$ is up to 3.4 % low, the flapwise shear stiffness 6 % low and the shear centre 28 mm
-  too far forward on a 1 m chord with 9 mm skins and no webs ([V16](../v/V16_trailing_edge.md), D6 TW-011).
-  Without the rule (`"omit"`) the torsion is about a third closer, because the skins keep their
-  thickness in the closed cell's circuit, but the material there is counted twice.
+- The lines across touching skins (section 3.10) are for the coupled analysis. The classical values
+  of this page, `solid.WallMesh` and the distortional modes of GBT (R5) do not have them: there the shear flow still runs to the
+  vertex, which on a 1 m chord with 9 mm skins and no webs makes $GJ$ up to 4 % low and puts the
+  shear centre about 30 mm too far forward (D6 TW-011). (R1.19) takes a skin as one material
+  through its thickness; a sandwich skin that touches the other is outside what [V16](../v/V16_trailing_edge.md) checks.
 - The bond's walls stop where the section is two plies thin. What lies behind is left out,
   about 4 % of the bond's area on the section of V16.
 - (R1.14) is an approximation to the series solution: within 0.2 % for a square and

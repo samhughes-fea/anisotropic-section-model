@@ -130,6 +130,10 @@ class ThinWalledSection:
         which is too soft for an unsymmetric wall (a sandwich panel with one thick
         face, a cap on one side of a core), whose GJ it reads low. The two are the same for symmetric walls. The classical values
         (``classical``) of a deformable section are those of ``"restrained"``.
+    touching:
+        A ``thin_walled.skin_contact.TouchingSkins``, points and walls by index: the sharp edges
+        ahead of which two skins may touch, so that shear flow crosses from one to the other. The
+        constructors that read a cut give its trailing edge's. The classical values leave it out.
 
     Notes
     -----
@@ -160,7 +164,7 @@ class ThinWalledSection:
     mesh_nodes: List[int]  # mesh node id of each section point
     z: float  # span position of the cut
 
-    def __init__(self, points, walls: Sequence, wall_bending: str = "deformable"):
+    def __init__(self, points, walls: Sequence, wall_bending: str = "deformable", touching: Any = None):
         # the solver works in the swapped order (the kernel's Cartesian x, y); the
         # public points, centres, vectors and matrices are in B (``axes``)
         self._points = point_to_swapped(np.asarray(points, dtype=float).reshape(-1, 2))
@@ -220,7 +224,7 @@ class ThinWalledSection:
         self.areal_density = np.array([sum(p.thickness * p.material.density for p in w.laminate.plies) for w in ws])
         self.eccentricity = np.array([float(getattr(w.laminate, "offset", 0.0)) for w in ws])
         self._solve()
-        self._couple()
+        self._couple(touching)
 
     # ------------------------------------------------------------ construction
     @classmethod
@@ -405,7 +409,7 @@ class ThinWalledSection:
         P = te.points
         walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
-        section = cls(point_from_swapped(P), walls, **options)
+        section = cls(point_from_swapped(P), walls, touching=te.touching, **options)
         section.z = float(getattr(cut, "z", 0.0))
         section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
         return section
@@ -467,7 +471,7 @@ class ThinWalledSection:
         P = te.points
         walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
-        section = cls(point_from_swapped(P), walls, **options)
+        section = cls(point_from_swapped(P), walls, touching=te.touching, **options)
         section.z = float(getattr(cut, "z", 0.0))
         section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
         return section
@@ -560,7 +564,7 @@ class ThinWalledSection:
         self.Ip = float(np.sum(Gt * b * self._r_n**2))
         self.S_warping = max(self.Ip - self.J_membrane, 0.0)
 
-    def _couple(self) -> None:
+    def _couple(self, touching: Any = None) -> None:
         """Replace the headline properties with the coupled section analysis.
 
         ``_solve`` gives the classical thin-wall values (kept in ``classical``); the
@@ -586,7 +590,8 @@ class ThinWalledSection:
             if lid not in laminates:
                 laminates[lid] = WallLaminate.from_laminate(w.laminate)
             geometry_walls.append(MidlineWall(k, int(w.start), int(w.end), lid))
-        geometry = MidlineGeometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self._points)}, geometry_walls)
+        geometry = MidlineGeometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self._points)}, geometry_walls,
+                                   touching=touching)
         self.geometry = geometry
         self.analysis = ThinWalledSectionAnalysis(geometry, laminates, hoop=self.wall_bending)
         a = self.analysis
