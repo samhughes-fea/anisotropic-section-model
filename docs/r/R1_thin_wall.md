@@ -336,8 +336,9 @@ of both from their own $2 G T^3 / 3$.
 
 **Where they touch.** Opposite points of the two skins touch while the distance between the reference
 lines is less than the sum of what the two stacks reach inward. A skin that was pressed counts with the stack it was laid with.
-The contact ends where the skins first part, or at the first joint of a skin with a third wall. Skins that part and meet again farther forward
-count only as far as they first part.
+Between two neighbouring wall ends of either skin that gap is linear, so its two ends say where they touch, and every such piece is looked at
+up to the first joint of a skin with a third wall. Skins that part and touch again farther forward, where they grow thicker or
+close again, have lines over each stretch. Without webs the skins run on into each other at the front: the last stretch there is the nose and is left out.
 
 A blunt edge has two corners in place of the vertex, with the base's walls between them. Where the base is lower than the two skins are
 thick, they touch from the base forward and the same lines join them. Skins of thickness $T$ that close at $2 a$ touch behind a base
@@ -399,7 +400,8 @@ coupled values agreeing on balanced, symmetric walls. `tests/test_thin_walled_tr
 the bond laminate (R1.16), the pressed skins' outer face, and the trailing edge's area
 against the kernel's regions on all three thin-walled routes.
 `tests/test_trailing_edge_thin_vs_solid.py`: the trailing edge and an own bond laminate against
-the solid section ([V16](../v/V16_trailing_edge.md)).
+the solid section ([V16](../v/V16_trailing_edge.md)). `tests/test_skin_contact_stretches.py`: skins that part and touch again,
+against closed-form lengths and a solid section.
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md).
 

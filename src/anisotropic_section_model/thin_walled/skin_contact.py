@@ -138,7 +138,8 @@ class _Skin:
             P.append(points[k.end if forward else k.start])
         self.points = np.array(P)
         self.arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(self.points, axis=0), axis=1))])
-        if here in (vertex, other):             # right round a section without webs: this skin is half of it
+        self.half = here in (vertex, other)     # whether the two skins run on into each other at the front
+        if self.half:                           # right round a section without webs: this skin is half of it
             n = max(1, int(np.searchsorted(self.arc, (0.5 + 1e-9) * self.arc[-1], side="right")) - 1)
             self.walls, self.forward = self.walls[:n], self.forward[:n]
             self.points, self.arc = self.points[:n + 1], self.arc[:n + 1]
@@ -305,7 +306,7 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edg
     Returns
     -------
     list of SkinContact
-        In order from the edge; empty where ``edge`` is none (one corner of a blunt trailing edge,
+        In order from the edge, over every stretch where they touch; empty where ``edge`` is none (one corner of a blunt trailing edge,
         a free end) or the skins do not touch there. Each skin counts up to its first joint
         with a third wall.
     """
@@ -313,10 +314,12 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edg
     if skins is None:
         return []
     a, b = skins
-    reach = _reach(a, b, depth)
-    if reach is None:
-        return []
-    (sa, sb), (Sa, Sb) = reach
+    return [c for (sa, sb), (Sa, Sb) in _stretches(a, b, depth) for c in _joined_over(a, b, sa, sb, Sa, Sb, laminate)]
+
+
+def _joined_over(a: _Skin, b: _Skin, sa: float, sb: float, Sa: float, Sb: float,
+                 laminate: Callable[["MidlineWall"], Any]) -> List[SkinContact]:
+    """The contacts of one stretch, from ``sa`` to ``Sa`` on ``a`` and ``sb`` to ``Sb`` on ``b``, wall by wall."""
     inner = [(k.arc[(k.arc > lo) & (k.arc < hi)] - lo) / (hi - lo) for k, lo, hi in ((a, sa, Sa), (b, sb, Sb))]
     cuts = np.unique(np.concatenate([[0.0, 1.0], *inner]))
     cuts = cuts[np.r_[True, np.diff(cuts) > 1e-9]]
@@ -344,56 +347,99 @@ def _opposite(a: _Skin, b: _Skin, s: float, near: float = 0.0) -> float:
     return t
 
 
-def _reach(a: _Skin, b: _Skin, depth: Callable[["MidlineWall"], float]) -> Any:
-    """Where the skins start to touch and how far from there, ``((s, t), (s, t))`` along each, or ``None`` if they do not.
+def _distances(P: np.ndarray, skin: _Skin) -> np.ndarray:
+    """How far each of the points ``P`` is from ``skin``."""
+    a, d = skin.points[:-1], np.diff(skin.points, axis=0)
+    off = P[:, None, :] - a[None]
+    t = np.clip(np.einsum("kij,ij->ki", off, d) / np.einsum("ij,ij->i", d, d), 0.0, 1.0)
+    return np.linalg.norm(off - t[..., None] * d, axis=2).min(axis=1)
 
+
+def _stretches(a: _Skin, b: _Skin, depth: Callable[["MidlineWall"], float]) -> List[Any]:
+    """The stretches over which the skins touch, each ``((s, t), (s, t))`` along the two, in order from the edge.
+
+    Between two neighbouring wall ends of either skin both are straight and as thick as they are, so the
+    gap between them is linear there: its two ends say where they touch. Every such piece is looked at, but for those too far apart.
     A base that leans has one corner ahead of the other: the skins face each other from that one on."""
-    def gap(s: float, t: float) -> float:
+    depths_a, depths_b = ([depth(k) for k in skin.walls] for skin in (a, b))
+    most = max(depths_a) + max(depths_b)
+    if most <= 0.0:
+        return []
+    whole = min(a.arc[-1], b.arc[-1])
+
+    def gap(s: float, t: float, parted: bool) -> float:
         i, j = a.index(s), b.index(t)
         d = b.at(t) - a.at(s)
         distance = float(np.linalg.norm(d))
         if distance == 0.0:
-            return -depth(a.walls[i]) - depth(b.walls[j])
+            return -depths_a[i] - depths_b[j]
         runs = ((k.points[m + 1] - k.points[m]) / (k.arc[m + 1] - k.arc[m]) for k, m in ((a, i), (b, j)))
-        lean = 0.5 * sum(np.sqrt(max(1.0 - (float(d @ run) / distance) ** 2, 0.25)) for run in runs)     # to the skins' normals
-        return float(distance / lean) - depth(a.walls[i]) - depth(b.walls[j])
+        square = [1.0 - (float(d @ run) / distance) ** 2 for run in runs]                    # to the skins' normals
+        if parted and min(square) < 0.25:       # round the nose the skins run on into each other, and face nothing
+            return np.inf
+        lean = 0.5 * sum(np.sqrt(max(q, 0.25)) for q in square)
+        return float(distance / lean) - depths_a[i] - depths_b[j]
 
     t0 = _opposite(a, b, 0.0)
     start = (0.0, t0) if t0 >= 0.0 else (_opposite(b, a, 0.0), 0.0)
-    if gap(*start) > 0.0:                       # a base too high for the skins to touch
-        return None
-    whole = min(a.arc[-1], b.arc[-1])
-    end = min(float(a.arc[-1]), _opposite(b, a, float(b.arc[-1])))
-    step = 0.5 * (depth(a.walls[0]) + depth(b.walls[0]))
-    ends_b = [v for v in b.arc if v > start[1]]
-    lo, t = start
-    while lo < end:
-        # the skins can part where a wall of either ends, so stop at each, a little before it too, and half-way through long walls
-        ahead = [end, float(a.arc[np.searchsorted(a.arc, lo, side="right")])] + ([lo + step] if step > 0.0 else [])
-        if ends_b:
-            across = _opposite(b, a, float(ends_b[0]), lo)
-            if across <= min(ahead):
-                ends_b.pop(0)
-                if across <= lo:
-                    continue
-                ahead.append(across)
-        hi = min(ahead)
-        for s in (max(lo, hi - 1e-9 * whole), hi):
-            there = _opposite(a, b, s, t)
-            if gap(s, there) > 0.0:
-                hi = s
-                break
-            lo, t = s, there
-        else:
+    end = min(float(a.arc[-1]), _opposite(b, a, float(b.arc[-1]), float(a.arc[-1])))
+    if end <= start[0]:
+        return []
+    # every wall end of either skin, and half-way through long walls, where two of the skins' normals can swap over
+    step = 0.5 * most
+    ends_b = b.arc[_distances(b.points, a) <= most + 3.0 * step]
+    across = [_opposite(b, a, float(v), a.nearest(b.at(float(v)))) for v in ends_b if v > start[1]]
+    stops = np.concatenate([a.arc, across, np.linspace(start[0], end, int(np.ceil((end - start[0]) / step)) + 1)])
+    stops = np.unique(np.concatenate([[start[0]], stops[(stops > start[0]) & (stops < end)], [end]]))
+    middles = np.array([a.at(s) for s in 0.5 * (stops[:-1] + stops[1:])])
+    near = _distances(middles, b) - 0.5 * np.diff(stops) <= most
+
+    # at the front of a section without webs the skins run on into each other: a nose, not a second place where they touch
+    nose = end - most if a.half else np.inf
+    beside, shortest = 1e-9 * whole, 1e-6 * float(np.max(np.ptp(np.vstack([a.points, b.points]), axis=0)))
+    found: List[Any] = []
+    here: Any = None                            # the stretch that is still open: where it starts, and where it has come to
+    parted = False
+    for lo, hi, look in zip(stops[:-1], stops[1:], near):
+        if hi - lo <= 2.0 * beside:
             continue
+        ends = []
+        look = look and not (parted and lo >= nose)
+        if look:                                # just inside the piece: the next wall can be thicker
+            for s in (lo + beside, hi - beside):
+                t = _opposite(a, b, s, b.nearest(a.at(s)))
+                ends.append((s, t, gap(s, t, parted)))
+        touch = [look and e[2] <= 0.0 for e in ends] or [False, False]
+        if here is not None and not touch[0]:
+            found.append(here)
+            here, parted = None, True
+        if not any(touch):
+            parted = True
+            continue
+        if all(touch):
+            here = (here[0] if here else ends[0][:2], ends[1][:2])
+            continue
+        (on, t, _), (off, _, _) = ends if touch[0] else ends[::-1]
         for _ in range(40):
-            mid = 0.5 * (lo + hi)
+            mid = 0.5 * (on + off)
             there = _opposite(a, b, mid, t)
-            if gap(mid, there) > 0.0:
-                hi = mid
+            if gap(mid, there, parted) > 0.0:
+                off = mid
             else:
-                lo, t = mid, there
-        break
-    t = min(t, float(b.arc[-1]))
-    shortest = 1e-6 * float(np.max(np.ptp(np.vstack([a.points, b.points]), axis=0)))
-    return (start, (lo, t)) if lo - start[0] > shortest and t - start[1] > shortest else None
+                on, t = mid, there
+        if touch[0]:
+            found.append((here[0] if here else ends[0][:2], (on, t)))
+            here, parted = None, True
+        else:
+            here = ((on, t), ends[1][:2])
+    if here is not None:
+        found.append(here)
+    last = float(b.arc[-1])
+    out = []
+    for (s, t), (S, T) in found:
+        if s - start[0] <= 2.0 * beside:
+            s, t = start
+        t, T = min(max(t, 0.0), last), min(T, last)
+        if S - s > shortest and T - t > shortest and (s == start[0] or S < nose - step):
+            out.append(((s, t), (S, T)))
+    return out
