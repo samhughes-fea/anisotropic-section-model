@@ -114,17 +114,18 @@ def test_a_curve_drawn_beside_its_laminate_warps_as_the_laminate(b, angle):
     assert [stiffness(away, "faces") for away in (-0.01, 0.01)] == pytest.approx([mid, mid], rel=1e-3)
 
 
-@pytest.mark.parametrize("junctions", ["points", "faces"])
+@pytest.mark.parametrize("junctions, hoop", [("points", "free"), ("points", "restrained"), ("points", "deformable"),
+                                             ("faces", "restrained"), ("faces", "deformable")])
 @pytest.mark.parametrize("plies", [(0.0, 0.0), (5.0, -5.0), (20.0, 10.0), (45.0, 45.0)], ids=str)
 @pytest.mark.parametrize("walls", [((1, 0), (0, 2)), ((1, 0), (0, 3), (0, 2)), ((1, 0), (0, 3), (0, 2), (4, 0))], ids=["L", "T", "X"])
-def test_the_stiffness_is_never_negative(walls, plies, junctions):
+def test_the_stiffness_is_never_negative(walls, plies, junctions, hoop):
     """Strips that meet in one point hardly warp, so their shear stiffness is small and a wrong coupling would show."""
     points = {0: (0.0, 0.0), 1: (0.4, 0.0), 2: (0.0, 0.4), 3: (-0.3, 0.0), 4: (0.0, -0.35)}
     section = MidlineGeometry({i: points[i] for i in sorted({i for w in walls for i in w})},
                               [MidlineWall(k, i, j, 2 if {i, j} & {2, 4} else 1) for k, (i, j) in enumerate(walls, 1)])
     for off in ((0.0, 0.0), (0.5, 0.5), (0.5, -0.3)):
         laminates = {1: _stack(CARBON, 0.012, plies[:1], 0.012 * off[0]), 2: _stack(CARBON, 0.008, plies[1:], 0.008 * off[1])}
-        K = ThinWalledSectionAnalysis(section, laminates, junctions=junctions).benscoter_stiffness
+        K = ThinWalledSectionAnalysis(section, laminates, junctions=junctions, hoop=hoop).benscoter_stiffness
         assert np.linalg.eigvalsh(_scaled(K, K))[0] > 0.0
 
 
@@ -141,3 +142,24 @@ def test_layup_derivatives_match_rebuilt_sections(hoop, kind, h, tol):
     ref = stiffness(0.0)
     rate = _scaled(rate, ref)
     np.testing.assert_allclose(_scaled(d.benscoter_stiffness, ref), rate, rtol=0, atol=tol * np.abs(rate).max())
+
+
+@pytest.mark.parametrize("junctions, hoop", [("points", "free"), ("points", "restrained"), ("points", "deformable"),
+                                             ("faces", "restrained"), ("faces", "deformable")])
+def test_the_energy_of_a_deviation_is_never_negative_on_random_strips(junctions, hoop):
+    """Two to four strips from one point, any plies, half of the laminates off their lines, with the beam strains free. The equilibrium
+    couplings made 5 % of them negative with a section rigid in its plane, by up to half of ``GJ``. The bound is round-off."""
+    rng, lowest = np.random.default_rng(5), []
+    while len(lowest) < 60:
+        angles = np.sort(rng.uniform(0.0, 2.0 * np.pi, int(rng.integers(2, 5))))
+        points = {1: (0.0, 0.0), **{i: tuple(rng.uniform(0.1, 0.5) * np.array([np.cos(a), np.sin(a)])) for i, a in enumerate(angles, 2)}}
+        laminates = {}
+        for i in range(1, len(points)):
+            t, plies = rng.choice([0.002, 0.01, 0.03]), rng.choice([0.0, 10.0, 20.0, 45.0, 90.0, -20.0, -45.0], int(rng.integers(1, 4)))
+            laminates[i] = _stack(CARBON, t, plies, t * rng.uniform(-0.5, 0.5) * rng.integers(2))
+        section = MidlineGeometry(points, [MidlineWall(i, 1, i + 1, i) for i in laminates])
+        K = ThinWalledSectionAnalysis(section, laminates, junctions=junctions, hoop=hoop).benscoter_stiffness
+        d = np.sqrt(np.diag(K)[:6])
+        coupling = K[6, :6] / d
+        lowest.append((K[6, 6] - coupling @ np.linalg.solve(K[:6, :6] / np.outer(d, d), coupling)) / K[5, 5])
+    assert min(lowest) > -1e-9

@@ -1500,7 +1500,9 @@ line is drawn. On a made-up box without symmetry, 1 m by 0.25 m with walls of 6 
 
 **Root cause.** The work of the beam strains' stress on `d` was summed over the walls' lines. That leaves out what the walls' bending moments do on the warping through their thickness.
 
-**Fix.** The couplings follow from equilibrium (R4.1b), and so do their layup derivatives.
+**Fix.** The couplings follow from equilibrium (R4.1b) with the default `hoop="deformable"`, and so do their layup derivatives. With `hoop="free"` or `"restrained"` they stay the walls' sum, of the corrected
+deviation of [GB-015](#gb-015): those from equilibrium made the stiffness negative on 5 % of random sections of strips from one point, which an independent review found before release. That sum is up to 0.05 off the
+2D section on the box above, 0.12 before.
 
 **Stored results.** None hold a coupling that moves.
 
@@ -1537,7 +1539,7 @@ of the diagonal's scale off there, and 0.5 on a T.
 jump that was left, with an energy that goes as one over their length. And the warping is measured from a plane through the section, whose slope was taken off the warping's slope
 at every wall point, also at the buried end of the web, whose slip has no such part.
 
-**Fix.** Both are in `omega` and its slope now. The arms take the walls' shear flow on, so the couplings are taken from equilibrium (R4.1b) and not from the walls' work.
+**Fix.** Both are in `omega` and its slope now. The arms take the walls' shear flow on, so the couplings are taken from equilibrium (R4.1b) and not from the walls' work with the default `hoop="deformable"`. With `"restrained"` the walls' work stays.
 
 **Stored results.** None: no example or benchmark uses the option.
 

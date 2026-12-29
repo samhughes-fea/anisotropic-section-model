@@ -80,3 +80,24 @@ def test_the_couplings_are_the_2d_sections():
     solid = SolidSectionAnalysis(SectionMesh.from_thin_walled(section, laminates, elements_along=8, rows_per_ply=1)).benscoter_stiffness
     d = np.sqrt(np.diag(solid))
     np.testing.assert_allclose(thin[6, :6] / d[:6] / d[6], solid[6, :6] / d[:6] / d[6], rtol=0, atol=0.01)
+
+
+@pytest.mark.parametrize("hoop", ["restrained", "deformable"])
+def test_the_stiffness_is_never_negative(hoop):
+    """Strips from one point, laminates of any plies, half of them off their lines: such sections hardly warp, and couplings from
+    equilibrium alone made the stiffness negative on some with ``hoop="restrained"``. The bound is round-off."""
+    rng, lowest = np.random.default_rng(5), []
+    while len(lowest) < 60:
+        angles = np.sort(rng.uniform(0.0, 2.0 * np.pi, int(rng.integers(2, 5))))
+        points = {1: (0.0, 0.0), **{i: tuple(rng.uniform(0.1, 0.5) * np.array([np.cos(a), np.sin(a)])) for i, a in enumerate(angles, 2)}}
+        laminates = {}
+        for i in range(1, len(points)):
+            t, plies = rng.choice([0.002, 0.01, 0.03]), rng.choice([0.0, 10.0, 20.0, 45.0, 90.0, -20.0, -45.0], int(rng.integers(1, 4)))
+            laminates[i] = WallLaminate([make_ply(CARBON, t / len(plies), a) for a in plies], offset=t * rng.uniform(-0.5, 0.5) * rng.integers(2))
+        section = MidlineGeometry(points, [MidlineWall(i, 1, i + 1, i) for i in laminates])
+        K = _faces(section, laminates, hoop=hoop).benscoter_stiffness
+        d = np.sqrt(np.diag(K)[:6])
+        coupling = K[6, :6] / d
+        left = K[6, 6] - coupling @ np.linalg.solve(K[:6, :6] / np.outer(d, d), coupling)       # with the beam strains free
+        lowest.append(left / K[5, 5])
+    assert min(lowest) > -1e-9

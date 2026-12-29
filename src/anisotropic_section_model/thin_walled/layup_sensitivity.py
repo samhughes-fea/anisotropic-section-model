@@ -707,11 +707,11 @@ def _benscoter_derivative(an, laminate_id, dlaw, dwall, dmx, dm, sol, dsol, dKs)
             dI += g.weight * float(om @ np.array([[dm[0], dm[1]], [dm[1], dm[2]]]) @ om)
     dK8 = 0.5 * (dK8 + dK8.T)
     dK8[:6, :6] = dKs
-    # the couplings of ``d`` (``an._benscoter_coupling``): ``c K^-1 T K`` with the couplings ``c`` of ``psi'``
-    c7, T = an._benscoter[0][7, :6], np.zeros((6, 6))
-    T[1, 4], T[2, 3] = 1.0, -1.0
-    y, dc7 = np.linalg.solve(Ks, c7), dK8[7, :6]
-    dK8[6, :6] = dK8[:6, 6] = np.linalg.solve(Ks, dc7 - dKs @ y) @ T @ Ks + y @ T @ dKs
+    if an.deformable:        # the couplings of ``d`` (``an._benscoter_coupling``): ``c K^-1 T K`` with the couplings ``c`` of ``psi'``
+        c7, T = an._benscoter[0][7, :6], np.zeros((6, 6))
+        T[1, 4], T[2, 3] = 1.0, -1.0
+        y, dc7 = np.linalg.solve(Ks, c7), dK8[7, :6]
+        dK8[6, :6] = dK8[:6, 6] = np.linalg.solve(Ks, dc7 - dKs @ y) @ T @ Ks + y @ T @ dKs
     return dK8, float(dI)
 
 

@@ -103,6 +103,11 @@ $$
 It is zero without coupling of stretch and shear, and agrees with the 2D section with it (D6 GB-017). The sum over the walls
 leaves out the work of their bending moments and of the flow over the rigid arms.
 
+This holds with the default `hoop="deformable"`. On a section held rigid in its plane (`hoop="free"` or `"restrained"`) that hardly
+warps, strips from one point for example, these couplings can exceed what $S$ allows and make $\mathbf K_8$ indefinite. There the
+sum over the walls stays, which is a sum of squares with $S$. A uniform beam that is free to warp then has a small false $d$: it is up to
+1.2 % too soft on random boxes and channels.
+
 $E\Gamma$ is (R2.14). With the axial entries $A$, $B$, $D$ of an uncoupled wall it is
 $\int (A\,\omega^2 - 2B\,\omega r_n + D\,r_n^2)\,ds$. In a centred thin wall the last two terms are
 negligible; where the laminate sits off its line $B$ and $D$ carry the offset, and on a box with 70 mm
@@ -276,7 +281,9 @@ leading-order model in the taper.
   same in Vlasov's limit ($d = 0$).
 - The 2D section also counts the twist of the walls that $d$ makes, $\int D_{66}\,ds$ in a thin centred wall. It is not in the thin-walled $S$, which
   is 0.5 to 3 % below a conforming 2D mesh on thin and sandwich boxes, 7 % on one with 30 mm walls and 45 % on one with 30 mm walls of ±45° plies,
-  whose $S$ is 5 % of $GJ$. On an L, T or X, whose walls hardly warp along their lines, it is most of $S$.
+  whose $S$ is 5 % of $GJ$. With 30 mm caps on sandwich webs, where $S$ is 8 % of $GJ$, it is about 80 % low.
+- With `junctions="faces"` and webs on foam sandwich caps $S$ is about 13 % above the 2D section's, wherever the lines are drawn.
+- On an L, T or X, whose walls hardly warp along their lines, that twist of the walls is most of the 2D section's $S$.
 - On a mesh of thin walls without wall stations the solid section's $S$ includes the
   secondary warping's through-thickness shear (§5); mesh the walls with
   `SectionMesh.from_thin_walled` or `section_mesh_from_cut`.
