@@ -47,6 +47,7 @@ sys.path.insert(0, str(HERE.parent))
 
 import numpy as np  # noqa: E402
 
+from _shared.binding import by_label  # noqa: E402
 from _shared.checks import Checks  # noqa: E402
 from _shared.plotting import REFERENCE, SEQUENTIAL, SERIES, TEXT_SECONDARY, plt, save  # noqa: E402
 from _shared.frames import add_load, section_xy, yx  # noqa: E402
@@ -86,7 +87,7 @@ def blade_model(lib):
                         shear_web_thickness=web.thickness, web_positions=(0.18, 0.48), pitch_axis=0.3, trailing_edge="pinch")
     mesh = quadratic_shell_mesh(shell_mesh(geo, h=H, zs=list(np.linspace(0.0, LENGTH, N_SPAN + 1))), geo)
     builder = BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",))
-    return builder.build(lams, FSDTModel())
+    return builder.build(by_label(mesh, lams), FSDTModel())
 
 
 def laminates(lib):

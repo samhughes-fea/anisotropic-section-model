@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 
+from _shared.binding import by_label
 from _shared.checks import Checks
 from _shared.plotting import DIVERGING, REFERENCE, SEQUENTIAL, SERIES, TEXT_SECONDARY, plt, save
 from _shared.frames import add_load, mesh_force, section_xy, yx
@@ -73,7 +74,7 @@ def build(lib):
     """
     geo = geometry(lib)
     mesh = quadratic_shell_mesh(shell_mesh(geo, h=H, zs=list(np.linspace(0.0, LENGTH, N_SPAN + 1))), geo)
-    return BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(laminates(lib), FSDTModel())
+    return BladeBuilder.from_shell_mesh(mesh, geo, exclude=("tip_closure",)).build(by_label(mesh, laminates(lib)), FSDTModel())
 
 
 def ribs_at(spacing, tip=False):
