@@ -1818,8 +1818,9 @@ With the vanished field put in by hand the jump of #607's channel falls from 6.7
 **Fix.** None yet: which field is missing depends on the ply that turns, so the section alone cannot know it. Until then `gbt_section_derivative` warns, and `missing_warping_fields` counts the fields that a turn brings. It found every case above 0.05 % of 128 channels, boxes, L and I. It also counts fields that hardly matter: 41 of
 the 100 sections it found were less than 0.05 % off.
 
-**Way round.** The mean of the beam's derivatives with the ply 0.1° to either side: within 0.06 % on eight of these sections. One side alone can be 11 % off, and shear-lag modes do not help, not even all of them. A central difference needs steps of 0.1° or more, since round-off in the
-weak field moves the compliances by 4e-7.
+**Way round.** The mean of the beam's derivatives with the ply 0.1° to either side. With #596 it is within 0.2 % of the largest rate on eleven of these sections. In 0.25.0 it is as good on channels with plies at 0° or 90° and on I-sections, but not always on balanced
+side walls: 7 % off, 2 to 4 % on single responses, where the caps couple only through one ply of ten degrees, since the derivative beside the layup is itself off there (above). One side alone can be 11 % off, and shear-lag modes do not help, not even all of them. A central difference on #596 needs steps of
+0.5° or more: round-off in the weak fields moves the compliances by up to 1e-6.
 
 **Why the tests missed it.** None compared a channel's angle derivative at a symmetric layup with sections built on both sides. One test of the shear-lag modes takes a quarter of the usual step to stay clear of such a change.
 
