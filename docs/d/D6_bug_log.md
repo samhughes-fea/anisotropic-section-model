@@ -57,7 +57,7 @@ requests.
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
 | [SM-037](#sm-037) | solid engine | Taking plies off a `WallMesh` section (`drop_mesh`, `delamination_release`) gives wrong numbers without a warning; other corner and ply-end calls stop with a bare `KeyError` | Fixed | #572 | Unreleased |
-| [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #PRN | Unreleased |
+| [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #583 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1035,7 +1035,7 @@ a 2D mesh's `SectionMesh.outline`, which `WallMesh` replaces with its own.
 
 ### SM-042
 
-**Status:** Fixed (#PRN), found 2026-12-29 ([#582](https://github.com/samhughes-fea/anisotropic-section-model/issues/582)). The fix is a warning:
+**Status:** Fixed (#583), found 2026-12-29 ([#582](https://github.com/samhughes-fea/anisotropic-section-model/issues/582)). The fix is a warning:
 the limit is the theory's and stays.
 
 **Affected versions.** 0.20.0 to 0.25.0, all run. In 0.18.0 and 0.19.0 the tapered solve was not reached (SM-002).
