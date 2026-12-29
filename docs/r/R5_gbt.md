@@ -843,7 +843,7 @@ strains' share on a box that tapers in depth, in closed form, and none from poin
 walls; a torque loads a tapered box's distortion, with the taper's sign; and a circle that turns into an
 ellipse against its shell model. `benchmarks/gbt_changing_tube` has three such tubes. Beam over shell at
 the tip in flap, edge and twist: 0.71, 0.84 and 0.70 with rigid sections on the steepest one, 0.99, 0.94 and
-0.98 with six modes on changing sections; on the two gentler ones all are within 2.5 %. For walls that end
+0.97 with six modes on changing sections; on the two gentler ones all are within 2.5 %. For walls that end
 at each other's faces (§3.13): equal stations give the prismatic stiffness; five stations whose webs pass
 through upright take one set of joints; and a clamped box with 70 mm caps, described with the caps' lines on
 their outer faces and through their middle, deflects the same within 0.2 % in flap and edge, with the same
