@@ -94,6 +94,21 @@ faces = ThinWalledSectionAnalysis(geometry, laminates, junctions="faces")
 wall_ends(geometry, laminates)            # {wall: (start, end)}; `clear` is the length inside the wall it meets
 ```
 
+**If it warns that it leaves the walls at some section points running to the point**, a wall there would keep less than a
+fifth of its length, or turns by more than 30° close to the joint. Those points are solved as with `"points"`, and
+all others end at faces. Like the default, that counts the material inside the other
+walls twice. The warning names the first eight points; `trimmed_walls(geometry, laminates).left` has them all. For each:
+
+- **A web drawn in pieces with a sliver of another laminate at its foot.** Only pieces of one `laminate_id` that run the same way
+  count as one wall. Give the sliver the web's laminate and draw it from the same end, and the web has room.
+- **A wall that bends sharply beside the joint.** Draw the bend where the corner is, or with a larger radius, if that is the real shape.
+- **Walls that really are too thick for the space**, such as a short web between thick caps. Redrawing does not help. Solve the section
+  as a 2D mesh (`SectionMesh.from_thin_walled`, or from the geometry) at least once, and use that where the difference
+  matters. The mesher has a warning of its own where it cannot stand a wall on a face either; then mesh the real geometry.
+
+If the points are few and the walls there are thin or short, little is counted twice and the warning can be accepted: compare the mass with
+that of the real section to see how much.
+
 ## Solve a thin-walled section on a curved or twisted beam
 
 Give the local curvatures about X and Y and the pretwist rate about +Z, in 1/m. They enter the solve,
