@@ -1544,13 +1544,15 @@ two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind
 **Symptom.** The eigenvalues of a section's distortional modes change with the reference lines, for one and the same body. On a 0.6 m by 0.4 m box with 12 mm walls the first moves by 6 to 9 % when the lines go from the mid-planes to a face, and
 those of the walls' local modes are about 3.5 times too low.
 
-**Effect on results.** Distortion, its end effects (a local mode reaches about 1.4 times too far) and buckling with GBT modes, where laminates are off their lines. Sections on their mid-planes, the $6 \times 6$ and beams without distortional modes are right. By how much beam results move: not known yet.
+**Effect on results.** Local buckling loads from GBT modes are 2.2 to 2.5 times too high, on the unsafe side, on that box under uniform compression with the lines on a face (290 to 325 MPa for 130 MPa; a wall with clamped edges has 176 MPa). Distortion of the
+whole box moves by a few per cent. Sections on their mid-planes, the $6 \times 6$ and beams without distortional modes are right.
 
 **How to reproduce.** The script in #602.
 
-**Root cause.** Likely, not proven: a mode's warping has no shear at the reference line, so the layers off it slide as the wall bends, and the wall resists bending along the beam with $D + A h^2$.
+**Root cause.** A mode's wall neither stretches round the section nor shears at its reference line. Both belong at the laminate's own planes ($B_{22}/A_{22}$ and $B_{66}/A_{66}$). Set at a line off them, the layers slide as the wall bends and it resists bending along the beam
+with $D + A h^2$. With the two conditions at the laminate's planes, a trial gives one body the same modes on either set of lines ($10^{-6}$).
 
-**Fix.** None yet. Draw the lines on the mid-planes where distortion matters.
+**Fix.** None yet. Draw the lines on the mid-planes where distortion or buckling matters.
 
 **Why the tests missed it.** No test draws one body on two sets of lines and compares its distortional modes.
 
