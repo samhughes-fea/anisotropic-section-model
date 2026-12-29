@@ -74,12 +74,12 @@ requests.
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
-| [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the GBT shear stiffnesses and the Benscoter warping shear stiffness grow with the number of elements | Fixed for GBT, open for Benscoter | #PRNUM | – |
-| [GB-015](#gb-015) | GBT, restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed for GBT, open for Benscoter | #PRNUM | – |
-| [GB-017](#gb-017) | GBT, restrained torsion | The Benscoter couplings of the warping with the beam strains, and the GBT stiffness at held warping, depend on where a wall's line is drawn | Fixed for GBT, open for Benscoter | #PRNUM | – |
-| [GB-018](#gb-018) | GBT | The number of thin-walled warping fields depends on where the axes are; a slit tube lacks one | Fixed | #PRNUM | – |
-| [GB-019](#gb-019) | GBT | End effects of an L or a triangle with angled plies are up to hundreds of metres long and depend on the direction of the axes | Fixed | #PRNUM | – |
-| [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Fixed | #PRNUM | – |
+| [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the GBT shear stiffnesses and the Benscoter warping shear stiffness grow with the number of elements | Fixed for GBT, open for Benscoter | #596 | – |
+| [GB-015](#gb-015) | GBT, restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed for GBT, open for Benscoter | #596 | – |
+| [GB-017](#gb-017) | GBT, restrained torsion | The Benscoter couplings of the warping with the beam strains, and the GBT stiffness at held warping, depend on where a wall's line is drawn | Fixed for GBT, open for Benscoter | #596 | – |
+| [GB-018](#gb-018) | GBT | The number of thin-walled warping fields depends on where the axes are; a slit tube lacks one | Fixed | #596 | – |
+| [GB-019](#gb-019) | GBT | End effects of an L or a triangle with angled plies are up to hundreds of metres long and depend on the direction of the axes | Fixed | #596 | – |
+| [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Fixed | #596 | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Open | – | – |
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -1353,7 +1353,7 @@ moment. The Saint-Venant solution has both; the GBT strains hold no rate of the 
 so the second part was missing and the webs reached between the reference lines instead of
 between the caps.
 
-**Fix.** (Until #PRNUM, which replaced it by the rule of R5 section 3.15.) `CrossSectionModes._shear_reach` turned the shear strains so that the shear flow has the
+**Fix.** (Until #596, which replaced it by the rule of R5 section 3.15.) `CrossSectionModes._shear_reach` turned the shear strains so that the shear flow has the
 resultant the Saint-Venant solution gives it (R5 section 3.14). It enters the stiffness, the wall
 strains, the geometric and Brazier terms, the stiffness of sections that change shape and the
 layup derivatives. Sections of thin centred walls change little.
@@ -1394,7 +1394,7 @@ the beam, $\kappa_{xx} = -r_n\varphi'$. (This entry first said that the Benscote
 [GB-011](#gb-011).)
 
 **Fix.** The warping amplitudes carried it, with its
-rate on sections that change along the beam and its layup derivative. That term caused [GB-019](#gb-019) and [GB-021](#gb-021), and #PRNUM replaced it: the walls' bending in a uniform beam belongs to the beam strains (R5 section 3.15).
+rate on sections that change along the beam and its layup derivative. That term caused [GB-019](#gb-019) and [GB-021](#gb-021), and #596 replaced it: the walls' bending in a uniform beam belongs to the beam strains (R5 section 3.15).
 
 **Verification.** `tests/test_warping_lag.py`; R5 section 7 has the solid models.
 
@@ -1482,7 +1482,7 @@ two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind
 
 ### GB-014
 
-**Status:** Fixed for the GBT section in #PRNUM, open for `benscoter_stiffness[6, 6]` (#593). Found 2026-12-29 ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531)).
+**Status:** Fixed for the GBT section in #596, open for `benscoter_stiffness[6, 6]` (#593). Found 2026-12-29 ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531)).
 
 **Affected versions.** 0.22.0, the first with the option, to 0.25.0, all run, with the same numbers. `junctions="points"`, the default, is not affected.
 
@@ -1511,7 +1511,7 @@ the wall's first element, and the energy of a jump goes as one over the element'
 
 ### GB-015
 
-**Status:** Fixed for the GBT section in #PRNUM, open for `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping`. Found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected.
+**Status:** Fixed for the GBT section in #596, open for `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping`. Found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected.
 
 **Affected versions.** 0.22.0 to 0.25.0, all run, with the same number. Earlier ones: not run.
 
@@ -1532,7 +1532,7 @@ The GBT section lacked as much. A clamped 3 m carbon box, 1.0 m by 0.3 m with 30
 
 ### GB-017
 
-**Status:** Fixed for the GBT section in #PRNUM, open for `benscoter_stiffness[6, :6]` (#593 for `junctions="faces"`). Found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)). The default is affected.
+**Status:** Fixed for the GBT section in #596, open for `benscoter_stiffness[6, :6]` (#593 for `junctions="faces"`). Found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)). The default is affected.
 
 **Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Others: not run.
 
@@ -1553,7 +1553,7 @@ warping depended on it as well.
 
 ### GB-018
 
-**Status:** Fixed in #PRNUM, found 2026-12-29 ([#571](https://github.com/samhughes-fea/anisotropic-section-model/issues/571)). The default is affected.
+**Status:** Fixed in #596, found 2026-12-29 ([#571](https://github.com/samhughes-fea/anisotropic-section-model/issues/571)). The default is affected.
 
 **Affected versions.** 0.22.0, 0.24.0 and 0.25.0, all run, with the same numbers. Others: not run.
 
@@ -1574,7 +1574,7 @@ A slit tube has 2 in place of 3. Shear entries of the Z move by under 1e-4 of th
 
 ### GB-019
 
-**Status:** Fixed in #PRNUM, found 2026-12-29 ([#581](https://github.com/samhughes-fea/anisotropic-section-model/issues/581)). The default is affected.
+**Status:** Fixed in #596, found 2026-12-29 ([#581](https://github.com/samhughes-fea/anisotropic-section-model/issues/581)). The default is affected.
 
 **Affected versions.** 0.23.0 to 0.25.0, all run, with the same numbers. 0.21.0 and 0.22.0 are not affected.
 
@@ -1596,7 +1596,7 @@ measured the twist by a small rest.
 
 ### GB-021
 
-**Status:** Fixed in #PRNUM, found 2026-12-29 ([#585](https://github.com/samhughes-fea/anisotropic-section-model/issues/585)). The default is affected.
+**Status:** Fixed in #596, found 2026-12-29 ([#585](https://github.com/samhughes-fea/anisotropic-section-model/issues/585)). The default is affected.
 
 **Affected versions.** 0.23.0 to 0.25.0, all run, with the same numbers. 0.18.0 to 0.22.0, all run, are not affected. Earlier ones: not run.
 
