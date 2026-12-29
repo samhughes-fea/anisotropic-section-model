@@ -255,7 +255,8 @@ E\Gamma = \int\mathbf{a}^\top\,\mathbf{k}_{c,ax}\,\mathbf{a}\,ds,
 \end{equation*}
 
 with $\mathbf{k}_{c,ax}$ the $[\varepsilon_{xx}, \kappa_{xx}]$ block of the wall law. For uncoupled
-walls (R2.14) is (R1.11).
+walls (R2.14) is (R1.11). A wall's end that hangs from its joint by a rigid arm $\mathbf v$ (§3.11) warps by
+$-(\mathbf r\times\mathbf v)$ per unit twist rate more than the joint, and $\omega$ has that part.
 
 ### 3.9 Mass properties
 
@@ -361,7 +362,8 @@ line, own it; any other wall there is a web that stands on their face, a distanc
 $d = n_f/\sin\theta$ from the section point, with $n_f$ the height of that face above the reference
 line and $\theta$ the angle between the walls. Two walls that carry on end at the bisector of their
 turn, which shortens a stack laid inside a curved skin by its offset times the turn. Two walls at
-a corner end where their mid-planes meet, and that point is their joint. With every reference
+a corner end where their mid-planes meet, and that point is the joint of both, also of a wall whose mid-plane is on its reference
+line (bug log TW-012). With every reference
 line on its mid-plane and no webs, nothing moves.
 
 **The buried part.** Between its section point and its face a wall has no stiffness and no
