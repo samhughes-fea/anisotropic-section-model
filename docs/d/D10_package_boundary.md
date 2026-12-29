@@ -29,6 +29,25 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.26 (next): cell shear-flow modes of thin-walled GBT sections
+
+Theory in [R5](../r/R5_gbt.md) section 3.18. `SectionAnalysis.from_thin_walled` takes one more
+keyword argument:
+
+- `gbt_cell_modes` (default `False`): put the cell shear-flow modes of a section with more than one
+  cell first among its `gbt_modes`, one fewer than its cells (fewer where cells brace each other). `gbt_modes` stays the number of modes
+  carried, and every `gbt_*` matrix keeps its shape and order.
+
+New optional field on `SectionAnalysis`:
+
+- `gbt_cell_modes`: how many of the `gbt_modes`, the first ones, are cell modes (0 by default, and on
+  a section with one cell or none).
+
+`align_gbt_pair` turns the cell modes that both sections carry among themselves, and the rest among
+themselves. A beam code that builds `CrossSectionModes` itself (for wall loads or stress recovery)
+passes `cell_modes=True` for a section whose `gbt_cell_modes` is not zero. Nothing changes for a
+caller that does not ask.
+
 ### v3.25 (0.25.0): the surface a thicker ply keeps in place
 
 Theory in [R8](../r/R8_layup_derivatives.md) section 2 (A1). `LayupParameter` takes one more optional

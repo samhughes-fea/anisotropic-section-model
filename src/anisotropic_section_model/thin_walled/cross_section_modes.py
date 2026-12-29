@@ -50,6 +50,16 @@ modes are the admissible vectors orthogonal to them in the warping stiffness
 ``C``, ordered by the generalised eigenproblem ``B x = lambda C x`` (``B`` the
 transverse wall-bending stiffness), lowest first.
 
+Cell shear-flow modes (opt-in)
+------------------------------
+On a section with more than one cell the shear-free modes miss one motion per cell beyond the
+first: the cells racking against each other. It keeps the walls' lengths, but ``v`` has a
+circulation round the cells, so no warping frees the walls of membrane shear, and a constant
+shear flow runs round each cell as in torsion. ``cell_modes=True`` puts these modes first among
+the modes (``n_cell_modes`` of them), ahead of the shear-free ones: ``_cell_shear_modes``,
+``docs/r/R5_gbt.md`` section 3.18. Their ``a'`` strain is ``gamma_xs = u_k,s + v_k``, not zero.
+They are the slowest end effect of such a section. Off by default: nothing changes then.
+
 Warping modes (shear-deformable warping)
 ----------------------------------------
 In the GBT element all out-of-plane warping is carried by warping modes
@@ -148,22 +158,26 @@ class CrossSectionModes:
     shear_model : optional
         laminate-constitutive-model ``SectionModel``: the theory that gives the walls' transverse shear stiffness for ``"mindlin"``
         (``ring_shear_stiffness``). Default ``FSDTModel("equilibrium")``.
+    cell_modes : bool
+        Put the cell shear-flow modes of a section with more than one cell first among the modes
+        (one fewer than its cells, or fewer where cells brace each other). Default ``False``.
 
     Attributes
     ----------
     n_rigid : int
         Rigid-section modes in the admissible space (4 open, 3 closed).
     n_modes : int
-        Distortional modes available.
+        Distortional modes available, the cell shear-flow modes among them.
     eigenvalues : ndarray (n_modes,)
-        ``B_kk / C_kk`` of each distortional mode, ascending.
+        ``B_kk / C_kk`` of each distortional mode: the cell modes', then the shear-free modes' ascending.
     """
 
     def __init__(self, analysis: ThinWalledSectionAnalysis, wall_theory: str = "kirchhoff",
-                 shear_model=None) -> None:
+                 shear_model=None, cell_modes: bool = False) -> None:
         if wall_theory not in WALL_THEORIES:
             raise ValueError(f"wall_theory must be one of {WALL_THEORIES}, got {wall_theory!r}")
         self.wall_theory = wall_theory
+        self.cell_modes = bool(cell_modes)
         if any(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0))):
             raise NotImplementedError("cross-section modes of a section solved with initial_curvature are "
                                       "not available yet; build them on the straight section")
@@ -425,18 +439,121 @@ class CrossSectionModes:
             Vh = svd(self._strains(X)[1], full_matrices=False)[2]
             X = X @ Vh[::-1].T                # the lowest first
         X = self._normalise(X)
+        if self.cell_modes:
+            X = np.hstack([self._cell_shear_modes, X])
         Yc, Yb = self._strains(X)
         lam = np.einsum("ik,ik->k", Yb, Yb) / np.einsum("ik,ik->k", Yc, Yc)
         return lam, X
 
+    @cached_property
+    def _cell_shear_modes(self) -> npt.NDArray[np.float64]:
+        """The cell shear-flow modes (columns, frame DOFs): one fewer than the section has cells that can
+        turn on their own.
+
+        A motion of the section plane that keeps the walls' lengths can be freed of membrane shear by
+        a warping only if ``v`` has no circulation round any cell. The rigid rotation has one, and the
+        torsion of the beam carries it. On ``c`` cells there are up to ``c - 1`` more: the cells rack in
+        opposite senses. Each is the motion of least ring-bending energy for its circulations, with
+        the warping that leaves least membrane shear energy: a constant shear flow round each cell.
+        The rigid rotation is taken out so that the shear flows of a torque do no work on the mode
+        (``_torque_work``): a torque on the beam then twists a prismatic section without racking
+        its cells, as Saint-Venant's solution has it, and the mode's own shear flows carry no torque.
+        """
+        nf = self.n_frame_dof
+        if self.section.n_cells < 2:
+            return np.zeros((nf, 0))
+        G = np.zeros((len(self._elements), nf))        # inextensible in s
+        S = np.zeros((len(self._elements), nf))        # sqrt(G h le) gamma_xs
+        for r, e in enumerate(self._elements):
+            d = self._element_dofs(e)
+            f0, f1 = self._fields(e, 0.0), self._fields(e, 1.0)
+            G[r, d] = f1["v"] - f0["v"]
+            S[r, d] = np.sqrt(self._laws[e["wall"].laminate_id][1, 1] * e["le"]) * (f0["u_s"] + f0["v"])
+        u_cols = np.arange(3, nf, _NODE_DOF)
+        d_cols = np.setdiff1d(np.arange(nf), u_cols)
+        Su = S[:, u_cols]
+
+        def warped(D: np.ndarray) -> np.ndarray:
+            """Frame vectors of the in-plane motions ``D`` with the warping of least shear energy."""
+            Xw = np.zeros((nf, D.shape[1]))
+            Xw[d_cols] = D
+            Xw[u_cols] = np.linalg.lstsq(Su, -S[:, d_cols] @ D, rcond=1e-12)[0]
+            return Xw
+
+        J = null_space(G[:, d_cols], rcond=1e-10)       # in-plane motions that keep the walls' lengths
+        XJ = warped(J)
+        U, sv, Vt = svd(S @ XJ, full_matrices=True)
+        rank = int(np.sum(sv > 1e-8 * sv[0]))           # the cells: what no warping relieves
+        V1, V0 = Vt[:rank].T, Vt[rank:].T
+        Fb = self._strains(XJ)[1]
+        z = np.linalg.lstsq(Fb @ V0, -Fb @ V1, rcond=1e-10)[0]
+        Y = XJ @ (V1 + V0 @ z)                          # least ring bending for each circulation
+        # take out the rigid section: bending and extension as the Vlasov modes have it (in the warping
+        # stiffness), then the rotation by the work of a torque's shear flows
+        y, zc = self.node_xy[:, 0], self.node_xy[:, 1]
+        rot = np.zeros((len(d_cols), 1))
+        rot[0::3, 0], rot[1::3, 0], rot[2::3, 0] = -zc, y, 1.0
+        Y = np.hstack([Y, warped(rot)])
+        size = float(np.max(np.diag(Y.T @ self._in_plane_metric @ Y)))
+        FcR = self._strains(self._rigid[:, :3])[0]
+        Y = Y - self._rigid[:, :3] @ np.linalg.solve(FcR.T @ FcR, FcR.T @ self._strains(Y)[0])
+        work = self._torque_work(Y)
+        Y = Y[:, :-1] - np.outer(Y[:, -1], work[:-1] / work[-1])
+        M = self._in_plane_metric
+        # ``rank`` columns of which one was the rotation: keep the rest, the most sheared first. Cells
+        # that brace each other leave fewer than the cells have (two triangles on one wall: none), and
+        # what is then left of a column is round-off, so its size is held against the columns' before
+        mass = Y.T @ M @ Y
+        lam, W = eigh(0.5 * (mass + mass.T))
+        keep = np.flatnonzero(lam > 1e-10 * size)[::-1][:max(rank - 1, 0)]
+        Y = Y @ W[:, keep[::-1]]
+        if Y.shape[1]:
+            Sy = S @ Y
+            _, W = eigh(Sy.T @ Sy, Y.T @ M @ Y)
+            Y = Y @ W[:, ::-1]
+        return self._normalise(Y)
+
+    def _torque_work(self, X: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """The force on the slope ``a'`` of each in-plane field of ``X`` (columns) in a section under a
+        unit torque, in Saint-Venant's state: uniform beam strains, the warping amplitudes relaxed and
+        no field of ``X`` moved. It is the work of the torque's shear flows on the field's shear."""
+        Om = self._check_warping(0)
+        m, p = X.shape[1], Om.shape[1]
+        K = self._stiffness_of(X, Om)
+        own = np.r_[0:6, 6 + p:6 + 2 * p]                       # the beam strains and b
+        load = np.zeros(6 + p)
+        load[5] = 1.0
+        state = np.linalg.lstsq(K[np.ix_(own, own)], load, rcond=1e-12)[0]
+        slope = np.arange(6 + 2 * p + m, 6 + 2 * p + 2 * m)
+        return K[np.ix_(slope, own)] @ state
+
+    @cached_property
+    def _in_plane_metric(self) -> npt.NDArray[np.float64]:
+        """``int d . d ds`` over the walls on the frame DOFs."""
+        M = np.zeros((self.n_frame_dof, self.n_frame_dof))
+        for e, f, wt, _ in self._gauss():
+            d = self._element_dofs(e)
+            M[np.ix_(d, d)] += wt * (np.outer(f["v"], f["v"]) + np.outer(f["w"], f["w"]))
+        return M
+
     def _normalise(self, X: np.ndarray) -> np.ndarray:
         """Scale each column to unit largest in-plane displacement; its largest frame component positive."""
+        X = X / self._peak(X)
+        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
+
+    def _peak(self, X: np.ndarray) -> np.ndarray:
+        """Largest in-plane displacement of each column over the walls."""
         peak = np.zeros(X.shape[1])
         for e, f, _, _ in self._gauss():
             q = X[self._element_dofs(e)]
             peak = np.maximum(peak, np.maximum(np.abs(f["v"] @ q), np.abs(f["w"] @ q)))
-        X = X / peak
-        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
+        return peak
+
+    @property
+    def n_cell_modes(self) -> int:
+        """Number of cell shear-flow modes carried, which are the first of the modes. At most one fewer than
+        the cells with ``cell_modes``, else none."""
+        return self._cell_shear_modes.shape[1] if self.cell_modes else 0
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.float64]:
@@ -625,8 +742,10 @@ class CrossSectionModes:
         (``_twist_carried``) and ``theta_k = w_k,s`` for Kirchhoff walls. Mindlin walls (``wall_theory="mindlin"``)
         add the ring shear energy ``S gamma_sn^2`` with ``gamma_sn = (w_k,s - theta_k) a_k``.
         """
-        X = self._check(n_modes)
-        Om = self._check_warping(n_shear)
+        return self._stiffness_of(self._check(n_modes), self._check_warping(n_shear))
+
+    def _stiffness_of(self, X: npt.NDArray[np.float64], Om: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``stiffness`` for the in-plane fields ``X`` (columns, frame DOFs) and the warping modes ``Om``."""
         m, p = X.shape[1], Om.shape[1]
         n = 6 + 2 * p + 3 * m
         K = np.zeros((n, n))

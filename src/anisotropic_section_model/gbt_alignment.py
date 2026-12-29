@@ -321,7 +321,13 @@ def align_gbt_pair(reference, section, signatures=None) -> Tuple[object, dict]:
     else:
         (Sw_r, Sm_r), (Sw, Sm) = (_moment_rows(f.moments, *_blocks(reference)) for f in shared)
     Rw, cw = metric_turn(Sw_r, Sw)
-    Rm, cm = metric_turn(Sm_r, Sm)
+    # cell shear-flow modes continue cell modes (those both sections have), the rest the rest
+    c = min(int(getattr(section, "gbt_cell_modes", 0) or 0), int(getattr(reference, "gbt_cell_modes", 0) or 0))
+    m = Sm.shape[0]
+    Rm, cm = np.zeros((m, m)), 1.0
+    for a, b in ((0, c), (c, m)):
+        Rm[a:b, a:b], cos = metric_turn(Sm_r[a:b], Sm[a:b])
+        cm = min(cm, cos)
     match = min(cw, cm, *(f.match for f in shared or ()))
     if match < MIN_MATCH:
         log.warning("GBT bases do not continue those of the reference section (match %.2f): the two "
