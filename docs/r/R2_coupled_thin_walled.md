@@ -1186,11 +1186,11 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   core. The slowest decay rate is within 5.1 %, 7.3 % with `"points"`. The rest is of the first order in the thickness over a wall's
   width: at 2 and 4 times the size $GA$ is within 0.6 and 0.2 %. Skins with one face only are 2 to 5 % low in $EA$ and $EI$ with rigid corners too. **With rigid corners, the default, a web with a face on one side of its core only makes the section 18 to 27 % too soft in shear
   along the web** (D6, SM-040), and more where that web carries most of the shear; with `corners="straining"` it is within 2 %, and within 1 % between
-  unlike skins. Where the web leans by 30° and has no 2D joint, $GA$ along it is 9 % high with one face and within 2 % with two; with `junctions="faces"` the decaying modes of such sections are refused with an error.
+  unlike skins. Where the web leans by 30 or 45°, $GA$ is within 3.3 %; with `junctions="faces"` the decaying modes of such sections are refused with an error.
   Four sandwich walls in a cross have no law: $GA$ is 20 % high one way and 10 % low the other.
-- **Other outputs with sandwich joints.** The warping stiffness $E\Gamma$ is within 1.5 %, and 22 % low on a box that leans by 30° (rigid corners: 47 %). Its shear part $S$ is that of
+- **Other outputs with sandwich joints.** The warping stiffness $E\Gamma$ is within 1.5 %, and 2 to 5 % high on boxes that lean by 30 or 45° (rigid corners: up to 48 % low). Its shear part $S$ is that of
   the same walls with rigid corners: between straining ones it would be a small difference of the walls' and the joints' energies, which hangs on the element length and can come out negative. It is 0 to 7 %
-  low, 17 % on a ±45° box of 0.16 m x 0.12 m, where it is 3 % of $GJ$. The twist under pressure is within 10 % and the axial strain within 21 % (rigid corners: 12 and 50 %); the loss stiffness within 1 % of
+  low, 10 % on a ±45° box that leans by 45° with `"points"` and 17 % on one of 0.16 m x 0.12 m, where it is 3 % of $GJ$. The twist under pressure is within 10 % and the axial strain within 21 % (rigid corners: 12 and 50 %); the loss stiffness within 1 % of
   the diagonal (17 %). **Face stresses** in the elements beside a joint, and with two elements to a wall anywhere on it, are off by up to a third of the
   peak under torque, because an element spreads the joint's slip over its length. With eight they are within 3 % from four wall thicknesses on. Rigid corners do not have this: within 1 %.
 - **Waves that never decay.** With `corners="straining"` the energy of the section's warping rate is not positive in a few directions, a wave a wall thickness or two long at the
