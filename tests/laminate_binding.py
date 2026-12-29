@@ -14,3 +14,23 @@ class by_kind(dict):
             if key in self:
                 return self[key]
         raise KeyError(f"no laminate for wall '{wall.label}'")
+
+
+def by_label(mesh, laminates):
+    """``laminates`` (keyed by kind) spelled out as ``{wall label: laminate}`` for a kernel shell mesh.
+
+    shell-fem's ``BladeBuilder.build`` looks laminates up by wall label
+    (``"skin_pressure_surface:bay_0"``) or region (``"shear_web_0"``). The mesh names the
+    label of every layer; the tip closure goes by its surface's name and is made of the
+    skin's laminate.
+    """
+    out = {}
+    for surface, layers in zip(mesh.surface, mesh.layers):
+        for label in layers:
+            if surface == "tip_closure":
+                out[surface] = laminates["skin"]
+                continue
+            kind = "cap" if label.startswith("spar_cap") else surface
+            if kind in laminates:   # the trailing-edge bond has none of its own: shell-fem presses the skins into it
+                out[label] = laminates[kind]
+    return out

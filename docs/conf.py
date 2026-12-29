@@ -44,6 +44,7 @@ extensions = [
     "sphinx_design",
     "sphinxcontrib.bibtex",
     "repo_links",
+    "plain_attributes",
 ]
 
 source_suffix = {".md": "markdown"}
@@ -73,6 +74,10 @@ napoleon_type_aliases = {
     "LayupParameter": "anisotropic_section_model.thin_walled.layup_sensitivity.LayupParameter",
     "MidlineGeometry": "anisotropic_section_model.thin_walled.MidlineGeometry",
     "WallLaminate": "anisotropic_section_model.thin_walled.WallLaminate",
+    "LinearSectionField": "anisotropic_section_model.thin_walled.hygrothermal.LinearSectionField",
+    "PlyPoint": "anisotropic_section_model.thin_walled.stress_recovery.PlyPoint",
+    "SolidHygrothermalResponse": "anisotropic_section_model.solid.hygrothermal.SolidHygrothermalResponse",
+    "solid.hygrothermal.SolidHygrothermalResponse": "anisotropic_section_model.solid.hygrothermal.SolidHygrothermalResponse",
     "MidlineWall": "anisotropic_section_model.thin_walled.MidlineWall",
 }
 
@@ -86,14 +91,17 @@ nitpick_ignore_regex = [
     (r"py:class", r"shape .*|[0-9.]*\)"),
     # Array shapes written after the type, "ndarray (m, 2)", split the same way.
     (r"py:class", r"\(?ndarray.*|\(.*|.*\)|npt\..*|os\.PathLike|pathlib\..*|TypeAliasForwardRef"),
-    # laminate-constitutive-model is a separate site.
+    # The same with a word before the shape, "array (n_nodes, 2)", and the names inside one.
+    (r"py:class", r"(array|arrays|pair) ?(\(.*)?|n_nodes|k_Y|y|z"),
+    # laminate-constitutive-model and implicit-geometry-kernel are separate sites.
     (r"py:class", r"laminate_constitutive_model\..*"),
+    (r"py:class", r"HygrothermalState|(Hygrothermal|Damping)Properties|Laminate|SectionCut|SectionSolidMesh|cut"),
     # solid is not public API and has no page (U6); external's signatures name its mesh.
     (r"py:class", r"anisotropic_section_model\.solid\..*"),
     # Module-level type aliases and TYPE_CHECKING names in dataclass field annotations.
     (r"py:class", r"Array|HygrothermalLoad|SolidHygrothermalLoad|SolidSectionAnalysis|ThinWalledSectionAnalysis"),
     # Private helpers and "mapping a -> b" types.
-    (r"py:class", r".*\._.*|.* -> .*"),
+    (r"py:class", r".*\._.*|_[A-Z]\w*|.* -> .*"),
 ]
 
 myst_enable_extensions = ["amsmath", "colon_fence", "deflist", "dollarmath"]

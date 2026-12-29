@@ -315,8 +315,8 @@ class ThinWalledSectionAnalysis:
         first order in the rates times the section size, with the walls free to move in the
         section plane against their hoop stiffness (``thin_walled.initial_curvature``; R12
         section 8).
-        Not for ``hoop="restrained"``. Wall strains, the Benscoter and third-order data and the
-        layup derivatives are not available for such a section yet.
+        Not for ``hoop="restrained"``. Wall strains and the Benscoter and third-order data are
+        not available for such a section yet.
 
     junctions : {"points", "faces"}, optional
         Where a wall's own material ends. ``"points"`` (default): at its section points, so the
