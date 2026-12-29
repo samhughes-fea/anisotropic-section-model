@@ -28,13 +28,13 @@ requests.
 | [SM-002](#sm-002) | solid engine | The section solved on its tapered beam misses 4 to 6 % of the taper's effect on a layered section | Fixed | #184 | 0.20.0 |
 | [SM-003](#sm-003) | solid engine | Ply-thickness derivatives of a 2D-meshed section are off by up to 0.3 % for outer plies at butt-jointed corners | Fixed | #182 | 0.20.0 |
 | [SM-004](#sm-004) | solid mesh | `SectionMesh.from_thin_walled` folds elements where a thick stack turns a blunt trailing edge | Fixed | #223 | 0.22.0 |
-| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 on the IEA 15 MW tip section | Fixed | #224 | 0.21.0 |
+| [SM-005](#sm-005) | solid mesh | `section_mesh_from_cut` returns an inverted curved Q8 beside a short blunt trailing edge | Fixed | #224 | 0.21.0 |
 | [SM-006](#sm-006) | solid mesh | `external.becas.write_becas` writes a tied mesh without its ties, and without a warning | Fixed | #193 | 0.20.0 |
 | [SM-007](#sm-007) | solid engine | `SolidSectionAnalysis` with `initial_curvature` cannot factor its coupled six-case system on blade sections (SuperLU error or `MemoryError`) | Fixed | #194 | 0.20.0 |
-| [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X differ by 15 % on the IEA 15 MW section at 70 % span | Open | – | – |
+| [SM-008](#sm-008) | solid engine | Solid and thin-walled GA_X disagree on a blade section with thick caps | Open | – | – |
 | [SM-011](#sm-011) | solid engine | `HygrothermalEndZone` and the spectral mode basis drop modes that share an eigenvalue | Fixed | #299 | 0.22.0 |
 | [SM-012](#sm-012) | solid engine | The tapered spectrum's first-order terms are wrong at a repeated eigenvalue | Fixed | #300 | 0.22.0 |
-| [SM-013](#sm-013) | solid mesh | Tied junction nodes sit up to 41 mm off the master point their weights interpolate, so `SectionLoads` refuses blade meshes | Open | – | – |
+| [SM-013](#sm-013) | solid mesh | Tied junction nodes sit off the master point their weights interpolate, so `SectionLoads` refuses blade meshes | Open | – | – |
 | [SM-014](#sm-014) | solid mesh | `SectionMesh.from_thin_walled` ties nodes across real gaps (stack-change wedges, a skin end facing a thinner stack) | Open | – | – |
 | [SM-015](#sm-015) | solid mesh | `SectionMesh.from_thin_walled` ties step-face nodes that join nothing | Open | – | – |
 | [SM-016](#sm-016) | solid mesh | `SectionMesh.from_thin_walled` strips overlap where webs cross caps and skin, counting that area twice | Open | – | – |
@@ -381,18 +381,16 @@ terms) and the mass rate to ρ times the meshed flange length, 69 of 69 checks.
 
 **Status:** Fixed (#223), found 2026-12-10 ([#187](https://github.com/samhughes-fea/anisotropic-section-model/issues/187)).
 
-**Symptom.** `SectionMesh.from_thin_walled` folds elements at a blunt trailing edge. On the
-IEA 15 MW blade cut by the geometry kernel (windIO 2.0), the skin mid-line turns about 60°
-within a few millimetres there, under a 35 mm stack (trailing-edge reinforcement and
-skin). The straight mitred strips fold their inner faces over each other: at r/L = 0.22,
-segments 81-82 and 237-238; at r/L = 0.70, segment 241. The 2D solid section can't be built.
+**Symptom.** `SectionMesh.from_thin_walled` folds elements at a blunt trailing edge. On a
+blade cut by the geometry kernel, the skin mid-line turns sharply within a length much
+shorter than the stack there (trailing-edge reinforcement and skin). The straight mitred
+strips fold their inner faces over each other, and the 2D solid section can't be built.
 
-**Evidence.** Found by the thesis Chapter 6 section benchmark. Refining the mesh does not
+**Evidence.** Found by a section benchmark on a reference blade. Refining the mesh does not
 help. `solid.from_geometry.section_mesh_from_cut` fills the trailing-edge wedge, but it binds
-one laminate per wall, so it can't carry a windIO layup. Reproduced on main: at r/L = 0.22
-ten elements invert, on walls 82-83 (2.3 and 4.4 mm long, the corner turning 48° and 14°)
-and 236, 238 and 239 (2.2, 2.7 and 1.7 mm, beside turns of 12°, 17° and 59°); at r/L = 0.70 four, on walls
-85 and 242 (1.2 and 0.5 mm) beside the blunt face's 80° and 97° corners, under 5 mm.
+one laminate per wall, so it can't carry a windIO layup. Reproduced on main at two
+stations: the inverted elements are on walls much shorter than the stack is thick, beside the
+corners of the blunt face. A box with one corner rounded to 3 mm under a 12 mm stack shows it too.
 
 **Root cause.** On a run of mitred walls the stack's faces and ply interfaces are offset
 curves of the mid-line, and each strip ends on the bisector of its corner. Where the stack
@@ -418,31 +416,28 @@ under a 12 mm stack meshes (it inverted before), and its area converges from bel
 exact band's (−0.6 %, −0.2 %, −0.06 % at 2, 4 and 8 elements a wall: straight element edges
 cut the inner face's corner), never above it as an overlap would; the walls away from the
 turn keep their nodes; the turn's node velocities match the mesh rebuilt with a ply changed;
-an open run folding at its end is refused. On the IEA 15 MW benchmark the sections at
-r/L = 0.22 and 0.70 now mesh at levels 1 and 2 (A changes by 2e-6 and 1e-6 between them).
-Solid against thin-walled at level 2: within 2.5 % on every diagonal term at r/L = 0.22;
-at r/L = 0.70 within 1.6 % except the flapwise shear GA_X, 15 % above the thin-walled. That
-difference is not the filled turn: it stays at 15 % with the trailing-edge layers given a
-foam's stiffness (level 1).
+an open run folding at its end is refused. The blade sections that
+failed now mesh at both refinements tried. On one of them the flapwise shear GA_X still
+differs from the thin-walled section's, which is not the filled turn (SM-008).
 
 ### SM-005
 
 **Status:** Fixed (#224), found 2026-12-10 ([#188](https://github.com/samhughes-fea/anisotropic-section-model/issues/188)).
 
 **Symptom.** `solid.from_geometry.section_mesh_from_cut` returns a Q8 element (element 3) with a
-non-positive Jacobian at its quadrature points on the IEA 15 MW tip section (r/L = 0.95,
-z = 111.15 m). The section can't be solved on that mesh.
+non-positive Jacobian at its quadrature points on a blade's tip section, whose blunt trailing edge
+is very short. The section can't be solved on that mesh.
 
-**Evidence.** Found by the thesis Chapter 6 section benchmark's same-mesh check, which ran at
-the other four stations. The element's corner areas are all positive. Reproduced on main at
-element sizes of 0.25, 0.5 and 1 % of chord: the inverted element is always a skin element
+**Evidence.** Found by a section benchmark's same-mesh check on a reference blade, which ran at
+the blade's other stations. The element's corner areas are all positive. Reproduced on main at
+three element sizes: the inverted element is always a skin element
 beside the trailing-edge station, here the first suction-side one, in the innermost ply.
 
 **Root cause.** Not the mid-side placement as first thought, but the trailing-edge column's
 direction. Every skin column runs along the loop's outward normal, taken from a tangent
 stencil a quarter of an element wide either side. The trailing-edge station lies on the
 loop's corner, so its stencil straddles the corner. At the tip the trailing edge is a blunt
-face 0.65 mm long, shorter than the 2.5 mm stencil, and the stencil's normal tilts about 45°
+face shorter than the stencil, and the stencil's normal tilts
 towards the pressure side, past the chord of the suction-side element: that element's
 column at the trailing edge runs back along the element instead of across it, so its
 through-thickness direction reverses along it and the Jacobian changes sign. Elsewhere the
@@ -456,8 +451,7 @@ direction. Every other column is unchanged.
 **Verification.** `tests/test_solid_cut_trailing_edge.py` meshes a skin wedge with a 1 mm
 blunt trailing edge at 0.5 and 1 % of chord; on main the 1 % mesh has an inverted element
 next to the trailing edge, now every Jacobian is positive, and the bisector lies outside both
-chords. All five IEA 15 MW stations of the benchmark now mesh at 0.25, 0.5 and 1 % of chord
-(the tip failed at all three).
+chords. The blade section that failed now meshes at every size tried.
 
 ### SM-006
 
@@ -467,9 +461,9 @@ chords. All five IEA 15 MW stations of the benchmark now mesh at 0.25, 0.5 and 1
 had none. BECAS's input has no ties, so BECAS solves a mesh whose tied walls have come apart,
 and no warning says so.
 
-**Evidence.** Found by the thesis Chapter 6 section benchmark. `SectionMesh.from_thin_walled`
-ties nodes at every butt joint and web foot: 66 to 484 tied nodes on each IEA 15 MW station.
-On the untied meshes from `section_mesh_from_cut`, BECAS and ASM agree to 1e-10.
+**Evidence.** Found by a section benchmark on a reference blade. `SectionMesh.from_thin_walled`
+ties nodes at every butt joint and web foot, so every section with webs has some. On untied
+meshes BECAS and ASM agree to round-off ([V2](../v/V2_becas_same_mesh.md)).
 
 **Root cause.** `write_becas` wrote nodes, elements and materials only; it never looked at
 `mesh.ties`. A tied node is a node of its own wall that lies on another wall's edge, so the
@@ -494,10 +488,9 @@ SuperLU "invalid arguments" error or a `MemoryError` on blade sections that the 
 handles in seconds. The curved solve builds the six load cases as one Kronecker system, six
 times the size of the saddle matrix, and factors it with `splu`; its fill-in runs out of memory.
 
-**Evidence.** Found by the thesis Chapter 6 section benchmark on a 31 GB machine. On IEA 15 MW
-stations at r/L = 0, 0.08 and 0.95, pretwist plus prebend fails at all three at mesh level 1
-(about 2,000 Q8); pretwist alone solves at 0.08 and 0.95 and fails at the root; nothing solves
-at level 2. So the solved pretwist value on a blade section cannot be mesh-converged.
+**Evidence.** Found by a section benchmark on a reference blade. Pretwist with prebend failed on
+the coarsest mesh, pretwist alone on some sections, and nothing solved on the next finer mesh.
+So the solved pretwist value on a blade section cannot be mesh-converged.
 
 **Root cause.** The six load cases couple through the rate map `T` of the initial rates,
 `S X - N1 X T - N2 X T^2 = J`. `_curved_solution` wrote this as one sparse system
@@ -525,21 +518,19 @@ fix.
 
 **Status:** Open, found 2026-12-11 ([#228](https://github.com/samhughes-fea/anisotropic-section-model/issues/228)).
 
-**Symptom.** On the IEA 15 MW section at r/L = 0.70 (z = 81.9 m, cut by the geometry kernel,
-windIO 2.0 layup per segment), the solid section's GA_X (frame B, `K[0, 0]`) is 14 to 15 %
-above the thin-walled section's on the same segments and stacks: 1.141 at mesh level 1 and
-1.149 at level 2. The gap grows with refinement rather than closing. Every other diagonal
-term agrees within 1.6 % at level 2 (GA_Y 0.984, EA 0.987, EI 0.994 and 0.987, GJ 1.006).
+**Symptom.** On one outboard section of a reference blade, with thick caps and a layup per
+segment, the solid section's flapwise shear stiffness GA_X (frame B, `K[0, 0]`) is well above
+the thin-walled section's on the same segments and stacks, and the gap grows with refinement
+rather than closing. The other diagonal terms agree, and so does GA_X at the blade's other
+stations. The box in the first update below shows the same effect without the blade.
 
-**Evidence.** Found by the thesis Chapter 6 section benchmark while fixing SM-004. At the
-other stations the two models agree within 0.7 % on GA_X (root, transition and tip), and at
-r/L = 0.22 within 2.5 % on every term. It isn't SM-004's trailing-edge fill: with the
-trailing-edge layers given the medium-density foam's stiffness in both models, the ratio is
-1.149 at level 1. GA_X here is a tenth of GA_Y (4.66e7 against 4.53e8 N), so the term is
-small and may be sensitive to a local detail.
+**Evidence.** Found by a section benchmark while fixing SM-004. It isn't SM-004's
+trailing-edge fill: with the trailing-edge layers given a foam's stiffness in both models
+the ratio does not change. GA_X is much smaller than GA_Y here, so the term may be sensitive
+to a local detail.
 
-**Root cause.** Not known yet. Candidates are the web feet and cap butt joints (250 tied
-nodes at this station) and the thin-walled model's energy shear stiffness at this station.
+**Root cause.** Not known yet. Candidates are the web feet and cap butt joints (tied
+nodes) and the thin-walled model's energy shear stiffness at this station.
 Expected: the two models agree to the order of t/b, as at the other stations, or the
 difference is explained.
 
@@ -557,9 +548,9 @@ put into the web's constitutive law, with the geometry left as it is.
 ([R2](../r/R2_coupled_thin_walled.md) section 3.11): on generic boxes with caps up to 120 mm the
 flapwise shear stiffness is within 3.4 % of the solid's. The rest of the difference was the solid
 mesh's (SM-023): the thin panels beside the caps, listed first, held the caps' end faces. With the
-thicker wall as master the solid no longer moves with its mesh, the thin-walled section with
-`"faces"` is within 0.4 % of it in flapwise shear and 1.6 % in torsion on this section, and the
-section with walls run to the section points is 18 % too soft, not 42 %. Open until `"faces"` is
+thicker wall as master the solid no longer moves with its mesh, and on this section the
+thin-walled section with `"faces"` agrees with it, while the one with walls run to the section
+points is still too soft. Open until `"faces"` is
 the default and SM-023 is fixed.
 
 ### SM-010
@@ -639,32 +630,32 @@ eigenvalues are unchanged (the other tapered-spectrum tests, the slow body check
 
 **Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
 
-**Symptom.** On the IEA 15 MW blade cuts (ASM c29f60c, geometry kernel v0.9.12) a tied
+**Symptom.** On blade cuts (ASM c29f60c, geometry kernel v0.9.12) a tied
 junction node does not sit at the point of the master element that its tie weights
-interpolate: up to 1 mm off at the root, 3.7 mm at the tip and 41 mm at max chord. The
-in-plane rigid rotation is then not a null vector of the in-plane stiffness, and
-`SectionLoads` refuses every blade mesh but the root's (residual 3.7e-7 against its 1e-8
-check at the tip). The same ties constrain the 6 x 6; that effect is not measured.
+interpolate, and the distance is largest where the chord is. The in-plane rigid rotation is
+then not a null vector of the in-plane stiffness, and `SectionLoads` refuses most blade meshes
+(their residual is above its 1e-8 check). The same ties constrain the 6 x 6; that effect is not
+measured.
 
-**Evidence.** The 2026-12-12 review's addendum (2026-12-15), from the thesis section
-benchmark; `SectionMesh.ties` against the master elements' shape functions at the tie
-coordinates.
+**Evidence.** The 2026-12-12 review's addendum (2026-12-15), from a section
+benchmark on a reference blade; `SectionMesh.ties` against the master elements' shape functions
+at the tie coordinates.
 
 **Root cause.** Not established. The tie model is to be deprecated for a conforming mesh
 (Sam, 2026-12-15): the geometry kernel's partition-conformal solid mesher (kernel decision
-0049). A conforming Q8 mesh of the same strip elements has no ties, and on it BECAS equals
-ASM to printed digits and OpenSG is within 0.06 %.
+0049). A conforming Q8 mesh of the same strip elements has no ties, and on it BECAS and
+OpenSG agree with ASM.
 
 ### SM-014
 
 **Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
 
 **Symptom.** `SectionMesh.from_thin_walled` ties nodes across real gaps instead of closing
-them: stack-change wedges up to 1 mm wide at the IEA 15 MW root, and a skin end facing a
-thinner stack up to 46 mm away at 70 % span. Left open, the root wedges are slits that
-lower GJ by 2.2 % and GA_Y by 4 %.
+them: stack-change wedges at a blade's root, and a skin end facing a
+thinner stack some distance away further out. Left open, the root wedges are slits that
+lower GJ and GA_Y.
 
-**Evidence.** As SM-013 (thesis section benchmark, fourth set).
+**Evidence.** As SM-013.
 
 **Root cause.** The strip mesher joins walls by ties wherever stacks change, with no
 filler for the gap the change leaves. Superseded by the conforming mesh (SM-013).
@@ -674,7 +665,7 @@ filler for the gap the change leaves. Superseded by the conforming mesh (SM-013)
 **Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
 
 **Symptom.** `SectionMesh.from_thin_walled` ties nodes on the step faces of a stack change
-that join nothing, up to 13 per station on the IEA 15 MW cuts.
+that join nothing, on several blade cuts.
 
 **Evidence.** As SM-013.
 
@@ -686,8 +677,7 @@ element. Superseded by the conforming mesh (SM-013).
 **Status:** Open, found 2026-12-15 ([#301](https://github.com/samhughes-fea/anisotropic-section-model/issues/301)).
 
 **Symptom.** Where webs cross the spar caps and the skin, the strips of
-`SectionMesh.from_thin_walled` overlap and that area is counted twice: 1.5 % of the section
-area at max chord, 2.9 % at 70 % span (IEA 15 MW).
+`SectionMesh.from_thin_walled` overlap and that area is counted twice.
 
 **Evidence.** As SM-013. A Gmsh-fragmented conforming mesh of the same strips removes the
 overlap.
@@ -708,7 +698,7 @@ then no decaying mode, with no warning (every eigenvalue came back as the shift)
 T300/5208 box 0.4 x 0.2 m with 1 mm walls meshed by `from_thin_walled` at four elements per
 wall: 29 dimensions ([45/-45]s) and 39 ([30]4), central flexibility off by 1 % and 87 %,
 0 modes. Also CUS and CAS composite boxes (17), full-layup blade sections with carbon and
-foam (17 to 29) and a three-cell aerofoil (26, flexibility 18 % off).
+foam and a three-cell aerofoil (26, flexibility 18 % off).
 
 **Root cause.** The straight central space was grown chain by chain from the rigid motions:
 each pass solved `E phi = M w_2 - G w_1` for every column of the basis again, kept the

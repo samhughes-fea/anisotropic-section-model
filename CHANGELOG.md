@@ -903,7 +903,7 @@ No default changes, and laminate-constitutive-model 0.14.0 is now the lowest ver
   `read_blade` and `from_windio` read them back. Matrices are about the pitch axis in
   the chord-aligned frame, in BeamDyn's axes (mirrored from the geometry kernel's), and
   the twist takes BeamDyn's sign. New `ThinWalledSection.mass_matrix(reference)`.
-  Checked against the IEA 15 MW windIO and BeamDyn files (1e-12) and in BeamDyn itself
+  Checked against files the package did not write and in BeamDyn itself
   (OpenFAST 4.1.2 and 5.0.0) against `TimoshenkoBeam`; example 07. New `windio` extra
   (PyYAML).
 - **Same-mesh BECAS benchmark** (`benchmarks/becas_same_mesh`, gated by
