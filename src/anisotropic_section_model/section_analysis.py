@@ -939,7 +939,8 @@ class SectionAnalysis:
                    prestress_loads: Optional[Mapping[str, Any]] = None,
                    mode_basis_geometric_tensor: bool = False,
                    mode_basis_brazier: bool = False,
-                   mode_basis_description: str = "carried") -> "SectionAnalysis":
+                   mode_basis_description: str = "carried",
+                   mode_basis_warping: Optional[int] = None) -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -971,6 +972,10 @@ class SectionAnalysis:
         v3.23, R5 section 3.16); the default ``"carried"`` one is a local description about its
         station, with the rates of its matrices (contract v3.13).
 
+        ``mode_basis_warping`` keeps that many axial warping fields in a ``"solid_gbt"`` basis
+        (``solid_mode_basis(n_warping=)``). Sections whose bases are to be joined along a beam
+        need the same number: the smallest any of them has.
+
         ``hygrothermal`` (name -> load, any load ``SolidSectionAnalysis.hygrothermal`` takes)
         fills ``SectionAnalysis.hygrothermal`` with each load's free beam and, with a
         ``mode_basis``, ``mode_basis.loads`` with its load vectors (contract v3.7).
@@ -989,11 +994,11 @@ class SectionAnalysis:
                                      loads=dict(hygrothermal) if hygrothermal else None,
                                      geometric=mode_basis_geometric, prestress_loads=prestress_loads,
                                      geometric_tensor=mode_basis_geometric_tensor, brazier=mode_basis_brazier,
-                                     description=mode_basis_description)
+                                     description=mode_basis_description, n_warping=mode_basis_warping)
         elif (mode_basis_geometric or prestress_loads or mode_basis_geometric_tensor or mode_basis_brazier
-                or mode_basis_description != "carried"):
+                or mode_basis_description != "carried" or mode_basis_warping is not None):
             raise ValueError("mode_basis_geometric, mode_basis_geometric_tensor, mode_basis_brazier, "
-                             "mode_basis_description and prestress_loads need a mode_basis")
+                             "mode_basis_description, mode_basis_warping and prestress_loads need a mode_basis")
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)

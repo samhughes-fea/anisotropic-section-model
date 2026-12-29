@@ -140,10 +140,11 @@
   Taper is solved to first order, or to second order for the 6 × 6, stresses and their derivatives
   (`taper_order=2`, [R9](../r/R9_pretwist_taper.md) section 3.6). Prestress and spin act on the
   undeformed section: centrifugal untwist is the beam code's.
-- **Known defects.** The [bug log](../d/D6_bug_log.md) lists the open ones. One matters when you
-  give a tapered blade to a beam code: a `"solid_gbt"` mode basis can change its number of fields
-  between neighbouring stations, and `align_mode_basis` then refuses the pair
-  ([SM-028](../d/D6_bug_log.md#sm-028)). Use the `"beam"` or `"spectral"` basis there.
+- **Known defects.** The [bug log](../d/D6_bug_log.md) lists the open ones.
+- **Numbers of fields along a blade.** A `"solid_gbt"` mode basis can have one warping field fewer
+  where that field vanishes, and `align_mode_basis` then refuses the pair. Its message gives the number to build
+  every station with (`n_warping=`, or `mode_basis_warping=` of `SectionAnalysis.from_solid`). Layup
+  derivatives do not take that number.
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).

@@ -51,7 +51,7 @@ requests.
 | [SM-024](#sm-024) | solid engine | A tapered mode basis's stiffness is not usable along a span: 12 % off with its rates over a member, 2 to 4 % per element | Fixed | #433 | 0.23.0 |
 | [SM-025](#sm-025) | solid engine | A temperature or moisture gradient through the walls is misread on a `WallMesh` section | Fixed | #418 | 0.22.0 |
 | [SM-026](#sm-026) | solid engine | Curved walls drawn as many straight ones do not converge on a pretwisted `WallMesh` section | Fixed | #442 | 0.22.0 |
-| [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Open | – | – |
+| [SM-028](#sm-028) | solid engine | A solid-GBT mode basis changes its number of fields between neighbouring stations | Fixed | #530 | – |
 | [SM-029](#sm-029) | solid engine | A heated section that turns along a tapered beam gets a false twist | Fixed | #457 | 0.23.0 |
 | [SM-030](#sm-030) | solid mesh | A layer's fibre rule is ignored without a warning (its plies keep their laminate's angle) | Fixed | #495 | 0.24.0 |
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
@@ -1675,20 +1675,54 @@ and `test_a_round_tube_drawn_by_a_face_is_the_solid_tube`.
 
 ### SM-028
 
-**Status:** Open, found 2026-12-26 ([#431](https://github.com/samhughes-fea/anisotropic-section-model/issues/431)).
+**Status:** Fixed in #530, found 2026-12-26 ([#431](https://github.com/samhughes-fea/anisotropic-section-model/issues/431)).
+
+**Affected versions.** All with the `"solid_gbt"` mode basis, up to 0.25.0.
 
 **Symptom.** `solid_mode_basis(kind="solid_gbt")` drops a pair of fields where a Saint-Venant
 warping column happens to vanish, so two neighbouring stations can carry different numbers of
 fields and `align_mode_basis` refuses them.
 
+**Effect on results.** None wrong: the pair is refused with an error. Each section's own matrices
+are right with either number of fields.
+
 **Evidence.** A 0.3 × 0.12 m box of two 1 mm plies at 30° (`elements_along=4`, two modes) has 28
-fields; with its depth scaled by 0.96 to 0.999 or 1.001 to 1.04 it has 30. The `"beam"` basis has
-12 throughout.
+fields; with its nodes' depth scaled by 0.96 to 0.999 or 1.001 to 1.04, which makes the flanges
+thinner or thicker than the webs, it has 30. The `"beam"` basis has 12 throughout.
+`tests/test_mode_basis_alignment.py` builds these sections.
 
-**Root cause.** `cross_section_modes._orthonormal` keeps the directions of the warping above
-1e-10 of the largest; at that depth one falls below it, and its Poisson companion with it.
+**Root cause.** The box has six Saint-Venant warping fields. Where its walls are equally thick, one is a
+combination of the others but for 1e-6 of its size, and changes sign there; it is 1.7e-3 at a scale
+of 1.04. `cross_section_modes._orthonormal` drops a direction below 1e-5 (1e-10 in the Gram
+matrix), and its Poisson companion goes with it. No tolerance cures this. With a lower one the field
+is kept at every depth, but about the depth where it vanishes it is another field: the bases of 0.999
+and 1.0 then match by 0.49 only, and the twist's ply-angle derivative of a beam of 15° plies is off by a factor of 3.
 
-**Workaround.** The `"beam"` or `"spectral"` basis, or a slightly different mesh.
+**Fix.** The number is the caller's to fix along a beam. `solid_mode_basis(n_warping=)` and
+`SectionAnalysis.from_solid(mode_basis_warping=)` keep that many warping fields, the best determined
+ones (R5 section 3.6), and `align_mode_basis` says in its refusal which number to give. The rate
+of the fields in a rebuilt basis (R5 section 3.16) takes the station's own number at the stations either
+side, so it is no longer refused at such a depth. The defaults, and with them every result, are unchanged.
+
+**Verification.** `tests/test_mode_basis_alignment.py::test_a_vanishing_warping_field_leaves_the_number_of_fields`
+(numerics: with five warping fields the box has 28 fields at all nine depths, and the bases of 0.999, 1.0
+and 1.001 match by more than 0.999), `test_a_vanishing_warping_field_on_a_rebuilt_basis` and
+`test_number_of_warping_fields_in_the_contract_and_its_refusals`. Examples 43, 51 and 54 give the same results before
+and after, to the round-off between two runs.
+
+**Why the tests missed it.** They joined stations of boxes drawn anew at each size, whose walls stay
+equally thick, and only with the `"beam"` and `"spectral"` bases. A box scaled in one direction was
+tested on balanced walls only.
+
+**Similar code.** The thin-walled `CrossSectionModes` drops directions by the same tolerance; its field count goes
+into the GBT matrices, where the beam code fills a missing field with zeros, so nothing is
+refused. `SolidCrossSectionModes` gives the GBT matrices of the 2D mesh the same way. A round tube's solid GBT fields
+have the same symptom from another cause, round-off
+([#529](https://github.com/samhughes-fea/anisotropic-section-model/issues/529), open).
+
+**Left.** Layup derivatives of a basis with `n_warping` are not built (`mode_basis_derivative` gives the default
+basis').
+
 ### SM-029
 
 **Status:** Fixed in #457, found 2026-12-26 ([#456](https://github.com/samhughes-fea/anisotropic-section-model/issues/456)).

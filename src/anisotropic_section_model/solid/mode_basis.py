@@ -701,10 +701,11 @@ def _projected(Kxx, Kxs, Kss, Phi: npt.NDArray[np.float64],
     return 0.5 * (K + K.T)
 
 
-def _fields(analysis, ops: _Operators, kind: str, n_modes: int):
+def _fields(analysis, ops: _Operators, kind: str, n_modes: int, n_warping: Optional[int] = None):
     """The non-rigid fields of a basis (n_full, n - 6), the kinds and taxonomy names of all
     its fields and, for the ``"spectral"`` basis, the eigenvalue data of each decaying field
-    by its index among the non-rigid ones."""
+    by its index among the non-rigid ones. ``n_warping`` keeps that many of the
+    ``"solid_gbt"`` basis' axial warping fields at most, the best determined ones."""
     extra: Dict[int, dict] = {}
     G = ops.metric
     P = ops.plane
@@ -731,6 +732,8 @@ def _fields(analysis, ops: _Operators, kind: str, n_modes: int):
         if not 0 <= n_modes <= modes.n_modes:
             raise ValueError(f"asked for {n_modes} distortional modes; the section has {modes.n_modes}")
         Om = np.asarray(T @ modes._warping)
+        if n_warping is not None:                       # they come in rising order of their share
+            Om = Om[:, max(Om.shape[1] - int(n_warping), 0):]
         S = np.asarray(modes._poisson)
         D = np.asarray(T @ modes._modes[1][:, :n_modes])
         U = np.asarray(T @ modes._modes[2][:, :n_modes])
@@ -764,8 +767,8 @@ def _fields(analysis, ops: _Operators, kind: str, n_modes: int):
     return E, kinds, taxa, extra
 
 
-def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDArray[np.float64]
-                 ) -> npt.NDArray[np.float64]:
+def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDArray[np.float64],
+                 n_warping: Optional[int] = None) -> npt.NDArray[np.float64]:
     """``Phi_x`` (n_full, n): the rate along a tapered beam, at fixed material point, of the
     fields each station's own basis has (R5 section 3.16).
 
@@ -775,7 +778,8 @@ def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDAr
     given the turn along the beam that ``align_mode_basis`` gives neighbouring stations: it
     makes ``S_ref S^T + eps I`` symmetric (``S`` the fields' ``mode_moments``), so with ``S_x``
     their rate the turn ``W`` (skew) solves ``W P + P W = S S_x^T - S_x S^T``,
-    ``P = S S^T + eps I``."""
+    ``P = S S^T + eps I``. ``n_warping`` is the number of axial warping fields in ``E``: a
+    station that has more of them gives as many (D6 SM-028)."""
     from anisotropic_section_model.gbt_alignment import _REG
 
     V = analysis.taper_rates
@@ -791,7 +795,7 @@ def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDAr
     for step in (h, -h):
         there = analysis._moved(step)
         station = _station(there)
-        F = _fields(station, _Operators(station), kind, n_modes)[0]
+        F = _fields(station, _Operators(station), kind, n_modes, n_warping)[0]
         cosine = 0.0
         if F.shape[1] == E.shape[1]:
             U, c, Vt = np.linalg.svd(GE.T @ F)
@@ -800,7 +804,8 @@ def _fields_rate(analysis, ops: _Operators, kind: str, n_modes: int, E: npt.NDAr
             raise ValueError(
                 f"the {kind!r} basis does not continue along the taper: a step of {step:.3g} along the beam gives "
                 f"{F.shape[1]} non-rigid fields for this station's {E.shape[1]}, with a lowest cosine of "
-                f"{cosine:.2f} between them; change the number of modes or use the 'beam' basis")
+                f"{cosine:.2f} between them; change the number of modes or of warping fields (n_warping) or use "
+                "the 'beam' basis")
         F = F @ (U @ Vt).T
         moved.append(F)
         moments.append(mode_moments(station, F))
@@ -834,7 +839,8 @@ def _exact_translations(A: npt.ArrayLike, rates: Sequence[float], axes: Tuple[in
 def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
                      loads: Optional[Mapping[str, Any]] = None, *, geometric: bool = False,
                      prestress_loads: Optional[Mapping[str, Any]] = None, geometric_tensor: bool = False,
-                     brazier: bool = False, description: str = "carried") -> ModeBasis:
+                     brazier: bool = False, description: str = "carried",
+                     n_warping: Optional[int] = None) -> ModeBasis:
     """The ``ModeBasis`` of a ``SolidSectionAnalysis`` (engine frame); see the module docstring.
 
     ``n_modes`` is the number of distortional modes of the ``"solid_gbt"`` basis (0 to
@@ -863,6 +869,11 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
     per station (``ModeBasis.description``); ``"carried"`` (the default) keeps the station's
     fields on the material points, with the rates of the matrices. It changes nothing on a
     prismatic section.
+
+    ``n_warping`` keeps that many of the ``"solid_gbt"`` basis' axial warping fields, the best
+    determined ones; ``None`` (the default) keeps all the section has. A section's number can
+    change along a beam where one of them vanishes, and ``align_mode_basis`` joins bases of
+    one number only: give every section the smallest number any of them has (R5 section 3.6).
     """
     if kind not in BASIS_KINDS:
         raise ValueError(f"unknown basis kind {kind!r}; expected one of {BASIS_KINDS}")
@@ -870,13 +881,18 @@ def solid_mode_basis(analysis, kind: str = "beam", n_modes: int = 0,
         raise ValueError(f"unknown description {description!r}; expected one of {DESCRIPTIONS}")
     if kind != "beam" and analysis.taper_rates is not None:
         analysis.mesh.require("a mode basis with decaying modes on a tapered section")
+    if n_warping is not None and (kind != "solid_gbt" or n_warping < 0):
+        raise ValueError("n_warping is a number of axial warping fields (0 or more) of the 'solid_gbt' basis")
     ops = _Operators(analysis)
     G = ops.metric
     P = ops.plane
-    E, kinds, taxa, extra = _fields(analysis, ops, kind, n_modes)
+    E, kinds, taxa, extra = _fields(analysis, ops, kind, n_modes, n_warping)
+    warping = kinds.count("gbt_warping")
+    if n_warping is not None and warping < n_warping:
+        raise ValueError(f"asked for {n_warping} axial warping fields; the section has {warping}")
     Phi = np.hstack([P, E])
     rebuilt = ops.tapered and description == "rebuilt"
-    Phi_x = _fields_rate(analysis, ops, kind, n_modes, E) if rebuilt else None
+    Phi_x = _fields_rate(analysis, ops, kind, n_modes, E, warping) if rebuilt else None
     full = ops.full
     K = _projected(full["xx"], full["xs"], full["ss"], Phi, Phi_x)
     M = Phi.T @ (full["M"] @ Phi)
