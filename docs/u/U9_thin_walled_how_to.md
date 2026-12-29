@@ -85,7 +85,8 @@ rigid = ThinWalledSection(points, section.walls, wall_bending="restrained")
 Keep the default, unless you compare with textbook shear flow, which is `"restrained"`. The engine class
 `ThinWalledSectionAnalysis` calls the option `hoop=`.
 
-Where a web stands on a thick cap, the section points put part of the web inside the cap. With
+Where a web stands on a thick cap, the section points put part of the web inside the cap. Where a thick skin is drawn on its
+outside, its laminates do not meet at the corners, and the section is a few per cent too soft in torsion ([U7](U7_limitations.md)). With
 `junctions="faces"` each wall ends where its own material does (R2 section 3.11):
 
 ```python
@@ -199,6 +200,7 @@ sa = SectionAnalysis.from_thin_walled(stations[2], gbt_modes=2,
 sa.tapered                                               # True: the 6 x 6 has the taper's coupling too
 ```
 
+A section that keeps its shape takes `gbt=True` in place of `gbt_modes`. An open one needs its neighbours then too, since its warping changes along the beam.
 All five stations must use the same fixed section axes. At the end of a beam repeat the end station. The coupling of the taper is in the result, so
 `with_taper` refuses it.
 
