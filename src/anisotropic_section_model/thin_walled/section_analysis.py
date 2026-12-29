@@ -368,6 +368,9 @@ class ThinWalledSectionAnalysis:
         if junctions not in JUNCTION_OPTIONS:
             raise ValueError(f"junctions must be one of {JUNCTION_OPTIONS}, got {junctions!r}")
         self.junctions = junctions
+        #: the section as it was given; ``section`` has the pieces of a wall slid onto its own material
+        #: (``junctions="faces"``, ``thin_walled.junctions.trimmed_walls``)
+        self._drawn = section
         #: the breaks, stands and foot nodes given by another station (``_joined_as``)
         self._joints_of: Optional[Tuple[Dict, Dict, Dict]] = None
         if junctions == "faces":
@@ -375,9 +378,12 @@ class ThinWalledSectionAnalysis:
                 raise NotImplementedError('junctions="faces" needs hoop="deformable" (or "restrained", the section '
                                           'under the GBT modes): with hoop="free" a section rigid in its plane is '
                                           "textbook shear flow, whose walls run to the section points")
-            from anisotropic_section_model.thin_walled.junctions import wall_ends
+            from anisotropic_section_model.thin_walled.junctions import trimmed_walls
 
-            self._ends = wall_ends(section, self.laminates)
+            trimmed = trimmed_walls(section, self.laminates)
+            trimmed.warn(stacklevel=2)
+            self.section, self._ends = trimmed.section, trimmed.ends
+            section = self.section
         else:
             from anisotropic_section_model.thin_walled.junctions import WallEnd
 
@@ -470,21 +476,37 @@ class ThinWalledSectionAnalysis:
                 if end.host is None:
                     continue
                 host = sec.wall(end.host)
-                pid = w.end if e else w.start
+                joint = w.end if e else w.start
+                pid = joint if end.near is None else end.near
                 s = float(end.lean) if host.start == pid else sec.length(host) - float(end.lean)
                 s0, s1 = self.wall_span(host.wall_id)
                 gap = 0.02 * (s1 - s0) / self.n_sub
                 if s0 + gap < s < s1 - gap:
                     feet.append((w.wall_id, e, host.wall_id, s, gap))
+                    continue
+                # beside a point between two pieces of the wall under it, the end hangs from that point
+                side = int(s > 0.5 * (s0 + s1))
+                point = host.end if side else host.start
+                if point != joint and end.lean > 0.0 and self._runs_on(point):
+                    self._stands[(w.wall_id, e)] = (host.wall_id, -1 if side else 0)
         for _, _, under, s, gap in feet:
             ends = self._breaks[under]
             if np.min(np.abs(ends - s)) > gap:
                 self._breaks[under] = np.sort(np.append(ends, s))
         for wall_id, e, under, s, _ in feet:
             self._stands[(wall_id, e)] = (under, int(np.argmin(np.abs(self._breaks[under] - s))))
+        self._stands = {key: (under, i % len(self._breaks[under])) for key, (under, i) in self._stands.items()}
         for under, ends in self._breaks.items():
             even = np.linspace(ends[0], ends[-1], self.n_sub + 1)
             self._foot_nodes[under] = [i for i, s in enumerate(ends) if np.min(np.abs(even - s)) > 1e-12 * ends[-1]]
+
+    def _runs_on(self, pid: int) -> bool:
+        """Whether section point ``pid`` lies between two walls, and no more, that carry on into each other."""
+        from anisotropic_section_model.thin_walled.junctions import CARRY_ON
+
+        out = [self.section.tangent(w) * (1.0 if w.start == pid else -1.0) for w in self.section.walls
+               if pid in (w.start, w.end)]
+        return len(out) == 2 and float(out[0] @ out[1]) <= -np.cos(np.radians(CARRY_ON))
 
     def _joined_as(self, joints: "Joints", other: Optional["ThinWalledSectionAnalysis"] = None
                    ) -> "ThinWalledSectionAnalysis":
@@ -493,11 +515,11 @@ class ThinWalledSectionAnalysis:
         neighbour that has them already, the same feet have a node under them too, on the same wall and
         in the same element. Two stations of a beam need that to be compared unknown by unknown
         (``thin_walled.gbt_taper``); each keeps its own faces and lengths."""
-        from anisotropic_section_model.thin_walled.junctions import wall_ends
+        from anisotropic_section_model.thin_walled.junctions import trimmed_walls
 
-        sec = self.section
-        c = type(self)(sec, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
-        c._ends = wall_ends(sec, self.laminates, joints)
+        c = type(self)(self._drawn, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
+        c.section, c._ends, _ = trimmed_walls(self._drawn, self.laminates, joints)
+        sec = c.section
         if other is None:
             c._build_dofs()
             return c
@@ -512,8 +534,12 @@ class ThinWalledSectionAnalysis:
                     if stand == (w.wall_id, i):
                         end = c._ends[wall_id][e]
                         web = sec.wall(wall_id)
-                        lean = 0.0 if end.host is None else float(end.lean)
-                        feet.append(lean if w.start == (web.end if e else web.start) else sec.length(w) - lean)
+                        foot = sec.points[web.end if e else web.start]
+                        if end.host is not None:
+                            under = sec.wall(end.host)
+                            near = (web.end if e else web.start) if end.near is None else end.near
+                            foot = sec.points[near] + (float(end.lean) if under.start == near else -float(end.lean)) * sec.tangent(under)
+                        feet.append(float((foot - sec.points[w.start]) @ sec.tangent(w)))
                 gap = 0.02 * (s1 - s0) / self.n_sub
                 ends = np.insert(ends, i, np.clip(np.mean(feet), ends[i - 1] + gap, ends[i] - gap))
             breaks[w.wall_id] = ends
@@ -691,7 +717,9 @@ class ThinWalledSectionAnalysis:
         if (w.wall_id, e) in self._stands:        # from the node under it on the wall it stands on
             host, i = self._stands[(w.wall_id, e)]
             under = self.section.wall(host)
-            p = self.section.endpoints(under)[0] + self._breaks[host][i] * self.section.tangent(under)
+            start, far = self.section.endpoints(under)
+            p = (start if i == 0 else far if i == len(self._breaks[host]) - 1
+                 else start + self._breaks[host][i] * self.section.tangent(under))
             a, b = self.section.endpoints(w)
             return (b - float(end.clear) * self.section.tangent(w) if e else a + float(end.clear) * self.section.tangent(w)) - p
         if end.corner:

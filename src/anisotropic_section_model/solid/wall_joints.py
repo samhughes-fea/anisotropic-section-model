@@ -476,8 +476,10 @@ class WallJoints(WallShape):
         for joint, wall_ends in (self._wall_ends() if self.grips else {}).items():
             if joint in self.grips:
                 n = np.array(self.grips[joint][0])
-                under[joint] = next((stack[0], xi) for j, stack, xi in wall_ends
-                                    if abs(n @ self.nodes[2 * j + 1]) > 1.0 - 1e-9)
+                # the wall whose normal is the foot's, or nearest to it where the foot hangs from a point beside
+                off = [round(1.0 - abs(float(n @ self.nodes[2 * j + 1])), 9) for j, _, _ in wall_ends]
+                _, stack, at = wall_ends[off.index(min(off))]
+                under[joint] = (stack[0], at)
         for joint, (normal, grip) in self.grips.items():
             e, xi = under[joint]
             conn = self.elements[e]

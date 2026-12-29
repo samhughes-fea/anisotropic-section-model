@@ -86,6 +86,7 @@ from scipy.linalg import eigh, null_space, qr, solve_continuous_are, solve_trian
 
 from laminate_constitutive_model import FSDTModel
 
+from anisotropic_section_model._mode_sign import mode_signs
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
@@ -171,7 +172,7 @@ class CrossSectionModes:
             raise NotImplementedError("cross-section modes of a section solved with initial_curvature are "
                                       "not available yet; build them on the straight section")
         if analysis.hoop != "restrained":
-            analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
+            analysis = ThinWalledSectionAnalysis(analysis._drawn, analysis.laminates, hoop="restrained",
                                                  n_sub=analysis.n_sub, junctions=analysis.junctions)
         self.analysis = analysis
         self.section = analysis.section
@@ -210,6 +211,13 @@ class CrossSectionModes:
             for k in range(1, len(an._breaks[w.wall_id]) - 1):
                 xy.append(a + an._breaks[w.wall_id][k] * sec.tangent(w))
                 between[(w.wall_id, k)] = len(xy) - 1
+
+        def under(host: int, k: int) -> int:
+            """The node of wall ``host`` that another wall's end stands on."""
+            wall = sec.wall(host)
+            ends = {0: wall.start, len(an._breaks[host]) - 1: wall.end}
+            return node_of_point[ends[k]] if k in ends else between[(host, k)]
+
         self._elements: List[Dict] = []
         self._wall_elements: Dict[int, List[int]] = {}
         for w in sec.walls:
@@ -217,9 +225,12 @@ class CrossSectionModes:
             t, n = sec.tangent(w), sec.normal(w)
             ends = an._breaks[w.wall_id]
             last = len(ends) - 2
-            joints = [between[an._stands[(w.wall_id, e)]] if (w.wall_id, e) in an._stands
+            joints = [under(*an._stands[(w.wall_id, e)]) if (w.wall_id, e) in an._stands
                       else node_of_point[w.end if e else w.start] for e in (0, 1)]
             nodes = [joints[0]] + [between[(w.wall_id, k)] for k in range(1, last + 1)] + [joints[1]]
+            for e, node in enumerate(joints):
+                if (w.wall_id, e) not in an._stands and an._ends[w.wall_id][e].rise:
+                    xy[node] = an._frame_node(w, e * (last + 1))      # a corner's joint is where the mid-planes meet
             self._wall_elements[w.wall_id] = []
             for k in range(last + 1):
                 le = float(ends[k + 1] - ends[k])
@@ -445,7 +456,7 @@ class CrossSectionModes:
             q = X[self._element_dofs(e)]
             peak = np.maximum(peak, np.maximum(np.abs(f["v"] @ q), np.abs(f["w"] @ q)))
         X = X / peak
-        return X * np.sign(X[np.argmax(np.abs(X), axis=0), np.arange(X.shape[1])])
+        return X * mode_signs(X)
 
     @property
     def eigenvalues(self) -> npt.NDArray[np.float64]:
@@ -572,7 +583,7 @@ class CrossSectionModes:
             X = np.zeros((an.n_dof, 0))
         Om = np.hstack([Wsv, X])
         Om = Om / np.abs(Om).max(axis=0)
-        Om = Om * np.sign(Om[np.argmax(np.abs(Om), axis=0), np.arange(Om.shape[1])])
+        Om = Om * mode_signs(Om)
         mu = np.einsum("ik,ij,jk->k", Om, E, Om) / np.einsum("ik,ij,jk->k", Om, A, Om)
         return Om, Wsv.shape[1], mu
 
