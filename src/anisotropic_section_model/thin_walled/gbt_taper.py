@@ -311,7 +311,7 @@ class TaperedCrossSectionModes:
         index = {id(e): k for k, e in enumerate(cm._elements)}
         K = np.zeros((n, n))
         for g in cm.analysis._gauss_points:
-            H, _ = cm._strain_map(g, X, Om, arms=False)
+            H, _ = cm._strain_map(g, X, Om)
             e, xi = cm._locate(g.wall_id, g.position)
             k = index[id(e)]
             r = (1.0 - xi) * rate[k, 0] + xi * rate[k, 1]
@@ -335,7 +335,7 @@ class TaperedCrossSectionModes:
             row = np.zeros(n)
             row[6 + p:o_a], row[o_a + 2 * m:] = Om[dof], s
             K += float(cm.analysis._ends[wall_id][end].shear) * np.outer(row, row)
-        cm._add_arm_stiffness(K, p)
+        K -= cm._lag_work(cm._wall_energy(X, Om), p)
         return 0.5 * (K + K.T)
 
     def _link_rates(self) -> Dict[int, List[Tuple[int, _Array, _Array]]]:
