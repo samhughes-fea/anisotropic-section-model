@@ -457,7 +457,7 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
         dmass = {key: value + float(shift[i]) for i, (key, value) in enumerate(dmass.items())}
     dK8, dI = None, 0.0
     if benscoter:
-        dK8, dI = _benscoter_derivative(an, param.laminate_id, dlaw, dmx, dm, (P0, P1, W0, W1),
+        dK8, dI = _benscoter_derivative(an, param.laminate_id, dlaw, dwall, dmx, dm, (P0, P1, W0, W1),
                                         (dP0, dP1, dW0, dW1), dK)
     dH = None
     if geometric:
@@ -645,7 +645,7 @@ def _torsional_warping_derivative(an, dmx) -> np.ndarray:
     return _solve(_bordered(an._matrices["E"], an._torsion_constraint), rhs)
 
 
-def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
+def _benscoter_derivative(an, laminate_id, dlaw, dwall, dmx, dm, sol, dsol, dKs):
     """``(d benscoter_stiffness, d warping_inertia)``, right-handed (module docstring, step 5)."""
     from anisotropic_section_model.thin_walled.section_analysis import _grown_moments, _mass_moments
 
@@ -671,6 +671,8 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
             db += g.weight * (M.T @ dlaw @ a)[:, 0]
     dc = np.linalg.solve(G3, db - dG3 @ c)
 
+    curved = _curved_lag_derivative(an, domega, laminate_id, dwall)
+
     def dfield(g):
         """``d`` of ``an._benscoter_field(g)``: ``omega`` and its slopes along and through the wall."""
         t_y, t_z = g.normal[1], -g.normal[0]
@@ -679,7 +681,8 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
         out[1, 0] = float(g.B_local[1] @ domega[g.dofs]) - (dc[1] * t_z - dc[2] * t_y)
         out[0, 1] = float(g.Nx_local[0] @ domega[g.dofs]) - (dc[0] + dc[1] * z - dc[2] * y)
         out[2, 1] = -float(an._rigid_axial_field(g)[2] @ dc)
-        out[3, 0] = an._turning[g.wall_id] * float(g.B_local[1] @ domega[g.dofs])
+        d_shear, out[3, 0] = curved(g)
+        out[1, 0] += d_shear
         return out
 
     U = an._benscoter_response
@@ -972,13 +975,13 @@ def _uniform_warping_derivative(modes, d: SectionDerivative, dK00, dS, Om, dOm) 
 
 def _twist_of_modes_derivative(modes, flexibility, dtwist, dM0, Om, dOm) -> np.ndarray:
     """The derivative of ``CrossSectionModes._twist_of_modes``; ``dtwist`` that of ``_twist_carried``, ``flexibility`` the 6 x 6's."""
-    from anisotropic_section_model.thin_walled.warping_lag import SAME_WARPING
+    from anisotropic_section_model.thin_walled.warping_lag import SAME_WARPING, unit_energy
 
     out = dtwist @ Om + modes._twist_carried[0] @ dOm
     k = modes.n_sv_warping
     if k > len(modes._twist_warping[3]) > 0:
-        S = np.linalg.inv(modes.analysis.stiffness)
-        scale = 1.0 / np.sqrt(np.diag(S))
+        S = modes.analysis.flexibility
+        scale = unit_energy(S)
         d_scale = -0.5 * scale**3 * np.diag(flexibility)
         M, dM = modes._uniform_amplitudes[0] * scale, dM0 * scale + modes._uniform_amplitudes[0] * d_scale
         inv = np.linalg.pinv(M, rcond=SAME_WARPING)
@@ -988,33 +991,70 @@ def _twist_of_modes_derivative(modes, flexibility, dtwist, dM0, Om, dOm) -> np.n
     return out
 
 
-def _lag_work_derivative(energy, d_energy, free, d_free, lag, d_lag) -> np.ndarray:
-    """The derivative of ``warping_lag.lag_work`` from the wall energies ``energy`` and ``free`` (of walls without
-    torsion of their own), the lag's matrix and their rates."""
-    from anisotropic_section_model.thin_walled.warping_lag import TWIST_ONLY
+def _curved_lag_derivative(an, domega, laminate_id: int, dlaw):
+    """``d(g)``, the derivative ``(d shear, d less)`` of ``an._curved_lag(g)`` from those of the torsional warping and of the wall's law."""
+    from anisotropic_section_model.thin_walled.section_analysis import _scatter, _solve
 
-    n, p = len(energy), len(lag)
-    rest, b = np.r_[6:6 + p, 6 + 2 * p:n], np.arange(6 + p, 6 + 2 * p)
-    beam, d_beam = np.zeros((n, 6)), np.zeros((n, 6))
-    beam[:6], beam[b], d_beam[b] = np.eye(6), -lag[:, :6], -d_lag[:, :6]
-    on, d_on = np.zeros((n, p)), np.zeros((n, p))
-    on[:6], d_on[:6] = beam.T @ energy[:, b], d_beam.T @ energy[:, b] + beam.T @ d_energy[:, b]
-    at = np.ix_(rest, b)
-    fb, d_fb = beam.T @ free[:, b], d_beam.T @ free[:, b] + beam.T @ d_free[:, b]
-    vs, d_vs = free[rest] @ beam, d_free[rest] @ beam + free[rest] @ d_beam
+    closed, w = an.junctions == "points", an._layer_closure
+    own = {wall.wall_id for wall in an.section.walls if wall.laminate_id == laminate_id}
 
-    def norm(E, dE):
-        half = beam.T @ E @ d_beam
-        return beam.T @ E @ beam, half + half.T + beam.T @ dE @ beam
+    def layer(g):
+        """``an._layer(g)``, the length of the line per length of the layer, the jumps' shear, and the derivatives of the five."""
+        (arm, shear, turning), T = an._layer(g), an._turning[g.wall_id]
+        d_arm = float(dlaw[3, 1] - arm * dlaw[1, 1]) / float(g.K[1, 1]) if g.wall_id in own else 0.0
+        d_shear, longer = float(g.B_local[1] @ domega[g.dofs]) - 2.0 * d_arm, 1.0 + turning * arm
+        jump, d_jump = T * arm * (shear + arm), T * (d_arm * (shear + arm) + arm * (d_shear + d_arm))
+        return (arm, shear, turning, longer, jump), (d_arm, d_shear, turning**2 * d_arm, longer**2 * T * d_arm, d_jump)
 
-    ss, d_ss = norm(free, d_free)
-    whole, d_whole = norm(energy, d_energy)
-    ss, d_ss = ss + TWIST_ONLY * np.diag(np.diag(whole)), d_ss + TWIST_ONLY * np.diag(np.diag(d_whole))
-    x = np.linalg.solve(ss, fb)
-    on[rest] = energy[at] - free[at] + vs @ x
-    d_on[rest] = d_energy[at] - d_free[at] + d_vs @ x + vs @ np.linalg.solve(ss, d_fb - d_ss @ x)
+    dw = np.zeros(an.n_dof)
+    if closed and w.any():
+        K, b = [], np.zeros(an.n_dof)
+        for g in an._gauss_points:
+            (_, _, _, longer, jump), (_, _, _, d_longer, d_jump) = layer(g)
+            B, k = g.B_local[1], float(g.K[1, 1])
+            dk = float(dlaw[1, 1]) if g.wall_id in own else 0.0
+            K.append((g.dofs, g.weight * k * longer * np.outer(B, B)))
+            b[g.dofs] -= g.weight * ((dk * longer + k * d_longer) * (jump + float(B @ w[g.dofs])) + k * longer * d_jump) * B
+        dw[1:] = _solve(_scatter(an.n_dof, K)[1:, 1:], b[1:])
+
+    def rates(g) -> Tuple[float, float]:
+        (arm, shear, turning, longer, jump), (d_arm, d_shear, d_turning, d_longer, d_jump) = layer(g)
+        gap = float(g.B_local[1] @ w[g.dofs]) + (jump if closed else 0.0)
+        d_gap = float(g.B_local[1] @ dw[g.dofs]) + (d_jump if closed else 0.0)
+        closing, d_closing = gap * longer, d_gap * longer + gap * d_longer
+        less = (shear + closing) * turning
+        d_less = (d_shear + d_closing) * turning + (shear + closing) * d_turning
+        return d_closing - d_arm * less - arm * d_less, d_less
+
+    return rates
+
+
+def _lag_work_derivative(loose, d_loose, works, d_works, lag, d_lag) -> np.ndarray:
+    """Derivative of ``warping_lag.lag_work``. ``loose``: the energy of the walls' own torsion, ``energy - free`` there. ``works``: its ``own``, ``on`` and
+    ``growth``. Each with its derivative after it, and the size of the section forces held."""
+    from anisotropic_section_model.thin_walled.warping_lag import NOT_CARRIED
+
+    (own, on, growth), (d_own, d_on, d_growth) = works, d_works
+    n, p = len(loose), len(lag)
+    b = np.arange(6 + p, 6 + 2 * p)
+    at = np.r_[:6, b]
+
+    def rest(work, d_work):
+        out, d_out = work.copy(), d_work.copy()
+        out[:, b] = d_out[:, b] = 0.0
+        out[:, :6] -= work[:, b] @ lag[:, :6]
+        d_out[:, :6] -= d_work[:, b] @ lag[:, :6] + work[:, b] @ d_lag[:, :6]
+        return out, d_out
+
+    uniform, d_uniform = rest(on, d_on)
+    uniform[:, at] += growth @ lag
+    d_uniform[:, at] += d_growth @ lag + growth @ d_lag
+    torsion, d_torsion = rest(loose[b], d_loose[b])
+    ridge = own + NOT_CARRIED * np.eye(6)
+    x = np.linalg.solve(ridge, on[:, b] - growth)
+    dx = np.linalg.solve(ridge, d_on[:, b] - d_growth - d_own @ x)
     work = np.zeros((n, n))
-    work[:, np.r_[:6, b]] = d_on @ lag + on @ d_lag
+    work[:, at] = (d_torsion.T + d_uniform.T @ x + uniform.T @ dx) @ lag + (torsion.T + uniform.T @ x) @ d_lag
     return work + work.T
 
 
@@ -1025,7 +1065,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     with ``dH`` the strains of the derivatives of the distortional modes (``_mode_derivative``)
     and of the warping modes (``_warping_derivative``).
     """
-    from anisotropic_section_model.thin_walled.warping_lag import without_torsion
+    from anisotropic_section_model.thin_walled.warping_lag import uniform_strains, unit_energy, without_torsion
 
     param = d.parameter
     an = modes.analysis
@@ -1047,6 +1087,10 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     if d.beam_strains is None or d.warping_fields is None:
         raise ValueError("the GBT derivative needs a section_derivative that carries its warping fields and beam strains")
     mx, dmx, sol = an._matrices, _assemble(an, {param.laminate_id: dlaw4}), an._solution
+    size = unit_energy(sol["flexibility"])[:, None]
+    if not size.all():
+        raise ValueError("the walls carry no shear force in some direction (a flat strip, for example), and the GBT stiffness of such a section has no "
+                         "layup derivative here: take differences of rebuilt sections")
     dG = np.zeros((3, 3))
     dG[:, :2] = (dmx["Q"].T @ sol["P1"] + mx["Q"].T @ d.beam_strains[1]
                  + dmx["Ly"].T @ sol["W1"] + mx["Ly"].T @ d.warping_fields[1])[3:6, 3:5]
@@ -1059,6 +1103,7 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
 
     # the twist of the warping amplitudes' lag (modes._twist_lag), and the energies that modes._lag_work takes
     domega = _torsional_warping_derivative(an, dmx)[:an.n_dof]
+    curved = _curved_lag_derivative(an, domega, param.laminate_id, dlaw4)
     at, lag, kxs, d_lag, dkxs = np.r_[:6, 6 + p:6 + 2 * p], np.zeros((0, 6)), np.zeros(6), np.zeros((0, 6)), np.zeros(6)
     if p:
         lag, kxs = modes._warping_lag(p), modes._twist_lag(p)
@@ -1071,6 +1116,8 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dkxs = -(d_modes @ lag + modes._twist_of_modes[:p] @ d_lag)
     energy, free, d_free = np.zeros((nE, nE)), np.zeros((nE, nE)), np.zeros((nE, nE))
     d_energy = np.zeros((nE, nE))
+    rate_of = {"P0": d.beam_strains[0], "P1": d.beam_strains[1], "W0": d.warping_fields[0], "W1": d.warping_fields[1]}
+    works, d_works = ([np.zeros((6, 6)), np.zeros((6, nE)), np.zeros((6, p))] for _ in range(2))   # warping_lag.uniform_work, and its rate
 
     def frame(g, Xm, Om_, ex, xi):
         Pi, _ = modes._displacement_map(g, Xm, Om_)
@@ -1083,10 +1130,12 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         law = modes._laws[lid]
         H, ex = modes._strain_map(g, X, Om)
         dH, _ = modes._strain_map(g, dX, dOm)
-        part = an._warping_twist_at(g)
-        H[4, at] -= part * kxs                            # the lag's twist, back in below
+        shear, less = an._curved_lag(g)
+        d_shear, d_less = curved(g)
+        rows, part = np.ix_([1, 4], at), np.array([-shear, 1.0 - less])
+        H[rows] -= np.outer(part, kxs)                    # the lag's twist, back in below
+        dH[rows] -= np.outer(part, kxs)
         dH[:, :6] = 0.0                                   # the rigid fields do not change
-        dH[4, at] = 0.0
         dH[:, 3:6] = H[:, 3:6] @ d_reach
         dH[2, 6:6 + p] += (g.Y[2, 3:6] @ turn) * (dtwist @ Om) + (g.Y[2, 3:6] @ dturn) * (twist @ Om)
         xi = modes._locate(g.wall_id, g.position)[1]
@@ -1096,19 +1145,28 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dH[2, 6 + 2 * p:6 + 2 * p + m] -= rates["w"] @ q
         dH[4, 6 + 2 * p + m:o_a] -= (rates["w_s"] + rates["th"]) @ q
         dH[3, o_a:] -= rates["th_s"] @ q
-        H[4, at] += part * kxs
-        dH[4, at] += part * dkxs - an._turning[g.wall_id] * float(g.B_local[1] @ domega[g.dofs]) * kxs
+        H[rows] += np.outer(part, kxs)
+        dH[rows] += np.outer(part, dkxs) + np.outer([-d_shear, -d_less], kxs)
         loose, d_loose = without_torsion(law), np.zeros_like(law)
         if own:
-            arm = law[4, 1] / law[1, 1]
-            flow = law[4] - arm * law[1]
-            d_flow = dlaw[4] - arm * dlaw[1] - (dlaw[4, 1] - arm * dlaw[1, 1]) / law[1, 1] * law[1]
+            away = law[4, 1] / law[1, 1]
+            flow = law[4] - away * law[1]
+            d_flow = dlaw[4] - away * dlaw[1] - (dlaw[4, 1] - away * dlaw[1, 1]) / law[1, 1] * law[1]
             both = np.outer(d_flow, flow)
             d_loose = dlaw - (both + both.T) / flow[4] + np.outer(flow, flow) * d_flow[4] / flow[4]**2
         for total, rate, stiff, d_stiff in ((energy, d_energy, law, dlaw if own else 0.0 * law), (free, d_free, loose, d_loose)):
             half = dH.T @ stiff @ H
             total += g.weight * H.T @ stiff @ H
             rate += g.weight * (half + half.T + H.T @ d_stiff @ H)
+        u, du = uniform_strains(g, sol), uniform_strains(g, rate_of)
+        stress, d_stress = g.weight * u.T @ loose, g.weight * (du.T @ loose + u.T @ d_loose)
+        grown, d_grown = (g.Z @ x["P1"] + g.B_local @ x["W1"][g.dofs] for x in (sol, rate_of))
+        axial, d_axial = g.weight * g.K[0] @ grown, g.weight * (g.K[0] @ d_grown + (dlaw4[0] @ grown if own else 0.0))
+        for sums, value in ((works, (stress @ u, stress @ H, np.outer(axial, H[0, 6:6 + p]))),
+                            (d_works, (d_stress @ u + stress @ du, d_stress @ H + stress @ dH,
+                                       np.outer(d_axial, H[0, 6:6 + p]) + np.outer(axial, dH[0, 6:6 + p])))):
+            for whole, piece in zip(sums, value):
+                whole += piece
         if modes._shear[lid] > 0.0:
             f = modes._fields(ex, xi)
             gam = f["gam"] @ q
@@ -1144,7 +1202,8 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
                     + np.einsum("ia,ib,e->abe", Pq, Ps, dRs[1]))
     dK += d_energy
     if p:
-        dK -= _lag_work_derivative(energy, d_energy, free, d_free, lag, d_lag)
+        scaled, d_scaled = ([size * w[0] * size.T, size * w[1], size * w[2]] for w in (works, d_works))
+        dK -= _lag_work_derivative(energy - free, d_energy - d_free, scaled, d_scaled, lag, d_lag)
     return 0.5 * (dK + dK.T), 0.5 * (dM + dM.T), (dTX, dTY)
 
 

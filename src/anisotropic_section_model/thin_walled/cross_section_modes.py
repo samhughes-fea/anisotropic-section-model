@@ -89,7 +89,7 @@ from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
 from anisotropic_section_model.thin_walled.warping_lag import (lag_work, twist_of_modes, uniform_amplitudes, uniform_warping,
-                                                                without_torsion)
+                                                                uniform_work, without_torsion)
 
 #: GBT wall strains (5 x 5 law, ``N_ss`` released)
 GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
@@ -557,7 +557,7 @@ class CrossSectionModes:
 
     def _twist_lag(self, p: int) -> npt.NDArray[np.float64]:
         """``kappa_xs`` (6 + p,), the same in every straight wall, of the warping amplitudes' lag per ``[psi6, b]``.
-        On a curve drawn in straight pieces ``ThinWalledSectionAnalysis._warping_twist_at`` times it.
+        A curve drawn in straight pieces is twisted less (``ThinWalledSectionAnalysis._curved_lag``).
 
         The warping varies through a wall by ``-n r_n`` times the twist rate that the amplitudes stand for
         (``_twist_of_modes``), and ``r_n`` changes along the wall by one per unit length. Where the
@@ -575,8 +575,8 @@ class CrossSectionModes:
 
     def _lag_work(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
         """What ``_wall_energy`` counts too much (``warping_lag.lag_work``), per strain of ``stiffness``."""
-        lag = self._warping_lag(Om.shape[1])
-        return lag_work(self._wall_energy(X, Om), self._wall_energy(X, Om, twist_free=True), lag)
+        return lag_work(self._wall_energy(X, Om), self._wall_energy(X, Om, twist_free=True), *uniform_work(self, X, Om, without_torsion),
+                        self._warping_lag(Om.shape[1]))
 
     @cached_property
     def _warping_basis(self) -> Tuple[npt.NDArray[np.float64], int, npt.NDArray[np.float64]]:
@@ -744,11 +744,15 @@ class CrossSectionModes:
         so the work ``V gamma`` is kept instead: the shear flow answers ``(I + G) V`` and,
         conjugate to it, the shear strains ``S = (I + G)^-T``.
         """
-        an = self.analysis
-        m, sol = an._matrices, an._solution
+        return np.linalg.inv(self._shear_flow_share).T
+
+    @cached_property
+    def _shear_flow_share(self) -> npt.NDArray[np.float64]:
+        """``I + G`` (3, 3) of ``_shear_reach``: what the walls' shear flow carries of ``[V_y, V_z, T]``."""
+        m, sol = self.analysis._matrices, self.analysis._solution
         G = np.zeros((3, 3))
         G[:, :2] = (m["Q"].T @ sol["P1"] + m["Ly"].T @ sol["W1"])[3:6, 3:5]
-        return np.linalg.inv(np.eye(3) + G).T
+        return np.eye(3) + G
 
     @cached_property
     def _twist_carried(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
@@ -762,7 +766,7 @@ class CrossSectionModes:
         the shear forces through the shear centre, whose wall moments ``_shear_reach`` counts.
         Zero for a section that does not warp in torsion."""
         W, Psi, A, _ = self._twist_warping
-        E, S = self.analysis._matrices["E"], np.linalg.inv(self.analysis.stiffness)
+        E, S = self.analysis._matrices["E"], self.analysis.flexibility
         q = np.zeros(self._n_field)
         n = self.analysis.n_dof
         if W.shape[1]:
@@ -818,7 +822,8 @@ class CrossSectionModes:
         H[3, o_a + 2 * m:] = -(f["th_s"] @ q)
         H[:, 3:6] = H[:, 3:6] @ self._shear_reach
         if p:
-            H[4, np.r_[:6, 6 + p:o_a]] += self.analysis._warping_twist_at(g) * self._twist_lag(p)
+            shear, less = self.analysis._curved_lag(g)
+            H[np.ix_([1, 4], np.r_[:6, 6 + p:o_a])] += np.outer([-shear, 1.0 - less], self._twist_lag(p))
             if g.arm_shear is not None:
                 H[1, np.r_[:6, 6 + p:o_a]] += g.arm_shear @ self._arm_shear(p)
         return H, e

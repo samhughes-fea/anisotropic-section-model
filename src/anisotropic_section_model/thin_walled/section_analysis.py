@@ -1282,8 +1282,9 @@ class ThinWalledSectionAnalysis:
         """Wall strains (4, 2) of the warping deviation ``d`` and the amplitude gradient ``psi'``."""
         om, om_s = self._omega_at(g)
         warp = np.zeros((4, 2))
-        warp[1, 0] = om_s   # d = psi - phi shears the walls
-        warp[3, 0] = -self._warping_twist_at(g)   # and twists them: its slope through the wall, -r_n, changes along it
+        shear, less = self._curved_lag(g)
+        warp[1, 0] = om_s + shear   # d = psi - phi shears the walls
+        warp[3, 0] = less - 1.0   # and twists them: its slope through the wall, -r_n, changes along it
         warp[0, 1] = om     # psi' stretches them
         warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp
@@ -1293,12 +1294,47 @@ class ThinWalledSectionAnalysis:
         """``{wall id: curvature}`` [1/m] of the curve that the wall is a straight piece of (``line_curvature``)."""
         return line_curvature(self.section)
 
-    def _warping_twist_at(self, g: _GaussPoint) -> float:
-        """How much the torsional warping of a unit twist rate twists the wall at a Gauss point, as a part of the ``1`` of a
-        straight wall: ``1 - gamma / R`` on a curve of radius ``R``, with ``gamma`` the shear of its line (R4 section 3.1). A round
-        tube does not warp, along its wall or through it."""
-        turning = self._turning[g.wall_id]
-        return 1.0 - turning * float(g.B_local[1] @ self._torsion_warping[0][g.dofs] + g.Z[1, 5]) if turning else 1.0
+    def _layer(self, g: _GaussPoint) -> Tuple[float, float, float]:
+        """``(e, gamma, T)`` of the layer whose flow does not twist the wall, at the distance ``e`` from the line: its shear in a
+        unit Saint-Venant twist, and the curvature that it is drawn on. It is the material's, wherever the line is."""
+        arm, turning = float(g.K[3, 1] / g.K[1, 1]) if g.K[1, 1] else 0.0, self._turning[g.wall_id]    # a buried end has no law
+        shear = float(g.B_local[1] @ self._torsion_warping[0][g.dofs] + g.Z[1, 5]) - 2.0 * arm
+        return arm, shear, turning / (1.0 - turning * arm)
+
+    def _jump(self, g: _GaussPoint) -> float:
+        """The shear of a curve's line, in a unit twist rate, by the jumps of the layer's warping where two straight pieces meet, spread along the wall.
+
+        The pieces meet at the line, or at their mid-planes with ``junctions="faces"``. The layer is longer or shorter there by its distance."""
+        arm, shear, _ = self._layer(g)
+        if self.junctions == "faces":
+            arm -= self.laminates[self.section.wall(g.wall_id).laminate_id].offset
+        return self._turning[g.wall_id] * arm * (shear + arm)
+
+    @cached_property
+    def _layer_closure(self) -> npt.NDArray[np.float64]:
+        """``w`` (n_dof,), the warping that relaxes the shear of the jumps (``_jump``) by which the layers of a curve meet (R4.1b)."""
+        K, b = [], np.zeros(self.n_dof)
+        for g in self._gauss_points:
+            arm, _, turning = self._layer(g)
+            stiff = g.weight * float(g.K[1, 1]) * (1.0 + turning * arm)
+            B = g.B_local[1]
+            K.append((g.dofs, stiff * np.outer(B, B)))
+            b[g.dofs] -= stiff * self._jump(g) * B
+        w = np.zeros(self.n_dof)
+        if b.any():       # one amplitude is held: a constant shears no wall
+            w[1:] = _solve(_scatter(self.n_dof, K)[1:, 1:], b[1:])
+        return w
+
+    def _curved_lag(self, g: _GaussPoint) -> Tuple[float, float]:
+        """``(shear, less)``: what a curve adds to the shear of the line, and takes from the twist ``1`` of a straight wall, for the
+        torsional warping of a unit twist rate (R4 section 3.1).
+
+        The walls are straight pieces, and the warping shears their layer (``_layer``) as a straight wall's does. The wall's own twist
+        about that layer is the curve's, ``1 - gamma T``. A round tube does not warp, along its wall or through it."""
+        arm, shear, turning = self._layer(g)
+        closing = (self._jump(g) + float(g.B_local[1] @ self._layer_closure[g.dofs])) * (1.0 + turning * arm)
+        less = (shear + closing) * turning
+        return closing - arm * less, less
 
     @cached_property
     def _benscoter_response(self) -> npt.NDArray[np.float64]:
@@ -1347,7 +1383,7 @@ class ThinWalledSectionAnalysis:
         ``d = psi - phi`` (``psi`` the warping amplitude, ``omega`` the torsional warping
         about the shear centre). Then ``eps_xx += omega psi'``, ``kappa_xx += -r_n psi'`` (the
         warping through the wall's thickness), ``gamma_xs += omega_s d`` and ``kappa_xs -= d``
-        (less on a curve drawn in straight pieces, ``_warping_twist_at``).
+        (less on a curve drawn in straight pieces, ``_curved_lag``).
         The leading 6 x 6 block is ``stiffness``; ``K[6, 6]`` is the warping shear stiffness
         (``G (I_p - J)``-like) and ``K[7, 7]`` is ``warping_constant``.
         """

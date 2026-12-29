@@ -175,8 +175,8 @@ def test_a_round_tube_does_not_warp_and_a_slit_one_twists_as_a_strip():
     strip = 2.0 * np.pi * 4.0e9 * 0.1**3 / 12.0                         # the walls' twisting stiffness, once
     closed, slit = (ThinWalledSectionAnalysis(*_tube(1.0, 48, slit=s)) for s in (False, True))
     assert closed.benscoter_stiffness[6, 6] < 1e-4 * strip
-    assert [closed._warping_twist_at(g) for g in closed._gauss_points] == pytest.approx([0.0] * len(closed._gauss_points), abs=5e-3)
-    assert [slit._warping_twist_at(g) for g in slit._gauss_points] == pytest.approx([1.0] * len(slit._gauss_points), abs=1e-6)
+    assert [1.0 - closed._curved_lag(g)[1] for g in closed._gauss_points] == pytest.approx([0.0] * len(closed._gauss_points), abs=5e-3)
+    assert [1.0 - slit._curved_lag(g)[1] for g in slit._gauss_points] == pytest.approx([1.0] * len(slit._gauss_points), abs=1e-6)
 
 
 def test_layup_derivatives_of_the_warping_shear_of_a_curved_wall():
