@@ -83,6 +83,7 @@ requests.
 | [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Open | – | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Fixed | #603 | Unreleased |
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Fixed | #600 | Unreleased |
+| [GB-024](#gb-024) | GBT | The 2D section's GBT modes bent the walls 1.6 times too much where the twist rate changes, on meshes with mitred corners | Fixed | #599 | Unreleased |
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
@@ -1766,6 +1767,40 @@ so does `align_gbt_pair` where two such sections differ at the station they shar
 
 **Similar code.** Sections with distortional modes and `gbt_neighbours` are right.
 
+### GB-024
+
+**Status:** Fixed, found 2026-12-29 ([#598](https://github.com/samhughes-fea/anisotropic-section-model/issues/598), [#599](https://github.com/samhughes-fea/anisotropic-section-model/pull/599)).
+
+**Affected versions.** 0.11.0 to 0.25.0 (0.11.0, 0.20.0 and 0.25.0 were run). Only the 2D section's GBT modes
+(`SolidCrossSectionModes`, `SectionAnalysis.from_solid(gbt_modes=)`), which are opt-in, on meshes whose station lines
+lean, as beside the mitred corners of `SectionMesh.from_thin_walled`.
+
+**Symptom.** Where the twist rate changes along the beam, the walls bent about 1.6 times too much, without a warning.
+
+**Effect on results.** On an aluminium channel (0.10 m flanges, 0.12 m web, 1, 2 and 4 mm walls) the flanges turned
+against the web by 1.59, 1.60 and 1.58 times the plate-theory value. A 0.5 m cantilever of it under torque, with a rigid tip, had 14 % too little
+distortion at a quarter of its length. The decay rates of example 49's aluminium box move by less than 0.1 %,
+those of its carbon box by up to 0.25 %. The 6 x 6, the mass, stress
+recovery, `solid_mode_basis`, the spectrum and the thin-walled GBT are not affected, nor is anything with zero Poisson's ratio.
+
+**How to reproduce.** The script in [#598](https://github.com/samhughes-fea/anisotropic-section-model/issues/598), which needs no data beyond itself.
+
+**Root cause.** The hoop force of the warping's strain was freed by one hoop strain per wall station. The strain varies
+along the wall, and where the station's line leans it varies across the station too. One value makes the force zero but
+leaves tension at one face and compression at the other: a bending moment on the wall that is not there.
+It does not shrink with the thickness, because the lean and the wall's bending stiffness shrink together.
+
+**Fix.** The freed hoop strain is linear along the wall over each station, `c0 + c1 s`, and still uniform across it (R5 section 3.9).
+
+**Regression test.** `tests/test_solid_gbt_hoop.py::test_restrained_warping_bends_a_mitred_channel_as_plate_theory_says`,
+against the value by hand, within 2 %.
+
+**Why the tests missed it.** They checked that the hoop force is zero, which it was, and the stiffness of a box, whose
+modes this moves by less than 0.1 %. None looked at how the warping bends the walls, or at an open section.
+
+**Similar code.** The rates of a tapered section (`stiffness_rate`) use the same strains and are fixed with it. The
+Benscoter warping of the 2D section frees no hoop strain. The thin-walled modes have no stations across the wall.
+
 ### GB-025
 
 **Status:** Open, found 2026-12-29 ([#602](https://github.com/samhughes-fea/anisotropic-section-model/issues/602)).
@@ -1843,7 +1878,6 @@ matrices take six.
 **Test of the way round.** `tests/test_gbt_angled_caps.py::test_all_shear_lag_modes_twist_as_laminated_plates`; of the warning, `test_too_few_shear_lag_modes_warn` and `test_harmless_sections_stay_quiet` there.
 
 **Similar code.** The Benscoter beam has one warping field. Not looked at on such sections.
-
 
 ## Closed forms (CF)
 

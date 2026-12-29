@@ -105,3 +105,33 @@ def test_release_softens_only_the_warping_strains():
     # membrane-dominated distortion: up to the plane-stress factor 1 - nu^2 softer
     ratio = np.diag(K)[a2] / np.diag(K0)[a2]
     assert ratio.min() == pytest.approx(1.0 - 0.3 ** 2, abs=0.02)
+
+
+@pytest.mark.parametrize("t, n", [(2e-3, 24), (4e-3, 24)])
+def test_restrained_warping_bends_a_mitred_channel_as_plate_theory_says(t, n):
+    """Where the twist rate changes, the flanges stretch along the beam by ``omega theta''`` and narrow by
+    Poisson's ratio times that. The strain varies along each wall, which curves the wall in its own plane,
+    and the web and flanges turn against each other. By hand, with ``e`` the shear centre's distance from the
+    web: ``-nu (0.15 b^2 + e b / 2 + h^2 / 10) theta''``, whatever the thickness. The station lines lean towards
+    the mitred corners; with one hoop strain per station that bent the walls 1.59 times too much (D6 GB-024).
+    The reference is thin-wall theory, so 2 % is left for the walls' thickness (4 % of their length)."""
+    b, h, nu = 0.10, 0.12, 0.3
+    pts = {1: (b / 2, -h / 2), 2: (-b / 2, -h / 2), 3: (-b / 2, h / 2), 4: (b / 2, h / 2)}
+    geometry = MidlineGeometry(pts, [MidlineWall(i, i, i + 1, 1) for i in (1, 2, 3)])
+    mesh = SectionMesh.from_thin_walled(geometry, {1: WallLaminate.isotropic(70e9, nu, t)}, elements_along=n)
+    sm = SolidCrossSectionModes(SolidSectionAnalysis(mesh), max_modes=8)
+    y, z = mesh.nodes.T
+    e = 3 * b * b / (6 * b + h)
+    top, bottom = (np.abs(z - s * h / 2) < 1e-9 for s in (1, -1))
+    web = np.abs(y + b / 2) < 1e-9
+    top, bottom, web = top & (y > -b / 2), bottom & (y > -b / 2), web & (np.abs(z) < h / 2)
+    omega = np.where(web, -e * z, np.sign(z) * h / 2 * (y + b / 2 - e))
+    mid = top | bottom | web
+    Om, D, _, _ = sm._fields(8)
+    P = Om.shape[1]
+    fit = np.linalg.lstsq(np.column_stack([Om[0::3], np.ones(len(y)), y, z])[mid], omega[mid], rcond=None)[0]
+    K, a = sm.stiffness(8), slice(6 + 2 * P + 16, None)
+    motion = D @ -np.linalg.solve(K[a, a], K[a, 6:6 + P] @ fit[:P])
+    turn = [np.polyfit(y[f], motion[2::3][f], 1)[0] for f in (top, bottom)]
+    against_web = np.mean(turn) + np.polyfit(z[web], motion[1::3][web], 1)[0]
+    assert against_web == pytest.approx(-nu * (0.15 * b * b + 0.5 * e * b + 0.1 * h * h), rel=0.02)
