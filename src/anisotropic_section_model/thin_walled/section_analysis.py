@@ -239,6 +239,8 @@ class _GaussPoint:
     U_local: npt.NDArray[np.float64]   # (1 or 3, e) displacement: warping, then u_y, u_z
     deformable: Optional["_GaussPoint"] = None
     rigid: Optional[npt.NDArray[np.float64]] = None   # (e, 3) unknowns when the wall moves with its first end
+    #: (3,) membrane shear that the rigid arms of the element's ends make, per ``[gamma_xy, gamma_xz, phi]``: part of ``Z``
+    arm_shear: Optional[npt.NDArray[np.float64]] = None
 
     @property
     def law(self) -> "_GaussPoint":
@@ -629,11 +631,13 @@ class ThinWalledSectionAnalysis:
         Z[3, 5] = -2.0
         Y = np.zeros((4, 6))
         Y[2, 3], Y[2, 4], Y[2, 5] = -nrm[0], -nrm[1], -rn
+        arm_shear = None
         for j, v in offs:
             # no shear along v: the node's warping is the joint's less v . (gamma_xy, gamma_xz) + (r x v) phi
             node = a + (s0 if j == 0 else s1) * t
             link = -np.array([0.0, 0.0, 0.0, v[0], v[1], node[0] * v[1] - node[1] * v[0]])
             Z[1] += dNs[j] * link
+            arm_shear = dNs[j] * link[3:] + (0.0 if arm_shear is None else arm_shear)
             Y[0] += Nsh[j] * link
         B = np.zeros((4, 4))
         B[1] = dNs
@@ -651,9 +655,9 @@ class ThinWalledSectionAnalysis:
                     B[1, c], Nx[0, c] = dNs[j], Nsh[j]
                 dofs = np.append(dofs, [d for _, d in slips])
             return _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
-                               w.wall_id, p, nrm, thickness, Nx[:1])
+                               w.wall_id, p, nrm, thickness, Nx[:1], arm_shear=arm_shear)
         point = _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
-                            w.wall_id, p, nrm, thickness, Nx[:1])
+                            w.wall_id, p, nrm, thickness, Nx[:1], arm_shear=arm_shear)
         # the same point with all six wall strains: the four above, and those of the wall's
         # movement in the section plane (thin_walled.in_plane)
         from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
@@ -1125,7 +1129,7 @@ class ThinWalledSectionAnalysis:
         ``kappa_xx = -r_n`` (before ``omega`` is made orthogonal to extension and bending)."""
         y, z = g.position
         out = np.zeros((4, 1))
-        out[0, 0] = g.Nx_local[0] @ self._torsion_fields[0][g.dofs]
+        out[0, 0] = g.Nx_local[0] @ self._torsion_fields[0][g.dofs] + g.Y[0, 5]
         out[2, 0] = -(y * g.normal[1] - z * g.normal[0])
         return out
 
@@ -1190,14 +1194,7 @@ class ThinWalledSectionAnalysis:
 
     def omega_at(self, wall_id: int, s: float) -> float:
         """Torsional warping ``omega`` (as ``point_warping``) at distance ``s`` along a wall."""
-        omega, c = self._torsion_warping
-        w = self.section.wall(wall_id)
-        a, _ = self.section.endpoints(w)
-        t = self.section.tangent(w)
-        k, xi = self._element_at(wall_id, s)
-        Nsh, _ = _cubic_lagrange(xi)
-        y, z = a + s * t
-        return float(Nsh @ omega[self._wall_dofs[wall_id][3 * k:3 * k + 4]] - (c[0] + c[1] * z - c[2] * y))
+        return self._omega_at(self.point_at(wall_id, s))[0]
 
     def point_warping(self) -> Dict[int, float]:
         """Torsional warping ``omega`` at each section point (per unit twist rate).
@@ -1224,12 +1221,17 @@ class ThinWalledSectionAnalysis:
     # Benscoter (restrained warping with an independent warping amplitude)
     # ------------------------------------------------------------------ #
     def _omega_at(self, g: _GaussPoint) -> Tuple[float, float]:
-        """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point."""
+        """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point.
+
+        A wall end that hangs off its joint by a rigid arm warps by the arm's share more than the joint does (``_point``), and
+        ``omega`` holds that share. The plane taken off lies along the walls. A buried end (no ``thickness``) runs through none of them: its ``d omega / ds`` is a
+        slip, which a plane does not have (D6 GB-020)."""
         omega, c = self._torsion_warping
         y, z = g.position
         t_y, t_z = g.normal[1], -g.normal[0]
-        om = float(g.Nx_local[0] @ omega[g.dofs]) - (c[0] + c[1] * z - c[2] * y)
-        om_s = float(g.B_local[1] @ omega[g.dofs]) - (c[1] * t_z - c[2] * t_y)
+        om = float(g.Nx_local[0] @ omega[g.dofs] + g.Y[0, 5]) - (c[0] + c[1] * z - c[2] * y)
+        arm = 0.0 if g.arm_shear is None else g.arm_shear[2]
+        om_s = float(g.B_local[1] @ omega[g.dofs] + arm) - (c[1] * t_z - c[2] * t_y if g.thickness else 0.0)
         return om, om_s
 
     def _omega_slope_at(self, g: _GaussPoint) -> float:
@@ -1285,7 +1287,32 @@ class ThinWalledSectionAnalysis:
                 inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
+        if self.junctions != "points":
+            K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
         return K8, float(inertia)
+
+    @staticmethod
+    def _benscoter_coupling(K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1), from ``K8`` with the walls' sum in it.
+
+        The flow through the walls' rigid arms does part of that work, so it is not the walls' sum but follows from equilibrium:
+        the stress does work on a warping as fast as its axial part grows along the beam, which is that of the moments
+        ``My' = Vz`` and ``Mz' = -Vy``. On sections that hardly warp this can be more than the shear stiffness ``K[6, 6]`` allows.
+        The step from the sum to equilibrium then stops where half of the energy that the sum leaves to ``d`` is left, so
+        the stiffness never turns negative. Takes a complex ``K8`` (a derivative is the imaginary part over the step)."""
+        grown = np.zeros((6, 6))
+        grown[1, 4], grown[2, 3] = 1.0, -1.0
+        rest = [0, 1, 2, 3, 4, 5, 7]
+        scale = np.sqrt(np.maximum(np.diag(K8).real[rest], 1e-300))
+        block, summed = K8[np.ix_(rest, rest)] / np.outer(scale, scale), K8[6, rest] / scale
+        step = np.zeros(7, dtype=K8.dtype)
+        step[:6] = K8[7, :6] @ np.linalg.solve(K8[:6, :6], grown @ K8[:6, :6]) / scale[:6] - summed[:6]
+        x, y = np.linalg.solve(block, np.column_stack([summed, step])).T
+        square, cross, spare = step @ y, summed @ y, 0.5 * (K8[6, 6] - summed @ x)
+        part = 1.0
+        if (square + 2.0 * cross).real > spare.real:
+            part = (np.sqrt(cross**2 + square * spare) - cross) / square if spare.real > 0.0 else 0.0
+        return (summed + part * step)[:6] * scale[:6]
 
     @property
     def benscoter_stiffness(self) -> npt.NDArray[np.float64]:

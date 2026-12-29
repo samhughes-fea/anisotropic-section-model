@@ -92,6 +92,7 @@ except ImportError:  # pragma: no cover - dense fallback
     _spla = None
 
 from laminate_constitutive_model import Laminate, integrate_abd
+from ._mode_sign import leading_entry, mode_signs
 from .axes import point_from_swapped
 from .thin_wall import ThinWalledSection
 
@@ -224,8 +225,8 @@ class SectionModes:
         # unit amplitude: largest point translation of 1 (length units)
         for c in range(D.shape[1]):
             trans = np.hypot(D[0::3, c], D[1::3, c])
-            k = int(np.argmax(trans))
-            sgn = np.sign(D[3 * k, c] if abs(D[3 * k, c]) > abs(D[3 * k + 1, c]) else D[3 * k + 1, c]) or 1.0
+            k = leading_entry(trans)
+            sgn = mode_signs(D[3 * k:3 * k + 2, c][::-1, None])[0]     # its second component on a tie
             scale = trans[k] if trans[k] > 0 else np.max(np.abs(D[:, c]))
             D[:, c] /= sgn * scale
         n_all = D.shape[1]

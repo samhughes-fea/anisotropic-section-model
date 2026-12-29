@@ -255,7 +255,8 @@ E\Gamma = \int\mathbf{a}^\top\,\mathbf{k}_{c,ax}\,\mathbf{a}\,ds,
 \end{equation*}
 
 with $\mathbf{k}_{c,ax}$ the $[\varepsilon_{xx}, \kappa_{xx}]$ block of the wall law. For uncoupled
-walls (R2.14) is (R1.11).
+walls (R2.14) is (R1.11). A wall's end that hangs from its joint by a rigid arm $\mathbf v$ (§3.11) warps by
+$-(\mathbf r\times\mathbf v)$ per unit twist rate more than the joint, and $\omega$ has that part.
 
 ### 3.9 Mass properties
 
@@ -1143,8 +1144,7 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   deformable section refuses them. A rigid one takes them.
 - **Junctions.** Three or more walls with no two that carry on stay at their section point, and
   so does a joint that would leave a wall less than a fifth of its length, with a warning that names it. With
-  `junctions="faces"` the warping shear stiffness of the Benscoter section and the shear entries of the GBT stiffness grow with the number
-  of elements along the walls (bug log GB-014, open).
+  `junctions="faces"` the shear and torsion entries of the GBT stiffness grow with the number of elements along the walls (bug log GB-014, open).
 - **One quadratic element per wall locks.** A shear-deformable wall (3.12) that is one element of order 2 between
   two corners cannot bend with a curvature that changes sign except by shearing through its thickness, so a section
   of such walls is far too stiff when it changes shape: a 1.2 m by 0.6 m box with 8 mm walls has a slowest decay
