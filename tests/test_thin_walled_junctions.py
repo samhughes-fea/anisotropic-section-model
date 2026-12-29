@@ -10,6 +10,7 @@ import pytest
 
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
+from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.junctions import WallEnd, wall_ends
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, _engine_section_derivative
@@ -205,6 +206,30 @@ def test_walls_given_by_their_outer_faces_end_where_their_mid_planes_meet():
     mid = {1: (0.5 * t, 0.5 * t), 2: (b - 0.5 * t, 0.5 * t), 3: (b - 0.5 * t, h - 0.5 * t), 4: (0.5 * t, h - 0.5 * t)}
     ref = ThinWalledSectionAnalysis(MidlineGeometry(mid, section.walls), {1: WallLaminate([make_ply(GLASS, t, 0)])})
     np.testing.assert_allclose(_diagonal(an.stiffness), _diagonal(ref.stiffness), rtol=1e-9)
+
+
+def _capped_box(faces):
+    """A one-cell box of thick caps and thin webs. The webs are drawn on their mid-lines, the caps on their
+    outer faces (``faces``) or on their mid-lines too: the same section."""
+    t, b, h = 0.03, 0.5, 0.1
+    z = h if faces else h - 0.5 * t
+    points = {1: (-b, -z), 2: (b, -z), 3: (b, z), 4: (-b, z)}
+    section = MidlineGeometry(points, [MidlineWall(i, i, i % 4 + 1, 2 - i % 2) for i in range(1, 5)])
+    web = WallLaminate([make_ply(GLASS, 5e-3, a) for a in (45, -20)])
+    return section, {1: WallLaminate([make_ply(CARBON, t, 10)], offset=0.5 * t if faces else 0.0), 2: web}
+
+
+def test_a_corner_of_a_centred_wall_and_one_off_its_line():
+    """Both walls hang from the point where their mid-planes meet (D6 TW-012)."""
+    (outer, a), (mid, b) = _capped_box(True), _capped_box(False)
+    got = ThinWalledSectionAnalysis(outer, a, junctions="faces")
+    ref = ThinWalledSectionAnalysis(mid, b)
+    d = 1.0 / np.sqrt(np.diag(ref.stiffness))
+    np.testing.assert_allclose(d[:, None] * got.stiffness * d, d[:, None] * ref.stiffness * d, rtol=0, atol=1e-9)
+    # the same beside a web a hair off its line
+    a[2] = WallLaminate(a[2].plies, offset=1e-9)
+    near = ThinWalledSectionAnalysis(outer, a, junctions="faces").stiffness
+    np.testing.assert_allclose(_diagonal(near), _diagonal(got.stiffness), rtol=1e-6)
 
 
 def test_more_elements_along_a_wall_change_nothing():
@@ -456,6 +481,34 @@ def test_the_slowest_end_effect_of_a_gbt_beam_follows_the_solid_section(lean):
     assert off["points"] > 0.12
 
 
+def _uneven_box():
+    """A box without symmetry, one of its walls on its mid-line and the others off theirs."""
+    points = {1: (-0.5, -0.1), 2: (0.5, -0.15), 3: (0.45, 0.12), 4: (-0.4, 0.1)}
+    section = MidlineGeometry(points, [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)])
+    walls = {i: (t, 0.0 if i == 2 else 0.5 * t) for i, t in enumerate((0.03, 0.01, 0.02, 0.006), 1)}
+    return section, {i: WallLaminate([make_ply(CARBON, t, 10)], offset=o) for i, (t, o) in walls.items()}
+
+
+@pytest.mark.parametrize("n_sub", [1, 3])
+def test_gbt_keeps_both_rigid_shifts_of_a_box_without_symmetry(n_sub):
+    """Lost, they came back as two modes without stiffness (D6 TW-012)."""
+    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+
+    modes = CrossSectionModes(ThinWalledSectionAnalysis(*_uneven_box(), junctions="faces", n_sub=n_sub))
+    assert modes.n_rigid == 3
+    assert modes._modes[0][0] > 0.01
+
+
+def test_gbt_refuses_walls_that_do_not_meet():
+    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+
+    an = ThinWalledSectionAnalysis(*_uneven_box(), junctions="faces", hoop="restrained")
+    an._ends = {w: tuple(e._replace(corner=e.corner and w != 2) for e in ends) for w, ends in an._ends.items()}
+    an._build_dofs()
+    with pytest.raises(ValueError, match="do not meet"):
+        CrossSectionModes(an).n_rigid
+
+
 def test_what_gbt_does_not_build_yet_says_so():
     from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
     from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, _section_derivative,
@@ -478,3 +531,30 @@ def test_the_contract_keeps_the_junctions_under_its_gbt_matrices():
          for hoop, j in (("deformable", "faces"), ("restrained", "faces"), ("deformable", "points"))}
     np.testing.assert_array_equal(K["deformable", "faces"], K["restrained", "faces"])
     assert np.abs(K["deformable", "faces"] / K["deformable", "points"] - 1.0)[0, 0] > 1e-3
+
+
+# ------------------------------------------------------------------------------- the rigid turn of an open section (D6 GB-022)
+_OPEN = {"L": ({1: (0.4, 0.0), 2: (0.0, 0.0), 3: (0.0, 0.4)}, [(1, 2, 1), (2, 3, 2)]),
+         "Z": ({1: (-0.3, 0.0), 2: (0.0, 0.0), 3: (0.0, 0.4), 4: (0.3, 0.4)}, [(1, 2, 1), (2, 3, 2), (3, 4, 1)]),
+         "skew": ({1: (-0.3, 0.1), 2: (0.0, 0.0), 3: (0.1, 0.4), 4: (0.3, 0.5)}, [(1, 2, 1), (2, 3, 2), (3, 4, 1)])}
+
+
+def _open_modes(shape, offset):
+    points, walls = _OPEN[shape]
+    card = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
+    laminates = {k: WallLaminate([make_ply(card, t, 0.0)], offset=offset * t) for k, t in ((1, 0.012), (2, 0.008))}
+    return CrossSectionModes(ThinWalledSectionAnalysis(MidlineGeometry(points, [MidlineWall(i + 1, *w) for i, w in enumerate(walls)]), laminates, junctions="faces"))
+
+
+@pytest.mark.parametrize("offset", [1e-6, 0.5, 1.0, -0.5])
+@pytest.mark.parametrize("shape", sorted(_OPEN))
+def test_an_open_section_turns_as_a_rigid_body(shape, offset):
+    """A corner's joint is where the mid-planes meet, not the section point. Taken at the point, the turn stretched the walls and
+    came back as a first mode without stiffness."""
+    modes, on_lines = _open_modes(shape, offset), _open_modes(shape, 0.0)
+    assert modes.n_rigid == 4 and modes.n_modes == on_lines.n_modes
+    assert modes.eigenvalues[0] > 0.5 * on_lines.eigenvalues[0]
+    corner = MidlineGeometry(_OPEN[shape][0], [MidlineWall(i + 1, *w) for i, w in enumerate(_OPEN[shape][1])])
+    first, second = corner.walls[:2]
+    N = np.array([corner.normal(first), corner.normal(second)])
+    np.testing.assert_allclose(modes.node_xy[1], np.linalg.solve(N, N @ np.array(corner.points[2]) + offset * np.array([0.012, 0.008])), atol=1e-12)

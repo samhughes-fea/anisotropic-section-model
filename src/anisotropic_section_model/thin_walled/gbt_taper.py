@@ -55,7 +55,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.gbt_alignment import MIN_MATCH, GBTFields, metric_turn
 from anisotropic_section_model.thin_walled.cross_section_modes import _BEAM_ROWS, CrossSectionModes
-from anisotropic_section_model.thin_walled.junctions import shared_joints
+from anisotropic_section_model.thin_walled.junctions import shared_joints, trimmed_walls
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.warping_lag import WarpingLag
 
@@ -141,23 +141,29 @@ class TaperedCrossSectionModes:
             return tuple(stations)
 
         def joints_of(a: ThinWalledSectionAnalysis):
-            kinds = [(w.wall_id, [(end.host, end.shear is None, end.rise == 0.0) for end in a._ends[w.wall_id]])
+            kinds = [(w.wall_id, [(end.host, end.shear is None, end.corner) for end in a._ends[w.wall_id]])
                      for w in a.section.walls]
             return kinds, a._stands, a._foot_nodes
 
         def rebuilt(station: CrossSectionModes, other: Optional[ThinWalledSectionAnalysis]) -> CrossSectionModes:
             an = station.analysis._joined_as(joints, other)
-            if other is None and an._ends == station.analysis._ends:
+            if other is None and an._ends == station.analysis._ends and in_place(station.analysis):
                 return station
             if other is not None and set(an._slip_dofs) != set(other._slip_dofs):
                 raise ValueError("a wall meets another at a joint of one station and runs along it at the next: the "
                                  "stations are too far apart, or take junctions=\"points\"")
             return CrossSectionModes(an, wall_theory=station.wall_theory, shear_model=station._shear_model)
 
-        joints = shared_joints([(s.section, s.analysis.laminates) for s in stations], 2)
+        def in_place(a: ThinWalledSectionAnalysis) -> bool:
+            """Whether the pieces of its walls already lie where the shared joints put them."""
+            points = trimmed_walls(a._drawn, a.laminates, joints).section.points
+            return all(np.array_equal(p, a.section.points[pid]) for pid, p in points.items())
+
+        joints = shared_joints([(s.analysis._drawn, s.analysis.laminates) for s in stations], 2)
         middle = rebuilt(stations[2], None)
         mid = middle.analysis
-        return tuple(middle if s is stations[2] else s if joints_of(s.analysis) == joints_of(mid) else rebuilt(s, mid)
+        return tuple(middle if s is stations[2]
+                     else s if joints_of(s.analysis) == joints_of(mid) and in_place(s.analysis) else rebuilt(s, mid)
                      for s in stations)
 
     # ------------------------------------------------------------------ #
@@ -356,14 +362,22 @@ class TaperedCrossSectionModes:
         """Per frame element with an end that hangs off a joint: ``(local warping node, link, its rate
         along the beam)``, where ``link`` (6,) is the end's warping per beam strain that keeps the arm
         free of shear, ``-(v . (gamma_xy, gamma_xz) + (r x v) phi)`` (``ThinWalledSectionAnalysis._point``)."""
-        def links(modes: CrossSectionModes) -> List[Tuple[int, int, _Array]]:
-            at = self._ends_of(modes)
-            return [(k, side, -np.array([0.0, 0.0, 0.0, v[0], v[1], at[k, side] @ [v[1], -v[0]]]))
-                    for k, side, v, _ in self._arms(modes)]
+        def links(modes: CrossSectionModes) -> Dict[Tuple[int, int], _Array]:
+            """By ``(wall id, end)``, those without an arm too: an arm may vanish at one station and not at the next."""
+            at, found = self._ends_of(modes), {}
+            for w in modes.section.walls:
+                for end in (0, 1):
+                    v = modes.analysis._arm(w, end)
+                    r = at[modes._wall_elements[w.wall_id][-end], end]
+                    found[w.wall_id, end] = -np.array([0.0, 0.0, 0.0, v[0], v[1], r @ [v[1], -v[0]]])
+            return found
 
+        before, here, after = (links(self.stations[k]) for k in (1, 2, 3))
         out: Dict[int, List[Tuple[int, _Array, _Array]]] = {}
-        for a, b, c in zip(links(self.stations[1]), links(self.modes), links(self.stations[3])):
-            out.setdefault(b[0], []).append((3 * b[1], b[2], (c[2] - a[2]) / (2.0 * self.step)))
+        for (wall_id, end), link in here.items():
+            rate = (after[wall_id, end] - before[wall_id, end]) / (2.0 * self.step)
+            if np.any(link) or np.any(rate):
+                out.setdefault(self.modes._wall_elements[wall_id][-end], []).append((3 * end, link, rate))
         return out
 
     @staticmethod

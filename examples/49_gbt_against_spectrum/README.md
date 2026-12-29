@@ -21,8 +21,8 @@ matches the two, so the number of GBT modes a section needs is measured, not cho
 | Section | Result |
 |---|---|
 | aluminium I-section 0.1 × 0.2 m, 2 mm walls | Benscoter from the 2D section has the slowest mode (Vlasov's restrained torsion) to 4e-5, from the thin-walled section to 0.3 %. Without distortional modes GBT misses the flange end effects behind it (> 95 %); the 2D GBT with 2 modes has the first three exact modes within 0.8 %. |
-| aluminium box 0.4 × 0.2 m, 2 mm walls | The slowest mode is distortion. Benscoter's rate (7.1 1/m) is 50 % from any of the six slowest exact modes: the torsional warping rides on the distortion (example 48). The 2D GBT with 2 modes has the distortion pair to 0.2 % and all six modes within 2 %; the thin-walled GBT has the distortion to 2.7 % and the next four 12 % off at any mode count. |
-| carbon [45/−45]s box, same shape | The 2D GBT with 2 modes has the distortion pair to 0.27 % and the third mode to 1.5 %; the next three are 50 % off at 6 modes. Benscoter's rate is 68 % from any exact mode. |
+| aluminium box 0.4 × 0.2 m, 2 mm walls | The slowest mode is distortion. Benscoter's rate (7.1 1/m) is 50 % from any of the six slowest exact modes: the torsional warping rides on the distortion (example 48). The 2D GBT with 2 modes has the distortion pair to 0.3 % and all six modes within 2 %; the thin-walled GBT has the distortion to 2.7 % and the next four 12 % off at any mode count. |
+| carbon [45/−45]s box, same shape | The 2D GBT with 2 modes has the distortion pair to 0.21 % and the third mode to 1.5 %; the next three are 50 % off at 6 modes. Benscoter's rate is 68 % from any exact mode. |
 
 For all three sections the 2D GBT needs no more modes than the thin-walled one to bring
 the two slowest exact modes within 2 %.
