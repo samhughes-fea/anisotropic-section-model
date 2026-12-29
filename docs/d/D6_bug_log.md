@@ -56,6 +56,7 @@ requests.
 | [SM-031](#sm-031) | solid mesh | A `WallMesh` wall of one quadratic element between two corners locks when the section changes shape, without a warning | Fixed | #504 | 0.25.0 |
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
+| [SM-037](#sm-037) | solid engine | Taking plies off a `WallMesh` section (`drop_mesh`, `delamination_release`) gives wrong numbers without a warning; other corner and ply-end calls stop with a bare `KeyError` | Fixed | #572 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1000,6 +1001,36 @@ pressed laminate does (R8 section 6, a stated limit).
 
 **Check.** `tests/test_trailing_edge_thin_vs_solid.py::test_the_solid_derivative_with_the_kernels_node_rates`, an expected failure. It is not strict, because it
 passes as soon as the kernel is right.
+
+### SM-037
+
+**Status:** Fixed (#572), found 2026-12-29 ([#562](https://github.com/samhughes-fea/anisotropic-section-model/issues/562)).
+
+**Affected versions.** 0.22.0 to 0.25.0, all four run.
+
+**Symptom.** On shear-deformable walls (`solid.WallMesh`) `drop_mesh` returns a mesh whose section is wrong, and
+`delamination_release(..., width=)`, which uses it, a wrong rate, without a warning. `corner_field`, `corner_sectors`, `interface_length` and
+`delamination_release` without `width=` stop with `KeyError: 'wall'`, and `SectionJump` says that both sides must be straight and
+prismatic when they are.
+
+**Effect on results.** The release rate of the first ply of two [0/45/0] caps of 1, 2 and 1 mm on a 0.4 m x 0.2 m box is 40 % too low
+(0.078 against the 2D mesh's 0.131 J/m²). The error falls where all the plies are equally thick. 2D meshes are right. No stored result of
+this repository is affected: the examples and benchmarks take plies off 2D meshes only.
+
+**How to reproduce.** The script in [#562](https://github.com/samhughes-fea/anisotropic-section-model/issues/562).
+
+**Root cause.** `drop_mesh` takes the elements out of the lists a 2D mesh has. A `WallMesh` also keeps the plies' heights and shear factors, one
+per element, and these were left as they were, so each ply after a dropped one got the height and thickness of the one before it. The other
+calls look up a 2D element's corners or edges, which walls do not have. None asked the mesh first (`SectionMesh.require`).
+
+**Why the tests missed it.** No test took plies off a `WallMesh`.
+
+**Similar code.** The other places that copy a mesh with changes keep every element. The only other use of the corner and edge look-ups is
+a 2D mesh's `SectionMesh.outline`, which `WallMesh` replaces with its own.
+
+**Fix.** Each call asks the mesh first and raises a `NotImplementedError` that names it and points to the 2D mesh.
+
+**Check.** `tests/test_wall_mesh.py::test_corners_and_jumps_are_refused_by_name`.
 
 ## GBT and restrained torsion (GB)
 
