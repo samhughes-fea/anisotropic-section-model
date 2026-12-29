@@ -89,7 +89,8 @@ $$
 
 so that $\gamma_1$ is replaced by $\gamma_1 + j + \partial_s w$ in the shear that $d$ gives the layer. (For a laminate that is not symmetric, $e$ here counts from where the walls' ends are.) What stays is the error in the
 length of the walls, as in the $6\times6$: $S$ is off by about the offset over the radius. For ellipses of half axes 0.5 and 0.25 m with the material 5 or 10 mm to one side of the line it is
-2.4 and 4.8 %, against the same section on its mid-line. For near-round tubes, whose $S$ is small, coarse pieces add to it (5.6 and 19 % in 12 pieces, 1 and 2 % in 48, half axes 0.5 and 0.475 m). With `"faces"` it is
+2.4 and 4.8 %, against the same section on its mid-line. For near-round tubes of half axes 0.5 and 0.475 m with 20 mm walls it is about
+2 % in 12 pieces or more. In fewer than 11 pieces, where the turns count as corners in part, $S$ with the line beside the wall is 1.2 to 2.4 times that of a fine curve. With `"faces"` it is
 0.1 % or less on all of them.
 
 With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma} - (1-\gamma_1/R)\,\mathbf{e}_{\kappa_{xs}},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
