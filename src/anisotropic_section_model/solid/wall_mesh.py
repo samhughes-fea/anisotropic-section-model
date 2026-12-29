@@ -164,7 +164,7 @@ def _warn_of_webs_beside_their_line(mesh, section, smooth: Sequence[Tuple[_End, 
         named = ", ".join(f"{w} (about {part} %)" for w, part in soft.items())
         warnings.warn(f"section {mesh.section_id}: these walls lose part of their shear stiffness, because their plies carry shear beside the "
                       "line they are joined at, as a sandwich web with its face on one side of the core does, or a wall drawn at one of its "
-                      f"faces: {named}. Use a 2D mesh or thin walls (D6 SM-040)", UserWarning, stacklevel=3)
+                      f"faces: {named}. The section's shear stiffness is off, mostly too low. Use a 2D mesh or thin walls (D6 SM-040)", UserWarning, stacklevel=3)
 
 
 def _point(section, end: _End) -> int:

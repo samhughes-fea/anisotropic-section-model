@@ -1055,7 +1055,8 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
 
   so the wall loses $r/(1+r)$ of its shear stiffness; half of $r$ if one end only meets other walls. A 0.5 m web with 4 mm of ±45° glass on 20 mm
   of foam loses 55 %, with 3 mm and 1 mm on its two sides 7 %, with 2 mm on each nothing. A web twice as high loses 38 % and 4 %. The section loses
-  the web's share of that: a 1 m x 0.5 m glass box whose web carries half of the shear 33 %. Walls that turn into one another are joined at
+  the web's share of that: a 1 m x 0.5 m glass box whose web carries half of the shear 33 %. Between skins of ±45° plies only the section comes out too stiff all the same, by 17 % on a
+  1.2 m x 0.4 m box (D6 SM-040). Walls that turn into one another are joined at
   their mid-planes with `junctions="faces"` and at their section points with `"points"`: there a box of 10 mm aluminium, 0.2 m high and drawn at its faces, is 9 % too
   soft and an 8 mm [30/−20/10] carbon one up to 28 %. A web is joined at its section points with either. `WallMesh.from_thin_walled` names the walls that lose
   more than about 5 %, with the number of (R2.37), in a `UserWarning` (D6 SM-040). Kirchhoff walls and the 2D mesh do not have the fault.

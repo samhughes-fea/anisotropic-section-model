@@ -1128,12 +1128,16 @@ checked on EA, flapwise bending and GJ, not on the shear centre.
 **Affected versions.** 0.22.0 to 0.25.0, all four run, the same size in each. `WallMesh` only, with either `junctions=`, and with either `corners=` since that option came in 0.24.0.
 `ThinWalledSectionAnalysis` and the 2D mesh are not affected.
 
-**Symptom.** A sandwich web with all or most of its face laminate on one side of the core is too soft in shear on shear-deformable walls. So is a wall whose reference line is not near its mid-plane.
+**Symptom.** A sandwich web with all or most of its face laminate on one side of the core is too soft in shear on shear-deformable walls, and the section's shear stiffness is off. So is a wall whose reference line is not near its mid-plane.
 
 **Effect on results.** The shear stiffness along the web only; bending, torsion and the shear stiffness across it move by less than 0.5 %. The web by itself, 0.5 m
 high with 4 mm of ±45° glass, loses 55 % on 20 mm of foam, 67 % on 40 mm, 20 % on 10 mm, 7 % with 3 mm and 1 mm on its two sides, and nothing with 2 mm on each. The
 section loses the web's share of that: 27 % on the carbon box of #570, 33 % on a glass box whose web carries half of the shear, 15 % where it carries a quarter.
 No stored result of this repository has such a web.
+
+Between skins of ±45° plies only, the default corners have a second error, the other way, and it is the larger one: a box of 1.2 m x 0.4 m with 3 mm
+of ±45° carbon on each side of 20 mm of foam is 17 % too stiff in flapwise shear, one 0.2 m high about 50 %, one 0.8 m high 1.5 % too soft. With 0° plies in
+the skins the same box is 22 to 27 % too soft. The cause of the second error is not known yet. The law of #573 cures both, to 2 %. Thin walls are within 9 % on these boxes.
 
 Walls drawn at one of their faces have it too: with `junctions="points"` a 0.4 m x 0.2 m box of 10 mm aluminium is 9 % too soft along its height and one of 8 mm
 [30/−20/10] carbon 15 to 28 %, and webs drawn off their mid-plane with either `junctions=`.
@@ -1143,7 +1147,7 @@ Walls drawn at one of their faces have it too: with `junctions="points"` a 0.4 m
 **Root cause.** The shear flow of such a web acts beside its mid-plane and makes a twisting moment there. A solid joint passes that moment on. In the walls each
 wall's normal is free to turn along the beam at its ends, so the moment drops to zero and the web bends out of its plane (R2 (R2.37)).
 
-**Workaround.** The 2D mesh or thin walls.
+**Workaround.** The 2D mesh, or thin walls.
 
 **What a fix needs.** The normals of walls that meet must be held together along the beam. That moves results of the default, so it needs the maintainer's yes.
 
