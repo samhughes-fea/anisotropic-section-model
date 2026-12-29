@@ -16,7 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
-| [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #PRN | – |
+| [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #548 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
@@ -184,7 +184,7 @@ before the fix.
 
 ### TW-012
 
-**Status:** Fixed in #PRN, found 2026-12-29 ([#547](https://github.com/samhughes-fea/anisotropic-section-model/issues/547)).
+**Status:** Fixed in #548, found 2026-12-29 ([#547](https://github.com/samhughes-fea/anisotropic-section-model/issues/547)).
 
 **Affected versions.** 0.22.0, the first with the option, to 0.25.0, all run; `WallMesh.from_thin_walled(junctions="faces")` from
 0.24.0, its first. No default uses the option.
