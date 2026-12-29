@@ -88,7 +88,8 @@ class TouchingSkins:
         found: List[SkinContact] = []
         for edge in self.edges:
             new = skin_contacts(section.points, walls, edge,
-                                   lambda w: self.spare.get(w.wall_id, 0.0) - float(laminates[w.laminate_id].interfaces[0]),
+                                   lambda w, top: self.spare.get(w.wall_id, 0.0) + float(
+                                       laminates[w.laminate_id].interfaces[-1] if top else -laminates[w.laminate_id].interfaces[0]),
                                    lambda w: laminates[w.laminate_id])
             known = {frozenset((c.wall_a, c.wall_b)) for c in found}     # skins that touch from one edge to the other
             found += [c for c in new if frozenset((c.wall_a, c.wall_b)) not in known]
@@ -285,7 +286,7 @@ def _leaves(points: Mapping[int, Any], at: Mapping[int, List["MidlineWall"]], p:
 
 
 def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edge: Edge,
-                  depth: Callable[["MidlineWall"], float], laminate: Callable[["MidlineWall"], Any]) -> List[SkinContact]:
+                  depth: Callable[["MidlineWall", bool], float], laminate: Callable[["MidlineWall"], Any]) -> List[SkinContact]:
     """The parts of the two walls that meet at ``edge``, and of those that carry them on, that touch.
 
     Parameters
@@ -297,8 +298,8 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edg
     edge : int or (int, int)
         The sharp edge's point, or the two corners of a blunt one (``blunt_edges``).
     depth : callable
-        ``depth(wall)``: how far the wall's material reaches from its reference line to the inside
-        of the section [m].
+        ``depth(wall, top)``: how far the wall's material reaches from its reference line to the inside
+        of the section [m], which is the side its normal points to if ``top``.
     laminate : callable
         ``laminate(wall)``: its laminate, for the stiffness across.
 
@@ -313,7 +314,9 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edg
     if skins is None:
         return []
     a, b = skins
-    reach = _reach(a, b, depth)
+    over = b.points[0] - a.points[0] if isinstance(edge, tuple) else b.back
+    turn = bool(a.back[0] * over[1] - a.back[1] * over[0] > 0.0)      # whether ``b`` lies to the left of ``a``
+    reach = _reach(a, b, lambda skin, i: depth(skin.walls[i], skin.forward[i] == (turn if skin is a else not turn)))
     if reach is None:
         return []
     (sa, sb), (Sa, Sb) = reach
@@ -344,7 +347,7 @@ def _opposite(a: _Skin, b: _Skin, s: float, near: float = 0.0) -> float:
     return t
 
 
-def _reach(a: _Skin, b: _Skin, depth: Callable[["MidlineWall"], float]) -> Any:
+def _reach(a: _Skin, b: _Skin, depth: Callable[[_Skin, int], float]) -> Any:
     """Where the skins start to touch and how far from there, ``((s, t), (s, t))`` along each, or ``None`` if they do not.
 
     A base that leans has one corner ahead of the other: the skins face each other from that one on."""
@@ -353,10 +356,10 @@ def _reach(a: _Skin, b: _Skin, depth: Callable[["MidlineWall"], float]) -> Any:
         d = b.at(t) - a.at(s)
         distance = float(np.linalg.norm(d))
         if distance == 0.0:
-            return -depth(a.walls[i]) - depth(b.walls[j])
+            return -depth(a, i) - depth(b, j)
         runs = ((k.points[m + 1] - k.points[m]) / (k.arc[m + 1] - k.arc[m]) for k, m in ((a, i), (b, j)))
         lean = 0.5 * sum(np.sqrt(max(1.0 - (float(d @ run) / distance) ** 2, 0.25)) for run in runs)     # to the skins' normals
-        return float(distance / lean) - depth(a.walls[i]) - depth(b.walls[j])
+        return float(distance / lean) - depth(a, i) - depth(b, j)
 
     t0 = _opposite(a, b, 0.0)
     start = (0.0, t0) if t0 >= 0.0 else (_opposite(b, a, 0.0), 0.0)
@@ -364,7 +367,7 @@ def _reach(a: _Skin, b: _Skin, depth: Callable[["MidlineWall"], float]) -> Any:
         return None
     whole = min(a.arc[-1], b.arc[-1])
     end = min(float(a.arc[-1]), _opposite(b, a, float(b.arc[-1])))
-    step = 0.5 * (depth(a.walls[0]) + depth(b.walls[0]))
+    step = 0.5 * (depth(a, 0) + depth(b, 0))
     ends_b = [v for v in b.arc if v > start[1]]
     lo, t = start
     while lo < end:

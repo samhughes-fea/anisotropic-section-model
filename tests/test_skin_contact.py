@@ -72,6 +72,28 @@ def test_the_skins_touch_as_far_as_their_faces_meet(n):
     assert [c.shear for c in contacts] == pytest.approx([G / (2.0 * CROSSING**2 * T)] * len(contacts))
 
 
+def drawn(section, lam, way):
+    """``section`` with its walls drawn ``way`` round, or every other one turned, and laminates that stay where they are."""
+    turned = [way == "backwards" or (way == "mixed" and w.wall_id % 2 == 0) for w in section.walls]
+    walls = [MidlineWall(w.wall_id, w.end, w.start, 2) if t else w for w, t in zip(section.walls, turned)]
+    return MidlineGeometry(section.points, walls, touching=section.touching), {1: lam, 2: WallLaminate(lam.lcm_plies[::-1], offset=-lam.offset)}
+
+
+@pytest.mark.parametrize("way", ["onwards", "backwards", "mixed"])
+@pytest.mark.parametrize("inward", [0.0, 0.5, -0.5, 0.2])
+@pytest.mark.parametrize("shape, base", [(wedge, 0.0), (lambda: blunt_wedge(0.5 * T), 0.5 * T)], ids=["sharp", "blunt"])
+def test_the_skins_touch_whichever_way_their_walls_run(shape, base, inward, way):
+    """Equations: skins that reach ``d = (1/2 + inward) T`` inward from their lines touch where the lines are less than
+    ``2 d / cos a`` apart, and nowhere if they lie outside: 1e-6. The section is the same one: 1e-9 of the stiffness."""
+    section, lam = drawn(shape(), WallLaminate(laminates()[1].lcm_plies, offset=inward * T), way)
+    an, d = ThinWalledSectionAnalysis(section, lam), (0.5 + inward) * T
+    for side in "ab":
+        length = max(2.0 * d * np.cos(SLOPE) - base, 0.0) / (2.0 * np.sin(SLOPE))
+        assert _length(section, an._contacts, side) == pytest.approx(length, rel=1e-6)
+    K = ThinWalledSectionAnalysis(*drawn(shape(), lam[1], "onwards")).stiffness
+    assert np.abs(an.stiffness - K).max() < 1e-9 * np.abs(K).max()
+
+
 @pytest.mark.parametrize("n, base_walls", [((5, 5), 1), ((7, 4), 3), ((1, 1), 1)])
 @pytest.mark.parametrize("share", [0.02, 0.5, 0.9])
 def test_the_skins_of_a_blunt_edge_touch_from_its_base(n, base_walls, share):
@@ -246,8 +268,8 @@ def test_the_restrained_warping_does_not_depend_on_the_origin(n, junctions, off_
     the axes leaves the section's warping stiffness and its shear stiffness, with laminates off their lines too: 1e-6. A
     line's shear in free twist is its warping's and that of the turn about the shear centre: 1e-12."""
     base, plies = wedge(n), WallLaminate.isotropic(E, NU, T).lcm_plies
-    skin = WallLaminate(plies, offset=-0.5 * T) if off_lines else WallLaminate(plies)
-    other = WallLaminate(plies * 2, offset=-T) if off_lines else skin
+    skin = WallLaminate(plies, offset=0.5 * T) if off_lines else WallLaminate(plies)
+    other = WallLaminate(plies * 2, offset=T) if off_lines else skin
     lower = 1 + n[0]
     walls = [MidlineWall(w.wall_id, w.start, w.end, 1 if w.wall_id <= lower else 2) for w in base.walls]
 
