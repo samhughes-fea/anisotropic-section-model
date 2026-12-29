@@ -69,7 +69,8 @@ REFUSED = {**{(o, g): "decaying modes in a mode basis of walls that change along
 
 
 @pytest.mark.parametrize("output", list(grid.OUTPUTS))
-@pytest.mark.parametrize("geometry", list(grid.GEOMETRIES))
+@pytest.mark.parametrize("geometry", [pytest.param(g, marks=pytest.mark.slow) if g in _CHANGING else g
+                                      for g in grid.GEOMETRIES])
 def test_every_output_on_every_geometry(monkeypatch, geometry, output):
     """Walls that change along the beam run to the section points here: they cannot end at faces yet
     (next test)."""
@@ -150,7 +151,8 @@ def compare(name):
     return errors
 
 
-@pytest.mark.parametrize("name", SECTIONS)
+@pytest.mark.parametrize("name", [n if n == "box, aluminium" else pytest.param(n, marks=pytest.mark.slow)
+                                  for n in SECTIONS])
 def test_walls_agree_with_the_2d_mesh(name):
     """The mass shows that the walls' ends were taken off (D6 TW-009)."""
     errors, limits = compare(name), {**LIMITS, "mass": MASS, "decay": DECAY}
@@ -161,6 +163,7 @@ def test_walls_agree_with_the_2d_mesh(name):
         pytest.xfail(reason)
 
 
+@pytest.mark.slow
 @pytest.mark.xfail(strict=True, reason="6.5 % on a two-cell box of [45/-45]s walls")
 def test_what_a_taper_does_to_a_two_cell_box():
     """The part of the stiffness that is odd in the taper, within 5 % of its largest term. One-cell boxes
