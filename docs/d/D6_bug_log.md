@@ -61,6 +61,7 @@ requests.
 | [SM-037](#sm-037) | solid engine | Taking plies off a `WallMesh` section (`drop_mesh`, `delamination_release`) gives wrong numbers without a warning; other corner and ply-end calls stop with a bare `KeyError` | Fixed | #572 | Unreleased |
 | [SM-038](#sm-038) | solid mesh | `section_mesh_from_cut` leaves the skins of a sharp or pinched trailing edge apart where they touch: too soft in torsion and flapwise shear | Open | – | – |
 | [SM-040](#sm-040) | solid engine | Shear-deformable walls are too soft in shear where a sandwich web has its face on one side of the core: the web loses half of its shear stiffness or more | Open, warns | #580 | – |
+| [SM-041](#sm-041) | solid mesh | The ANBA4 and OpenSG writers drop a tilted ply's tilt without a warning | Fixed | #575 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1151,6 +1152,34 @@ wall's normal is free to turn along the beam at its ends, so the moment drops to
 **Similar code.** Kirchhoff walls have no normals that turn on their own.
 
 **Check.** `tests/test_wall_mesh_web_beside_its_line.py`: the warning names these webs and no others, and its number is right to 1 % of the section's stiffness.
+
+### SM-041
+
+**Status:** Fixed (#575), found 2026-12-29 ([#574](https://github.com/samhughes-fea/anisotropic-section-model/issues/574)).
+
+**Affected versions.** 0.22.0 to 0.25.0, from reading the code; run on main after 0.25.0.
+
+**Symptom.** `external.anba4.write_anba4`, `external.opensg.write_opensg_section` and `write_opensg_segment` write a mesh whose plies are
+tilted out of the wall plane (`SectionMesh.tilt`) as if they were not, without a warning. `straight_t6` drops the tilt too. The outside
+program then solves another section.
+
+**Effect on results.** ASM's own results are right. A comparison with ANBA4 or OpenSG on a tilted section shows a difference that belongs to
+neither code: the diagonal of the 6 × 6 of a unidirectional carbon strip tilted by 10° is between 0.66 and 1.29 times what it should be. No
+stored result is affected: none of the benchmarks' sections is tilted.
+
+**How to reproduce.** The script in [#574](https://github.com/samhughes-fea/anisotropic-section-model/issues/574).
+
+**Root cause.** Both writers read `theta` and `alpha` only, and the tilt came in beside them.
+
+**Why the tests missed it.** The tests of what each writer refuses did not include a tilted mesh.
+
+**Similar code.** The BECAS and VABS writers refuse a tilted mesh, and the 3D solid deck of `external.solid_beam` writes the tilt.
+
+**Fix.** Both writers raise a `ValueError` that names the tilt, and `straight_t6` keeps it. `write_anba4` also refuses a general anisotropic
+material by name, where it stopped with a bare `AttributeError`.
+
+**Check.** `tests/test_benchmark_anba4_same_mesh.py::test_the_writer_refuses_tilted_and_general_plies` and
+`tests/test_benchmark_opensg.py::test_the_writer_refuses_tilted_plies`.
 
 ## GBT and restrained torsion (GB)
 

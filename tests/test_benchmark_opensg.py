@@ -217,3 +217,17 @@ def test_live_opensg_run(tmp_path):
     out = osg.run_opensg(osg.write_opensg_section(mesh, tmp_path / "s.yaml"))
     assert bench.scaled(bench.section_stiffness(mesh), osg.to_engine(out["const_law"])) < 1e-12
     assert out["version"]
+
+
+@pytest.mark.parametrize("material_axes", [False, True])
+def test_the_writer_refuses_tilted_plies(tmp_path, material_axes):
+    """The writer turns a material by two angles only: SM-041 dropped the third in silence."""
+    from dataclasses import replace
+
+    mesh = SECTIONS[next(iter(SECTIONS))]()
+    tilted = replace(mesh, tilt=[10.0] * len(mesh.elements))
+    with pytest.raises(ValueError, match="tilt"):
+        osg.write_opensg_section(tilted, tmp_path / "x.yaml", material_axes=material_axes)
+    with pytest.raises(ValueError, match="tilt"):
+        osg.write_opensg_segment([tilted, tilted], [0.0, 0.1], tmp_path / "x.yaml")
+    assert not (tmp_path / "x.yaml").exists()
