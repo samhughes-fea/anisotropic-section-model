@@ -130,12 +130,12 @@ change as their plies strain, by laminate theory in a gradual turn and from a sm
 of the corner in a sharp one. T3.1 adds curved elements (`curves=`, R2 section 3.14). T1.3 part 2 adds the 6 x 6 and stresses of tapered
 sections, whose walls and corners may turn along the beam (R2 section 3.15). `junctions="faces"` ends the walls at each other's faces
 (R2 section 3.16), as the Kirchhoff walls' option does. The default stays rigid
-until the exit test. A joint of three walls takes its law from a small 2D
+until the exit test ([V15](../v/V15_shear_deformable_walls.md)), which the walls did not pass on 2026-12-29. A joint of three walls takes its law from a small 2D
 section as a sharp corner does (R2 section 3.17). The walls take the 2D mesh's general materials: loss factors, steered
 and tilted fibres, any 6 x 6 stiffness, and a second-order taper (R2 section 3.19). Tapered walls take
 thermal and moisture loads, loads along the beam and decaying modes (R2 section 3.20). Spin, prestress and the geometric terms of a mode basis
 are those of the 2D mesh (R2 section 3.21). Layup derivatives are differences of walls drawn anew (R8 section 3.21).
-Open: corners of sandwich walls.
+Open: corners of sandwich walls, and sandwich webs with their face on one side of the core (D6 SM-040; they are named in a warning).
 
 ```{mermaid}
 flowchart TB
@@ -196,8 +196,10 @@ prestressed, spinning shell box waits for shell-fem's prestressed modal solve (s
 roadmap R8, its #140).
 The parity plan's phase 4 brings the documentation site up to date. Its first half, the solid
 engine, is done: the recipes of [U8](../u/U8_solid_how_to.md), the derivations of R3 section 3.5 and
-R9 section 3.8, and the limits of U7 and the R manual. Next, after phase 3: the thin-walled pages,
-the choice between the engines, and every public name in the API reference.
+R9 section 3.8, and the limits of U7 and the R manual. Of the second half the thin-walled recipes and the
+choice between the engines ([U9](../u/U9_thin_walled_how_to.md)), the way through the thin-walled
+derivations ([R](../r/index.md#thin-walled-sections-in-reading-order)) and every public name in the
+[API reference](../api/index.md) are done. The thin-walled limits wait for the choice of the default walls.
 1d-fem's rotating-frame element moves to these fields in its own package (F8). P2c's full
 geometric tensor builds on the same operator (`prestress_stiffness`).
 
@@ -226,8 +228,6 @@ Whole shell models are added too: shell-fem's reference cases R1 to R7
 
 ## Later
 
-- **Checks for the station modifiers.** The pretwist coupling (R9.2) and the tapered-box
-  closed form (R9.5) have no check of their own ([V](../v/index.md)).
 - **Typing.** Raise `thin_walled`, then `solid`, then the top-level modules to typing level
   3 (`pyproject.toml`).
 

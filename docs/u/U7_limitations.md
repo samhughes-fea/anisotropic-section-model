@@ -22,6 +22,9 @@
   `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).
+- **GBT modes of walls off their reference lines** are too stiff: local buckling loads can come out up to 1.8 times too
+  high, on the unsafe side (D6 GB-025). The section warns. Draw the lines on the walls' mid-planes. Shear-lag modes are no cure: with
+  `gbt_shear_modes=4` a box is still 12 to 22 % too high, and a wing with offset spar caps 29 % (39 % without them).
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
   wall's own transverse shear is left out, which matters most for sandwich walls with
   foam or balsa cores. The cross-section modes can take Mindlin walls instead
@@ -38,7 +41,8 @@
   a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
   box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
   a sandwich box, whose corners give. On open sections
-  they are 2 to 4 % soft in torsion, and rigid corners do not spring in with temperature as a
+  they are 2 to 4 % soft in torsion. A sandwich web with its face laminate on one side of the core, or mostly on one side, loses up to half
+  or more of its shear stiffness on them (between skins of ±45° plies only, the section is up to 50 % too stiff in shear instead), and a box drawn at its walls' faces with `junctions="points"` up to a quarter or more, with a `UserWarning` (R2 (R2.37), D6 SM-040): use thin walls or a 2D mesh there. Rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do; shear-deformable ones can be curved (`curves=`, R2 section 3.14) where you give points on them,
