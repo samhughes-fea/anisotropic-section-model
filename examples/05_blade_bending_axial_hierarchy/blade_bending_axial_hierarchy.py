@@ -462,8 +462,9 @@ def main():
     else:
         blade = build(create_default_library())
         zs = np.asarray(blade.span_positions, float)
-        sec = ThinWalledSection.from_blade_mesh(blade, z=LENGTH / 2)
-        sections = {float(z): ThinWalledSection.from_blade_mesh(blade, z=float(z)) for z in zs[1:]}
+        # touching="omit": as in the shell model, whose skins join only at the trailing edge itself
+        sec = ThinWalledSection.from_blade_mesh(blade, z=LENGTH / 2, touching="omit")
+        sections = {float(z): ThinWalledSection.from_blade_mesh(blade, z=float(z), touching="omit") for z in zs[1:]}
         props = beam_section_properties(blade)
         r = {"bending": bending(blade, sec, sections, zs, props), "suction": suction(blade, sec, sections, zs),
              "axial": axial(blade, sec, sections, zs)}

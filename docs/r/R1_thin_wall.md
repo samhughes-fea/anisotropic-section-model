@@ -348,7 +348,14 @@ skins face each other from the corner that is farther forward. An edge drawn rou
 
 `trailing_edge_bond="omit"` leaves the lines out, as it does the bond and the pressing. Only sections cut from a blade
 (`from_geometry`, `from_layered_cut`, `from_section_jet`) find their touching skins by themselves. Walls read off a shell mesh (`from_blade_mesh`) or
-given one by one have no lines across, unless `touching=` gives a `TouchingSkins`.
+given one by one have no lines across unless `touching="find"` asks for them or `touching=` gives a `TouchingSkins`. Where their skins
+touch over more than 0.5 % of the walls' length a `UserWarning` says so, and `touching="omit"` leaves it out. The length
+tells how much it matters: on one-cell sections of skins alone $GJ$ is low by half to three quarters of that
+share, and the flapwise shear stiffness by up to one and a half times it.
+
+Shear-deformable walls (`solid.WallMesh`, R2 section 3.12) of a section with touching skins have the same lines, between the same reference
+lines and as stiff. On a curved, twisted or tapered beam the strain (R1.17) is the solid's at the line's middle,
+exact for a displacement that is linear across the section.
 
 ## 4. Algorithm
 
@@ -380,8 +387,12 @@ closed forms are `rectangle_properties`, `i_section_properties` and
   the theory stops on thick tubes.
 - A kernel section jet carries no shell graph, so `from_section_jet` builds its walls
   without the bond and without pressed skins (section 3.9).
-- The lines across touching skins (section 3.10) are for the coupled analysis. The classical values
-  of this page, `solid.WallMesh` and the distortional modes of GBT (R5) do not have them: there the shear flow still runs to the
+- The lines across touching skins (section 3.10) are for the coupled analysis and for `solid.WallMesh`. They carry shear along the
+  beam only: in the section's own plane the two skins still move and slide on their own, which on a strongly curved beam leaves
+  the walls softer than the solid section, as without the lines. The second-order (prestress) terms leave the lines' stress out, and along a tapered
+  beam the contact keeps its place on the walls. Walls far longer than the contact read $GJ$ up to 1 % high.
+  The classical values of this page
+  and the distortional modes of GBT (R5) do not have the lines: there the shear flow still runs to the
   vertex, which on a 1 m chord with 9 mm skins and no webs makes $GJ$ up to 4 % low and puts the
   shear centre about 30 mm too far forward (D6 TW-011). (R1.19) takes a skin as one material
   through its thickness; a sandwich skin that touches the other is outside what [V16](../v/V16_trailing_edge.md) checks.

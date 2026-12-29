@@ -4,10 +4,9 @@ At a blade's trailing edge the two skins are pressed together, with a bond behin
 mid-lines meet ([R1](../r/R1_thin_wall.md) section 3.9). This page checks the thin walls there against the
 solid section, with the bond the skins make and with a bond laminate of the caller's (`bond_laminate=`).
 
-**Result.** Axial and bending stiffness, mass, torsion, shear, the shear centre and the stresses in the bond are right. The
-solid section's ply-thickness derivatives with the geometry kernel's node rates are not (D6 SM-036, open), and neither are the
-torsion and shear centre of shear-deformable walls (`solid.WallMesh`), which do not let shear flow cross between
-the skins yet (D6 TW-011).
+**Result.** Axial and bending stiffness, mass, torsion, shear, the shear centre and the stresses in the bond are right, on thin walls
+and on shear-deformable ones (`solid.WallMesh`). The solid section's ply-thickness derivatives with the geometry kernel's node rates
+are not (D6 SM-036, open).
 
 ## Method
 
@@ -33,6 +32,8 @@ form of the NACA 0012, within 0.1 %. An own bond goes into the solid section by 
 | Axial stress half-way along an adhesive bond, under N and chordwise bending | numerics | solid section | 0.7 % | 2 % |
 | Thickness derivatives of the solid section with the node rates of a mesh built again | numerics | the section built again | 0.4 % | 1 %, the difference's step |
 | `GJ`, flapwise shear stiffness and shear centre, pressed, pinched and with a blunt base 12 mm high | numerics | solid section | 0.13 %, 0.26 % and 1.2 mm | 1 % and 5 mm (0.5 % of the chord), a thin wall's own accuracy where it is two skins thick |
+| The same on shear-deformable walls | numerics | solid section | 0.14 %, 0.39 % and 1.4 mm | as above, without the shear stiffness |
+| Shear strain of a line between shear-deformable walls, on curved, twisted and tapered beams | equations | a linear displacement field | round-off | 1e-10 |
 | Stiffness across touching skins, (R1.19) | equations | the strip of (R1.18), solved by finite differences | 0.02 % | 0.5 %, two grids extrapolated |
 | Length over which skins touch, sharp and blunt edges | equations | the geometry of two straight skins | round-off | 1e-6 |
 | A leaning base numbered either way round, and mirrored | equations | itself | round-off | 1e-9 in `GJ` |
@@ -75,8 +76,20 @@ The same with a blunt base, on the NACA thickness forms opened up by a wedge. Th
 | 18 % thick, 6 mm skin, two webs, 8 mm carbon caps, 8 mm base, pinched | +0.48 | +0.48 | −5.81 | −5.69 | −1.41 | −1.12 | −4.5 | −3.6 |
 
 What is left with webs is where they meet the thick caps, not the trailing edge. `junctions="faces"` changes every "before" and
-"after" by about the same (0.15 % in GJ with webs, 0.02 % without). Shear-deformable walls
-(`solid.WallMesh`) of the NACA 0012 with 9 mm skins still have the fault: −3.8 % in GJ and −31 mm.
+"after" by about the same (0.15 % in GJ with webs, 0.02 % without).
+
+Shear-deformable walls (`solid.WallMesh`) of the same sections:
+
+| Section | GA flap before | after | GJ before | after | Shear centre before | after |
+|---|---|---|---|---|---|---|
+| NACA 0012, 9 mm skin | −6.79 | +0.39 | −3.82 | +0.14 | −31.2 | −1.4 |
+| NACA 0012, 9 mm skin, pinched | −4.16 | +0.40 | −2.34 | +0.13 | −19.9 | −1.4 |
+| NACA 0024, 9 mm skin, two webs, 8 mm carbon caps | −5.61 | −4.71 | −2.64 | −1.02 | −8.9 | −2.7 |
+| 12 % thick, 9 mm skin, 10 mm base | −5.21 | +0.32 | −2.94 | +0.11 | −25.3 | −1.7 |
+| 24 % thick, 9 mm skin, 10 mm base | −2.02 | −0.04 | −1.20 | −0.04 | −9.6 | −0.7 |
+
+On the first one, on a beam pretwisted by 0.2 rad/m, the change of the 6 × 6 with the pretwist is within 0.14 % of its diagonal for
+shear and torsion (2.6 % before).
 
 **Thin-walled thickness derivatives.** Those of the walls that are not pressed, added up, leave out the pressed ones. For the first ply of
 both skins of the NACA 0012 they are 6 % below the section built again in the chordwise bending stiffness and 10 % below in GJ (R8 section 6).

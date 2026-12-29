@@ -17,7 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
-| [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Fixed | #550 | Unreleased |
+| [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Fixed | #550, #554 | Unreleased |
 | [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
 | [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, so a detailed one took far too much memory | Fixed | #386 | 0.22.0 |
@@ -181,7 +181,7 @@ before the fix.
 
 ### TW-011
 
-**Status:** Fixed in #550 for thin-walled sections, open for `solid.WallMesh`. Found 2026-12-29 ([#542](https://github.com/samhughes-fea/anisotropic-section-model/issues/542)) by the check of the trailing edge against the solid section ([V16](../v/V16_trailing_edge.md)).
+**Status:** Fixed in #550 for thin-walled sections and in #554 for `solid.WallMesh`. Found 2026-12-29 ([#542](https://github.com/samhughes-fea/anisotropic-section-model/issues/542)) by the check of the trailing edge against the solid section ([V16](../v/V16_trailing_edge.md)).
 
 **Affected versions.** 0.25.0 and main, both run. The walls of a pinched trailing edge, which have the fault too, are older; versions before 0.25.0 were not run.
 
@@ -208,7 +208,8 @@ take the NACA 0012 with 9 mm skins to +0.5 % in GJ, +0.8 % in shear and +1 mm.
 **Why the tests missed it.** The bond's rule (#441) was checked against the solid section by how far it moves the stiffness (0.1 to 0.5 % in GJ),
 and R1 recorded that, not the whole difference. The shear centre was not compared.
 
-**Similar code.** `solid.WallMesh`, still open there, takes the same walls and has the same fault (NACA 0012, 9 mm skin: GJ -3.8 %, shear centre -31 mm). The solid section does not have it.
+**Similar code.** `solid.WallMesh` takes the same walls and had the same fault (NACA 0012, 9 mm skin: GJ -3.8 %, shear centre -31 mm). It has the same lines since #554: +0.14 % and -1.4 mm.
+Walls read off a shell mesh (`from_blade_mesh`) or given one by one still have the fault, with a warning since #554; `touching="find"` takes it away. The solid section does not have it.
 
 **Fix.** Lines across between the two skins wherever they touch, stiff in shear only, with a stiffness that follows from the exact
 solution of a strip whose flow leaves through one face ([R1](../r/R1_thin_wall.md) section 3.10, `thin_walled.skin_contact`). It moves the default
@@ -217,7 +218,7 @@ On the sections above GJ is within 0.13 %, the shear stiffness within 0.3 % and 
 The classical values and GBT's distortional modes keep the old path.
 
 **Check.** `tests/test_trailing_edge_thin_vs_solid.py::test_the_torsion_and_shear_of_the_trailing_edge` against the solid section, medial and
-pinched and with a blunt base, which fails before the fix, and `tests/test_skin_contact.py`.
+pinched and with a blunt base, thin and shear-deformable walls, which fails before the fix, and `tests/test_skin_contact.py`.
 
 ### TW-008
 

@@ -401,7 +401,37 @@ class WallMesh(WallThickening):
                                                      "junctions": junctions, "corners": corners, "curves": curves, "ramps": ramps})
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
         mesh._tilt(_tilts(mesh.smooth, lines))
+        if section.touching is not None:
+            mesh._find_contacts(section, laminates)
         return mesh
+
+    def _find_contacts(self, section, laminates: Mapping[int, Any]) -> None:
+        """The points where two walls touch (``thin_walled.skin_contact``), at Gauss points on each piece
+        of a contact within one element of either wall."""
+        parts: Dict[int, List[Tuple[int, float, float]]] = {}        # per wall: (element, where it starts and ends)
+        for stack in self._stacks().values():
+            conn = self.elements[stack[0]]
+            (i, u), (_, v) = (self.spans[int(conn[k]) // 2] for k in (0, -1))
+            parts.setdefault(i, []).append((stack[0], u, v))
+        place = {w.wall_id: i for i, w in enumerate(section.walls)}
+        x, w = np.polynomial.legendre.leggauss(len(self.elements[0]) // 2)
+        for c in section.touching.contacts(section, laminates):
+            sides = [(parts[place[k]], *along) for k, along in ((c.wall_a, c.along_a), (c.wall_b, c.along_b))]
+            # both walls' element ends as places along the contact, 0 to 1
+            ends = {0.0, 1.0} | {(u - first) / (last - first) for own, first, last in sides for _, *ends in own for u in ends}
+            cuts = sorted(q for q in ends if 0.0 <= q <= 1.0)
+            for lo, hi in zip(cuts, cuts[1:]):
+                if hi - lo < 1e-9:
+                    continue
+                for q, share in zip(0.5 * (lo + hi) + 0.5 * (hi - lo) * x, 0.5 * (hi - lo) * w):
+                    found = []
+                    for own, first, last in sides:
+                        at = first + q * (last - first)
+                        e, u, v = next((p for p in own if p[1] <= at <= p[2]), (-1, 0.0, 1.0))
+                        found.append((e, 2.0 * (at - u) / (v - u) - 1.0, float(share) * 2.0 * abs(last - first) / (v - u)))
+                    if min(e for e, *_ in found) >= 0:                # not where a wall was cut away at a joint
+                        (ea, xa, sa), (eb, xb, sb) = found
+                        self.contacts.append(((ea, eb), (xa, xb), (sa, sb)))
 
     def with_ply_change(self, param, step: float) -> "WallMesh":
         """The mesh with the ply angle or tilt [degrees] or thickness [m] ``param`` (``LayupParameter``,

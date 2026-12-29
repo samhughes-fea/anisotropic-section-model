@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from anisotropic_section_model import SolidSection
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial, WallMesh
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, _engine_section_derivative
@@ -141,7 +141,7 @@ def solid(size=0.008):
 
 def test_against_the_solid_section():
     """Numerics (TW-013): ``GJ`` within 2 % and the shear centre within 1 % of the length, as elsewhere for closed sections of
-    thin walls with thick corners. Measured -1.1 % and 4 mm; with the first stretch alone -16 % and 49 mm."""
+    thin walls with thick corners. Measured -1.2 % and 4 mm; with the first stretch alone -16 % and 49 mm."""
     s = SolidSection(solid())
     # the mesh first: its area is the bands' own, which the mitres keep
     half = sum(np.linalg.norm(b - a) * t for a, b, t in zip(PATH, PATH[1:], (THIN, THIN, THICK, THICK, THICK)))
@@ -149,6 +149,10 @@ def test_against_the_solid_section():
     an = ThinWalledSectionAnalysis(section(), laminates())
     assert 1.0 / an.flexibility[5, 5] == pytest.approx(s.GJ_free, rel=0.02)
     assert max(np.abs(an.shear_centre)) == pytest.approx(max(np.abs(s.shear_centre)), abs=0.006)
+    # the same walls, shear-deformable: measured -1.2 % and 4 mm
+    walls = SolidSection(WallMesh.from_thin_walled(section(), laminates()))
+    assert walls.GJ_free == pytest.approx(s.GJ_free, rel=0.02)
+    assert max(np.abs(walls.shear_centre)) == pytest.approx(max(np.abs(s.shear_centre)), abs=0.006)
 
 
 @pytest.mark.parametrize("laminate", [1, 2])

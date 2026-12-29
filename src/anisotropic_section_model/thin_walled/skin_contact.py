@@ -28,7 +28,7 @@ bending and no mass, which are the walls' already. The derivation is in
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Dict, List, Mapping, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -72,6 +72,16 @@ class TouchingSkins:
     spare: Mapping[int, float] = field(default_factory=dict)
     bond: Tuple[int, ...] = ()
 
+    #: the flow leaves a skin as if the skin ended this far past where the two start to touch, in units of
+    #: ``T sqrt(G_xs / G_xn)`` (R1 (R1.19))
+    crossing: ClassVar[float] = CROSSING
+
+    @classmethod
+    def at_edges(cls, points: Mapping[int, Any], walls: Sequence["MidlineWall"]) -> "TouchingSkins":
+        """The edges found among ``walls``: points where two walls, and no others, close to a sharp edge, and the
+        corners of blunt ones (``sharp_edges``, ``blunt_edges``)."""
+        return cls((*sharp_edges(points, walls), *blunt_edges(points, walls)))
+
     def renumbered(self, point: Callable[[int], int], wall: Callable[[int], int]) -> "TouchingSkins":
         """The same edges with other point and wall ids."""
         edges = tuple((point(p[0]), point(p[1])) if isinstance(p, tuple) else point(p) for p in self.edges)
@@ -88,11 +98,25 @@ class TouchingSkins:
         found: List[SkinContact] = []
         for edge in self.edges:
             new = skin_contacts(section.points, walls, edge,
-                                   lambda w: self.spare.get(w.wall_id, 0.0) - float(laminates[w.laminate_id].interfaces[0]),
+                                   lambda w, top: self.spare.get(w.wall_id, 0.0) + float(
+                                       laminates[w.laminate_id].interfaces[-1] if top else -laminates[w.laminate_id].interfaces[0]),
                                    lambda w: laminates[w.laminate_id])
             known = {frozenset((c.wall_a, c.wall_b)) for c in found}     # skins that touch from one edge to the other
             found += [c for c in new if frozenset((c.wall_a, c.wall_b)) not in known]
         return found
+
+    def share(self, section: "MidlineGeometry", laminates: Mapping[int, "WallLaminate"]) -> Dict[Edge, float]:
+        """The edges whose skins touch, with how long they touch, on both sides together, over the length of all
+        the walls. Without lines across, thin walls are too soft in torsion by half to three quarters of that, and
+        in flapwise shear by up to one and a half times it (one-cell sections of skins alone)."""
+        around = sum(section.length(w) for w in section.walls)
+        out = {}
+        for edge in self.edges:
+            found = TouchingSkins((edge,), self.spare, self.bond).contacts(section, laminates)
+            if found:
+                out[edge] = sum(abs(v - u) * section.length(section.wall(k)) for c in found
+                                for k, (u, v) in ((c.wall_a, c.along_a), (c.wall_b, c.along_b))) / around
+        return out
 
 
 @dataclass(frozen=True)
@@ -286,7 +310,7 @@ def _leaves(points: Mapping[int, Any], at: Mapping[int, List["MidlineWall"]], p:
 
 
 def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edge: Edge,
-                  depth: Callable[["MidlineWall"], float], laminate: Callable[["MidlineWall"], Any]) -> List[SkinContact]:
+                  depth: Callable[["MidlineWall", bool], float], laminate: Callable[["MidlineWall"], Any]) -> List[SkinContact]:
     """The parts of the two walls that meet at ``edge``, and of those that carry them on, that touch.
 
     Parameters
@@ -298,8 +322,8 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edg
     edge : int or (int, int)
         The sharp edge's point, or the two corners of a blunt one (``blunt_edges``).
     depth : callable
-        ``depth(wall)``: how far the wall's material reaches from its reference line to the inside
-        of the section [m].
+        ``depth(wall, top)``: how far the wall's material reaches from its reference line to the inside
+        of the section [m], which is the side its normal points to if ``top``.
     laminate : callable
         ``laminate(wall)``: its laminate, for the stiffness across.
 
@@ -314,7 +338,10 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], edg
     if skins is None:
         return []
     a, b = skins
-    return [c for (sa, sb), (Sa, Sb) in _stretches(a, b, depth) for c in _joined_over(a, b, sa, sb, Sa, Sb, laminate)]
+    over = b.points[0] - a.points[0] if isinstance(edge, tuple) else b.back
+    turn = bool(a.back[0] * over[1] - a.back[1] * over[0] > 0.0)      # whether ``b`` lies to the left of ``a``
+    stretches = _stretches(a, b, lambda skin, i: depth(skin.walls[i], skin.forward[i] == (turn if skin is a else not turn)))
+    return [c for (sa, sb), (Sa, Sb) in stretches for c in _joined_over(a, b, sa, sb, Sa, Sb, laminate)]
 
 
 def _joined_over(a: _Skin, b: _Skin, sa: float, sb: float, Sa: float, Sb: float,
@@ -355,13 +382,13 @@ def _distances(P: np.ndarray, skin: _Skin) -> np.ndarray:
     return np.linalg.norm(off - t[..., None] * d, axis=2).min(axis=1)
 
 
-def _stretches(a: _Skin, b: _Skin, depth: Callable[["MidlineWall"], float]) -> List[Any]:
+def _stretches(a: _Skin, b: _Skin, depth: Callable[[_Skin, int], float]) -> List[Any]:
     """The stretches over which the skins touch, each ``((s, t), (s, t))`` along the two, in order from the edge.
 
     Between two neighbouring wall ends of either skin both are straight and as thick as they are, so the
     gap between them is linear there: its two ends say where they touch. Every such piece is looked at, but for those too far apart.
     A base that leans has one corner ahead of the other: the skins face each other from that one on."""
-    depths_a, depths_b = ([depth(k) for k in skin.walls] for skin in (a, b))
+    depths_a, depths_b = ([depth(skin, i) for i in range(len(skin.walls))] for skin in (a, b))
     most = max(depths_a) + max(depths_b)
     if most <= 0.0:
         return []

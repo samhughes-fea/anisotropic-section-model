@@ -25,7 +25,7 @@ from laminate_constitutive_model import Laminate, Ply  # noqa: E402
 from anisotropic_section_model import SolidSection, ThinWalledSection  # noqa: E402
 from anisotropic_section_model.axes import to_engine  # noqa: E402
 from anisotropic_section_model.solid import (  # noqa: E402
-    SectionMesh, SolidMaterial, SolidSectionAnalysis, solid_section_derivative)
+    SectionMesh, SolidMaterial, SolidSectionAnalysis, WallMesh, solid_section_derivative)
 from anisotropic_section_model.solid.from_kernel import kernel_layer_split  # noqa: E402
 from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut  # noqa: E402
@@ -138,7 +138,7 @@ def test_the_torsion_and_shear_of_the_trailing_edge(trailing_edge, base):
     thin walls. Measured 0.19 %, 0.37 % and 0.8 mm; without the crossing 3.4 %, 6.2 % and 28 mm (medial),
     2.3 %, 4.3 % and 20 mm (pinched), 1.3 %, 2.6 % and 13 mm (a blunt base 12 mm high, where the skins still touch).
     The reference's area comes first, within 1e-3 of the regions': the kernel's mesher (0.9.19) needs the smaller
-    elements at the blunt base (measured 0.04 %)."""""
+    elements at the blunt base (measured 0.04 %)."""
     cut = cut_of(trailing_edge=trailing_edge, base=base)
     exact = SolidSection(solid_mesh(trailing_edge=trailing_edge, base=base, element_size=0.01 if base else 0.02))
     area = sum(r.area for r in solid_regions(cut) if r.kind != "core")
@@ -148,6 +148,11 @@ def test_the_torsion_and_shear_of_the_trailing_edge(trailing_edge, base):
     GA = [1.0 / np.linalg.inv(s.timoshenko_stiffness(s.shear_centre))[0, 0] for s in (walls, exact)]
     assert GA[0] == pytest.approx(GA[1], rel=0.01)
     assert walls.shear_centre == pytest.approx(exact.shear_centre, abs=5e-3)
+    # shear-deformable walls: 0.14 %, 0.39 % and 1.4 mm; without the crossing 3.8 %, 6.8 % and 31 mm (medial)
+    mesh = WallMesh.from_thin_walled(walls.geometry, walls.analysis.laminates)
+    F, E = (np.linalg.inv(K) for K in (SolidSectionAnalysis(mesh).stiffness, exact.analysis.stiffness))
+    assert F[5, 5] == pytest.approx(E[5, 5], rel=0.01)
+    assert -F[4, 5] / F[5, 5] == pytest.approx(-E[4, 5] / E[5, 5], abs=5e-3)
 
 
 # ------------------------------------------------------------------------- the caller's own bond laminate
