@@ -85,6 +85,7 @@ class WallEnd(NamedTuple):
     host: Any = None
     lean: Any = 0.0
     grip: Any = 0.0
+    corner: bool = False
 
 
 class _Stack:
@@ -192,7 +193,7 @@ def _joint(out: Array, normal: Array, stacks: List[_Stack], kind: Optional[_Kind
         return ends
     # a corner: the mid-planes n_i . p = mid_i meet at p; each wall ends there
     p = np.linalg.solve(np.array([normal[a], normal[b]]), np.array([stacks[a].mid, stacks[b].mid]))
-    return [WallEnd(float(out[i] @ p), None, float(stacks[i].mid)) for i in (0, 1)]
+    return [WallEnd(float(out[i] @ p), None, float(stacks[i].mid), corner=True) for i in (0, 1)]
 
 
 def _ends(section, stacks: Mapping[int, _Stack], skip: Optional[set] = None,
