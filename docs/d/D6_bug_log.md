@@ -19,7 +19,7 @@ requests.
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
 | [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
-| [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, 263 MB for a detailed blade section | Fixed | #386 | 0.22.0 |
+| [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, so a detailed one took far too much memory | Fixed | #386 | 0.22.0 |
 | [TW-005](#tw-005) | thin-walled | The through-thickness stress of the deformable section was round-off in walls far shorter than they are thick | Fixed | #384 | 0.22.0 |
 | [TW-004](#tw-004) | thin-walled | The thickness derivative of a linear thermal load's free shear strain was wrong on some computers | Fixed | #382 | 0.22.0 |
 | [TW-003](#tw-003) | thin-walled | The thin-walled engine left out an eigenstrain's through-thickness parts without a warning | Fixed | #306 | 0.22.0 |
@@ -226,15 +226,16 @@ The through-thickness stresses inside such a wall are [TW-008](#tw-008).
 
 **Status:** Fixed 2026-12-24 ([#385](https://github.com/samhughes-fea/anisotropic-section-model/issues/385), [#386](https://github.com/samhughes-fea/anisotropic-section-model/pull/386)).
 
-**Symptom.** A beam model of a blade with one detailed section per element ran out of memory on a
-16 GB computer once the standard section became the deformable one. A section of 81 walls held
-263 MB, where the rigid section held 34 MB.
+**Symptom.** A beam model of a blade with one detailed section per element ran out of memory
+once the standard section became the deformable one. Its memory grows with the square of the
+number of unknowns, and is about nine times the rigid section's.
 
 **Root cause.** `ThinWalledSectionAnalysis` kept its matrices dense, although a wall element couples
 only its own nodes. The deformable section has three times the unknowns, so nine times the memory.
 
-**Fix.** The matrices are assembled and kept sparse. That section now holds 14 MB, and the rigid one 6 MB.
-Results are the same to round-off.
+**Fix.** The matrices are assembled and kept sparse. The memory now grows with
+the number of walls: a section of over 1500 unknowns keeps under 20 MB. Results are the same to
+round-off.
 
 **Verification.** `tests/test_deformable_section.py::test_a_section_of_thousands_of_unknowns_keeps_little_memory`
 fails before the fix.
@@ -243,10 +244,10 @@ fails before the fix.
 
 **Status:** Fixed 2026-12-24 ([#383](https://github.com/samhughes-fea/anisotropic-section-model/issues/383), [#384](https://github.com/samhughes-fea/anisotropic-section-model/pull/384)).
 
-**Symptom.** In a wall 0.04 mm long and 31 mm thick on a blade section, `SaintVenantRecovery` of the
-deformable section gave a through-thickness stress `sigma_nn` of 3 × 10¹¹ Pa, and a ply check
-there an exposure in the thousands. `tau_sn` in that wall was wrong too. Stiffness and in-plane stresses
-were right.
+**Symptom.** In a wall far shorter than it is thick, as near a blade's trailing edge,
+`SaintVenantRecovery` of the deformable section gave a through-thickness stress `sigma_nn` that was
+all round-off, many orders of magnitude too large, and so was a ply check there. `tau_sn` in that
+wall was wrong too. Stiffness and in-plane stresses were right.
 
 **Root cause.** `kappa_ss` was evaluated from the wall ends' absolute movement in the plane, so the
 round-off of the rigid part was divided by the square of the wall's length. The `s` rates then came
@@ -256,7 +257,7 @@ the step.
 **Fix.** The rigid movement of the wall's first end is taken off before the strains are evaluated
 (`_GaussPoint.warping_strains`), and the `s` rates are those of the polynomial through points over
 the whole wall element, which is exact for the element's fields (`stress_recovery._field_rates`).
-On the blade section `sigma_nn` in that wall is now 8 Pa.
+A cut corner with a very short wall now gives the uncut corner's stress.
 
 **Verification.** `tests/test_deformable_section.py::test_a_wall_far_shorter_than_it_is_thick_keeps_its_through_thickness_stress`
 fails before the fix.
