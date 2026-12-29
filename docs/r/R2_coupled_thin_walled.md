@@ -1195,9 +1195,9 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   corners. Such waves, 10 to 28 mm long on 12 mm walls, are not physical, and `SectionSpectrum` leaves them out.
 - **Tapered beams (3.15).** Compared by the part of the 6 x 6 that is odd in the taper, plies turning with
   their walls, on 4 mm walls of a 0.4 m x 0.2 m box whose corners move by up to 10 mm per metre: within
-  2 % of the largest such term of the 2D mesh for section points that move at will (a one-cell sandwich box whose upper wall slides by 25 mm per metre: 0.2 to 0.5 % of the compliance's diagonal, where the largest term is 2.1 %), 6 % for walls that turn
-  against each other (rigid corners: 20 %) and 1 % on a two-cell box. **With `corners="straining"` a tapered section with sandwich walls that meet in threes is
-  refused** (D6 SM-045): what the taper adds there was up to 8 % of the compliance's diagonal off, and hung on the element length. With rigid corners it is within 1.3 %. At four times the rates the two differ
+  2 % of the largest such term of the 2D mesh for section points that move at will, 6 % for walls that turn
+  against each other (rigid corners: 20 %) and 1 % on a two-cell box. **With `corners="straining"` a tapered section with sandwich walls at sharp corners or joints is
+  refused** (D6 SM-045): what the taper changes there was up to 8 % of the compliance's diagonal off, and hung on the element length. With rigid corners it is within 1.3 %. At four times the rates the two differ
   by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
   out, are as large.
 - **Curved walls (3.14).** One curved wall for each corner of the 0.4 m x 0.2 m box gives the twist under pressure within

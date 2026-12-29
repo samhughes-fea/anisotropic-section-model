@@ -282,16 +282,16 @@ class WallJoints(WallShape):
         return out
 
     def _refuse_tapered_sandwich_joints(self) -> None:
-        """What a taper does at a joint of three walls hangs on the element length where a wall is a sandwich (D6 SM-045)."""
+        """What a taper does at a sharp corner or a joint with a law is wrong where a wall is a sandwich (D6 SM-045)."""
         def soft(stack: Sequence[int]) -> bool:
             shear = [self._ply_stiffness(e)[4, 4] for e in stack]
             return bool(min(shear) < _SOFT_CORE * max(shear))
 
         ends = self._wall_ends()
-        points = [point for point in self.joint_laws if any(soft(stack) for _, stack, _ in ends[point])]
+        points = [point for point, law in self._held() if isinstance(law, JointLaw) and any(soft(stack) for _, stack, _ in ends[point])]
         if points:
-            raise NotImplementedError(f"section {self.section_id}: corners='straining' does not give a tapered section with sandwich walls that "
-                                      f"meet in threes, as at the points {points}: what the taper adds hangs on the length of the elements "
+            raise NotImplementedError(f"section {self.section_id}: corners='straining' does not give a tapered section with sandwich walls at "
+                                      f"sharp corners or joints, as at the points {points}: what the taper changes comes out wrong "
                                       "there (D6 SM-045). Use corners='rigid' or a 2D mesh, SectionMesh.from_thin_walled")
 
     def _with_rigid_corners(self) -> "SectionMesh":

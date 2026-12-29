@@ -63,6 +63,7 @@ def errors(got, ref):
 
 
 NEAR = (13.2e-3, 30e-3, 60e-3)
+ONE_CELL = {"points": CELLS[[0, 2, 3, 5]], "pairs": [(0, 1), (1, 2), (2, 3), (3, 0)]}
 
 
 @pytest.mark.parametrize("angles", [(45,), (45, -45), (0,)], ids=["45", "45/-45", "0"])
@@ -178,44 +179,46 @@ def test_restrained_warping_does_not_hang_on_the_element_length(angles, one_face
 
 
 def test_tapered_sandwich_joints_are_refused():
-    """D6 SM-045, open. What a taper does where three walls meet, one of them a sandwich, hangs on the element length: an error, not a number. Rigid corners
+    """D6 SM-045, open. What a taper does at a sharp corner or a joint is wrong where a wall is a sandwich: an error, not a number. Rigid corners
     and solid walls give one."""
-    def flexibility(laminates, corners):
-        mesh = WallMesh.from_thin_walled(cells(), laminates, corners=corners, elements_along=2)
+    def flexibility(laminates, corners, **kw):
+        mesh = WallMesh.from_thin_walled(cells(**kw), laminates, corners=corners, elements_along=2)
         rates = np.zeros_like(mesh.nodes)
         rates[::2] = [0.0, 0.025]
         return SolidSectionAnalysis(mesh, taper_rates=rates, wall_rates=mesh.wall_rates(rates)).flexibility
 
-    solid_wall = WallLaminate(plies((45,), 4e-3))
-    for laminates in ({1: sandwich((45,)), 2: sandwich((45,))}, {1: solid_wall, 2: sandwich((45,))}):
-        with pytest.raises(NotImplementedError, match=r"meet in threes, as at the points \[2, 5\].*SM-045.*rigid"):
-            flexibility(laminates, "straining")
-        assert np.all(np.isfinite(flexibility(laminates, "rigid")))
+    solid_wall, soft = WallLaminate(plies((45,), 4e-3)), sandwich((45,))
+    for laminates, points, kw in (({1: soft, 2: soft}, "1, 3, 4, 6, 2, 5", {}), ({1: solid_wall, 2: soft}, "2, 5", {}), ({1: soft}, "1, 2, 3, 4", ONE_CELL)):
+        with pytest.raises(NotImplementedError, match=rf"at sharp corners or joints, as at the points \[{points}\].*SM-045.*rigid"):
+            flexibility(laminates, "straining", **kw)
+        assert np.all(np.isfinite(flexibility(laminates, "rigid", **kw)))
     assert np.all(np.isfinite(flexibility({1: solid_wall, 2: solid_wall}, "straining")))
 
 
-@pytest.mark.parametrize("name, tol", [("solid", 5e-4), ("sandwich", 5e-3)])
-def test_what_a_slide_of_the_upper_wall_does(name, tol):
-    """D6 SM-044. The upper wall of a one-cell box slides by 25 mm per metre, and what that adds to the flexibility, as a part of its
-    diagonal, is at most 0.021. The tolerance is below the error of rigid corners, 1.1e-3 on solid walls and 5.6e-3 on sandwich ones, whatever
-    the length of the elements. The sandwich was 0.39 off with two elements to a wall."""
-    laminates = {1: sandwich((45,)) if name == "sandwich" else WallLaminate(plies((45,), 4e-3))}
-    points, pairs = CELLS[[0, 2, 3, 5]], [(0, 1), (1, 2), (2, 3), (3, 0)]
+@pytest.mark.parametrize("moving, tol", [((2, 3), 0.0105), ((0, 1, 2, 3), 1e-3)], ids=["upper wall sideways", "all up"])
+def test_what_a_slide_does(moving, tol):
+    """D6 SM-044. [numerics] The upper wall of a one-cell box of solid walls slides sideways by 25 mm per metre, or the whole box slides up. What that changes in
+    the whole flexibility, not only in the part that turns round with the slide, against the 2D mesh. The first adds
+    21 % to a shear flexibility, and the tolerance is 5 % of that, the exit test's limit for a taper (V15). The second changes no diagonal term by more than 0.1 %,
+    which is the tolerance."""
+    laminates = {1: WallLaminate(plies((45,), 4e-3))}
+    points, pairs = ONE_CELL["points"], ONE_CELL["pairs"]
+    way = np.zeros_like(points)
+    way[list(moving)] = (10.0, 0.0) if len(moving) == 2 else (0.0, 10.0)
 
     def change(kind, near=(), **kw):
         def mesh(x):
-            moved = points + np.array([(0.0, 0.0), (0.0, 0.0), (10.0 * x, 0.0), (10.0 * x, 0.0)])
-            section = cells(near=near, points=moved, pairs=pairs)
+            section = cells(near=near, points=points + x * way, pairs=pairs)
             if kind == "solid":
                 return SectionMesh.from_thin_walled(section, laminates, elements_along=6)
             return WallMesh.from_thin_walled(section, laminates, corners="straining", **kw)
 
         d, station = 1e-6, mesh(0.0)
         rates = 0.025 * (mesh(d).nodes - mesh(-d).nodes) / (2.0 * d)
-        F = [np.asarray(SolidSectionAnalysis(station, taper_rates=s * rates, wall_rates=station.wall_rates(s * rates)).flexibility)
-             for s in (1.0, -1.0)]
-        scale = np.sqrt(np.diag(F[0]))
-        return 0.5 * (F[0] - F[1]) / np.outer(scale, scale)
+        F = SolidSectionAnalysis(station).flexibility
+        scale = np.sqrt(np.diag(F))
+        return np.array([(SolidSectionAnalysis(station, taper_rates=s * rates, wall_rates=station.wall_rates(s * rates)).flexibility - F)
+                         / np.outer(scale, scale) for s in (1.0, -1.0)])
 
     ref = change("solid", NEAR)
     for elements_along in (2, 16):

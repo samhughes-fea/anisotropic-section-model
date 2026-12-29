@@ -136,7 +136,7 @@ and tilted fibres, any 6 x 6 stiffness, and a second-order taper (R2 section 3.1
 thermal and moisture loads, loads along the beam and decaying modes (R2 section 3.20). Spin, prestress and the geometric terms of a mode basis
 are those of the 2D mesh (R2 section 3.21). Layup derivatives are differences of walls drawn anew (R8 section 3.21).
 Corners and joints of sandwich walls follow the 2D section with `corners="straining"` (R2 section 3.13). Open: webs with a face on one side of
-the core with rigid corners (D6 SM-040; named in a warning), tapered sandwich walls that meet in threes (D6 SM-045), and tapered sections with `junctions="faces"`.
+the core with rigid corners (D6 SM-040; named in a warning), tapered sandwich walls with straining corners (D6 SM-045), and tapered sections with `junctions="faces"`.
 
 ```{mermaid}
 flowchart TB
