@@ -156,6 +156,19 @@ tapered solve (R9.7) was never reached: a tapered section was solved as a prisma
 with only the drift and the fibre tilt, which missed 4 to 6 % of a layered strip's taper
 effect and left the solved coupling 0 to 11 % below Resal's on boxes.
 
+**Ply and wall axes.** The recovered section-axis stress is
+$\boldsymbol\sigma = \mathbf{C}(\boldsymbol\varepsilon - \boldsymbol\varepsilon_T)$ with the tilted
+$\mathbf{C} = \mathbf{T}_b\mathbf{C}_0\mathbf{T}_b^\top$, where $\mathbf{T}_b$ is the bond matrix of the
+smallest rotation taking $x$ to the fibre $(1, y', z')$. So the stress in the ply's axes is
+$(\mathbf{T}_b\mathbf{T})^{-1}\boldsymbol\sigma$, with $\mathbf{T}$ the bond matrix of the ply's axes in its
+section, and in the wall's axes the same with the wall's $\mathbf{T}$. Ply failure and interface stresses
+read these. The layup derivatives take both turns: a thickness on a curved axis changes the lean too.
+Up to 0.25.0 $\mathbf{T}_b$ was left out (SM-047,
+[#619](https://github.com/samhughes-fea/anisotropic-section-model/issues/619)). A straight bar cut
+obliquely, whose fibres all lean alike, gives the reference: the straight bar's own ply stresses. At
+second order (section 3.6) a pull along the bar matches it to round-off, and a laminate under all six forces to the
+third power of the lean (`tests/test_tapered_ply_axes.py`).
+
 ### 3.6 Taper solved to second order
 
 The solve of section 3.5 keeps the station's own operators exactly (the drift and the fibre

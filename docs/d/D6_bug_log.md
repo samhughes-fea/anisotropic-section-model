@@ -66,6 +66,7 @@ requests.
 | [SM-040](#sm-040) | solid engine | Shear-deformable walls are too soft in shear where a sandwich web has its face on one side of the core: the web loses half of its shear stiffness or more | Open, warns | #580 | – |
 | [SM-041](#sm-041) | solid mesh | The ANBA4 and OpenSG writers drop a tilted ply's tilt without a warning | Fixed | #575 | Unreleased |
 | [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #583 | Unreleased |
+| [SM-047](#sm-047) | solid engine | Ply and wall stresses, ply failure and interface stresses of a section solved on its tapered beam are read in axes that do not lean with the fibre, without a warning | Fixed | #PRN | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1317,6 +1318,42 @@ section changes its shape faster than a tenth of it, or the root of the taper's 
 limit, its evidence and the error of the Resal coupling.
 
 **Check.** `tests/test_taper_too_fast.py`.
+
+### SM-047
+
+**Status:** Fixed (#PRN), found 2026-12-29 ([#619](https://github.com/samhughes-fea/anisotropic-section-model/issues/619)).
+
+**Affected versions.** 0.16.0, the first with `taper_rates`, to 0.25.0, all run. In 0.16.0 to 0.19.0 the section-axis stresses
+were wrong as well, by more (SM-002).
+
+**Symptom.** `PointStress.stress_material` and `stress_wall` of a section solved with `taper_rates`, `SolidSection(node_rates=)` or
+`SolidSectionAnalysis.between`, which solves with taper without being given rates, are in the axes of a ply that runs along $x$. No warning.
+
+**Effect on results.** Each is off by about the fibre's lean times the largest stress. On a made-up 0.8 m x 0.4 m carbon box, 12 mm
+walls of [45/-45/0/0/-45/45], shrinking by 5 % per metre, the in-plane ply shear is off by 11 % (axial force) to 18 % (torque), rms, and the
+largest exposure is 2 to 5 % too high; at single points the exposure is 0.89 to 1.14 of the right one. Also wrong: `interface_stresses`,
+`SectionStrength.from_solid` with its loads and exposures, `AveragedStress.stress_material`, and the layup derivatives of the ply stresses.
+Not affected: `stress` and `strain` in section axes, every section matrix, and straight, curved and twisted sections.
+
+**How to reproduce.** The script in [#619](https://github.com/samhughes-fea/anisotropic-section-model/issues/619).
+
+**Root cause.** The taper turns each point's stiffness to its leaning fibre, $\mathbf{C} = \mathbf{T}_b\mathbf{C}_0\mathbf{T}_b^\top$. The
+recovery turned the stress back by the ply's axes in the section only, not by $\mathbf{T}_b$.
+
+**Why the tests missed it.** The taper tests compared energies, section matrices and section-axis stresses. The derivative tests
+compared ply stresses with differences of the same wrong values. No test compared the ply stresses of a tapered section with a reference.
+
+**Similar code.** The same turn was missing in the superposed loads of `SectionStrength`, the corner's averaged stress and four
+derivatives (ply stresses, thermal, distributed loads, `WallMesh`); all are fixed here. Second-order taper shares the code. `SectionJump`
+refuses tapered sections. The end zones and the ANBA4 comparison use section axes. Thin walls and GBT are not affected: they
+have no fibre tilt in their stiffness, and their stresses are in each wall's own axes.
+
+**Fix.** One function, `_stress_turn`, gives the turn wherever stresses go to ply or wall axes, and one, `material_stress_rate`, its
+derivative, with the change of the lean. R9 section 3.5.
+
+**Check.** `tests/test_tapered_ply_axes.py`: a straight laminated bar cut obliquely against the same bar cut square, in every component and on
+the interfaces (equations); the turn on a box and on `WallMesh` against a tensor turned by hand (equations); derivatives against
+differences (numerics). No comparison with a separate code yet.
 
 ## GBT and restrained torsion (GB)
 

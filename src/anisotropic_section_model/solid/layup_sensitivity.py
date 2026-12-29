@@ -521,7 +521,6 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
 
     if walls.on_walls(an, param):
         return walls.point_stresses(an, param)
-    mesh = an.mesh
     n = len(an._points)
     got = _parameter_rates(an, param)
     if got is None:
@@ -531,21 +530,32 @@ def point_stress_derivative(an, param: LayupParameter) -> npt.NDArray[np.float64
     P0, W0f, W1f = fields
     out = np.empty((n, 6, 6))
     for i, (p, q) in enumerate(zip(an._points, rates)):
-        e = p.element
         eps = an._phi(p, P0, W0f, W1f)
         deps = _dphi(an, p, q, fields, dfields)
         sig = p.C @ eps
         dsig = p.C @ deps
         if q.dC is not None:
             dsig = dsig + q.dC @ eps
-        R = mesh.element_axes(e)
-        T = bond_matrix_3d(R)
-        s_mat = np.linalg.solve(T, sig)
-        if e in dC and param.kind in _TURNS:
-            dR = _axes_rate(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e), param.kind)
-            dsig = dsig - _bond_pair(R, dR) @ s_mat
-        out[i] = np.linalg.solve(T, dsig)
+        out[i] = material_stress_rate(an, param, dC, p, q, sig, dsig)
     return out
+
+
+def material_stress_rate(an, param, dC, p, q, sig, dsig) -> npt.NDArray[np.float64]:
+    """``d`` of the material-axis stress ``(Tb T)^-1 sigma`` at a point ``p`` with rates ``q``, from the
+    section-axis stress ``sig`` and its derivative ``dsig``, (6,) or (6, m). The ply's axes ``T`` turn with
+    an angle or tilt; the taper's lean ``Tb`` with the slope of a point that a thickness moves."""
+    mesh = an.mesh
+    e = p.element
+    R = mesh.element_axes(e)
+    T = bond_matrix_3d(R)
+    own, down = (sig, dsig) if p.Tb is None else (np.linalg.solve(p.Tb, sig), np.linalg.solve(p.Tb, dsig))
+    if q.dTb is not None:
+        lean = q.dTb @ own
+        down = down - (lean if p.Tb is None else np.linalg.solve(p.Tb, lean))
+    if e in dC and param.kind in _TURNS:
+        dR = _axes_rate(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e), param.kind)
+        down = down - _bond_pair(R, dR) @ np.linalg.solve(T, own)
+    return np.asarray(np.linalg.solve(T, down))
 
 
 def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,

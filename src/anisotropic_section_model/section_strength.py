@@ -387,14 +387,13 @@ def _thin_responses(section, analysis, loads: Optional[Mapping[str, Any]]) -> Di
 
 def _to_material(analysis, point, sig: Array) -> Array:
     """Section-axes Voigt stresses (..., 6) at ``point`` of the section in its ply's material axes, the fibre
-    tilt included (as ``PointStress.stress_material``; SM-019)."""
-    from laminate_constitutive_model import bond_matrix_3d
-
+    tilt and a taper's lean included (as ``PointStress.stress_material``; SM-019, SM-047)."""
     from anisotropic_section_model.solid import material_axes
+    from anisotropic_section_model.solid.section_analysis import _stress_turn
 
     mesh = analysis.mesh
     axes = material_axes(mesh.theta[point.element], point.alpha, mesh.tilt_of(point.element))
-    return np.linalg.solve(bond_matrix_3d(axes), sig)
+    return np.linalg.solve(_stress_turn(point, axes), sig)
 
 
 def _solid_superposed(out: "SectionStrength", analysis, keep: Sequence[int], loads: Optional[Mapping[str, Any]],
