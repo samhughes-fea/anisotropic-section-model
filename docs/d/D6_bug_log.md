@@ -71,7 +71,7 @@ requests.
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
 | [DC-002](#dc-002) | docs | `PrecompResult.x_sc, y_sc` read as PreComp's shear centre; WISDEM returns its first-pass tension centre | Fixed | #167 | 0.20.0 |
-| [DC-003](#dc-003) | docs | `external.precomp` said PreComp's `EI_flap` and `EI_edge` are about the tension centre; WISDEM takes them about the surfaces' centroid without the webs | Fixed | #PRNUM | – |
+| [DC-003](#dc-003) | docs | `external.precomp` said PreComp's `EI_flap` and `EI_edge` are about the tension centre; WISDEM takes them about the surfaces' centroid without the webs | Fixed | #544 | – |
 | [EX-001](#ex-001) | examples, tests | `run_all.py` and the import-boundary test read sources in the locale encoding and failed on Windows | Fixed | #142 | 0.19.0 |
 | [EX-002](#ex-002) | examples | Example 44's 1 % bound on the known #155 butt-joint error failed on CI from platform round-off | Fixed | #167 | 0.20.0 |
 | [EX-003](#ex-003) | examples, tests | Example 50 fails on Windows: its check report and the example test use the cp1252 locale encoding | Fixed | #257 | 0.22.0 |
