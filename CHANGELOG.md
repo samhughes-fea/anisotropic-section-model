@@ -22,6 +22,7 @@
 
 ### Changed
 
+- GBT sections of thin walls that change along the beam (`from_thin_walled(gbt_neighbours=, gbt_modes=)`) are built in less than half the time: what a wall's point needs is worked out once. The matrices are the same to the last bit (#617) (#PRN).
 - ASM's own section mesher warns where it leaves the two skins apart although they touch, ahead of a sharp or pinched trailing edge or a low blunt one (D6 SM-038, #565). `solid.from_geometry.section_mesh_from_cut`, `SolidSection.from_cut` and `solid.compare.compare_cut` without `mesh=` are too soft there in torsion and flapwise shear: GJ 4 % low and the shear centre 32 mm out on a 1 m chord with 9 mm skins. The warning names the geometry kernel's section mesh, which joins the skins. No result moves (#566).
 - Results computed for a published reference blade leave the repository. Worked example 07 checks the windIO to BeamDyn conversion on a made-up blade whose files are written without the package; `--iea15` compares the IEA 15 MW files locally and stores nothing. The bug log's entries SM-004 to SM-008 and SM-013 to SM-017, V5 and the README keep their findings without that blade's numbers (#525) (#527).
 - The bug log's entries TW-005 and TW-006 and worked example 03's README no longer give results for a published blade. Docs only (#535) (#536).

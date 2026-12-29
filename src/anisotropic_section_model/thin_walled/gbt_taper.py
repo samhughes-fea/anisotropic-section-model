@@ -74,26 +74,32 @@ class _Station:
 
     def __init__(self, modes: CrossSectionModes, X: _Array, Om: _Array, match: float = 1.0) -> None:
         self.modes, self.X, self.Om, self.match = modes, X, Om, match
+        self._known: Dict[Tuple[int, float], Dict[str, _Array]] = {}
+
+    def fields(self, element: int, xi: float) -> Dict[str, _Array]:
+        """The modes' fields (m,) at ``xi`` on a frame element (``CrossSectionModes._fields``). Kept: a section asks for the same
+        points many times over."""
+        at = element, xi
+        if at not in self._known:
+            e = self.modes._elements[element]
+            q = self.X[self.modes._element_dofs(e)]
+            self._known[at] = {name: row @ q for name, row in self.modes._fields(e, xi).items()}
+        return self._known[at]
 
     def in_plane(self, element: int, xi: float) -> _Array:
         """``d_k`` (2, m) at ``xi`` on a frame element."""
-        e = self.modes._elements[element]
-        f = self.modes._fields(e, xi)
-        q = self.X[self.modes._element_dofs(e)]
-        return np.outer(e["t"], f["v"] @ q) + np.outer(e["n"], f["w"] @ q)
+        e, f = self.modes._elements[element], self.fields(element, xi)
+        return np.outer(e["t"], f["v"]) + np.outer(e["n"], f["w"])
 
     def along(self, element: int, xi: float) -> Tuple[_Array, _Array, _Array]:
         """``(d_k,xi (2, m), th_k, th_k,s)`` at ``xi`` on a frame element, ``d_k,xi`` per unit ``xi``."""
-        e = self.modes._elements[element]
-        f = self.modes._fields(e, xi)
-        q = self.X[self.modes._element_dofs(e)]
-        v_s = self.modes._planes[e["wall"].laminate_id][0] * (f["th_s"] @ q)
-        return e["le"] * (np.outer(e["t"], v_s) + np.outer(e["n"], f["w_s"] @ q)), f["th"] @ q, f["th_s"] @ q
+        e, f = self.modes._elements[element], self.fields(element, xi)
+        v_s = self.modes._planes[e["wall"].laminate_id][0] * f["th_s"]
+        return e["le"] * (np.outer(e["t"], v_s) + np.outer(e["n"], f["w_s"])), f["th"], f["th_s"]
 
     def warping(self, element: int, xi: float) -> _Array:
         """``u_k`` (m,) at ``xi`` on a frame element."""
-        e = self.modes._elements[element]
-        return self.modes._fields(e, xi)["u"] @ self.X[self.modes._element_dofs(e)]
+        return self.fields(element, xi)["u"]
 
     def joint(self, element: int, side: int) -> _Array:
         """``d_k`` (2, m) of the joint that end ``side`` of a frame element hangs from."""
@@ -106,6 +112,7 @@ class _Change:
 
     def __init__(self, before: _Station, at: _Station, after: _Station, distance: float) -> None:
         self.before, self.at, self.after, self.distance = before, at, after, distance
+        self._tilts: Dict[Tuple[int, float], Tuple[_Array, _Array, _Array, _Array]] = {}
         ends = TaperedCrossSectionModes._ends_of
         #: rates of the frame elements' two ends in the section plane (n_elements, 2, 2)
         self.rate = (ends(after.modes) - ends(before.modes)) / distance
@@ -130,7 +137,13 @@ class _Change:
         ``kappa_xs``, ``psi`` the slope of the wall's normal along the beam (``u_x = -n psi``) and ``turn`` the rate of
         ``th`` at a fixed ``xi``. A layer at height ``n`` moves by ``d - n th t`` and its line at the rate
         ``r - n omega t``, with ``omega`` the wall's turning; the strains of that surface, linear in ``n``, are these.
+        Kept, as ``_Station.fields``.
         """
+        if (k, xi) not in self._tilts:
+            self._tilts[k, xi] = self._tilt(k, xi)
+        return self._tilts[k, xi]
+
+    def _tilt(self, k: int, xi: float) -> Tuple[_Array, _Array, _Array, _Array]:
         before, at, after, distance, rate = self.before, self.at, self.after, self.distance, self.rate
         e = at.modes._elements[k]
         t, nn, le = e["t"], e["n"], e["le"]
@@ -141,7 +154,7 @@ class _Change:
         v_s, w_s = t @ d_0 / le, nn @ d_0 / le
         dd = (after.in_plane(k, xi) - before.in_plane(k, xi)) / distance
         dd_s = (d_a - d_b) / (distance * le)
-        w_ss = at.modes._fields(e, xi)["w_ss"] @ at.X[at.modes._element_dofs(e)]
+        w_ss = at.fields(k, xi)["w_ss"]
         turn = (th_a - th_b) / distance
         gamma = float(r @ nn) * w_s + t @ dd - tau * v_s
         psi = nn @ dd - tau * w_s
