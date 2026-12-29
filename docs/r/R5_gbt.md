@@ -524,7 +524,7 @@ section $\hat{\mathbf u}\cdot\mathbf c = \mathbf g$ on walls without arms, so th
 uniform beam nearest to the walls' strains but the arms'. The rest of the stress does its own. Where there are no arms the energy is the walls' own. $\mathbf g$ is zero for
 plies along the beam or across it, and small for balanced laminates. Strains without the growth have a stress that is not in equilibrium and works on every lag, with arms or without: a flat strip
 of unbalanced plies was then twice as stiff in stretch at a clamped end as its walls are. The energy is a sum of squares, so the stiffness is never
-negative. A flat strip has no plane field across itself and carries no shear force that way, which $\mathbf D^{-1}$ leaves out. The Benscoter section (R4) follows the same rule with $d$ in
+negative. A flat strip has no plane field across itself and carries no shear force that way, which $\mathbf D^{-1}$ and $\mathbf S$ leave out. The Benscoter section (R4) follows the same rule with $d$ in
 place of $\mathbf b - \mathbf M\boldsymbol\psi$. With the warping at the joints alone the walls' first elements bridged the jump
 $\ell\cdot\boldsymbol\gamma$, with an energy that goes as one over their length (bug log GB-014). With the rule, the section with
 all $b_j$ and $a_k$ free has the $6\times6$ of the thin-walled section to $6\times10^{-4}$ with one element per wall and
@@ -548,7 +548,9 @@ beam as well, and their rate gives the wall strains a term in the walls' shear s
 $\mathbf S\boldsymbol\gamma$ (§3.14). The stations have to agree on which wall carries on through a joint
 and where a foot has a node under it, so all five take the middle station's answer. A joint where one
 station has no room to cut its walls back is left as it is at all five, the middle one included: a wall
-long enough at one can be a sliver at the next. Each station keeps its own faces and lengths. Between two beam elements that answer may change, as it may on prismatic ones.
+long enough at one can be a sliver at the next. Each station keeps its own faces and lengths. What (R5.15a) leaves out
+is taken on the tapered walls' strains, the same as in the energy, so the stiffness is not negative here either. The uniform beam's strains and the lag are the middle station's: that is first order in the taper, as the
+rest. Between two beam elements that answer may change, as it may on prismatic ones.
 
 ### 3.14 The walls' own moments in the shear force (thin-walled modes)
 
