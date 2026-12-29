@@ -77,6 +77,7 @@ requests.
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Fixed | #603 | Unreleased |
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depended on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads came out up to 1.8 times too high | Fixed | #608 | next |
+| [GB-028](#gb-028) | GBT, 6 x 6 | With `junctions="faces"` a web whose reference line is off its middle is tied beside its own foot: modes and 6 x 6 move by about 1 % and 0.1 %, at worst 16 % and 3 % | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1562,13 +1563,38 @@ Tapered sections had it too: the bending strains that a changing section gives i
 with $D + A h^2$.
 
 **Fix.** Both conditions hold at the laminate's planes (`free_planes`, R5 section 3.18), in the frame elements, the layup derivatives and the tapered sections. One body now has the same modes on either set of lines, to round-off where the walls end at each
-other's faces, and within 2 % where the section changes along the beam (steep made-up tapers).
+other's faces and no web is involved, or only upright webs drawn on their own middle; other webs still move them by about 1 % (GB-028). Where the section changes along the beam it is within 2 % (steep made-up tapers).
+
+**What gets further from a reference.** The distortion of a channel with Poisson's ratio 0.3 and its lines on a face is up to 15 % off full folded plates, 10 % before: GBT leaves out the walls' free contraction, and the old error partly cancelled that. Against plates without
+that contraction it is within 2.6 %, before up to 7 %. A steep tube that changes shape along the beam is 0.8 % stiffer in flap than its shell; before it was equal.
 
 **Regression tests.** `tests/test_gbt_own_planes.py`: the modes, their matrices, the tapered stiffness and the layup derivatives.
 
 **Why the tests missed it.** No test drew one body on two sets of lines and compared its distortional modes.
 
 **Similar code.** The warping of the beam had the same fault (GB-008). `GeneralizedBeam` also keeps its walls' lines from stretching; it has no buckling, and its effect there is not measured.
+
+### GB-028
+
+**Status:** Open, found 2026-12-29 ([#609](https://github.com/samhughes-fea/anisotropic-section-model/issues/609)).
+
+**Affected versions.** 0.22.0, the first with the option, and 0.25.0, both run, with the same numbers. `junctions="points"`, the default, ends every wall at the section points and is not affected.
+
+**Symptom.** With `junctions="faces"` one body with a web has slightly different distortional modes and a slightly different $6 \times 6$ for different reference lines. An upright web on its own middle is exact, and so are sections without webs.
+
+**Effect on results.** With GB-025 mended, over 700 random sections: eigenvalues of the modes by about 1 % (median), at worst 10 % on a box with a web and 16 % on a T. Compliance of the $6 \times 6$, over 160 sections: 0.1 % (median), at worst 3 %.
+Before GB-025's fix the modes moved by more, for that reason.
+
+**How to reproduce.** The script in #609.
+
+**Root cause.** A web is tied to the wall it stands on where the two reference lines cross, or for a web that leans under the end of its line, and not under its own middle. The section point also stays a node of the wall under the web, so other lines
+put the nodes elsewhere.
+
+**Fix.** Not known yet. Placing the web's end and foot by its middle alone was tried and is not enough: the section point has to go out of the wall under the foot as well. This moves the $6 \times 6$ and `WallMesh`, which share the rule.
+
+**Why the tests missed it.** The tests of webs compare a $6 \times 6$ with 2D sections within 1 %, and `tests/test_gbt_own_planes.py` has an upright web on its own middle.
+
+**Similar code.** `WallMesh.from_thin_walled(junctions="faces")` places its feet by the same rule; the effect there is not measured.
 
 ## Closed forms (CF)
 

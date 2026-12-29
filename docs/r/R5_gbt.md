@@ -734,7 +734,11 @@ $$
 $$
 
 and $\gamma_{xs}$ gains $-\tau v_{,s}\,a_k$, $\varepsilon_{xx}$ gains $-\tau(u_{k,s} + v_k)\,a_k'$. $Y_k$ relieves the shear at $e_6$, and its plane part is
-taken off with the walls' own bending. These strains are there with laminates on their lines too, where they are small.
+taken off with the walls' own bending. These strains are there with laminates on their lines too, where they are small. They are first order in the
+wall's lean $\tau$; the parts in $\tau^2$ ($-\tau^2 v_{,s}$ in $\varepsilon_{xx}$) are left out, 0.15 % in flap on a steep tube.
+
+**Webs.** With `junctions="faces"` a web is tied to the wall under it where the reference lines cross, not under its own middle, so the modes
+of a section with a web that leans, or is drawn off its middle, still move with the lines by about 1 % (D6 GB-028).
 
 **Layup derivatives.** $e_2$ and $e_6$ move with a ply, so the constraints $\mathbf G\mathbf x = \mathbf 0$ do. A mode's rate gains
 a part with $\mathbf G\,\mathbf x' = -\mathbf G'\mathbf x$, and the strains of that part enter $\mathbf C'$ and $\mathbf B'$ ([R8](R8_layup_derivatives.md) section 3.19).
