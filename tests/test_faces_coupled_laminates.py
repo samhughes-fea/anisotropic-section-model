@@ -74,6 +74,34 @@ def test_a_beam_under_constant_moments_and_torque_has_the_6x6(plies, junctions):
         np.testing.assert_allclose((np.linalg.inv(free) / np.outer(d, d))[np.ix_(at, at)], (ref / np.outer(d, d))[np.ix_(at, at)], rtol=0, atol=1e-8)
 
 
+@pytest.mark.parametrize("plies", PLIES)
+def test_walls_on_their_lines_have_no_arms(plies):
+    """Laminates on their lines need no arms at the corner of two walls, and the option changes nothing: a held warping amplitude included. Exact."""
+    rng = np.random.default_rng(11)
+    for _ in range(4):
+        laminates = _random_section(rng, plies, offsets=(0.0,))[1]
+        points = {i: (x + rng.uniform(-0.05, 0.05), y + rng.uniform(-0.05, 0.05))
+                  for i, (x, y) in enumerate([(-0.5, -0.15), (0.5, -0.15), (0.5, 0.15), (-0.5, 0.15)], 1)}
+        section = MidlineGeometry(points, [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)])
+        for part in (section, MidlineGeometry(points, section.walls[:3])):
+            faces, ref = (CrossSectionModes(ThinWalledSectionAnalysis(part, laminates, junctions=j)).stiffness(0, 0) for j in ("faces", "points"))
+            d = np.sqrt(np.diag(ref)[:6])
+            np.testing.assert_allclose(faces[:6, :6] / np.outer(d, d), ref[:6, :6] / np.outer(d, d), rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("junctions", ["faces", "points"])
+@pytest.mark.parametrize("angles", [[0.0], [20.0], [20.0, -45.0]])
+def test_a_flat_strip(junctions, angles):
+    """Its walls carry no shear force across it, and it has no plane field that way. At held warping its stretch is its walls'
+    with no shear strain: the plies' stiffness times the width, free of hoop force, which is the reference (3 %: they shear and bend a little)."""
+    laminate = WallLaminate([make_ply(CARBON, 0.004 / len(angles), a) for a in angles])
+    section = MidlineGeometry({1: (-0.3, 0.0), 2: (0.1, 0.0), 3: (0.3, 0.0)}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1)])
+    K = CrossSectionModes(ThinWalledSectionAnalysis(section, {1: laminate}, junctions=junctions)).stiffness(2, 0)
+    assert np.isfinite(K).all()
+    A = laminate.ABD()[:3, :3]
+    assert K[0, 0] == pytest.approx(0.6 * float(A[0, 0] - A[0, 1]**2 / A[1, 1]), rel=0.03)
+
+
 def test_equal_stations_give_the_prismatic_stiffness():
     section, laminates = _random_section(np.random.default_rng(8), "off-axis")
     modes = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, junctions="faces"))

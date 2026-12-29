@@ -514,13 +514,17 @@ thin-walled section's $6\times6$, exactly (`tests/test_faces_coupled_laminates.p
 modes, and from the lag $\mathbf b - \mathbf M\boldsymbol\psi$, and a dot for the strain energy's product over the section, the energy is
 
 $$
-\tfrac12\,|\mathbf s + \mathbf v + \mathbf c|^2 - (\mathbf s + \mathbf v)\cdot\hat{\mathbf s}\,(\hat{\mathbf s}\cdot\hat{\mathbf s})^{-1}\,\hat{\mathbf s}\cdot\mathbf c ,
+\tfrac12\,|\mathbf s + \mathbf v + \mathbf c|^2 - \big((\mathbf s + \mathbf v)\cdot\hat{\mathbf u} + \mathbf g\big)(\hat{\mathbf u}\cdot\hat{\mathbf u})^{-1}\,(\hat{\mathbf u}\cdot\mathbf c - \mathbf g) ,
 \tag{R5.15a}
 $$
 
-with $\hat{\mathbf s}$ the strains of the six unit beam strains. What it leaves out is the stress of $\mathbf s + \mathbf v$ that a uniform beam has under the same section
-forces; the rest of the stress of $\mathbf v$ carries no section force and does its work on the lag. Only laminates that couple stretch with shear, or a
-twist of the walls by the modes, give it any. The energy is a sum of squares, so the stiffness is never negative. The Benscoter section (R4) follows the same rule with $d$ in
+with $\hat{\mathbf u}$ the wall strains of the Saint-Venant solution per unit section force, and $\mathbf g$ the work that the growth of its axial stress along the beam does on the
+warping $\mathbf b - \mathbf M\boldsymbol\psi$. Under a shear force the bending moments grow, and with them the curvatures, the warping and the axial stress. By the equilibrium of the
+section $\hat{\mathbf u}\cdot\mathbf c = \mathbf g$ on walls without arms, so the difference is the work on the arms alone, and that is what the energy leaves out, for the
+uniform beam nearest to the walls' strains but the arms'. The rest of the stress does its own. Where there are no arms the energy is the walls' own. $\mathbf g$ is zero for
+plies along the beam or across it, and small for balanced laminates. Strains without the growth have a stress that is not in equilibrium and works on every lag, with arms or without: a flat strip
+of unbalanced plies was then twice as stiff in stretch at a clamped end as its walls are. The energy is a sum of squares, so the stiffness is never
+negative. A flat strip has no plane field across itself and carries no shear force that way, which $\mathbf D^{-1}$ leaves out. The Benscoter section (R4) follows the same rule with $d$ in
 place of $\mathbf b - \mathbf M\boldsymbol\psi$. With the warping at the joints alone the walls' first elements bridged the jump
 $\ell\cdot\boldsymbol\gamma$, with an energy that goes as one over their length (bug log GB-014). With the rule, the section with
 all $b_j$ and $a_k$ free has the $6\times6$ of the thin-walled section to $6\times10^{-4}$ with one element per wall and
