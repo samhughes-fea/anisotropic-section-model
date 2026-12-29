@@ -102,6 +102,19 @@ def test_a_flat_strip(junctions, angles):
     assert K[0, 0] == pytest.approx(0.6 * float(A[0, 0] - A[0, 1]**2 / A[1, 1]), rel=0.03)
 
 
+@pytest.mark.parametrize("angles", [[0.0], [30.0, -30.0, -30.0, 30.0], [0.0, 45.0]])
+def test_a_strip_twists_alike_whichever_way_it_lies(angles):
+    """What a strip does not carry across itself is left out, not divided by: that was round-off, and stopped some balanced strips with an error.
+    The reference is the torsional entry of the strip that lies along ``y``. Round-off."""
+    laminate = WallLaminate([make_ply(CARBON, 0.00875 / len(angles), a) for a in angles])
+    twist = []
+    for turn in (0.0, 0.3, 0.7, 1.4):
+        end = 0.5 * np.array([np.cos(turn), np.sin(turn)])
+        analysis = ThinWalledSectionAnalysis(MidlineGeometry({1: tuple(-end), 2: tuple(end)}, [MidlineWall(1, 1, 2, 1)]), {1: laminate})
+        twist.append(CrossSectionModes(analysis).stiffness(1, 0)[5, 5])
+    assert twist == pytest.approx([twist[0]] * 4, rel=1e-6)
+
+
 def test_equal_stations_give_the_prismatic_stiffness():
     section, laminates = _random_section(np.random.default_rng(8), "off-axis")
     modes = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, junctions="faces"))
@@ -109,6 +122,24 @@ def test_equal_stations_give_the_prismatic_stiffness():
     d = np.sqrt(np.diag(K))
     tapered = TaperedCrossSectionModes([modes] * 5, 0.1).stiffness(2, 1)
     np.testing.assert_allclose(tapered / np.outer(d, d), K / np.outer(d, d), atol=1e-9)
+
+
+@pytest.mark.parametrize("junctions", ["faces", "points"])
+@pytest.mark.parametrize("plies", PLIES)
+def test_the_stiffness_of_a_tapered_section_is_never_negative(plies, junctions):
+    """Boxes and angles whose walls move at 0.2 per metre. What the energy leaves out is taken on the tapered strains too. The bound is round-off."""
+    rng = np.random.default_rng(12)
+    for sides in (4, 2, 4, 2):
+        section, laminates = _random_section(rng, plies)
+        drift = {i: rng.uniform(-0.1, 0.1, 2) - 0.2 * np.array(p) for i, p in section.points.items()}
+        walls = section.walls[:sides]
+        used = {i for w in walls for i in (w.start, w.end)}
+        stations = [CrossSectionModes(ThinWalledSectionAnalysis(
+            MidlineGeometry({i: tuple(np.array(section.points[i]) + x * drift[i]) for i in used}, walls), laminates, junctions=junctions))
+            for x in (-0.1, -0.05, 0.0, 0.05, 0.1)]
+        K = TaperedCrossSectionModes(stations, 0.05).stiffness(2, 0)
+        d = np.sqrt(np.diag(K))
+        assert np.linalg.eigvalsh(K / np.outer(d, d))[0] > -1e-9
 
 
 def test_the_benscoter_couplings_are_the_2d_sections():

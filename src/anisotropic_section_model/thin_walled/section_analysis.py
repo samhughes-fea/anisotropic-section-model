@@ -1301,25 +1301,21 @@ class ThinWalledSectionAnalysis:
         shear = float(g.B_local[1] @ self._torsion_warping[0][g.dofs] + g.Z[1, 5]) - 2.0 * arm
         return arm, shear, turning / (1.0 - turning * arm)
 
-    def _jump(self, g: _GaussPoint) -> float:
-        """The shear of a curve's line, in a unit twist rate, by the jumps of the layer's warping where two straight pieces meet, spread along the wall.
-
-        The pieces meet at the line, or at their mid-planes with ``junctions="faces"``. The layer is longer or shorter there by its distance."""
-        arm, shear, _ = self._layer(g)
-        if self.junctions == "faces":
-            arm -= self.laminates[self.section.wall(g.wall_id).laminate_id].offset
-        return self._turning[g.wall_id] * arm * (shear + arm)
+    def _gap(self, g: _GaussPoint) -> float:
+        """The distance of the wall's layer (``_layer``) from where the walls meet: at their lines, or at their mid-planes with
+        ``junctions="faces"``. A buried end that slips has no layer."""
+        arm = self._layer(g)[0]
+        return arm - self.laminates[self.section.wall(g.wall_id).laminate_id].offset if self.junctions == "faces" and g.thickness else arm
 
     @cached_property
     def _layer_closure(self) -> npt.NDArray[np.float64]:
-        """``w`` (n_dof,), the warping that relaxes the shear of the jumps (``_jump``) by which the layers of a curve meet (R4.1c)."""
+        """``w`` (n_dof,), the warping that lets the layers of walls that meet close (R4.1c). In a unit rate of the torsional warping a layer shears by
+        its distance ``_gap`` less than where the walls meet, and warps on from wall to wall only if that shear is a field's."""
         K, b = [], np.zeros(self.n_dof)
-        for g in self._gauss_points:
-            arm, _, turning = self._layer(g)
-            stiff = g.weight * float(g.K[1, 1]) * (1.0 + turning * arm)
-            B = g.B_local[1]
+        for g in self._law_points:
+            stiff, B = g.weight * float(g.K[1, 1]), g.B_local[1]
             K.append((g.dofs, stiff * np.outer(B, B)))
-            b[g.dofs] -= stiff * self._jump(g) * B
+            b[g.dofs] -= stiff * self._gap(g) * B
         w = np.zeros(self.n_dof)
         if b.any():       # one amplitude is held: a constant shears no wall
             w[1:] = _solve(_scatter(self.n_dof, K)[1:, 1:], b[1:])
@@ -1332,7 +1328,7 @@ class ThinWalledSectionAnalysis:
         The walls are straight pieces, and the warping shears their layer (``_layer``) as a straight wall's does. The wall's own twist
         about that layer is the curve's, ``1 - gamma T``. A round tube does not warp, along its wall or through it."""
         arm, shear, turning = self._layer(g)
-        closing = (self._jump(g) + float(g.B_local[1] @ self._layer_closure[g.dofs])) * (1.0 + turning * arm)
+        closing = self._gap(g) + float(g.B_local[1] @ self._layer_closure[g.dofs])
         less = (shear + closing) * turning
         return closing - arm * less, less
 

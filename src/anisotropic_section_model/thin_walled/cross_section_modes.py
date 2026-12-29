@@ -88,8 +88,8 @@ from laminate_constitutive_model import FSDTModel
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
-from anisotropic_section_model.thin_walled.warping_lag import (carried_fields, energy_axes, lag_work, twist_of_modes, uniform_amplitudes, uniform_warping,
-                                                                uniform_work, without_torsion)
+from anisotropic_section_model.thin_walled.warping_lag import (carried_fields, energy_axes, lag_work, shear_reach, twist_of_modes, uniform_amplitudes,
+                                                                uniform_warping, uniform_work, within, without_torsion)
 
 #: GBT wall strains (5 x 5 law, ``N_ss`` released)
 GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
@@ -573,10 +573,9 @@ class CrossSectionModes:
         ``Gamma (b - M psi)`` (R5 section 3.13)."""
         return self._warping_basis[0][self.analysis.n_dof:, :p] @ self._warping_lag(p)
 
-    def _lag_work(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
+    def _lag_work(self, X: np.ndarray, Om: np.ndarray, tapered=None) -> npt.NDArray[np.float64]:
         """What ``_wall_energy`` counts too much (``warping_lag.lag_work``), per strain of ``stiffness``."""
-        return lag_work(self._wall_energy(X, Om), self._wall_energy(X, Om, twist_free=True), *uniform_work(self, X, Om, without_torsion),
-                        self._warping_lag(Om.shape[1]))
+        return lag_work(self._warping_lag(Om.shape[1]), *uniform_work(self, X, Om, without_torsion, tapered))
 
     @cached_property
     def _warping_basis(self) -> Tuple[npt.NDArray[np.float64], int, npt.NDArray[np.float64]]:
@@ -738,7 +737,7 @@ class CrossSectionModes:
         so the work ``V gamma`` is kept instead: the shear flow answers ``(I + G) V`` and,
         conjugate to it, the shear strains ``S = (I + G)^-T``.
         """
-        return np.linalg.inv(self._shear_flow_share).T
+        return shear_reach(self._shear_flow_share, self.analysis)
 
     @cached_property
     def _shear_flow_share(self) -> npt.NDArray[np.float64]:
@@ -793,6 +792,8 @@ class CrossSectionModes:
                 kept.append(k)
             elif k == 0:
                 break
+        if len(kept) == 2 and within(A, 1e-8):  # the torque's is one of the shear forces': no field stands for a twist alone (D6 GB-019)
+            kept = []
         return W[:, kept], Psi, A[np.ix_(kept, kept)], kept
 
     def _strain_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:

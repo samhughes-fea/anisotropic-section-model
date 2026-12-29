@@ -1002,33 +1002,29 @@ def _curved_lag_derivative(an, domega, laminate_id: int, dlaw):
     """``d(g)``, the derivative ``(d shear, d less)`` of ``an._curved_lag(g)`` from those of the torsional warping and of the wall's law."""
     from anisotropic_section_model.thin_walled.section_analysis import _scatter, _solve
 
-    closed, w = an.junctions == "points", an._layer_closure
+    w = an._layer_closure
     own = {wall.wall_id for wall in an.section.walls if wall.laminate_id == laminate_id}
 
-    def layer(g):
-        """``an._layer(g)``, the length of the line per length of the layer, the jumps' shear, and the derivatives of the five."""
-        (arm, shear, turning), T = an._layer(g), an._turning[g.wall_id]
+    def d_layer(g) -> Tuple[float, float, float]:
+        """The derivative of ``an._layer(g)``."""
+        arm, _, turning = an._layer(g)
         d_arm = float(dlaw[3, 1] - arm * dlaw[1, 1]) / float(g.K[1, 1]) if g.wall_id in own else 0.0
-        d_shear, longer = float(g.B_local[1] @ domega[g.dofs]) - 2.0 * d_arm, 1.0 + turning * arm
-        jump, d_jump = T * arm * (shear + arm), T * (d_arm * (shear + arm) + arm * (d_shear + d_arm))
-        return (arm, shear, turning, longer, jump), (d_arm, d_shear, turning**2 * d_arm, longer**2 * T * d_arm, d_jump)
+        return d_arm, float(g.B_local[1] @ domega[g.dofs]) - 2.0 * d_arm, turning**2 * d_arm
 
+    K, b = [], np.zeros(an.n_dof)
+    for g in an._law_points:
+        B, k = g.B_local[1], float(g.K[1, 1])
+        dk = float(dlaw[1, 1]) if g.wall_id in own else 0.0
+        K.append((g.dofs, g.weight * k * np.outer(B, B)))
+        b[g.dofs] -= g.weight * (dk * (an._gap(g) + float(B @ w[g.dofs])) + k * d_layer(g)[0]) * B
     dw = np.zeros(an.n_dof)
-    if closed and w.any():
-        K, b = [], np.zeros(an.n_dof)
-        for g in an._gauss_points:
-            (_, _, _, longer, jump), (_, _, _, d_longer, d_jump) = layer(g)
-            B, k = g.B_local[1], float(g.K[1, 1])
-            dk = float(dlaw[1, 1]) if g.wall_id in own else 0.0
-            K.append((g.dofs, g.weight * k * longer * np.outer(B, B)))
-            b[g.dofs] -= g.weight * ((dk * longer + k * d_longer) * (jump + float(B @ w[g.dofs])) + k * longer * d_jump) * B
+    if b.any():
         dw[1:] = _solve(_scatter(an.n_dof, K)[1:, 1:], b[1:])
 
     def rates(g) -> Tuple[float, float]:
-        (arm, shear, turning, longer, jump), (d_arm, d_shear, d_turning, d_longer, d_jump) = layer(g)
-        gap = float(g.B_local[1] @ w[g.dofs]) + (jump if closed else 0.0)
-        d_gap = float(g.B_local[1] @ dw[g.dofs]) + (d_jump if closed else 0.0)
-        closing, d_closing = gap * longer, d_gap * longer + gap * d_longer
+        (arm, shear, turning), (d_arm, d_shear, d_turning) = an._layer(g), d_layer(g)
+        closing = an._gap(g) + float(g.B_local[1] @ w[g.dofs])
+        d_closing = d_arm + float(g.B_local[1] @ dw[g.dofs])
         less = (shear + closing) * turning
         d_less = (d_shear + d_closing) * turning + (shear + closing) * d_turning
         return d_closing - d_arm * less - arm * d_less, d_less

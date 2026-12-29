@@ -77,21 +77,21 @@ the part of the turn that counts falls in proportion, so that $S$ does not jump 
 0.95 m with a 0.1 m wall has $S$ within 2 % of the 2D section's this way; as straight walls it would be 3.6 times too stiff. In 12 pieces or more $S$ is within
 8 % of its value for a fine curve, in 10 it is 1.4 times as large and in 8 more than three times: draw a near-round tube in 16 pieces or more.
 
-The straight pieces of a layer off the line do not meet where two of them turn. With `junctions="faces"` the walls' ends are at their mid-planes and a symmetric laminate has no
-gap. With walls run to the section points the pieces are as long as the line's, while the layer of the curve is longer or shorter by $e$ times the turn. Then
-the warping of a unit twist jumps there, by $e\,(\gamma_1 + e)$ times the turn. Spread along the wall the jumps are a shear $j = e\,(\gamma_1 + e)/R_0$, with $R_0$ the radius of the line, and
-a warping field $w$ relaxes them,
+The layer has to close as well as the line does. A unit $d$ shears it by $e$ less than the line. Where walls meet they warp together at the point they are drawn to, so of that
+$-e$ only what is the slope of some warping field can stay. With walls run to the section points a layer's distance from there is $e$; with `junctions="faces"` the walls end at their
+mid-planes, and it is $\hat e = e - o$ with the laminate's offset $o$, which is zero for a symmetric laminate. A warping field $w$ takes off what does not close,
 
 $$
-\int k_{\gamma\gamma}\,(j + \partial_s w)\,\partial_s\delta w\,ds = 0 \quad\text{for all } \delta w ,
+\int k_{\gamma\gamma}\,(\hat e + \partial_s w)\,\partial_s\delta w\,ds = 0 \quad\text{for all } \delta w ,
 \tag{R4.1c}
 $$
 
-so that $\gamma_1$ is replaced by $\gamma_1 + j + \partial_s w$ in the shear that $d$ gives the layer. (For a laminate that is not symmetric, $e$ here counts from where the walls' ends are.) What stays is the error in the
-length of the walls, as in the $6\times6$: $S$ is off by about the offset over the radius. For ellipses of half axes 0.5 and 0.25 m with the material 5 or 10 mm to one side of the line it is
-2.4 and 4.8 %, against the same section on its mid-line. For near-round tubes of half axes 0.5 and 0.475 m with 20 mm walls it is about
-2 % in 12 pieces or more. In fewer than 11 pieces, where the turns count as corners in part, $S$ with the line beside the wall is 1.2 to 2.4 times that of a fine curve. With `"faces"` it is
-0.1 % or less on all of them.
+and $\gamma_1$ is replaced by $\gamma_1 + \hat e + \partial_s w$ in the shear that $d$ gives the layer and in (R4.1a). A free wall takes up all of it, $\partial_s w = -\hat e$, and nothing changes. In one cell with
+the same laminate all round $\partial_s w = 0$: the layer is sheared as the line is, and closes. In a box with thick caps between webs on their lines it is between the two.
+
+What stays with walls run to the section points is the error in their length and in the area they enclose, as in the $6\times6$: $S$ is off by about the offset over the radius or the depth, as it was before the twist
+was counted. For ellipses of half axes 0.5 and 0.25 m with the material 5 or 10 mm to one side of the line it is 2.4 and 4.8 %, against the same section on its mid-line. For near-round tubes of half axes 0.5
+and 0.475 m with 20 mm walls it is 2 %, in 8 pieces too. With `"faces"` it is 0.1 % or less on all of them.
 
 With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s\omega\,\mathbf{e}_{\gamma} - (1-\gamma_1/R)\,\mathbf{e}_{\kappa_{xs}},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
 for the eight strains $[\boldsymbol\psi, d, \varphi']$ (on a curve $\mathbf e_\gamma$ takes the shears above too), the section stiffness is

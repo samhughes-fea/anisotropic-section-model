@@ -43,3 +43,16 @@ def test_a_curve_on_its_laminate_has_no_arms(angles):
     """Laminates centred on the line, a lopsided one too, whose shear flow twists the wall about the line: ``"faces"`` is ``"points"``."""
     a, b = (_ellipse(24, 0.6, 0.01, angles, 0.0, j) for j in ("points", "faces"))
     assert _values(b) == pytest.approx(_values(a), rel=1e-9)
+
+
+#: ``benscoter_stiffness[6, 6]`` with the line beside the laminate, over its value on the mid-line, less one, in 0.25.0
+WAS = {(0.3, 24, 20.0): 0.0249, (0.3, 24, 45.0): 0.0006, (0.3, 96, 45.0): 0.0010, (0.95, 8, 0.0): 0.0111, (0.95, 24, 0.0): 0.0104}
+
+
+@pytest.mark.parametrize("b, n, angle", WAS)
+def test_the_default_is_no_further_off_than_it_was(b, n, angle):
+    """Walls run to the points, whose laminates close only as far as (R4.1c) lets them: slim ellipses with off-axis plies, where two errors of 0.25.0 cancel,
+    and a near-round tube in 8 pieces. 0.002 is for what the walls' own twist adds."""
+    mid = _ellipse(n, b, 0.02, [angle], 0.0, "points").benscoter_stiffness[6, 6]
+    off = [_ellipse(n, b, 0.02, [angle], away, "points").benscoter_stiffness[6, 6] / mid - 1.0 for away in (-0.01, 0.01)]
+    assert np.abs(off).max() < WAS[b, n, angle] + 0.002

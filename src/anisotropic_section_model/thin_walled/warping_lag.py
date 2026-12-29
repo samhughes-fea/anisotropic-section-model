@@ -2,7 +2,7 @@
 (R5 sections 3.13 and 3.15). ``modes`` is a ``CrossSectionModes``, whose module imports this one."""
 from __future__ import annotations
 
-from typing import Any, Callable, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -78,7 +78,7 @@ def uniform_warping(modes: Any) -> npt.NDArray[np.float64]:
     M0, rho = modes._uniform_amplitudes
     walls, reach = modes.analysis._solution["P0"].copy(), np.eye(6)
     walls[3:5] += rho[1:]
-    reach[3:, 3:] = np.linalg.pinv(modes._shear_flow_share, rcond=NOT_CARRIED).T
+    reach[3:, 3:] = modes._shear_reach
     return M0 @ solve_carried(walls, reach, strain_scale(modes.analysis))
 
 
@@ -108,6 +108,19 @@ def solve_carried(K: npt.NDArray[np.float64], rhs: npt.NDArray[np.float64], scal
     return scale[:, None] * (vt[kept].T @ ((u[:, kept].T @ (scale[:, None] * rhs)) / sv[kept][:, None]))
 
 
+def within(A: npt.NDArray[np.float64], tol: float) -> bool:
+    """Whether the first of the fields with the energies ``A`` (k, k) is a combination of the others, to a part ``tol`` of its energy."""
+    size = np.sqrt(np.diag(A))
+    scaled = A / np.outer(size, size)
+    return bool(1.0 - scaled[0, 1:] @ np.linalg.pinv(scaled[1:, 1:], rcond=tol) @ scaled[1:, 0] < tol)
+
+
+def shear_reach(share: npt.NDArray[np.float64], analysis: Any) -> npt.NDArray[np.float64]:
+    """``share^-T`` (3, 3), with nothing for a shear force that the walls do not carry along themselves: the one across a flat strip."""
+    units = np.array([1.0, 1.0, section_size(analysis)])
+    return np.asarray(np.linalg.pinv(share * units / units[:, None], rcond=1e-9).T * units / units[:, None])
+
+
 def uniform_strains(g: Any, solution: Any) -> npt.NDArray[np.float64]:
     """GBT wall strains (5, 6) at a wall point of a uniform beam per section force, where the bending moments are those given: they grow
     along it under a shear force, and its curvatures and warping with them."""
@@ -117,54 +130,70 @@ def uniform_strains(g: Any, solution: Any) -> npt.NDArray[np.float64]:
     return out
 
 
-def uniform_work(modes: Any, X: npt.NDArray[np.float64], Om: npt.NDArray[np.float64],
-                 law: Callable[[npt.NDArray[np.float64]], npt.NDArray[np.float64]]) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-    """The work of a uniform beam's stress, per section force at unit strain energy, in walls of the law ``law(wall law)``: (6, 6) on its
-    own strains, (6, n) on those of ``modes.stiffness``, and (6, p) the growth of its axial stress along the beam on the warping fields."""
+def uniform_work(modes: Any, X: npt.NDArray[np.float64], Om: npt.NDArray[np.float64], law: Callable[[npt.NDArray[np.float64]], npt.NDArray[np.float64]],
+                 tapered: Optional[Tuple[List[npt.NDArray[np.float64]], npt.NDArray[np.float64]]] = None) -> Tuple[npt.NDArray[np.float64], ...]:
+    """The work of a uniform beam's stress, per section force at unit strain energy, in walls of the law ``law(wall law)``: ``own`` (6, 6) on its
+    own strains, ``on`` (6, n) on those of ``modes.stiffness``, and ``beyond`` (6, p), the part of its work on the warping fields that is not the growth
+    of its axial stress along the beam. That is its work on the arms and on the walls' twist.
+
+    ``tapered``: the strains (5, n) at the walls' points of a section that changes along the beam, and the warping (n_dof, n) at the ends that slip.
+    ``on`` is then on those. The arms and the walls' twist stay the station's."""
     an = modes.analysis
     solution, p = an._solution, Om.shape[1]
-    own, on, growth = np.zeros((6, 6)), np.zeros((6, 6 + 2 * p + 3 * X.shape[1])), np.zeros((6, p))
-    for g in an._gauss_points:
+    own, on, beyond = np.zeros((6, 6)), np.zeros((6, 6 + 2 * p + 3 * X.shape[1])), np.zeros((6, p))
+    b = slice(6 + p, 6 + 2 * p)
+    turned, held = np.zeros((p, on.shape[1])), np.zeros((p, p))
+    for i, g in enumerate(an._gauss_points):
         H, e = modes._strain_map(g, X, Om)
+        at = tapered[0][i] if tapered else H
         u = uniform_strains(g, solution)
-        stress = g.weight * u.T @ law(modes._laws[e["wall"].laminate_id])
+        full = modes._laws[e["wall"].laminate_id]
+        loose = law(full)
+        stress = g.weight * u.T @ loose
         own += stress @ u
-        on += stress @ H
-        growth += np.outer(g.weight * g.K[0] @ (g.Z @ solution["P1"] + g.B_local @ solution["W1"][g.dofs]), H[0, 6:6 + p])
+        on += stress @ at
+        beyond += stress @ H[:, b] - np.outer(g.weight * g.K[0] @ (g.Z @ solution["P1"] + g.B_local @ solution["W1"][g.dofs]), H[0, 6:6 + p])
+        moment = g.weight * H[:, b].T @ (full - loose)
+        turned += moment @ at
+        held += moment @ H[:, b]
     for g in an._foot_points:
         stress = g.weight * g.K[1, 1] * (g.B_local[1] @ solution["W0"][g.dofs])
+        slip = g.B_local[1] @ Om[g.dofs]
         own += np.outer(stress, g.B_local[1] @ solution["W0"][g.dofs])
-        on[:, 6 + p:6 + 2 * p] += np.outer(stress, g.B_local[1] @ Om[g.dofs])
-    scale = unit_energy(an._solution["flexibility"])
-    return scale[:, None] * own * scale, scale[:, None] * on, scale[:, None] * growth
+        on[:, b] += np.outer(stress, slip)
+        beyond += np.outer(stress, slip)
+        if tapered:
+            on += np.outer(stress, g.B_local[1] @ tapered[1][g.dofs])
+            on[:, b] -= np.outer(stress, slip)
+    scale = unit_energy(an._solution["flexibility"])[:, None]
+    return scale * own * scale.T, scale * on, scale * beyond, turned, held
 
 
-def lag_work(energy: npt.NDArray[np.float64], free: npt.NDArray[np.float64], own: npt.NDArray[np.float64], on: npt.NDArray[np.float64],
-             growth: npt.NDArray[np.float64], lag: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """Stress that does no work on the lag ``b - M psi`` of the warping, but does in the wall energy ``energy``, per strain of
-    ``CrossSectionModes.stiffness``. ``free``: the energy of walls ``without_torsion``; ``own``, ``on`` and ``growth``: ``uniform_work`` in them;
-    ``lag`` (p, 6 + p): the lag per ``[psi6, b]``.
+def lag_work(lag: npt.NDArray[np.float64], own: npt.NDArray[np.float64], on: npt.NDArray[np.float64], beyond: npt.NDArray[np.float64],
+             turned: npt.NDArray[np.float64], held: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """Stress that does no work on the lag ``b - M psi`` of the warping, but does in the wall energy, per strain of
+    ``CrossSectionModes.stiffness``. The first three: ``uniform_work`` in walls ``without_torsion``. ``turned`` (p, n) and ``held`` (p, p): the work of the
+    walls' own torsion in the lag's twist, on all strains and on itself. ``lag`` (p, 6 + p): the lag per ``[psi6, b]``.
 
     Along a wall the flow of a uniform beam does none over the section, with the rigid arms of walls that end at faces,
     through which it runs on. Through a wall the lag's twist is half of its strain and ``gamma_xn``, which
     the wall law does not have, the other half, and the walls' own torsion does none over both.
 
-    On the warping fields themselves the uniform beam's stress does the work ``growth``, by equilibrium, and that stays. The uniform beam is
-    the nearest one, in the energy ``free``, to the walls' strains but those of the arms and the twist. What stays of the energy is a sum of squares, so the stiffness is never negative."""
-    n, p = len(energy), len(lag)
+    The uniform beam is the nearest one, in the energy of those walls, to the walls' strains but those of the arms and the twist.
+    What stays of the energy is a sum of squares, so the stiffness is never negative, on a tapered section too."""
+    n, p = on.shape[1], len(lag)
     if not p:
         return np.zeros((n, n))
     b = np.arange(6 + p, 6 + 2 * p)
     at = np.r_[:6, b]
 
-    def rest(work: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:   # on the strains of psi6, b' and the modes, and of b = M psi6
+    def rest(work: npt.NDArray[np.float64], part: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:   # on all strains but ``part`` of the lag's
         out = work.copy()
         out[:, b] = 0.0
         out[:, :6] -= work[:, b] @ lag[:, :6]
+        out[:, at] += (work[:, b] - part) @ lag
         return out
 
     work = np.zeros((n, n))
-    uniform = rest(on)
-    uniform[:, at] += growth @ lag
-    work[:, at] = (rest((energy - free)[b]).T + uniform.T @ np.linalg.solve(own + NOT_CARRIED * np.eye(6), on[:, b] - growth)) @ lag
+    work[:, at] = (rest(turned, held).T + rest(on, beyond).T @ np.linalg.solve(own + NOT_CARRIED * np.eye(6), beyond)) @ lag
     return work + work.T

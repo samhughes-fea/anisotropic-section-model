@@ -75,6 +75,7 @@ requests.
 | [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #549 | – |
 | [GB-017](#gb-017) | restrained torsion | The Benscoter couplings of the warping deviation with the beam strains depend on where a wall's line is drawn | Fixed | #541, #549 | – |
 | [GB-018](#gb-018) | cross-section modes | The number of thin-walled warping fields depends on where the axes are; a slit tube lacks one | Fixed | #549 | – |
+| [GB-019](#gb-019) | cross-section modes | GBT end effects of an L or a triangle with angled plies are up to hundreds of metres long and depend on the direction of the axes | Fixed | #549 | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1513,10 +1514,10 @@ torsional entry. On a 1.4 m by 0.66 m box with two 20 mm webs, against the 2D se
 
 | caps | `"points"`, before | fixed | `"faces"`, before | fixed |
 |---|---|---|---|---|
-| 70 mm, inside their lines | -25.0 % | +0.0 % | -20.3 % | +3.3 % |
-| 70 mm, webs leaning 0.25 m | -24.5 % | +1.2 % | -21.3 % | +2.9 % |
-| 30 mm at 20°, inside their lines | -10.1 % | +0.1 % | -9.1 % | +1.0 % |
-| 30 mm, inside their lines | -6.9 % | +0.9 % | -4.4 % | +3.1 % |
+| 70 mm, inside their lines | -25.0 % | -0.2 % | -20.3 % | +3.4 % |
+| 70 mm, webs leaning 0.25 m | -24.5 % | +1.0 % | -21.3 % | +3.0 % |
+| 30 mm at 20°, inside their lines | -10.1 % | -0.2 % | -9.1 % | +1.0 % |
+| 30 mm, inside their lines | -6.9 % | +0.9 % | -4.4 % | +3.2 % |
 | 70 mm, on their lines | -1.0 % | -0.3 % | +2.2 % | +2.8 % |
 | 10 mm, inside their lines | +1.3 % | +2.0 % | +0.2 % | +0.9 % |
 
@@ -1537,7 +1538,9 @@ with shear the stiffness could be negative and its entries at held amplitudes up
 either. The factor of a curve was taken at the reference line and not at the laminate, so that $S$ of ellipses with laminates off their lines was further off than before the fix. A flat strip stopped with an error. And $S$ of near-round
 tubes jumped where the turn between two pieces passed 30°. The check of the corrections found that the entries at held amplitudes depended on the section's axes with off-axis plies on open sections: the fit of (R5.19a) was made
 force by force, and to the flexibility's twist rate in place of the walls'. The factor is now taken at the laminate (R4.1a, R4.1c), the uniform beam's strains hold their growth under a shear force (R5.15a), and the part of a turn that
-counts as curve falls to nothing between 30° and 45°.
+counts as curve falls to nothing between 30° and 45°. The repeat of that review found that $S$ of slim ellipses with off-axis plies and walls run to the section points was still up to 4 % further
+off than in 0.25.0: two errors had cancelled there. The laminates of such walls do not close where the lines do, and (R4.1c) now closes them on every section, corners included. It also found that the stiffness of a
+tapered GBT section could be negative. What its energy leaves out was taken on the prismatic strains.
 
 **Stored results.** Six worked examples, stored again; all their checks pass at their tolerances. $S$ of the isotropic boxes of 03 and 08 moves by up to 0.11 %, towards the 2D section.
 In 10 the beam's twist rate moves by at most 0.003 %. The restrained-warping decay length of the blade section of 18 and 19 goes from 0.22 to 0.21 chords. In 19 a square
@@ -1609,6 +1612,38 @@ section does not have come out at 1e-15 of the energy, against 1e-5 and more for
 **Similar code.** The rule for the solid section's fields ([SM-028](#sm-028)) is another one and was not changed here.
 
 **Regression tests.** `tests/test_two_drawings.py::test_the_gbt_stiffness_does_not_depend_on_the_axes` and `test_a_slit_tube_has_three_warping_fields`.
+
+### GB-019
+
+**Status:** Fixed in #549, found 2026-12-29 ([#581](https://github.com/samhughes-fea/anisotropic-section-model/issues/581)). Defaults moved.
+
+**Affected versions.** 0.23.0, 0.24.0 and 0.25.0, all run, with the same numbers. 0.21.0 and 0.22.0 are right. The default is affected.
+
+**Symptom.** Slowest end effect of the thin-walled GBT section of an L, legs of 0.4 m, with plies at 25° in one and 10° in the other, by the direction of the section's axes:
+
+| Version | 0 | 0.6 rad | 1.1 rad |
+|---|---|---|---|
+| 0.21.0, 0.22.0 | 0.254 m | 0.254 m | 0.254 m |
+| 0.23.0 to 0.25.0 | 463 m | 67.7 m | 31.9 m |
+| fixed | 0.254 m | 0.254 m | 0.254 m |
+
+Of 352 random sections 19 are affected: every L and triangle with laminates that couple stretch and shear and walls run to the section points, and one L and one X (both ways) besides. The bending of the walls by a changing warping amplitude was up to a
+thousand times too stiff. The $6 \times 6$, the Benscoter stiffness and the entries at held amplitudes of the beam strains are not affected.
+
+**Evidence.** The script in #581.
+
+**Root cause.** A warping field stands for the twist rate that is 1 on the torque's warping and 0 on the shear forces' (R5 section 3.15, added in 0.23.0). Where the torque's warping is a combination of
+theirs there is no such field. The code then left out one shear force, the second in the section's axes, and measured the twist by the small rest.
+
+**Fix.** Such a section has no field for the twist, as one whose torque does not warp it has none.
+
+**Stored results.** None move.
+
+**Why the tests missed it.** The tests of the term use boxes and channels, whose torque has a warping of its own, and no test turned a section's axes.
+
+**Similar code.** The Benscoter section takes the torque's warping as a field of its own and is not affected. The solid section's fields are not chosen this way.
+
+**Regression tests.** `tests/test_two_drawings.py::test_the_end_effects_do_not_depend_on_the_direction_of_the_axes`.
 
 ## Closed forms (CF)
 

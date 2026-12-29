@@ -125,6 +125,28 @@ def test_the_gbt_stiffness_does_not_depend_on_the_axes(shape, plies):
         np.testing.assert_allclose(_scaled(turn.T @ other @ turn, K), _scaled(K, K), rtol=0, atol=1e-7)
 
 
+@pytest.mark.parametrize("shape", ["angle", "triangle", "channel"])
+def test_the_end_effects_do_not_depend_on_the_direction_of_the_axes(shape):
+    """Off-axis plies, where the torque of an angle or a triangle warps it only as the shear forces do (D6 GB-019). They were 32 to 463 m long on
+    the angle. Its 0.254 m is that of 0.22.0, before the fault. Round-off."""
+    points = {1: (0.4, 0.0), 2: (0.0, 0.0), 3: (0.0, 0.4), 4: (0.4, 0.35)}
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2)]
+    walls += {"angle": [], "triangle": [MidlineWall(3, 3, 1, 1)], "channel": [MidlineWall(3, 3, 4, 1)]}[shape]
+    laminates = {1: WallLaminate([make_ply(CARBON, 0.01, 25.0)]), 2: WallLaminate([make_ply(CARBON, 0.006, 10.0)])}
+    lengths = []
+    for turn in (0.0, 0.6, 1.1):
+        R = np.array([[np.cos(turn), -np.sin(turn)], [np.sin(turn), np.cos(turn)]])
+        used = {i for w in walls for i in (w.start, w.end)}
+        section = MidlineGeometry({i: tuple(R @ points[i]) for i in used}, walls)
+        modes = CrossSectionModes(ThinWalledSectionAnalysis(section, laminates, hoop="restrained"))
+        K, p = modes.stiffness(0, 0), modes.n_warping(0)
+        rates = np.linalg.eigvals(np.linalg.solve(K[6:6 + p, 6:6 + p], K[6 + p:, 6 + p:])).real
+        lengths.append(np.sort(rates)**-0.5)
+    np.testing.assert_allclose(lengths, [lengths[0]] * 3, rtol=1e-6)
+    if shape == "angle":
+        assert lengths[0][0] == pytest.approx(0.254, abs=5e-4)
+
+
 def test_a_slit_tube_has_three_warping_fields():
     """One for each shear force and one for the torque, whose warping is nearly that of the shear forces far from the shear centre (D6 GB-018)."""
     at = 2.0 * np.pi * np.arange(17) / 16
