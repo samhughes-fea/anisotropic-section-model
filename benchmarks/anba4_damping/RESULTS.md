@@ -6,7 +6,7 @@ Largest difference over the largest entry, each entry scaled by the section's ow
 
 | section | ANBA4's strain energy against its own flexibility | loss of each ply by its energy (axial force, bending, torque), worst ply | whole 6 × 6 |
 |---|---|---|---|
-| box | 1.9e-12 | 2.4e-12 (7 plies) | 2.6e-09 |
+| box | 1.9e-12 | 2.2e-12 (7 plies) | 2.6e-09 |
 | shell | 4.3e-13 | 4.6e-13 (3 plies) | 1.4e-11 |
 | strip | 1.2e-13 | 2.4e-12 (4 plies) | 6.9e-11 |
 

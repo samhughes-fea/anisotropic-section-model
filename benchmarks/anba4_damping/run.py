@@ -197,16 +197,18 @@ def compare(section: str, ref: Dict) -> Dict:
 
 
 def results_md(res: Dict, prov: Dict) -> str:
+    head = ("| section | ANBA4's strain energy against its own flexibility | loss of each ply by its energy "
+            "(axial force, bending, torque), worst ply | whole 6 × 6 |")
+    missing = ("What the energies miss once shear forces are included, because their warping does not minimise the energy "
+               "(R16 section 3.3):")
     lines = ["# ASM's damping matrix against ANBA4's solution", "",
              f"Written by `run.py`. ANBA4 commit {prov['version']}, {prov['runtime']}, {prov['date']}.", "",
              "Largest difference over the largest entry, each entry scaled by the section's own diagonal.", "",
-             "| section | ANBA4's strain energy against its own flexibility | loss of each ply by its energy "
-             "(axial force, bending, torque), worst ply | whole 6 × 6 |", "|---|---|---|---|"]
+             head, "|---|---|---|---|"]
     for s, r in res.items():
         lines.append(f"| {s} | {r['energy_balance']:.1e} | {max(r['plies'].values()):.1e} ({len(r['plies'])} plies) "
                      f"| {r['damping']:.1e} |")
-    lines += ["", "What the energies miss once shear forces are included, because their warping does not minimise the energy "
-              "(R16 section 3.3):", "", "| section | difference |", "|---|---|"]
+    lines += ["", missing, "", "| section | difference |", "|---|---|"]
     lines += [f"| {s} | {r['energy_missing_in_shear']:.1e} |" for s, r in res.items()]
     return "\n".join(lines) + "\n"
 
