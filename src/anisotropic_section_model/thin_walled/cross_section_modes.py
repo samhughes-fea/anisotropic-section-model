@@ -172,7 +172,7 @@ class CrossSectionModes:
             raise NotImplementedError("cross-section modes of a section solved with initial_curvature are "
                                       "not available yet; build them on the straight section")
         if analysis.hoop != "restrained":
-            analysis = ThinWalledSectionAnalysis(analysis.section, analysis.laminates, hoop="restrained",
+            analysis = ThinWalledSectionAnalysis(analysis._drawn, analysis.laminates, hoop="restrained",
                                                  n_sub=analysis.n_sub, junctions=analysis.junctions)
         self.analysis = analysis
         self.section = analysis.section
@@ -211,6 +211,13 @@ class CrossSectionModes:
             for k in range(1, len(an._breaks[w.wall_id]) - 1):
                 xy.append(a + an._breaks[w.wall_id][k] * sec.tangent(w))
                 between[(w.wall_id, k)] = len(xy) - 1
+
+        def under(host: int, k: int) -> int:
+            """The node of wall ``host`` that another wall's end stands on."""
+            wall = sec.wall(host)
+            ends = {0: wall.start, len(an._breaks[host]) - 1: wall.end}
+            return node_of_point[ends[k]] if k in ends else between[(host, k)]
+
         self._elements: List[Dict] = []
         self._wall_elements: Dict[int, List[int]] = {}
         for w in sec.walls:
@@ -218,7 +225,7 @@ class CrossSectionModes:
             t, n = sec.tangent(w), sec.normal(w)
             ends = an._breaks[w.wall_id]
             last = len(ends) - 2
-            joints = [between[an._stands[(w.wall_id, e)]] if (w.wall_id, e) in an._stands
+            joints = [under(*an._stands[(w.wall_id, e)]) if (w.wall_id, e) in an._stands
                       else node_of_point[w.end if e else w.start] for e in (0, 1)]
             nodes = [joints[0]] + [between[(w.wall_id, k)] for k in range(1, last + 1)] + [joints[1]]
             for e, node in enumerate(joints):
