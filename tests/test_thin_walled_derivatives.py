@@ -34,6 +34,7 @@ FOAM = card_from_constants(E1=105e6, E2=105e6, G12=40e6, nu12=0.31, G13=40e6, G2
 #: (card, thickness, angle) per ply of each laminate: laminate 1 on the flanges, 2 on the webs
 COMPOSITE = {1: [(CFRP, 1e-3, 30.0), (CFRP, 1e-3, -30.0), (CFRP, 1e-3, 0.0), (CFRP, 1e-3, 60.0)],
              2: [(CFRP, 1e-3, 45.0), (CFRP, 1e-3, -45.0), (CFRP, 1.5e-3, 0.0)]}
+UNBALANCED = {1: [(CFRP, 4e-3, 20.0)], 2: [(CFRP, 2e-3, 45.0), (CFRP, 1.5e-3, 0.0)]}
 SANDWICH = {1: [(GLASS, 0.7e-3, 0.0), (GLASS, 0.7e-3, 45.0), (FOAM, 10e-3, 0.0), (GLASS, 0.7e-3, -30.0)],
             2: [(GLASS, 1e-3, 30.0), (GLASS, 1e-3, -30.0)]}
 #: initial rates in the engine's order (k_X, k_Y, k_Z of frame B)
@@ -215,6 +216,15 @@ def test_gbt_matrices_of_walls_off_their_lines(parameter):
     """The walls' twist under a lag of the warping amplitudes is large there (D6 GB-015)."""
     param, h = PARAMETERS[parameter]
     _check_gbt("kirchhoff", param, h, COMPOSITE, offset=0.02)
+
+
+@pytest.mark.parametrize("parameter", ["flange angle", "flange thickness", "web thickness"])
+def test_gbt_matrices_of_unbalanced_walls(parameter):
+    """An axial force warps such a section too, and the warping of a twist is a combination of others (R5 section 3.15)."""
+    param, h = PARAMETERS[parameter]
+    if param.kind == "thickness":
+        param = LayupParameter(param.laminate_id, 0, "thickness", param.fixed_surface)
+    _check_gbt("kirchhoff", param if param.kind == "thickness" else LayupParameter(1, 0, "angle"), h, UNBALANCED, offset=-0.005)
 
 
 @pytest.mark.parametrize("parameter", ["flange angle", "flange thickness"])

@@ -497,8 +497,30 @@ $$
 
 moves an arm away from the beam's $\boldsymbol\gamma$, with $\mathbf M\boldsymbol\psi$ the amplitudes that go with the beam strains
 $\boldsymbol\psi$. The arm itself is a rigid body in the section and free of shear, and the wall's shear flow runs on through it. The work
-of the flow of the rest of the section on $\Delta\boldsymbol\gamma$ is then zero over wall and arm together, and what is left is the energy of the
-stress that the deviation makes itself, one square with no cross terms. The Benscoter section (R4) follows the same rule with $d$ in
+of a Saint-Venant stress on $\Delta\boldsymbol\gamma$ is then zero over wall and arm together. The amplitudes $\mathbf M\boldsymbol\psi$ are those of
+the Saint-Venant solution itself, at the walls' own strains. Its warping holds a plane part, $\rho_y y + \rho_z z$, which the modes
+$\Omega_j$ leave out, and which shears the walls as $\gamma_{xy}$ and $\gamma_{xz}$ do. Where the beam is at
+$\boldsymbol\psi$ the walls are therefore at $\mathbf D\boldsymbol\psi$, the plane-section strains of the solution plus $\boldsymbol\rho$, and the walls of
+the GBT section are at $\mathbf S\boldsymbol\psi$ (§3.14). With $\mathbf M_0\boldsymbol\psi$ the solution's warping in the modes,
+
+$$
+\mathbf M = \mathbf M_0\,\mathbf D^{-1}\mathbf S .
+\tag{R5.15b}
+$$
+
+$\mathbf D$ and $\mathbf S$ agree closely on laminates without coupling. With it an axial force, a moment or a torque
+shears the walls too, and only (R5.15b) gives a beam under constant axial force, moments and torque the stretch, curvatures and twist of the
+thin-walled section's $6\times6$, exactly (`tests/test_faces_coupled_laminates.py`). With $\mathbf s$, $\mathbf v$ and $\mathbf c$ the walls' strains in the uniform beam, from $\mathbf a$ and the
+modes, and from the lag $\mathbf b - \mathbf M\boldsymbol\psi$, and a dot for the strain energy's product over the section, the energy is
+
+$$
+\tfrac12\,|\mathbf s + \mathbf v + \mathbf c|^2 - (\mathbf s + \mathbf v)\cdot\hat{\mathbf s}\,(\hat{\mathbf s}\cdot\hat{\mathbf s})^{-1}\,\hat{\mathbf s}\cdot\mathbf c ,
+\tag{R5.15a}
+$$
+
+with $\hat{\mathbf s}$ the strains of the six unit beam strains. What it leaves out is the stress of $\mathbf s + \mathbf v$ that a uniform beam has under the same section
+forces; the rest of the stress of $\mathbf v$ carries no section force and does its work on the lag. Only laminates that couple stretch with shear, or a
+twist of the walls by the modes, give it any. The energy is a sum of squares, so the stiffness is never negative. The Benscoter section (R4) follows the same rule with $d$ in
 place of $\mathbf b - \mathbf M\boldsymbol\psi$. With the warping at the joints alone the walls' first elements bridged the jump
 $\ell\cdot\boldsymbol\gamma$, with an energy that goes as one over their length (bug log GB-014). With the rule, the section with
 all $b_j$ and $a_k$ free has the $6\times6$ of the thin-walled section to $6\times10^{-4}$ with one element per wall and
@@ -583,13 +605,36 @@ $$
 \tag{R5.19a}
 $$
 
-the same in every straight wall and $1-\gamma_1/R$ times it on a curve (R4.1a), with $\mathbf M\boldsymbol\psi$ as in §3.13. As for an arm there, the stress of the Saint-Venant state
-does no work on it, together with the shear $\gamma_{xn}$ through the wall that the wall's law does not hold, so only the stress of the lag itself counts. The Benscoter
-section has the same term (R4.1). With all amplitudes held, the torsional entry of the GBT section is then $GJ + S$ of the
+the same in every straight wall and $1-\gamma_1/R$ times it on a curve (R4.1a), with $\mathbf M\boldsymbol\psi$ as in §3.13. The lag also shears the walls through their thickness, by
+$\gamma_{xn}$, which the wall's law does not hold. The moment that twists a wall free of shear flow does no work on the two together, whatever strains it comes from, so its
+work on $\Delta\kappa_{xs}$ alone is left out, and only the lag's own counts. (That moment is the same for every line. $M_{xs}$ is not: it holds the shear flow times the material's offset.) In place of (R5.15a) the energy is
+
+$$
+\tfrac12\,|\mathbf s + \mathbf v|^2 + \tfrac12\,|\mathbf c|^2 + (\mathbf v - \hat{\mathbf s}\,\mathbf y)\circ\mathbf c ,\qquad
+(\hat{\mathbf s}\circ\hat{\mathbf s})\,\mathbf y = \hat{\mathbf s}\circ\mathbf v ,
+\tag{R5.19b}
+$$
+
+where $\circ$ is the product with the law of a wall without that moment. It is $\tfrac12|\cdot|^2$ less the work on $\mathbf c$ of the part of $\mathbf s+\mathbf v$ that lies in the
+span of the uniform beam's strains and of any twist of the walls, so it stays a sum of squares. With walls run to the section points the lag is measured from (R5.15b) too.
+Where walls end at faces each warping mode carries the twist $\phi_j$ that its arms follow (§3.13), and that takes the place of $\mathbf q\cdot\Omega_j$, if it gives a torque its own twist.
+
+The Benscoter section has the same term (R4.1). With all amplitudes held, the torsional entry of the GBT section is then $GJ + S$ of the
 Benscoter section, and both follow the 2D section where laminates sit off their lines (bug log GB-015).
 
 These terms are small for thin centred walls. Where a laminate sits off its line, its membrane and
 bending strains couple and they are not.
+
+**What still depends on the lines.** The same section can be drawn on two sets of lines, with each laminate's offset making up the difference
+(`tests/test_two_drawings.py`). The $6\times6$ and the Benscoter stiffness are then equal to round-off on straight-walled sections with two walls at each joint. The entries of the GBT stiffness at
+held amplitudes agree to a few per cent, the offset over the section's depth at most. The GBT strains hold no rate of the shear strains, so the bending
+of the walls that a changing shear strain brings enters by its work only ($\mathbf S$, §3.14), and that work is counted about the line. The shear entries show it most.
+Lines on the walls' mid-planes keep it small. Where a web stands on a cap the $6\times6$ differs as well, by up to 1 % on such sections and by some per cent if the web itself
+is off its line: its flow enters the cap where the web's line does.
+
+**Laminates that couple stretch with shear** warp under an axial force and moments too, and the warping of a twist can then be a combination of the others. No row gives every
+uniform beam its own twist in (R5.19a). The nearest one takes its place there: least squares over the six section forces, each at unit strain energy. (R5.19) keeps $\mathbf q$, which is
+1 on the warping of a torque.
 
 ### 3.16 Mode bases rebuilt at every station of a tapered beam
 

@@ -89,10 +89,19 @@ In the block of $d$ with the six beam strains the term $\Delta\kappa_{xs}$ is le
 through its thickness, by $\gamma_{xn} = -r_n\,d$, which the wall's law does not hold (§5). The Saint-Venant stress is in
 equilibrium and does no work on the two together, as in the 2D section, so its work on $\Delta\kappa_{xs}$ alone would be a false one.
 
-Where walls end at each other's faces, an end hangs from its joint by a rigid arm free of shear, and $\omega$ and
-$\partial_s\omega$ hold the arm's warping (R2 §3.11). The arm takes the wall's shear flow on without work, so
-a stress of the other strains does no work on the part of $d$ that the arm gives, and only the square of $d$'s own shear counts
-([R5](R5_gbt.md) §3.13).
+**Couplings with the beam strains.** The walls' bending moments do work on the warping through their thickness, too. Where walls
+end at each other's faces, an end hangs from its joint by a rigid arm free of shear, and $\omega$ and
+$\partial_s\omega$ hold the arm's warping (R2 §3.11). The arm takes the wall's shear flow on, so the work of the beam strains' own
+stress on $d$ is not the walls' alone. It follows from equilibrium: a stress does work on a warping as fast as its axial part
+grows along the beam, which is that of the moments $M_y' = V_z$ and $M_z' = -V_y$. With $\mathbf c$ the couplings
+$\mathbf K_{8,7}$ of $\varphi'$ with the six strains and $\mathbf T$ the matrix that takes the forces to those rates,
+
+$$
+\mathbf K_{8,6} = \mathbf c\,\mathbf K^{-1}\,\mathbf T\,\mathbf K .
+\tag{R4.1b}
+$$
+
+It is zero without coupling of stretch and shear, and agrees with the 2D section with it (bug log GB-017).
 
 $E\Gamma$ is (R2.14). With the axial entries $A$, $B$, $D$ of an uncoupled wall it is
 $\int (A\,\omega^2 - 2B\,\omega r_n + D\,r_n^2)\,ds$. In a centred thin wall the last two terms are

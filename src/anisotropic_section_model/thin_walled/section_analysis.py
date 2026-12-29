@@ -291,6 +291,13 @@ def _mass_moments(lam: WallLaminate) -> Tuple[float, float, float]:
     return m0, m1, m2
 
 
+def _grown_moments() -> npt.NDArray[np.float64]:
+    """``T`` (6, 6): the rate along the beam of the section forces ``F`` of a uniform beam, ``F' = T F``: ``My' = Vz``, ``Mz' = -Vy``."""
+    grown = np.zeros((6, 6))
+    grown[1, 4], grown[2, 3] = 1.0, -1.0
+    return grown
+
+
 class ThinWalledSectionAnalysis:
     """Saint-Venant stiffness and section properties of a thin-walled section.
 
@@ -1313,18 +1320,6 @@ class ThinWalledSectionAnalysis:
         for g in self._law_points:
             G = self._benscoter_wall_strains(g)
             K8 += g.weight * G.T @ g.law.K @ G
-            # The twist of ``d`` is half of its secondary warping's strain. The other half, ``gamma_xn``, a wall's
-            # law does not have, and over both the beam strains' own stress does no work: none here either
-            twist = -g.weight * self._warping_twist_at(g) * (g.law.K @ G)[g.law.kept[3], :6]
-            K8[6, :6] -= twist
-            K8[:6, 6] -= twist
-            if g.arm_shear is not None:
-                # the walls' flow does work on the jump that ``d`` makes over a rigid arm, and the
-                # same flow through the arm takes it back: only the stress of ``d`` itself counts
-                lost = g.weight * g.arm_shear[2] * (g.law.K @ G)[g.law.kept[1]]
-                lost[6] = 0.0
-                K8[6] -= lost
-                K8[:, 6] -= lost
             lam = self.laminates[self.section.wall(g.wall_id).laminate_id]
             if g.thickness:                       # a buried end's mass is the wall's it stands on
                 om, _ = self._omega_at(g)
@@ -1333,7 +1328,15 @@ class ThinWalledSectionAnalysis:
                 inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
+        K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
         return K8, float(inertia)
+
+    @staticmethod
+    def _benscoter_coupling(K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1). The walls' bending moments and the flow
+        through rigid arms do part of it, so it is not summed over the walls but taken from equilibrium: the stress does work on
+        a warping as fast as its axial part grows along the beam (``_grown_moments``)."""
+        return K8[7, :6] @ np.linalg.solve(K8[:6, :6], _grown_moments() @ K8[:6, :6])
 
     @property
     def benscoter_stiffness(self) -> npt.NDArray[np.float64]:
