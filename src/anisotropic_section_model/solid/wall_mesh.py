@@ -312,6 +312,7 @@ class WallMesh(WallThickening):
             raise ValueError(f"curves given for walls {unknown} that the section does not have")
         lines = [WallLine(section.points[w.start], section.points[w.end], curves.get(w.wall_id)) for w in section.walls]
         ends = _end_laminates(section, laminates, ramps or {})
+        own_parts = None                          # of walls that end at each other's faces
         if junctions == "faces":
             from anisotropic_section_model.thin_walled import trimmed_walls
 
@@ -322,7 +323,7 @@ class WallMesh(WallThickening):
         smooth = _smooth_pairs(section, ends, lines)
         if order == 2 and elements_along == 1:
             _warn_of_locking_walls(section, smooth, count)
-        cuts, places, grips = _wall_cuts(section, own_parts, ends, lines, smooth, corners == "straining") if junctions == "faces" else ({}, {}, {})
+        cuts, places, grips = _wall_cuts(section, own_parts, ends, lines, smooth, corners == "straining") if own_parts is not None else ({}, {}, {})
         nodes: List[Array] = []
         joints: List[int] = []
         offsets: List[Array] = []

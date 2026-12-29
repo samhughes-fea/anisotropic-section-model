@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
+| [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
@@ -178,6 +179,42 @@ section 3b says so.
 **Verification.** `tests/test_general_free_strains.py::test_the_thin_walls_say_they_leave_out_through_thickness_eigenstrains`:
 the warning, and the free strains equal those of the in-plane parts alone to 1e-12. It fails
 before the fix.
+
+### TW-010
+
+**Status:** Fixed in #534, found 2026-12-29 ([#538](https://github.com/samhughes-fea/anisotropic-section-model/issues/538)) by the check of #534.
+
+**Affected versions.** 0.22.0, the first with the option, to 0.25.0, all run. No default uses the option.
+
+**Symptom.** With `junctions="faces"` a web that stands where the wall under it changes laminate, at the edge of a spar cap, was
+cut back to the inner face of the thicker laminate. Such a web has the cap on one side only and runs on beside it to the skin. On a made-up
+section (NACA 0024, 2 m chord, 6 mm skin, 25 mm caps, 6 mm webs at the caps' edges) the webs lost 28 mm at each end in place of 3 mm.
+Shear-deformable walls against the geometry kernel's 2D section:
+
+| | flapwise shear stiffness | torsional stiffness | mass |
+|---|---|---|---|
+| `"points"` | -8.9 % | -3.6 % | +0.28 % |
+| `"faces"`, before | -18.4 % | -6.9 % | -0.91 % |
+| `"faces"`, fixed | -8.1 % | -3.3 % | +0.15 % |
+
+The rest of the shear error is the web's bond to the side of the cap, which walls on mid-lines do not have.
+
+**Evidence.** The script in #538.
+
+**Root cause.** Where the two walls under a web differ, the rule took the thicker one to lie under the foot. The web's mid-line is at
+the change of laminate, so half of it at most has the thicker one below it. Its end also hung from the normal of whichever wall it
+leans towards, here a 6 mm skin 28 mm long at the side. On walls drawn as a blade section's are, [TW-009](#tw-009) hid it: nothing was cut.
+
+**Fix.** Where the two walls differ in thickness, the web ends at the nearer of their two faces (`junctions._joint`, R2 section 3.11).
+
+**Stored results.** None: no example or benchmark of this repository uses the option.
+
+**Why the tests missed it.** Every test with webs had one laminate on both sides of a foot.
+
+**Similar code.** `SectionMesh.from_thin_walled` also runs the thicker wall under the web. There it is a choice of where the material is,
+with nothing counted twice or left out, and it is the mesh's default, so it is left as it is.
+
+**Regression tests.** `tests/test_walls_in_pieces.py::test_a_web_at_the_edge_of_a_cap_runs_beside_it_to_the_skin`.
 
 ### TW-009
 
@@ -1346,7 +1383,8 @@ two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind
 
 **Status:** Open, found 2026-12-29 ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531)).
 
-**Affected versions.** Run on 0.24.0 and 0.25.0. 0.22.0 and 0.23.0 have the same formulas; not run.
+**Affected versions.** 0.22.0, 0.23.0, 0.24.0 and 0.25.0, all run, with the same numbers. 0.22.0 is the first with the option. Shear-deformable
+walls (`WallMesh`) are not affected: their values settle, within 1 % from one element per wall to sixteen.
 
 **Symptom.** With `junctions="faces"` two results do not converge as the walls get more elements, but grow in
 proportion to their number, whether from `n_sub` or from walls drawn in pieces: `benscoter_stiffness[6, 6]` and the
@@ -1361,8 +1399,7 @@ deviation of the Benscoter section leaves that part out, and the GBT stiffness g
 instead of to the warping amplitudes. Either way the warping jumps over the wall's first element, and the strain energy of the jump
 goes as one over the element's length.
 
-**Fix.** Not made yet. With the arm's part in the deviation, `benscoter_stiffness[6, 6]` is 5.17e7 N m^2 at any number of
-elements, 0.4 % from the 2D section's.
+**Fix.** Not made yet.
 
 **Workaround.** None that is exact.
 

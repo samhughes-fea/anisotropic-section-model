@@ -359,7 +359,8 @@ on a skin is a laminate offset from the skin's mid-surface, never a moved wall. 
 **Which wall owns a joint.** Two walls that carry on through a joint, within 30° of a straight
 line, own it; any other wall there is a web that stands on their face, a distance
 $d = n_f/\sin\theta$ from the section point, with $n_f$ the height of that face above the reference
-line and $\theta$ the angle between the walls. Two walls that carry on end at the bisector of their
+line and $\theta$ the angle between the walls. Where the two that carry on are of different thickness, the web stands at the edge of the thicker one, a cap,
+and runs on beside it: $n_f$ is then the nearer of their two faces (bug log TW-010). Two walls that carry on end at the bisector of their
 turn, which shortens a stack laid inside a curved skin by its offset times the turn. Two walls at
 a corner end where their mid-planes meet, and that point is their joint. With every reference
 line on its mid-plane and no webs, nothing moves.

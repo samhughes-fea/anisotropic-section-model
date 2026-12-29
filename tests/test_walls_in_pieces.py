@@ -190,3 +190,45 @@ def test_a_joint_with_no_room_says_so():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         ThinWalledSectionAnalysis(section, laminates)
+
+
+def _arch(lean, left, right, piece=2e-3, turn=1.0, m=6):
+    """A box whose top is an arc in 2 mm pieces that turn 1 degree each, of laminate ``left`` and ``right`` of the
+    foot of a web that leans ``lean`` over its height."""
+    R = piece / np.radians(turn)
+    a = np.arange(-m, m + 1) * np.radians(turn)
+    points = {i + 1: (float(R * np.sin(x)), float(R * (np.cos(x) - 1.0))) for i, x in enumerate(a)}
+    n, end = len(points), points[len(points)][0]
+    corners = [(end + 0.3, -0.02), (end + 0.3, -0.4), (lean, -0.4), (-end - 0.3, -0.4), (-end - 0.3, -0.02)]
+    points.update({n + 1 + k: p for k, p in enumerate(corners)})
+    walls = [(n + 5, 1, 1), *((i, i + 1, left if i <= m else right) for i in range(1, n)), (n, n + 1, 1),
+             *((n + k, n + k + 1, 1) for k in range(1, 5)), (m + 1, n + 3, 2)]
+    return MidlineGeometry(points, [MidlineWall(k + 1, *w) for k, w in enumerate(walls)])
+
+
+def _arch_laminates():
+    skin = [make_ply(GLASS, 1.5e-3, a) for a in (45, -45, -45, 45)]
+    return {1: WallLaminate(skin), 2: _web(6e-3), 3: WallLaminate([make_ply(CARBON, 20e-3, 0), *skin], offset=-10e-3)}
+
+
+@pytest.mark.parametrize("lean", [0.1, -0.1])
+def test_a_foot_several_pieces_along_a_curved_wall_finds_the_wall_it_stands_on(lean):
+    """The foot under the 23 mm deep end lies on the next piece but one, which has turned: with corners that
+    strain the foot hangs from the section point, whose walls have other normals (StopIteration before)."""
+    section, laminates = _arch(lean, 3, 3), _arch_laminates()
+    assert any(e.near is not None for e in wall_ends(section, laminates)[len(section.walls)])
+    rigid, straining = (SolidSectionAnalysis(WallMesh.from_thin_walled(section, laminates, elements_along=1, corners=c,
+                                                                       junctions="faces")) for c in ("rigid", "straining"))
+    np.testing.assert_allclose(_diagonal(straining.stiffness), _diagonal(rigid.stiffness), rtol=0.05)
+
+
+@pytest.mark.parametrize("left, right", [(1, 3), (3, 1)])
+def test_a_web_at_the_edge_of_a_cap_runs_beside_it_to_the_skin(left, right):
+    """Where the wall under a web changes from a skin to a skin with a cap, the web's middle is at the cap's edge
+    and the web runs on beside the cap (D6 TW-010, #538). It was cut at the cap's inner face, 23 mm in place of 3."""
+    section, laminates = _arch(0.0, left, right), _arch_laminates()
+    assert wall_ends(section, laminates)[len(section.walls)][0].clear == pytest.approx(3e-3, rel=1e-3)
+    laminates[1] = WallLaminate(laminates[1].plies, offset=-1e-3)         # to the lower of the two faces
+    assert wall_ends(section, laminates)[len(section.walls)][0].clear == pytest.approx(4e-3, rel=1e-3)
+    whole = wall_ends(_arch(0.0, 3, 3), laminates)[len(section.walls)][0]  # under the cap itself, its face
+    assert whole.clear == pytest.approx(23e-3, rel=1e-3)

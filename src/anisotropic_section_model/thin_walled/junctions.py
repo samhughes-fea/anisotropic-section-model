@@ -11,8 +11,8 @@ stiffly the material in between carries the wall's shear flow (``shear``). The d
 Which wall owns a joint
 -----------------------
 - Two walls that run on through the joint (within ``CARRY_ON`` of a straight line) own it, and
-  every other wall there stands on their face. Where the two have different stacks, the thicker one is
-  taken to lie under the foot.
+  every other wall there stands on their face. Where one is thicker, the web is at its edge (a
+  cap's) and runs on beside it to the nearer of their two faces.
 - Two walls that turn a corner each end where their mid-planes meet, and that point is their
   joint (``rise``); two that carry on end at the bisector. With the reference lines on the
   mid-planes both are at the section point.
@@ -182,13 +182,19 @@ def _joint(out: Array, normal: Array, stacks: List[_Stack], kind: Optional[_Kind
             h = stacks[i].mid * (normal[i] @ half) / (1.0 - out[a] @ out[b])
             ends[i] = WallEnd(float(h))
         hi, hj = stacks[a].thickness.real, stacks[b].thickness.real
-        under = [b, a] if hj > hi * (1.0 + 1e-3) else [a, b]
         same = abs(hi - hj) <= 1e-3 * max(hi, hj)
+
+        def depth(k: int, i: int) -> float:
+            """How deep wall ``k`` ends in from the section point if it ends at the face of wall ``i``."""
+            sine = float(out[k] @ normal[i])
+            face = stacks[i].z[-1] if sine > 0.0 else stacks[i].z[0]
+            return float(face.real) / sine if abs(sine) >= MIN_SINE else float("inf")
+
         for k in range(m):
             if k in (a, b):
                 continue
             clear, arm = 0.0, 0.0
-            on = under if same else under[:1]
+            on = [a, b] if same else [min((a, b), key=lambda i: depth(k, i))]
             for i in on:
                 sine = float(out[k] @ normal[i])
                 if abs(sine) < MIN_SINE:
