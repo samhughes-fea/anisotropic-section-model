@@ -79,6 +79,8 @@ shear centre, orthogonal to extension and bending, so the bimoment is uncoupled.
 
 ## The models
 
+<!-- blade-numbers: public-inputs, a made-up box spar; the IEA 15 MW row gives mesh settings only -->
+
 | Item | Value |
 |---|---|
 | Box spar | Example 01's box: 0.5 × 0.25 m wall mid-lines, carbon caps [0₂/45/−45/−45/45/0₂] (8 × 0.5 mm), glass webs [±45]s (4 × 0.5 mm); a variant with 20° in place of the caps' 0° plies |
