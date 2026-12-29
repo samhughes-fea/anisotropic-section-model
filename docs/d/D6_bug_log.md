@@ -77,6 +77,7 @@ requests.
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
+| [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -1586,6 +1587,48 @@ thickness, 5 to 6 % at a tenth, 20 to 23 % at a fifth and 1.5 to 1.7 times at a 
 **Why the tests missed it.** No test draws one body on two sets of lines and compares its distortional modes.
 
 **Similar code.** The warping of the beam had the same fault (GB-008).
+
+### GB-029
+
+**Status:** Open, found 2026-12-29 beside #607 ([#612](https://github.com/samhughes-fea/anisotropic-section-model/issues/612)). The section warns since #NNN.
+
+**Affected versions.** 0.18.0 to 0.25.0, all run. Earlier ones: not run. #596 does not change it.
+
+**Symptom.** Without shear-lag modes, which is the default, a thin-walled GBT section with caps of angled plies only and a web that hardly couples stretch and shear is far too stiff in torsion near a clamp. On a channel the stiffness also jumps: one ply of a
+balanced web at 0.01° instead of 0° brings a warping field (#607) and 29 % more twist on a 1.5 m beam, 12 % on a 4 m one.
+
+**Effect on results.** Twist per unit torque over that of laminated folded plates with the same rigid outline; carbon, 4 mm walls, [30] caps, warping held at the clamp:
+
+| Section, web | Tip | Length | No shear-lag modes | 2 | All |
+|---|---|---:|---:|---:|---:|
+| Channel, [45, -45, 0, 0, -45, 45] | held | 1.5 m | 0.76 | 1.00 | 1.01 |
+| | held | 4 m | 0.89 | 1.00 | 1.00 |
+| | warps | 1.5 m | 0.85 | 1.00 | 1.00 |
+| The same, one 0° ply at 0.01° | held | 1.5 m | 0.98 | 1.01 | 1.01 |
+| I, [0] | held | 1.5 m | 0.53 | 0.66 | 1.00 |
+| | held | 4 m | 0.68 | 0.80 | 1.00 |
+| | warps | 1.5 m | 0.62 | 0.74 | 1.00 |
+
+The plates twist alike at 0° and 0.01°, so the value at the symmetric layup is the wrong one. The I does not jump and is wrong at both. Of 324 channels, boxes, L and I, nine layups for the caps by nine for the web, 12 differ by more than 5 % from the same section with
+all shear-lag modes (1.5 m, warping held at both ends), all with [30] caps. The others differ by less than 4 %. The $6 \times 6$ is not affected. No stored result has been found that is.
+
+**How to reproduce.** `python benchmarks/gbt_angled_caps/laminated_plates.py`.
+
+**Root cause.** The section keeps the warping in which uniform section forces lag. Near a clamp the amplitudes of these fields grow along the beam, and that growth pulls on the caps, which answer in shear where they couple the two. The warping that lets them is in none of the kept fields, unless the web couples too.
+It is one field: with it alone the clamp costs the beam as much of its twist as with all shear-lag modes, within 4 % on the ten worst sections below.
+
+**Fix.** None yet. That one field would do it, and it moves results. Until then `SectionAnalysis.from_thin_walled` compares the length that a clamp takes out of the twist with and without that field, and warns where the difference is more than a quarter of the section's size
+(a beam of five sizes then twists 5 % too little). Of the 324 sections it finds the ten that are 15 % or more off. Two I-sections with [30] caps that are 6 and 7 % off stay below the limit. The other 312 are less than 4 % off, and the check is silent there. `CrossSectionModes.clamp_excess` is the number. It takes about a second on a section of 354 walls, whose
+matrices take six.
+
+**Way round.** All shear-lag modes: `gbt_shear_modes=CrossSectionModes(analysis).n_shear_modes`, within 1 % of the plates. Two are enough only on the channel with one element per wall; with `n_sub=3` they change little.
+
+**Why the tests missed it.** The checks of a clamped end use isotropic walls, or compare a section with itself. None has caps of angled plies only, against another model.
+
+**Test of the way round.** `tests/test_gbt_angled_caps.py::test_all_shear_lag_modes_twist_as_laminated_plates`; of the warning, `test_too_few_shear_lag_modes_warn` and `test_harmless_sections_stay_quiet` there.
+
+**Similar code.** The Benscoter beam has one warping field. Not looked at on such sections.
+
 
 ## Closed forms (CF)
 
