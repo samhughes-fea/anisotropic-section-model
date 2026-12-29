@@ -239,6 +239,8 @@ class _GaussPoint:
     U_local: npt.NDArray[np.float64]   # (1 or 3, e) displacement: warping, then u_y, u_z
     deformable: Optional["_GaussPoint"] = None
     rigid: Optional[npt.NDArray[np.float64]] = None   # (e, 3) unknowns when the wall moves with its first end
+    #: (3,) shear strain of the wall per ``[gamma_xy, gamma_xz, phi]`` that the rigid arms of its ends make
+    arm_shear: Optional[npt.NDArray[np.float64]] = None
 
     @property
     def law(self) -> "_GaussPoint":
@@ -603,11 +605,13 @@ class ThinWalledSectionAnalysis:
         Z[3, 5] = -2.0
         Y = np.zeros((4, 6))
         Y[2, 3], Y[2, 4], Y[2, 5] = -nrm[0], -nrm[1], -rn
+        arm_shear = None
         for j, v in offs:
             # no shear along v: the node's warping is the joint's less v . (gamma_xy, gamma_xz) + (r x v) phi
             node = a + (s0 if j == 0 else s1) * t
             link = -np.array([0.0, 0.0, 0.0, v[0], v[1], node[0] * v[1] - node[1] * v[0]])
             Z[1] += dNs[j] * link
+            arm_shear = dNs[j] * link[3:] + (0.0 if arm_shear is None else arm_shear)
             Y[0] += Nsh[j] * link
         B = np.zeros((4, 4))
         B[1] = dNs
@@ -625,9 +629,9 @@ class ThinWalledSectionAnalysis:
                     B[1, c], Nx[0, c] = dNs[j], Nsh[j]
                 dofs = np.append(dofs, [d for _, d in slips])
             return _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
-                               w.wall_id, p, nrm, thickness, Nx[:1])
+                               w.wall_id, p, nrm, thickness, Nx[:1], arm_shear=arm_shear)
         point = _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
-                            w.wall_id, p, nrm, thickness, Nx[:1])
+                            w.wall_id, p, nrm, thickness, Nx[:1], arm_shear=arm_shear)
         # the same point with all six wall strains: the four above, and those of the wall's
         # movement in the section plane (thin_walled.in_plane)
         from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
@@ -793,6 +797,17 @@ class ThinWalledSectionAnalysis:
             for j, s in enumerate(self._wall_node_s[w.wall_id]):
                 p = a + s * t
                 modes[self._wall_dofs[w.wall_id][j]] = [1.0, p[0], p[1]]
+        return modes
+
+    @cached_property
+    def _rigid_warping(self) -> npt.NDArray[np.float64]:
+        """``_rigid_modes`` with a wall's end that hangs off a joint at the joint: the unknown there is the
+        joint's warping, the arm's own follows the beam's shear strains (``_point``)."""
+        modes = self._rigid_modes.copy()
+        for w in self.section.walls:
+            for j in (0, len(self._breaks[w.wall_id]) - 1):
+                if np.any(self._arm(w, int(j > 0))):
+                    modes[self._wall_dofs[w.wall_id][3 * j]] = [1.0, *self._frame_node(w, j)]
         return modes
 
     @cached_property

@@ -68,7 +68,7 @@ MIN_MATCH = 0.9
 _REG = 1e-9
 #: share of the identity in the fields' Gram matrix (rows of unit length): bounds the turn of
 #: fields that are nearly alike in what they are compared by
-_GRAM_REG = 1e-10
+_GRAM_REG = 1e-12
 #: a field smaller than this fraction of the largest is none (a padded warping field, say)
 _NULL = 1e-6
 #: two frames whose nodes differ by less than this fraction of the section are the same points

@@ -77,17 +77,18 @@ CrossSectionModes.
 from __future__ import annotations
 
 from functools import cached_property
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
-from scipy.linalg import eigh, null_space, qr, solve_triangular, svd
+from scipy.linalg import null_space, qr, solve_triangular, svd
 
 from laminate_constitutive_model import FSDTModel
 
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
+from anisotropic_section_model.thin_walled.warping_lag import WarpingLag
 
 #: GBT wall strains (5 x 5 law, ``N_ss`` released)
 GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
@@ -95,9 +96,6 @@ GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
 WALL_THEORIES = ("kirchhoff", "mindlin")
 _BEAM_ROWS = [0, 1, 2, 4]  # the 4 beam wall strains inside the 5 GBT ones
 _NODE_DOF = 4               # dy, dz, beta, u
-#: A Saint-Venant warping field whose shear energy is below this fraction of its
-#: force's complementary energy is round-off, not a field of the section.
-_SV_FIELD_TOL = 1e-10
 #: The shortest wall element, as a fraction of the section's size, that the distortional
 #: modes resolve: the round-off of a wall's curvature grows as ``1 / le^2``.
 _MIN_ELEMENT = 1e-6
@@ -477,99 +475,36 @@ class CrossSectionModes:
     # Warping modes (shear-deformable warping)
     # ------------------------------------------------------------------ #
     @cached_property
-    def _axial_warping_stiffness(self) -> npt.NDArray[np.float64]:
-        """``A = int Nx_0^T K_00 Nx_0 ds`` on the warping DOFs of the Saint-Venant analysis."""
-        an = self.analysis
-        A = np.zeros((an.n_dof, an.n_dof))
-        for g in an._gauss_points:
-            np.add.at(A, np.ix_(g.dofs, g.dofs), g.weight * g.K[0, 0] * np.outer(g.Nx_local[0], g.Nx_local[0]))
-        return 0.5 * (A + A.T)
-
-    @cached_property
-    def _warping_basis(self) -> Tuple[npt.NDArray[np.float64], int, npt.NDArray[np.float64]]:
-        """Warping modes on the Saint-Venant warping DOFs: ``(Omega, n_sv, mu)``.
-
-        The first ``n_sv`` columns span the Saint-Venant warping of the six beam
-        strains and their rates (``W0``, ``W1``), so uniform and linearly varying
-        section forces are reproduced exactly. The rest are shear-lag modes from
-        ``E x = mu A x`` in the complement, lowest first. All columns are
-        ``A``-orthogonal to the rigid axial fields ``1, y, z`` and to each other.
-        """
-        an = self.analysis
-        A = self._axial_warping_stiffness
-        E = an._matrices["E"].toarray()
-        R = an._rigid_modes
-        sol = an._solution
-
-        def deflate(W, Q):
-            if Q.shape[1] == 0:
-                return W
-            return W - Q @ np.linalg.solve(Q.T @ A @ Q, Q.T @ A @ W)
-
-        def orthonormal(W):
-            # scale columns first: the force and rate fields differ by many orders
-            nrm = np.sqrt(np.maximum(np.einsum("ik,ij,jk->k", W, A, W), 0.0))
-            big = nrm > 1e-12 * max(nrm.max(), 1e-300)
-            W = W[:, big] / nrm[big]
-            G = W.T @ A @ W
-            lam, V = np.linalg.eigh(0.5 * (G + G.T))
-            keep = lam > 1e-10 * max(lam.max(), 1e-300)
-            return W @ V[:, keep] / np.sqrt(lam[keep])
-
-        Rr = orthonormal(R)
-        W0, W1 = deflate(sol["W0"], Rr), deflate(sol["W1"], Rr)
-        # A Saint-Venant field the section does not have (the torsional warping of a
-        # tube, say) comes out of the solve as round-off. Measure each field by its
-        # shear energy against its force's compliance, a section-independent ratio,
-        # not against the largest field: on a tube that is itself a small
-        # discretisation residue, and the round-off would be kept as a mode.
-        flex = np.diag(sol["flexibility"])
-        pts = np.array([g.position for g in an._gauss_points])
-        size = float(np.ptp(pts, axis=0).max())
-        r0 = np.einsum("ik,ij,jk->k", W0, E, W0) / flex
-        r1 = np.einsum("ik,ij,jk->k", W1, E, W1) / (flex * size**2)
-        Wsv = orthonormal(np.hstack([W0[:, r0 > _SV_FIELD_TOL], W1[:, r1 > _SV_FIELD_TOL]]))
-        # order the Saint-Venant modes by their shear stiffness too
-        mu_sv, Y = eigh(Wsv.T @ E @ Wsv, Wsv.T @ A @ Wsv)
-        Wsv = Wsv @ Y
-        Q = np.hstack([Rr, Wsv])
-        P = null_space((A @ Q).T)
-        if P.shape[1]:
-            X = P
-            for _ in range(3):
-                mu_x, Yx = eigh(X.T @ E @ X, X.T @ A @ X)
-                X = X @ Yx
-        else:
-            X = np.zeros((an.n_dof, 0))
-        Om = np.hstack([Wsv, X])
-        Om = Om / np.abs(Om).max(axis=0)
-        Om = Om * np.sign(Om[np.argmax(np.abs(Om), axis=0), np.arange(Om.shape[1])])
-        mu = np.einsum("ik,ij,jk->k", Om, E, Om) / np.einsum("ik,ij,jk->k", Om, A, Om)
-        return Om, Wsv.shape[1], mu
+    def warping_lag(self) -> WarpingLag:
+        """The section's own warping fields, and what the walls strain when they lag behind the beam."""
+        return WarpingLag(self.analysis)
 
     @property
     def n_sv_warping(self) -> int:
-        """Warping modes that are always carried, the span of the Saint-Venant warping."""
-        return self._warping_basis[1]
+        """Warping modes that are always carried: the warping of the section forces."""
+        return self.warping_lag.forces.shape[1]
 
     @property
     def n_shear_modes(self) -> int:
-        """Extra (shear-lag) warping modes available beyond the Saint-Venant ones."""
-        return self._warping_basis[0].shape[1] - self._warping_basis[1]
+        """Extra (shear-lag) warping modes available beyond the section forces' own."""
+        return self.warping_lag.shear_lag_modes[0].shape[1]
 
     @property
     def warping_eigenvalues(self) -> npt.NDArray[np.float64]:
-        """``E_jj / A_jj`` of each warping mode (1 / length^2): Saint-Venant ones, then shear-lag ones."""
-        return self._warping_basis[2].copy()
+        """Shear over stretch stiffness of each warping mode (1 / length^2): the section forces' own, then the
+        shear-lag ones. A mode's end effect fades over about one over its root."""
+        return np.concatenate([self.warping_lag.eigenvalues, self.warping_lag.shear_lag_modes[1]])
 
     def warping_mode(self, j: int) -> npt.NDArray[np.float64]:
         """Warping mode ``j`` on the Saint-Venant warping DOFs (``analysis.point_dof`` for section points)."""
-        return self._warping_basis[0][:, j].copy()
+        return self._check_warping(max(j + 1 - self.n_sv_warping, 0))[:, j].copy()
 
     def _check_warping(self, n_shear: int) -> npt.NDArray[np.float64]:
+        if n_shear == 0:
+            return self.warping_lag.modes
         if n_shear < 0 or n_shear > self.n_shear_modes:
             raise ValueError(f"asked for {n_shear} shear-lag modes; the section has {self.n_shear_modes}")
-        return self._warping_basis[0][:, :self.n_sv_warping + n_shear]
+        return np.hstack([self.warping_lag.modes, self.warping_lag.shear_lag_modes[0][:, :n_shear]])
 
     def n_warping(self, n_shear: int = 0) -> int:
         """Warping amplitudes per node for ``n_shear`` extra shear-lag modes."""
@@ -590,19 +525,19 @@ class CrossSectionModes:
     def stiffness(self, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
         """Right-handed GBT section stiffness, square of size ``6 + 2p + 3m``.
 
-        Strains ``[psi6, b'(p), b(p), a''(m), a'(m), a(m)]`` with ``p = n_warping(n_shear)``.
-        The beam strains act with plane-section kinematics; all warping is carried by
-        the amplitudes ``b`` of the warping modes, so a restrained end (``b = 0``) gives
-        shear lag and warping-restraint effects. Wall strains::
+        Strains ``[psi6, b'(p), b(p), a''(m), a'(m), a(m)]`` with ``p = n_warping(n_shear)``. In a
+        uniform beam the warping amplitudes follow the section forces. What they lag behind,
+        ``d = b - b_u`` and ``g = b' - b_u'``, strains the walls on top of the uniform beam's own
+        strains ``Phi`` (``warping_lag``, ``docs/r/R5_gbt.md`` section 3.15), so a restrained end
+        (``b = 0``) gives shear lag and warping-restraint effects. Wall strains::
 
-            eps_xx   = Z_0 psi6 + Omega b' + u_k a_k''
-            gamma_xs = Z_1 psi6 + Omega_s b
-            kappa_xx = Z_2 psi6 - r_n q.Omega b' - w_k a_k''   (r_n about the axis of twist)
+            e        = Phi psi6 + l_j d_j + e_j g_j   (eps_xx, gamma_xs, kappa_xx, kappa_xs)
+            eps_xx   += u_k a_k''
+            kappa_xx += -w_k a_k''
             kappa_ss = -theta_k,s a_k
-            kappa_xs = -2 phi - (w_k,s + theta_k) a_k'
+            kappa_xs += -(w_k,s + theta_k) a_k'
 
-        with ``q.Omega b`` the twist rate that the warping amplitudes stand for
-        (``_twist_carried``) and ``theta_k = w_k,s`` for Kirchhoff walls. Mindlin walls (``wall_theory="mindlin"``)
+        with ``theta_k = w_k,s`` for Kirchhoff walls. Mindlin walls (``wall_theory="mindlin"``)
         add the ring shear energy ``S gamma_sn^2`` with ``gamma_sn = (w_k,s - theta_k) a_k``.
         """
         X = self._check(n_modes)
@@ -610,7 +545,7 @@ class CrossSectionModes:
         m, p = X.shape[1], Om.shape[1]
         n = 6 + 2 * p + 3 * m
         K = np.zeros((n, n))
-        o_a = 6 + 2 * p + 2 * m
+        o_a, o_b = 6 + 2 * p + 2 * m, 6 + 2 * p
         for g in self.analysis._gauss_points:
             H, e = self._strain_map(g, X, Om)
             lid = e["wall"].laminate_id
@@ -620,69 +555,9 @@ class CrossSectionModes:
                 gam = self._fields(ex, xi)["gam"] @ X[self._element_dofs(ex)]
                 K[o_a:, o_a:] += g.weight * self._shear[lid] * np.outer(gam, gam)
         for g in self.analysis._foot_points:      # the buried ends that slip (thin_walled.junctions)
-            slip = g.B_local[1] @ Om[g.dofs]
-            K[6 + p:6 + 2 * p, 6 + p:6 + 2 * p] += g.weight * g.K[1, 1] * np.outer(slip, slip)
+            slip = self.warping_lag.end_slip(g, Om)
+            K[:o_b, :o_b] += g.weight * g.K[1, 1] * np.outer(slip, slip)
         return 0.5 * (K + K.T)
-
-    @cached_property
-    def _shear_reach(self) -> npt.NDArray[np.float64]:
-        """``S`` (3, 3): the wall shear state per beam strain ``[gamma_xy, gamma_xz, phi]``.
-
-        The shear force of a section is carried by the walls' shear flow and by the slope of
-        their own bending moment, ``V = int N_xs t ds + int M_xx' n ds``. The second part is
-        ``-G V`` with ``G = Q^T P1 + L_y^T W1`` of the Saint-Venant solution (a curvature that
-        grows at the rate ``V`` sets). It is small for thin walls, but a wall whose material
-        sits off its reference line (a spar cap inside the skin) has ``M_xx = N_xx e``: the
-        webs then reach between the caps, not between the lines, and carry more shear flow
-        than ``V`` over the lines' distance. The GBT strains hold no rate of the shear strain,
-        so the work ``V gamma`` is kept instead: the shear flow answers ``(I + G) V`` and,
-        conjugate to it, the shear strains ``S = (I + G)^-T``.
-        """
-        an = self.analysis
-        m, sol = an._matrices, an._solution
-        G = np.zeros((3, 3))
-        G[:, :2] = (m["Q"].T @ sol["P1"] + m["Ly"].T @ sol["W1"])[3:6, 3:5]
-        return np.linalg.inv(np.eye(3) + G).T
-
-    @cached_property
-    def _twist_carried(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-        """``(q, t)``: a warping field ``w`` stands for the twist rate ``q @ w``, about the axis on
-        which a torque turns the section, ``[gamma_xy, gamma_xz, phi] = t (q @ w)`` with ``t[2] = 1``.
-
-        A twisted Kirchhoff wall warps through its thickness too, by ``-n u_n'``, so a twist rate that
-        changes along the beam bends it, ``kappa_xx = -(n . gamma' + r_n phi')``. The GBT strains
-        hold no rate of the beam strains. The warping amplitudes follow a twist and vanish with it
-        at a clamped end, and carry it. ``q`` is 1 on the warping of the torque and 0 on those of
-        the shear forces through the shear centre, whose wall moments ``_shear_reach`` counts.
-        Zero for a section that does not warp in torsion."""
-        W, Psi, A, _ = self._twist_warping
-        q = np.zeros(self.analysis.n_dof)
-        if W.shape[1]:
-            q = self.analysis._matrices["E"] @ (W @ np.linalg.solve(A, np.eye(len(A))[0]))
-        return q, Psi[:, 0]
-
-    @cached_property
-    def _twist_warping(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.float64], List[int]]:
-        """``(W, Psi, A, kept)``: the shear strains ``Psi`` (3, 3) of a torque, per unit twist, and of the two shear forces
-        that do not twist the section; the warpings (n_dof, k) of the ``kept`` of them, and their shear
-        energies ``A`` (k, k)."""
-        an = self.analysis
-        E, R, S = an._matrices["E"], an._matrices["R"][:, 3:6], np.asarray(an._solution["flexibility"])[3:6, 3:6]
-        Om = self._check_warping(0)
-        Psi = np.column_stack([S[:, 2] / S[2, 2], S[:, :2] - np.outer(S[:, 2], S[2, :2]) / S[2, 2]])
-        if not Om.shape[1]:
-            return np.zeros((an.n_dof, 0)), Psi, np.zeros((0, 0)), []
-        W = -Om @ np.linalg.solve(Om.T @ (E @ Om), Om.T @ (R @ self._shear_reach @ Psi))
-        A = W.T @ (E @ W)
-        size = np.einsum("ik,ij,jk->k", Psi, an._matrices["A"][3:6, 3:6], Psi)
-        kept: List[int] = []
-        for k in range(3):                      # the torque's first, then what is not among those before it
-            rest = A[k, k] - (A[k, kept] @ np.linalg.solve(A[np.ix_(kept, kept)], A[kept, k]) if kept else 0.0)
-            if rest > max(_SV_FIELD_TOL * size[k], 1e-8 * A[k, k]):
-                kept.append(k)
-            elif k == 0:
-                break
-        return W[:, kept], Psi, A[np.ix_(kept, kept)], kept
 
     def _strain_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:
         """``H`` (5, 6 + 2p + 3m): GBT wall strains per strain of ``stiffness`` at a section point."""
@@ -690,11 +565,7 @@ class CrossSectionModes:
         n = 6 + 2 * p + 3 * m
         o_a = 6 + 2 * p
         H = np.zeros((5, n))
-        H[_BEAM_ROWS, :6] = g.Z
-        H[0, 6:6 + p] = g.Nx_local[0] @ Om[g.dofs]
-        H[1, 6 + p:o_a] = g.B_local[1] @ Om[g.dofs]
-        twist, turn = self._twist_carried
-        H[2, 6:6 + p] = (g.Y[2, 3:6] @ turn) * (twist @ Om)
+        H[_BEAM_ROWS, :o_a] = self.warping_lag.wall_strains(g, Om)
         e, xi = self._locate(g.wall_id, g.position)
         f = self._fields(e, xi)
         q = X[self._element_dofs(e)]
@@ -703,7 +574,6 @@ class CrossSectionModes:
         H[1, o_a + m:o_a + 2 * m] = (f["u_s"] + f["v"]) @ q
         H[4, o_a + m:o_a + 2 * m] = -((f["w_s"] + f["th"]) @ q)
         H[3, o_a + 2 * m:] = -(f["th_s"] @ q)
-        H[:, 3:6] = H[:, 3:6] @ self._shear_reach
         return H, e
 
     def wall_strain_map(self, wall_id: int, s: float, n_modes: int, n_shear: int = 0) -> npt.NDArray[np.float64]:
@@ -714,7 +584,7 @@ class CrossSectionModes:
         g = self.analysis.point_at(wall_id, s)
         return self._strain_map(g, self._check(n_modes), self._check_warping(n_shear))[0]
 
-    def _displacement_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:
+    def _displacement_map(self, g, X, Om, lag: Optional[WarpingLag] = None) -> Tuple[npt.NDArray[np.float64], Dict]:
         """``Pi`` (3, 6 + p + 2m): wall displacement per ``[u, v, w, theta, b(p), a(m), a'(m)]``."""
         m, p = X.shape[1], Om.shape[1]
         n = 6 + p + 2 * m
@@ -728,7 +598,7 @@ class CrossSectionModes:
         Pi[0, [0, 4, 5]] = [1.0, z, -y]
         Pi[1, [1, 3]] = [1.0, -z]
         Pi[2, [2, 3]] = [1.0, y]
-        Pi[0, 6:6 + p] = g.Nx_local[0] @ Om[g.dofs]
+        Pi[:, 6:6 + p] = (lag or self.warping_lag).displacement(g, Om)
         o = 6 + p
         Pi[1, o:o + m] = v_k * t[0] + w_k * nn[0]
         Pi[2, o:o + m] = v_k * t[1] + w_k * nn[1]
@@ -757,14 +627,14 @@ class CrossSectionModes:
         coordinates scaled to its bounding box (``gbt_alignment``)."""
         return self._moments(self._check(n_modes), self._check_warping(n_shear))
 
-    def _moments(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
+    def _moments(self, X: np.ndarray, Om: np.ndarray, lag: Optional[WarpingLag] = None) -> npt.NDArray[np.float64]:
         """``shape_moments`` of the modes ``X`` (frame DOFs) and the warping fields ``Om``."""
         n = 6 + Om.shape[1] + 2 * X.shape[1]
         pts = [g.position for g in self.analysis._gauss_points]
         c, h = _box(np.array(pts))
         out = np.zeros((n, 3 * N_MOMENTS))
         for g in self.analysis._gauss_points:
-            Pi, _ = self._displacement_map(g, X, Om)
+            Pi, _ = self._displacement_map(g, X, Om, lag)
             out += g.weight * np.kron(Pi.T, _monomials((np.asarray(g.position) - c) / h)[None, :]).reshape(n, 3 * N_MOMENTS)
         return out
 
@@ -783,9 +653,11 @@ class CrossSectionModes:
                     np.outer(e["t"], f["v"]) + np.outer(e["n"], f["w"]))
         return out / np.sqrt(sum(e["le"] for e in self._elements))
 
-    def alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float = 1.0) -> "GBTFields":
-        """The modes ``X`` (frame DOFs) and warping fields ``Om`` as ``gbt_alignment.align_gbt_pair`` compares them."""
-        return GBTFields(self.node_xy - self.node_xy.mean(axis=0), self._motion_map @ X, np.array(Om), self._moments(X, Om), match)
+    def alignment_fields(self, X: np.ndarray, Om: np.ndarray, match: float = 1.0, lag: Optional[WarpingLag] = None) -> "GBTFields":
+        """The modes ``X`` (frame DOFs) and warping fields ``Om`` as ``gbt_alignment.align_gbt_pair`` compares them.
+        ``lag``: where ``Om`` come from, when not the section's own."""
+        return GBTFields(self.node_xy - self.node_xy.mean(axis=0), self._motion_map @ X, np.array(Om),
+                         self._moments(X, Om, lag), match)
 
     def geometric_tensor(self, n_modes: int, n_shear: int = 0) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """Second-order (geometric) terms of the in-plane motion, linear in the GBT strains.

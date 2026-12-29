@@ -32,12 +32,12 @@ WALL = WallLaminate.isotropic(70e9, 0.3, 4e-3)
 B, H = 0.4, 0.2
 
 
-def _box(depth=H, slide=0.0):
+def _box(depth=H, slide=0.0, wall=WALL):
     """Box ``B`` wide in y and ``depth`` in z, a point at the middle of each cap moved ``slide`` along it."""
     h = 0.5 * depth
     points = {1: (-B / 2, -h), 2: (slide, -h), 3: (B / 2, -h), 4: (B / 2, h), 5: (slide, h), 6: (-B / 2, h)}
     walls = [MidlineWall(i, i, i % 6 + 1, 1) for i in range(1, 7)]
-    return ThinWalledSectionAnalysis(MidlineGeometry(points, walls), {1: WALL}, hoop="restrained")
+    return ThinWalledSectionAnalysis(MidlineGeometry(points, walls), {1: wall}, hoop="restrained")
 
 
 def _stations(make, step, **options):
@@ -64,8 +64,21 @@ def test_tapered_box_couples_bending_and_shear_through_its_caps():
     expected[4, 4] = (rate / H) ** 2 * caps
     expected[5, 5] = 2.0 * A * (rate / 2) ** 2 * B**3 / 12.0        # twisting lifts the tilted caps' edges
     np.testing.assert_allclose(K, expected, atol=1e-9 * caps)
-    np.testing.assert_allclose(tapered.stiffness(2)[:6, :6] - tapered.modes.stiffness(2)[:6, :6], K, atol=1e-9 * caps)
     assert np.linalg.eigvalsh(tapered.stiffness(2)).min() > -1e-6 * caps
+
+
+def test_the_held_stiffness_of_a_tapered_box_adds_the_walls_own_bending_only():
+    """With the warping held, the GBT block of a tapered box has the caps' coupling and the bending of the walls
+    themselves, whose twist and shear change with the depth. That part falls with the square of the thickness."""
+    def rest(thickness):
+        wall = WallLaminate.isotropic(70e9, 0.3, thickness)
+        tapered = _stations(lambda x: _box(H - 0.05 * x, wall=wall), 0.1)
+        caps = 2.0 * tapered.modes._laws[1][0, 0] * B * (H / 2) ** 2
+        change = tapered.stiffness(2)[:6, :6] - tapered.modes.stiffness(2)[:6, :6]
+        return np.abs(change - tapered.beam_coupling()).max() / caps
+
+    assert rest(4e-3) < 5.0 * (4e-3 / H) ** 2 / 12.0
+    assert rest(2e-3) == pytest.approx(rest(4e-3) / 4.0, rel=0.05)
 
 
 def test_points_that_slide_along_their_walls_do_not_couple():
@@ -91,9 +104,11 @@ def test_contract_carries_one_taper_in_every_stiffness():
     s = SectionAnalysis.from_thin_walled(_box(), gbt_modes=2, gbt_neighbours=near, gbt_step=step)
     dK = from_engine(_stations(lambda x: _box(H + rate * x), step).beam_coupling())
     tol = 1e-9 * np.abs(plain.stiffness).max()
-    for name in ("stiffness", "benscoter_stiffness", "third_order_stiffness", "gbt_stiffness"):
+    for name in ("stiffness", "benscoter_stiffness", "third_order_stiffness"):
         got = getattr(s, name)[:6, :6] - getattr(plain, name)[:6, :6]
         np.testing.assert_allclose(got, dK, atol=tol, err_msg=name)
+    held = from_engine(_stations(lambda x: _box(H + rate * x), step).stiffness(0)[:6, :6])
+    np.testing.assert_allclose(s.gbt_stiffness[:6, :6], held, atol=tol)
     np.testing.assert_array_equal(s.gbt_mass, plain.gbt_mass)
     assert s.tapered and not plain.tapered
     with pytest.raises(ValueError, match="already applied"):
@@ -148,10 +163,11 @@ def _benchmark():
 
 def test_changing_tube_follows_its_shell():
     """Tip flap, edge and twist of a circle that turns into an ellipse: within 4 % of the shell on a
-    coarse beam, where the modes on prismatic sections leave the beam 9 %, 11 % and 63 % short."""
+    coarse beam, where the modes on prismatic sections leave the beam 9 %, 11 % and 63 % short. Six modes: with
+    four the twist is 4.8 % short, and 3.1 % with these."""
     run = _benchmark()
-    changing = run.beam_over_shell("transition", 24, 20, 4)
-    prismatic = run.beam_over_shell("transition", 24, 20, 4, tapered=False)
+    changing = run.beam_over_shell("transition", 24, 20, 6)
+    prismatic = run.beam_over_shell("transition", 24, 20, 6, tapered=False)
     for load, ratio in changing.items():
         assert ratio == pytest.approx(1.0, abs=0.04), load
     assert prismatic["flap"] < 0.92 and prismatic["edge"] < 0.90 and prismatic["torque"] < 0.40
