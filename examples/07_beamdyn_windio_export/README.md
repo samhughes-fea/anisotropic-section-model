@@ -4,8 +4,8 @@
 `ThinWalledSection` of every cut, and writes the beam model OpenFAST's BeamDyn reads
 (a primary input file with the reference axis and twist, and a blade file with the
 6 × 6 stiffness and mass at each station) and the windIO 2.0 blade fields WISDEM reads.
-It reads both formats back. This example checks the files against the IEA 15 MW
-reference turbine's, runs them in BeamDyn, and writes a tapered blade.
+It reads both formats back. This example checks the conversion against files the package did
+not write, runs the decks in BeamDyn, and writes a tapered blade.
 
 ![Stiffness, couplings and mass along the tapered blade](figures/tapered_blade_properties.png)
 
@@ -13,11 +13,19 @@ reference turbine's, runs them in BeamDyn, and writes a tapered blade.
 python examples/07_beamdyn_windio_export/beamdyn_windio_export.py
 BEAMDYN_DRIVER=/path/to/beamdyn_driver python examples/07_beamdyn_windio_export/beamdyn_windio_export.py
 python examples/07_beamdyn_windio_export/beamdyn_windio_export.py --reuse   # redraw only
+python examples/07_beamdyn_windio_export/beamdyn_windio_export.py --iea15   # the IEA 15 MW files, printed only
 ```
 
-The IEA 15 MW files (public, Apache-2.0) are downloaded from the
+The files come from [`_shared/made_up_blade.py`](../_shared/made_up_blade.py): a made-up 60 m
+blade of six fibres per station, prebent, swept and twisted, with all 21 stiffness terms.
+The script writes it as a windIO file and as a BeamDyn deck in OpenFAST 4's format, from
+separate sums and without this package.
+
+`--iea15` makes the same comparison on the IEA 15 MW reference turbine's own two files. They
+(public, Apache-2.0) are downloaded from the
 [IEA-15-240-RWT repository](https://github.com/IEAWindTask37/IEA-15-240-RWT) at a fixed
-commit into `data/reference/`, which git ignores. The BeamDyn runs need OpenFAST's
+commit into `data/reference/`, which git ignores. The option prints its checks and stores
+nothing, because results for published blades are not kept in this repository. The BeamDyn runs need OpenFAST's
 `beamdyn_driver` (`cmake .. && make beamdyn_driver` in an OpenFAST checkout, 4.x or
 5.x); without it they are skipped.
 
@@ -58,11 +66,10 @@ stiffness, `cm_y` is the mass centre's distance towards the trailing edge, and
 
 | Check | Result |
 |---|---|
-| IEA 15 MW windIO file → BeamDyn blade file, against the official `IEA-15-240-RWT_BeamDyn_blade.dat` (26 stations) | stiffness to 1.9e-12 and mass to 3.5e-19 of the largest entry. The stiffness difference is the official file's own asymmetry (3.7e-12), which the export averages out |
-| Official IEA 15 MW deck read and rewritten (OpenFAST 4 and 5 formats) | read back bit for bit |
-| BeamDyn (OpenFAST 4.1.2 and 5.0.0), 100 kN flapwise tip load on the IEA 15 MW blade | 8.2054 m tip deflection from the official deck and from the deck written from windIO |
-| BeamDyn against `TimoshenkoBeam` on the section: 20 m blade, 12° twist, off the pitch axis, 20° caps (all strains coupled), six tip loads and self-weight in three directions | largest tip difference 1.7e-5 of the tip motion; the axial and moment loads agree to 1e-9, and the rest is BeamDyn's geometric nonlinearity, which grows with the load |
-| NREL 5 MW (OpenFAST r-test, 49 stations): deck read and rewritten | the same BeamDyn tip deflection, 7.3612 m under 100 kN |
+| Made-up blade, windIO file → BeamDyn, against its deck (13 stations, 21 key points) | stiffness, reference axis and twist the same; mass to 1.5e-16 of the largest entry |
+| The made-up blade's deck read and rewritten (OpenFAST 4 and 5 formats) | read back bit for bit |
+| BeamDyn (OpenFAST 5.0.0), 10 kN flapwise tip load on the made-up blade | 4.1136 m tip deflection from its deck and from the deck written from windIO |
+| BeamDyn against `TimoshenkoBeam` on the section: 20 m blade, 12° twist, off the pitch axis, 20° caps (all strains coupled), six tip loads and self-weight in three directions | largest tip difference 1.7e-5 of the tip motion; the axial and moment loads agree to 3e-8, and the rest is BeamDyn's geometric nonlinearity, which grows with the load |
 
 The tapered blade (NACA 0030, 2 m chord, 10° twist at the root to NACA 0018, 1 m, 0° at
 the tip; 0.4 m prebend; 2D-CN layout with carbon caps at 15° thinning from 12 mm to
@@ -78,8 +85,7 @@ flapwise bending-twist coupling would need opposite angles.
   axis. The difference is second order in the slope of the prebend and sweep.
 - BeamDyn's reference axis here passes through the stations' pitch-axis points (one
   member, the stations as key points). Trapezoidal quadrature between few stations is
-  coarse: the IEA 15 MW deck uses `refine=2`, and `refine=1` reads 2% more tip
-  deflection.
+  coarse, so compare `refine=1` with `refine=2` on your own blade.
 - The windIO export holds the beam fields only (reference axis, twist, elastic
   properties); merge them into a turbine file for WISDEM. windIO requires
   `structural_damping`, which is written only if given.
