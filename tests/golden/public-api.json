@@ -634,7 +634,7 @@
   },
   "anisotropic_section_model.gbt_alignment.GBTFields": {
    "kind": "class",
-   "signature": "(nodes: 'npt.NDArray[np.float64]', motion: 'npt.NDArray[np.float64]', warping: 'npt.NDArray[np.float64]', moments: 'npt.NDArray[np.float64]', match: 'float' = 1.0) -> None",
+   "signature": "(nodes: 'npt.NDArray[np.float64]', motion: 'npt.NDArray[np.float64]', warping: 'npt.NDArray[np.float64]', moments: 'npt.NDArray[np.float64]', match: 'float' = 1.0, open_walls: 'bool' = False) -> None",
    "members": {
     "distance": "(self, other: \"'GBTFields'\") -> 'float'",
     "same_points": "(self, other: \"'GBTFields'\") -> 'bool'",
@@ -646,6 +646,7 @@
     "moments",
     "motion",
     "nodes",
+    "open_walls",
     "warping"
    ]
   },
@@ -1619,6 +1620,7 @@
    "members": {
     "alignment_fields": "(self, X: 'np.ndarray', Om: 'np.ndarray', match: 'float' = 1.0) -> \"'GBTFields'\"",
     "brazier_tensor": "(self, n_modes: 'int', n_shear: 'int' = 0) -> 'Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]'",
+    "clamp_excess": "(self, n_shear: 'int' = 0) -> 'float'",
     "eigenvalues": "property -> npt.NDArray[np.float64]",
     "frame_matrices": "(self, n_modes: 'int') -> 'Dict[str, npt.NDArray[np.float64]]'",
     "geometric_tensor": "(self, n_modes: 'int', n_shear: 'int' = 0) -> 'Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]'",

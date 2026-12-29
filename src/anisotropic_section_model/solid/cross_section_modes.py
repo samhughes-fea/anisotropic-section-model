@@ -69,6 +69,10 @@ __all__ = ["SolidCrossSectionModes"]
 
 #: distortional modes computed at most
 MAX_MODES = 12
+#: a Saint-Venant warping field whose shear energy is below this fraction of its force's
+#: complementary energy is round-off (it reaches 1e-24 on tubes with walls 1e-3 of the radius), not a
+#: field of the section (plies 0.1 degrees off the axis give 1e-15)
+_SV_FIELD_TOL = 1e-20
 
 
 class SolidCrossSectionModes:
@@ -140,8 +144,14 @@ class SolidCrossSectionModes:
     # Warping modes
     # ------------------------------------------------------------------ #
     @cached_property
-    def _warping(self) -> np.ndarray:
-        """``Omega`` (n_dof, p): the axial Saint-Venant warping less ``1, y, z``, ``A``-orthonormal."""
+    def _sv_axial(self) -> Tuple[np.ndarray, np.ndarray]:
+        """The axial Saint-Venant warping (``W0``, ``W1``) less ``1, y, z``, one column (n_dof)
+        per force and force rate, and which of the columns the section has.
+
+        A field the section does not have (the torsional warping of a tube) comes out of the
+        solve as round-off. Its shear energy is measured against its force's compliance, as in
+        the thin-walled engine: not against the largest field, which it need not be small
+        next to (D6 SM-034)."""
         an = self.analysis
         A = self._operators["Ax"]
         sol = an._solution
@@ -156,7 +166,16 @@ class SolidCrossSectionModes:
         R = free(R)
         Q = _orthonormal(R, A)
         Wx = Wx - Q @ (Q.T @ (A @ Wx))
-        return _orthonormal(Wx, A)
+        flex = np.diag(sol["flexibility"])
+        size = float(np.ptp(an.mesh.nodes, axis=0).max())
+        energy = np.einsum("ik,ik->k", Wx, self._operators["Exx"] @ Wx)
+        return Wx, energy > _SV_FIELD_TOL * np.concatenate([flex, flex * size ** 2])
+
+    @cached_property
+    def _warping(self) -> np.ndarray:
+        """``Omega`` (n_dof, p): the axial Saint-Venant warping less ``1, y, z``, ``A``-orthonormal."""
+        Wx, has = self._sv_axial
+        return _orthonormal(Wx[:, has], self._operators["Ax"])
 
     @property
     def n_sv_warping(self) -> int:

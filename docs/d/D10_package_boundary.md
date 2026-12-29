@@ -100,7 +100,7 @@ for with it. 1d-fem's mode-basis element reads the section as it reads a 2D one.
 ### v3.21 (0.22.0): GBT sections that change shape along the beam
 
 Theory in [R5](../r/R5_gbt.md) section 3.12. `SectionAnalysis.from_thin_walled` takes two more
-optional arguments, given together, for a section with distortional modes:
+optional arguments, given together, for a section with distortional modes, or with `gbt=True` alone (from #600):
 
 - `gbt_neighbours`: the thin-walled analyses of the same walls at `-2, -1, +1, +2` steps along
   the beam, in the same fixed axes, for the section in the middle.
