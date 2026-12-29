@@ -88,6 +88,7 @@ from laminate_constitutive_model import FSDTModel
 from anisotropic_section_model.gbt_alignment import GBTFields
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 from anisotropic_section_model.thin_walled.wall_stiffness import gbt_wall_stiffness
+from anisotropic_section_model.thin_walled.warping_lag import NOT_CARRIED, lag_work, solve_carried, uniform_work
 
 #: GBT wall strains (5 x 5 law, ``N_ss`` released)
 GBT_WALL_STRAINS = ("eps_xx", "gamma_xs", "kappa_xx", "kappa_ss", "kappa_xs")
@@ -537,11 +538,16 @@ class CrossSectionModes:
         coupled stretch and shear make the two differ under an axial force and moments too (R5 section 3.13)."""
         an, sol, A = self.analysis, self.analysis._solution, self._axial_warping_stiffness
         Om, plane = self._warping_basis[0][:, :self._warping_basis[1]], an._rigid_warping
-        W = np.vstack([sol["W0"], sol["P0"][3:6]]) @ an.stiffness
-        walls, reach = sol["P0"] @ an.stiffness, np.eye(6)
-        walls[3:5] += np.linalg.solve(plane.T @ A @ plane, plane.T @ A @ W)[1:]
-        reach[3:, 3:] = self._shear_reach
-        return np.linalg.solve(Om.T @ A @ Om, Om.T @ A @ W) @ np.linalg.solve(walls, reach)
+        W = np.vstack([sol["W0"], sol["P0"][3:6]])                     # per section force, as the walls' strains
+        walls, reach = sol["P0"].copy(), np.eye(6)
+        size = self._per_size
+        walls[3:5] += solve_carried(plane.T @ A @ plane, plane.T @ A @ W, np.array([1.0, size, size]))[1:]
+        reach[3:, 3:] = np.linalg.pinv(self._shear_flow_share, rcond=NOT_CARRIED).T
+        return np.linalg.solve(Om.T @ A @ Om, Om.T @ A @ W) @ solve_carried(walls, reach, np.array([1.0, 1.0 / size, 1.0 / size, 1.0, 1.0, 1.0 / size]))
+
+    @cached_property
+    def _per_size(self) -> float:
+        return 1.0 / float(np.linalg.norm(np.ptp(np.array(list(self.analysis.section.points.values())), axis=0)))
 
     def _warping_lag(self, p: int) -> npt.NDArray[np.float64]:
         """``(p, 6 + p)``: the lag ``b - M psi`` of the first ``p`` warping amplitudes behind a uniform beam's
@@ -559,27 +565,12 @@ class CrossSectionModes:
         ``Gamma (b - M psi)`` (R5 section 3.13)."""
         return self._warping_basis[0][self.analysis.n_dof:, :p] @ self._warping_lag(p)
 
-    def _lag_work(self, energy: npt.NDArray[np.float64], p: int) -> npt.NDArray[np.float64]:
-        """What the walls' strain energy ``energy`` counts too much where walls end at faces: the work of a Saint-Venant
-        stress on the lag ``b - M psi`` of the warping. The flow runs on through the arms, which do not shear, and does no work over wall
-        and arm together (R5 section 3.13).
-
-        With ``s``, ``v`` and ``c`` the wall strains of the uniform beam, of ``b'`` and the modes, and of the lag, the
-        stress of ``s + v`` is that of a uniform beam with the same section forces, at the beam strains
-        ``psi + (s . s)^-1 (s . v)``, and a rest without any. Only the first is left out, so the stiffness
-        is a sum of squares and never negative."""
-        n = len(energy)
-        if not p or self._n_field == self.analysis.n_dof:
+    def _lag_work(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
+        """What ``_wall_energy`` counts too much where walls end at faces (``warping_lag.lag_work``), per strain of ``stiffness``."""
+        n = 6 + 2 * Om.shape[1] + 3 * X.shape[1]
+        if self._n_field == self.analysis.n_dof:
             return np.zeros((n, n))
-        at, rest = np.r_[:6, 6 + p:6 + 2 * p], np.r_[6:6 + p, 6 + 2 * p:n]
-        lag = self._warping_lag(p)
-        uniform = np.vstack([np.eye(6), -lag[:, :6]]).T @ energy[at]
-        ss = uniform[:, at] @ np.vstack([np.eye(6), -lag[:, :6]])
-        on = np.zeros((6, n))
-        on[:, at] = uniform[:, 6 + p:6 + 2 * p] @ lag
-        psi = np.zeros((6, n))
-        psi[:, :6], psi[:, rest] = np.eye(6), np.linalg.solve(ss, uniform[:, rest])
-        return psi.T @ on + on.T @ psi
+        return lag_work(*uniform_work(self, X, Om, lambda law: law), self._warping_lag(Om.shape[1]))
 
     @cached_property
     def _warping_basis(self) -> Tuple[npt.NDArray[np.float64], int, npt.NDArray[np.float64]]:
@@ -710,8 +701,7 @@ class CrossSectionModes:
         """
         X = self._check(n_modes)
         Om = self._check_warping(n_shear)
-        K = self._wall_energy(X, Om)
-        return K - self._lag_work(K, Om.shape[1])
+        return self._wall_energy(X, Om) - self._lag_work(X, Om)
 
     def _wall_energy(self, X: np.ndarray, Om: np.ndarray) -> npt.NDArray[np.float64]:
         """The strain energy of the walls and of the slips under them, per strain of ``stiffness``."""
@@ -746,11 +736,15 @@ class CrossSectionModes:
         so the work ``V gamma`` is kept instead: the shear flow answers ``(I + G) V`` and,
         conjugate to it, the shear strains ``S = (I + G)^-T``.
         """
-        an = self.analysis
-        m, sol = an._matrices, an._solution
+        return np.linalg.inv(self._shear_flow_share).T
+
+    @cached_property
+    def _shear_flow_share(self) -> npt.NDArray[np.float64]:
+        """``I + G`` (3, 3) of ``_shear_reach``: what the walls' shear flow carries of ``[V_y, V_z, T]``."""
+        m, sol = self.analysis._matrices, self.analysis._solution
         G = np.zeros((3, 3))
         G[:, :2] = (m["Q"].T @ sol["P1"] + m["Ly"].T @ sol["W1"])[3:6, 3:5]
-        return np.linalg.inv(np.eye(3) + G).T
+        return np.eye(3) + G
 
     @cached_property
     def _twist_carried(self) -> Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
