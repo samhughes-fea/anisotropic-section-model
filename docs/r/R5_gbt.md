@@ -497,8 +497,30 @@ $$
 
 moves an arm away from the beam's $\boldsymbol\gamma$, with $\mathbf M\boldsymbol\psi$ the amplitudes that go with the beam strains
 $\boldsymbol\psi$. The arm itself is a rigid body in the section and free of shear, and the wall's shear flow runs on through it. The work
-of the flow of the rest of the section on $\Delta\boldsymbol\gamma$ is then zero over wall and arm together, and what is left is the energy of the
-stress that the deviation makes itself, one square with no cross terms. The Benscoter section (R4) follows the same rule with $d$ in
+of a Saint-Venant stress on $\Delta\boldsymbol\gamma$ is then zero over wall and arm together. The amplitudes $\mathbf M\boldsymbol\psi$ are those of
+the Saint-Venant solution itself, at the walls' own strains. Its warping holds a plane part, $\rho_y y + \rho_z z$, which the modes
+$\Omega_j$ leave out, and which shears the walls as $\gamma_{xy}$ and $\gamma_{xz}$ do. Where the beam is at
+$\boldsymbol\psi$ the walls are therefore at $\mathbf D\boldsymbol\psi$, the plane-section strains of the solution plus $\boldsymbol\rho$, and the walls of
+the GBT section are at $\mathbf S\boldsymbol\psi$ (§3.14). With $\mathbf M_0\boldsymbol\psi$ the solution's warping in the modes,
+
+$$
+\mathbf M = \mathbf M_0\,\mathbf D^{-1}\mathbf S .
+\tag{R5.15b}
+$$
+
+$\mathbf D$ and $\mathbf S$ agree closely on laminates without coupling. With it an axial force, a moment or a torque
+shears the walls too, and only (R5.15b) gives a beam under constant axial force, moments and torque the stretch, curvatures and twist of the
+thin-walled section's $6\times6$, exactly (`tests/test_faces_coupled_laminates.py`). With $\mathbf s$, $\mathbf v$ and $\mathbf c$ the walls' strains in the uniform beam, from $\mathbf a$ and the
+modes, and from the lag $\mathbf b - \mathbf M\boldsymbol\psi$, and a dot for the strain energy's product over the section, the energy is
+
+$$
+\tfrac12\,|\mathbf s + \mathbf v + \mathbf c|^2 - (\mathbf s + \mathbf v)\cdot\hat{\mathbf s}\,(\hat{\mathbf s}\cdot\hat{\mathbf s})^{-1}\,\hat{\mathbf s}\cdot\mathbf c ,
+\tag{R5.15a}
+$$
+
+with $\hat{\mathbf s}$ the strains of the six unit beam strains. What it leaves out is the stress of $\mathbf s + \mathbf v$ that a uniform beam has under the same section
+forces; the rest of the stress of $\mathbf v$ carries no section force and does its work on the lag. Only laminates that couple stretch with shear, or a
+twist of the walls by the modes, give it any. The energy is a sum of squares, so the stiffness is never negative. The Benscoter section (R4) follows the same rule with $d$ in
 place of $\mathbf b - \mathbf M\boldsymbol\psi$. With the warping at the joints alone the walls' first elements bridged the jump
 $\ell\cdot\boldsymbol\gamma$, with an energy that goes as one over their length (bug log GB-014). With the rule, the section with
 all $b_j$ and $a_k$ free has the $6\times6$ of the thin-walled section to $6\times10^{-4}$ with one element per wall and
