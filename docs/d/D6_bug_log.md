@@ -237,8 +237,9 @@ With webs that lean 0.25 m each way the errors were +3.7 %, -18 % and -12 %. She
 flapwise shear stiffness.
 
 Two more cases had the same cause. Where only the cap was in short pieces, a leaning web was cut and the mass was right, but its foot was put
-in the wrong place: with 30 mm caps in 33 pieces the flapwise shear stiffness was 1.4 % low with shear-deformable walls and 0.1 % high with
-thin ones. And a web on a tight bend, whose own short pieces have no room to end on the bisectors of their turns, was not cut either.
+in the wrong place: with 30 mm caps in 33 pieces or more the flapwise shear stiffness was 3.8 % low with thin walls and 1.8 % with
+shear-deformable ones. And a web on a tight bend, whose own short pieces have no room to end on the bisectors of their turns, was not cut either. Nor was a corner whose wall
+turns a little within the depth of the cut, as a blunt trailing edge does: a box of 1.0 m by 0.1 m with 30 mm walls was 2.9 % too heavy and 7.5 % too stiff edgewise.
 
 **Evidence.** The script in #526, on public made-up numbers. Reported from a use of the option on finely drawn sections.
 
@@ -247,15 +248,18 @@ thin ones. And a web on a tight bend, whose own short pieces have no room to end
 piece could not be made at all, since each piece was cut on its own. The foot of a web that leans was looked for on the one
 piece of cap at the joint too, and fell back to the section point beyond it.
 
-**Fix.** Pieces of one laminate that run on in a straight line are one wall, and it is that wall that needs the room
+**Fix.** Pieces of one laminate that run on, each within 30° of the one before, are one wall, and it is that wall that needs the room
 (R2 section 3.11). The points between its pieces slide along it onto its own material, and a foot is found
 along the pieces under it (`junctions.trimmed_walls`). Where a wall really has no room the joint is still left as it
 is, now with a `UserWarning` that names the section points. Where it is only the bend of the two walls that carry on that has no room, a web there still
-ends at their face. A warning and not an error, because sections with such a joint
+ends at their face. What remains uncut: a wall that
+keeps less than a fifth of its whole length, one that turns by more than 30° within the depth of the cut, and three or more walls with no two that
+carry on. The last gives no warning, as before. A warning and not an error, because sections with such a joint
 have been solved so far, and the rest of the section is trimmed. Sections whose joints all had room keep their results
 bit for bit.
 
-**Stored results.** In this repository none is known; the whole suite is being searched. tidalshell checked its stored blade beams. No result it is judged on is affected; stored
+**Stored results.** None in this repository: no example or benchmark uses the option, and of its tests only two hit the fault, on a joint
+that really has no room (`tests/test_gbt_taper.py`, a sliver of a wall). Their results do not change. tidalshell checked its stored blade beams. No result it is judged on is affected; stored
 beams that use `junctions="faces"` without section distortion are, and will be solved again after the fix.
 
 **Why the tests missed it.** Every test section had one piece per wall. The test with more elements along a wall used `n_sub`,
@@ -1043,8 +1047,9 @@ leaning webs it starts at fewer pieces (7 there, not 4), and the errors are 3.7 
 **Root cause.** `solid.mesh._wall_feet` leaves a joint to the ties where a wall would keep less than a fifth of its length,
 and takes the length of the drawn piece at the joint. A leaning web's foot also has to fit on one piece of the wall under it.
 
-**What rests on it.** Not known yet: whether a check, a stored result or a tolerance in this repository uses such a mesh as its
-reference is being searched.
+**What rests on it.** One worked example, no test or tolerance. Every test file that calls the mesher and the 24 examples that use it or the option were run with a trace. Example 46 (thin walls
+against PreComp) meshes a section of 470 walls whose five web feet stand on pieces of 2 to 4 mm and are tied, so its 2D
+reference counts the webs' feet twice. How much that moves its comparison is not known yet. `tests/test_wall_feet.py` has a joint without room on purpose.
 
 **Workaround.** Draw each straight wall in one piece and use `elements_along`.
 

@@ -239,16 +239,49 @@ def test_a_foot_on_a_tight_bend_still_ends_at_the_face():
     is the wall's own matter: the web on it still ends at its face (it was left at the section point)."""
     section, laminates = _arch(0.0, 3, 3, piece=0.5e-3, turn=5.0), _arch_laminates()
     trimmed = trimmed_walls(section, laminates)
-    assert 7 in trimmed.left
+    assert 6 in trimmed.left and 7 not in trimmed.left             # the web's own point is not one to warn of
     assert trimmed.ends[len(section.walls)][0].clear == pytest.approx(23e-3, rel=2e-3)
 
 
 def test_the_foot_of_a_leaning_web_lies_on_the_piece_under_it():
-    """Caps in 33 pieces of 18 to 24 mm and whole webs: the foot is past the first piece of the cap. ``WallMesh`` hung it from the
-    section point, with 1.4 % too little flapwise shear stiffness and the right mass."""
+    """Caps in 33 pieces of 18 to 24 mm and whole webs: the foot is past the first piece of the cap. It was put
+    beyond that piece's end: 3.8 % too little flapwise shear stiffness, 1.8 % with ``WallMesh``, and the right mass."""
     laminates = {1: _cap(0.03), 2: _web(20e-3)}
     one, many = (_split(_box(0.25), n, 1) for n in (1, 33))
     np.testing.assert_allclose(_diagonal(_faces(many, laminates).stiffness), _diagonal(_faces(one, laminates).stiffness), rtol=1e-8)
     few, many = (SolidSectionAnalysis(WallMesh.from_thin_walled(_split(_box(0.25), n, 1), laminates, junctions="faces")).stiffness
                  for n in (4, 33))
     np.testing.assert_allclose(_diagonal(many), _diagonal(few), rtol=1e-3)
+
+
+def test_a_wall_that_turns_within_the_depth_of_the_cut():
+    """A blunt trailing edge drawn from its curve: the long walls turn over their last 5 mm, less than the 15 mm that
+    the corner takes. From 1 degree on the corner was left as it was, 2.9 % too heavy and 7.5 % too stiff edgewise."""
+    laminates = {1: WallLaminate([make_ply(GLASS, 0.03, 0)], offset=0.015)}
+
+    def solved(turn):
+        c, d = 5e-3 * np.cos(np.radians(turn)), 5e-3 * np.sin(np.radians(turn))
+        points = {1: (0, 0), 2: (1 - c, 0), 3: (1, d), 4: (1, 0.1 - d), 5: (1 - c, 0.1), 6: (0, 0.1)}
+        section = MidlineGeometry(points, [MidlineWall(i, i, i % 6 + 1, 1) for i in range(1, 7)])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            an = _faces(section, laminates)
+            walls = SolidSectionAnalysis(WallMesh.from_thin_walled(section, laminates, elements_along=2, junctions="faces"))
+        return [np.r_[a.mass_properties["m"], _diagonal(a.stiffness)] for a in (an, walls)]
+
+    straight = solved(0.0)
+    for turn in (0.8, 1.2, 3.0, 12.0):          # the outline shrinks with the turn: 0.12 % per degree at the most
+        for got, want in zip(solved(turn), straight):
+            np.testing.assert_allclose(got, want, rtol=1.3e-3 * turn)
+
+
+def test_a_wall_that_turns_too_far_within_the_cut_is_left():
+    """Five 2 mm pieces that turn 12 degrees each have no one direction to end in at the corner."""
+    a = np.radians(12.0) * np.arange(6)
+    curl = np.cumsum(2e-3 * np.stack([np.cos(a), np.sin(a)], axis=1), axis=0)
+    line = [(0.0, 0.0), (1.0, 0.0), *(curl + [1.0, 0.0])]
+    points = {i + 1: tuple(p) for i, p in enumerate([*line, (line[-1][0] - 0.2, line[-1][1] + 0.1), (0.0, 0.1)])}
+    n = len(points)
+    section = MidlineGeometry(points, [MidlineWall(i, i, i % n + 1, 1) for i in range(1, n + 1)])
+    trimmed = trimmed_walls(section, {1: WallLaminate([make_ply(GLASS, 0.03, 0)], offset=0.015)})
+    assert len(line) in trimmed.left

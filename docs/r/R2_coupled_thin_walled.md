@@ -413,14 +413,14 @@ side of the web: $GA$ moves by 0.2 % for each millimetre under a 70 mm cap, 5 % 
 an element end of the wall under it, since a flow that enters inside a cubic element is poorly
 carried (2.8 % with one element, 0.8 % with four).
 
-**A wall drawn in pieces** is one wall. Pieces of one laminate that run on the same way in a straight line (within 1°) are taken together:
+**A wall drawn in pieces** is one wall. Pieces of one laminate that run on the same way, each within 30° of the one before, are taken together:
 it is the whole wall that has to keep a fifth of its length between its ends, and a cut may be deeper than the first
 piece. The points between the pieces then slide along the wall: where the first piece would keep nothing, or less than a fifth of
 its length and of the next one's, the pieces up to twice the depth of the cut share the wall's own
 material evenly. Section points where other walls meet, corners, changes of laminate and all ids stay
 (`trimmed_walls`; `analysis.section` is the section with the points moved). A leaning web's foot is found
-the same way along the pieces of the wall under it, round turns of less than 30°. The stiffness and mass are then those of the walls drawn whole, to
-round-off. Before that, a web in short pieces was not trimmed at all (bug log TW-009).
+the same way along the pieces of the wall under it, round turns of less than 30°. The stiffness and mass of a straight wall are then those of the wall drawn whole, to
+round-off. A wall that turns by more than 30° over the pieces that share has no one direction there: its joint is left at the section point, with a warning. Before that, a web in short pieces was not trimmed at all (bug log TW-009).
 
 **What it changes** (2D solid sections with the webs standing on the caps' faces as
 reference; a 1.4 m by 0.66 m box, carbon caps laid inside their reference line, $\pm45°$ glass webs;

@@ -41,10 +41,11 @@ than about 17 degrees that do not carry on, is left at the section point.
 
 A wall drawn in pieces
 ----------------------
-How finely a wall is drawn does not change its material. Pieces of one laminate that run on the same way in a
-straight line (within ``STRAIGHT``) are one wall (``_runs``): it is the whole wall that needs room, and
+How finely a wall is drawn does not change its material. Pieces of one laminate that run on the same way, each within
+``CARRY_ON`` of the one before, are one wall (``_runs``): it is the whole wall that needs room, and
 its end may lie beyond the first piece. ``trimmed_walls`` then slides the points between the pieces along
-the wall, so that every piece has material of its own; ids and joints stay. The foot of a web that leans
+the wall, so that every piece has material of its own; ids and joints stay. A wall that turns by more than
+``CARRY_ON`` over the pieces that a cut reaches has no one direction there, and its joint is left as it is. The foot of a web that leans
 is found along the pieces of the wall under it the same way (``WallEnd.near``).
 
 Public API
@@ -72,11 +73,9 @@ CARRY_ON = 30.0
 MIN_SINE = 0.3
 #: the least part of a wall's length that its ends leave
 ROOM = 0.2
-#: pieces of a wall within this angle [degrees] of the first one's line are one straight wall
-STRAIGHT = 1.0
 _COS = float(np.cos(np.radians(CARRY_ON)))
 _GAUSS = np.polynomial.legendre.leggauss(4)
-#: the pieces of a straight wall in order, each with the section point it starts from: ``((wall id, point), ...)``
+#: the pieces of a wall in order, each with the section point it starts from: ``((wall id, point), ...)``
 _Run = Tuple[Tuple[int, int], ...]
 _SWAP = np.array([[0.0, 1.0], [1.0, 0.0]])
 
@@ -267,7 +266,7 @@ class _Walls:
 
 
 def _runs(walls: _Walls) -> List[_Run]:
-    """The straight walls: chains of pieces of one laminate that meet two by two in one line, each piece with its
+    """The walls: chains of pieces of one laminate that carry on two by two, each piece with its
     start. A piece drawn the other way round has its stack the other way round too, and is another wall. A
     wall drawn in one piece is a run of one."""
     runs: List[_Run] = []
@@ -277,7 +276,6 @@ def _runs(walls: _Walls) -> List[_Run]:
             continue
         run = [(w.wall_id, w.start)]
         done.add(w.wall_id)
-        along = walls.out(w, w.start)
         for back in (False, True):              # on from the wall's end, then back from its start
             here, pid = w, w.start if back else w.end
             while walls.plain(here):
@@ -285,7 +283,7 @@ def _runs(walls: _Walls) -> List[_Run]:
                 if other is None or other.wall_id in done or other.laminate_id != w.laminate_id or not walls.plain(other):
                     break
                 if pid != (other.end if back else other.start) \
-                        or float(walls.out(other, other.start) @ along) < np.cos(np.radians(STRAIGHT)):
+                        or float(walls.out(other, pid) @ walls.out(here, pid)) > -_COS:
                     break
                 far = other.start if back else other.end
                 run = [(other.wall_id, far), *run] if back else [*run, (other.wall_id, pid)]
@@ -331,6 +329,38 @@ def _cut(end: WallEnd) -> float:
     return max(float(end.clear), 0.0)
 
 
+def _run_cuts(walls: _Walls, run: _Run, ends) -> Tuple[Array, float, float]:
+    """Distances along a run of its pieces' ends, and where its own material starts and stops."""
+    x = np.concatenate([[0.0], np.cumsum([walls.length(i) for i, _ in run])])
+    (_, a, i), (_, b, j) = _run_ends(walls, run)
+    return x, _cut(ends[a][i]), float(x[-1]) - _cut(ends[b][j])
+
+
+def _shared(walls: _Walls, run: _Run, ends) -> Tuple[int, int]:
+    """How many of a run's first and last pieces have to share the material that is left there, because the wall's
+    end lies beyond the first piece or leaves a sliver of it. The pieces that share reach to twice the depth of the
+    cut, so they come out at least half as long as they were drawn."""
+    if len(run) == 1:
+        return 0, 0
+    x, first, last = _run_cuts(walls, run, ends)
+    own = np.diff(np.concatenate([[first], x[1:-1], [last]]))
+    drawn = np.diff(x)
+    share = []
+    for cut, (mine, beside), piece, left in ((first, own[:2], drawn[0], x),
+                                             (x[-1] - last, own[:-3:-1], drawn[-1], x[-1] - x[::-1])):
+        crowded = mine <= 0.0 or (cut > 0.0 and mine < ROOM * min(piece, max(beside, 0.0)))
+        share.append(int(np.argmax(left >= min(2.0 * cut, left[-1]))) if crowded else 0)
+    return share[0], share[1]
+
+
+def _bent(walls: _Walls, run: _Run, share: Tuple[int, int]) -> Tuple[bool, bool]:
+    """Whether the pieces that share at either end of a run turn by more than ``CARRY_ON`` from the end one."""
+    along = [walls.out(walls.walls[i], pid) for i, pid in run]
+    m, n = share
+    return (any(float(along[0] @ t) < _COS for t in along[:m]),
+            any(float(along[-1] @ t) < _COS for t in along[len(run) - n:]))
+
+
 def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, Optional[_Kind]]] = None,
              left: _Left = _Left()) -> _Left:
     """Section points whose joint is left as it is: a wall there would keep too little length. ``left`` are
@@ -352,6 +382,7 @@ def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, O
                 leave(tips)
             if len(run) == 1:
                 continue
+            leave(tip for tip, bent in zip(tips, _bent(walls, run, _shared(walls, run, ends))) if bent)
             for i, _ in run:
                 w = walls.walls[i]
                 bends = [(pid, e) for pid, e in zip((w.start, w.end), ends[i]) if e.host is None and e.rise == 0.0]
@@ -363,32 +394,10 @@ def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, O
         left = found
 
 
-def _run_cuts(walls: _Walls, run: _Run, ends) -> Tuple[Array, float, float]:
-    """Distances along a run of its pieces' ends, and where its own material starts and stops."""
-    x = np.concatenate([[0.0], np.cumsum([walls.length(i) for i, _ in run])])
-    (_, a, i), (_, b, j) = _run_ends(walls, run)
-    return x, _cut(ends[a][i]), float(x[-1]) - _cut(ends[b][j])
-
-
 def _slides(walls: _Walls, runs: Sequence[_Run], ends) -> Dict[_Run, Tuple[int, int]]:
-    """``{run: (m, n)}`` of the runs whose first ``m`` or last ``n`` pieces have to share the material that is
-    left there, because the wall's end lies beyond the first piece or leaves a sliver of it. The pieces that share
-    reach to twice the depth of the cut, so they come out at least half as long as they were drawn."""
-    out: Dict[_Run, Tuple[int, int]] = {}
-    for run in runs:
-        if len(run) == 1:
-            continue
-        x, first, last = _run_cuts(walls, run, ends)
-        own = np.diff(np.concatenate([[first], x[1:-1], [last]]))
-        drawn = np.diff(x)
-        share = []
-        for cut, (mine, beside), piece, left in ((first, own[:2], drawn[0], x),
-                                                 (x[-1] - last, own[:-3:-1], drawn[-1], x[-1] - x[::-1])):
-            crowded = mine <= 0.0 or (cut > 0.0 and mine < ROOM * min(piece, max(beside, 0.0)))
-            share.append(int(np.argmax(left >= min(2.0 * cut, left[-1]))) if crowded else 0)
-        if any(share):
-            out[run] = (share[0], share[1])
-    return out
+    """``{run: (m, n)}`` of the runs whose first ``m`` or last ``n`` pieces have to share (``_shared``)."""
+    out = {run: _shared(walls, run, ends) for run in runs}
+    return {run: share for run, share in out.items() if any(share)}
 
 
 def _slid(walls: _Walls, slides: Mapping[_Run, Tuple[int, int]], ends):
@@ -517,7 +526,9 @@ def trimmed_walls(section, laminates: Mapping[int, WallLaminate], joints: Option
         # a slid piece is straight, so the lines of the curved walls are still theirs
         walls = _Walls(slid, laminates, lines, far)
         ends = _ends(walls, left, kinds)
-    return Trimmed(slid, _footed(walls, ends), tuple(sorted(left.joints | left.turns)))
+    # where a web stands on a bend with no room, the web is cut and only the bend itself is left: not worth a warning
+    bends = {pid for pid in left.turns if len(walls.at[pid]) == 2}
+    return Trimmed(slid, _footed(walls, ends), tuple(sorted(left.joints | bends)))
 
 
 def wall_ends(section, laminates: Mapping[int, WallLaminate], joints: Optional[Joints] = None
