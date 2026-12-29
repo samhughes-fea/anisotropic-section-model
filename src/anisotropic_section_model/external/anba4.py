@@ -45,12 +45,12 @@ import os
 import subprocess
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.solid import SectionMesh
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial
 
 THETA_SIGN = 1.0
 ALPHA_SIGN = 1.0
@@ -69,10 +69,13 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
 
     A ``Q4`` or ``Q8`` cell becomes two triangles, split along the diagonal from its first
     corner; a ``T6`` keeps its corners. Every mid-side node is put at its edge midpoint, so
-    curved edges are straightened. Materials and angles are copied to both triangles.
+    curved edges are straightened. Materials, angles, tilts and ply tags are copied to both
+    triangles, and a mid-side node moves at the mean of its corners' ``velocities``, so a layup
+    derivative on the new mesh is that of the straightened section.
     """
     if mesh.ties:
         raise ValueError("straight_t6: the mesh ties nodes; ANBA4 takes conforming meshes only")
+    ends: List[Tuple[int, int]] = []         # the old corner nodes each new node is the mean of
     corners: Dict[int, int] = {}
     nodes: List[npt.NDArray[np.float64]] = []
     mids: Dict[tuple, int] = {}
@@ -80,6 +83,7 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
     def corner(n: int) -> int:
         if n not in corners:
             corners[n] = len(nodes)
+            ends.append((n, n))
             nodes.append(np.asarray(mesh.nodes[n], dtype=np.float64))
         return corners[n]
 
@@ -87,10 +91,11 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
         key = (min(a, b), max(a, b))
         if key not in mids:
             mids[key] = len(nodes)
+            ends.append((ends[a][0], ends[b][0]))
             nodes.append(0.5 * (nodes[a] + nodes[b]))
         return mids[key]
 
-    elements, kinds, mats, theta, alpha = [], [], [], [], []
+    elements, kinds, mats, theta, alpha, parent = [], [], [], [], [], []
     for e, conn in enumerate(mesh.elements):
         c = [corner(int(n)) for n in conn[:3 if mesh.kinds[e] == "T6" else 4]]
         tris = [c] if len(c) == 3 else [[c[0], c[1], c[2]], [c[0], c[2], c[3]]]
@@ -100,7 +105,13 @@ def straight_t6(mesh: SectionMesh) -> SectionMesh:
             mats.append(mesh.material_ids[e])
             theta.append(mesh.theta[e])
             alpha.append(mesh.alpha[e])
-    return SectionMesh(np.array(nodes), elements, kinds, mats, theta, alpha, dict(mesh.materials))
+            parent.append(e)
+    of = np.array(ends)
+    return SectionMesh(np.array(nodes), elements, kinds, mats, theta, alpha, dict(mesh.materials),
+                       plies=None if mesh.plies is None else [mesh.plies[e] for e in parent],
+                       velocities=(None if mesh.velocities is None else
+                                   {k: 0.5 * (v[of[:, 0]] + v[of[:, 1]]) for k, v in mesh.velocities.items()}),
+                       tilt=None if mesh.tilt is None else [mesh.tilt[e] for e in parent])
 
 
 def _material(p) -> Dict[str, object]:
@@ -112,17 +123,30 @@ def _material(p) -> Dict[str, object]:
 
 def write_anba4(mesh: SectionMesh, path, loads: Sequence[Sequence[float]] = (),
                 theta_sign: Optional[float] = None, alpha_sign: Optional[float] = None,
-                tol: float = 1e-9) -> Path:
+                tol: float = 1e-9, groups: Optional[Sequence[int]] = None) -> Path:
     """Write ``mesh`` (straight ``T6``, as ``straight_t6`` gives) as a ``run_anba4.py`` input file.
 
     ``loads`` are ANBA4 load vectors ``[Fx, Fy, Fz, Mx, My, Mz]`` (BECAS's order) at which the
     driver also recovers the cell-mean stresses. Raises ``ValueError`` on any element that is
-    not a straight-sided ``T6``.
+    not a straight-sided ``T6``, on a tilted ply (``SectionMesh.tilt``: ANBA4 takes two angles)
+    and on a general anisotropic material.
+
+    ``groups`` numbers each element's group from 0 (its ply, say). The driver then also returns
+    ``stress_products``, ``int s_ia s_jb dA`` over each group, shape ``(groups, 6, 6, 6, 6)`` on
+    ``[i, a, j, b]``, with ``s_ia`` the stress ``a`` in ANBA4's material axes under the unit load
+    ``i``: with a ply's compliance they give its strain energy, with its loss law its loss.
     """
     ts = THETA_SIGN if theta_sign is None else theta_sign
     as_ = ALPHA_SIGN if alpha_sign is None else alpha_sign
     if mesh.ties:
         raise ValueError("write_anba4: the mesh ties nodes; ANBA4 takes conforming meshes only")
+    if mesh.tilt is not None and any(mesh.tilt):
+        raise ValueError("write_anba4: the mesh tilts its plies out of the wall plane (SectionMesh.tilt), "
+                         "and ANBA4 takes two angles per element")
+    general = sorted(m for m, mat in mesh.materials.items() if not isinstance(mat, SolidMaterial))
+    if general:
+        raise ValueError(f"write_anba4: materials {general} are general anisotropic (GeneralSolidMaterial), "
+                         "and the adapter writes orthotropic constants only")
     X = np.asarray(mesh.nodes, dtype=np.float64)
     size = float(np.ptp(X, axis=0).max())
     vertex: Dict[int, int] = {}
@@ -147,6 +171,10 @@ def write_anba4(mesh: SectionMesh, path, loads: Sequence[Sequence[float]] = (),
         material=[number[m] for m in mesh.material_ids],
         fibre=[float(ts * t) for t in mesh.theta], plane=[float(as_ * a) for a in mesh.alpha],
         loads=[[float(v) for v in load] for load in loads])
+    if groups is not None:
+        if sorted(set(groups)) != list(range(max(groups) + 1)) or len(groups) != len(cells):
+            raise ValueError("write_anba4: groups needs one number per element, counted from 0 without gaps")
+        data["groups"] = [int(g) for g in groups]
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
