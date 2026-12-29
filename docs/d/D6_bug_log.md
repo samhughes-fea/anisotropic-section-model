@@ -18,6 +18,7 @@ requests.
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
+| [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
 | [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
 | [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
 | [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
@@ -222,6 +223,50 @@ Sections whose skins touch over one stretch are not affected.
 with thin and shear-deformable walls alike.
 
 **Check.** `tests/test_skin_contact_stretches.py`, in #568: the stretches against closed-form lengths, and the stiffness against a solid section.
+### TW-012
+
+**Status:** Fixed in #587, found 2026-12-29 ([#547](https://github.com/samhughes-fea/anisotropic-section-model/issues/547)).
+
+**Affected versions.** 0.22.0, the first with the option, to 0.25.0, all run; `WallMesh.from_thin_walled(junctions="faces")` from
+0.24.0, its first. No default uses the option.
+
+**Symptom.** Where two walls meet at a corner, one with its mid-plane on its reference line and one off it, the shear and torsional
+stiffnesses are wrong, without a warning. Moving the first wall by one nanometre gives the right ones. A one-cell box, 1 m by 0.2 m,
+with 30 mm caps drawn on their outer faces and 10 mm webs on their mid-lines, against the 2D section:
+
+| | flapwise shear stiffness | torsional stiffness |
+|---|---|---|
+| thin-walled, before | +32.8 % | +18.2 % |
+| `WallMesh`, before | -8.4 % | -3.1 % |
+| both, fixed | -0.5 % | +0.2 % |
+
+The error grows as the box gets shallower beside the caps' thickness: 4 % in both on a box of 0.66 m with the same caps. Axial and
+bending stiffnesses and mass are right to 0.2 %.
+
+On a section without symmetry `CrossSectionModes` also loses the two sideways shifts: `n_rigid` is 1 in place of 3, and the shifts
+come back as two distortion modes without stiffness, ahead of the real ones.
+
+**Evidence.** The script in #547.
+
+**Root cause.** The two walls of a corner end where their mid-planes meet and hang from that point along their normals, by the height
+`WallEnd.rise` of the point over their reference lines. The code took `rise == 0` to mean that the end is not at a corner, and hung a
+centred wall from the section point. The other wall hung from the right point, so the joint had two places, and a rigid turn of the
+section strained it.
+
+**Fix.** `WallEnd.corner` says that the end is at a corner; no rule reads it off `rise` any more (R2 section 3.11).
+`CrossSectionModes` refuses a section that cannot shift sideways without straining its walls, where it left the shift out.
+
+**Stored results.** None: no example or benchmark of this repository uses the option.
+
+**Why the tests missed it.** The boxes at which two walls meet in a corner had one laminate all round, so both walls were off their
+lines or neither was.
+
+**Similar code.** The same reading of `rise` was in the walls' shear flow across an arm, in the wall mesh, in the rule for crowded
+joints and in the comparison of a tapered beam's stations. All five read `corner` now. The 2D mesh does not use these ends.
+
+**Regression tests.** `tests/test_thin_walled_junctions.py::test_a_corner_of_a_centred_wall_and_one_off_its_line`,
+`::test_gbt_keeps_both_rigid_shifts_of_a_box_without_symmetry` and `::test_gbt_refuses_walls_that_do_not_meet`, and
+`tests/test_wall_mesh_faces.py::test_a_corner_of_a_centred_wall_and_one_off_its_line`.
 
 ### TW-011
 

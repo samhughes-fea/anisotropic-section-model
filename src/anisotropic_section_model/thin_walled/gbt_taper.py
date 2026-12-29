@@ -262,7 +262,7 @@ class TaperedCrossSectionModes:
             return tuple(stations)
 
         def joints_of(a: ThinWalledSectionAnalysis):
-            kinds = [(w.wall_id, [(end.host, end.shear is None, end.rise == 0.0) for end in a._ends[w.wall_id]])
+            kinds = [(w.wall_id, [(end.host, end.shear is None, end.corner) for end in a._ends[w.wall_id]])
                      for w in a.section.walls]
             return kinds, a._stands, a._foot_nodes
 
