@@ -203,7 +203,7 @@ The rest of the shear error is the web's bond to the side of the cap, which wall
 
 **Root cause.** Where the two walls under a web differ, the rule took the thicker one to lie under the foot. The web's mid-line is at
 the change of laminate, so half of it at most has the thicker one below it. Its end also hung from the normal of whichever wall it
-leans towards, here a 6 mm skin 28 mm long at the side. On walls drawn as a blade section's are, [TW-009](#tw-009) hid it: nothing was cut.
+leans towards, here the 6 mm skin. On walls drawn as a blade section's are, [TW-009](#tw-009) hid it: nothing was cut.
 
 **Fix.** Where the two walls differ in thickness, the web ends at the nearer of their two faces (`junctions._joint`, R2 section 3.11).
 
