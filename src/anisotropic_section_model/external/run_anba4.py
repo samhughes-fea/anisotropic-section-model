@@ -18,6 +18,36 @@ sys.path[:] = [p for p in sys.path if os.path.abspath(p or os.curdir) != _HERE]
 import numpy as np  # noqa: E402
 
 
+def stress_products(solver, mesh, groups):
+    """``int s_ia s_jb dA`` over each group of cells: (groups, 6, 6, 6, 6) on ``[i, a, j, b]``.
+
+    ``s_ia`` is the material-axis stress ``a`` under the unit section force ``i``, from ANBA4's own
+    displacements. It is quadratic on a triangle, so its projection on discontinuous quadratics and
+    the element's exact mass matrix integrate the products without error.
+    """
+    from dolfin import Cell, FunctionSpace, VectorElement
+    from anba4.voight_notation import stressTensorToStressVector
+
+    V = FunctionSpace(mesh, VectorElement("DG", mesh.ufl_cell(), 2, 6))
+    dofs = np.array([V.dofmap().cell_dofs(c) for c in range(mesh.num_cells())]).reshape(-1, 6, 6)
+    s = np.empty((6,) + dofs.shape)                     # force, cell, component, node
+    for i in range(6):
+        unit = np.eye(6)[i].tolist()
+        solver.stress_field(unit[:3], unit[3:], "local", "anba")
+        u = solver.local_project(stressTensorToStressVector(solver.RotatedSigma(solver.U, solver.UP)), V)
+        s[i] = u.vector().get_local()[dofs]
+    # nodes: the three corners, then the midpoint of the edge opposite each corner
+    eye, ones = np.eye(3), np.ones((3, 3))
+    mass = np.block([[7.0 * eye - ones, -4.0 * eye], [-4.0 * eye, 16.0 * (eye + ones)]]) / 180.0
+    area = np.array([Cell(mesh, c).volume() for c in range(mesh.num_cells())])
+    groups = np.asarray(groups)
+    out = np.empty((int(groups.max()) + 1, 6, 6, 6, 6))
+    for g in range(len(out)):
+        of = groups == g
+        out[g] = np.einsum("icam,mn,jcbn,c->iajb", s[:, of], mass, s[:, of], area[of], optimize=True)
+    return out
+
+
 def main(inp, out):
     """Solve the section in ``inp`` with ANBA4 and write its 6 x 6, mass matrix and cell-mean
     stresses for each load to ``out`` (JSON)."""
@@ -76,6 +106,8 @@ def main(inp, out):
             v = solver.STRESS.vector().get_local()
             entry[ref] = [v[d].tolist() for d in order]
         res["loads"].append(entry)
+    if data.get("groups"):
+        res["stress_products"] = stress_products(solver, mesh, data["groups"]).tolist()
     with open(out, "w") as f:
         json.dump(res, f)
 
