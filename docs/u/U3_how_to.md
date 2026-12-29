@@ -42,6 +42,18 @@ laminates = lambda wall: {"skin": skin, "cap": cap, "web": web}[wall.kind]
 section = ThinWalledSection.from_geometry(geometry.section_at(1.0), laminates)
 ```
 
+Where the two skins meet at the trailing edge, their plies are pressed into the room there
+is. To put another laminate in the bond behind that point, pass `bond_laminate`. Plies go from
+the pressure side to the suction side. A laminate is scaled to the bond's thickness; a function
+of the thickness gives each wall its own, here two glass plies with adhesive between them:
+
+```python
+def glued(h):
+    return Laminate([Ply(glass, 5e-4, 0.0), Ply(adhesive, h - 1e-3, 0.0), Ply(glass, 5e-4, 0.0)])
+
+section = ThinWalledSection.from_geometry(geometry.section_at(1.0), laminates, bond_laminate=glued)
+```
+
 Laminates list their plies from the inside of the section out; web normals point
 towards the trailing edge. [Example 06](../../examples/06_blade_from_implicit_geometry/)
 cuts all 40 section layouts this way.

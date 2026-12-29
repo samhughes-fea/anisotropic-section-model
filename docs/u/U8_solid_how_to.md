@@ -232,7 +232,9 @@ restrained warping and end effects included: `an.point_stresses(mode_basis=basis
 GBT matrices (`gbt_modes=`) of a curved or twisted section are refused by design, because
 their kinematics over-stiffen it (R5 section 3.10): use `"spectral"` there. Between two
 stations, `mode_basis_alignment.align_mode_basis(reference, section)` turns the second
-basis to continue the first, which an element that interpolates amplitudes needs. On a tapered
+basis to continue the first, which an element that interpolates amplitudes needs. Both need the
+same number of fields: give every `"solid_gbt"` basis of a blade the smallest number of warping
+fields any station has (`mode_basis_warping=`). On a tapered
 blade, a beam that takes one basis per element needs `mode_basis_description="rebuilt"`; the
 default describes the taper about one station only and is wrong along a span (R5 section 3.16):
 

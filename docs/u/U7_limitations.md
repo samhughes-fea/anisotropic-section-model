@@ -67,6 +67,12 @@
   or leave out a small triangle at the base, without an error (its BG-246). Compare the
   mesh's area region by region with `cut.solid_regions()`. Thin-walled sections and sharp
   trailing edges are not affected.
+  Ply-thickness derivatives of a skin are wrong on any kernel mesh whose skins are pressed into the
+  trailing edge (D6 SM-036): 10 % in the torsional stiffness on one section. Build the section again instead.
+- **Trailing edges of thin walls.** Where the two skins touch, thin walls are too soft in torsion and
+  flapwise shear, by 0.5 to 3.4 % and 0.9 to 6 % on sections of skins alone ([V16](../v/V16_trailing_edge.md),
+  D6 TW-011). Use the solid section where the shear centre matters. `bond_laminate=` is for the
+  thin-walled section only: the kernel's mesh has the skins' plies in its bond.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within
   1 % on the 6 × 6 and 5 % on the lowest distortion mode when all of these hold:
@@ -140,10 +146,11 @@
   Taper is solved to first order, or to second order for the 6 × 6, stresses and their derivatives
   (`taper_order=2`, [R9](../r/R9_pretwist_taper.md) section 3.6). Prestress and spin act on the
   undeformed section: centrifugal untwist is the beam code's.
-- **Known defects.** The [bug log](../d/D6_bug_log.md) lists the open ones. One matters when you
-  give a tapered blade to a beam code: a `"solid_gbt"` mode basis can change its number of fields
-  between neighbouring stations, and `align_mode_basis` then refuses the pair
-  ([SM-028](../d/D6_bug_log.md#sm-028)). Use the `"beam"` or `"spectral"` basis there.
+- **Known defects.** The [bug log](../d/D6_bug_log.md) lists the open ones.
+- **Numbers of fields along a blade.** A `"solid_gbt"` mode basis can have one warping field fewer
+  where that field vanishes, and `align_mode_basis` then refuses the pair. Its message gives the number to build
+  every station with (`n_warping=`, or `mode_basis_warping=` of `SectionAnalysis.from_solid`). Layup
+  derivatives do not take that number.
 - **Not modelled.** Nonlinear material, damage and fatigue are out of scope; oblique
   sections are not planned ([0009](../decisions/0009-modelling-scope.md)).
 - **Not on PyPI.** Install from a release tag ([U1](U1_installation.md)).

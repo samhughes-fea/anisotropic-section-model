@@ -6,7 +6,9 @@
   fields) to round-off, from the moments or, without them, from the rigid couplings;
 - two neighbouring stations (a box and the box 3 % larger, same mesh topology): after
   scrambling one, the aligned fields continue the other's node by node;
-- the section contract route in frame B, and the refusals and the weak-match warning.
+- the section contract route in frame B, and the refusals and the weak-match warning;
+- a box whose depth passes the one at which a warping field of its solid-GBT basis vanishes
+  keeps its number of fields with ``n_warping`` (D6 SM-028).
 """
 
 from __future__ import annotations
@@ -26,14 +28,15 @@ from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, 
 from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
 
-def _box(b: float, h: float, angle: float = 30.0) -> SolidSectionAnalysis:
+def _box(b: float, h: float, angle: float = 30.0, elements_along: int = 3) -> SolidSectionAnalysis:
     E, nu = 70e9, 0.3
     G = E / (2.0 * (1.0 + nu))
     mat = card_from_constants(E1=E, E2=0.1 * E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
     lam = WallLaminate([Ply(mat, 1e-3, angle), Ply(mat, 1e-3, angle)])
     pts = {1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)}
     walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 1), MidlineWall(3, 3, 4, 1), MidlineWall(4, 4, 1, 1)]
-    return SolidSectionAnalysis(SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), {1: lam}, elements_along=3))
+    return SolidSectionAnalysis(SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), {1: lam},
+                                                             elements_along=elements_along))
 
 
 def _orthogonal(m: int, seed: int) -> np.ndarray:
@@ -151,3 +154,57 @@ def test_refusals_and_a_weak_match(stations, caplog):
         _, info = align_mode_basis(a, noise)
     assert info["match"] < MIN_MATCH
     assert "do not continue" in caplog.text
+
+
+# ----------------------------------------------------------------- SM-028: a vanishing field
+@pytest.fixture(scope="module")
+def deep_boxes():
+    """The box of D6 SM-028 at depths about the one, 1.0, where a warping field vanishes: the
+    nodes move, so its flanges are as thick as its webs at that depth only."""
+    mesh = _box(0.3, 0.12, elements_along=4).mesh
+    return [SolidSectionAnalysis(dataclasses.replace(mesh, nodes=mesh.nodes * [1.0, s]))
+            for s in (0.96, 0.98, 0.99, 0.999, 1.0, 1.001, 1.01, 1.02, 1.04)]
+
+
+def _n_warping(mb):
+    return sum(lab.kind == "gbt_warping" for lab in mb.labels)
+
+
+def test_a_vanishing_warping_field_leaves_the_number_of_fields(deep_boxes):
+    bases = [solid_mode_basis(an, "solid_gbt", 2) for an in deep_boxes]
+    fewest = min(map(_n_warping, bases))
+    # the sections differ in their number of fields, and the refusal says what to build
+    assert {_n_warping(mb) for mb in bases} == {fewest, fewest + 1}
+    with pytest.raises(ValueError, match=f"build both with n_warping={fewest}"):
+        align_mode_basis(bases[3], bases[4])
+    kept = [solid_mode_basis(an, "solid_gbt", 2, n_warping=fewest) for an in deep_boxes]
+    assert len({mb.n for mb in kept}) == 1
+    for mb, one in zip(bases, kept):
+        if _n_warping(mb) == fewest:                    # nothing to leave out: the same basis
+            assert np.array_equal(mb.stiffness, one.stiffness)
+    # the fields kept go on smoothly over the depth where the other one vanishes
+    for a, b in zip(kept[3:5], kept[4:6]):
+        assert align_mode_basis(a, b)[1]["match"] > 0.999
+
+
+def test_a_vanishing_warping_field_on_a_rebuilt_basis(deep_boxes):
+    """The rate of the fields (R5 section 3.16) looks at the stations either side, which have
+    one field more: they give as many as this one has (refused before, D6 SM-028)."""
+    an = deep_boxes[4]
+    V = an.mesh.nodes * [0.0, -0.05]
+    mb = solid_mode_basis(SolidSectionAnalysis(an.mesh, taper_rates=V), "solid_gbt", 2, description="rebuilt")
+    plain = solid_mode_basis(an, "solid_gbt", 2)
+    assert mb.n == plain.n
+
+
+def test_number_of_warping_fields_in_the_contract_and_its_refusals(deep_boxes):
+    an = deep_boxes[0]
+    sa = SectionAnalysis.from_solid(an, mode_basis="solid_gbt", mode_basis_modes=2, mode_basis_warping=5)
+    assert _n_warping(sa.mode_basis) == 5
+    with pytest.raises(ValueError, match="asked for 7 axial warping fields; the section has 6"):
+        solid_mode_basis(an, "solid_gbt", 2, n_warping=7)
+    for kind, n in (("beam", 5), ("spectral", 5), ("solid_gbt", -1)):
+        with pytest.raises(ValueError, match="n_warping"):
+            solid_mode_basis(an, kind, 2 if kind != "beam" else 0, n_warping=n)
+    with pytest.raises(ValueError, match="need a mode_basis"):
+        SectionAnalysis.from_solid(an, mode_basis_warping=5)
