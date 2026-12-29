@@ -191,7 +191,8 @@ class TaperedCrossSectionModes:
             # the field is held along the step
             Om = s._warping_basis[0][:, :s.n_sv_warping + min(n_shear, s.n_shear_modes)]
             if Om.shape == Om0.shape:
-                A, cos = metric_turn(Om0.T, Om.T)
+                nodes = mid.analysis.n_dof
+                A, cos = metric_turn(Om0[:nodes].T, Om[:nodes].T)
                 Om, match = Om @ A.T, min(match, cos)
             else:
                 Om = Om0
@@ -290,8 +291,8 @@ class TaperedCrossSectionModes:
     def stiffness(self, n_modes: int, n_shear: int = 0) -> _Array:
         """Right-handed GBT stiffness of the tapered station, in the order of ``CrossSectionModes.stiffness``.
 
-        The leading 6 x 6 block carries the beam strains' own taper coupling
-        (``beam_coupling``): do not add a ``SectionTaper`` to it.
+        It carries the beam strains' own taper coupling (``beam_coupling``): do not add a
+        ``SectionTaper`` to it.
         """
         cm, d = self.modes, 2.0 * self.step
         first, before, at, after, last = self._aligned(n_modes, n_shear)
@@ -310,13 +311,15 @@ class TaperedCrossSectionModes:
         index = {id(e): k for k, e in enumerate(cm._elements)}
         K = np.zeros((n, n))
         for g in cm.analysis._gauss_points:
-            H, _ = cm._strain_map(g, X, Om)
+            H, _ = cm._strain_map(g, X, Om, arms=False)
             e, xi = cm._locate(g.wall_id, g.position)
             k = index[id(e)]
             r = (1.0 - xi) * rate[k, 0] + xi * rate[k, 1]
             tau = float(r @ e["t"])
-            H[0, :6] += self._beam_row(e, g, r, links.get(k, ()))
-            H[0, 6 + p:o_a] += g.Nx_local[0] @ dOm[g.dofs] - tau * H[1, 6 + p:o_a]
+            H[0, :6] += self._beam_row(e, g, r, ())              # the arms' warping is the amplitudes'
+            H[0, 6 + p:o_a] += cm._field_axial(g, dOm) - tau * H[1, 6 + p:o_a]
+            for j, link, link_rate in links.get(k, ()):
+                H[0, 6 + p:o_a] += (g.Nx_local[0, j] * link_rate - tau * g.B_local[1, j] * link)[3:] @ Om[-3:]
             H[2, 6 + p:o_a] += (g.Y[2, 3:6] @ turn) * d_twist
             du = (after.warping(k, xi) - before.warping(k, xi)) / d
             H[0, o_a + m:o_a + 2 * m] += r @ at.in_plane(k, xi) + du + (1.0 - xi) * Y[k, 0] + xi * Y[k, 1]
@@ -332,22 +335,21 @@ class TaperedCrossSectionModes:
             row = np.zeros(n)
             row[6 + p:o_a], row[o_a + 2 * m:] = Om[dof], s
             K += float(cm.analysis._ends[wall_id][end].shear) * np.outer(row, row)
+        cm._add_arm_stiffness(K, p)
         return 0.5 * (K + K.T)
 
     def _link_rates(self) -> Dict[int, List[Tuple[int, _Array, _Array]]]:
         """Per frame element with an end that hangs off a joint: ``(local warping node, link, its rate
-        along the beam)``, where ``link`` (6,) is the end's warping per beam strain that keeps the arm
+        along the beam)``, where ``link`` (6,) is the end's warping per wall shear state ``[0, 0, 0, gamma_xy, gamma_xz, phi]`` that keeps the arm
         free of shear, ``-(v . (gamma_xy, gamma_xz) + (r x v) phi)`` (``ThinWalledSectionAnalysis._point``)."""
         def links(modes: CrossSectionModes) -> List[Tuple[int, int, _Array]]:
             at = self._ends_of(modes)
             return [(k, side, -np.array([0.0, 0.0, 0.0, v[0], v[1], at[k, side] @ [v[1], -v[0]]]))
                     for k, side, v, _ in self._arms(modes)]
 
-        reach = np.eye(6)
-        reach[3:, 3:] = self.modes._shear_reach      # the walls' shear strains per beam strain
         out: Dict[int, List[Tuple[int, _Array, _Array]]] = {}
         for a, b, c in zip(links(self.stations[1]), links(self.modes), links(self.stations[3])):
-            out.setdefault(b[0], []).append((3 * b[1], b[2] @ reach, (c[2] - a[2]) @ reach / (2.0 * self.step)))
+            out.setdefault(b[0], []).append((3 * b[1], b[2], (c[2] - a[2]) / (2.0 * self.step)))
         return out
 
     @staticmethod
@@ -364,13 +366,17 @@ class TaperedCrossSectionModes:
     def beam_coupling(self) -> _Array:
         """The taper's share (6, 6) of the beam strains' plane-section stiffness, right-handed.
 
-        The Resal coupling of the walls' tilt out of their own plane. A wall whose points only
+        The Resal coupling of the walls' tilt out of their own plane, with the Saint-Venant warping of
+        the ends that hang off a joint (in ``stiffness`` the warping amplitudes carry that part). A wall whose points only
         slide along it has the same surface, so it adds nothing here; ``taper.section_taper``
         counts that wall's fibres as inclined.
         """
         cm = self.modes
         rate = (self._ends_of(self.stations[3]) - self._ends_of(self.stations[1])) / (2.0 * self.step)
-        links = self._link_rates()
+        reach = np.eye(6)
+        reach[3:, 3:] = cm._shear_reach              # the walls' shear strains per beam strain
+        links = {k: [(j, link @ reach, change @ reach) for j, link, change in ends]
+                 for k, ends in self._link_rates().items()}
         index = {id(e): k for k, e in enumerate(cm._elements)}
         K = np.zeros((6, 6))
         rows = [0, 1, 2, 4]

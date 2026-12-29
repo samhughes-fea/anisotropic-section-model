@@ -484,6 +484,26 @@ decays as $e^{(-0.22\pm0.17i)x}$ per metre) is within 5 % with the rule, upright
 leaning 24°, and 15 % too slow with the walls run to the section points. The faster ones are
 not helped: the second is 21 to 32 % off either way.
 
+**What an arm follows.** Free of shear, an arm warps from the joint to the wall's end by
+$\ell\cdot\boldsymbol\gamma$, with $\ell$ the row of (R2.12) and $\boldsymbol\gamma = (\gamma_{xy},\gamma_{xz},\phi)$. In
+the Saint-Venant state those are the beam's shear strains. In the GBT section the warping has amplitudes of its own, $a_j$ in
+the axial strain and $b_j$ in the shear, which a clamped end holds at zero, so each warping mode carries its own
+$\boldsymbol\gamma_j$: that of its beam strain for the Saint-Venant modes, none for the shear-lag ones. In the axial
+strain the arm warps by $\ell\cdot\sum_j\boldsymbol\gamma_j a_j$. In the shear strain only the deviation from the Saint-Venant state,
+
+$$
+\Delta\boldsymbol\gamma = \boldsymbol\Gamma\,(\mathbf b - \mathbf M\boldsymbol\psi),
+$$
+
+moves an arm away from the beam's $\boldsymbol\gamma$, with $\mathbf M\boldsymbol\psi$ the amplitudes that go with the beam strains
+$\boldsymbol\psi$. The arm itself is a rigid body in the section and free of shear, and the wall's shear flow runs on through it. The work
+of the flow of the rest of the section on $\Delta\boldsymbol\gamma$ is then zero over wall and arm together, and what is left is the energy of the
+stress that the deviation makes itself, one square with no cross terms. The Benscoter section (R4) follows the same rule with $d$ in
+place of $\mathbf b - \mathbf M\boldsymbol\psi$. With the warping at the joints alone the walls' first elements bridged the jump
+$\ell\cdot\boldsymbol\gamma$, with an energy that goes as one over their length (bug log GB-014). With the rule, the section with
+all $b_j$ and $a_k$ free has the $6\times6$ of the thin-walled section to $6\times10^{-4}$ with one element per wall and
+$3\times10^{-5}$ with sixteen on balanced boxes (`tests/test_walls_in_pieces.py`).
+
 **On a section that changes along the beam** (§3.12) the walls tilt by the rate of their own
 ends, $\mathbf r'_{end} = \mathbf r' + \mathbf v_{,x}$, and the relief $Y_k$ starts at the ends
 too. The arm between joint and end is a piece of the same tilted surface, rigid and free of shear.

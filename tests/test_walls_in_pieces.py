@@ -8,6 +8,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.linalg import eigh
 from test_thin_walled_junctions import CARBON, GLASS, H, _box, _cap, _diagonal, _web
 
 from anisotropic_section_model.solid import SolidSectionAnalysis, WallMesh
@@ -169,9 +170,7 @@ def test_a_tapered_gbt_section_in_pieces(cap):
 
     step = 0.05
     got = [TaperedCrossSectionModes([station(k * step, n) for k in (-2, -1, 0, 1, 2)], step).stiffness(2) for n in (8, 1)]
-    # the transverse shear and torsion entries still depend on the elements' length (GB-014, #531)
-    free = [0, 1, 2, 3]
-    _close(got[0][np.ix_(free, free)], got[1][np.ix_(free, free)], 1e-6)
+    _close(got[0][:6, :6], got[1][:6, :6], 1e-4)           # the elements' own error
     m = len(got[0]) - 2                           # the distortional modes' own stiffness, whatever their signs
     np.testing.assert_allclose(np.diag(got[0])[m:], np.diag(got[1])[m:], rtol=2e-2)
 
@@ -234,6 +233,55 @@ def test_a_web_at_the_edge_of_a_cap_runs_beside_it_to_the_skin(left, right):
     assert whole.clear == pytest.approx(23e-3, rel=1e-3)
 
 
+def _condensed(modes, n_modes):
+    """The GBT stiffness with the warping amplitudes and the modes free, uniform along the beam."""
+    K, p = modes.stiffness(n_modes), modes.n_sv_warping
+    free = np.r_[6 + p:6 + 2 * p, 6 + 2 * p + 2 * n_modes:len(K)]
+    return K[:6, :6] - K[:6, free] @ np.linalg.solve(K[np.ix_(free, free)], K[free, :6])
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.25])
+def test_restrained_warping_does_not_depend_on_the_elements_along_a_wall(lean):
+    """D6 GB-014: the arm between a joint and a wall's end warps with the section. Left out, the shear energy
+    grew with the elements: 16 of them doubled ``benscoter_stiffness[6, 6]`` and the GBT flapwise shear entry."""
+    one, four, many = (_faces(_box(lean), n_sub=n) for n in (1, 4, 16))
+    np.testing.assert_allclose(many.benscoter_stiffness[6:, 6:], one.benscoter_stiffness[6:, 6:],
+                               atol=1e-3 * one.benscoter_stiffness[6, 6], rtol=1e-3)
+    np.testing.assert_allclose(np.diag(many.third_order_stiffness), np.diag(one.third_order_stiffness), rtol=1e-2)
+    # it settles from above, by the coarse elements' own error: 1.4e-3 from one element, 4e-4 from four
+    assert one.warping_inertia == pytest.approx(many.warping_inertia, rel=2e-3)
+    assert four.warping_inertia == pytest.approx(many.warping_inertia, rel=5e-4)
+    # d does no work against the section's own Saint-Venant state
+    assert abs(one.benscoter_stiffness[5, 6]) < 1e-9 * one.benscoter_stiffness[6, 6]
+    coarse, fine = (CrossSectionModes(an) for an in (one, many))
+    p = coarse.n_sv_warping
+    assert fine.n_sv_warping == p
+    decays = []
+    for modes in (coarse, fine):                # a warping field is scaled by its largest node: compare what is free of it
+        K = modes.stiffness(0)
+        decays.append(eigh(K[6:6 + p, 6:6 + p], K[6 + p:, 6 + p:], eigvals_only=True))
+    np.testing.assert_allclose(decays[1], decays[0], rtol=1e-3)
+    _close(fine.stiffness(0)[:6, :6], coarse.stiffness(0)[:6, :6], 1e-3)
+    _close(fine.mass(0)[:6, :6], coarse.mass(0)[:6, :6], 1e-3)
+
+
+@pytest.mark.parametrize("lean", [0.0, 0.25])
+@pytest.mark.parametrize("n", [1, 16])
+def test_the_gbt_stiffness_holds_the_sections_own(lean, n):
+    """Away from the ends of a beam the GBT section is the section's 6 x 6, walls ending at faces or not."""
+    modes = CrossSectionModes(_faces(_box(lean), hoop="restrained", n_sub=n))
+    _close(_condensed(modes, 3), modes.analysis.stiffness, 1.5e-3 if n == 1 else 1e-4)
+
+
+def test_the_warping_shear_of_a_thin_cap_is_the_solid_sections():
+    from test_thin_walled_junctions import _solid
+
+    laminates = {1: _cap(0.01), 2: _web(20e-3)}
+    got = _faces(_box(), laminates, n_sub=8).benscoter_stiffness
+    want = _solid(_box(), laminates).benscoter_stiffness
+    assert got[6, 6] == pytest.approx(want[6, 6], rel=0.01)
+
+
 def test_a_foot_on_a_tight_bend_still_ends_at_the_face():
     """Pieces that turn faster than the wall is thick have no room to end on the bisectors of their turns. That
     is the wall's own matter: the web on it still ends at its face (it was left at the section point)."""
@@ -285,3 +333,29 @@ def test_a_wall_that_turns_too_far_within_the_cut_is_left():
     section = MidlineGeometry(points, [MidlineWall(i, i, i % n + 1, 1) for i in range(1, n + 1)])
     trimmed = trimmed_walls(section, {1: WallLaminate([make_ply(GLASS, 0.03, 0)], offset=0.015)})
     assert len(line) in trimmed.left
+
+
+@pytest.mark.parametrize("points, walls, named", [
+    # three walls at 120 degrees; the outer ends are free
+    ({1: (0, 0), 2: (0.5, 0), 3: (-0.25, 0.433), 4: (-0.25, -0.433)}, [(1, 2), (1, 3), (1, 4)], (1,)),
+    # two walls 10 degrees apart, a sharp trailing edge, closed by a third
+    ({1: (0, 0), 2: (1, 0.0875), 3: (1, -0.0875)}, [(1, 2), (2, 3), (3, 1)], (1,)),
+    # a wall that leaves a straight one at 10 degrees
+    ({1: (0, 0), 2: (0.5, 0), 3: (1, 0), 4: (1, 0.0882)}, [(1, 2), (2, 3), (2, 4)], (2,)),
+])
+def test_a_joint_without_a_rule_is_named(points, walls, named):
+    """Where no wall ends at a face the option does what ``"points"`` does, and now says so."""
+    section = MidlineGeometry(points, [MidlineWall(i, a, b, 1) for i, (a, b) in enumerate(walls, 1)])
+    laminates = {1: WallLaminate([make_ply(GLASS, 5e-3, 0)])}
+    trimmed = trimmed_walls(section, laminates)
+    assert trimmed.unowned == named and trimmed.left == ()
+    with pytest.warns(UserWarning, match=rf"section points {named[0]} running.*three or more walls"):
+        _faces(section, laminates)
+
+
+def test_joints_with_a_rule_are_not_named():
+    for lean in (0.0, 0.25):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert trimmed_walls(_box(lean), LAMINATES).unowned == ()
+            _faces(_box(lean))

@@ -64,6 +64,11 @@ E\Gamma = K_{8,77} .
 \tag{R4.2}
 \end{equation*}
 
+Where walls end at each other's faces, an end hangs from its joint by a rigid arm free of shear, and $\omega$ and
+$\partial_s\omega$ hold the arm's warping (R2 §3.11). The arm takes the wall's shear flow on without work, so
+a stress of the other strains does no work on the part of $d$ that the arm gives, and only the square of $d$'s own shear counts
+([R5](R5_gbt.md) §3.13).
+
 $E\Gamma$ is (R2.14). With the axial entries $A$, $B$, $D$ of an uncoupled wall it is
 $\int (A\,\omega^2 - 2B\,\omega r_n + D\,r_n^2)\,ds$. In a centred thin wall the last two terms are
 negligible; where the laminate sits off its line $B$ and $D$ carry the offset, and on a box with 70 mm

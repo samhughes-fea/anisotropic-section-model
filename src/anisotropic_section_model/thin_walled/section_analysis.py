@@ -239,6 +239,8 @@ class _GaussPoint:
     U_local: npt.NDArray[np.float64]   # (1 or 3, e) displacement: warping, then u_y, u_z
     deformable: Optional["_GaussPoint"] = None
     rigid: Optional[npt.NDArray[np.float64]] = None   # (e, 3) unknowns when the wall moves with its first end
+    #: (3,) membrane shear that the rigid arms of the element's ends make, per ``[gamma_xy, gamma_xz, phi]``: part of ``Z``
+    arm_shear: Optional[npt.NDArray[np.float64]] = None
 
     @property
     def law(self) -> "_GaussPoint":
@@ -515,7 +517,7 @@ class ThinWalledSectionAnalysis:
         from anisotropic_section_model.thin_walled.junctions import trimmed_walls
 
         c = type(self)(self._drawn, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
-        c.section, c._ends, _ = trimmed_walls(self._drawn, self.laminates, joints)
+        c.section, c._ends = trimmed_walls(self._drawn, self.laminates, joints)[:2]
         sec = c.section
         if other is None:
             c._build_dofs()
@@ -629,11 +631,13 @@ class ThinWalledSectionAnalysis:
         Z[3, 5] = -2.0
         Y = np.zeros((4, 6))
         Y[2, 3], Y[2, 4], Y[2, 5] = -nrm[0], -nrm[1], -rn
+        arm_shear = None
         for j, v in offs:
             # no shear along v: the node's warping is the joint's less v . (gamma_xy, gamma_xz) + (r x v) phi
             node = a + (s0 if j == 0 else s1) * t
             link = -np.array([0.0, 0.0, 0.0, v[0], v[1], node[0] * v[1] - node[1] * v[0]])
             Z[1] += dNs[j] * link
+            arm_shear = dNs[j] * link[3:] + (0.0 if arm_shear is None else arm_shear)
             Y[0] += Nsh[j] * link
         B = np.zeros((4, 4))
         B[1] = dNs
@@ -651,9 +655,9 @@ class ThinWalledSectionAnalysis:
                     B[1, c], Nx[0, c] = dNs[j], Nsh[j]
                 dofs = np.append(dofs, [d for _, d in slips])
             return _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
-                               w.wall_id, p, nrm, thickness, Nx[:1])
+                               w.wall_id, p, nrm, thickness, Nx[:1], arm_shear=arm_shear)
         point = _GaussPoint(Z, Y, B, Nx, dofs, self.n_dof, self._wall_laws[w.laminate_id], weight * 0.5 * le,
-                            w.wall_id, p, nrm, thickness, Nx[:1])
+                            w.wall_id, p, nrm, thickness, Nx[:1], arm_shear=arm_shear)
         # the same point with all six wall strains: the four above, and those of the wall's
         # movement in the section plane (thin_walled.in_plane)
         from anisotropic_section_model.thin_walled.in_plane import RING_DOFS, ring_rotation, ring_shapes
@@ -822,6 +826,27 @@ class ThinWalledSectionAnalysis:
                 p = a + s * t
                 modes[self._wall_dofs[w.wall_id][j]] = [1.0, p[0], p[1]]
         return modes
+
+    @cached_property
+    def _rigid_warping(self) -> npt.NDArray[np.float64]:
+        """``w = 1``, ``w = y`` and ``w = z`` as warping fields (n_dof + 3, 3): the unknowns' warping, a
+        joint's at the joint, and in the last three rows the shear strains ``[gamma_xy, gamma_xz, phi]`` that the
+        rigid arms of the walls' ends follow (``_point``). An arm warps by ``-v . gamma``, so the
+        plane fields ``y`` and ``z`` have ``-1`` there."""
+        modes = np.vstack([self._rigid_modes, np.zeros((3, 3))])
+        modes[self.n_dof, 1] = modes[self.n_dof + 1, 2] = -1.0
+        if self.junctions != "points":
+            for w in self.section.walls:
+                for j in (0, len(self._breaks[w.wall_id]) - 1):
+                    modes[self._wall_dofs[w.wall_id][3 * j]] = [1.0, *self._frame_node(w, j)]
+        return modes
+
+    @staticmethod
+    def _axial_field(g: _GaussPoint, fields: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """Wall strains (4, k) of warping fields (n_dof + 3, k; ``_rigid_warping``) that grow along the beam."""
+        out = g.Nx_local @ fields[g.dofs]
+        out[0] += g.Y[0, 3:6] @ fields[-3:]
+        return out
 
     @cached_property
     def _law_rigid_modes(self) -> npt.NDArray[np.float64]:
@@ -1125,7 +1150,7 @@ class ThinWalledSectionAnalysis:
         ``kappa_xx = -r_n`` (before ``omega`` is made orthogonal to extension and bending)."""
         y, z = g.position
         out = np.zeros((4, 1))
-        out[0, 0] = g.Nx_local[0] @ self._torsion_fields[0][g.dofs]
+        out[0, 0] = g.Nx_local[0] @ self._torsion_fields[0][g.dofs] + g.Y[0, 5]
         out[2, 0] = -(y * g.normal[1] - z * g.normal[0])
         return out
 
@@ -1190,14 +1215,7 @@ class ThinWalledSectionAnalysis:
 
     def omega_at(self, wall_id: int, s: float) -> float:
         """Torsional warping ``omega`` (as ``point_warping``) at distance ``s`` along a wall."""
-        omega, c = self._torsion_warping
-        w = self.section.wall(wall_id)
-        a, _ = self.section.endpoints(w)
-        t = self.section.tangent(w)
-        k, xi = self._element_at(wall_id, s)
-        Nsh, _ = _cubic_lagrange(xi)
-        y, z = a + s * t
-        return float(Nsh @ omega[self._wall_dofs[wall_id][3 * k:3 * k + 4]] - (c[0] + c[1] * z - c[2] * y))
+        return self._omega_at(self.point_at(wall_id, s))[0]
 
     def point_warping(self) -> Dict[int, float]:
         """Torsional warping ``omega`` at each section point (per unit twist rate).
@@ -1224,12 +1242,16 @@ class ThinWalledSectionAnalysis:
     # Benscoter (restrained warping with an independent warping amplitude)
     # ------------------------------------------------------------------ #
     def _omega_at(self, g: _GaussPoint) -> Tuple[float, float]:
-        """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point."""
+        """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point.
+
+        A wall end that hangs off its joint by a rigid arm warps by the arm's share more than the
+        joint does (``_point``), and ``omega`` holds that share."""
         omega, c = self._torsion_warping
         y, z = g.position
         t_y, t_z = g.normal[1], -g.normal[0]
-        om = float(g.Nx_local[0] @ omega[g.dofs]) - (c[0] + c[1] * z - c[2] * y)
-        om_s = float(g.B_local[1] @ omega[g.dofs]) - (c[1] * t_z - c[2] * t_y)
+        om = float(g.Nx_local[0] @ omega[g.dofs] + g.Y[0, 5]) - (c[0] + c[1] * z - c[2] * y)
+        arm = 0.0 if g.arm_shear is None else g.arm_shear[2]
+        om_s = float(g.B_local[1] @ omega[g.dofs] + arm) - (c[1] * t_z - c[2] * t_y)
         return om, om_s
 
     def _omega_slope_at(self, g: _GaussPoint) -> float:
@@ -1277,6 +1299,13 @@ class ThinWalledSectionAnalysis:
         for g in self._law_points:
             G = self._benscoter_wall_strains(g)
             K8 += g.weight * G.T @ g.law.K @ G
+            if g.arm_shear is not None:
+                # the walls' flow does work on the jump that ``d`` makes over a rigid arm, and the
+                # same flow through the arm takes it back: only the stress of ``d`` itself counts
+                lost = g.weight * g.arm_shear[2] * (g.law.K @ G)[g.law.kept[1]]
+                lost[6] = 0.0
+                K8[6] -= lost
+                K8[:, 6] -= lost
             lam = self.laminates[self.section.wall(g.wall_id).laminate_id]
             if g.thickness:                       # a buried end's mass is the wall's it stands on
                 om, _ = self._omega_at(g)
@@ -1311,7 +1340,8 @@ class ThinWalledSectionAnalysis:
     # ------------------------------------------------------------------ #
     @cached_property
     def _shear_warping(self) -> npt.NDArray[np.float64]:
-        """Saint-Venant warping (n_dof, 2) per unit ``[gamma_xy, gamma_xz]``.
+        """Saint-Venant warping (n_dof + 3, 2) per unit ``[gamma_xy, gamma_xz]``, with the shear
+        strains its rigid arms follow in the last three rows (``_rigid_warping``).
 
         ``W0 K[:, 3:5]`` with its rigid part (``1, y, z``) removed in the walls' axial
         stiffness, so the axial stress of the slaved warping has no resultant ``N``,
@@ -1319,13 +1349,14 @@ class ThinWalledSectionAnalysis:
         """
         if self._rates is not None:
             raise ValueError("no third-order shear terms for a section solved with initial_curvature yet")
-        Psi = self._solution["W0"][:self.n_dof] @ self._stiffness[:, 3:5]
-        Rm = self._rigid_modes
+        sol = self._solution
+        Psi = np.vstack([sol["W0"][:self.n_dof], sol["P0"][3:6]]) @ self._stiffness[:, 3:5]
+        Rm = self._rigid_warping
         fields = np.hstack([Rm, Psi])
-        U = self._in_plane_response(lambda g: g.Nx_local @ fields[g.dofs], 5)
+        U = self._in_plane_response(lambda g: self._axial_field(g, fields), 5)
         A = np.zeros((5, 5))
         for g in self._law_points:
-            e = self._field_strains(g, g.Nx_local @ fields[g.dofs], U)
+            e = self._field_strains(g, self._axial_field(g, fields), U)
             A += g.weight * e.T @ g.law.K @ e
         c = np.linalg.lstsq(A[:3, :3], A[:3, 3:], rcond=1e-12)[0]
         return Psi - Rm @ c
@@ -1340,7 +1371,7 @@ class ThinWalledSectionAnalysis:
 
     def _third_order_field(self, g: _GaussPoint) -> npt.NDArray[np.float64]:
         """Wall strains (4, 2) of ``chi``: ``eps_xx = Psi(s) . chi``."""
-        return g.Nx_local @ self._shear_warping[g.dofs]
+        return self._axial_field(g, self._shear_warping)
 
     @cached_property
     def _third_order_response(self) -> npt.NDArray[np.float64]:

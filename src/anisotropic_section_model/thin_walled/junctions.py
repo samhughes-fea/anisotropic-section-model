@@ -37,7 +37,8 @@ stiffness ``S`` turns by ``q a / (2 sqrt(S D))`` under the line, over a decay le
 in-plane shear stresses, so a soft core counts as what it is. Nothing here is fitted.
 
 A joint with less than ``ROOM`` of a wall's length left between its ends, or walls closer
-than about 17 degrees that do not carry on, is left at the section point.
+than about 17 degrees that do not carry on, is left at the section point. ``Trimmed.warn`` names every joint
+that is left, whatever the reason.
 
 A wall drawn in pieces
 ----------------------
@@ -394,6 +395,24 @@ def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, O
         left = found
 
 
+def _unowned(walls: _Walls, left: _Left, kinds: Optional[Mapping[int, Optional[_Kind]]], ends) -> Tuple[int, ...]:
+    """The section points, not in ``left``, where ``_joint`` has no rule for one of the walls."""
+    out = []
+    for pid, here in walls.at.items():
+        kind = walls.kind(pid) if kinds is None else kinds[pid]
+        if kind is None or pid in left.joints:
+            continue
+        if kind.carry:
+            webs = [w for k, w in enumerate(here) if k not in kind.pair]
+            ruled = all(ends[w.wall_id][0 if w.start == pid else 1].host is not None for w in webs)
+        else:
+            a, b = (walls.out(w, pid) for w in (here[k] for k in kind.pair))
+            ruled = len(here) == 2 and abs(float(a[0] * b[1] - a[1] * b[0])) >= MIN_SINE
+        if not ruled:
+            out.append(pid)
+    return tuple(sorted(out))
+
+
 def _slides(walls: _Walls, runs: Sequence[_Run], ends) -> Dict[_Run, Tuple[int, int]]:
     """``{run: (m, n)}`` of the runs whose first ``m`` or last ``n`` pieces have to share (``_shared``)."""
     out = {run: _shared(walls, run, ends) for run in runs}
@@ -481,19 +500,24 @@ def shared_joints(cuts: Sequence[Tuple[Any, Mapping[int, WallLaminate]]], of: in
 class Trimmed(NamedTuple):
     """A section whose walls end at each other's faces (``trimmed_walls``): the ``section`` with every piece of a wall
     on that wall's own material, the walls' ``ends`` ``{wall id: (start, end)}`` on it, and the section points
-    ``left`` as they are because a wall there has no room to end short of them."""
+    ``left`` as they are because a wall there has no room to end short of them. At the points ``unowned`` there is no
+    rule for where a wall ends: three or more walls meet with no two that carry on, or two within about 17 degrees."""
 
     section: Any
     ends: Dict[int, Tuple[WallEnd, WallEnd]]
     left: Tuple[int, ...]
+    unowned: Tuple[int, ...] = ()
 
     def warn(self, stacklevel: int = 2) -> None:
-        """Warn of the points in ``left``: ending the walls at faces does nothing there."""
-        if self.left:
-            shown = ", ".join(map(str, self.left[:8])) + (f" and {len(self.left) - 8} more" if len(self.left) > 8 else "")
-            warnings.warn(f'junctions="faces" leaves the walls at section points {shown} running to the point, as '
-                          f'"points" does: a wall there would keep less than {ROOM:g} of its length. Their material '
-                          "inside the other walls is counted twice", UserWarning, stacklevel=stacklevel + 1)
+        """Warn of the points in ``left`` and ``unowned``: ending the walls at faces does nothing there."""
+        for points, why in ((self.left, f"a wall there would keep less than {ROOM:g} of its length, or turns too far within the cut"),
+                            (self.unowned, "three or more walls meet there with no two that carry on, or two walls within "
+                                           "about 17 degrees of each other")):
+            if points:
+                shown = ", ".join(map(str, points[:8])) + (f" and {len(points) - 8} more" if len(points) > 8 else "")
+                warnings.warn(f'junctions="faces" leaves walls at section points {shown} running to the point, as '
+                              f'"points" does: {why}. Their material inside the other walls is counted twice',
+                              UserWarning, stacklevel=stacklevel + 1)
 
 
 def trimmed_walls(section, laminates: Mapping[int, WallLaminate], joints: Optional[Joints] = None,
@@ -528,7 +552,8 @@ def trimmed_walls(section, laminates: Mapping[int, WallLaminate], joints: Option
         ends = _ends(walls, left, kinds)
     # where a web stands on a bend with no room, the web is cut and only the bend itself is left: not worth a warning
     bends = {pid for pid in left.turns if len(walls.at[pid]) == 2}
-    return Trimmed(slid, _footed(walls, ends), tuple(sorted(left.joints | bends)))
+    return Trimmed(slid, _footed(walls, ends), tuple(sorted(left.joints | bends)),
+                   _unowned(walls, left, kinds, ends))
 
 
 def wall_ends(section, laminates: Mapping[int, WallLaminate], joints: Optional[Joints] = None
