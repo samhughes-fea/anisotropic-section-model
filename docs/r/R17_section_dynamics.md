@@ -409,6 +409,7 @@ examples 53 to 55 and part 6 of example 43:
 | (R17.9) | a long 2D tube's ovalisation within 2 % of Brazier's $\zeta$ and stiffness drop within 3 % of $1.5\zeta$ at $\zeta \le 1$ %, solid-GBT and spectral bases | `test_brazier_flattening_of_a_long_tube`, example 43 |
 | Contract 3.19 | the tensor and Brazier terms keep every energy in frame B and map back | `test_section_contract_carries_the_tensor_and_brazier_in_b` |
 | [R2](R2_coupled_thin_walled.md) section 3.21 | shear-deformable walls: a rigid rotation is free on seven sections; spinning tube and laminated box, tension and torque against ring theory, the beam and the solid section | `test_wall_mesh_dynamics.py` |
+| (R17.2) to (R17.5), section 3.8 | code to code: waves and cut-ons of laminated sections, at rest, under axial force, bending and torque, and spinning, against CalculiX to $10^{-6}$ ($2\times10^{-5}$ under spin), [V19](../v/V19_calculix_section_waves.md) | `test_benchmark_calculix_section_waves.py` |
 | Example 53 | a 12 m strip built from the mode basis: flap Southwell coefficient 1.1936 against a rotating Euler-Bernoulli beam's 1.1933 {cite:p}`hodges1981`; lag the flap less 1 | `examples/53_rotating_section` |
 
 ## 8. References

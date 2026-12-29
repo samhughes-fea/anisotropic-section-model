@@ -29,6 +29,7 @@ back.
 | [V16](V16_trailing_edge.md) | The trailing edge of a blade cut | Pressed skins, the bond and an own bond laminate on thin walls against the solid section: stiffness, mass, ply stresses, thickness derivatives | R1, R3, R8 | `test_trailing_edge_thin_vs_solid.py`, `test_thin_walled_trailing_edge_bond.py` |
 | [V17](V17_anba4_derivatives.md) | Layup derivatives against ANBA4 | The solid section's exact derivatives for a ply's angle, tilt and thickness (6 × 6, mass matrix, ply stresses) against finite differences of ANBA4, 11 parameters on 3 sections | R8 | `test_benchmark_anba4_layup_derivatives.py`, `benchmarks/anba4_layup_derivatives` |
 | [V18](V18_anba4_damping.md) | Section damping against ANBA4 | The damping matrix against the energy each ply loses in ANBA4's solution, and against ANBA4's stiffness continued to complex moduli, 3 sections | R16 | `test_benchmark_anba4_damping.py`, `benchmarks/anba4_damping` |
+| [V19](V19_calculix_section_waves.md) | Section dynamics against CalculiX | Waves along the beam and cut-on frequencies of laminated sections, at rest, under a steady stress and spinning, 8 cases on 3 sections | R17 | `test_benchmark_calculix_section_waves.py`, `benchmarks/calculix_section_waves` |
 
 Each page states its method and shows a table of checks: the reference, the error
 measured, the tolerance and the test. The tables are written by
@@ -67,7 +68,7 @@ licence holders, as BECAS's does, is kept only with the local installation.
 | BECAS | Cross-section analysis of anisotropic, inhomogeneous sections of any geometry {cite:p}`blasques2012manual` | licensed (DTU agreement) | user's manual, cited, readable only with a BECAS licence | [V2](V2_becas_same_mesh.md), [V3](V3_published_becas_vabs.md) |
 | ANBA4 | Anisotropic beam section analysis by generalised eigenvectors {cite:p}`morandini2010` | open source | [source](https://github.com/ANBA4/anba4) | [V9](V9_anba4_same_mesh.md), [V17](V17_anba4_derivatives.md), [V18](V18_anba4_damping.md) |
 | PreComp | Thin-wall blade section properties {cite:p}`bir2006` | free (NREL) | user's guide | [V8](V8_precomp_same_section.md) |
-| CalculiX | General finite elements; whole beams in 3D solids | GPL-2.0 | [site](http://www.calculix.de/) | [V11](V11_solid_beams_3d.md) |
+| CalculiX | General finite elements; whole beams and slabs of a beam in 3D solids | GPL-2.0 | [site](http://www.calculix.de/) | [V11](V11_solid_beams_3d.md), [V19](V19_calculix_section_waves.md) |
 | Abaqus | General finite elements; whole beams in 3D solids | proprietary | with the installation | [V11](V11_solid_beams_3d.md) |
 
 OpenSG's report derives its beam models (shell cross-sections, tapered beams, panel
@@ -97,4 +98,5 @@ V15_shear_deformable_walls
 V16_trailing_edge
 V17_anba4_derivatives
 V18_anba4_damping
+V19_calculix_section_waves
 ```
