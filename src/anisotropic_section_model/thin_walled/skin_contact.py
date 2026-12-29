@@ -28,7 +28,7 @@ bending and no mass, which are the walls' already. The derivation is in
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Dict, List, Mapping, Sequence, Tuple
 
 import numpy as np
 
@@ -66,6 +66,15 @@ class TouchingSkins:
     spare: Mapping[int, float] = field(default_factory=dict)
     bond: Tuple[int, ...] = ()
 
+    #: the flow leaves a skin as if the skin ended this far past where the two start to touch, in units of
+    #: ``T sqrt(G_xs / G_xn)`` (R1 (R1.19))
+    crossing: ClassVar[float] = CROSSING
+
+    @classmethod
+    def at_sharp_edges(cls, points: Mapping[int, Any], walls: Sequence["MidlineWall"]) -> "TouchingSkins":
+        """The sharp edges found among ``walls``: points where two walls close to one, and nothing else meets."""
+        return cls(sharp_edges(points, walls))
+
     def renumbered(self, point: Callable[[int], int], wall: Callable[[int], int]) -> "TouchingSkins":
         """The same edges with other point and wall ids."""
         return TouchingSkins(tuple(point(p) for p in self.edges), {wall(k): v for k, v in self.spare.items()},
@@ -81,6 +90,19 @@ class TouchingSkins:
                                        laminates[w.laminate_id].interfaces[-1] if top else -laminates[w.laminate_id].interfaces[0]),
                                    lambda w: laminates[w.laminate_id])
         return found
+
+    def share(self, section: "MidlineGeometry", laminates: Mapping[int, "WallLaminate"]) -> Dict[int, float]:
+        """The edges whose skins touch, with how long they touch, on both sides together, over the length of all
+        the walls. Without lines across, thin walls are too soft in torsion by half to three quarters of that, and
+        in flapwise shear by up to one and a half times it (one-cell sections of skins alone)."""
+        around = sum(section.length(w) for w in section.walls)
+        out = {}
+        for edge in self.edges:
+            found = TouchingSkins((edge,), self.spare, self.bond).contacts(section, laminates)
+            if found:
+                out[edge] = sum(abs(v - u) * section.length(section.wall(k)) for c in found
+                                for k, (u, v) in ((c.wall_a, c.along_a), (c.wall_b, c.along_b))) / around
+        return out
 
 
 @dataclass(frozen=True)
@@ -223,21 +245,6 @@ def skin_contacts(points: Mapping[int, Any], walls: Sequence["MidlineWall"], ver
                                  (b.fraction(j, u * Sb), b.fraction(j, v * Sb)),
                                  1.0 / (_give(laminate(ka)) + _give(laminate(kb)))))
     return found
-
-
-def touching_share(section: "MidlineGeometry", laminates: Mapping[int, "WallLaminate"]) -> Dict[int, float]:
-    """The sharp edges of ``section`` whose skins touch, with how long they touch, on both sides together, over the
-    length of all the walls. Without lines across, thin walls are too soft in torsion by half to three quarters of
-    that, and in flapwise shear by up to one and a half times it (one-cell sections of skins alone)."""
-    around = sum(section.length(w) for w in section.walls)
-    out = {}
-    for edge in sharp_edges(section.points, section.walls):
-        found = TouchingSkins((edge,)).contacts(section, laminates)
-        length = sum(abs(v - u) * section.length(section.wall(k)) for c in found
-                     for k, (u, v) in ((c.wall_a, c.along_a), (c.wall_b, c.along_b)))
-        if found:
-            out[edge] = length / around
-    return out
 
 
 def _opposite(a: _Skin, b: _Skin, s: float) -> float:

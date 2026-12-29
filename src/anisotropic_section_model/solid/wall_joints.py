@@ -21,7 +21,7 @@ from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.wall_corner import (FREE, SHALLOW, CellWall, CornerLaw, JointLaw, WallPly,
                                                          _to_wall, corner_law, joint_law, shares)
 from anisotropic_section_model.solid.wall_shape import _IN_LINE, Array, CornerPoint, WallShape, _condensed, _line
-from anisotropic_section_model.thin_walled.skin_contact import CROSSING
+from anisotropic_section_model.thin_walled import TouchingSkins
 
 __all__ = ["WallJoints"]
 
@@ -366,7 +366,7 @@ class WallJoints(WallShape):
             ends.append((N @ X, N, np.linalg.solve(dN @ X, dN)))
             width += 0.5 * part * float(np.linalg.norm(self._along(e, xi) @ X[0:self._own(e):2]))
             for ply in self._wall_plies(self._stacks()[int(self.stations[e])], xi):      # type: ignore[index]
-                give += CROSSING**2 * (ply.high - ply.low) / float(_condensed(ply, np.eye(2))[4, 4])
+                give += TouchingSkins.crossing**2 * (ply.high - ply.low) / float(_condensed(ply, np.eye(2))[4, 4])
         (ra, Na, dNa), (rb, Nb, dNb) = ends
         length = float(np.linalg.norm(rb - ra))
         t = (rb - ra) / length

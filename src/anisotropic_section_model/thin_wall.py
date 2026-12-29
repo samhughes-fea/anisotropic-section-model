@@ -575,19 +575,19 @@ class ThinWalledSection:
     def _touching(self, touching: Any, walls: Sequence) -> Any:
         """The ``TouchingSkins`` that the argument ``touching`` stands for."""
         from anisotropic_section_model.thin_walled import TouchingSkins
-        from anisotropic_section_model.thin_walled.skin_contact import sharp_edges
 
         if touching == "find":
-            return TouchingSkins(sharp_edges(dict(enumerate(self._points)), walls))
+            return TouchingSkins.at_sharp_edges(dict(enumerate(self._points)), walls)
         if touching is not None and not isinstance(touching, TouchingSkins):
             raise ValueError(f"touching must be 'find', 'omit' or a TouchingSkins, got {touching!r}")
         return touching
 
     def _warn_of_touching_skins(self, geometry, laminates) -> None:
         """Warn where the skins of walls given one by one touch for more than ``_TOUCHING`` of the outline (TW-011)."""
-        from anisotropic_section_model.thin_walled.skin_contact import touching_share
+        from anisotropic_section_model.thin_walled import TouchingSkins
 
-        found = {p: share for p, share in touching_share(geometry, laminates).items() if share > _TOUCHING}
+        skins = TouchingSkins.at_sharp_edges(geometry.points, geometry.walls)
+        found = {p: share for p, share in skins.share(geometry, laminates).items() if share > _TOUCHING}
         if found:
             x, y = point_from_swapped(self._points[max(found, key=lambda p: found[p])])
             warnings.warn(f"the two skins touch near the sharp edge at ({x:.4g}, {y:.4g}), over {100.0 * max(found.values()):.1f} % of the "
