@@ -562,6 +562,12 @@ is. At a corner a face is as long as the reference line: two inner faces overlap
 leave a gap, each half a thickness.
 Thermal end zones ([R14](R14_hygrothermal_sections.md), section 3c) use the walls' own decaying modes.
 
+**Skins that touch.** The lines across two touching skins (R1 section 3.10) are extra points of the same integrals. Each joins
+the reference lines at $\mathbf{a}$ on one wall and $\mathbf{b}$ on the other and strains by the solid's shear at its middle, taken along
+$\mathbf{n} = (\mathbf{b} - \mathbf{a})/|\mathbf{b} - \mathbf{a}|$, with the
+stiffness of R1.19 per length of beam. On a curved, twisted or tapered beam the strain keeps the rate and taper terms of (R2.19), so
+a displacement that is linear over the section strains a line exactly as it strains the solid there.
+
 **Elements.** Lagrange elements of order 4 along each wall, with their nodes closer together
 towards the ends, $2$ Gauss points through each ply and $5$ along. One element per wall changes a
 closed box's stiffnesses by less than 1e-4 against four. The six slowest decay rates on two are

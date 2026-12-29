@@ -66,6 +66,7 @@ its sign, so its twist has the opposite sign to windIO's and to
 | Where | Parameter | Default | Meaning |
 |---|---|---|---|
 | `ThinWalledSection` | `wall_bending` | `"deformable"` | the section moves in its own plane as a frame of its walls; `"restrained"` and `"free"` keep it rigid in its plane, with no hoop curvature of the walls or with each wall bending round freely (too soft for unsymmetric walls) |
+| `ThinWalledSection` | `touching` | `None` | no shear flow crosses between two skins that touch, with a `UserWarning` where they touch over more than 0.5 % of the walls' length; `"find"` lets it cross, `"omit"` leaves the warning out. Sections cut from a blade let it cross unless `trailing_edge_bond="omit"` |
 | `ThinWalledSectionAnalysis` | `hoop` | `"deformable"` | the same three options |
 | `ThinWalledSection.from_segments`, `from_blade_mesh` | `tol` | 1e-9 | points closer than this are one point |
 | `ThinWalledSection.from_geometry` | `thickness_tol` | 0.01 | relative mismatch allowed between a laminate and the cut's wall thickness |

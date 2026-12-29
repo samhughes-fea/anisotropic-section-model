@@ -135,7 +135,8 @@ def solve(lib):
         return material_strength(Xt=s.Xt, Xc=s.Xc, Yt=s.Yt, Yc=s.Yc, S12=s.S12, S23=s.S23, Zt=s.Zt, Zc=s.Zc)
 
     blade = blade_model(lib)
-    sec = ThinWalledSection.from_blade_mesh(blade, z=MID)  # prismatic: one section for every station
+    # touching="omit": as in the shell model, whose skins join only at the trailing edge itself
+    sec = ThinWalledSection.from_blade_mesh(blade, z=MID, touching="omit")  # prismatic: one section for every station
     check = SectionStrength.from_thin_walled(sec, points_per_wall=3, points_per_ply=3)
     dz = LENGTH / N_SPAN
     rows = (np.arange(N_SPAN) + 0.5) * dz          # shell element rows: compare at their middles

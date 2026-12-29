@@ -134,8 +134,9 @@ def main():
     lib = create_default_library()
     blade = build(lib)
     zs = np.asarray(blade.span_positions, float)
-    sec = ThinWalledSection.from_blade_mesh(blade, z=LENGTH)
-    sections = {float(z): ThinWalledSection.from_blade_mesh(blade, z=float(z)) for z in zs[1:]}
+    # touching="omit": as in the shell model, whose skins join only at the trailing edge itself
+    sec = ThinWalledSection.from_blade_mesh(blade, z=LENGTH, touching="omit")
+    sections = {float(z): ThinWalledSection.from_blade_mesh(blade, z=float(z), touching="omit") for z in zs[1:]}
     print(f"{sec}: {sec.n_cells} cells, shear centre Y = {sec.shear_centre[1]:.4f} m")
     print(f"Saint-Venant GJ {sec.GJ:.4g} N m2, EGamma {sec.EGamma:.4g} N m4 (secondary {sec.EGamma_secondary:.3g}), "
           f"Benscoter mu {sec.benscoter_mu:.3f}, warping decay length {sec.decay_length:.3f} m")
