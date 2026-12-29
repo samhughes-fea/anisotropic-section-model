@@ -170,22 +170,17 @@ example 01 found: a closed box is not shear-rigid in warping.
 ### IEA 15 MW blade
 
 The script prints each term of thin-wall theory and of the published 6 × 6 against the shell,
-station by station, and draws two figures. No number is given here, because they are computed
-from private data. In words:
+station by station, and draws two figures. No result is given here, because this repository
+keeps none for published blades. When you read your own:
 
-- **The package's two methods agree closely on torsion, extension and edgewise shear** on real
-  blade sections with sandwich panels and three cells. Flapwise shear is softer in thin-wall
-  theory. Each skin laminate is laid from the mould line and so sits off the mesh surface by
-  up to half the spar cap's thickness; the thin-wall section takes that offset with the
-  laminate but does not resolve its through-thickness shear flow.
-- **The root tube** is stiffer in shear in the shell than in both thin-wall theory and the
-  published data: its triax glass has ν ≈ 0.4, and Cowper's thin-tube shear factor
-  2(1 + ν)/(4 + 3ν) is 7.5% above the energy value of 1/2. The published data sides with the
-  energy definition.
-- **The published 6 × 6** came from a different section model of the same layup, so its
-  distance from the shell is the difference between section codes, not an error of one of
-  them. Its couplings match the shell's in sign and size.
-- **EΓ** is not in the published data.
+- The published 6 × 6 came from a different section model of the same layup, so its distance
+  from the shell is the difference between section codes, not an error of one of them.
+- Each skin laminate is laid from the mould line and so sits off the mesh surface by up to half
+  the spar cap's thickness. The thin-wall section takes that offset with the laminate but does
+  not resolve its through-thickness shear flow.
+- In a tube, the shell's Cowper-type shear factor 2(1 + ν)/(4 + 3ν) is above the energy value of
+  1/2 that thin-wall theory gives.
+- EΓ is not in the published data.
 
 ## Notes
 
