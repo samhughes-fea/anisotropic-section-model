@@ -16,7 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
-| [SA-004](#sa-004) | section analysis | The axial points of `from_isotropic` sum to the wrong axial stiffness unless the section is a rectangle, so `with_pretwist`, `with_curvature` and the quartic term are off | Open | – | – |
+| [SA-004](#sa-004) | section analysis | The axial points of `from_isotropic` sum to the wrong axial stiffness unless the section is a rectangle, so `with_pretwist`, `with_curvature` and the quartic term are off | Fixed | #627 | Unreleased |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
@@ -171,7 +171,7 @@ eigenvector of the weighted walls' moments.
 
 ### SA-004
 
-**Status:** Open, found 2026-12-29 ([#625](https://github.com/samhughes-fea/anisotropic-section-model/issues/625)).
+**Status:** Fixed (#625, #627).
 
 **Affected.** 0.2.0, the first release with `axial_points`, to 0.25.0 (`with_curvature` from 0.22.0).
 
@@ -197,8 +197,18 @@ form) is on a true rectangle, the one shape without the error. Example 43 checks
 points on thin-walled and 2D sections only.
 
 **Similar code.** `with_curvature` rebuilt the points on 5 × 5 and kept their wrong sum. The points of
-thin-walled and 2D sections come from their own walls and elements and sum to their axial stiffness;
+thin-walled and 2D sections come from their own walls and elements and sum to their axial stiffness (shear strains held);
 no other place builds a section shape from its inertias.
+
+**Fix.** The weights sum to $E A$. $E A$ and both $E I$ are then exact for any section. The fourth
+moments, which area and inertias do not fix, are those of the rectangle ([R11](../r/R11_second_order_terms.md)
+section 3.2): exact for a rectangle, 5 % too large on a solid circle, 40 % on a thin round tube and
+22 % too small on a thin cross, for $\int r^4 dA$.
+
+**Verification.** `tests/test_isotropic_sections.py`, on seven sections: moments up to the second
+against the given constants to 1e-12, the fourth against closed forms, the pretwist coupling
+against (R9.2) and against a thin-walled tube, no loss of torsional stiffness by pretwist, and the
+curvature's leading terms and a circle's Winkler integral. 23 of them fail without the fix.
 
 ## Thin-walled engine (TW)
 

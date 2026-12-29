@@ -56,6 +56,33 @@ energy `1/2 int E (1/2 |d'|^2)^2 dA` needs the axial stiffness over the section,
 `axial_points` carries as a quadrature `[X, Y, k]` with `sum k f = int E f dA`. The
 same points give the pretwist coupling of [R9](R9_pretwist_taper.md).
 
+A `from_isotropic` section is known by $A$, $I_{XX}$ and $I_{YY}$ only, which do not fix the
+fourth moments the quartic term needs. Its points are the $3\times3$ Gauss points of the
+rectangle with the section's radii of gyration, of sides $b = \sqrt{12 I_{XX}/A}$ along $Y$ and
+$h = \sqrt{12 I_{YY}/A}$ along $X$, with weights that sum to $E A$ (D6 SA-004). Then
+$\int E\,dA = E A$, $\int E\,Y^2 dA = E I_{XX}$ and $\int E\,X^2 dA = E I_{YY}$ exactly, and
+
+\begin{equation*}
+\int Y^4 dA = \frac{9}{5}\frac{I_{XX}^2}{A}, \qquad
+\int X^4 dA = \frac{9}{5}\frac{I_{YY}^2}{A}, \qquad
+\int X^2 Y^2 dA = \frac{I_{XX} I_{YY}}{A} .
+\tag{R11.5}
+\end{equation*}
+
+These are exact for a solid rectangle, whatever its sides, and an estimate for any other section.
+Against the true $\int r^4 dA$ they give
+
+| Section | Points / true |
+|---|---:|
+| solid rectangle | 1 |
+| solid circle, or a thin-walled square box | 1.05 |
+| thin round tube | 1.40 |
+| thin cross with equal arms | 0.78 |
+
+No section has less than $I_p^2/A$, which the thin round tube has, so the points are never more than
+1.8 times too large. There is no bound the other way: a section with some of its area far out has more.
+Where the quartic term matters, build the section from its walls or a 2D mesh.
+
 ### 3.3 GBT geometric terms: local and distortional buckling
 
 With the in-plane motion `q = [u_X, u_Y, theta_Z, a(M)]` of the rigid section and its

@@ -221,18 +221,25 @@ def _convert(sa: "SectionAnalysis", to_b: bool) -> "SectionAnalysis":
 
 
 def _rectangle_points(E: float, A: float, I_y: float, I_z: float) -> Optional[npt.NDArray[np.float64]]:
-    """3 x 3 Gauss points ``[y, z, E dA]`` of the rectangle with the given ``A``, ``I_y``, ``I_z``."""
+    """3 x 3 Gauss points ``[y, z, E dA]`` standing for a section known by ``A``, ``I_y``, ``I_z`` only.
+
+    The points are those of the rectangle with the section's radii of gyration, of sides
+    ``b = sqrt(12 I_z / A)`` and ``h = sqrt(12 I_y / A)``. Their weights share out ``E A``, not
+    ``E b h``: ``b h`` is the area only if the section is a rectangle. ``E A``, ``E I_y`` and
+    ``E I_z`` are exact, and the odd moments are zero; the fourth moments are the rectangle's,
+    ``int y^4 dA = 1.8 I_z^2 / A`` and ``int y^2 z^2 dA = I_y I_z / A`` (R11 section 3.2).
+    """
     if A <= 0 or I_y <= 0 or I_z <= 0:
         return None
     h, b = np.sqrt(12.0 * I_y / A), np.sqrt(12.0 * I_z / A)
     x, w = np.polynomial.legendre.leggauss(3)
-    return np.array([[0.5 * b * yi, 0.5 * h * zi, E * 0.25 * b * h * wy * wz]
+    return np.array([[0.5 * b * yi, 0.5 * h * zi, E * A * 0.25 * wy * wz]
                      for yi, wy in zip(x, w) for zi, wz in zip(x, w)])
 
 
 def _rectangle_5x5(points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """5 x 5 Gauss points ``[y, z, E dA]`` of the rectangle a 3 x 3 set of ``_rectangle_points``
-    describes (that rule is exact for its area and inertias, so the extents are the rectangle's)."""
+    describes (that rule is exact for ``E A`` and the inertias, so the extents are the rectangle's)."""
     y, z, w = points.T
     wsum = float(w.sum())
     b = float(np.sqrt(max(12.0 * float(w @ (y * y)) / wsum, 0.0))) if wsum else 0.0
@@ -365,6 +372,8 @@ class SectionAnalysis:
         The same terms per unit third-order strain ``[chi_X, chi_Y]``.
     axial_points : ndarray (m, 3) or None
         Section quadrature ``[X, Y, k]`` with ``sum k f = int E f dA`` (fourth-order energy).
+        ``from_isotropic`` knows no shape: its points give ``E A`` and ``E I`` exactly and the
+        fourth moments of a rectangle.
     gbt_stiffness : ndarray or None
         GBT stiffness, square of size ``6 + 2(n_sv + P) + 3M``, for
         ``[psi6, b'(n_sv + P), b(n_sv + P), a''(M), a'(M), a(M)]`` with ``psi6`` on
@@ -562,7 +571,12 @@ class SectionAnalysis:
         the torsional stiffness about it is still ``G J_t``. The shear-rigid
         ``classical_stiffness`` keeps ``G J_t``, and the mass takes no shear-centre offset.
         The third-order shear terms assume a solid rectangle (Reddy's cubic shear warping);
-        the second-order terms take a doubly symmetric section (``W = N I_p / A``).
+        the second-order terms take a doubly symmetric section (``W = N I_p / A``). The
+        ``axial_points`` give ``E A`` and ``E I`` exactly; area and inertias do not fix the
+        fourth moments, which are those of a rectangle: for ``int r^4 dA`` 5 % too large on a solid
+        circle and 40 % on a thin round tube, 22 % too small on a thin cross (R11 section 3.2).
+        ``with_pretwist`` and ``with_curvature`` use these points: their leading couplings are
+        exact in ``E I``, their next order is a rectangle's.
 
         ``I_y``, ``I_z``, ``y_sc`` and ``z_sc`` are the contract-v2 names, in the engine's
         ``(y, z) = (Y, X)``: ``I_y`` is ``I_YY``, ``I_z`` is ``I_XX``, ``y_sc`` is ``Y_sc`` and
