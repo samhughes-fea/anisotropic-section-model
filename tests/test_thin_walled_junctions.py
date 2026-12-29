@@ -480,6 +480,34 @@ def test_the_slowest_end_effect_of_a_gbt_beam_follows_the_solid_section(lean):
     assert off["points"] > 0.12
 
 
+def _uneven_box():
+    """A box without symmetry, one of its walls on its mid-line and the others off theirs."""
+    points = {1: (-0.5, -0.1), 2: (0.5, -0.15), 3: (0.45, 0.12), 4: (-0.4, 0.1)}
+    section = MidlineGeometry(points, [MidlineWall(i, i, i % 4 + 1, i) for i in range(1, 5)])
+    walls = {i: (t, 0.0 if i == 2 else 0.5 * t) for i, t in enumerate((0.03, 0.01, 0.02, 0.006), 1)}
+    return section, {i: WallLaminate([make_ply(CARBON, t, 10)], offset=o) for i, (t, o) in walls.items()}
+
+
+@pytest.mark.parametrize("n_sub", [1, 3])
+def test_gbt_keeps_both_rigid_shifts_of_a_box_without_symmetry(n_sub):
+    """Lost, they came back as two modes without stiffness (D6 TW-012)."""
+    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+
+    modes = CrossSectionModes(ThinWalledSectionAnalysis(*_uneven_box(), junctions="faces", n_sub=n_sub))
+    assert modes.n_rigid == 3
+    assert modes._modes[0][0] > 0.01
+
+
+def test_gbt_refuses_walls_that_do_not_meet():
+    from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
+
+    an = ThinWalledSectionAnalysis(*_uneven_box(), junctions="faces", hoop="restrained")
+    an._ends = {w: tuple(e._replace(corner=e.corner and w != 2) for e in ends) for w, ends in an._ends.items()}
+    an._build_dofs()
+    with pytest.raises(ValueError, match="do not meet"):
+        CrossSectionModes(an).n_rigid
+
+
 def test_what_gbt_does_not_build_yet_says_so():
     from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
     from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, _section_derivative,
