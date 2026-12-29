@@ -51,6 +51,7 @@ from anisotropic_section_model.thin_walled.layup_sensitivity import (
     section_derivative,
 )
 from anisotropic_section_model.thin_walled.matched_walls import matched_sections
+from anisotropic_section_model.thin_walled.skin_contact import TouchingSkins
 from anisotropic_section_model.thin_walled.stress_recovery import (
     SaintVenantRecovery,
     WallPointStress,
@@ -100,6 +101,7 @@ __all__ = [
     "section_derivative",
     "matched_sections",
     "wall_ends",
+    "TouchingSkins",
     "SaintVenantRecovery",
     "WallPointStress",
     "wall_point_stress",
