@@ -19,9 +19,15 @@
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
   A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
   when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
-  `with_taper` keeps the section rigid. A thin section that changes shape along the beam also
+  `with_taper` keeps the section rigid, and leaves out how the warping changes along the beam: on an open thin
+  section with GBT matrices it warns, and `gbt_neighbours` with `gbt=True` carries it (D6 GB-023). A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).
+- **GBT modes of walls off their reference lines** are too stiff: local buckling loads can come out up to 1.8 times too
+  high, on the unsafe side (D6 GB-025). The section warns. Draw the lines on the walls' mid-planes. Shear-lag modes are no cure: with
+  `gbt_shear_modes=4` a box is still 12 to 22 % too high, and a wing with offset spar caps 29 % (39 % without them).
+- **GBT sections without shear-lag modes** can be far too stiff in torsion near a clamp on open sections whose caps have angled plies only, by up to 47 % on a
+  1.5 m I-beam with [30] caps (D6 GB-029). The section warns. Ask for all of them there: `gbt_shear_modes=CrossSectionModes(analysis).n_shear_modes`.
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
   wall's own transverse shear is left out, which matters most for sandwich walls with
   foam or balsa cores. The cross-section modes can take Mindlin walls instead
@@ -70,6 +76,10 @@
   trailing edges are not affected.
   Ply-thickness derivatives of a skin are wrong on any kernel mesh whose skins are pressed into the
   trailing edge (D6 SM-036): 10 % in the torsional stiffness on one section. Build the section again instead.
+- **Lines off the laminates.** With the default `junctions="points"` a skin drawn on its outside is too soft in torsion: by 2 to 6 %
+  on a 1.2 m x 0.4 m sandwich box with a 10 to 40 mm core, and alike on solid laminates of the same thickness. The laminates then do not
+  meet at the corners. Draw the lines on the mid-planes, or use `junctions="faces"`: both are within 1 % of the 2D section
+  (`tests/test_sandwich_box_torsion.py`, #591).
 - **Trailing edges of thin walls.** Where the two skins touch, thin walls are too soft in torsion and
   flapwise shear, by 0.5 to 3.4 % and 0.9 to 6 % on sections of skins alone ([V16](../v/V16_trailing_edge.md),
   D6 TW-011). Use the solid section where the shear centre matters. `bond_laminate=` is for the

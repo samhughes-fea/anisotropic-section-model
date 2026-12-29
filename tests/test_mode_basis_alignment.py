@@ -208,3 +208,33 @@ def test_number_of_warping_fields_in_the_contract_and_its_refusals(deep_boxes):
             solid_mode_basis(an, kind, 2 if kind != "beam" else 0, n_warping=n)
     with pytest.raises(ValueError, match="need a mode_basis"):
         SectionAnalysis.from_solid(an, mode_basis_warping=5)
+
+
+# ------------------------------------------------------------ SM-034: a tube's torsion warping
+def _tube(radius: float, angles=(0.0,), n: int = 48) -> SolidSectionAnalysis:
+    E, nu, t = 70e9, 0.3, 2e-3
+    G = E / (2.0 * (1.0 + nu))
+    mat = card_from_constants(E1=E, E2=0.1 * E if any(angles) else E, G12=G, nu12=nu, G13=G, G23=G, rho=2700.0)
+    th = 2.0 * np.pi * np.arange(n) / n
+    pts = {k + 1: (radius * np.cos(a), radius * np.sin(a)) for k, a in enumerate(th)}
+    walls = [MidlineWall(k, k, k % n + 1, 1) for k in pts]
+    lam = WallLaminate([Ply(mat, t / len(angles), a) for a in angles])
+    # one element per wall: with more, the flat walls of the polygon do warp under a torque
+    return SolidSectionAnalysis(SectionMesh.from_thin_walled(MidlineGeometry(pts, walls), {1: lam}, elements_along=1))
+
+
+def test_round_off_is_no_warping_field_of_a_tube():
+    """A round tube has no torsional warping. Of the radii here, 0.09 to 0.101 and 0.12 m took
+    its round-off as a third field."""
+    tubes = [_tube(r) for r in (0.08, 0.09, 0.1, 0.101, 0.102, 0.12)]
+    bases = [solid_mode_basis(an, "solid_gbt", 2) for an in tubes]
+    assert [_n_warping(mb) for mb in bases] == [2] * len(tubes)
+    assert align_mode_basis(bases[3], bases[4])[1]["match"] > 0.99
+    # plies off the axis couple bending and shear, so two more; still none from the torque
+    assert _n_warping(solid_mode_basis(_tube(0.1, (30.0,), 24), "solid_gbt", 2)) == 4
+
+
+@pytest.mark.parametrize("angle, fields", [(0.0, 3), (0.1, 5)])
+def test_a_small_warping_field_is_kept(angle, fields):
+    """Plies 0.1 degrees off the axis warp the box by 1e-8 of its torsional warping."""
+    assert _n_warping(solid_mode_basis(_box(0.3, 0.12, angle), "solid_gbt", 2)) == fields

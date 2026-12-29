@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from anisotropic_section_model.axes import from_engine
+from anisotropic_section_model.gbt_alignment import align_gbt_pair
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis,
                                                    WallLaminate)
@@ -115,8 +117,8 @@ def test_refusals():
         SectionAnalysis.from_thin_walled(_box(), gbt_modes=2, gbt_step=0.1)
     with pytest.raises(ValueError, match="four analyses"):
         SectionAnalysis.from_thin_walled(_box(), gbt_modes=2, gbt_neighbours=[_box()], gbt_step=0.1)
-    with pytest.raises(ValueError, match="distortional modes"):
-        SectionAnalysis.from_thin_walled(_box(), gbt=True, gbt_neighbours=[_box()] * 4, gbt_step=0.1)
+    with pytest.raises(ValueError, match="gbt=True"):
+        SectionAnalysis.from_thin_walled(_box(), gbt_neighbours=[_box()] * 4, gbt_step=0.1)
 
 
 def test_the_stations_own_bases_do_not_matter():
@@ -255,3 +257,74 @@ def test_a_wall_that_is_a_sliver_at_one_station_keeps_its_length_there(sign):
     contract = SectionAnalysis.from_thin_walled(sections[2], gbt_modes=3, gbt_step=0.2,
                                                 gbt_neighbours=[sections[k] for k in (0, 1, 3, 4)])
     np.testing.assert_allclose(np.diag(contract.gbt_mass)[6:], np.diag(tapered.modes.mass(3))[6:])   # on the same basis
+
+
+# ------------------------------------------------------------------------------- open sections that keep their shape
+#: Clamped 2 m channels, 6 mm, isotropic with ``nu`` = 0: flanges, half depth and place of the web at ``x``; tip deflections per unit force along the flanges and along the web and
+#: twist per unit torque of a 3D body (20-node bricks in one layer, 30 along the beam) whose sections keep their shape in their plane and warp freely
+CHANNELS = {"both sides shrink": (lambda x: (0.15 * (1 - 0.25 * x), 0.2 * (1 - 0.25 * x), 0.0), (1.10643672e-06, 2.78315758e-06, 1.31667197e-04)),
+            "flanges shrink": (lambda x: (0.15 * (1 - 0.3 * x), 0.2, -0.045 * x), (1.19363067e-06, 2.61179527e-06, 4.00650589e-05))}
+
+
+def _channel(dimensions, x, junctions="points"):
+    b, h, y = dimensions(x)
+    return ThinWalledSectionAnalysis(MidlineGeometry({1: (y + b, -h), 2: (y - b, -h), 3: (y - b, h), 4: (y + b, h)}, [MidlineWall(i, i, i + 1, 1) for i in (1, 2, 3)]),
+                                     {1: WallLaminate.isotropic(70e9, 0.0, 0.006)}, hoop="restrained", junctions=junctions)
+
+
+def _beam_of_channels(dimensions, n, changing):
+    """Sections of ``n`` elements over 2 m, joined by ``align_gbt_pair``; ``changing``: they know how they change."""
+    cuts, out = [_channel(dimensions, k / n) for k in range(2 * n + 1)], []
+    for k in range(1, 2 * n, 2):
+        near = dict(gbt_neighbours=[cuts[min(max(k + o, 0), 2 * n)] for o in (-2, -1, 1, 2)], gbt_step=1.0 / n) if changing else {}
+        s = SectionAnalysis.from_thin_walled(cuts[k], gbt=True, **near)
+        out.append(align_gbt_pair(out[-1], s)[0] if out else s)
+    return out
+
+
+def _tip(sections, length=2.0):
+    """Tip deflections per unit ``V_Y``, ``V_X`` and twist per unit torque; the clamp holds the warping, the tip is free to warp."""
+    p, n = sections[0].gbt_sv_modes, len(sections)
+    h, i, one = length / n, np.arange(6, 6 + 2 * p), np.eye(p)
+    G, r, S = np.zeros(((n + 1) * p,) * 2), np.zeros(((n + 1) * p, 6)), np.zeros((6, 6))
+    for e, sa in enumerate(sections):
+        K, s = sa.gbt_stiffness, slice(e * p, (e + 2) * p)
+        C = np.linalg.inv(K[:6, :6])
+        Kb = K[np.ix_(i, range(6))] @ C
+        Kr = K[np.ix_(i, i)] - Kb @ K[np.ix_(range(6), i)]
+        for x in (0.5 - 0.5 / 3**0.5, 0.5 + 0.5 / 3**0.5):
+            F = np.eye(6)
+            F[3, 1], F[4, 0] = -(length - (e + x) * h), length - (e + x) * h
+            B = np.vstack([np.hstack([-one, one]) / h, np.hstack([(1 - x) * one, x * one])])
+            G[s, s] += 0.5 * h * B.T @ Kr @ B
+            r[s] += 0.5 * h * B.T @ Kb @ F
+            S += 0.5 * h * F.T @ C @ F
+    return np.diag(S + r[p:].T @ np.linalg.solve(G[p:, p:], r[p:]))[[1, 0, 5]]
+
+
+@pytest.mark.parametrize("case", CHANNELS)
+def test_an_open_section_that_keeps_its_shape_takes_its_neighbours(case):
+    """D6 GB-023, code to code. The straight channel is 3 % below its 3D body and the bound is 4 %. Sections in steps are 52 % and
+    85 % above, and warn."""
+    dimensions, body = CHANNELS[case]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sections = _beam_of_channels(dimensions, 16, True)
+    assert all(s.tapered and s.gbt_modes == 0 for s in sections)
+    np.testing.assert_allclose(_tip(sections), body, rtol=0.04)
+    with pytest.warns(UserWarning, match="GB-023"):
+        steps = _beam_of_channels(dimensions, 16, False)
+    assert (_tip(steps) / body).max() > 1.3
+
+
+def test_only_open_sections_that_change_warn():
+    taper = SectionTaper(np.ones((3, 2)), np.eye(2))
+    dimensions = CHANNELS["both sides shrink"][0]
+    with pytest.warns(UserWarning, match="GB-023"):
+        SectionAnalysis.from_thin_walled(_channel(dimensions, 0.0), gbt=True).with_taper(taper)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        same = [SectionAnalysis.from_thin_walled(_channel(dimensions, 0.0), gbt=True) for _ in range(2)]
+        align_gbt_pair(*same)                                                      # a straight beam
+        align_gbt_pair(*(SectionAnalysis.from_thin_walled(_box(h), gbt=True) for h in (0.1, 0.12)))    # a closed one
+        SectionAnalysis.from_thin_walled(_channel(dimensions, 0.0)).with_taper(taper)                  # no GBT matrices
