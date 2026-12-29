@@ -1259,18 +1259,32 @@ class ThinWalledSectionAnalysis:
                 inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
-        if self.junctions != "points" and self.deformable:
+        if self.junctions != "points":
             K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
         return K8, float(inertia)
 
-    def _benscoter_coupling(self, K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-        """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1). The flow through the walls' rigid
-        arms does part of it, so it is not taken from the walls but from equilibrium: the stress does work on a warping as fast
-        as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and ``Mz' = -Vy``. For a deformable section only: on a rigid one these
-        couplings can be larger than the shear stiffness allows, and the walls' sum, which cannot, is kept."""
+    @staticmethod
+    def _benscoter_coupling(K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1), from ``K8`` with the walls' sum in it.
+
+        The flow through the walls' rigid arms does part of that work, so it is not the walls' sum but follows from equilibrium:
+        the stress does work on a warping as fast as its axial part grows along the beam, which is that of the moments
+        ``My' = Vz`` and ``Mz' = -Vy``. On sections that hardly warp this can be more than the shear stiffness ``K[6, 6]`` allows.
+        The step from the sum to equilibrium then stops where half of the energy that the sum leaves to ``d`` is left, so
+        the stiffness never turns negative. Takes a complex ``K8`` (a derivative is the imaginary part over the step)."""
         grown = np.zeros((6, 6))
         grown[1, 4], grown[2, 3] = 1.0, -1.0
-        return K8[7, :6] @ np.linalg.solve(K8[:6, :6], grown @ K8[:6, :6])
+        rest = [0, 1, 2, 3, 4, 5, 7]
+        scale = np.sqrt(np.maximum(np.diag(K8).real[rest], 1e-300))
+        block, summed = K8[np.ix_(rest, rest)] / np.outer(scale, scale), K8[6, rest] / scale
+        step = np.zeros(7, dtype=K8.dtype)
+        step[:6] = K8[7, :6] @ np.linalg.solve(K8[:6, :6], grown @ K8[:6, :6]) / scale[:6] - summed[:6]
+        x, y = np.linalg.solve(block, np.column_stack([summed, step])).T
+        square, cross, spare = step @ y, summed @ y, 0.5 * (K8[6, 6] - summed @ x)
+        part = 1.0
+        if (square + 2.0 * cross).real > spare.real:
+            part = (np.sqrt(cross**2 + square * spare) - cross) / square if spare.real > 0.0 else 0.0
+        return (summed + part * step)[:6] * scale[:6]
 
     @property
     def benscoter_stiffness(self) -> npt.NDArray[np.float64]:

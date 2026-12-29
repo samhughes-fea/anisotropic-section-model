@@ -75,9 +75,12 @@ $$
 \tag{R4.1b}
 $$
 
-It is zero without coupling of stretch and shear, and agrees with the 2D section with it (issue #561). It is used with `junctions="faces"` and the default
-`hoop="deformable"`. On a section held rigid in its plane (`hoop="restrained"`) that hardly warps, strips from one point for example, these couplings can
-exceed what $S$ allows and make $\mathbf K_8$ indefinite. There the sum over the walls stays, which is a sum of squares with $S$.
+It is zero without coupling of stretch and shear, and agrees with the 2D section with it (issue #561). It is used with `junctions="faces"`.
+
+On sections that hardly warp, strips from one point for example, these couplings can ask for more than $S$ allows, and $\mathbf K_8$ would be indefinite.
+The walls' sum $\mathbf s$ cannot, being a sum of squares with $S$. So the couplings go from $\mathbf s$ towards (R4.1b), $\mathbf s + \lambda\,\boldsymbol\Delta$, all the
+way ($\lambda = 1$) unless less than half of the energy would be left that $\mathbf s$ leaves to $d$ with the other strains free, and as far as that half if so.
+Half is a choice; any share between nothing and all keeps $\mathbf K_8$ positive. A uniform beam that is free to warp then still has a small false $d$ on such a section.
 
 $E\Gamma$ is (R2.14). With the axial entries $A$, $B$, $D$ of an uncoupled wall it is
 $\int (A\,\omega^2 - 2B\,\omega r_n + D\,r_n^2)\,ds$. In a centred thin wall the last two terms are
