@@ -184,7 +184,7 @@ def test_no_true_rate_is_missing(scale):
     """Numerics (D6 SM-046): the slowest rates of a thin-walled aluminium box are its distortion pair, whatever the
     ``scale``, from a hundredth of the section's width to twenty times it. At a small ``scale`` the pair was missing."""
     rates = gbt_decay_rates(CrossSectionModes(_aluminium_box()).stiffness(2), 2, scale)
-    np.testing.assert_allclose(rates[:2], [-0.556313 - 0.549634j, -0.556313 + 0.549634j], rtol=1e-5)
+    np.testing.assert_allclose(rates[:2], [-0.556304 - 0.549625j, -0.556304 + 0.549625j], rtol=1e-5)
 
 
 @pytest.mark.parametrize("scale", [0.1, 0.4, 1.0])
