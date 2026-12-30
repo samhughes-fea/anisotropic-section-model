@@ -17,11 +17,11 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
-| [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Fixed | #PRNUM | – |
+| [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Fixed | #672 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
-| [TW-017](#tw-017) | thin-walled | The wall strains of a tapered section (`slopes=`) left out what a shear force adds as the moment grows | Fixed | #PRNUM | – |
+| [TW-017](#tw-017) | thin-walled | The wall strains of a tapered section (`slopes=`) left out what a shear force adds as the moment grows | Fixed | #672 | – |
 | [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
 | [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
@@ -106,7 +106,7 @@ requests.
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-026](#gb-026) | GBT | The signs of the GBT modes and warping fields of a symmetric section depended on round-off | Fixed | #606 | Unreleased |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
-| [GB-030](#gb-030) | GBT | A GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam | Fixed | #PRNUM | – |
+| [GB-030](#gb-030) | GBT | A GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam | Fixed | #672 | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -220,7 +220,7 @@ isotropic section have no axial warping of their own. The quartic term is of rig
 
 ### SA-006
 
-**Status:** Fixed in #PRNUM, found 2026-12-30 ([#644](https://github.com/samhughes-fea/anisotropic-section-model/issues/644)). Main warned from #649 until then.
+**Status:** Fixed in #672, found 2026-12-30 ([#644](https://github.com/samhughes-fea/anisotropic-section-model/issues/644)). Main warned from #649 until then.
 
 **Affected.** `section_taper` and `with_taper` from 0.2.0, `solid_section_taper` from 0.5.0, both to 0.25.0 and
 main. 0.25.0 and main were run; the formula is the same in the releases before. Sections solved on their tapered beam (`taper_rates`) are right.
@@ -400,7 +400,7 @@ layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a
 
 ### TW-017
 
-**Status:** Fixed in #PRNUM, found 2026-12-30 while SA-006 was fixed.
+**Status:** Fixed in #672, found 2026-12-30 while SA-006 was fixed.
 
 **Affected.** `TaperedWalls`, `SaintVenantRecovery(slopes=)` and `SectionStrength.from_thin_walled(slopes=)` on main since #656. No release. Nothing changes without `slopes`.
 
@@ -2578,7 +2578,7 @@ matrices take six.
 
 ### GB-030
 
-**Status:** Fixed in #PRNUM, found 2026-12-30 ([#653](https://github.com/samhughes-fea/anisotropic-section-model/issues/653)).
+**Status:** Fixed in #672, found 2026-12-30 ([#653](https://github.com/samhughes-fea/anisotropic-section-model/issues/653)).
 
 **Affected.** `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)`, 0.25.0 and main at 2fc5baf, with the same numbers. The option came in
 0.22.0; the releases between were not run.
