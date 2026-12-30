@@ -60,6 +60,7 @@
 
 ### Changed
 
+- The bug log gives the cause of GB-030, the wrong twist of a GBT section whose width changes along the beam: how the section contracts sideways under bending is left out (#653, #667).
 - `SectionStrength.from_thin_walled` on the default thin walls works out each wall point's strains once instead of once for each ply sample, so building the strength check is several times faster. The results agree to round-off (#662, #663).
 - CI: a full test run (`main`, nightly, `full-ci`) splits each Python version's tests over three jobs, balanced by the times in `tests/shard_weights.json`. As one job the Python 3.12 run reached its 90-minute limit. Every test still runs once per version. Coverage on Python 3.12 is measured the faster way, and a push to `main` no longer cancels a waiting nightly run (#563) (#564).
 - ASM's own section mesher warns where it leaves the two skins apart although they touch, ahead of a sharp or pinched trailing edge or a low blunt one (D6 SM-038, #565). `solid.from_geometry.section_mesh_from_cut`, `SolidSection.from_cut` and `solid.compare.compare_cut` without `mesh=` are too soft there in torsion and flapwise shear: GJ 4 % low and the shear centre 32 mm out on a 1 m chord with 9 mm skins. The warning names the geometry kernel's section mesh, which joins the skins. No result moves (#566).
