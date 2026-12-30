@@ -17,10 +17,11 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
-| [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Open, warns | #649 | – |
+| [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Fixed | #672 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-017](#tw-017) | thin-walled | The wall strains of a tapered section (`slopes=`) left out what a shear force adds as the moment grows | Fixed | #672 | – |
 | [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
 | [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
@@ -106,7 +107,7 @@ requests.
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-026](#gb-026) | GBT | The signs of the GBT modes and warping fields of a symmetric section depended on round-off | Fixed | #606 | Unreleased |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
-| [GB-030](#gb-030) | GBT | A GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam | Open | – | – |
+| [GB-030](#gb-030) | GBT | A GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam | Fixed | #672 | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -220,7 +221,7 @@ isotropic section have no axial warping of their own. The quartic term is of rig
 
 ### SA-006
 
-**Status:** Open, found 2026-12-30; `with_taper` warns since #649 ([#644](https://github.com/samhughes-fea/anisotropic-section-model/issues/644)).
+**Status:** Fixed in #672, found 2026-12-30 ([#644](https://github.com/samhughes-fea/anisotropic-section-model/issues/644)). Main warned from #649 until then.
 
 **Affected.** `section_taper` and `with_taper` from 0.2.0, `solid_section_taper` from 0.5.0, both to 0.25.0 and
 main. 0.25.0 and main were run; the formula is the same in the releases before. Sections solved on their tapered beam (`taper_rates`) are right.
@@ -256,14 +257,15 @@ section also distorts, which no 6 × 6 shows. The GBT stiffness on neighbouring 
 -4.7, -1.6 and -9.8 where the depth falls, and -1.7, -2.6 and +1.0 where the width does. It is a way round in the
 first case only (GB-030, #653).
 
-**Warning.** `with_taper` warns where the torque of the sloping walls under extension or bending is more than 0.001 of the
-geometric mean of the two stiffnesses it joins (`tests/test_taper_twist_warning.py`). A `SectionTaper` read from a file's nine columns does not
-know that torque, so it does not warn. No result changes.
+**Fix.** `section_taper` and `solid_section_taper` solve the section on the tapered beam to first order (R9 section 3.11), and `with_taper` adds the whole
+6 x 6 change. **Results of every section with `with_taper` change.** The twist per unit bending moment is within 8 % of the 2D section solved with its taper on
+four of eight boxes, 12 to 22 % on three more, and on the last, where two large parts cancel, thin walls have a small twist of the wrong sign.
+Bending-shear terms change as well: by 0 to 19 % on eight boxes, and to half on a solid strip, where the old value was twice too large (example 42).
 
-**Fix.** Not done. All three parts together, from the walls' own solution at two stations, are within 10 % of the 2D
-section's twist per unit moment on eight tapers of 1 % per metre. `SectionTaper` holds a 3 x 2 and a 2 x 2 block, which do
-not fit them, and a beam code reads both from a file of nine columns. Until then solve the section with its
-`taper_rates`, on a 2D mesh or on `WallMesh`, where the twist of a tapered beam matters.
+A taper read from nine numbers (`SectionTaper.from_row`, a beam code's file) has only the old coupling, and warns. The new rows have 22.
+`with_pretwist` on such a section needs to know whether the taper holds the pretwist already (`pretwist=` of `section_taper`), and refuses if it does not.
+
+**The check that now catches it.** `tests/test_taper_twist.py` compares every coupling with the 2D section on tapers that are not symmetric.
 
 ## Thin-walled engine (TW)
 
@@ -396,6 +398,32 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-017
+
+**Status:** Fixed in #672, found 2026-12-30 while SA-006 was fixed.
+
+**Affected.** `TaperedWalls`, `SaintVenantRecovery(slopes=)` and `SectionStrength.from_thin_walled(slopes=)` on main since #656. No release. Nothing changes without `slopes`.
+
+**Symptom.** Under a shear force the bending moment grows along the beam, and what the taper adds under that moment grows with it. The walls' strains
+left that out.
+
+**Effect on results.** Small stresses. A shear force alone makes an axial stress of some kPa in a box whose shear stress is 10 MPa; it was 62 % off the 2D
+section and is within 7 %. With a moment beside it, on four boxes at 5 % per metre, the root mean square of the walls' axial and shear stress moves by less than 0.05 % of
+the stress. The section's stiffness from the same solution, which no release or merged code used, would have had bending-shear terms up to 45 % off.
+
+**Reproduction.** `tests/test_tapered_walls.py::test_axial_stress_that_a_shear_force_makes_on_a_taper`.
+
+**Root cause.** Two terms of first order: the strain of the taper's own field as it grows, and the stretch of a wall that leans across itself as the section's
+sideways contraction grows. R9 section 3.10 had neither.
+
+**Why the tests missed it.** They compare the walls' shear stress, which hardly changes, under loads whose moment hides the axial stress. Every stiffness term that
+was looked at was one with twist, where both are zero.
+
+**Similar code.** The 2D section's solve (R9.7) and GBT on neighbouring sections carry the growth. The layup derivatives of the thin walls' own taper are new with this fix and were
+checked with it.
+
+**Fix.** One more solve with the same matrix (R9 section 3.10). The first order of the flexibility is then within 4 % of its largest entry of the 2D section's on three tapers.
 
 ### TW-016
 
@@ -2583,7 +2611,7 @@ matrices take six.
 
 ### GB-030
 
-**Status:** Open, found 2026-12-30 ([#653](https://github.com/samhughes-fea/anisotropic-section-model/issues/653)).
+**Status:** Fixed in #672, found 2026-12-30 ([#653](https://github.com/samhughes-fea/anisotropic-section-model/issues/653)).
 
 **Affected.** `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)`, 0.25.0 and main at 2fc5baf, with the same numbers. The option came in
 0.22.0; the releases between were not run.
@@ -2612,11 +2640,15 @@ along themselves, the first suspect, are counted rightly.
 **Why the tests missed it.** `tests/test_gbt_taper.py` and `benchmarks/gbt_changing_tube` have no unsymmetric section whose width alone changes, and check no
 twist under bending there.
 
-**Similar code.** `with_taper` lacks the same coupling altogether (SA-006, #644).
+**Similar code.** `with_taper` lacked the same coupling altogether (SA-006, #644).
 
-**Fix.** Not done. Adding the missing shear alone is not enough: on aluminium boxes whose width falls it brings the twist from half the 2D section's to 1.1 times or more, but on
-glass boxes with off-axis plies it overshoots by up to 1.2e-9 rad/m per N m. The walls' whole first-order solution, the one that SA-006 needs, is within 0.3e-10 on the aluminium sections tried and 1.1e-10 on the
-glass ones (2D: -13e-10 to 0.4e-10), so one fix can serve both. Until then solve the section with its `taper_rates` where the twist under bending matters.
+**Fix.** The terms of the beam strains that join extension and bending with twist follow the walls' whole first-order solution (R9 section 3.11). GBT's own warping
+and distortion fields carry part of it already; that part is worked out from the same matrices and not added twice. **Results of `gbt_neighbours` change** where a taper is not
+symmetric. On the first and third box above GBT without modes gives -3.8 and -2.8, 6 and 19 % from the 2D section, the thin walls' own difference at the corners. The
+bending-shear terms and the benchmark tube (`benchmarks/gbt_changing_tube`) do not change. Adding the missing Poisson shear alone was tried and overshoots on glass boxes with off-axis plies.
+
+**The check that now catches it.** `tests/test_taper_twist.py` compares the GBT section with the thin walls' taper where the width changes, and
+`tests/test_pretwist_coupling.py` a section that only turns, with angled plies, with the 2D section.
 
 ## Closed forms (CF)
 

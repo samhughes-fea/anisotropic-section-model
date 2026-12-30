@@ -1,33 +1,36 @@
-"""Taper: the Resal coupling of a tapered section, and the section solved on its tapered beam,
-against closed forms and plane-stress elasticity.
+"""Taper: the coupling that a tapered section gains, by three models, against closed forms and
+plane-stress elasticity.
 
 A tapered beam is not a row of prismatic sections. Its inclined walls and fibres carry part
-of the shear force, so the same forces strain it differently (R9). ASM has two models of
-that, both station by station from two cuts a short distance apart:
+of the shear force, so the same forces strain it differently (R9). ASM has three models of
+that, all station by station from two cuts a short distance apart:
 
-- **Resal** (``section_taper``, ``solid_section_taper`` and ``SectionAnalysis.with_taper``,
-  R9.4): the stretch of each inclined fibre under the shear strains, with the section's
-  warping that of the prismatic one. Exact on the thin box of varying depth (R9.5).
+- **Resal**, the rigid section (``SectionTaper.coupling`` and ``shear``, R9.4): the stretch of
+  each inclined fibre under the shear strains, with the section's warping that of the prismatic
+  one. Exact where the webs carry no bending (R9.5). It was all that ``with_taper`` added
+  before contract 3.26.
+- **First order** (``section_taper``, ``solid_section_taper`` and ``SectionAnalysis.with_taper``,
+  R9 section 3.11): the section solved on its tapered beam, to first order in the taper.
 - **Solved** (``SolidSectionAnalysis.between`` or ``taper_rates=``, R9 section 3.5): the
-  2D section's warping solved on the tapered beam, with its free inclined surfaces.
+  2D section's warping solved on the tapered beam at the full slope.
 
 This example checks each where an answer is known, and measures where they part:
 
-1. **A thin box of varying depth.** ``with_taper`` on the thin-walled engine against the
-   closed form (R9.5): the bending-shear coupling ``(h'/h) EI``, its square on the shear
-   stiffness, and the webs' shear strain of the tapered-beam formula, ``(F_X + (h'/h) M_Y) / GA``.
+1. **A thin box of varying depth.** Resal against the closed form (R9.5): the bending-shear
+   coupling ``(h'/h) EI``, its square on the shear stiffness, and the webs' shear strain of the
+   tapered-beam formula, ``(F_X + (h'/h) M_Y) / GA``. The first order's coupling, of thin walls,
+   is 7 % larger, and so is the 2D section's of part 4.
 2. **A homogeneous tapered strip** against a plane-stress model of the whole cantilever.
-   The solved stations have its strain energy to about 1e-7; the prismatic stations and Resal
-   both miss by about 1e-3, and Resal's coupling is twice the true one.
+   The solved stations have its strain energy to about 1e-7 and the first order to 3e-5 to 4e-4;
+   the prismatic stations and Resal both miss by about 1e-3, and Resal's coupling is twice the true one.
 3. **A layered strip** (stiff faces, softer core). The solved stations have its energy to
    2e-7 down to a core of a tenth of the faces' modulus and miss 0.6 % of the taper's effect
    on a core of a hundredth, a second-order remainder (they missed 4 to 6 % before #150 was
-   fixed); Resal misses 2 to 77 %.
+   fixed); Resal misses 2 to 77 %, the first order 0.3 to 10 %.
 4. **Boxes with different webs.** The solved coupling against Resal: within 1.3 % on boxes
    whose webs are thinner than their caps, 2 to 7 % above on the other aluminium and UD
    boxes, and 19 % above on [0/45/−45] caps with [45/−45/0] webs, whose walls couple extension and shear,
-   which Resal's fibre model leaves out. A shell model of a tapered box is still needed to
-   settle the boxes.
+   which Resal's fibre model leaves out. The first order has it to 0.01 %.
 """
 
 from __future__ import annotations
@@ -54,7 +57,7 @@ from anisotropic_section_model.solid.structured import rectangle_patch, structur
 from anisotropic_section_model.solid.taper import solid_section_taper  # noqa: E402
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.section_analysis import T_RATE, ThinWalledSectionAnalysis  # noqa: E402
-from anisotropic_section_model.thin_walled.taper import section_taper  # noqa: E402
+from anisotropic_section_model.thin_walled.taper import SectionTaper, section_taper  # noqa: E402
 from laminate_constitutive_model import Laminate, create_default_library  # noqa: E402
 
 DATA = HERE / "data" / "results.json"
@@ -92,13 +95,15 @@ def thin_box_results(lib):
     out = {"E": E, "EI_YY mid-line": EI_mid, "K0": K0.tolist(), "cases": []}
     forces = np.array([1e3, 0, 0, 0, 5e3, 0])
     for hp in (-0.005, -0.02, -0.05):
-        tp = section_taper(box(h - hp * DX / 2), box(h + hp * DX / 2), lams, DX)
+        whole = section_taper(box(h - hp * DX / 2), box(h + hp * DX / 2), lams, DX)
+        tp = SectionTaper(whole.coupling, whole.shear)          # the rigid section's share
         st = sa.with_taper(tp)
         dK = st.stiffness - K0
         g = np.linalg.solve(st.stiffness, forces)
         g0 = np.linalg.solve(K0, forces)
         out["cases"].append({
-            "h'": hp, "h'/h": hp / h, "dK kY gX": dK[K_Y, G_X], "dK gX gX": dK[G_X, G_X],
+            "h'": hp, "h'/h": hp / h, "first order / Resal": (sa.with_taper(whole).stiffness - K0)[K_Y, G_X] / dK[K_Y, G_X],
+            "dK kY gX": dK[K_Y, G_X], "dK gX gX": dK[G_X, G_X],
             "dK others": float(np.abs(np.delete(np.delete(dK, [G_X, K_Y], 0), [G_X, K_Y], 1)).max()),
             "gamma_X": g[G_X], "gamma_X prismatic": g0[G_X],
             "gamma_X closed form": (forces[0] + hp / h * forces[K_Y]) / K0[G_X, G_X]})
@@ -235,24 +240,27 @@ def strip_case(taper, core=None):
     def prismatic(x):
         return SolidSectionAnalysis(strip_mesh(h(x), core)).flexibility
 
-    def resal(x):
-        K = SolidSectionAnalysis(strip_mesh(h(x), core)).stiffness + solid_section_taper(
-            strip_mesh(h(x - 1e-3), core), strip_mesh(h(x + 1e-3), core), 2e-3)._engine_matrix()
-        return np.linalg.inv(K)
+    def with_taper(x, rigid):
+        tp = solid_section_taper(strip_mesh(h(x - 1e-3), core), strip_mesh(h(x + 1e-3), core), 2e-3)
+        if rigid:
+            tp = SectionTaper(tp.coupling, tp.shear)
+        return np.linalg.inv(SolidSectionAnalysis(strip_mesh(h(x), core)).stiffness + tp._engine_matrix())
 
     if core is None:
         ref = plane_stress_slab_energy(h, lambda eta: 1.0)
     else:
         ref = plane_stress_slab_energy(h, lambda eta: 1.0 if abs(eta) > 1 - 2 * FACE else core)
-    # the coupling at mid-length: solved against Resal
+    # the coupling at mid-length: solved against the two others
     x = 0.5 * LENGTH
     a, b = strip_mesh(h(x - DX / 2), core), strip_mesh(h(x + DX / 2), core)
     an = SolidSectionAnalysis.between(a, b, DX)
     d = an.stiffness - SolidSectionAnalysis(an.mesh).stiffness
-    rs = solid_section_taper(a, b, DX)._engine_matrix()
+    tp = solid_section_taper(a, b, DX)
     return {"taper": taper, "h'/h at mid-length": hp / h(x), "reference": ref,
             "solved": beam_slab_energy(solved) / ref - 1, "prismatic": beam_slab_energy(prismatic) / ref - 1,
-            "Resal": beam_slab_energy(resal) / ref - 1, "coupling solved / Resal": d[1, 4] / rs[1, 4]}
+            "Resal": beam_slab_energy(lambda x: with_taper(x, True)) / ref - 1,
+            "first order": beam_slab_energy(lambda x: with_taper(x, False)) / ref - 1,
+            "coupling solved / Resal": d[1, 4] / tp.coupling[1, 1], "coupling solved / first order": d[1, 4] / tp._engine_matrix()[1, 4]}
 
 
 def strip_results():
@@ -266,7 +274,8 @@ def box_ratio(lams, b, h, hp):
     e = SectionMesh.from_thin_walled(box(h + hp * DX / 2, b), lams, elements_along=6)
     an = SolidSectionAnalysis.between(a, e, DX)
     d = an.stiffness - SolidSectionAnalysis(an.mesh).stiffness
-    return d[1, 4] / solid_section_taper(a, e, DX)._engine_matrix()[1, 4]
+    tp = solid_section_taper(a, e, DX)
+    return d[1, 4] / tp.coupling[1, 1], d[1, 4] / tp._engine_matrix()[1, 4]
 
 
 def box_results(lib):
@@ -288,8 +297,9 @@ def box_results(lib):
     ]
     out = []
     for name, lams, b, h in cases:
-        out.append({"box": name, "b": b, "h": h,
-                    "ratio": {f"{hh:g}": box_ratio(lams, b, h, hh * h) for hh in (-0.1, -0.01, -0.001)}})
+        ratios = {f"{hh:g}": box_ratio(lams, b, h, hh * h) for hh in (-0.1, -0.01, -0.001)}
+        out.append({"box": name, "b": b, "h": h, "ratio": {k: v[0] for k, v in ratios.items()},
+                    "first order": {k: v[1] for k, v in ratios.items()}})
     return out
 
 
@@ -318,6 +328,9 @@ def check(r) -> Checks:
                s["prismatic"])
         c.true(f"{tag}: Resal misses it by over 4e-4", abs(s["Resal"]) > 4e-4, "plane-stress FE", s["Resal"])
         c.close(f"{tag}: solved coupling is half Resal's", s["coupling solved / Resal"], 0.5, 2e-3, "R9 3.5")
+        c.close(f"{tag}: solved coupling is the first order's", s["coupling solved / first order"], 1.0, 2e-3, "R9 3.11")
+        c.true(f"{tag}: the first order misses the energy by under a fifth of what Resal does",
+               abs(s["first order"]) < 0.2 * abs(s["Resal"]), "plane-stress FE", s["first order"])
     for s in r["strips"]["layered"]:
         tag = f"layered strip, core E {s['core']:g}"
         missed = abs(s["solved"] / s["prismatic"])
@@ -333,10 +346,14 @@ def check(r) -> Checks:
                "R9.5", q["-0.01"])
         c.close(f"box {bx['box']}: solved/Resal the same at h'/h = -0.01 and -0.001 (first order)", q["-0.01"],
                 q["-0.001"], 5e-3, "R9 3.5")
+        c.close(f"box {bx['box']}: solved coupling is the first order's at h'/h = -0.001", bx["first order"]["-0.001"], 1.0,
+                1e-3, "R9 3.11")
     thin = {bx["box"]: bx["ratio"]["-0.001"] for bx in r["boxes"]}
     c.close("box with 0.2 mm webs: solved coupling within 1 % of Resal", thin["aluminium, webs 0.2 mm"], 1.0, 1e-2,
             "R9.5, caps only")
     al = {bx["box"]: bx["ratio"] for bx in r["boxes"]}
+    c.close("thin box: the thin walls' first order over Resal is the 2D section's solved one over its own",
+            tb["cases"][0]["first order / Resal"], thin["aluminium, webs 2 mm"], 1e-2, "code to code")
     c.close("aluminium box: solved/Resal the same for 2 and 0.5 mm walls",
             al["aluminium, webs 2 mm"]["-0.001"], al["aluminium, walls 0.5 mm"]["-0.001"], 1e-3, "first order")
     return c
@@ -347,7 +364,7 @@ def figures(r):
     fig, ax = plt.subplots(1, 3, figsize=(16, 4.8), gridspec_kw={"width_ratios": [1, 1, 1.25]})
     hom = r["strips"]["homogeneous"]
     tp = [s["taper"] for s in hom]
-    for key, col, mk in (("prismatic", SERIES[0], "o"), ("Resal", SERIES[1], "s"), ("solved", SERIES[2], "^")):
+    for key, col, mk in (("prismatic", SERIES[0], "o"), ("Resal", SERIES[1], "s"), ("first order", SERIES[3], "D"), ("solved", SERIES[2], "^")):
         ax[0].loglog(tp, [max(abs(s[key]), 1e-9) for s in hom], marker=mk, color=col, label=key)
     ax[0].set_xlabel("taper: depth lost over the length / H0")
     ax[0].set_ylabel("|slab energy / plane-stress FE - 1|")
@@ -356,7 +373,7 @@ def figures(r):
 
     lay = r["strips"]["layered"]
     cores = [s["core"] for s in lay]
-    for key, col, mk in (("Resal", SERIES[1], "s"), ("solved", SERIES[2], "^")):
+    for key, col, mk in (("Resal", SERIES[1], "s"), ("first order", SERIES[3], "D"), ("solved", SERIES[2], "^")):
         ax[1].semilogx(cores, [100 * abs(s[key] / s["prismatic"]) for s in lay], marker=mk, color=col, label=key)
     ax[1].axhline(100.0, color=REFERENCE, ls="--", lw=1)
     ax[1].text(0.3, 103, "prismatic stations", color=TEXT_SECONDARY, fontsize=9)
@@ -382,22 +399,24 @@ def figures(r):
 
 def report(r):
     tb = r["thin box"]
-    print("1. Thin box, with_taper against (R9.5)")
+    print("1. Thin box, Resal against (R9.5)")
     for cs in tb["cases"]:
         rate = cs["h'/h"]
         print(f"   h'/h {rate:+.3f}: dK(kY,gX) {cs['dK kY gX']:.4e} (closed {-rate * tb['EI_YY mid-line']:.4e}),"
-              f" gamma_X {cs['gamma_X']:.4e} (closed {cs['gamma_X closed form']:.4e}, prismatic {cs['gamma_X prismatic']:.4e})")
+              f" gamma_X {cs['gamma_X']:.4e} (closed {cs['gamma_X closed form']:.4e}, prismatic {cs['gamma_X prismatic']:.4e}), first order / Resal {cs['first order / Resal']:.4f}")
     print("2. Homogeneous strip, slab energy error against plane-stress FE")
     for s in r["strips"]["homogeneous"]:
         print(f"   taper {s['taper']:<6g} solved {s['solved']:+.2e}  prismatic {s['prismatic']:+.2e}  Resal {s['Resal']:+.2e}"
-              f"  coupling solved/Resal {s['coupling solved / Resal']:.4f}")
+              f"  first order {s['first order']:+.2e}"
+              f"  coupling solved/Resal {s['coupling solved / Resal']:.4f}, /first order {s['coupling solved / first order']:.4f}")
     print("3. Layered strip")
     for s in r["strips"]["layered"]:
         print(f"   core {s['core']:<5g} solved {s['solved']:+.2e}  prismatic {s['prismatic']:+.2e}  Resal {s['Resal']:+.2e}"
+              f"  first order {s['first order']:+.2e}"
               f"  solved misses {100 * abs(s['solved'] / s['prismatic']):.1f} % of the taper's effect")
-    print("4. Boxes: solved coupling / Resal at h'/h = -0.1, -0.01, -0.001")
+    print("4. Boxes: solved coupling / Resal at h'/h = -0.1, -0.01, -0.001, and / first order")
     for bx in r["boxes"]:
-        print(f"   {bx['box']:<40s} " + "  ".join(f"{q:.4f}" for q in bx["ratio"].values()))
+        print(f"   {bx['box']:<40s} " + "  ".join(f"{q:.4f}" for q in [*bx["ratio"].values(), *bx["first order"].values()]))
 
 
 def main(argv=None) -> int:

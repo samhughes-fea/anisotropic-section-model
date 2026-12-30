@@ -130,8 +130,8 @@ or a 2D mesh.
 
 ## Add a taper to a thin-walled section
 
-On a tapered beam the walls lean towards each other, so an axial force or a bending moment also makes a shear
-force ([R9](../r/R9_pretwist_taper.md)). For a blade from the geometry kernel,
+On a tapered beam the walls lean towards each other, so an axial force or a bending moment also shears and twists the
+section ([R9](../r/R9_pretwist_taper.md)). For a blade from the geometry kernel,
 `section_taper_from_geometry` works the coupling out from the cuts on either side of a station, and
 `with_taper` adds it. `blade` is a `BladeGeometry`, and `bind` gives each wall its `WallLaminate`, as in
 [U3](U3_how_to.md#on-the-geometry-kernels-own-solid-mesh):
@@ -141,6 +141,8 @@ taper = section_taper_from_geometry(blade, 1.0, bind, step=0.05)
 cut = thin_walled_from_cut(blade.section_at(1.0), bind)
 sa = SectionAnalysis.from_thin_walled(ThinWalledSectionAnalysis(cut.section, cut.laminates)).with_taper(taper)
 ```
+
+On a blade with pretwist the cuts turn as well as taper. Give the rate that `with_pretwist` gets as `pretwist=`, and the two together count it once.
 
 `with_taper` keeps the section's shape. If the tapered section also distorts, use
 [GBT on neighbouring cuts](#follow-distortion-on-a-section-that-changes-along-the-beam) or a tapered `WallMesh`.

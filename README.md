@@ -269,7 +269,7 @@ README on the physics and the results, and each checks itself against its refere
    blade section: restrained warping, shear lag, distortion, and the 6 × 6 and 7 × 7
    stiffness (01 to 05), the out-of-plane warping modes (18), and in-plane distortion (19).
 4. **Station modifiers:** a section on a pretwisted or curved beam against closed forms
-   (41), and a tapered section, by the Resal coupling and solved on its
+   (41), and a tapered section, to first order (`with_taper`) and solved on its
    tapered beam, against closed forms and plane-stress elasticity (42).
 5. **Second-order and stability terms:** the trapeze (Wagner) term, the quartic axial
    term, GBT geometric terms and Brazier flattening against closed forms (43).

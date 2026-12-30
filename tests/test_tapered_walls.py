@@ -114,6 +114,31 @@ def test_the_walls_balance_the_section_forces(g, lams):
     assert np.abs(total[3:, :3]).max() < 4e-3 * change
 
 
+def test_axial_stress_that_a_shear_force_makes_on_a_taper():
+    """Code to code, with the 2D section (D6 TW-017): a shear force alone makes no axial stress on the uniform beam, and
+    a small one on a taper, as the field that the taper adds under the moment grows with it. Away from the
+    corners; the 2D mesh is what is left (22 % with half the elements, and 62 % without that field)."""
+    slopes, force, d = slopes_of(BOX, depth(0.005)), np.array([0.0, 0.0, 0.0, 2e3, 10e3, 0.0]), 1e-3
+    an = ThinWalledSectionAnalysis(BOX, METAL)
+    tapered = TaperedWalls(an, slopes)
+    ends = [SectionMesh.from_thin_walled(moved(BOX, slopes, x), METAL, elements_along=16) for x in (-d, d)]
+    solid = SolidSectionAnalysis.between(*ends, 2 * d)
+    two, thin = [], []
+    for wall in BOX.walls:
+        (t, n), a, thick = (BOX.tangent(wall), BOX.normal(wall)), BOX.points[wall.start], METAL[wall.laminate_id].thickness
+        for p, q in zip(solid.point_stresses(force), solid._points):
+            s, off = (np.array([p.y, p.z]) - a) @ t, (np.array([p.y, p.z]) - a) @ n
+            if abs(off) < 0.6 * thick and 0.03 < s < BOX.length(wall) - 0.03:
+                e = tapered.law_strains_at(wall.wall_id, s, force)
+                strain = [e[0] + off * e[3], e[1] + off * e[4]]
+                u, xy, xz = s / BOX.length(wall), p.stress[5], p.stress[4]
+                lean = ((1 - u) * np.asarray(slopes[wall.start]) + u * np.asarray(slopes[wall.end])) @ t
+                two.append(p.stress[0] + 2 * lean * (t[0] * xy + t[1] * xz))          # along the lines of the walls
+                thin.append(70e9 / (1 - 0.3**2) * (strain[0] + 0.3 * strain[1]))
+    two, thin = np.array(two), np.array(thin)
+    assert np.sqrt(np.mean((thin - two)**2)) < 0.1 * np.sqrt(np.mean(two**2))
+
+
 def test_strips_of_a_wall_balance_along_the_beam():
     """``N_x' + N_x da/ds + dN_xs/ds = 0``: what the interlaminar stresses are integrated from."""
     an = ThinWalledSectionAnalysis(CELLS, SKINS)

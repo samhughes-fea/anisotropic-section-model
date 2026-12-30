@@ -91,10 +91,12 @@ def test_contract_carries_one_taper_in_every_stiffness():
     near = [_box(H + rate * k * step) for k in (-2, -1, 1, 2)]
     plain = SectionAnalysis.from_thin_walled(_box(), gbt_modes=2)
     s = SectionAnalysis.from_thin_walled(_box(), gbt_modes=2, gbt_neighbours=near, gbt_step=step)
-    dK = from_engine(_stations(lambda x: _box(H + rate * x), step).beam_coupling())
+    stations = _stations(lambda x: _box(H + rate * x), step)
     tol = 1e-9 * np.abs(plain.stiffness).max()
     for name in ("stiffness", "benscoter_stiffness", "third_order_stiffness", "gbt_stiffness"):
         got = getattr(s, name)[:6, :6] - getattr(plain, name)[:6, :6]
+        # the GBT rows have the rigid walls' coupling, and their warping and modes the rest of the whole one
+        dK = from_engine(stations.beam_coupling()) if name == "gbt_stiffness" else stations.section_taper().matrix()
         np.testing.assert_allclose(got, dK, atol=tol, err_msg=name)
     np.testing.assert_array_equal(s.gbt_mass, plain.gbt_mass)
     assert s.tapered and not plain.tapered

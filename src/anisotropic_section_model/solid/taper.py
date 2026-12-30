@@ -11,7 +11,11 @@ held, the 2D counterpart of the thin-walled wall's axial ``A``) the energy
     C[a, g] = int E_x f_a r'_g dA,     f = (1, z, -y)
     Q[g, h] = int E_x r'_g r'_h dA
 
-to the section stiffness, as ``thin_walled.taper.SectionTaper`` (the same 6 x 6 layout).
+to the section stiffness, as ``thin_walled.taper.SectionTaper`` (the same 6 x 6 layout): the share of a
+section that stays rigid. The whole change (``SectionTaper.full``), with the coupling of extension and bending with
+twist, comes from the section solved on its tapered beam (``SolidSectionAnalysis(taper_rates=)``) at a small part of the rates
+either way, so its first order alone (R9 section 3.11).
+
 ``solid_section_taper`` takes two meshes of the same topology a distance apart (each
 node the same material point at the two positions): the cuts either side of an element's
 mid-point, or ``SectionMesh.from_thin_walled`` of the two thin-walled sections.
@@ -29,19 +33,34 @@ solid_section_taper, solid_taper_derivative.
 
 from __future__ import annotations
 
+from typing import Optional
+
 import numpy as np
 
 from anisotropic_section_model.solid.mesh import SectionMesh, _middle
 from anisotropic_section_model.thin_walled import SectionTaper
+from anisotropic_section_model.taper_stiffness import stiffness_change, stiffness_change_rate
 
 __all__ = ["solid_section_taper", "solid_taper_derivative"]
 
 
-def solid_section_taper(start: SectionMesh, end: SectionMesh, distance: float) -> SectionTaper:
+#: the fastest node's slope at which the first order of the taper is taken. On a box with 3 mm webs the third order is
+#: 1e-3 of it at 5e-4, so 4e-7 here; the solve's rounding is as small down to 1e-6
+_SLOPE = 1e-5
+
+
+def _part(rate: np.ndarray) -> float:
+    fastest = float(np.abs(rate).max())
+    return _SLOPE / fastest if fastest else 1.0
+
+
+def solid_section_taper(start: SectionMesh, end: SectionMesh, distance: float, *,
+                        pretwist: Optional[float] = None) -> SectionTaper:
     """Taper coupling (right-handed) of the section midway between two meshes ``distance`` apart.
 
     ``end`` lies further along ``x``. The result's ``source`` keeps the two meshes for
-    ``solid_taper_derivative``.
+    ``solid_taper_derivative``. ``pretwist`` is ``section_taper``'s: the rate of ``with_pretwist`` where both meshes are in the
+    same fixed axes, or 0.0 where they have been turned back into their own.
     """
     from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 
@@ -53,17 +72,17 @@ def solid_section_taper(start: SectionMesh, end: SectionMesh, distance: float) -
     Ex = an._axial_modulus
     C = np.zeros((3, 2))
     Q = np.zeros((2, 2))
-    torque = np.zeros(3)
     for p in an._points:
         rp = p.N @ rate[mid.elements[p.element]]
         f = np.array([1.0, p.z, -p.y])
         wE = p.weight * Ex[p.element]
         C += wE * np.outer(f, rp)
         Q += wE * np.outer(rp, rp)
-        torque += wE * (p.y * rp[1] - p.z * rp[0]) * f
-    taper = SectionTaper(C, 0.5 * (Q + Q.T), source=(start, end, float(distance)))
-    object.__setattr__(taper, "_torque", torque)
-    return taper
+    part = _part(rate)
+    a, b = (SolidSectionAnalysis(mid, taper_rates=s * part * rate)._solution["flexibility"] for s in (1.0, -1.0))
+    return SectionTaper(C, 0.5 * (Q + Q.T), source=(start, end, float(distance)),
+                        full=stiffness_change(an._stiffness, (a - b) / (2.0 * part)),
+                        pretwist=None if pretwist is None else float(pretwist))
 
 
 def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:
@@ -103,7 +122,7 @@ def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:
     dC = np.zeros((3, 2))
     dQ = np.zeros((2, 2))
     if not elems:
-        return SectionTaper(dC, dQ)
+        return SectionTaper(dC, dQ, full=np.zeros((6, 6)))
     for i, p in enumerate(an._points):
         conn = mid.elements[p.element]
         rp, drp = p.N @ rate[conn], p.N @ drate[conn]
@@ -117,4 +136,40 @@ def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:
             df = np.array([0.0, q.dz, -q.dy])
         dC += dwE * np.outer(f, rp) + wE * (np.outer(df, rp) + np.outer(f, drp))
         dQ += dwE * np.outer(rp, rp) + wE * (np.outer(drp, rp) + np.outer(rp, drp))
-    return SectionTaper(dC, 0.5 * (dQ + dQ.T))
+    dK, dF = _flexibility_rates(taper.source, an, rate, param, None if rates is None else (0.5 * (vel[0] + vel[1]), drate))
+    part = _part(rate)
+    F = [SolidSectionAnalysis(mid, taper_rates=s * part * rate)._solution["flexibility"] for s in (1.0, -1.0)]
+    return SectionTaper(dC, 0.5 * (dQ + dQ.T), pretwist=0.0,
+                        full=stiffness_change_rate(an._stiffness, (F[0] - F[1]) / (2.0 * part), dK, dF))
+
+
+def _flexibility_rates(source, straight, rate, param, moves):
+    """The derivatives of the uniform section's stiffness and of the first-order change of its flexibility with the taper.
+    ``moves``: how fast the nodes, and their rates along the beam, move with a thickness."""
+    from dataclasses import replace
+
+    from anisotropic_section_model.solid.layup_sensitivity import (_general_fields_rate, _parameter_rates,
+                                                                   _stiffness_rate, _fields_rate)
+    from anisotropic_section_model.solid.operator_derivative import point_rates
+    from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+
+    mesh = straight.mesh
+    if moves is not None:
+        mesh = replace(mesh, velocities={(param.laminate_id, param.ply): moves[0]}, tie_points=source[0].tie_points,
+                       fixed_surfaces=source[0].fixed_surfaces)
+
+    def of(share):
+        an = SolidSectionAnalysis(mesh, taper_rates=share * rate) if share else SolidSectionAnalysis(mesh)
+        got = _parameter_rates(an, param)
+        assert got is not None
+        dC, V, points, dT = got
+        if share and moves is not None:
+            points = point_rates(an, dC, V, velocity_rates=share * moves[1])
+            fields, dfields = _general_fields_rate(an, points, dT, dC, V, share * moves[1])[1:]
+        else:
+            fields, dfields = _fields_rate(an, points, dT, dC, V)[1:]
+        return _stiffness_rate(an, points, fields, dfields)
+
+    part = _part(rate)
+    a, b = of(part)[0], of(-part)[0]
+    return of(0.0)[1], (a - b) / (2.0 * part)

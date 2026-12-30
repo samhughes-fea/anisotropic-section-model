@@ -27,7 +27,7 @@ from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.solid.structured import rectangle_patch, structured_mesh
 from anisotropic_section_model.solid.taper import solid_section_taper
-from anisotropic_section_model.thin_walled import WallLaminate
+from anisotropic_section_model.thin_walled import SectionTaper, WallLaminate
 from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -164,16 +164,18 @@ def test_tapered_strip_has_the_plane_stress_energy(taper):
     def prismatic(x):
         return SolidSectionAnalysis(mesh(x)).flexibility
 
-    def resal(x):
-        K = SolidSectionAnalysis(mesh(x)).stiffness + solid_section_taper(mesh(x - 1e-3), mesh(x + 1e-3),
-                                                                           2e-3)._engine_matrix()
-        return np.linalg.inv(K)
+    def first_order(x, rigid=False):
+        taper = solid_section_taper(mesh(x - 1e-3), mesh(x + 1e-3), 2e-3)
+        if rigid:
+            taper = SectionTaper(taper.coupling, taper.shear)
+        return np.linalg.inv(SolidSectionAnalysis(mesh(x)).stiffness + taper._engine_matrix())
 
     ref = _plane_stress_slab_energy(h, LENGTH)
     assert _beam_slab_energy(solved) == pytest.approx(ref, rel=3e-6)
-    # what the taper changes, and what the two older models make of it
+    # what the taper changes, what the rigid section makes of it, and the first order of the whole
     assert abs(_beam_slab_energy(prismatic) / ref - 1) > 1e-3
-    assert abs(_beam_slab_energy(resal) / ref - 1) > 1e-3
+    assert abs(_beam_slab_energy(lambda x: first_order(x, rigid=True)) / ref - 1) > 1e-3
+    assert _beam_slab_energy(first_order) == pytest.approx(ref, rel=5e-4)
 
 
 @pytest.mark.parametrize("core", [0.5, 0.1])

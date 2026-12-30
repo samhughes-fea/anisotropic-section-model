@@ -14,17 +14,17 @@
   blade is handled one cut at a time, with the station modifiers (`with_pretwist`,
   `with_taper`) adding the coupling of the local taper and pretwist rate, or a 2D
   section solved with its rates (`initial_curvature`, `taper_rates`); the beam
-  is 1d-fem's ([D10](../d/D10_package_boundary.md)). On solid sections `with_taper`'s
-  Resal coupling overstates the first-order taper (about twice, on a tapered strip);
-  solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
+  is 1d-fem's ([D10](../d/D10_package_boundary.md)). `with_taper` is of first order in the taper
+  ([R9](../r/R9_pretwist_taper.md) section 3.11): on a glass box whose depth falls by 10 % per metre a bending moment twists the section solved with
+  `taper_rates` 1.7 times as much. On thin walls the twist under bending is 1 to 22 % from the 2D section's, and can have the wrong sign where it is small.
   A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
   when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
-  `with_taper` has no coupling of bending with twist, so a bending moment twists a tapered section wrongly, on some far too
-  little, unless the section and its taper are symmetric about the bending axis (D6 SA-006). Solve it with `taper_rates` where the twist matters.
-  `with_taper` keeps the section rigid, and leaves out how the warping changes along the beam: on an open thin
+  A taper read from nine numbers (`SectionTaper.from_row`, a file written before contract 3.26) has no coupling of bending with twist and warns (D6 SA-006).
+  `with_taper` leaves out how the GBT modes change along the beam: on an open thin
   section with GBT matrices it warns, and `gbt_neighbours` with `gbt=True` carries it (D6 GB-023). A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
-  ([R5](../r/R5_gbt.md) section 3.12).
+  ([R5](../r/R5_gbt.md) section 3.12). It measures ply angles from the beam axis, `section_taper` from the lines that the section points follow:
+  with angled plies the two can twist differently under bending, by a factor of two on a glass box whose width falls.
 - **GBT modes of walls off their reference lines** are too stiff: local buckling loads can come out up to 1.8 times too
   high, on the unsafe side (D6 GB-025). The section warns. Draw the lines on the walls' mid-planes. Shear-lag modes are no cure: with
   `gbt_shear_modes=4` a box is still 12 to 22 % too high, and a wing with offset spar caps 29 % (39 % without them).

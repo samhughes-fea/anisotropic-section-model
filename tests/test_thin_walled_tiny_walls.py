@@ -97,13 +97,14 @@ def test_a_curved_and_twisted_beam(tiny):
 
 @pytest.mark.parametrize("tiny", TINY)
 def test_a_tapered_section(tiny):
-    """Its stiffness is the station's with the taper's coupling, here with tiny walls at both ends."""
+    """Its stiffness is the station's with the taper's coupling, here with tiny walls at both ends. The whole coupling
+    comes from differences between sections a ten-thousandth of their size apart, which magnify the walls' rounding."""
     def tapered(tiny):
-        return (_analysis(_round(tiny)).stiffness,
-                section_taper(_round(tiny, 1.02), _round(tiny, 0.98), LAMINATES, 0.5).matrix())
+        taper = section_taper(_round(tiny, 1.02), _round(tiny, 0.98), LAMINATES, 0.5)
+        return _analysis(_round(tiny)).stiffness, taper.coupling, taper.shear, taper.matrix()
 
-    for got, want in zip(tapered(tiny), tapered(None)):
-        assert _off(got, want) < 1e-6
+    for got, want, limit in zip(tapered(tiny), tapered(None), (1e-6, 1e-6, 1e-6, 1e-4)):
+        assert _off(got, want) < limit
 
 
 @pytest.mark.parametrize("curvature", [None, CURVED])

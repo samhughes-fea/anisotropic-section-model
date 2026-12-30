@@ -46,6 +46,11 @@ def _difference(value, h):
     return (v[0] - 8.0 * v[1] + 8.0 * v[2] - v[3]) / (12.0 * h)
 
 
+def _eighth_order(value, h):
+    """For a step long enough to drown the rounding of a 2D section's tapered solves, which differs between machines."""
+    return sum(c * (value(k * h) - value(-k * h)) for k, c in ((1, 672.0), (2, -168.0), (3, 32.0), (4, -3.0))) / (840.0 * h)
+
+
 def _close(d, fd, rtol):
     d, fd = np.asarray(d, dtype=float), np.asarray(fd, dtype=float)
     assert np.abs(fd).max() > 0.0
@@ -75,16 +80,21 @@ def test_benscoter_and_second_order_terms(param):
     _close(d.geometric_terms, _difference(lambda e: analysis(e).geometric_terms, h), 1e-6)
 
 
-def test_a_taper_does_not_see_the_surface():
-    """The coupling goes with the walls' axial stiffness, which has no reference surface."""
+def test_only_the_whole_taper_sees_the_surface():
+    """The rigid section's coupling goes with the walls' axial stiffness, which has no reference surface. The whole one
+    bends the walls, and does."""
     from anisotropic_section_model.thin_walled.layup_sensitivity import section_derivative
     from anisotropic_section_model.thin_walled.taper import section_taper
 
     taper = section_taper(_box(1.01), _box(0.99), _laminates(), 0.1)
-    param = LayupParameter(1, 0, "thickness", "top")
-    d = section_derivative(ThinWalledSectionAnalysis(_box(), _laminates()), param, taper=taper).taper
+    param, middle = LayupParameter(1, 0, "thickness", "top"), LayupParameter(1, 0, "thickness")
+    d, d0 = (section_derivative(ThinWalledSectionAnalysis(_box(), _laminates()), p, taper=taper).taper for p in (param, middle))
+    _close(d.coupling, _difference(
+        lambda e: section_taper(_box(1.01), _box(0.99), _laminates(param, e), 0.1).coupling, 1e-6), 1e-8)
+    np.testing.assert_array_equal(d.coupling, d0.coupling)
     _close(d.matrix(), _difference(
-        lambda e: section_taper(_box(1.01), _box(0.99), _laminates(param, e), 0.1).matrix(), 1e-6), 1e-8)
+        lambda e: section_taper(_box(1.01), _box(0.99), _laminates(param, e), 0.1).matrix(), 1e-5), 1e-6)
+    assert np.abs(d.matrix() - d0.matrix()).max() > 1e-3 * np.abs(d.matrix()).max()
 
 
 @pytest.mark.parametrize("surface", ["top", "bottom"])
@@ -100,7 +110,8 @@ def test_walls_that_end_at_faces(surface):
 
 
 @pytest.mark.parametrize("lid, surface", [(1, "top"), (2, "bottom")])
-def test_a_2d_mesh_of_the_walls_keeps_the_surface(lid, surface):
+def test_a_2d_mesh_of_the_walls_keeps_the_surface(lid, surface, monkeypatch):
+    monkeypatch.setattr("anisotropic_section_model.solid.taper._SLOPE", 2e-2)      # with the long step below, keeps rounding out
     param = LayupParameter(lid, 0, "thickness", surface)
 
     def mesh(h=0.0, scale=1.0):
@@ -113,8 +124,8 @@ def test_a_2d_mesh_of_the_walls_keeps_the_surface(lid, surface):
     d = solid_section_derivative(SolidSectionAnalysis(base), param)
     _close(d.stiffness, _difference(lambda e: _solid_stiffness(mesh(e)), h), 1e-5)
     taper = solid_section_taper(mesh(scale=1.01), mesh(scale=0.99), 0.1)
-    _close(solid_taper_derivative(taper, param).matrix(), _difference(
-        lambda e: solid_section_taper(mesh(e, 1.01), mesh(e, 0.99), 0.1).matrix(), h), 1e-5)
+    _close(solid_taper_derivative(taper, param).matrix(), _eighth_order(
+        lambda e: solid_section_taper(mesh(e, 1.01), mesh(e, 0.99), 0.1).matrix(), 1e-4), 1e-5)
 
 
 @pytest.mark.parametrize("junctions", ["points", "faces"])
