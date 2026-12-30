@@ -122,6 +122,8 @@ twisted.stiffness, twisted.shear_centre, twisted.mass_properties             # e
 sa_twisted = SectionAnalysis.from_thin_walled(twisted)                      # the same in B, for a beam code
 ```
 
+On a closed cell with off-axis plies use the 2D section, or `WallMesh` with `corners="straining"`, instead: the rigid corners here make the
+extension–twist coupling up to 45 % too small ([R12](../r/R12_initial_curvature.md) section 8).
 Do not call `with_pretwist` on it afterwards: that adds the twist a second time. Wall strains, ply
 stresses and thermal loads on a curved beam need [walls that shear](#give-the-walls-their-shear-through-the-thickness)
 or a 2D mesh.

@@ -1145,9 +1145,15 @@ class SectionAnalysis:
         to every stiffness carrying ``kappa_Z`` (the 6 x 6, classical, Benscoter, third-order
         and GBT ones). The integrals use ``axial_points``. This is the extension-twist coupling
         of a pretwisted strip (Rosen 1980; Hodges 2006, sec. 3.4); the frame's own turning
-        along the beam is in the element geometry, not here. As for the Benscoter warping, the
-        helical stretch of the warping and distortional fields is left out (``k`` times their
-        axial strain: second order in ``k r`` for the slender blades it is meant for).
+        along the beam is in the element geometry, not here.
+
+        The warping turns with the section too and stretches the fibres to the same order in
+        ``k``, which is left out (D6 SA-005): the coupling of an isotropic section should be
+        ``k E (I_p - J_t)``, not ``k E I_p``. The result is right for thin open walls of balanced
+        laminates. It is too large on closed cells (2.5 times on a box twice as wide as deep),
+        on compact sections (6.4 times on a square bar; a round one should have none) and on
+        walls whose plies are not balanced. Such a section warns: solve it with
+        ``initial_curvature`` instead.
 
         A section that already carries a pretwist (``pretwist``, from an earlier call) is
         refused: a second call would add the coupling again, and the coupling is not linear in
@@ -1169,9 +1175,44 @@ class SectionAnalysis:
                 f"{self.initial_curvature[2]:g} 1/m); with_pretwist would count it twice")
         if self.axial_points is None:
             raise ValueError("pretwist needs the section's axial_points (a section with area and inertias)")
+        self._warn_pretwist()
         # the engine twist rate about x is -rate (engine x = Z, a reflection of B)
         out = _convert(_convert(self, False)._pretwist_engine(-float(rate)), True)
         return dataclasses.replace(out, pretwist=float(rate))
+
+    def _warn_pretwist(self) -> None:
+        """Warn where ``with_pretwist`` leaves out more than about 5 % (D6 SA-005): the warping's
+        share of the coupling, or the shear that unbalanced plies make under extension.
+
+        The first is ``J_t / I_p``, for a section solved from walls or a mesh the same in shear
+        stiffness, ``G J / (G J + S)`` with ``S = benscoter_stiffness[6, 6]``: 0 for a thin open
+        section and 1 for a round one. (A flat strip has ``S = 0`` too: its small ``G J`` tells it.) The second shows where the points' axial and bending
+        stiffness, with the shear strains held, is above the section's own."""
+        C = self.classical_stiffness
+        c = self.section_constants
+        if self.source == "isotropic" and c:
+            closed = c["J_t"] / (c["I_XX"] + c["I_YY"])
+        elif self.benscoter_stiffness is not None:
+            closed = C[3, 3] / (C[3, 3] + self.benscoter_stiffness[6, 6])
+        else:
+            closed = 0.0
+        X, Y, k = np.asarray(self.axial_points, dtype=np.float64).T
+        if C[3, 3] < 2e-3 * (k @ (X * X + Y * Y)):
+            closed = 0.0            # one flat wall: G J is small, and S is zero as well
+        held = np.array([k.sum(), k @ (Y * Y), k @ (X * X)])
+        own = np.diag(C)[:3]
+        unbalanced = self.source != "isotropic" and bool(np.any(held > 1.05 * own + 1e-9 * abs(own[0])))
+        if closed <= 0.05 and not unbalanced:
+            return
+        why = " and ".join(["closed or compact"] * bool(closed > 0.05) + ["of unbalanced plies"] * unbalanced)
+        warnings.warn(
+            f"with_pretwist makes the extension-twist coupling of this section too large: it is {why} "
+            "(D6 SA-005). For example, it is 2.5 times too large on a closed box twice as wide as deep and 6 times on a square "
+            "bar; a round section should have none. Solve the section with initial_curvature=(0, 0, rate) instead. "
+            "A 2D mesh is right for any plies. ThinWalledSectionAnalysis is within about 5 % on open sections, and on "
+            "closed ones with isotropic or 0/90 plies; with other plies round a closed cell its rigid corners make "
+            'the coupling up to 45 % too small, and solid.WallMesh with corners="straining" is within about 2 %',
+            UserWarning, stacklevel=3)
 
     def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
         y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
