@@ -978,6 +978,16 @@ class ThinWalledSection:
                 names.setdefault(w.name, []).append(k)
         return beam_load(self.analysis.hygrothermal(load_to_engine(load, names)), reference)
 
+    def slopes_to(self, end: "ThinWalledSection", distance: float):
+        """How far each point moves sideways per metre from this section to ``end``, ``distance`` further along ``Z``.
+
+        ``{point: (dX/dZ, dY/dZ)}`` in B, for ``SectionStrength.from_thin_walled(slopes=)`` on a tapered beam. ``end``
+        has the same points and walls. Two sections either side of the one that is checked give its slopes best.
+        """
+        from anisotropic_section_model.thin_walled import wall_slopes
+
+        return {p: (dz, dy) for p, (dy, dz) in wall_slopes(self.analysis.section, end.analysis.section, distance).items()}
+
     def pressure(self, pressures, reference=(0.0, 0.0)):
         """The section under fluid pressure on its walls: hoop strains, beam strains and the load's resultant.
 
@@ -998,9 +1008,7 @@ class ThinWalledSection:
             The thrust on a closed end is part of the beam's axial force and moments and is not in it
             (``thin_walled.end_thrust``).
         """
-        from collections.abc import Mapping as MappingABC
-
-        if isinstance(pressures, MappingABC):
+        if hasattr(pressures, "items"):
             by_wall = {}
             for key, p in pressures.items():
                 hits = [k for k, w in enumerate(self.walls) if w.name == key] if isinstance(key, str) else [int(key)]
