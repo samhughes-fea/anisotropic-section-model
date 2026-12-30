@@ -61,7 +61,9 @@ def solid_section_taper(start: SectionMesh, end: SectionMesh, distance: float) -
         C += wE * np.outer(f, rp)
         Q += wE * np.outer(rp, rp)
         torque += wE * (p.y * rp[1] - p.z * rp[0]) * f
-    return SectionTaper(C, 0.5 * (Q + Q.T), source=(start, end, float(distance)), _torque=torque)
+    taper = SectionTaper(C, 0.5 * (Q + Q.T), source=(start, end, float(distance)))
+    object.__setattr__(taper, "_torque", torque)
+    return taper
 
 
 def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:

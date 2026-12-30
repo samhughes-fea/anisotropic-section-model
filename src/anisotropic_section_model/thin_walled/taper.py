@@ -88,7 +88,7 @@ class SectionTaper:
         default=None, compare=False, repr=False)
     #: (3,) ``int A f (y z' - z y') ds``: the torque that the sloping walls' forces make under the axial and bending
     #: strains. Not in ``matrix()`` (D6 SA-006): it says how far a moment should twist the section.
-    _torque: Optional[npt.NDArray[np.float64]] = field(default=None, compare=False, repr=False)
+    _torque: Optional[npt.NDArray[np.float64]] = field(default=None, init=False, compare=False, repr=False)
 
     @staticmethod
     def zero() -> "SectionTaper":
@@ -180,7 +180,9 @@ def section_taper(
         Q += A * Qw
         row = np.concatenate([Cw.ravel(), [Qw[0, 0], 0.5 * (Qw[0, 1] + Qw[1, 0]), Qw[1, 1]]])
         parts[wa.laminate_id] = parts.get(wa.laminate_id, 0.0) + row
-    return SectionTaper(C, 0.5 * (Q + Q.T), parts, _torque=torque)
+    taper = SectionTaper(C, 0.5 * (Q + Q.T), parts)
+    object.__setattr__(taper, "_torque", torque)
+    return taper
 
 
 def section_taper_from_geometry(
