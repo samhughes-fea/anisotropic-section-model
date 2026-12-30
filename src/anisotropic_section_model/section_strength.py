@@ -632,6 +632,19 @@ class SectionStrength:
         geometry = analysis.section
         wall_ids = [w.wall_id for w in geometry.walls] if walls is None else list(walls)
         npw = max(int(points_per_wall), 1)
+        # each point's strains under all six unit forces at once, kept for the points the stresses share
+        kept: Dict[Tuple[int, float], Tuple[Array, Array]] = {}
+
+        def unit_field(wid: int, i: int):
+            def field(ss: float) -> Tuple[Array, Array]:
+                key = (wid, float(ss))
+                if key not in kept:
+                    analysis._require_straight("a strength check")
+                    e = analysis._law_strains(analysis.point_at(wid, ss), np.eye(6))
+                    kept[key] = (e, e @ T_RATE)
+                return kept[key][0][:, i], kept[key][1][:, i]
+
+            return field
 
         rows: List[Array] = []
         plan: List[Tuple[int, float, Tuple[float, float], List[int]]] = []
@@ -654,13 +667,7 @@ class SectionStrength:
                 pos = analysis.point_at(wid, float(s)).position
                 cols = []
                 for i in range(6):
-                    f = np.zeros(6)
-                    f[i] = 1.0
-                    fx = T_RATE @ f
-                    field: Any = (lambda ss, f=f, fx=fx: (analysis.law_strains_at(wid, ss, f),
-                                                     analysis.law_strains_at(wid, ss, fx)))
-                    if tapered is not None:
-                        field = tapered.unit_field(wid, i)
+                    field = unit_field(wid, i) if tapered is None else tapered.unit_field(wid, i)
                     st = wall_point_stress(lam, field, wid, float(s), pos, span, analysis.hoop, points_per_ply)
                     cols.append(np.array([[p.stress_ply[0], p.stress_ply[1], p.sigma_nn, p.tau_23, p.tau_13,
                                            p.stress_ply[2]] for p in st.plies]))
