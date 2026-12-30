@@ -19,6 +19,8 @@
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
   A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
   when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
+  `with_taper` has no coupling of bending with twist, so a bending moment twists a tapered section wrongly, on some far too
+  little, unless the section and its taper are symmetric about the bending axis (D6 SA-006). Solve it with `taper_rates` where the twist matters.
   `with_taper` keeps the section rigid, and leaves out how the warping changes along the beam: on an open thin
   section with GBT matrices it warns, and `gbt_neighbours` with `gbt=True` carries it (D6 GB-023). A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
@@ -56,6 +58,11 @@
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
+- **Webs on foam.** Where a web stands on the foam of a skin whose glass, all or most of it, lies beyond, thin walls and shear-deformable walls with
+  rigid corners join it as if it stood on the glass: on a made-up box 22 % too stiff in torsion and on another 61 % in shear along the web. A `UserWarning` names such
+  webs (R2 section 3.11, D6 TW-016). Use a 2D mesh or `WallMesh` with `corners="straining"`. The same can happen at a corner of two walls with different laminates, where one may stand on the other's foam or run through it to the
+  glass. Thin walls take it as joined to the glass, and `SectionMesh.from_thin_walled` stands the later wall on the earlier one's face. No warning is given there, since the walls
+  do not say which is built.
 - **Kernel-meshed sections.** `SolidSection.from_kernel_mesh` reads the geometry
   kernel's own solid mesh and carries the ply tags, the wall stations and the
   ply-thickness velocities, so it gives ply-angle and ply-thickness derivatives and the

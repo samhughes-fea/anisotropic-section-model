@@ -52,7 +52,7 @@ is found along the pieces of the wall under it the same way (``WallEnd.near``).
 
 Public API
 ----------
-CARRY_ON, Joints, Trimmed, WallEnd, shared_joints, trimmed_walls, wall_ends.
+CARRY_ON, Joints, Trimmed, WallEnd, shared_joints, trimmed_walls, wall_ends, webs_on_foam.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
 
-__all__ = ["CARRY_ON", "Joints", "Trimmed", "WallEnd", "shared_joints", "trimmed_walls", "wall_ends"]
+__all__ = ["CARRY_ON", "Joints", "Trimmed", "WallEnd", "shared_joints", "trimmed_walls", "wall_ends", "webs_on_foam"]
 
 Array = npt.NDArray[Any]
 
@@ -75,6 +75,11 @@ CARRY_ON = 30.0
 MIN_SINE = 0.3
 #: the least part of a wall's length that its ends leave
 ROOM = 0.2
+#: a web is named where its feet take more than this part of its shear stiffness (``webs_on_foam``)
+_LOST = 0.5
+#: a ply is foam if another of the wall's is this many times stiffer in shear through the thickness; a ply that is stiffer
+#: than the foam by as much spreads a web's shear flow along the wall
+_SPREADS = 10.0
 _COS = float(np.cos(np.radians(CARRY_ON)))
 _GAUSS = np.polynomial.legendre.leggauss(4)
 #: the pieces of a wall in order, each with the section point it starts from: ``((wall id, point), ...)``
@@ -252,6 +257,9 @@ class _Walls:
 
     def stack(self, w, pid: int) -> _Stack:
         return self._far_stacks[w.wall_id] if pid == w.end and w.wall_id in self._far else self._stacks[w.laminate_id]
+
+    def laminate(self, w, pid: int) -> WallLaminate:
+        return self._far[w.wall_id] if pid == w.end and w.wall_id in self._far else self.laminates[w.laminate_id]
 
     def length(self, wall_id: int) -> float:
         return float(self._lines[wall_id].length if wall_id in self._lines else self.section.length(self.walls[wall_id]))
@@ -661,3 +669,75 @@ def wall_ends(section, laminates: Mapping[int, WallLaminate], joints: Optional[J
     ``joints``: take these, which the section shares with its neighbours along a beam
     (``shared_joints``, ``gbt_taper``), in place of its own."""
     return trimmed_walls(section, laminates, joints).ends
+
+
+def foot_slip(lam: WallLaminate, above: bool, width: float) -> float:
+    """The slip along the beam [m^2/N] per unit shear flow of a web ``width`` wide that stands on the ``above`` (``+n``)
+    or the lower face of a wall of ``lam``: what the flow does on its way through soft plies to the stiffness beyond them (R2 (R2.38)).
+
+    Zero for a wall without foam. It is within a quarter of the 2D joint's where a core is most of it."""
+    z, Q, G = (np.real(v) for v in _heights(lam))
+    h, order = np.diff(z), slice(None, None, -1 if above else 1)
+    h, Q, G = h[order], Q[order], G[order]                    # from the web's face on
+    if G.min() * _SPREADS > G.max():
+        return 0.0
+    K = h * Q
+    beyond = 1.0 - (np.cumsum(K) - 0.5 * K) / K.sum()         # the share of the flow that goes on past the middle of each ply
+    energy = h / G * beyond ** 2
+    part = energy / energy.sum()
+    share = float(part @ beyond ** 2)
+    through, soft = float(energy.sum()) / share, float(part @ G)
+    # the plies before the soft ones spread the flow along the wall; the foam alone does so by 0.44 of its thickness on each side
+    near = np.cumsum(np.where(Q > _SPREADS * soft, K, 0.0)) - np.where(Q > _SPREADS * soft, K, 0.0)
+    before = float(part @ near)
+    spread = 2.0 * np.sqrt(before * (1.0 - before / K.sum()) * through)
+    return float(energy.sum() / (width + 4.0 / np.pi * np.log(2.0) * through * soft + spread))
+
+
+def webs_on_foam(section, laminates: Mapping[int, WallLaminate], lines: Optional[Sequence[Any]] = None,
+                 far: Optional[Mapping[int, WallLaminate]] = None, warn: bool = False) -> Dict[int, float]:
+    """The webs that land on foam with most of the wall's glass beyond it, ``{wall id: part}`` (D6 TW-016).
+
+    The shear flow of such a web crosses the foam under its feet and slips there. ``part`` is how much of the web's shear stiffness
+    that takes (R2 (R2.38)); webs that lose less than half are left out. ``ThinWalledSectionAnalysis``, and ``solid.WallMesh`` with rigid
+    corners, leave the slip out and are too stiff in torsion and in shear along the web.
+
+    ``section`` is a ``MidlineGeometry`` and ``laminates`` its walls' laminates by id. ``lines`` and ``far`` are the curved
+    walls' lines and the laminates at the far ends of walls that change along them, as in ``trimmed_walls``.
+    ``warn`` names the webs in a ``UserWarning`` too."""
+    walls, found = _Walls(section, laminates, lines, far), {}
+    slip: Dict[Tuple[int, int], float] = {}
+    for pid, here in walls.at.items():
+        if len(here) < 3:
+            continue
+        kind = walls.kind(pid)
+        if kind is None or not kind.carry:
+            continue
+        for k, web in enumerate(here):
+            if k in kind.pair:
+                continue
+            feet = []
+            for host in (here[i] for i in kind.pair):
+                sine = float(walls.out(web, pid) @ walls.normal(host, pid))
+                if abs(sine) >= MIN_SINE:
+                    width = float(np.real(walls.stack(web, pid).thickness)) / abs(sine)
+                    feet.append(foot_slip(walls.laminate(host, pid), sine > 0.0, width))
+            if feet:
+                slip[web.wall_id, pid] = sum(feet) / len(feet)
+    for run in _runs(walls):
+        ends = _run_ends(walls, run)
+        lost = sum(slip.get((wall, pid), 0.0) for pid, wall, _ in ends)
+        if not lost:
+            continue
+        z, Q, _ = _heights(laminates[walls.walls[run[0][0]].laminate_id])
+        own = sum(walls.length(i) for i, _ in run) / float(np.real(Q @ np.diff(z)))
+        if lost > _LOST * (lost + own):
+            found.update({i: lost / (lost + own) for i, _ in run})
+    if warn and found:
+        named = ", ".join(f"{i} (about {round(100.0 * part)} %)" for i, part in list(found.items())[:8])
+        more = f" and {len(found) - 8} more" if len(found) > 8 else ""
+        warnings.warn(f"the webs {named}{more} land on foam with most of the wall's stiffness beyond it. Their shear flow has to cross the foam, which "
+                      "takes that part of their shear stiffness. The walls here are joined as if it did not, so the section is too stiff in "
+                      "shear and in torsion. Use a 2D mesh (SectionMesh.from_thin_walled), or WallMesh with corners='straining' (D6 TW-016)",
+                      UserWarning, stacklevel=3)
+    return found

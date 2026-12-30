@@ -43,7 +43,7 @@ from anisotropic_section_model.thin_walled.wall_stiffness import (
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut
 from anisotropic_section_model.thin_walled.hygrothermal import LinearSectionField
-from anisotropic_section_model.thin_walled.junctions import trimmed_walls, wall_ends
+from anisotropic_section_model.thin_walled.junctions import trimmed_walls, wall_ends, webs_on_foam
 from anisotropic_section_model.thin_walled.layup_sensitivity import (
     LayupParameter,
     gbt_section_derivative,
@@ -51,6 +51,12 @@ from anisotropic_section_model.thin_walled.layup_sensitivity import (
     section_derivative,
 )
 from anisotropic_section_model.thin_walled.matched_walls import matched_sections
+from anisotropic_section_model.thin_walled.pressure import (
+    BeamPressure,
+    PressureResponse,
+    end_thrust,
+    outside_walls,
+)
 from anisotropic_section_model.thin_walled.stress_recovery import (
     SaintVenantRecovery,
     WallPointStress,
@@ -60,6 +66,7 @@ from anisotropic_section_model.thin_walled.taper import (
     SectionTaper,
     section_taper_from_geometry,
 )
+from anisotropic_section_model.thin_walled.tapered_walls import TaperedWalls, wall_slopes
 
 from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
 from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrothermal_derivative
@@ -99,13 +106,20 @@ __all__ = [
     "section_analysis_derivative",
     "section_derivative",
     "matched_sections",
+    "BeamPressure",
+    "PressureResponse",
+    "end_thrust",
+    "outside_walls",
     "trimmed_walls",
     "wall_ends",
+    "webs_on_foam",
     "SaintVenantRecovery",
     "WallPointStress",
     "wall_point_stress",
     "SectionTaper",
+    "TaperedWalls",
     "section_taper_from_geometry",
+    "wall_slopes",
     "SectionDerivative",
     "TaperedCrossSectionModes",
     "hygrothermal_derivative",

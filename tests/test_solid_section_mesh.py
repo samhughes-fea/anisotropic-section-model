@@ -9,6 +9,7 @@ from laminate_constitutive_model import Ply, bond_matrix_3d
 from anisotropic_section_model.solid.elements import quadrature, shape
 from anisotropic_section_model.solid.material import SolidMaterial, material_axes
 from anisotropic_section_model.solid.mesh import SectionMesh, parse_section_mesh_2d, read_gmsh
+from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants
 
@@ -360,6 +361,54 @@ def test_a_filled_turn_moves_with_its_ply_thicknesses():
             return SectionMesh.from_thin_walled(sec, {1: changed}, elements_along=4).nodes
 
         np.testing.assert_allclose((rebuilt(h) - rebuilt(-h)) / (2 * h), m.velocities[(1, ply)], atol=1e-5)
+
+
+def _blunt_edge(edge, t, plies):
+    """A closed section 1 m long and 0.2 m high whose two flat skins run down to a blunt edge of height ``edge``,
+    all of one glass laminate of thickness ``t`` drawn on its outer face."""
+    x = np.array([0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.88, 0.94, 0.98, 1.0])
+    P = np.column_stack([x, np.interp(x, [0.4, 1.0], [-0.1, -0.5 * edge])])
+    P = np.vstack([P, P[::-1] * [1, -1]])
+    walls = [MidlineWall(i + 1, i + 1, (i + 1) % len(P) + 1, 1) for i in range(len(P))]
+    glass = WallLaminate.isotropic(40e9, 0.3, t / plies).lcm_plies
+    return MidlineGeometry({i + 1: tuple(p) for i, p in enumerate(P)}, walls), WallLaminate(plies * list(glass), offset=0.5 * t), P
+
+
+@pytest.mark.parametrize("edge, t, plies, along", [(0.03, 0.04, 1, 1), (0.03, 0.04, 1, 8), (0.01, 0.02, 1, 2)])
+def test_a_blunt_edge_shorter_than_its_stack_is_meshed(edge, t, plies, along):
+    """The kink where a row's loop was cut off fell inside an element's side, pulled the side's middle node off
+    its line, and the element was refused as inverted (SM-052). The mesh now has the ring's exact area,
+    and the stiffness of the same section and columns in four thinner rows, whose elements never folded."""
+    g, lam, P = _blunt_edge(edge, t, plies)
+    m = SectionMesh.from_thin_walled(g, {1: lam}, elements_along=along)
+    thin = _blunt_edge(edge, t, 4)[1]
+    K, ref = (np.linalg.inv(SolidSectionAnalysis(x).stiffness) for x in
+              (m, SectionMesh.from_thin_walled(g, {1: thin}, elements_along=along)))
+    np.testing.assert_allclose(m.properties()["A"], _shoelace(P) - _shoelace(_inner(P, t)), rtol=1e-4)
+    np.testing.assert_allclose(np.diag(K), np.diag(ref), rtol=5e-3)
+    np.testing.assert_allclose(m.velocities[(1, 0)], _node_rates(g, lam, along), atol=1e-5)
+
+
+def _inner(P, d):
+    """The convex polygon that lies ``d`` inside every edge of the convex counter-clockwise polygon ``P``."""
+    out = [np.array(p) for p in P]
+    for a, b in zip(P, np.roll(P, -1, axis=0)):
+        n = np.array([a[1] - b[1], b[0] - a[0]]) / np.linalg.norm(b - a)
+        side = [float((q - a) @ n) - d for q in out]
+        kept = []
+        for q, r, f, h in zip(out, out[1:] + out[:1], side, side[1:] + side[:1]):
+            kept += [q] if f >= 0.0 else []
+            kept += [q + f / (f - h) * (r - q)] if f * h < 0.0 else []
+        out = kept
+    return np.array(out)
+
+
+def _node_rates(g, lam, along, h=1e-7):
+    """How the nodes move with the thickness of a one-ply laminate, by rebuilding the mesh."""
+    def nodes(dt):
+        ply = WallLaminate.isotropic(40e9, 0.3, lam.thickness + dt).lcm_plies
+        return SectionMesh.from_thin_walled(g, {1: WallLaminate(ply, offset=lam.offset)}, elements_along=along).nodes
+    return (nodes(h) - nodes(-h)) / (2 * h)
 
 
 def test_a_fold_at_the_end_of_an_open_run_is_refused():
