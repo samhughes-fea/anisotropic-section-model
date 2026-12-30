@@ -1784,7 +1784,7 @@ good to 1e-8, but from the solution of the section; where is not known yet. The 
 
 ### SM-052
 
-**Status:** Fixed, found 2026-12-30 ([#655](https://github.com/samhughes-fea/anisotropic-section-model/issues/655)) on made-up aerofoils with thick skins.
+**Status:** Fixed (#658), found 2026-12-30 ([#655](https://github.com/samhughes-fea/anisotropic-section-model/issues/655)) on made-up aerofoils with thick skins.
 
 **Affected versions.** Main since #534. No release: 0.22.0 to 0.25.0 mesh these sections, but wrongly ([SM-033](#sm-033)).
 
