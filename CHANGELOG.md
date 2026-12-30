@@ -4,7 +4,7 @@
 
 ### Added
 
-- `thin_walled.wall_buckling`: an optional check of local wall buckling at one section by finite strips ([R19](docs/r/R19_wall_buckling.md)). It gives the load factor, half-wavelength, wall and mode, and counts the core shear of sandwich walls. No other result changes (#657) (#PRNUM).
+- `thin_walled.wall_buckling`: an optional check of local wall buckling at one section by finite strips ([R19](docs/r/R19_wall_buckling.md)). It gives the load factor, half-wavelength, wall and mode, and counts the core shear of sandwich walls. No other result changes (#657) (#661).
 - `thin_walled.trimmed_walls`: the section whose walls end at each other's faces, with the pieces of a wall on its own material, the walls' ends and the joints that have no room for it (#534).
 - The solid section's dynamics are checked against a separate code for the first time ([V19](docs/v/V19_calculix_section_waves.md), `benchmarks/calculix_section_waves`): waves along the beam and cut-on frequencies of laminated sections, at rest, under axial force, bending and torque, and spinning, agree with CalculiX to 1e-6 (2e-5 under spin) (#611) (#613).
 - The torsional stiffness of a three-cell sandwich box is checked against the 2D section (`tests/test_sandwich_box_torsion.py`), and U7 states a limit: thin walls with `junctions="points"` whose lines are on the skin's outside are 2 to 6 % too soft in torsion there. No result changes (#591) (#592).
