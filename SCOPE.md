@@ -17,6 +17,9 @@ anisotropic.
   loads, belong here ([0008](docs/decisions/0008-one-general-engine.md)).
 - The section terms a beam code needs for geometric nonlinearity and stability:
   second-order (Wagner) terms, GBT geometric terms and Brazier terms.
+- Local buckling of the walls of one section, with the buckle's half-wavelength scanned as
+  a number: no elements along the span and no pass or fail limits
+  ([0009](docs/decisions/0009-modelling-scope.md)).
 - Stress recovery, ply stresses and failure exposures of a section, and layup
   derivatives.
 - Section builders for a section that is given: walls and laminates, and 2D meshes of a
@@ -34,8 +37,8 @@ anisotropic.
 | --- | --- |
 | Blade and section geometry | [implicit-geometry-kernel](https://github.com/samhughes-fea/implicit-geometry-kernel) |
 | Ply and laminate constitutive behaviour | [laminate-constitutive-model](https://github.com/samhughes-fea/laminate-constitutive-model) |
-| Shell and solid models of the whole blade | [shell-fem](https://github.com/samhughes-fea/shell-fem) |
-| Anything along the span: beam elements, beam solves and their load cases, buckling and the GBT signature curve | [1d-fem](https://github.com/samhughes-fea/1d-fem) |
+| Shell and solid models of the whole blade, and buckling of panels and whole blades | [shell-fem](https://github.com/samhughes-fea/shell-fem) |
+| Anything along the span: beam elements, beam solves and their load cases, buckling of the blade as a beam and the GBT signature curve | [1d-fem](https://github.com/samhughes-fea/1d-fem) |
 | Layups: building, choosing or editing a laminate, drop and stagger rules, and binding a wall or layer to its laminate | [plybook](https://github.com/samhughes-fea/plybook) (handed over as a laminates map or callable; ASM does not import it) |
 | Where a ply lies on the blade in metres, and exact rates along the span | [implicit-geometry-kernel](https://github.com/samhughes-fea/implicit-geometry-kernel) |
 | Studies of reference or private blades against other section codes (global V&V), orchestration | tidalshell |
