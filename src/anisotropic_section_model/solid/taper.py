@@ -53,13 +53,15 @@ def solid_section_taper(start: SectionMesh, end: SectionMesh, distance: float) -
     Ex = an._axial_modulus
     C = np.zeros((3, 2))
     Q = np.zeros((2, 2))
+    torque = np.zeros(3)
     for p in an._points:
         rp = p.N @ rate[mid.elements[p.element]]
         f = np.array([1.0, p.z, -p.y])
         wE = p.weight * Ex[p.element]
         C += wE * np.outer(f, rp)
         Q += wE * np.outer(rp, rp)
-    return SectionTaper(C, 0.5 * (Q + Q.T), source=(start, end, float(distance)))
+        torque += wE * (p.y * rp[1] - p.z * rp[0]) * f
+    return SectionTaper(C, 0.5 * (Q + Q.T), source=(start, end, float(distance)), _torque=torque)
 
 
 def solid_taper_derivative(taper: SectionTaper, param) -> SectionTaper:
