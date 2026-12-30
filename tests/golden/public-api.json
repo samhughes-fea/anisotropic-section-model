@@ -1783,7 +1783,7 @@
   },
   "anisotropic_section_model.thin_walled.PressureResponse": {
    "kind": "class",
-   "signature": "(analysis: \"'ThinWalledSectionAnalysis'\", pressures: 'Dict[int, Union[float, Callable[[float, float], float]]]', resultant: 'Array', strain_offset: 'Array', _psi: 'List[Array]', _w: 'List[Array]') -> None",
+   "signature": "(analysis: 'Any', pressures: 'Dict[int, Union[float, Callable[[float, float], float]]]', resultant: 'Array', strain_offset: 'Array', _psi: 'List[Array]', _w: 'List[Array]') -> None",
    "members": {
     "beam": "(self, reference: 'Sequence[float]' = (0.0, 0.0)) -> \"'BeamPressure'\"",
     "law_strain_rates_at": "(self, wall_id: 'int', s: 'float') -> 'Array'",

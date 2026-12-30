@@ -33,15 +33,12 @@ outside_walls, end_thrust, PressureResponse (``ThinWalledSectionAnalysis.pressur
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Dict, List, Mapping, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Sequence, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry
-
-if TYPE_CHECKING:  # pragma: no cover - typing only
-    from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
 Array = npt.NDArray[np.float64]
 #: a pressure [Pa]: a number, or a function of the position ``(y, z)`` on the wall's mid-line
@@ -124,7 +121,7 @@ class PressureResponse:
         Beam strains with no section force, order ``STRAINS``: ``psi = flexibility @ F + strain_offset``.
     """
 
-    analysis: "ThinWalledSectionAnalysis" = field(repr=False)
+    analysis: Any = field(repr=False)
     pressures: Dict[int, Union[float, Callable[[float, float], float]]] = field(repr=False)
     resultant: Array
     strain_offset: Array
@@ -170,7 +167,7 @@ def _strains(g, psi: List[Array], w: List[Array], k: int) -> Array:
     return np.asarray(e, dtype=np.float64)
 
 
-def solve(analysis: "ThinWalledSectionAnalysis", pressures: Mapping[int, WallPressure]) -> PressureResponse:
+def solve(analysis: Any, pressures: Mapping[int, WallPressure]) -> PressureResponse:
     """The response of ``analysis`` to ``pressures`` (``ThinWalledSectionAnalysis.pressure``)."""
     from anisotropic_section_model.thin_walled.section_analysis import T_RATE, _solve
 
