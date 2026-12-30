@@ -248,6 +248,11 @@ moves them by about 2 % at most. The change of the torsional stiffness in propor
 the wall is thick at the corners it came out nearly twice too large. In the brackets of the table above are the errors with `"straining"` corners
 against the finer mesh. For a closed cell with off-axis plies solve the 2D section, or `WallMesh` with `corners="straining"`.
 
+A GBT section that changes along the beam (`from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)`, [R5](R5_gbt.md) section 3.12) sees the turning
+too, if its neighbours are cut in fixed axes. Its untwist per unit tension, warping and four distortion modes free, over the 2D section's on the
+0.4 m × 0.2 m box at 0.01 rad/m is 1.07 with 8 mm aluminium walls, 1.08 with carbon `[0/90]s`, 0.88 with `[0/45/-45]s`, 0.83 with `[30]4` and 0.55
+with `[45/-45]s`: right for isotropic and 0/90 walls, and too small with other plies for the same reason, its corners are rigid.
+
 At finite rates the ring gives the solid section's distortion:
 
 | Check | Solid section | Thin-walled |
