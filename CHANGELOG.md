@@ -13,6 +13,7 @@
 - Documentation for thin-walled sections: a how-to page ([U9](docs/u/U9_thin_walled_how_to.md)) that says which section model to choose and covers curved, twisted and tapered beams, thermal loads, distortion, shear-deformable walls and layup derivatives; a reading order for the thin-walled derivations ([R](docs/r/index.md)); and every public name in the API reference, with a test that keeps it so. Docs only (#559) (#560).
 - Your own laminate for the trailing-edge bond of a blade cut, refs #360 (R1 section 3.9): `ThinWalledSection.from_geometry(bond_laminate=)`, `from_layered_cut` and `thin_walled_from_cut` take a laminate, scaled to the bond's thickness on each wall, or a function of that thickness. The default stays both skins pressed into the room there is, and no result changes. A cut with no bond warns that the laminate is not used (#545).
 - The trailing edge on thin walls is checked against the solid section ([V16](docs/v/V16_trailing_edge.md), `tests/test_trailing_edge_thin_vs_solid.py`). Axial and bending stiffness, mass and the stresses in the bond agree. The check found two faults: thin walls too soft in torsion and flapwise shear where the skins touch (D6 TW-011, #542, below), and wrong ply-thickness derivatives there on a geometry kernel mesh, which is open (D6 SM-036, #543) (#545).
+- Worked example 19 says that thin-walled GBT misses the end effects in which a section's cells rack against each other (D6 GB-013, #470), and how far they reach on its blade section: 4.3 and 1.4 chords. Docs only (#626).
 
 ### Fixed
 

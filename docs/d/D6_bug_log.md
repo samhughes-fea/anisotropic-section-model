@@ -1999,6 +1999,8 @@ of the 2D section, with any number of modes and without a warning.
 modes. With 8 mm aluminium walls it is 234 % off with 6 modes. A GBT beam therefore gets the rotation of one
 cell against the other wrong, most where a load acts on one web or one cell. The next pair of rates is within
 3 %, and with the web removed the slowest rates are within 2 %. The 6 x 6 does not use these modes.
+On the made-up three-cell blade section of worked example 19 two lengths are missing: the 2D section's slowest end
+effects decay over 4.3 and 1.4 chords, and the longest that `CrossSectionModes` finds is 1.1 chords.
 
 **How to reproduce.** The script in [#470](https://github.com/samhughes-fea/anisotropic-section-model/issues/470), which needs no data beyond itself.
 
