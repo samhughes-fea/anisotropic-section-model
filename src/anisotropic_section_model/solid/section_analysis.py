@@ -1471,6 +1471,31 @@ class SolidSectionAnalysis:
         K = np.linalg.inv(self._solution["flexibility"][np.ix_(CLASSICAL, CLASSICAL)])
         return 0.5 * (K + K.T)
 
+    @cached_property
+    def _pretwist_rate(self) -> npt.NDArray[np.float64]:
+        kX, kY, kZ = self.initial_curvature
+        if kZ:
+            raise ValueError(f"this section was solved with its pretwist (initial_curvature k_Z = {kZ:g} 1/m): pretwist_rate "
+                             "is the rate from a section without one")
+        if self.taper_rates is not None:
+            raise NotImplementedError("pretwist_rate of a section solved with taper_rates or material rates is not derived: "
+                                      "solve it with initial_curvature=(0, 0, rate) as well")
+        # central difference with k times the section size at 1e-4. The next term is not (k size)^2 but that over the
+        # softest distortion of a closed cell, so the step is small; round-off is 1e-12 / 1e-4
+        h = 1e-4 / float(np.abs(self.mesh.nodes).max())
+        plus, minus = (SolidSectionAnalysis(self.mesh, initial_curvature=(kX, kY, s * h)).stiffness for s in (1.0, -1.0))
+        R = (plus - minus) / (2.0 * h)
+        return np.asarray(0.5 * (R + R.T))
+
+    @property
+    def pretwist_rate(self) -> npt.NDArray[np.float64]:
+        """``dK/dk_Z`` (6, 6) at zero pretwist, on ``STRAINS``: the change of ``stiffness`` per unit
+        rate [rad/m] at which the section turns about ``+Z`` of frame B (``initial_curvature``'s ``k_Z``),
+        the warping solved for it (R9 section 3.10). Costs two solves the first time. For an isotropic
+        section about its centroid the extension-twist entry is ``E (I_p - J_t)`` in size.
+        """
+        return self._pretwist_rate.copy()
+
     @property
     def has_damping(self) -> bool:
         """True when a material of the mesh carries loss factors (``SolidMaterial.damping``)."""

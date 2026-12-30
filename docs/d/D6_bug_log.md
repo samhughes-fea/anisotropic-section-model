@@ -205,7 +205,8 @@ box and took it for a limit of the modifier, as U7 and R12 did.
 
 **Warning.** `with_pretwist` warns where the warping's share, `J_t / I_p` or its like in shear stiffness, is above 5 %, and
 where unbalanced plies shear under extension, which the modifier leaves out too (2.2 times too large on a channel of [30]
-plies). It says which solve to use instead. Thin open walls of balanced plies are right within 1 % and do not warn.
+plies). It says which solve to use instead. A 2D section built with `from_solid(pretwist_rate=True)` gives `with_pretwist` the
+solved first-order rate (R9 section 3.10, #635); it is asked for, so no result moves. Thin open walls of balanced plies are right within 1 % and do not warn.
 
 **Similar code.** `with_curvature` has no such term to first order: extension and bending of an
 isotropic section have no axial warping of their own. The quartic term is of rigid sections by definition (R11).

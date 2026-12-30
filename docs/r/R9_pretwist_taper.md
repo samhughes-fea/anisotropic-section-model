@@ -366,10 +366,59 @@ bulkheads, the sections of this tube deform where the taper starts and ends, and
 sections say: edgewise by 1.5 times at a slope of 0.68 and 1.8 times at 0.86. A beam needs distortion modes there
 ([R5](R5_gbt.md) section 3.12), or use a shell.
 
+### 3.10 Pretwist with the warping solved
+
+(R9.1) strains the fibres of a section that does not warp. The warping turns with the section too and strains them to the
+same order in $k$: an isotropic section's extension–twist coupling is $k E (I_p - J_t)$ and not $k E I_p$. The solve on the
+twisted beam ([R12](R12_initial_curvature.md)) has all of it, so its rate
+
+\begin{equation*}
+\mathbf K_1 = \left.\frac{\partial\mathbf K}{\partial k}\right|_{k=0}
+\approx \frac{\mathbf K(h) - \mathbf K(-h)}{2h}
+\tag{R9.15}
+\end{equation*}
+
+is the whole first-order change (`SolidSectionAnalysis.pretwist_rate`; $h$ times the section's size is $10^{-4}$). With
+it `with_pretwist` adds $k\,\mathbf K_1$ in place of (R9.2)'s first terms.
+
+**The shear rows and a taper.** $\mathbf K_1$ also couples shear with extension and bending. A part of that is rigid: the fibre
+through $(y, z)$ leans by $\mathbf r' = k\,(-z, y)$, which in (R9.4) gives
+
+\begin{equation*}
+\Delta K_{ag} = k\int E\,a_a\,(-z, y)_g\,dA .
+\tag{R9.16}
+\end{equation*}
+
+A taper taken from cuts in fixed axes sees the section turn and holds the same term (section 3.4).
+`taper_in_fixed_axes=True` subtracts (R9.16) from $k\,\mathbf K_1$, so that the two add up to $k\,\mathbf K_1$. The classical
+stiffness takes the whole rate, $\mathbf P^\top \mathbf K_1 \mathbf P$ with $\mathbf P$ the six strains of a shear-rigid beam per
+classical strain, because a taper adds nothing to it.
+
+**The twist stiffness** $k^2\int E r^4\,dA$ is second order and $\mathbf K_1$ does not give it. It is scaled by the square of the solved over
+the helical extension–twist coupling, which is exact for a thin strip and an estimate elsewhere, and kept large enough that the
+first-order coupling takes no torsional stiffness from a beam free to stretch and bend.
+
+**Which couplings (R9.2) misses.** Given over solved, on made-up closed sections with 4 mm isotropic walls:
+
+| Section | Extension–twist | Bending about the chord with twist |
+|---|---:|---:|
+| 1 m chord, 0.2 m deep, axis at 0.3 of the chord | 1.11 | 1.01 |
+| nearly round, 0.23 m by 0.2 m, axis 50 mm off its centre | 4.7 | 4.1 |
+
+On a wide section with its centroid off the axis, most of the bending coupling is the fibres' lever about the axis, which needs no
+warping. An edgewise load twists a blade through that coupling, so a beam of wide sections can agree with a shell under
+an edgewise load and still untwist too much under tension.
+
+**Range.** On a thin closed cell the turning of the walls' stresses distorts the section, at second order with the size
+$(k b^2 / t)^2$ (R12 section 6). The rate has none of this, and the solved section has all of it, as in a long beam of constant twist.
+Where that measure is not small the two differ, and neither is a beam whose ends or ribs hold the section's shape: use distortion
+modes or a shell.
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
-   (`axial_points`) and add the terms to every stiffness that carries $\phi_x$.
+   (`axial_points`) and add the terms to every stiffness that carries $\phi_x$. With a `pretwist_rate`, add (R9.15) as in
+   section 3.10 to the $6\times6$ and the classical stiffness; the rate of the Benscoter, GBT and mode-basis rows is not derived.
 2. **Taper.** From two sections of the same topology a distance $\Delta x$ apart, take for
    each wall the mid-section positions and $\mathbf{r}' = (\mathbf{r}_{\text{end}} - \mathbf{r}_{\text{start}})/\Delta x$
    at its two ends, interpolate both linearly along the wall, and integrate (R9.4) by
@@ -383,7 +432,7 @@ sections say: edgewise by 1.5 times at a slope of 0.68 and 1.8 times at 0.86. A 
 
 ## 5. Implementation
 
-`SectionAnalysis.with_pretwist` (R9.2), `SectionAnalysis.with_curvature` (R9.10) and
+`SectionAnalysis.with_pretwist` (R9.2, or R9.15 on a section from `from_solid(pretwist_rate=True)`), `SectionAnalysis.with_curvature` (R9.10) and
 `SectionAnalysis.with_taper`;
 `solid.SolidSectionAnalysis(taper_rates=)` and `SolidSectionAnalysis.between` (section 3.5);
 `SolidSectionAnalysis(taper_order=2, taper_accelerations=)` and
@@ -401,8 +450,8 @@ call is refused, since it would add the coupling again (D6 SA-002).
 ## 6. Limits
 
 - A1: first order in $k r$ and $|\mathbf{r}'|$ (the solved taper of section 3.5 too, unless
-  `taper_order=2`, section 3.6). The helical stretch of the warping and
-  distortional fields is left out (second order in $k r$ for slender blades).
+  `taper_order=2`, section 3.6). The stretch of the turning warping is of first order too and left out of (R9.2), which is too large
+  on closed and compact sections (D6 SA-005); (R9.15) has it.
 - The solved taper (section 3.5) runs on a curved or twisted section too
   ([R12 §6a](R12_initial_curvature.md)).
 - The solved taper (section 3.5) leaves out second-order terms, which grow where the
@@ -442,6 +491,9 @@ against a plane-stress finite-element model of a tapered strip (the energy of an
 slab, to $3\times10^{-6}$, where the prismatic stations and (R9.4) miss by about $10^{-3}$),
 a layered strip against the same model (to $10^{-3}$ of the taper's effect), and a thin
 composite box whose solved coupling is first order in the taper and near (R9.5).
+
+`tests/test_pretwist_rate.py` checks section 3.10: the square bar's closed form, the odd part of the solved
+section, the sum of the rate and a fixed-axis taper, the table of couplings, and what is refused.
 
 `tests/test_solid_taper_second_order.py` checks the second order (section 3.6): the sandwich
 strips against plane stress, the order of its error as the taper halves, a depth varying
