@@ -17,7 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
-| [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Open | – | – |
+| [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Open, warns | #649 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
@@ -77,7 +77,7 @@ requests.
 | [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
 | [SM-045](#sm-045) | solid engine | A tapered section with sandwich walls at sharp corners or joints comes out wrong with `corners="straining"` | Open, refused | #573 | – |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
-| [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
+| [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Fixed | #624 (refused since #623) | Unreleased |
 | [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
 | [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
@@ -219,7 +219,7 @@ isotropic section have no axial warping of their own. The quartic term is of rig
 
 ### SA-006
 
-**Status:** Open, found 2026-12-30 ([#644](https://github.com/samhughes-fea/anisotropic-section-model/issues/644)).
+**Status:** Open, found 2026-12-30; `with_taper` warns since #649 ([#644](https://github.com/samhughes-fea/anisotropic-section-model/issues/644)).
 
 **Affected.** `section_taper` and `with_taper` from 0.2.0, `solid_section_taper` from 0.5.0, both to 0.25.0 and
 main. 0.25.0 and main were run; the formula is the same in the releases before. Sections solved on their tapered beam (`taper_rates`) are right.
@@ -247,6 +247,17 @@ the depth of a box falls, and 3 times too large where its width does.
 
 **Similar code.** `solid_section_taper` (R9.11) has the same formula, and `taper_derivative` its derivative.
 `with_pretwist` leaves out the warping in the same way (SA-005): a turning section is one case of a moving one.
+
+**A shell model of the same boxes** (6 m long, bent by a moment at the tip, twist rate at the middle) gives the first
+three -4.6, -1.7 and -7.9 [1e-10 rad/m per N m], against -4.7, -1.6 and -9.5 for the 2D section solved with its taper. Where the
+width falls by 2 % per metre from one side instead, it gives -3.1, -3.6 and -3.3 against -3.6, -4.8 and -2.4: a finite beam's
+section also distorts, which no 6 × 6 shows. The GBT stiffness on neighbouring sections (`gbt_neighbours`), without distortional modes, gives
+-4.7, -1.6 and -9.8 where the depth falls, and -1.7, -2.6 and +1.0 where the width does. It is a way round in the
+first case only (GB-030, #653).
+
+**Warning.** `with_taper` warns where the torque of the sloping walls under extension or bending is more than 0.001 of the
+geometric mean of the two stiffnesses it joins (`tests/test_taper_twist_warning.py`). A `SectionTaper` read from a file's nine columns does not
+know that torque, so it does not warn. No result changes.
 
 **Fix.** Not done. All three parts together, from the walls' own solution at two stations, are within 10 % of the 2D
 section's twist per unit moment on eight tapers of 1 % per metre. `SectionTaper` holds a 3 x 2 and a 2 x 2 block, which do
@@ -1723,7 +1734,7 @@ twenty times the section's width) and `test_benscoter_has_one_rate`.
 
 ### SM-048
 
-**Status:** Open, found 2026-12-29 ([#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622)) while checking #601 on random sections. Such a corner is refused with an error since #623; it cannot be mitred yet.
+**Status:** Fixed (#624), found 2026-12-29 ([#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622)) while checking #601 on random sections. #623 refused such a corner with an error; #624 mitres it.
 
 **Affected versions.** 0.8.1, 0.9.0, 0.12.0, 0.17.0 and 0.19.0 to 0.25.0, all run, with the same numbers. 0.8.0 is not affected: it ignored the offsets ([SM-001](#sm-001)).
 #586, not yet released, did not bring it in or change it.
@@ -1741,10 +1752,12 @@ offsets from their lines. `SectionMesh.from_thin_walled` with `"auto"` (the defa
 | -1, 0, 0, 0 | 7.21e6 | 2.2e5 | 1.530e7 |
 | 1, -1, 1, -1 | 8.6e4 | 3.9e3 | 1.518e7 |
 
-Offsets that differ by whole plies leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
+Offsets that differ by whole or half plies, by less than the stack, leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
 offsets of 1, -1, 1 and -1 mm the torsional stiffness is 0.8 to 1.1 % low, and falls as the mesh is refined.
+The twist under pressure, which comes from the corners, is wrong by several times even then: on a 0.4 m x 0.2 m box of 4 mm [45/-45]s carbon walls with 1 bar inside
+and two of the laminates moved off their lines by 1 mm it was 171e-6 rad/m where the closed section gives -66e-6.
 
-`WallMesh.from_thin_walled(corners="straining")` solves the law of each corner on such a mesh, so it had the fault too: up to 1 % in torsion on that box. Its default, `corners="rigid"`, does not.
+`WallMesh.from_thin_walled(corners="straining")` solves the law of each corner on such a mesh, so it had the fault too: up to 1 % in torsion on that box, and 333e-6 against -65e-6 rad/m in the twist of the box under pressure. Its default, `corners="rigid"`, does not.
 
 A joint of three walls, a corner of walls with different ply thicknesses, `junctions="butt"` where the walls turn by more than 17° and `"tie"` are not affected: on these boxes the last two give 1.52e7 to 1.54e7.
 
@@ -1761,9 +1774,12 @@ the test for a mitre was not changed with them.
 
 **Similar code.** Where two walls carry on under a web their offsets are compared (`_wall_feet`). Thin walls and `WallMesh` with rigid corners join walls at the section point. The geometry kernel's section meshes do not use laminate offsets.
 
-**Fix.** For now an error that names the points and the ways round it: lines that give both laminates one offset, `junctions="butt"`, `"tie"`, or `corners="rigid"` for a `WallMesh`. A mitre for two offsets is separate work.
+**Fix.** Each row of plies ends where its line meets that of the same row of the other wall, so the two walls share their nodes at any two offsets. A body drawn on its mid-planes and on any
+other lines now has one mesh and one stiffness, to round-off. Walls that turn by less than 17° with two offsets are tied, since their rows cross far away or nowhere. Sections whose corners have one offset keep their mesh bit for bit.
 
-**Check.** The mesher now compares the nodes of the two walls at every mitred corner. `tests/test_wall_feet.py::test_a_corner_of_two_offsets_is_never_left_open` and `test_offsets_that_differ_by_whole_plies_are_refused_too` (numerics, against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %).
+**Check.** `tests/test_wall_feet.py` (numerics): `test_a_corner_of_two_offsets_is_never_left_open` (torsion against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %),
+`test_a_mitred_section_does_not_depend_on_where_its_lines_are_drawn` and `test_the_nodes_of_a_corner_of_two_offsets_move_with_every_ply` (to round-off),
+`test_walls_nearly_in_line_with_two_offsets_are_tied` and `test_straining_corners_of_two_offsets` (twist under pressure against the 2D section, within 2 %). The mesher also stops where two mitred walls share no edge.
 
 ### SM-049
 
@@ -2555,15 +2571,19 @@ With the depth falling at the same rate, GBT without modes is within 3 % of the 
 
 **Reproduction.** The boxes are those of the script in #644, with the numbers of both tapers in #653.
 
-**Root cause.** Not known yet. A likely place is walls whose points slide along them, as these caps do: R5 section 3.12 counts only a wall's tilt out of its own
-plane in the coupling of the beam strains.
+**Root cause.** Poisson's ratio. Under bending the walls contract and the section moves in its own plane, and as the width changes along the beam that movement
+changes too and shears the walls. GBT keeps the section rigid under the beam strains, so (R5.14) has no such shear. With a Poisson's ratio of zero GBT without modes, the 2D
+section and the shell agree on all three boxes: -1.3, -1.2 and -1.2 on the first with its width falling, -2.0, -1.9 and -1.9 on the second and 0.7, 1.0 and 0.7 on the third. Walls that slide
+along themselves, the first suspect, are counted rightly.
 
 **Why the tests missed it.** `tests/test_gbt_taper.py` and `benchmarks/gbt_changing_tube` have no unsymmetric section whose width alone changes, and check no
-twist under bending there. `test_points_that_slide_along_their_walls_do_not_couple` asserts the assumption the fault may come from.
+twist under bending there.
 
 **Similar code.** `with_taper` lacks the same coupling altogether (SA-006, #644).
 
-**Fix.** Not done. Until then solve the section with its `taper_rates` where the twist under bending matters.
+**Fix.** Not done. Adding the missing shear alone is not enough: on aluminium boxes whose width falls it brings the twist from half the 2D section's to 1.1 times or more, but on
+glass boxes with off-axis plies it overshoots by up to 1.2e-9 rad/m per N m. The walls' whole first-order solution, the one that SA-006 needs, is within 0.3e-10 on the aluminium sections tried and 1.1e-10 on the
+glass ones (2D: -13e-10 to 0.4e-10), so one fix can serve both. Until then solve the section with its `taper_rates` where the twist under bending matters.
 
 ## Closed forms (CF)
 
