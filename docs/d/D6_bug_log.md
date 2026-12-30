@@ -2407,7 +2407,8 @@ matrices take six.
 
 **Status:** Open, found 2026-12-30 ([#653](https://github.com/samhughes-fea/anisotropic-section-model/issues/653)).
 
-**Affected.** `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)`, main at 2fc5baf. Releases were not run; the option came in 0.22.0.
+**Affected.** `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)`, 0.25.0 and main at 2fc5baf, with the same numbers. The option came in
+0.22.0; the releases between were not run.
 
 **Symptom.** On a section whose width changes along the beam, a bending moment twists the GBT section by the wrong amount, without a warning. Where only the depth
 changes the twist is right.
@@ -2421,7 +2422,7 @@ metre with the first web staying where it is. The shell is 6 m long with ribs ev
 | 0.20, 0.16 | -2.6 | -2.9 | -4.8 | -4.6 |
 | 0.20, 0.05 | +1.0 | 0.0 | -2.4 | -1.8 |
 
-With the depth falling at the same rate, GBT without modes is within 3 % of the 2D section on all three. The effect on deflections was not measured.
+With the depth falling at the same rate, GBT without modes is within 3 % of the 2D section on all three. A check on whole blades downstream changed no result.
 
 **Reproduction.** The boxes are those of the script in #644, with the numbers of both tapers in #653.
 
