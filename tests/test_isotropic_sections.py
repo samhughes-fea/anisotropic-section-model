@@ -215,19 +215,21 @@ def test_axial_points_have_a_rectangles_fourth_moments(shape, ratio):
 @pytest.mark.parametrize("shape", SHAPES)
 def test_pretwist_of_a_given_section(shape):
     """The coupling is ``k E (I_XX + I_YY - J_t)`` (R9.2b), here with ``J_t = 0.3 (I_XX + I_YY)``, and the
-    twist only stiffens: with extension free the added stiffness is ``0.7^2 k^2 E (int r^4 - I_p^2 / A)``."""
+    twist only stiffens: with extension free the added stiffness is a part (R9.2c) of ``k^2 E (int r^4 - I_p^2 / A)``."""
     sa, (A, I_XX, I_YY, _) = _given(shape)
     rate, I_p = 0.7, I_XX + I_YY
     K = sa.with_pretwist(rate).stiffness
     assert K[2, 5] == pytest.approx(rate * E * 0.7 * I_p, rel=1e-12)
     added = K[5, 5] - K[2, 5] ** 2 / K[2, 2] - sa.stiffness[5, 5]
-    assert added == pytest.approx((0.7 * rate) ** 2 * E * 0.8 * (I_XX**2 + I_YY**2) / A, rel=1e-9)
+    m = np.sqrt(min(I_XX, I_YY) / max(I_XX, I_YY))
+    part = 0.7 ** (2.0 - m * (2.5 - m))
+    assert added == pytest.approx(part * rate**2 * E * 0.8 * (I_XX**2 + I_YY**2) / A, rel=1e-9)
 
 
 @pytest.mark.parametrize("ratio", [1, 2, 5, 20])
 def test_pretwist_of_a_given_rectangle_is_the_solved_sections(ratio):
     """D6 SA-005: the coupling of the 2D section solved with its twist, within 1e-3 (the mesh and
-    ``(k b)^2``). Its twist stiffness with extension free is an estimate, nearer than (R9.2)'s."""
+    ``(k b)^2``). Its twist stiffness is a fit (R9.2c), so 10 % is what R9 says of it and not round-off."""
     b, h, rate = 0.1, 0.1 / ratio, 0.05
     mesh = SectionMesh.rectangle(b, h, 16, 8, SolidMaterial.isotropic(E, NU, RHO))
     straight = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh)).stiffness
@@ -236,10 +238,7 @@ def test_pretwist_of_a_given_rectangle_is_the_solved_sections(ratio):
     iso = SectionAnalysis.from_isotropic(E=E, G=G, A=A, I_XX=I_XX, I_YY=I_YY, J_t=straight[5, 5] / G)
     K = iso.with_pretwist(rate).stiffness
     assert K[2, 5] == pytest.approx(solved[2, 5], rel=1e-3)
-    unit = rate**2 * E * (I_XX + I_YY) ** 2 / A
-    added = [(k[5, 5] - k[2, 5] ** 2 / k[2, 2] - straight[5, 5]) / unit for k in (solved, K)]
-    r2_only = 0.8 * (I_XX**2 + I_YY**2) / (I_XX + I_YY) ** 2
-    assert abs(added[1] - added[0]) < abs(r2_only - added[0])
+    assert K[5, 5] - straight[5, 5] == pytest.approx(solved[5, 5] - straight[5, 5], rel=0.10)
 
 
 def test_pretwist_of_a_given_box_is_the_solved_thin_walled_sections():

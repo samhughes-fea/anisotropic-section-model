@@ -245,8 +245,9 @@ Example 40 compares boxes in normalised terms at 0.003 rad/m, where the coupling
 `test_open_section_agrees_with_the_station_modifier_and_a_closed_one_does_not` measured the gap on a
 box and took it for a limit of the modifier, as U7 and R12 did.
 
-**Fix, `from_isotropic`.** It knows $J_t$, so the stretch $k r^2$ is multiplied by $1 - J_t/I_p$ (R9 section
-3.1): the coupling is exact, the twist stiffness an estimate. Tests in `tests/test_isotropic_sections.py`
+**Fix, `from_isotropic`.** It knows $J_t$, so the coupling is multiplied by $1 - J_t/I_p$ (R9 section
+3.1) and is exact. The twist stiffness was too large as well, 7 times on a square bar and 3.4 on a 2:1 rectangle. It is now an estimate
+(R9.2c), within 10 % on rectangles of ordinary metals. Tests in `tests/test_isotropic_sections.py`
 against the 2D and the thin-walled engine solved with the twist, and a circle. Such a section no longer warns.
 
 **Warning, thin-walled and 2D sections.** These stay open. `with_pretwist` warns where the warping's share in shear stiffness is above 5 %, and

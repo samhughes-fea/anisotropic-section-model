@@ -79,19 +79,36 @@ $\int (y\,\gamma_{xz} - z\,\gamma_{xy})\,dA$ is the torque per unit $G$ and twis
 Poisson's ratio does not enter: the contraction of a uniform extension looks the same however
 the section turns. A circle has $J_t = I_p$ and no coupling, as it must, since pretwisting it changes nothing.
 
-`from_isotropic` knows $J_t$ but not the shape, so `with_pretwist` takes $h = (1 - J_t/I_p)\,r^2$ there, with
-$I_p = I_{XX} + I_{YY}$. Then $\Delta K_{16}$ is exact and $\Delta K_{66} = k^2 (1 - J_t/I_p)^2\int E r^4 dA$ is an
-estimate, exact in the limits of a thin strip and a circle. The twist stiffness that is left with extension
-free is never lowered. On rectangles, against the 2D engine solved with the twist ($\nu = 0.3$, small $k$), in units of
-$k^2 E I_p^2/A$ and with extension free:
+`from_isotropic` knows $J_t$ but not the shape. With $I_p = I_{XX} + I_{YY}$ and $s = 1 - J_t/I_p$ its $\Delta K_{16}$ is
+exact. Its twist stiffness $k^2\int E h^2 dA$ needs the shape: the square of the mean of $h$ is known, the spread about it is not.
+`with_pretwist` takes the spread as a part of that of $r^2$ over the rectangle with its radii of gyration (R11 section 3.2),
 
-| Rectangle | $\Delta K_{16} / (k E I_p)$, solved | here | Twist stiffening, solved | here | with (R9.2) |
-|---|---:|---:|---:|---:|---:|
-| 1:1 | 0.156 | 0.156 | 0.17 | 0.01 | 0.40 |
-| 2:1 | 0.451 | 0.451 | 0.25 | 0.11 | 0.54 |
-| 5:1 | 0.865 | 0.866 | 0.59 | 0.56 | 0.74 |
-| 10:1 | 0.963 | 0.963 | 0.73 | 0.73 | 0.78 |
-| 50:1 | 0.998 | 0.998 | 0.79 | 0.80 | 0.80 |
+\begin{equation*}
+\Delta K_{66} = k^2 E\left[\frac{(s I_p)^2}{A} + s^{\,2 - m(5/2 - m)}\left(\int r^4\,dA - \frac{I_p^2}{A}\right)\right],
+\qquad
+m = \sqrt{I_{\min}/I_{\max}} .
+\tag{R9.2c}
+\end{equation*}
+
+The first term is what the coupling takes from a bar free to stretch, so the twist never lowers the torsional stiffness that is
+left. The power is a fit to rectangles, with no theory behind it; it gives 0 for a circle and (R9.2) for thin open walls ($s = 1$). Against
+the 2D engine solved with the twist, small $k$:
+
+| Rectangle, $\nu$ | $\Delta K_{16} / (k E I_p)$ | (R9.2) over solved, $\Delta K_{16}$ | (R9.2) over solved, $\Delta K_{66}$ | (R9.2c) over solved, $\Delta K_{66}$ |
+|---|---:|---:|---:|---:|
+| 1:1, 0.3 | 0.157 | 6.39 | 6.99 | 0.91 |
+| 1:1, 0.22 | 0.157 | 6.39 | 7.54 | 0.99 |
+| 2:1, 0.3 | 0.451 | 2.22 | 3.37 | 0.98 |
+| 1.1 × 0.32, 0.22 | 0.745 | 1.34 | 1.69 | 1.02 |
+| 5:1, 0.3 | 0.866 | 1.16 | 1.30 | 1.00 |
+| 10:1, 0.3 | 0.963 | 1.04 | 1.08 | 1.00 |
+| 50:1, 0.3 | 0.998 | 1.00 | 1.00 | 1.00 |
+
+$k^2 E\int h^2 dA$ is itself above the solved value on compact sections, because the contraction of the stretched fibres turns too and
+relieves the twist's shear: by 8 % on a square at $\nu = 0.3$, 16 % at 0.22 and 62 % at 0. With $\nu = 0$ (R9.2c) is 37 % above the
+solved square. On other shapes it is only the size: against $\int h^2 dA$ on the mid-line it is 1.4 times on a thin 2:1 box, 2.3
+times on a square one, and 0.78 on a thin cross, whose $\int r^4 dA$ the rectangle has too small (R11 section 3.2). The term is small where
+the error is large: at a twist of 0.1 rad over the half width it is 0.4 % of $GJ_t$ on a square bar.
 
 Thin-walled and 2D sections still take (R9.2) (D6 SA-005): solve those with their twist
 ([R12](R12_initial_curvature.md)) unless they are thin and open.

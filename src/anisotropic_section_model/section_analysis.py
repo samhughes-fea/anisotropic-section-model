@@ -220,6 +220,16 @@ def _convert(sa: "SectionAnalysis", to_b: bool) -> "SectionAnalysis":
     return _convert_fields(sa, to_b, {"mass": _MASS_TO_B, "section_constants": _CONSTANTS_TO_B})
 
 
+def _warped_part(share, I_min, I_max):
+    """The part of the helical twist stiffness, extension and bending free, that the turning warping leaves
+    (R9.2c): ``s^(2 - m (5/2 - m))`` with ``m = sqrt(I_min / I_max)`` and ``s`` the part of the
+    extension-twist coupling that is left. A fit to solved rectangles, 0 for a round section and 1 for thin open walls."""
+    if not 0.0 < share < 1.0:
+        return 0.0 if share <= 0.0 else 1.0
+    m = np.sqrt(I_min / I_max) if I_min > 0.0 else 0.0
+    return share ** (2.0 - m * (2.5 - m))
+
+
 def _rectangle_points(E: float, A: float, I_y: float, I_z: float) -> Optional[npt.NDArray[np.float64]]:
     """3 x 3 Gauss points ``[y, z, E dA]`` standing for a section known by ``A``, ``I_y``, ``I_z`` only.
 
@@ -1150,8 +1160,9 @@ class SectionAnalysis:
         The section's warping turns with it and stretches the fibres too, to the same order in
         ``k``: the coupling of an isotropic section is ``k E (I_p - J_t)`` and not ``k E I_p``
         (R9 section 3.1). A ``from_isotropic`` section knows ``J_t`` and has it: ``r^2`` above is
-        multiplied by ``1 - J_t / (I_XX + I_YY)``, which makes the coupling exact and the twist
-        stiffness an estimate that is exact for a thin strip and for a circle.
+        multiplied by ``1 - J_t / (I_XX + I_YY)`` in the coupling, which makes it exact. The twist
+        stiffness ``D[kZ, kZ]`` is then an estimate (R9.2c), within 10 % on solid rectangles and exact for
+        a circle; on other shapes the section's constants do not fix it.
 
         Sections from ``from_thin_walled`` and ``from_solid`` do not have it yet (D6 SA-005).
         Theirs is right for thin open walls of balanced laminates. It is too large on closed cells
@@ -1219,9 +1230,12 @@ class SectionAnalysis:
 
     def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
         y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
-        r2 = self._helical_share * (y * y + z * z)
-        c = rate * np.array([wE @ r2, wE @ (z * r2), -(wE @ (y * r2))])   # rows eps_x, kappa_y, kappa_z
+        r2, share = y * y + z * z, self._helical_share
+        c = share * rate * np.array([wE @ r2, wE @ (z * r2), -(wE @ (y * r2))])   # rows eps_x, kappa_y, kappa_z
         d = rate * rate * (wE @ (r2 * r2))
+        if share != 1.0:        # a from_isotropic section: its points are a rectangle's, about the centroid
+            free, (low, high) = (wE @ r2) ** 2 / wE.sum(), np.sort([wE @ (y * y), wE @ (z * z)])
+            d = rate * rate * (share**2 * free + _warped_part(share, low, high) * (wE @ (r2 * r2) - free))
 
         def add(K, rows, twist):
             if K is None:
