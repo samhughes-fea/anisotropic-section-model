@@ -387,10 +387,19 @@ class SaintVenantRecovery:
 
     The section forces vary along the beam as with no distributed load
     (``M_y' = V_z``, ``M_z' = -V_y``), which sets the ``x`` rates.
+
+    On a tapered beam give ``slopes``, ``{point id: (dy/dx, dz/dx)}`` (``wall_slopes``): the wall strains are then
+    those of ``tapered_walls.TaperedWalls`` (R9 section 3.10), in axes along the lines that the section points
+    follow. A superposed load's own strains stay the prismatic section's.
     """
 
-    def __init__(self, analysis) -> None:
+    def __init__(self, analysis, slopes=None) -> None:
         self.analysis = analysis
+        self._tapered = None
+        if slopes is not None:
+            from anisotropic_section_model.thin_walled.tapered_walls import TaperedWalls
+
+            self._tapered = TaperedWalls(analysis, slopes)
 
     def kept_field(self, wall_id: int, forces: npt.ArrayLike, hygrothermal=None, pressure=None) -> KeptField:
         """Wall strains (``law_strains_at``) and their ``x`` rates along a wall, plus those of the free beam
@@ -398,17 +407,22 @@ class SaintVenantRecovery:
         if given."""
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 
-        f = np.asarray(forces, dtype=np.float64)
-        fx = T_RATE @ f
         an = self.analysis
         if pressure is not None:
-            rest = self.kept_field(wall_id, f, hygrothermal)
+            rest = self.kept_field(wall_id, forces, hygrothermal)
 
             def with_pressure(s: float) -> Tuple[Array, Array]:
                 e, ex = rest(s)
                 return e + pressure.law_strains_at(wall_id, s), ex + pressure.law_strain_rates_at(wall_id, s)
 
             return with_pressure
+        f = np.asarray(forces, dtype=np.float64)
+        fx = T_RATE @ f
+        if self._tapered is not None:
+            tapered, ht = self._tapered, hygrothermal
+            return lambda s: (tapered.law_strains_at(wall_id, s, f)
+                              + (0.0 if ht is None else ht.law_strains_at(wall_id, s)),
+                              tapered.law_strain_rates_at(wall_id, s, f))
         if hygrothermal is None:
             return lambda s: (an.law_strains_at(wall_id, s, f), an.law_strains_at(wall_id, s, fx))
         ht = hygrothermal
