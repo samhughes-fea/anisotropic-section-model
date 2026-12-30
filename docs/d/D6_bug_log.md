@@ -83,6 +83,7 @@ requests.
 | [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
 | [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
 | [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #PRNUM | Unreleased |
+| [SM-057](#sm-057) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for as "inverted", by the number of elements along the walls | Fixed | #PRNUM | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1899,6 +1900,32 @@ Every section that meshed before keeps its mesh, bit for bit.
 
 **Regression test.** `tests/test_turns_across_ply_steps.py` (numerics): the same body with another number of plies around the edge keeps its axial stiffness to 2e-5 and its other flexibilities to 0.6 %, its area to 1e-4 wherever the plies change; the
 thickness derivatives of the 6 x 6 agree with sections built anew to 1e-4.
+
+### SM-057
+
+**Status:** Fixed (#PRNUM), found 2026-12-30 ([#669](https://github.com/samhughes-fea/anisotropic-section-model/issues/669)) on 2 of 500 random made-up sections with thick walls.
+
+**Affected versions.** 0.20.0, 0.22.0 and 0.25.0, all run; older ones were not.
+
+**Symptom.** "element N is inverted or degenerate" with some values of `elements_along` and not with others.
+
+**Effect on results.** None is wrong: there is no mesh.
+
+**How to reproduce.** The script in [#669](https://github.com/samhughes-fea/anisotropic-section-model/issues/669). It is a matter of luck: with a skin 0.5 mm thicker or thinner the section meshes.
+
+**Root cause.** The rows of such a turn are offset curves, trimmed where they cross themselves. Each wall takes its share of a trimmed row's length. Where the curve's sharp corner lies in a wall's share, an element whose sides are cut at an unlucky place
+folds over, with straight sides (SM-052) too.
+
+**Fix.** If an element of the turn is still inverted with straight sides, its wall takes the nearest number of elements along it with which none is, between one and twice `elements_along`. The walls meet on lines across them, so each can have its own number.
+Every section that meshed before keeps its mesh, bit for bit.
+
+**What is still refused.** A turn with walls of less than about a hundredth of the thickness.
+
+**Why the tests missed it.** SM-052's tests go over plies and elements, but not over the thickness in small steps.
+
+**Similar code.** None: only these turns share out a curve's length.
+
+**Regression test.** `tests/test_turns_across_ply_steps.py::test_a_wall_of_a_turn_takes_the_elements_that_fit` (numerics): the section of the issue meshes with one to eight elements along, and its stiffnesses go one way, four elements within 1.1 % of eight.
 
 ### GB-001
 

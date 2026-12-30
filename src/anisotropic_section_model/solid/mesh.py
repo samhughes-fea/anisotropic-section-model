@@ -579,6 +579,8 @@ class SectionMesh:
             fill = fills.get(w.wall_id)
             f0, f1 = feet.get(w.start), feet.get(w.end)
             columns = elements_along + sum(f.columns(w.wall_id) for f in (f0, f1) if f is not None)
+            if fill is not None:
+                columns = fill.columns.get(w.wall_id, columns)
 
             def strip(rows, e0, e1, rows_of, origin=True):
                 """The ``(u, v)`` map of the strip; ``rows_of`` gives the row offsets of any laminate."""
@@ -872,6 +874,8 @@ class _TurnFill:
         #: ``{(wall id, 0 at its start or 1 at its end): the numbers of its rows that lie on rows of the next wall}``
         #: where the plies change (``settle``)
         self.shared: Dict[Tuple[int, int], List[int]] = {}
+        #: ``{wall id: its number of columns}`` where that is not the usual one (``settle``)
+        self.columns: Dict[int, int] = {}
 
     def settle(self, strips: Sequence[Tuple[int, np.ndarray, int]]) -> None:
         """Take straight sides if an element of the turn is inverted without them; ``strips``: each wall's id, rows and columns.
@@ -879,11 +883,17 @@ class _TurnFill:
         Where the plies change from one wall to the next, the line between them is bent alike for both: between two
         rows that both have it is one parabola (one straight line, with straight sides), which the elements of either side follow exactly.
         If that line crosses the next one of a short wall, all the lines between the turn's walls are bent so.
+        If an element is still inverted, its wall takes the nearest number of columns with which none is.
         """
-        def folded(straight):
-            self.straight = straight
-            meshes = [_structured_q8(self.place(wid, rows), columns, len(rows) - 1) for wid, rows, columns in strips]
-            return any(_folded(_straight_sides(*mesh) if straight else mesh[0], mesh[1]) for mesh in meshes)
+        def folded(wid, rows, columns):
+            nodes, elements = _structured_q8(self.place(wid, rows), columns, len(rows) - 1)
+            return _folded(_straight_sides(nodes, elements) if self.straight else nodes, elements)
+
+        def settled():
+            for self.straight in (False, True):
+                if not any(folded(*strip) for strip in strips):
+                    return True
+            return False
 
         rows_of = {wid: rows for wid, rows, _ in strips}
         names = list(self.walls)
@@ -893,13 +903,22 @@ class _TurnFill:
             i, j = _same_rows([a, b])
             if len(i) > 1 and not len(i) == len(a) == len(b):
                 self.shared[(one, 1)], self.shared[(two, 0)] = i, j
-        if not folded(False) or not folded(True) or not self.shared:
+        if settled():
             return
-        same = dict(zip(names, _same_rows([rows_of[wid] for wid in names])))
-        if len(same[names[0]]) > 1:
-            self.shared = {key: same[key[0]] for one, two in joints for key in ((one, 1), (two, 0))}
-            if folded(False):
-                self.straight = True
+        if self.shared:
+            same = dict(zip(names, _same_rows([rows_of[wid] for wid in names])))
+            if len(same[names[0]]) > 1:
+                self.shared = {key: same[key[0]] for one, two in joints for key in ((one, 1), (two, 0))}
+                if settled():
+                    return
+        for self.straight in (False, True):
+            self.columns = {}
+            for wid, rows, columns in strips:
+                other = sorted(range(1, 2 * columns + 1), key=lambda c, n=columns: (abs(c - n), -c))
+                self.columns[wid] = next((c for c in other if not folded(wid, rows, c)), 0)
+            if all(self.columns.values()):
+                return
+        self.columns = {}                                    # (the mesh is refused, by its inverted element)
 
     def _row(self, r: float) -> Tuple[np.ndarray, np.ndarray]:
         if r not in self._rows:

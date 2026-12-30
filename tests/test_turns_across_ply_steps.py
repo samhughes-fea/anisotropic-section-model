@@ -1,4 +1,4 @@
-"""Turns thicker than the mid-line's bend whose walls differ in plies (D6 SM-056)."""
+"""Turns thicker than the mid-line's bend whose walls differ in plies (D6 SM-056), or whose elements fold (D6 SM-057)."""
 from __future__ import annotations
 
 import numpy as np
@@ -70,3 +70,19 @@ def test_thickness_derivatives_across_the_change(laminate, ply):
 
     h = 1e-6
     np.testing.assert_allclose(dK, (stiffness(h) - stiffness(-h)) / (2 * h), rtol=0.0, atol=1e-4 * np.abs(dK).max())
+
+
+def test_a_wall_of_a_turn_takes_the_elements_that_fit():
+    """A section that was refused as "inverted" with every number of elements along its walls but one."""
+    lower = [(0, 0), (.162, -.027), (.309, -.029), (.442, -.026), (.56, -.024), (.664, -.022), (.754, -.021), (.83, -.022), (.892, -.021),
+             (.94, -.019), (.973, -.017), (.993, -.016), (1, -.015)]
+    upper = [(1, .015), (.993, .016), (.973, .02), (.94, .026), (.892, .036), (.83, .051), (.754, .071), (.664, .099), (.56, .136),
+             (.442, .184), (.309, .245), (.162, .274), (0, .004)]
+    P, t = lower + upper, 0.0285
+    section = MidlineGeometry({i + 1: p for i, p in enumerate(P)}, [MidlineWall(i + 1, i + 1, (i + 1) % len(P) + 1, 1) for i in range(len(P))])
+    skin = {1: WallLaminate(2 * list(WallLaminate.isotropic(40e9, 0.3, 0.5 * t).lcm_plies), offset=0.5 * t)}
+    meshes = {n: SectionMesh.from_thin_walled(section, skin, elements_along=n) for n in (1, 2, 3, 4, 8)}
+    assert all(len(set(m.stations)) != n * len(P) for n, m in meshes.items() if n in (2, 3))
+    S = np.array([np.linalg.inv(SolidSectionAnalysis(meshes[n]).stiffness).diagonal() for n in (2, 3, 4, 8)])
+    assert np.all(np.diff(S, axis=0) > 0.0)                                            # softer with every refinement
+    np.testing.assert_allclose(S[2], S[3], rtol=0.011)
