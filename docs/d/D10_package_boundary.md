@@ -29,6 +29,36 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.27 (unreleased): a pretwist coupling with the warping solved
+
+Theory in [R9](../r/R9_pretwist_taper.md) section 3.10. New optional fields on `SectionAnalysis`:
+
+- `pretwist_rate`: `dK/dk_Z` (6 x 6, symmetric) at zero pretwist, in B on `axes.STRAINS` about the origin, `k_Z` about `+Z`,
+  in the units of `stiffness` times m/rad. Built by `from_solid(pretwist_rate=True)` (two more solves), `None` otherwise, and
+  always `None` on a thin-walled section.
+- `taper_in_fixed_axes`: the argument `with_pretwist` was given when it applied the rate.
+- `pretwist_softening`: `b` [m²] in $GJ/(1 + b k^2)$, the fall of the torsional stiffness of the section solved with a small
+  twist, which `with_pretwist` leaves out. It warns where `b k^2` is above 0.05.
+
+`with_pretwist(rate, taper_in_fixed_axes=None)` uses the rate where the section has one. A section without one gives the same
+numbers as before. What a beam code has to know:
+
+- The term in the square of the rate, on the twist diagonal, is an estimate (R9.17) and not `k^2 int E r^4 dA`: 1/7 of it on a square
+  bar, 1/3.4 on a 2:1 rectangle, all of it on thin open walls. It is not the coupling's ratio, nor its square. Do not rebuild it from
+  `pretwist_rate`; take it from `with_pretwist`.
+
+- The rate has shear rows, which a taper from cuts in fixed axes partly holds already. Pass `taper_in_fixed_axes=True` with such
+  a taper, `False` with one from cuts that turn with the section or with none. Left out, a section with both warns.
+- With Benscoter data, GBT matrices, a mode basis, thermal loads or damping it raises: the rate of their rows is not derived. A
+  2D section always has Benscoter data unless it is built with `from_solid(pretwist_rate=True, benscoter=False)`.
+- Do not convert `pretwist_rate` to other axes and back in part: a code that maps a section field by field leaves it in B, where
+  `with_pretwist` reads it.
+- **Layup derivatives** ([R8](../r/R8_layup_derivatives.md) section 3.22). `solid_section_derivative(pretwist_rate=True)` fills
+  `pretwist_rate` on the `SectionDerivative` and on the `section_analysis_derivative`, whose
+  `with_pretwist(sa, rate, taper_in_fixed_axes)` is the derivative of `sa.with_pretwist(rate, taper_in_fixed_axes)`. The
+  pretwisted section is no longer linear in the section, so a code that fills a copy of it with derivative matrices and
+  pretwists that copy must use this method for a section that carries a `pretwist_rate`; the copy would add the section's own rate.
+
 ### v3.25 (0.25.0): the surface a thicker ply keeps in place
 
 Theory in [R8](../r/R8_layup_derivatives.md) section 2 (A1). `LayupParameter` takes one more optional

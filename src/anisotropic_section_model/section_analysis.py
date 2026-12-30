@@ -65,7 +65,7 @@ __all__ = ["B_FRAME", "CLASSICAL_INDEX", "MASS_KEYS", "SECTION_API_VERSION", "SE
            "SectionHygrothermal"]
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 25)
+SECTION_API_VERSION: Tuple[int, int] = (3, 27)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -196,6 +196,7 @@ _FIELD_MAPS = {
                                                                 force_map=_q(_T6, b)),
     "hygrothermal": lambda h, b: None if h is None else {k: v._mapped(_q(_T6, b)) for k, v in h.items()},
     "damping": lambda A, b: None if A is None else _mat(A, _T6, None, b),
+    "pretwist_rate": lambda A, b: _mat(A, _T6, None, b),
 }
 
 
@@ -270,6 +271,89 @@ class SectionHygrothermal:
     def _mapped(self, Q: np.ndarray) -> "SectionHygrothermal":
         return SectionHygrothermal(Q @ np.asarray(self.free_strains, dtype=np.float64),
                                    Q @ np.asarray(self.forces, dtype=np.float64))
+
+
+def _warn_taper_axes(stacklevel: int) -> None:
+    warnings.warn(
+        "this section has both a taper and a pretwist from its solved pretwist_rate. A taper from cuts in fixed axes already "
+        "holds the rigid part of the pretwist's shear coupling, which is now counted twice. Give "
+        "with_pretwist(rate, taper_in_fixed_axes=True) for such a taper, or False if its cuts turn with the section",
+        UserWarning, stacklevel=stacklevel)
+
+
+def _axial_sums(points):
+    """``(S, h4, rows)`` of the axial quadrature: ``S = int E b b^T`` with ``b = (1, Y, -X, r^2)``, ``int E r^4`` and the
+    rigid shear rows ``int E a r'^T`` per unit pretwist, ``a = (1, Y, -X)`` and ``r' = (-Y, X)``. All are linear in the
+    quadrature, so a derivative's points give the derivatives."""
+    X, Y, wE = np.asarray(points, dtype=np.float64).T
+    b = np.stack([np.ones_like(X), Y, -X, X * X + Y * Y])
+    S = (b * wE) @ b.T
+    return S, (b[:3] * wE) @ np.stack([-Y, X]).T
+
+
+def _warped_part(share, I_min, I_max):
+    """The part of the helical twist stiffness, extension and bending free, that the turning warping leaves
+    (R9.17): ``s^(2 - m (5/2 - m))`` with ``m = sqrt(I_min / I_max)`` and ``s`` the part of the
+    extension-twist coupling that is left. A fit to solved rectangles, 0 for a round section and 1 for thin open walls."""
+    if not 0.0 < share.real < 1.0:
+        return 0.0 if share.real <= 0.0 else 1.0
+    m = np.sqrt(I_min / I_max) if I_min.real > 0.0 else 0.0
+    return share ** (2.0 - m * (2.5 - m))
+
+
+def _pretwist_twist(K, K1, S):
+    """``(C1, twist)``: the rate of the classical stiffness, and the twist stiffness per square of the pretwist
+    (R9.17), from the 6 x 6 ``K``, its rate ``K1`` and ``S`` of ``_axial_sums``. Written for complex steps too."""
+    cl = list(CLASSICAL_INDEX)
+    # the classical stiffness takes the whole rate through the strains P of a shear-rigid beam: a
+    # taper adds nothing to it
+    F = np.linalg.inv(K)
+    C = np.linalg.inv(F[np.ix_(cl, cl)])
+    P = F[:, cl] @ C
+    C1 = P.T @ K1 @ P
+    # what the coupling takes from a beam free to stretch and bend, so that it loses no torsional stiffness
+    c = C1[:3, 3]
+    taken = c @ np.linalg.solve(C[:3, :3], c)
+    # the helical fibres' stiffness beyond that, times the part the warping leaves
+    A = S[0, 0]
+    Y, X = S[0, 1] / A, -S[0, 2] / A
+    I_X, I_Y, I_XY = S[1, 1] - A * Y * Y, S[2, 2] - A * X * X, -S[1, 2] - A * X * Y
+    mean, root = 0.5 * (I_X + I_Y), np.sqrt((0.5 * (I_X - I_Y)) ** 2 + I_XY**2)
+    helical = S[3, 3] - S[3, :3] @ np.linalg.solve(S[:3, :3], S[:3, 3])
+    # the fibres turn about the beam axis and the section twists about its shear centre, (-P[1, 3], P[0, 3]): their
+    # levers to the centroid stretch the section evenly, with no part for the warping to take
+    lever = X * (X + P[1, 3]) + Y * (Y - P[0, 3])
+    share = (c[0] - A * lever) / (2.0 * mean)
+    return C1, taken + _warped_part(share, mean - root, mean + root) * helical
+
+
+def _pretwist_change(sa, k: float, taper_in_fixed_axes: bool, d=None):
+    """``(dK, dC)``: what ``with_pretwist(k)`` adds to the 6 x 6 and the classical stiffness by the solved
+    ``pretwist_rate`` (R9 section 3.10), frame B. With ``d`` (the ``SectionAnalysisDerivative`` of ``sa``) also their
+    derivatives, ``(dK, dC, ddK, ddC)``."""
+    K, K1 = np.asarray(sa.stiffness, dtype=np.float64), np.asarray(sa.pretwist_rate, dtype=np.float64)
+    S, rows = _axial_sums(sa.axial_points)
+
+    def add(K1, C1, rows, twist):
+        dK, dC = k * K1, k * C1
+        if taper_in_fixed_axes:
+            dK[2:5, :2] -= k * rows
+            dK[:2, 2:5] -= k * rows.T
+        dK[5, 5] += k * k * twist
+        dC[3, 3] += k * k * twist
+        return 0.5 * (dK + dK.T), 0.5 * (dC + dC.T)
+
+    C1, twist = _pretwist_twist(K, K1, S)
+    out = add(K1, C1, rows, twist)
+    if d is None:
+        return out
+    dK1 = np.asarray(d.pretwist_rate, dtype=np.float64)
+    dS, drows = _axial_sums(d.axial_points)
+    # a complex step: exact to round-off, whatever the scale of the design variable
+    dK = np.asarray(d.stiffness, dtype=np.float64)
+    h = 1e-20 / max(np.abs(dK).max() / np.abs(K).max(), np.abs(dS).max() / np.abs(S).max(), 1e-300)
+    dC1, dtwist = (np.imag(x) / h for x in _pretwist_twist(K + 1j * h * dK, K1 + 1j * h * dK1, S + 1j * h * dS))
+    return (*out, *add(dK1, dC1, drows, dtwist))
 
 
 def _hygrothermal_fields(analysis, loads: Optional[Mapping[str, Any]]) -> Optional[Dict[str, SectionHygrothermal]]:
@@ -469,6 +553,20 @@ class SectionAnalysis:
         station's fields, and a GBT beam on ``K + (x - x_s) K_x`` meets the first-order
         tapered equation (R5 section 3.9; contract v3.15). ``None`` otherwise. ``with_pretwist``
         and ``with_curvature`` leave them unchanged.
+    pretwist_rate : ndarray (6, 6) or None
+        ``dK/dk_Z`` at zero pretwist: how ``stiffness`` changes per unit rate about ``+Z``
+        [rad/m] with the section's warping and in-plane deformation solved, on ``axes.STRAINS``
+        about the origin, in the units of ``stiffness`` times m/rad (R9 section 3.10; contract
+        v3.27). ``with_pretwist`` then uses it in place of the helical fibres' coupling. Built on
+        request (``from_solid(pretwist_rate=True)``); ``None`` otherwise, and always ``None`` on a
+        thin-walled section.
+    taper_in_fixed_axes : bool or None
+        The argument ``with_pretwist`` was given when it applied ``pretwist_rate``; ``None`` if it was
+        not given or no rate was applied (contract v3.27).
+    pretwist_softening : float or None
+        ``b`` [m^2] in ``G J / (1 + b k^2)``, how the torsional stiffness of the section solved with
+        a small twist ``k`` falls (R9 section 3.10; contract v3.27). Built with ``pretwist_rate``.
+        ``with_pretwist`` only warns by it. Negative where the twist stiffens.
     """
 
     stiffness: npt.NDArray[np.float64]
@@ -509,6 +607,9 @@ class SectionAnalysis:
     gbt_stiffness_rate: Optional[npt.NDArray[np.float64]] = None
     gbt_mass_rate: Optional[npt.NDArray[np.float64]] = None
     gbt_ends: Optional[Tuple["GBTFields", "GBTFields"]] = None
+    pretwist_rate: Optional[npt.NDArray[np.float64]] = None
+    taper_in_fixed_axes: Optional[bool] = None
+    pretwist_softening: Optional[float] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -942,7 +1043,8 @@ class SectionAnalysis:
                    mode_basis_geometric_tensor: bool = False,
                    mode_basis_brazier: bool = False,
                    mode_basis_description: str = "carried",
-                   mode_basis_warping: Optional[int] = None) -> "SectionAnalysis":
+                   mode_basis_warping: Optional[int] = None,
+                   pretwist_rate: bool = False, benscoter: bool = True) -> "SectionAnalysis":
         """From a ``SolidSectionAnalysis`` (a section meshed in 2D; its engine-frame matrices,
         converted to B). Carries the 6 x 6, classical stiffness, centres, ``E Gamma``, mass,
         second-order terms, axial quadrature and the Benscoter (restrained warping) data; no
@@ -985,7 +1087,16 @@ class SectionAnalysis:
         When a material of the mesh carries loss factors, ``damping`` is the section's loss
         stiffness (``SolidSectionAnalysis.damping_matrix``) and ``mode_basis.damping`` the
         basis' one (contract v3.9).
+
+        ``pretwist_rate=True`` fills ``SectionAnalysis.pretwist_rate``
+        (``SolidSectionAnalysis.pretwist_rate``, two more solves), with which ``with_pretwist``
+        gives the right first-order coupling (contract v3.27). It raises on a section solved with
+        its twist or with taper rates. ``with_pretwist`` cannot carry the Benscoter data along and raises
+        where the section has them: ``benscoter=False`` leaves them out (``None``), for beams without
+        restrained warping.
         """
+        if not benscoter and not pretwist_rate:
+            raise ValueError("benscoter=False is for with_pretwist by the solved rate: it needs pretwist_rate=True")
         K_gbt = M_gbt = G_gbt = mom = brazier = None
         basis = None
         hygro = _hygrothermal_fields(analysis, hygrothermal)
@@ -1032,10 +1143,10 @@ class SectionAnalysis:
             dict(analysis.mass_properties),
             "solid",
             None if section_id is None else int(section_id),
-            benscoter_stiffness=np.array(analysis.benscoter_stiffness, dtype=np.float64),
-            warping_inertia=float(analysis.warping_inertia),
+            benscoter_stiffness=np.array(analysis.benscoter_stiffness, dtype=np.float64) if benscoter else None,
+            warping_inertia=float(analysis.warping_inertia) if benscoter else 0.0,
             geometric_terms=np.array(analysis.geometric_terms, dtype=np.float64),
-            benscoter_geometric_terms=analysis.benscoter_geometric_terms,
+            benscoter_geometric_terms=analysis.benscoter_geometric_terms if benscoter else None,
             axial_points=analysis.axial_points,
             gbt_modes=int(gbt_modes),
             gbt_stiffness=K_gbt,
@@ -1053,6 +1164,8 @@ class SectionAnalysis:
             hygrothermal=hygro,
             damping=np.array(analysis.damping_matrix, dtype=np.float64) if getattr(analysis, "has_damping", False)
             else None,
+            pretwist_rate=np.array(analysis.pretwist_rate, dtype=np.float64) if pretwist_rate else None,
+            pretwist_softening=float(analysis.pretwist_softening) if pretwist_rate else None,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
@@ -1116,7 +1229,7 @@ class SectionAnalysis:
         off = np.abs(K - np.diag(np.diag(K)))
         return bool(np.any(off > 1e-12 * np.where(d > 0, d, 1.0)))
 
-    def with_pretwist(self, rate: float) -> "SectionAnalysis":
+    def with_pretwist(self, rate: float, taper_in_fixed_axes: Optional[bool] = None) -> "SectionAnalysis":
         """This section on a beam pretwisted at ``rate`` (rad/m, about ``+Z``, right-handed in
         B): the helical-fibre coupling added.
 
@@ -1141,6 +1254,22 @@ class SectionAnalysis:
         walls whose plies are not balanced. Such a section warns: solve it with
         ``initial_curvature`` instead.
 
+        **With a solved rate.** A section that carries ``pretwist_rate``
+        (``from_solid(pretwist_rate=True)``) has the warping in it, and ``k * pretwist_rate``
+        replaces the first line above. The second becomes an estimate (R9.17), within 10 % of the solved
+        section on solid rectangles and thin open walls, that never lowers the torsional
+        stiffness with extension and bending free. On a thin closed cell the solved section also softens (R9 section 3.10). A section with Benscoter data, GBT matrices, a mode
+        basis or third-order data raises: the rate of their own rows is not derived. Build it with
+        ``from_solid(pretwist_rate=True, benscoter=False)``.
+
+        The solved rate also couples shear with extension and bending. A taper from cuts in
+        fixed axes already holds the rigid part of that coupling, ``k int E a_j r'_g dA`` with
+        ``r' = k (-Y, X)``, since such cuts show the section turning.
+        ``taper_in_fixed_axes=True`` leaves that part out here; ``False`` adds the whole rate, for a
+        section without a taper or with one from cuts that turn with the section. If it is not given, the
+        whole rate is added, with a warning where the section also has a taper. Without a
+        ``pretwist_rate`` no shear rows are added, so ``False`` raises.
+
         A section that already carries a pretwist (``pretwist``, from an earlier call) is
         refused: a second call would add the coupling again, and the coupling is not linear in
         the rate. Apply the total rate once to the uncorrected section.
@@ -1161,10 +1290,42 @@ class SectionAnalysis:
                 f"{self.initial_curvature[2]:g} 1/m); with_pretwist would count it twice")
         if self.axial_points is None:
             raise ValueError("pretwist needs the section's axial_points (a section with area and inertias)")
+        if self.pretwist_rate is not None:
+            return self._pretwist_solved(float(rate), taper_in_fixed_axes)
+        if taper_in_fixed_axes is False:
+            raise ValueError("taper_in_fixed_axes=False asks for the shear rows of the pretwist, which only a section with "
+                             "a pretwist_rate has (SectionAnalysis.from_solid(pretwist_rate=True))")
         self._warn_pretwist()
         # the engine twist rate about x is -rate (engine x = Z, a reflection of B)
         out = _convert(_convert(self, False)._pretwist_engine(-float(rate)), True)
         return dataclasses.replace(out, pretwist=float(rate))
+
+    def _pretwist_solved(self, k: float, taper_in_fixed_axes: Optional[bool]) -> "SectionAnalysis":
+        """``with_pretwist`` from the solved ``pretwist_rate`` (R9 section 3.10), in frame B."""
+        carried = [what for what, x in (("Benscoter data", self.benscoter_stiffness),
+                                        ("GBT matrices", self.gbt_stiffness), ("a mode basis", self.mode_basis),
+                                        ("third-order data", self.third_order_stiffness)) if x is not None]
+        if carried:
+            raise NotImplementedError(
+                f"with_pretwist by the solved pretwist_rate on a section with {' and '.join(carried)}: the rate of their own "
+                "rows is not derived, and the 6 x 6 alone would not match them. Build the section without them "
+                "(from_solid(pretwist_rate=True, benscoter=False)), or for a mode basis solve it with initial_curvature=(0, 0, rate)")
+        if self.tapered and taper_in_fixed_axes is None:
+            _warn_taper_axes(4)
+        dK, dC = _pretwist_change(self, k, bool(taper_in_fixed_axes))[:2]
+        K, C = self.stiffness + dK, self.classical_stiffness + dC
+        if np.linalg.eigvalsh(K)[0] <= 0.0 or np.linalg.eigvalsh(C)[0] <= 0.0:
+            raise ValueError(f"the pretwist rate {k:g} rad/m is too fast for the first-order pretwist_rate: the stiffness is no "
+                             "longer positive. Solve the section with initial_curvature=(0, 0, rate)")
+        softer = 0.0 if self.pretwist_softening is None else self.pretwist_softening * k * k
+        if softer > 0.05:
+            warnings.warn(
+                f"at a pretwist of {k:g} rad/m the walls of this section distort: in a long beam of that twist its torsional "
+                f"stiffness is about {100.0 * softer / (1.0 + softer):.0f} % lower, and with_pretwist leaves this out (R9 section 3.10). "
+                "Webs, ribs and the beam's ends hold the shape; where nothing does, solve the section with initial_curvature=(0, 0, rate)",
+                UserWarning, stacklevel=3)
+        return dataclasses.replace(self, stiffness=K, classical_stiffness=C, pretwist=k,
+                                   taper_in_fixed_axes=taper_in_fixed_axes)
 
     def _warn_pretwist(self) -> None:
         """Warn where ``with_pretwist`` leaves out more than about 5 % (D6 SA-005): the warping's
@@ -1194,8 +1355,8 @@ class SectionAnalysis:
         warnings.warn(
             f"with_pretwist makes the extension-twist coupling of this section too large: it is {why} "
             "(D6 SA-005). For example, it is 2.5 times too large on a closed box twice as wide as deep and 6 times on a square "
-            "bar; a round section should have none. Solve the section with initial_curvature=(0, 0, rate) instead. "
-            "A 2D mesh is right for any plies. ThinWalledSectionAnalysis is within about 5 % on open sections, and on "
+            "bar; a round section should have none. The untwist under tension is too large by the same factor; the torsional stiffness hardly changes. Solve the section with initial_curvature=(0, 0, rate) instead. "
+            "A 2D mesh is right for any plies, and SectionAnalysis.from_solid(pretwist_rate=True, benscoter=False) lets with_pretwist use its rate. ThinWalledSectionAnalysis is within about 5 % on open sections, and on "
             "closed ones with isotropic or 0/90 plies; with other plies round a closed cell its rigid corners make "
             'the coupling up to 45 % too small, and solid.WallMesh with corners="straining" is within about 2 %',
             UserWarning, stacklevel=3)
@@ -1336,6 +1497,8 @@ class SectionAnalysis:
             from anisotropic_section_model.gbt_alignment import _warn_open_taper
 
             _warn_open_taper()
+        if self.pretwist is not None and self.pretwist_rate is not None and self.taper_in_fixed_axes is None:
+            _warn_taper_axes(3)
 
         def add(K):
             if K is None:

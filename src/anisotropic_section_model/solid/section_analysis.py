@@ -1471,6 +1471,47 @@ class SolidSectionAnalysis:
         K = np.linalg.inv(self._solution["flexibility"][np.ix_(CLASSICAL, CLASSICAL)])
         return 0.5 * (K + K.T)
 
+    @cached_property
+    def _pretwist_pair(self) -> Tuple[float, "SolidSectionAnalysis", "SolidSectionAnalysis"]:
+        """``(h, plus, minus)``: this section twisted at ``+-h``, whose difference is ``pretwist_rate``."""
+        kX, kY, kZ = self.initial_curvature
+        if kZ:
+            raise ValueError(f"this section was solved with its pretwist (initial_curvature k_Z = {kZ:g} 1/m): pretwist_rate "
+                             "is the rate from a section without one")
+        if self.taper_rates is not None:
+            raise NotImplementedError("pretwist_rate of a section solved with taper_rates or material rates is not derived: "
+                                      "solve it with initial_curvature=(0, 0, rate) as well")
+        # central difference with k times the section size at 1e-4. The next term is not (k size)^2 but that over the
+        # softest distortion of a closed cell, so the step is small; round-off is 1e-12 / 1e-4
+        h = 1e-4 / float(np.abs(self.mesh.nodes).max())
+        plus, minus = (SolidSectionAnalysis(self.mesh, initial_curvature=(kX, kY, s * h)) for s in (1.0, -1.0))
+        return h, plus, minus
+
+    @cached_property
+    def _pretwist_rate(self) -> npt.NDArray[np.float64]:
+        h, plus, minus = self._pretwist_pair
+        R = (plus.stiffness - minus.stiffness) / (2.0 * h)
+        return np.asarray(0.5 * (R + R.T))
+
+    @property
+    def pretwist_rate(self) -> npt.NDArray[np.float64]:
+        """``dK/dk_Z`` (6, 6) at zero pretwist, on ``STRAINS``: the change of ``stiffness`` per unit
+        rate [rad/m] at which the section turns about ``+Z`` of frame B (``initial_curvature``'s ``k_Z``),
+        the warping solved for it (R9 section 3.10). Costs two solves the first time. For an isotropic
+        section about its centroid the extension-twist entry is ``E (I_p - J_t)`` in size.
+        """
+        return self._pretwist_rate.copy()
+
+    @cached_property
+    def pretwist_softening(self) -> float:
+        """``b`` [m^2] in ``G J / (1 + b k^2)``: how the torsional stiffness, shear free and extension and bending
+        held, falls with a small twist ``k`` [rad/m] of the section (R9 section 3.10). Large on thin closed cells, whose
+        walls bend as their stresses turn; negative where the twist stiffens. From the solves of ``pretwist_rate``."""
+        h, plus, minus = self._pretwist_pair
+        cl = [0, 1, 2, 5]
+        J = [float(np.linalg.inv(np.linalg.inv(a.stiffness)[np.ix_(cl, cl)])[3, 3]) for a in (self, plus, minus)]
+        return (J[0] - 0.5 * (J[1] + J[2])) / (h * h * J[0])
+
     @property
     def has_damping(self) -> bool:
         """True when a material of the mesh carries loss factors (``SolidMaterial.damping``)."""

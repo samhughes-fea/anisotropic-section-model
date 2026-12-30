@@ -554,7 +554,8 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
                              mode_basis: Optional[str] = None, mode_basis_modes: int = 0,
                              hygrothermal: Optional[Mapping[str, Any]] = None,
                              mode_basis_geometric: bool = False,
-                             prestress_loads: Optional[Mapping[str, Any]] = None) -> SectionDerivative:
+                             prestress_loads: Optional[Mapping[str, Any]] = None,
+                             pretwist_rate: bool = False) -> SectionDerivative:
     """Exact derivatives of a ``SolidSectionAnalysis`` for a ply-angle, ply-thickness or ply-tilt
     (``TiltParameter``) ``param``.
 
@@ -587,6 +588,9 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
     derivatives of the free beam strains and forces, ``hygrothermal_derivative``), which
     ``section_analysis_derivative`` passes on (contract v3.17). Every geometry is exact:
     straight, curved, twisted and tapered, to first or second order.
+
+    ``pretwist_rate=True`` also gives the derivative of ``SolidSectionAnalysis.pretwist_rate``: the same central
+    difference of the exact derivatives of its two sections (contract v3.27).
     """
     from dataclasses import replace
 
@@ -610,6 +614,10 @@ def solid_section_derivative(an, param: LayupParameter, benscoter: bool = False,
             out[str(name)] = SectionHygrothermal(np.array(h.free_strains, dtype=np.float64),
                                                  np.array(h.forces, dtype=np.float64))
         d = replace(d, hygrothermal=out)
+    if pretwist_rate:
+        h, plus, minus = an._pretwist_pair
+        dK = [_solid_section_derivative(a, param, False, False).stiffness for a in (plus, minus)]
+        d = replace(d, pretwist_rate=(dK[0] - dK[1]) / (2.0 * h))
     return derivative_to_b(d)
 
 

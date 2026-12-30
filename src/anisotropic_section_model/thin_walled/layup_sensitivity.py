@@ -49,7 +49,7 @@ section_analysis_derivative.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
@@ -216,6 +216,8 @@ class SectionDerivative:
     #: ``"B"`` as ``section_derivative`` and ``solid_section_derivative`` hand it out (contract
     #: v3); ``"engine"`` inside the solvers
     frame: str = "engine"
+    #: ``d pretwist_rate`` (6, 6) when ``solid_section_derivative`` was asked for it; ``None`` otherwise
+    pretwist_rate: Optional[npt.NDArray[np.float64]] = None
 
 
 def _assemble(an, laws: Dict[int, np.ndarray]) -> Dict[str, np.ndarray]:
@@ -1073,6 +1075,11 @@ class SectionAnalysisDerivative:
     same ``mode_basis`` and ``hygrothermal`` arguments as ``SectionAnalysis.from_solid``
     (contract v3.17). A section solved with ``initial_curvature`` or ``taper_rates`` has every
     field exactly, its taper and turning frame in.
+
+    ``pretwist_rate`` is the derivative of the section's ``pretwist_rate``, filled when the
+    ``solid_section_derivative`` was asked for it (contract v3.27). ``with_pretwist`` needs it: the pretwisted section is not
+    linear in the section then, and a copy of the section filled with this derivative must not be
+    pretwisted instead.
     """
 
     parameter: LayupParameter
@@ -1090,6 +1097,29 @@ class SectionAnalysisDerivative:
     mode_basis: Optional[Any] = None
     hygrothermal: Optional[Dict[str, Any]] = None
     frame: str = "B"
+    pretwist_rate: Optional[npt.NDArray[np.float64]] = None
+
+    def with_pretwist(self, sa, rate: float, taper_in_fixed_axes: Optional[bool] = None) -> "SectionAnalysisDerivative":
+        """The derivative of ``sa.with_pretwist(rate, taper_in_fixed_axes)`` (R8 section 3.22).
+
+        ``sa`` is the section this derivative belongs to, without the pretwist and with its ``pretwist_rate``
+        (contract v3.27); mass, second-order terms and axial points do not change. For a section without a ``pretwist_rate``
+        the pretwist is linear in the matrices and the ``axial_points``, so a beam code forms it from this derivative's own.
+        """
+        from anisotropic_section_model.section_analysis import _pretwist_change
+
+        if not rate:
+            return self
+        if sa.pretwist_rate is None:
+            raise ValueError("the section has no pretwist_rate: its pretwist is linear in the stiffness and the axial_points, so "
+                             "add int dE a r^2 dA and int dE r^4 dA from this derivative's axial_points")
+        if self.pretwist_rate is None or self.axial_points is None:
+            raise ValueError("this derivative has no pretwist_rate: take it with solid_section_derivative(pretwist_rate=True)")
+        if self.frame != "B":
+            raise ValueError(f"with_pretwist takes a derivative in frame B; this one is in frame {self.frame!r}")
+        sa.with_pretwist(rate, taper_in_fixed_axes)         # refuses and warns as the section does
+        ddK, ddC = _pretwist_change(sa, float(rate), bool(taper_in_fixed_axes), self)[2:]
+        return replace(self, stiffness=self.stiffness + ddK, classical_stiffness=self.classical_stiffness + ddC)
 
 
 def _check_named(sa, d: SectionDerivative) -> None:
@@ -1156,6 +1186,8 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
         kw["geometric_terms"] = np.array(d.geometric_terms, dtype=np.float64, copy=True)
     if d.damping is not None:
         kw["damping"] = np.array(d.damping, dtype=np.float64, copy=True)
+    if d.pretwist_rate is not None:
+        kw["pretwist_rate"] = np.array(d.pretwist_rate, dtype=np.float64, copy=True)
     _check_named(sa, d)
     kw["mode_basis"], kw["hygrothermal"] = d.mode_basis, d.hygrothermal
     if d.gbt_stiffness is not None:
