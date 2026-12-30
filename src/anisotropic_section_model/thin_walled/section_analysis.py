@@ -402,6 +402,11 @@ class ThinWalledSectionAnalysis:
                 if hoop == "restrained":
                     raise NotImplementedError('initial_curvature needs hoop="deformable" or "free": the walls of a '
                                               "curved or twisted beam bend round the section")
+                along = section.tangent(section.walls[0])
+                if all(abs(float(along[0] * t[1] - along[1] * t[0])) < 1e-6 for t in map(section.tangent, section.walls)):
+                    raise ValueError(f"section {section.section_id}: all walls are on one line and carry no shear across it, so its "
+                                     "6 x 6 on a curved or twisted beam is round-off. Use a 2D mesh (solid.SectionMesh) with "
+                                     "initial_curvature, or the straight section with SectionAnalysis.with_pretwist")
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
         used = {w.laminate_id for w in section.walls}
