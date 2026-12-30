@@ -869,9 +869,24 @@ class _TurnFill:
         self._rows: Dict[float, Tuple[np.ndarray, np.ndarray]] = {}
         #: whether the turn's elements have straight sides (``settle``)
         self.straight = False
+        #: ``{(wall id, 0 at its start or 1 at its end): the numbers of its rows that lie on rows of the next wall}``
+        #: where the plies change (``settle``)
+        self.shared: Dict[Tuple[int, int], List[int]] = {}
 
     def settle(self, strips: Sequence[Tuple[int, np.ndarray, int]]) -> None:
-        """Take straight sides if an element of the turn is inverted without them; ``strips``: each wall's id, rows and columns."""
+        """Take straight sides if an element of the turn is inverted without them; ``strips``: each wall's id, rows and columns.
+
+        Where the plies change from one wall to the next, the line between them is bent alike for both: between two
+        rows that both have it is one parabola (one straight line, with straight sides), which the elements of either side follow exactly.
+        """
+        rows_of = {wid: rows for wid, rows, _ in strips}
+        names = list(self.walls)
+        for one, two in zip(names, names[1:]):
+            a, b = rows_of[one], rows_of[two]
+            same = np.abs(a[:, None] - b[None]) <= 1e-9 * max(np.ptp(a), np.ptp(b))
+            if (len(a) != len(b) or not np.all(np.diag(same))) and same.sum() > 1:
+                i, j = np.nonzero(same)
+                self.shared[(one, 1)], self.shared[(two, 0)] = i.tolist(), j.tolist()
         self.straight = any(_folded(*_structured_q8(self.place(wid, rows), columns, len(rows) - 1)) for wid, rows, columns in strips)
 
     def _row(self, r: float) -> Tuple[np.ndarray, np.ndarray]:
@@ -892,6 +907,20 @@ class _TurnFill:
         g = (f - frac[k]) / (frac[k + 1] - frac[k])
         return (1.0 - g) * pts[k] + g * pts[k + 1]
 
+    def _bend(self, rows: np.ndarray, shared: Sequence[int], j: float, r: float, f: float) -> np.ndarray:
+        """From the point at offset ``r`` (row coordinate ``j``) of the line at fraction ``f`` to that line's
+        parabola, or chord, between the ``shared`` rows on either side."""
+        i = int(np.clip(np.searchsorted(shared, j, side="right") - 1, 0, len(shared) - 2))
+        if not shared[i] <= j <= shared[i + 1]:
+            return np.zeros(2)
+        lo, hi = rows[shared[i]], rows[shared[i + 1]]
+        g = (r - lo) / (hi - lo)
+        first, middle, last = (self.at(x, f) for x in (lo, 0.5 * (lo + hi), hi))
+        line = (1.0 - g) * first + g * last
+        if not self.straight:
+            line = line + 4.0 * g * (1.0 - g) * (middle - 0.5 * (first + last))
+        return line - self.at(r, f)
+
     def place(self, wall_id: int, rows: np.ndarray):
         """The ``(u, v)`` map of a wall's strip, as ``from_thin_walled``'s ``place`` gives it."""
         k = self.walls[wall_id]
@@ -899,6 +928,9 @@ class _TurnFill:
         def at(u, v):
             r = np.interp(v * (len(rows) - 1), np.arange(len(rows)), rows)
             p = self.at(r, self.s[k] + u * (self.s[k + 1] - self.s[k]))
+            for end, share in ((0, 1.0 - u), (1, u)):
+                if share > 0.0 and (wall_id, end) in self.shared:
+                    p = p + share * self._bend(rows, self.shared[(wall_id, end)], v * (len(rows) - 1), r, self.s[k + end])
             return p[0], p[1]
         return at
 
