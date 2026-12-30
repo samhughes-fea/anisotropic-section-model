@@ -41,6 +41,10 @@ Theory in [R9](../r/R9_pretwist_taper.md) section 3.10. New optional fields on `
 `with_pretwist(rate, taper_in_fixed_axes=None)` uses the rate where the section has one. A section without one gives the same
 numbers as before. What a beam code has to know:
 
+- The term in the square of the rate, on the twist diagonal, is an estimate (R9.17) and not `k^2 int E r^4 dA`: 1/7 of it on a square
+  bar, 1/3.4 on a 2:1 rectangle, all of it on thin open walls. It is not the coupling's ratio, nor its square. Do not rebuild it from
+  `pretwist_rate`; take it from `with_pretwist`.
+
 - The rate has shear rows, which a taper from cuts in fixed axes partly holds already. Pass `taper_in_fixed_axes=True` with such
   a taper, `False` with one from cuts that turn with the section or with none. Left out, a section with both warns.
 - With Benscoter data, GBT matrices, a mode basis, thermal loads or damping it raises: the rate of their rows is not derived. A

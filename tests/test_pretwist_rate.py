@@ -131,6 +131,39 @@ def test_warns_where_the_taper_may_count_twice(case):
         s.with_pretwist(1e-3, taper_in_fixed_axes=False).with_taper(taper)
 
 
+def _moved(mesh, by, angle):
+    c, n = np.cos(angle), np.sin(angle)
+    return dataclasses.replace(mesh, nodes=mesh.nodes @ np.array([[c, n], [-n, c]]) + np.array(by))
+
+
+def _channel():
+    g = MidlineGeometry({1: (0.1, 0.05), 2: (0.0, 0.05), 3: (0.0, -0.05), 4: (0.1, -0.05)},
+                        [MidlineWall(i, i, i + 1, 1) for i in (1, 2, 3)])
+    return SectionMesh.from_thin_walled(g, {1: WallLaminate.isotropic(E, NU, 4e-3)}, elements_along=8)
+
+
+@pytest.mark.parametrize("make, tol", [
+    (lambda: SectionMesh.rectangle(0.1, 0.1, 12, 12, ISO), 0.10),
+    (lambda: SectionMesh.rectangle(0.1, 0.05, 16, 8, ISO), 0.10),
+    (lambda: SectionMesh.rectangle(0.11, 0.032, 16, 6, SolidMaterial.isotropic(E, 0.22, 2700.0)), 0.10),
+    (lambda: SectionMesh.rectangle(0.1, 0.01, 20, 4, ISO), 0.02),
+    (lambda: _moved(SectionMesh.rectangle(0.1, 0.01, 20, 4, ISO), (0.03, 0.02), 0.5), 0.02),
+    (_channel, 0.03),
+], ids=["1:1", "2:1", "1.1 x 0.32", "10:1", "10:1 turned, off the axis", "channel"])
+def test_the_twist_stiffness_is_near_the_solved_one(make, tol):
+    """Code to code: (R9.17) against the even part of the section solved with its twist. It is a fit,
+    so the tolerance is what R9 section 3.10 says of it, not round-off."""
+    mesh = make()
+    s = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh), pretwist_rate=True, benscoter=False)
+    k = 1e-2 / np.abs(mesh.nodes).max()
+
+    def even(section):
+        return np.mean([section(q).classical_stiffness[3, 3] for q in (k, -k)]) - s.classical_stiffness[3, 3]
+
+    solved = even(lambda q: SectionAnalysis.from_solid(SolidSectionAnalysis(mesh, initial_curvature=(0.0, 0.0, q))))
+    assert even(s.with_pretwist) == pytest.approx(solved, rel=tol)
+
+
 def test_twist_never_loses_stiffness(case):
     """With extension and bending free, either way round."""
     _, mesh, s = case
@@ -203,28 +236,6 @@ def test_the_layup_derivative_of_a_pretwisted_section(kind, step, tol):
             fd = (getattr(a, name) - getattr(ends[0], name) - getattr(b, name) + getattr(ends[1], name)) / (2 * step)
             scale = np.abs(fd).max()
             np.testing.assert_allclose((getattr(out, name) - getattr(d, name)) / scale, fd / scale, rtol=0.0, atol=2 * tol)
-
-
-def test_the_twist_stiffness_floor_has_its_derivative():
-    """Where the free stretch sets the twist stiffness and not the scaled fourth moment."""
-    from anisotropic_section_model.section_analysis import _pretwist_change
-
-    an, s = _station("angle", 0.0)
-    d = solid_section_derivative(an, LayupParameter(1, 1, "angle"), pretwist_rate=True)
-    d = section_analysis_derivative(s, d)
-    ring = 0.1 * np.array([[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]])
-
-    def change(x, weight=1e12, *args):
-        """The classical twist stiffness added, with stiff points that make the scaled moment small."""
-        moved = {n: getattr(s, n) + x * getattr(d, n) for n in ("stiffness", "classical_stiffness", "pretwist_rate")}
-        points = np.column_stack([ring, np.full(4, weight)])
-        return _pretwist_change(dataclasses.replace(s, axial_points=points, **moved), 0.05, False, *args)
-
-    assert change(0.0)[1][3, 3] == change(0.0, 2e12)[1][3, 3]          # the floor, not the moment
-    still = dataclasses.replace(d, axial_points=np.column_stack([ring, np.zeros(4)]))
-    step = 1e-3
-    assert change(0.0, 1e12, still)[3][3, 3] == pytest.approx(
-        (change(step)[1][3, 3] - change(-step)[1][3, 3]) / (2 * step), rel=1e-6)
 
 
 def test_the_derivative_refuses_what_it_does_not_have():

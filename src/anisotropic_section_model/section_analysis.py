@@ -282,33 +282,57 @@ def _warn_taper_axes(stacklevel: int) -> None:
 
 
 def _axial_sums(points):
-    """``int E r^2``, ``int E r^4`` and the rigid shear rows ``int E a r'^T`` per unit pretwist, ``a = (1, Y, -X)`` and
-    ``r' = (-Y, X)``: linear in the quadrature, so a derivative's points give the derivatives."""
+    """``(S, h4, rows)`` of the axial quadrature: ``S = int E b b^T`` with ``b = (1, Y, -X, r^2)``, ``int E r^4`` and the
+    rigid shear rows ``int E a r'^T`` per unit pretwist, ``a = (1, Y, -X)`` and ``r' = (-Y, X)``. All are linear in the
+    quadrature, so a derivative's points give the derivatives."""
     X, Y, wE = np.asarray(points, dtype=np.float64).T
-    r2 = X * X + Y * Y
-    a = np.stack([np.ones_like(X), Y, -X])
-    return float(wE @ r2), float(wE @ (r2 * r2)), (a * wE) @ np.stack([-Y, X]).T
+    b = np.stack([np.ones_like(X), Y, -X, X * X + Y * Y])
+    S = (b * wE) @ b.T
+    return S, (b[:3] * wE) @ np.stack([-Y, X]).T
+
+
+def _warped_part(share, I_min, I_max):
+    """The part of the helical twist stiffness, extension and bending free, that the turning warping leaves
+    (R9.17): ``s^(2 - m (5/2 - m))`` with ``m = sqrt(I_min / I_max)`` and ``s`` the part of the
+    extension-twist coupling that is left. A fit to solved rectangles, 0 for a round section and 1 for thin open walls."""
+    if not 0.0 < share.real < 1.0:
+        return 0.0 if share.real <= 0.0 else 1.0
+    m = np.sqrt(I_min / I_max) if I_min.real > 0.0 else 0.0
+    return share ** (2.0 - m * (2.5 - m))
+
+
+def _pretwist_twist(K, K1, S):
+    """``(C1, twist)``: the rate of the classical stiffness, and the twist stiffness per square of the pretwist
+    (R9.17), from the 6 x 6 ``K``, its rate ``K1`` and ``S`` of ``_axial_sums``. Written for complex steps too."""
+    cl = list(CLASSICAL_INDEX)
+    # the classical stiffness takes the whole rate through the strains P of a shear-rigid beam: a
+    # taper adds nothing to it
+    F = np.linalg.inv(K)
+    C = np.linalg.inv(F[np.ix_(cl, cl)])
+    P = F[:, cl] @ C
+    C1 = P.T @ K1 @ P
+    # what the coupling takes from a beam free to stretch and bend, so that it loses no torsional stiffness
+    c = C1[:3, 3]
+    taken = c @ np.linalg.solve(C[:3, :3], c)
+    # the helical fibres' stiffness beyond that, times the part the warping leaves
+    A = S[0, 0]
+    Y, X = S[0, 1] / A, -S[0, 2] / A
+    I_X, I_Y, I_XY = S[1, 1] - A * Y * Y, S[2, 2] - A * X * X, -S[1, 2] - A * X * Y
+    mean, root = 0.5 * (I_X + I_Y), np.sqrt((0.5 * (I_X - I_Y)) ** 2 + I_XY**2)
+    helical = S[3, 3] - S[3, :3] @ np.linalg.solve(S[:3, :3], S[:3, 3])
+    # the fibres turn about the beam axis and the section twists about its shear centre, (-P[1, 3], P[0, 3]): their
+    # levers to the centroid stretch the section evenly, with no part for the warping to take
+    lever = X * (X + P[1, 3]) + Y * (Y - P[0, 3])
+    share = (c[0] - A * lever) / (2.0 * mean)
+    return C1, taken + _warped_part(share, mean - root, mean + root) * helical
 
 
 def _pretwist_change(sa, k: float, taper_in_fixed_axes: bool, d=None):
     """``(dK, dC)``: what ``with_pretwist(k)`` adds to the 6 x 6 and the classical stiffness by the solved
     ``pretwist_rate`` (R9 section 3.10), frame B. With ``d`` (the ``SectionAnalysisDerivative`` of ``sa``) also their
     derivatives, ``(dK, dC, ddK, ddC)``."""
-    cl = list(CLASSICAL_INDEX)
-    K1 = np.asarray(sa.pretwist_rate, dtype=np.float64)
-    h2, h4, rows = _axial_sums(sa.axial_points)
-    # the classical stiffness takes the whole rate through the strains P of a shear-rigid beam: a
-    # taper adds nothing to it
-    F = np.linalg.inv(sa.stiffness)
-    Cc = np.linalg.inv(F[np.ix_(cl, cl)])
-    P = F[:, cl] @ Cc
-    C1 = P.T @ K1 @ P
-    H = np.asarray(sa.classical_stiffness, dtype=np.float64)[:3, :3]
-    share, c = K1[2, 5] / h2, C1[:3, 3]
-    x = np.linalg.solve(H, c)
-    # the twist stiffness: the helical one times the square of the solved share, and never less than
-    # what the coupling takes from a beam free to stretch and bend
-    scaled = share**2 * h4 >= c @ x
+    K, K1 = np.asarray(sa.stiffness, dtype=np.float64), np.asarray(sa.pretwist_rate, dtype=np.float64)
+    S, rows = _axial_sums(sa.axial_points)
 
     def add(K1, C1, rows, twist):
         dK, dC = k * K1, k * C1
@@ -319,18 +343,16 @@ def _pretwist_change(sa, k: float, taper_in_fixed_axes: bool, d=None):
         dC[3, 3] += k * k * twist
         return 0.5 * (dK + dK.T), 0.5 * (dC + dC.T)
 
-    out = add(K1, C1, rows, share**2 * h4 if scaled else c @ x)
+    C1, twist = _pretwist_twist(K, K1, S)
+    out = add(K1, C1, rows, twist)
     if d is None:
         return out
     dK1 = np.asarray(d.pretwist_rate, dtype=np.float64)
-    dh2, dh4, drows = _axial_sums(d.axial_points)
-    dF = -F @ np.asarray(d.stiffness, dtype=np.float64) @ F
-    dP = dF[:, cl] @ Cc - P @ dF[np.ix_(cl, cl)] @ Cc
-    dC1 = dP.T @ K1 @ P + P.T @ dK1 @ P + P.T @ K1 @ dP
-    if scaled:
-        dtwist = 2.0 * share * (dK1[2, 5] - share * dh2) / h2 * h4 + share**2 * dh4
-    else:
-        dtwist = 2.0 * x @ dC1[:3, 3] - x @ np.asarray(d.classical_stiffness, dtype=np.float64)[:3, :3] @ x
+    dS, drows = _axial_sums(d.axial_points)
+    # a complex step: exact to round-off, whatever the scale of the design variable
+    dK = np.asarray(d.stiffness, dtype=np.float64)
+    h = 1e-20 / max(np.abs(dK).max() / np.abs(K).max(), np.abs(dS).max() / np.abs(S).max(), 1e-300)
+    dC1, dtwist = (np.imag(x) / h for x in _pretwist_twist(K + 1j * h * dK, K1 + 1j * h * dK1, S + 1j * h * dS))
     return (*out, *add(dK1, dC1, drows, dtwist))
 
 
@@ -1228,9 +1250,9 @@ class SectionAnalysis:
 
         **With a solved rate.** A section that carries ``pretwist_rate``
         (``from_solid(pretwist_rate=True)``) has the warping in it, and ``k * pretwist_rate``
-        replaces the first line above. The second is scaled by the square of the solved over the
-        helical extension-twist coupling, an estimate, and is never less than what keeps the torsional
-        stiffness with extension and bending free. A section with Benscoter data, GBT matrices, a mode
+        replaces the first line above. The second becomes an estimate (R9.17), within 10 % of the solved
+        section on solid rectangles and thin open walls, that never lowers the torsional
+        stiffness with extension and bending free. On a thin closed cell the solved section also softens (R9 section 3.10). A section with Benscoter data, GBT matrices, a mode
         basis or third-order data raises: the rate of their own rows is not derived. Build it with
         ``from_solid(pretwist_rate=True, benscoter=False)``.
 

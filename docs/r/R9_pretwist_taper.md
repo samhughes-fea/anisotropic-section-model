@@ -394,9 +394,44 @@ A taper taken from cuts in fixed axes sees the section turn and holds the same t
 stiffness takes the whole rate, $\mathbf P^\top \mathbf K_1 \mathbf P$ with $\mathbf P$ the six strains of a shear-rigid beam per
 classical strain, because a taper adds nothing to it.
 
-**The twist stiffness** $k^2\int E r^4\,dA$ is second order and $\mathbf K_1$ does not give it. It is scaled by the square of the solved over
-the helical extension–twist coupling, which is exact for a thin strip and an estimate elsewhere, and kept large enough that the
-first-order coupling takes no torsional stiffness from a beam free to stretch and bend.
+**The twist stiffness** is second order and $\mathbf K_1$ does not give it. (R9.2)'s $k^2\int E r^4\,dA$ is 7 times too large on a
+square bar. With $\mathbf c$ the extension and bending rows of the classical rate and $\mathbf H$ their stiffness, `with_pretwist` adds
+
+\begin{equation*}
+k^2\left[\mathbf c^\top\mathbf H^{-1}\mathbf c + s^{\,2 - m(5/2 - m)}\,V\right],
+\qquad
+V = \int E\,(r^2 - \hat r^2)^2\,dA,
+\qquad
+m = \sqrt{I_{\min}/I_{\max}} .
+\tag{R9.17}
+\end{equation*}
+
+The first term is what the coupling takes from a beam free to stretch and bend, so the twist never lowers the torsional stiffness that
+is left. $V$ is the rest of the helical fibres' stiffness, $\hat r^2$ being the plane strain $\mathbf a^\top\mathbf x$ nearest to $r^2$. The part of it that
+the warping leaves follows from the part $s$ of the coupling that it leaves,
+
+\begin{equation*}
+s = \frac{c_\varepsilon - EA\;\mathbf r_c\cdot(\mathbf r_c - \mathbf r_s)}{E I_p},
+\tag{R9.18}
+\end{equation*}
+
+held between 0 and 1, with $\mathbf r_c$ and $\mathbf r_s$ the centroid and the shear centre from the axis and $E I_p$ about the centroid. For an isotropic
+section $s = 1 - J_t/I_p$. The power is a fit to rectangles, with no theory behind it; it gives 0 for a round section and all of $V$
+for thin open walls. The twist stiffness added, against the section solved with a small twist:
+
+| Section, $\nu$ | (R9.2) over solved | (R9.17) over solved |
+|---|---:|---:|
+| 1:1 bar, 0.3 | 6.99 | 0.91 |
+| 1:1 bar, 0.22 | 7.54 | 0.99 |
+| 2:1 bar, 0.3 | 3.37 | 0.98 |
+| 1.1 × 0.32 bar, 0.22 | 1.69 | 1.02 |
+| 10:1 bar, 0.3 | 1.08 | 1.00 |
+| channel, 4 mm isotropic walls | 0.54 | 1.02 |
+| the same channel of [30] plies | 1.23 | 1.00 |
+
+Poisson's ratio matters on compact sections, because the contraction of the stretched fibres turns too and relieves the twist's shear. The fit is
+for ordinary metals and is 37 % above the solved square at $\nu = 0$. On a square bar the whole term is 0.4 % of $GJ_t$
+at a twist of 0.1 rad over the half width. Closed cells of thin walls soften instead (below), which (R9.17) does not have.
 
 **Which couplings (R9.2) misses.** Given over solved, on made-up closed sections with 4 mm isotropic walls:
 

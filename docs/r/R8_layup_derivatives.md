@@ -622,8 +622,8 @@ $\pm h$. Its derivative is the same difference of their exact derivatives (secti
 \end{equation*}
 
 The pretwisted section is not linear in the section's matrices, unlike one that takes (R9.2): the classical stiffness takes the rate through
-the strains $\mathbf P$ of a shear-rigid beam, and the twist stiffness $s^2\int E r^4 dA$ through the solved share
-$s = K_{1,16}/\int E r^2 dA$. With $\mathbf F = \mathbf K^{-1}$ and $c$ the classical rows, $\mathbf P = \mathbf F_{:c}\mathbf F_{cc}^{-1}$, so
+the strains $\mathbf P$ of a shear-rigid beam, and the twist stiffness (R9.17) through the coupling, the centroid and the shear
+centre. That of (R9.17) is taken by a complex step, exact to round-off. For the first, with $\mathbf F = \mathbf K^{-1}$ and $c$ the classical rows, $\mathbf P = \mathbf F_{:c}\mathbf F_{cc}^{-1}$, so
 
 \begin{equation*}
 \partial\mathbf P = \left(\partial\mathbf F_{:c} - \mathbf P\,\partial\mathbf F_{cc}\right)\mathbf F_{cc}^{-1},\qquad
