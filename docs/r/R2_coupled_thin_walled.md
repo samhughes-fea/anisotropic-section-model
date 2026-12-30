@@ -435,10 +435,20 @@ carried (2.8 % with one element, 0.8 % with four).
 it is the whole wall that has to keep a fifth of its length between its ends, and a cut may be deeper than the first
 piece. The points between the pieces then slide along the wall: where the first piece would keep nothing, or less than a fifth of
 its length and of the next one's, the pieces up to twice the depth of the cut share the wall's own
-material evenly. Section points where other walls meet, corners, changes of laminate and all ids stay
+material in the proportions they are drawn in. Section points where other walls meet, changes of laminate and all ids stay
 (`trimmed_walls`; `analysis.section` is the section with the points moved). A leaning web's foot is found
 the same way along the pieces of the wall under it, round turns of less than 30°. The stiffness and mass of a straight wall are then those of the wall drawn whole, to
 round-off. A wall that turns by more than 30° over the pieces that share has no one direction there: its joint is left at the section point, with a warning. Before that, a web in short pieces was not trimmed at all (bug log TW-009).
+
+**A corner of two walls that curve**, such as the skins at a sharp trailing edge, is where the mid-planes of the pieces that
+are there meet, which can lie several pieces from the section point. With $\mathbf p_i$ a point of the piece of wall $i$ that has the
+meeting point beside it, $\mathbf n_i$ its normal and $m_i$ the height of its mid-plane, the meeting point $\mathbf q$ has
+$\mathbf n_i\cdot(\mathbf q-\mathbf p_i)=m_i$ for both. The search starts at the section point and goes on by a piece on each wall
+whose piece ends before $\mathbf q$. The first piece of each wall is then laid along the piece found, and the corner's section point moves
+to where the two lines cross. A piece drawn from the old corner instead would have the direction of a chord, and a kink where it joins the
+rest. Its cut, taken in that direction, could be longer than the piece itself (bug log TW-015). Two walls that come to lie less than 17° apart
+do not meet in a corner, drawn whole or in pieces; here the section point is left, with a warning. Ply-thickness derivatives move
+the points along with the ends. A wall that is still left without material raises an error that names it.
 
 **What it changes** (2D solid sections with the webs standing on the caps' faces as
 reference; a 1.4 m by 0.66 m box, carbon caps laid inside their reference line, $\pm45°$ glass webs;
