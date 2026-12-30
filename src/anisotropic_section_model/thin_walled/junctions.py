@@ -50,7 +50,7 @@ is found along the pieces of the wall under it the same way (``WallEnd.near``).
 
 Public API
 ----------
-CARRY_ON, Joints, Trimmed, WallEnd, shared_joints, trimmed_walls, wall_ends.
+CARRY_ON, Joints, Trimmed, WallEnd, shared_joints, trimmed_walls, wall_ends, webs_on_foam.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
 
-__all__ = ["CARRY_ON", "Joints", "Trimmed", "WallEnd", "shared_joints", "trimmed_walls", "wall_ends"]
+__all__ = ["CARRY_ON", "Joints", "Trimmed", "WallEnd", "shared_joints", "trimmed_walls", "wall_ends", "webs_on_foam"]
 
 Array = npt.NDArray[Any]
 
@@ -73,7 +73,7 @@ CARRY_ON = 30.0
 MIN_SINE = 0.3
 #: the least part of a wall's length that its ends leave
 ROOM = 0.2
-#: a web is named where its feet take more than this part of its shear stiffness (``_warn_of_webs_on_foam``)
+#: a web is named where its feet take more than this part of its shear stiffness (``webs_on_foam``)
 _LOST = 0.5
 #: a ply is foam if another of the wall's is this many times stiffer in shear through the thickness; a ply that is stiffer
 #: than the foam by as much spreads a web's shear flow along the wall
@@ -571,9 +571,16 @@ def foot_slip(lam: WallLaminate, above: bool, width: float) -> float:
 
 
 def webs_on_foam(section, laminates: Mapping[int, WallLaminate], lines: Optional[Sequence[Any]] = None,
-                 far: Optional[Mapping[int, WallLaminate]] = None) -> Dict[int, float]:
-    """``{wall id: part of its shear stiffness}`` that the feet of a web take, of the webs that lose more than half: those that
-    land on foam with most of the glass beyond it (D6 TW-016)."""
+                 far: Optional[Mapping[int, WallLaminate]] = None, warn: bool = False) -> Dict[int, float]:
+    """The webs that land on foam with most of the wall's glass beyond it, ``{wall id: part}`` (D6 TW-016).
+
+    The shear flow of such a web crosses the foam under its feet and slips there. ``part`` is how much of the web's shear stiffness
+    that takes (R2 (R2.38)); webs that lose less than half are left out. ``ThinWalledSectionAnalysis``, and ``solid.WallMesh`` with rigid
+    corners, leave the slip out and are too stiff in torsion and in shear along the web.
+
+    ``section`` is a ``MidlineGeometry`` and ``laminates`` its walls' laminates by id. ``lines`` and ``far`` are the curved
+    walls' lines and the laminates at the far ends of walls that change along them, as in ``trimmed_walls``.
+    ``warn`` names the webs in a ``UserWarning`` too."""
     walls, found = _Walls(section, laminates, lines, far), {}
     slip: Dict[Tuple[int, int], float] = {}
     for pid, here in walls.at.items():
@@ -602,17 +609,11 @@ def webs_on_foam(section, laminates: Mapping[int, WallLaminate], lines: Optional
         own = sum(walls.length(i) for i, _ in run) / float(np.real(Q @ np.diff(z)))
         if lost > _LOST * (lost + own):
             found.update({i: lost / (lost + own) for i, _ in run})
-    return found
-
-
-def _warn_of_webs_on_foam(section, laminates: Mapping[int, WallLaminate], lines: Optional[Sequence[Any]] = None,
-                          far: Optional[Mapping[int, WallLaminate]] = None) -> None:
-    """Name the webs of ``webs_on_foam`` to who called the caller."""
-    webs = webs_on_foam(section, laminates, lines, far)
-    if webs:
-        named = ", ".join(f"{i} (about {round(100.0 * part)} %)" for i, part in list(webs.items())[:8])
-        more = f" and {len(webs) - 8} more" if len(webs) > 8 else ""
+    if warn and found:
+        named = ", ".join(f"{i} (about {round(100.0 * part)} %)" for i, part in list(found.items())[:8])
+        more = f" and {len(found) - 8} more" if len(found) > 8 else ""
         warnings.warn(f"the webs {named}{more} land on foam with most of the wall's stiffness beyond it. Their shear flow has to cross the foam, which "
                       "takes that part of their shear stiffness. The walls here are joined as if it did not, so the section is too stiff in "
                       "shear and in torsion. Use a 2D mesh (SectionMesh.from_thin_walled), or WallMesh with corners='straining' (D6 TW-016)",
                       UserWarning, stacklevel=3)
+    return found

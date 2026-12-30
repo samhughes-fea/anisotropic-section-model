@@ -2088,6 +2088,10 @@
   "anisotropic_section_model.thin_walled.wall_point_stress_derivative": {
    "kind": "function",
    "signature": "(laminate: 'WallLaminate', kept, dkept, s: 'float', element_span: 'Tuple[float, float]', hoop: 'str' = 'free', points_per_ply: 'int' = 3, ply: 'Optional[int]' = None, kind: 'Optional[str]' = None, state_field=None, fixed_surface: 'str' = 'mid-plane') -> 'Tuple[Array, Array, Array, Array]'"
+  },
+  "anisotropic_section_model.thin_walled.webs_on_foam": {
+   "kind": "function",
+   "signature": "(section, laminates: 'Mapping[int, WallLaminate]', lines: 'Optional[Sequence[Any]]' = None, far: 'Optional[Mapping[int, WallLaminate]]' = None, warn: 'bool' = False) -> 'Dict[int, float]'"
   }
  },
  "inner": {}

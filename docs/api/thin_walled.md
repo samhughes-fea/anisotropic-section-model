@@ -25,6 +25,8 @@ The classes and functions of `thin_walled`, which work in the engine frame [U4].
 
 .. autofunction:: trimmed_walls
 
+.. autofunction:: webs_on_foam
+
 .. autoclass:: anisotropic_section_model.thin_walled.junctions.WallEnd
 
 .. autoclass:: anisotropic_section_model.thin_walled.junctions.Trimmed
