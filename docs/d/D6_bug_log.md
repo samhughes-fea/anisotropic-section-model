@@ -76,6 +76,8 @@ requests.
 | [SM-045](#sm-045) | solid engine | A tapered section with sandwich walls at sharp corners or joints comes out wrong with `corners="straining"` | Open, refused | #573 | – |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
 | [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
+| [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
+| [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1691,6 +1693,59 @@ the test for a mitre was not changed with them.
 **Fix.** For now an error that names the points and the ways round it: lines that give both laminates one offset, `junctions="butt"`, `"tie"`, or `corners="rigid"` for a `WallMesh`. A mitre for two offsets is separate work.
 
 **Check.** The mesher now compares the nodes of the two walls at every mitred corner. `tests/test_wall_feet.py::test_a_corner_of_two_offsets_is_never_left_open` and `test_offsets_that_differ_by_whole_plies_are_refused_too` (numerics, against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %).
+
+### SM-049
+
+**Status:** Fixed (#634) by a warning and an error, found 2026-12-29 ([#633](https://github.com/samhughes-fea/anisotropic-section-model/issues/633)) while checking trailing edges with thick skins.
+
+**Affected versions.** With `junctions="butt"`: 0.22.0, which brought it in, 0.23.0, 0.24.0 and 0.25.0, all run. Main has warned at the edge itself since #586, without saying how much.
+With any option, the default included, where walls nearly touch between joints: 0.6.0 to 0.25.0, run on eight of these versions. 0.4.0 and 0.5.0 have the same mesher and were not run.
+
+**Symptom.** Each wall is meshed on its own. Where two walls come closer together than they are thick, away from a joint, their strips lie inside each other, and the mesh holds the area twice.
+
+**Effect on results.** Stiffness and mass too high. Two 36 mm skins that meet in a sharp edge, 0.48 m long, with `"butt"`: 17 % of the area is there twice, the axial stiffness is 30 % and the
+torsional stiffness 17 % higher than with a mitred edge. With 10 mm skins 1.2 %, 2 % and 6 %. A 0.4 m x 0.1 m box of 20 mm walls whose skins come within 6 mm of each other half-way, default
+option: axial stiffness 2.2 % too high. No stored result is affected: none of the
+worked examples and benchmarks that use this mesher has such walls.
+
+**How to reproduce.** The script in [#633](https://github.com/samhughes-fea/anisotropic-section-model/issues/633).
+
+**Root cause.** The joints keep strips out of each other only where walls share a point. A mitred edge cuts two skins back to the line between them, however far they touch; a butted one does not.
+
+**Why the tests missed it.** They mesh `"butt"` on boxes with thin walls, and compare areas only at joints.
+
+**Similar code.** Thin walls and `WallMesh` count such an area twice too, as any mid-line model does. The geometry kernel's meshes cut the walls against each other.
+
+**Fix.** `solid/mesh_overlap.py` clips the ply rows of every two walls against each other. From 0.1 % of the section's area on, a `UserWarning` names the walls and the share; from 1 % on
+`"butt"` stops, since a mitred edge avoids it. Walls that share a point keep the joints' own warning. A wall that is cut back past its own other end is named, where the error gave an element's number.
+
+**Check.** `tests/test_mesh_overlap.py` (numerics, closed forms of the common area).
+
+### SM-051
+
+**Status:** Fixed (#642), found 2026-12-30 ([#641](https://github.com/samhughes-fea/anisotropic-section-model/issues/641)) where a test passed on one processor and failed on another.
+
+**Affected versions.** Main between #573, which brought it in, and #642. No release. `corners="straining"` only.
+
+**Symptom.** The derivative of a tapered box's free twist by a ply's thickness was 0.88469, 0.88542 or 0.88656, by the processor type that OpenBLAS works for.
+
+**Effect on results.** That derivative scattered by 0.2 %; with the fix by 0.003 %. The twist itself scatters by 4.5e-6 of its value, against 3.5e-9 before #573 and 7.5e-9 with the fix. The 6 x 6 is as steady as ever (2e-10).
+The derivatives by a ply's thickness of the stresses under cooling scattered by 2e-4 (now 2e-5); by a ply's angle, that of the twist by 7e-5 (4e-7). On straight, curved and twisted walls no derivative scatters by
+more than 3e-5, with or without the fix. No stored result of this repository moves (example 64: 1e-8, on main too).
+
+**How to reproduce.** #641.
+
+**Root cause.** A joint's law is the difference of the compliances of two joints (R2 (R2.24e)). That of a wall 97 thicknesses long is 900 times the law. The stiffness matrix has entries up to 1e13 times what bends
+such a wall, and with round-off in them the solution was good to 2e-10, the law to 2e-7. The law's rate along a tapered beam is a difference of laws over a step of 1e-3, and a derivative by a ply a difference of those.
+
+**Fix.** The solution was already corrected once by what is left of its equations, but that was taken with the same matrix. It is now taken from the strains at the points, and twice. The law is good to 1e-11.
+
+**Why the tests missed it.** The test compares the derivative with a plain difference on one machine. Its limit is five times what the difference loses there, and the scatter of the derivative itself was not looked at.
+
+**Similar code.** The derivative of a tapered section's bow under its own weight scatters by 3e-4 with these corners, before the fix and after (2e-4 and 3e-4; 4e-7 with rigid corners). It does not come from the laws, whose rates are now
+good to 1e-8, but from the solution of the section; where is not known yet. The scatter is all in the section's softest motion, its walls bending in turn. Its test allows 1e-3. No other code takes a law as a difference of compliances.
+
+**Regression test.** `tests/test_wall_joint.py::test_a_joints_law_keeps_its_digits`: plies three times as stiff round every number otherwise and must give a third of the compliance, to 1e-9.
 
 ## GBT and restrained torsion (GB)
 

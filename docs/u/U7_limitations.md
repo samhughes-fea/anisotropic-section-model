@@ -124,7 +124,9 @@
   in-plane distortion included. The station modifier `with_pretwist` is first order and
   rigid in the section plane. It also leaves out the warping, so its extension–twist coupling is too large unless
   the walls are thin, open and of balanced plies: 2.5 times on a closed box twice as wide as deep, 4 on a square one,
-  6.4 on a square bar. It warns there (D6 SA-005). On a closed cell it misses the torsional softening of a twisted cell, which grows as
+  6.4 on a square bar. It warns there (D6 SA-005). The bending–twist coupling, through which an edgewise load twists a blade, is
+  nearly right on wide sections whose centroid is off the beam axis (1.01 times on a 1 m chord 0.2 m deep) and as wrong as the
+  other on nearly round ones (4 times). On a closed cell it misses the torsional softening of a twisted cell, which grows as
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
   thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and its corners are rigid: on a
   **closed cell with off-axis plies** its extension–twist coupling from `initial_curvature` is too small, by up to 45 % with
