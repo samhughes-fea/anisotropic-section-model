@@ -165,7 +165,10 @@ def _tie_rate(an, V: np.ndarray) -> Optional[sp.csr_matrix]:
             row = r_k if not row else row
             for m, dc in d_k.items():
                 drow[m] = drow.get(m, 0.0) + dc / len(sides)
-        rows[int(n)], drows[int(n)] = row, drow
+        rows[int(n)], drows[int(n)] = _free_of_rate(row, drow, int(n))
+        for other in [k for k, held in rows.items() if k != n and (n in held or n in drows[k])]:
+            rows[other], drows[other] = _through(rows[other], drows[other], int(n), rows[int(n)], drows[int(n)])
+            rows[other], drows[other] = _free_of_rate(rows[other], drows[other], other)
     r, c, v = [], [], []
     for n, drow in drows.items():
         for m, dc in drow.items():
@@ -178,6 +181,27 @@ def _tie_rate(an, V: np.ndarray) -> Optional[sp.csr_matrix]:
                 c.append(3 * an._free_index[m] + k)
                 v.append(dc)
     return sp.csr_matrix((v, (r, c)), shape=(an.n_full, an.n_dof))
+
+
+def _through(row, drow, n, tie, dtie):
+    """``row`` and its rate ``drow`` with the master ``n``, tied after them, replaced by its own masters (``tie``, ``dtie``)."""
+    row, drow = dict(row), dict(drow)
+    c, dc = row.pop(n, 0.0), drow.pop(n, 0.0)
+    for m, cc in tie.items():
+        row[m] = row.get(m, 0.0) + c * cc
+        drow[m] = drow.get(m, 0.0) + dc * cc
+    for m, dcc in dtie.items():
+        drow[m] = drow.get(m, 0.0) + c * dcc
+    return row, drow
+
+
+def _free_of_rate(row, drow, n):
+    """The row and rate of node ``n``, solved for ``n`` where it is among its own masters (``solid.mesh._free_of``)."""
+    if n not in row and n not in drow:
+        return row, drow
+    rest, drest = 1.0 - row.get(n, 0.0), -drow.get(n, 0.0)
+    return ({m: c / rest for m, c in row.items() if m != n},
+            {m: drow.get(m, 0.0) / rest - row.get(m, 0.0) * drest / rest ** 2 for m in {*row, *drow} if m != n})
 
 
 def _tie_row(mesh, V, rows, drows, n, e, xi, eta):
