@@ -1033,7 +1033,7 @@ class ThinWalledSectionAnalysis:
             pressure on each wall by its ``wall_id``, positive along the wall's normal (``e_x`` cross the
             direction from its first point to its second) and net of both its sides, as a number or as a function
             of the position ``(y, z)``; ``thin_walled.outside_walls`` gives the sign that points inward.
-        fill : solid.SolidMaterial or mapping, optional
+        fill : anisotropic_section_model.solid.SolidMaterial or mapping, optional
             Isotropic foam in the section's cells, which holds the walls against the pressure
             (``thin_walled.foam_fill``): one material for every closed cell, or ``{(y, z): material}`` with a point
             inside each filled cell. Default: hollow cells.

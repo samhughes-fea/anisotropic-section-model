@@ -999,7 +999,7 @@ class ThinWalledSection:
             of both its sides, as a number or as a function of the position ``(X, Y)`` in B.
         reference : (X, Y), optional
             Of the resultant and the beam strains. Default the origin.
-        fill : solid.SolidMaterial or mapping, optional
+        fill : anisotropic_section_model.solid.SolidMaterial or mapping, optional
             Foam in every closed cell, or ``{(X, Y): material}`` with a point inside each filled one. Default: hollow.
 
         Returns
