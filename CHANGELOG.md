@@ -19,7 +19,7 @@
 
 ### Fixed
 
-- A 2D mesh with a wall shorter than its stack that is tied at both ends can be solved whatever the order of its walls, and so can its thickness derivatives (D6 SM-054). Some orders stopped with "tied node N is itself a master of another tie" (#659) (#PRNUM).
+- A 2D mesh with a wall shorter than its stack that is tied at both ends can be solved whatever the order of its walls, and so can its thickness derivatives (D6 SM-054). Some orders stopped with "tied node N is itself a master of another tie" (#659) (#666).
 - `SectionMesh.from_thin_walled` meshes a blunt trailing edge that is shorter than its skin is thick (D6 SM-052). It refused such sections as "inverted or degenerate", depending on the number of plies and elements. No section that was meshed before changes (#650) (#651).
 - D6 bug log: GB-030, a GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam (#653), open. Docs only (#654).
 - A `UserWarning` names webs that stand on foam with most of the skin's glass beyond it (D6 TW-016, open, R2 section 3.11). Thin walls, and shear-deformable walls with rigid corners, join them as if they stood on the glass: 22 % too stiff in torsion on a made-up box, 61 % in shear along the web on another. `thin_walled.webs_on_foam` gives the webs and the part of their shear stiffness that is lost. No result changes (#643) (#648).
