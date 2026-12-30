@@ -1022,7 +1022,7 @@ class ThinWalledSectionAnalysis:
         self._require_straight("law_strains_at")
         return self._law_strains(self.point_at(wall_id, s), forces)
 
-    def pressure(self, pressures) -> "PressureResponse":
+    def pressure(self, pressures, fill=None) -> "PressureResponse":
         """The section under fluid pressure on its walls, with no section force: hoop strains and curvatures
         of the walls, the beam strains and the load's resultant (R2 section 3.22).
 
@@ -1033,6 +1033,10 @@ class ThinWalledSectionAnalysis:
             pressure on each wall by its ``wall_id``, positive along the wall's normal (``e_x`` cross the
             direction from its first point to its second) and net of both its sides, as a number or as a function
             of the position ``(y, z)``; ``thin_walled.outside_walls`` gives the sign that points inward.
+        fill : anisotropic_section_model.solid.SolidMaterial or mapping, optional
+            Isotropic foam in the section's cells, which holds the walls against the pressure
+            (``thin_walled.foam_fill``): one material for every closed cell, or ``{(y, z): material}`` with a point
+            inside each filled cell. Default: hollow cells.
 
         Returns
         -------
@@ -1043,7 +1047,7 @@ class ThinWalledSectionAnalysis:
 
         Notes
         -----
-        The pressure acts on the walls' mid-lines and the cells are hollow. Only for a straight section that
+        The pressure acts on the walls' mid-lines. Only for a straight section that
         deforms in its plane (``hoop="deformable"``) with ``junctions="points"``.
         """
         from collections.abc import Mapping as MappingABC
@@ -1058,7 +1062,7 @@ class ThinWalledSectionAnalysis:
             raise NotImplementedError(f'pressure needs junctions="points", got {self.junctions!r}')
         if not isinstance(pressures, MappingABC):
             pressures = {k: sign * float(pressures) for k, sign in outside_walls(self.section).items()}
-        return solve(self, pressures)
+        return solve(self, pressures, fill)
 
     def hygrothermal(self, load) -> "HygrothermalSectionResponse":
         """The free beam under a temperature and moisture change from the stress-free state.

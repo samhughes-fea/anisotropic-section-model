@@ -392,6 +392,9 @@ def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, 
     section, laminates = analysis.section, analysis.laminates
     if pressure is not None and pressure.analysis is not analysis:
         raise ValueError("pressure is the response of another section analysis")
+    if pressure is not None and pressure._solved is not analysis:
+        raise NotImplementedError("wall_buckling cannot take a pressure with foam in the cells (fill=): the foam carries part of it across "
+                                  "the section, which this check does not know (R19 section 3.7). Give the pressure without fill")
     if analysis.junctions != "points":
         raise NotImplementedError('wall_buckling needs a section with junctions="points"')
     if longest is None:

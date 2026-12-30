@@ -206,6 +206,8 @@ section forces (`thin_walled.end_thrust`).
 - Webs that stand on foam have wrong shear forces in the section itself (D6 TW-016); the check warns.
 - Free edges of a sandwich wall, and very short waves, are at the limit of FSDT.
 - No thermal or residual wall forces yet.
+- Pressure with foam in the cells (`fill=`) is refused: the foam carries part of the load across the section, which section 3.7
+  does not count.
 - Foam springs can be far on the unsafe side outside the range of section 3.5. `wall_buckling` refuses or warns there; `Strips`
   does not know the section and does neither.
 

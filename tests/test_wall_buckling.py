@@ -8,6 +8,7 @@ import pytest
 import scipy.linalg as sla
 from laminate_constitutive_model import FSDTModel
 
+from anisotropic_section_model.solid import SolidMaterial
 from anisotropic_section_model.thin_walled import (
     MidlineGeometry,
     MidlineWall,
@@ -347,5 +348,7 @@ def test_inside_pressure_holds_a_box_against_buckling():
     plain, pressed, blown = (wall_buckling(an, [-1e6, 0, 0, 0, 0, 0], longest=1.0, pressure=p).load_factor
                              for p in (None, an.pressure(out), an.pressure({k: -p for k, p in out.items()})))
     assert pressed < plain < blown
+    with pytest.raises(NotImplementedError, match="foam in the cells"):
+        wall_buckling(an, [-1e6, 0, 0, 0, 0, 0], longest=1.0, pressure=an.pressure(out, fill=SolidMaterial.isotropic(E=60e6, nu=0.3)))
     with pytest.raises(ValueError, match="another section"):
         wall_buckling(_box(), [-1e6, 0, 0, 0, 0, 0], longest=1.0, pressure=an.pressure(out))
