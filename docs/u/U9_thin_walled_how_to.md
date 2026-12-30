@@ -122,6 +122,8 @@ twisted.stiffness, twisted.shear_centre, twisted.mass_properties             # e
 sa_twisted = SectionAnalysis.from_thin_walled(twisted)                      # the same in B, for a beam code
 ```
 
+On a closed cell with off-axis plies use the 2D section, or `WallMesh` with `corners="straining"`, instead: the rigid corners here make the
+extension–twist coupling up to 45 % too small ([R12](../r/R12_initial_curvature.md) section 8).
 Do not call `with_pretwist` on it afterwards: that adds the twist a second time. Wall strains, ply
 stresses and thermal loads on a curved beam need [walls that shear](#give-the-walls-their-shear-through-the-thickness)
 or a 2D mesh.
@@ -167,6 +169,49 @@ check = SectionStrength.from_thin_walled(section, loads={"cure": HygrothermalSta
 forces = np.array([2.0e3, 0.0, 5.0e3, 0.0, 1.0e3, 200.0])          # [F_X, F_Y, N, M_X, M_Y, M_Z] in B
 check.evaluate(forces, loads={"cure": 1.0}).critical()
 ```
+
+## Put fluid pressure on the walls
+
+A number is a pressure round the outside of the section. It bends the walls between their joints and stretches them round the
+section ([R2](../r/R2_coupled_thin_walled.md) section 3.22):
+
+```python
+water = section.pressure(5.0e2)                      # Pa, pushing inward all round
+water.resultant                                      # B: load per unit length, zero for an even pressure
+water.strain_offset                                  # B: the beam's strains with no section force
+uneven = section.pressure({"pressure_cap": 6.0e2, "suction_cap": lambda X, Y: 3.0e2 * (1.0 - Y)})
+```
+
+With a mapping, each pressure is positive along its wall's `normal` and net of both sides. The strains of a wall, in the order
+`eps_xx, eps_ss, gamma_xs, kappa_xx, kappa_ss, kappa_xs`, are `water.response.law_strains_at(wall, s)`: the second and fifth are the hoop strain
+and the hoop curvature. To check the plies under pressure and section forces together:
+
+```python
+check = SectionStrength.from_thin_walled(section, loads={"water": water})
+check.evaluate(forces, loads={"water": 1.0}).critical()
+```
+
+**The thrust on a closed end is yours to add.** The pressure on a blade's tip is part of the axial force and moments, and the response leaves it out.
+`axes.from_engine(end_thrust(section.geometry, 5.0e2))` (`from anisotropic_section_model import axes`) gives it for a cut whose whole outboard end is closed.
+
+The cells are hollow. For foam in them, for stresses inside a corner or at a web's foot, and for the beam strains of
+unbalanced off-axis walls under pressure, use a 2D mesh and `SectionLoads`.
+
+## Check the plies of a tapered section
+
+Where the section shrinks along the beam, its sloping walls carry a part of the shear force and the torque, and the shear flows change
+([R9](../r/R9_pretwist_taper.md) section 3.10). Give the check the slopes of the section's points, from the sections either side of it:
+
+```python
+slopes = inboard.slopes_to(outboard, 0.5)            # two ThinWalledSections with the same walls, 0.5 m apart
+check = SectionStrength.from_thin_walled(section, slopes=slopes, loads={"water": water})
+check.evaluate(forces, loads={"water": 1.0}).critical()
+```
+
+The forces are the beam's own, about the same axes: do not take the walls' share off them first. Give all sections in the same fixed axes: on a pretwisted
+blade the slopes then hold the pretwist, which belongs in the stresses. A stiffness solved with `taper_rates` would count it twice where the beam has its own
+pretwist term (`with_pretwist`): turn the neighbours back to the section's axes for that. Ply angles are measured from the lines that the points follow. This
+changes the stresses only: the taper's part of the section's stiffness is `with_taper` or a section solved with `taper_rates`.
 
 ## Give a beam code the section's distortion
 

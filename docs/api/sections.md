@@ -43,6 +43,28 @@ The trailing-edge bond of a medial trailing edge ([R1](../r/R1_thin_wall.md) sec
    :members: own_bond_laminate, pressed_bond_laminate, pressed_skin_laminate, medial_trailing_edge, MedialTrailingEdge, BondSegment
 ```
 
+Fluid pressure on the walls ([R2](../r/R2_coupled_thin_walled.md) section 3.22):
+
+```{eval-rst}
+.. autoclass:: anisotropic_section_model.thin_walled.pressure.BeamPressure
+
+.. autoclass:: anisotropic_section_model.thin_walled.pressure.PressureResponse
+   :members:
+
+.. autofunction:: anisotropic_section_model.thin_walled.outside_walls
+
+.. autofunction:: anisotropic_section_model.thin_walled.end_thrust
+```
+
+Wall strains on a tapered beam ([R9](../r/R9_pretwist_taper.md) section 3.10):
+
+```{eval-rst}
+.. autofunction:: anisotropic_section_model.thin_walled.wall_slopes
+
+.. autoclass:: anisotropic_section_model.thin_walled.TaperedWalls
+   :members:
+```
+
 Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
 
 ```{eval-rst}
