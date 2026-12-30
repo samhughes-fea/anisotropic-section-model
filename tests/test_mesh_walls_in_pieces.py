@@ -90,3 +90,40 @@ def test_the_2d_mesh_names_the_walls_it_leaves_overlapping():
     section = MidlineGeometry(points, [MidlineWall(i, 1, i + 1, 1) for i in (1, 2, 3)])
     with pytest.warns(UserWarning, match="section points 1 run to the point and are tied"):
         SectionMesh.from_thin_walled(section, {1: WallLaminate([make_ply(GLASS, 5e-3, 0)])}, elements_along=2)
+
+
+def _curved_edge(n, half_angle=10.0, chord=0.4):
+    """Two skins of ``n`` pieces each, arcs that meet in a sharp edge and run level at a wall between their far ends."""
+    a = np.radians(half_angle)
+    s = a * (1 - np.linspace(0, 1, n + 1))
+    x, y = (chord / 2 / np.sin(a) * v for v in (np.sin(s) - np.sin(a), np.cos(s) - np.cos(a)))
+    ring = [*zip(x, y), *zip(x[:0:-1], -y[:0:-1])]
+    return MidlineGeometry({i + 1: (float(p), float(q)) for i, (p, q) in enumerate(ring)},
+                           [MidlineWall(i + 1, i + 1, (i + 1) % len(ring) + 1, 1) for i in range(len(ring))])
+
+
+def _angled(t):
+    return {1: WallLaminate([make_ply(GLASS, t / 4, a) for a in (45, -45, -45, 45)])}
+
+
+@pytest.mark.parametrize("n, chord, t", [(20, 0.4, 0.02), (30, 0.4, 0.02), (50, 0.4, 0.02), (30, 0.8, 0.045)])
+def test_a_foot_on_a_curved_skin_keeps_its_piece(n, chord, t):
+    """D6 SM-053 (#655): the last piece of a curved skin turns as its points slide, and the foot of a sharp edge then took
+    more than the piece had: the mesh was refused. The area is the walls' length times their thickness, less what the
+    corners take (up to 0.4 %); a mesh whose edge is only tied holds 7 % too much."""
+    section = _curved_edge(n, chord=chord)
+    mesh = _meshed(section, _angled(t))
+    assert not mesh.ties and mesh.n_parts() == 1
+    length = sum(np.linalg.norm(np.subtract(*section.endpoints(w))) for w in section.walls)
+    assert mesh.properties()["A"] == pytest.approx(length * t, rel=0.01)
+    for element in mesh.elements:                          # no corner of an element is folded over
+        p = mesh.nodes[element[:4]]
+        u, v = np.roll(p, -1, axis=0) - p, np.roll(p, 1, axis=0) - p
+        assert np.min(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) > 0.0
+
+
+def test_a_foot_that_never_gets_its_room_is_tied_with_a_warning(monkeypatch):
+    """Where no slide leaves the foot room, the edge is tied and the warning names it."""
+    monkeypatch.setattr("anisotropic_section_model.solid.mesh._TURNS", 0)
+    with pytest.warns(UserWarning, match="section points 1 run to the point and are tied"):
+        assert SectionMesh.from_thin_walled(_curved_edge(30), _angled(0.02), elements_along=1).ties

@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
+| [TW-015](#tw-015) | thin-walled | `junctions="faces"` cut a short wall at a curved trailing edge back past its own end | Fixed | #639 | Unreleased |
 | [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
 | [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Open, warns | #649 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
@@ -81,6 +82,7 @@ requests.
 | [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
 | [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
+| [SM-053](#sm-053) | solid mesh | `SectionMesh.from_thin_walled` refuses sharp edges between curved skins drawn in short pieces | Fixed | #655 | Never released |
 | [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
 | [SM-055](#sm-055) | solid mesh | The 2D mesh of a thick blunt trailing edge can have elements inverted at a corner, without a warning | Fixed | #671 | Unreleased |
 | [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #670 | Unreleased |
@@ -398,6 +400,65 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-015
+
+**Status:** Fixed in #639, found 2026-12-30 ([#632](https://github.com/samhughes-fea/anisotropic-section-model/issues/632)) in a use of the option on a finely drawn section.
+
+**Affected versions.** None released: 0.22.0, 0.23.0, 0.24.0 and 0.25.0, all run, cut no wall so. It came with the fix of [TW-009](#tw-009) (#534). `WallMesh` has it with
+the same option. The default `junctions="points"` and the 2D mesh's default do not have it.
+
+**Symptom.** Where two skins that curve meet at a sharp edge and are drawn in short pieces, the first piece's material starts beyond its
+end, for example from 18.7 mm to 15.9 mm along it. The section is solved, without a warning. Only `point_at` stops, with "is outside wall 1".
+
+**Effect on results.** Made-up section: E-glass skins of [45/-45/-45/45] on their inner side of the lines, which leave the edge at 35° to the chord, curl to 5° on a radius of 70 mm in `n` pieces
+and run on straight for 0.45 m. Torsional stiffness [kN m2]:
+
+| Skin, `n` | thin walls, before | fixed | `WallMesh`, before | fixed | pieces cut so |
+|---|---|---|---|---|---|
+| 10 mm, 4 | 243.9 | 244.0 | 243.5 | 243.6 | 0 |
+| 10 mm, 30 | 243.7 | 243.7 | 243.1 | 243.3 | 2 |
+| 10 mm, 60 | 243.7 | 243.7 | 178.0 | 243.3 | 2 |
+| 20 mm, 4 | 343.1 | 343.2 | 339.9 | 340.5 | 2 |
+| 20 mm, 12 | 342.3 | 342.4 | 249.5 | 339.9 | 2 |
+| 20 mm, 30 | 342.1 | 342.5 | 265.0 | 339.9 | 4 |
+
+The derivative for a ply thickness that grows from one face of the laminate was wrong by factors of 100 and more in every section with such a piece. It
+was also up to 0.1 % off without one, because it held the points that slide.
+
+Sections with no such piece move too, by up to about 1 % of a diagonal entry, where the cut takes a whole curve and part of a long piece behind it. The pieces shared what was left
+evenly, so the curve's points went out along the long piece and the curve was lost. Skins that leave a sharp edge at 35° and 14° and curl to 20° and 8° on a radius of 120 mm, 16 mm thick, in `n` pieces, against 48 pieces:
+
+| `n` | mass, before | fixed | chordwise shear, before | fixed | flapwise shear, before | fixed |
+|---|---|---|---|---|---|---|
+| 3 | −0.98 % | −0.24 % | −1.35 % | −0.32 % | +1.25 % | +0.29 % |
+| 6 | −0.65 % | −0.01 % | −0.89 % | −0.02 % | +0.82 % | +0.02 % |
+| 12 | −0.32 % | −0.01 % | −0.43 % | −0.01 % | +0.39 % | +0.01 % |
+
+The edgewise bending stiffness about the section's own neutral axis was 3.1, 2.1 and 1.0 % too low with 3, 6 and 12 pieces and is 0.75, 0.04 and 0.02 % too low now.
+
+Against the exact area of such sections the mass is within 0.33 % now and was within 0.38 %. The 2D section does not tell the two apart: thin walls differ from it by 1 % to 4 % in the shear stiffnesses there, more
+than the fix moves, and each is the closer one in some entries.
+
+**How to reproduce.** The script in #632.
+
+**Root cause.** The points between short pieces slide along the wall onto its own material. The first piece then ran from the corner, which stayed, to a point farther
+round the curve, so it had another direction than before. The cut depends on the direction, was worked out again on the moved section, and could come out longer than the
+piece. Even where it did not, the piece met the next one at a kink the skin does not have, where both were cut once more.
+
+**Fix.** The corner is found where the mid-planes of the pieces that are there meet, and its section point moves so that both walls keep their direction
+(`junctions._meeting`, R2 section 3.11). The pieces share the wall in the proportions they are drawn in, no longer evenly, so a long straight piece does not stretch the curve. Room is checked on the section
+as moved. Skins that curve until they are less than 17° apart are left at the section point, with a warning, as 36 mm skins on that section are. A wall that still has no
+material raises `ValueError`. The error alone was not enough: finely drawn sections whose stiffness was right to 0.1 % would have been refused. Thickness derivatives move the points too.
+
+**Why the tests missed it.** The tests of #534 had straight walls, one bend, or a curl of too large an angle, which is left alone. None read the walls' own lengths on a curved corner,
+and none drew one finer and finer.
+
+**Similar code.** `WallMesh`, the tapered GBT stations and the thickness derivatives use the same rules and are fixed with them. A web whose own foot curves within the depth of the cut keeps its
+section point, so its first piece is still a chord. It is now left at the point, with a warning, where that costs a piece its room.
+
+**Check.** `tests/test_walls_in_pieces.py`: the curl in 4 to 60 pieces with thin and shear-deformable walls, against the 2D section, its thickness derivatives and a tapered beam, a 0.5 mm piece in a
+34 mm wall, a curl in 6 and 24 pieces, pieces that keep 1 mm to 0.1 µm of material, and the error.
 
 ### TW-016
 
@@ -1330,6 +1391,13 @@ in short straight pieces it ties the web's foot into that wall instead, without 
 8 pieces per wall the mass is 3.0 % too high, the flapwise shear stiffness 17 % and the torsional stiffness 12 % too low. With
 leaning webs it starts at fewer pieces (7 there, not 4), and the errors are 3.7 %, 20 % and 13 %.
 
+**It also happens at sharp edges.** Where two skins meet at 18° to 37° with no web, one stands on the other's face, and drawn in short pieces it was tied as well: both skins run to the point and their
+material counts twice there. With 20 mm skins 0.4 m long that meet at 20°, 30 pieces each (#655), the area is 7 % too large, the flapwise shear stiffness about 40 % and the torsional stiffness about 20 % too low.
+
+**And in thin walls with `corners="straining"`** (0.24.0 and 0.25.0): the small 2D corner that gives the joint's law draws each wall in three pieces, so its edge was tied too, at 20° to 30°, with 9.1, 7.4 and 6.3 % too much area at
+20°, 25° and 30° (right at 16° and 40°). It hardly moves a result. On a triangle 0.3 m long with 10 mm walls, isotropic, ±45° glass and 0/45 carbon, the section's stiffnesses with that corner and with one drawn whole differ by at most 3e-4
+(isotropic: not at all). What else changed in those stiffnesses since 0.25.0, up to 16 % in flapwise shear, is the new law of the joints ([SM-035](#sm-035)), not this.
+
 **Evidence.** The script in #528.
 
 **Root cause.** `solid.mesh._wall_feet` leaves a joint to the ties where a wall would keep less than a fifth of its length,
@@ -1863,6 +1931,31 @@ with equal plies, is refused with a message that says so. A sharp edge drawn in 
 
 **Regression test.** `tests/test_solid_section_mesh.py::test_a_blunt_edge_shorter_than_its_stack_is_meshed` (numerics): the exact area to 1e-4, the 6 x 6's compliances of the same section in four rows to 0.5 %, and the nodes'
 velocities against meshes built anew.
+
+### SM-053
+
+**Status:** Fixed (#658), found 2026-12-30 ([#655](https://github.com/samhughes-fea/anisotropic-section-model/issues/655)) on made-up aerofoils with thick skins.
+
+**Affected versions.** Main since #534. No release: 0.22.0 to 0.25.0 mesh these sections, but wrongly ([SM-033](#sm-033)).
+
+**Symptom.** With the default joints some sharp edges between curved skins drawn in short pieces are refused: "element N is inverted or degenerate", or "the walls ... are cut back past their own other end".
+
+**Effect on results.** An error, not a wrong number, in most cases: 12 of 800 made-up aerofoils. On 3 more an element at the edge was folded over at a corner and the mesh was accepted. With the fix their stiffnesses
+move by up to 1.7 %, and by up to 6 % (torsion 4 %) on the 0.4 m section of the check below with 12 pieces a skin. No other mesh changes, and no stored result does.
+
+**How to reproduce.** The script in #655.
+
+**Root cause.** At a corner too sharp to mitre one skin stops at the other's face, further from the point than a drawn piece is long, and `slid_section` makes room by sliding the points between the pieces. On a curved
+skin the last piece then turns by a degree or two. The angle between the skins gets smaller, and what the joint takes, worked out again on the new points, can be more than the piece has. It was not checked again.
+
+**Fix.** It is checked on the slid points (`drawn_pieces.short_of_room`). Where it leaves the piece less than 1 %, the drawn points are slid again to make room for the longer cut, up to ten times. If there is still no room
+the joint is left to the ties and named in the warning, as before.
+
+**Why the tests missed it.** The tests of #534 have webs on curved walls, whose feet reach a few millimetres. Only an edge between two curved skins has a foot longer than a piece that also turns.
+
+**Similar code.** `junctions="faces"` on thin walls had the same fault ([TW-015](#tw-015)), fixed too.
+
+**Check.** `tests/test_mesh_walls_in_pieces.py` (numerics): the area against the walls' length times their thickness, to 1 %, and no corner of an element folded over.
 
 ### SM-054
 
