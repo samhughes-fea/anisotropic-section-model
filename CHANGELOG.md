@@ -4,6 +4,7 @@
 
 ### Added
 
+- Foam in the cells of the default thin walls under fluid pressure (R2 section 3.22, #664): `fill=` of `ThinWalledSection.pressure` and `ThinWalledSectionAnalysis.pressure` takes an isotropic material for every closed cell or for chosen ones. The foam carries the pressure across, so the walls bend far less. Without `fill` no result changes. The foam's own stress is not checked (#665).
 - `SectionStrength.from_thin_walled(slopes=)`, `SaintVenantRecovery(slopes=)` and `thin_walled.TaperedWalls`: wall strains and ply stresses of a tapered section on its thin walls, with how far each section point moves along the beam from `wall_slopes` or `ThinWalledSection.slopes_to` (R9 section 3.10). Nothing changes without slopes (#656).
 - Fluid pressure on the default thin walls (R2 section 3.22, #647): `ThinWalledSection.pressure` and `ThinWalledSectionAnalysis.pressure` take a pressure round the outside or one for each wall, and give the walls' hoop strains and curvatures, the beam strains and the load's resultant. `SaintVenantRecovery.at(pressure=)` and `SectionStrength.from_thin_walled(loads=)` add its ply stresses to those of the section forces. `thin_walled.end_thrust` gives the thrust on a closed end, which is not added. Hollow cells only. No existing result changes (#652).
 - `thin_walled.trimmed_walls`: the section whose walls end at each other's faces, with the pieces of a wall on its own material, the walls' ends and the joints that have no room for it (#534).
@@ -60,6 +61,7 @@
 
 ### Changed
 
+- The bug log gives the cause of GB-030, the wrong twist of a GBT section whose width changes along the beam: how the section contracts sideways under bending is left out (#653, #667).
 - `SectionStrength.from_thin_walled` on the default thin walls works out each wall point's strains once instead of once for each ply sample, so building the strength check is several times faster. The results agree to round-off (#662, #663).
 - CI: a full test run (`main`, nightly, `full-ci`) splits each Python version's tests over three jobs, balanced by the times in `tests/shard_weights.json`. As one job the Python 3.12 run reached its 90-minute limit. Every test still runs once per version. Coverage on Python 3.12 is measured the faster way, and a push to `main` no longer cancels a waiting nightly run (#563) (#564).
 - ASM's own section mesher warns where it leaves the two skins apart although they touch, ahead of a sharp or pinched trailing edge or a low blunt one (D6 SM-038, #565). `solid.from_geometry.section_mesh_from_cut`, `SolidSection.from_cut` and `solid.compare.compare_cut` without `mesh=` are too soft there in torsion and flapwise shear: GJ 4 % low and the shear centre 32 mm out on a 1 m chord with 9 mm skins. The warning names the geometry kernel's section mesh, which joins the skins. No result moves (#566).
