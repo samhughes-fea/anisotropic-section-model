@@ -657,7 +657,7 @@ class SectionStrength:
                     f = np.zeros(6)
                     f[i] = 1.0
                     fx = T_RATE @ f
-                    field = (lambda ss, f=f, fx=fx: (analysis.law_strains_at(wid, ss, f),
+                    field: Any = (lambda ss, f=f, fx=fx: (analysis.law_strains_at(wid, ss, f),
                                                      analysis.law_strains_at(wid, ss, fx)))
                     if tapered is not None:
                         field = tapered.unit_field(wid, i)
