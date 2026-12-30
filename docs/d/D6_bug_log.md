@@ -1881,8 +1881,8 @@ with sections built anew to 1e-5.
 
 **Symptom.** None that shows. A few elements at the turn of a thick skin round a blunt trailing edge are in order at every integration point and turned inside out at a corner.
 
-**Effect on results.** Of 258 random made-up sections with thick walls, 11 had such elements (four elements along each wall). Their cure moves the axial, bending and shear stiffness by at most 0.02 %, and
-the other two by at most 0.33 %, mostly towards a mesh three times as fine along and twice through the plies. On five of them, peak stresses in these elements were 0.69 to 1.19 of those without the fault, and in their
+**Effect on results.** Of 258 random made-up sections with thick walls, 11 had such elements (four elements along each wall). Their cure moves the axial, bending and edgewise shear stiffness by at most 0.02 %, the
+flapwise shear stiffness by 0.11 % and the torsional by 0.33 %, mostly towards a mesh three times as fine along and twice through the plies. On five of them, peak stresses in these elements were 0.69 to 1.19 of those without the fault, and in their
 neighbours 0.75 to 1.30. They sit at the inner corner of the edge, where the peak hangs on the mesh in any case.
 
 **How to reproduce.** The script in [#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660).
