@@ -102,3 +102,16 @@ def test_the_slip_of_a_foot_against_the_solved_joint(glass, foam, inner, web):
     laminates = {1: skin(glass, foam, inner), 2: WallLaminate([make_ply(m, t) for m, t in web])}
     law = WallMesh.from_thin_walled(section, laminates, elements_along=2, corners="straining").joint_laws[2]
     assert foot_slip(laminates[1], True, sum(t for _, t in web)) == pytest.approx(law.shear_slips[-1, -1], rel=0.25)
+
+
+@pytest.mark.parametrize("inner, warned", [(1e-3, True), (2e-3, True), (3e-3, False)])
+def test_a_thin_layer_of_glass_under_the_web_is_named_too(inner, warned):
+    """Glass of 6 mm in all, ``inner`` of it under the web. Unnamed, the shear stiffness along the web is right to 6 %."""
+    section, laminates = box(True)
+    laminates = {1: skin(1e-3, 25e-3, inner), 2: skin(6e-3 - inner, 20e-3, inner), 3: laminates[3]}
+    webs, thin = named(lambda: ThinWalledSectionAnalysis(section, laminates))
+    assert set(webs) == ({9} if warned else set())
+    ref = SolidSectionAnalysis(SectionMesh.from_thin_walled(section, laminates, elements_along=8, rows_per_ply=2)).flexibility
+    along = lambda f: 1.0 / (f[4, 4] - f[4, 5]**2 / f[5, 5])  # noqa: E731
+    over = along(np.linalg.inv(thin.stiffness)) / along(ref) - 1.0
+    assert over > 0.1 if warned else abs(over) < 0.06

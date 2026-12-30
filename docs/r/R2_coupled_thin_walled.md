@@ -417,9 +417,9 @@ $$
 
 with $c$ and $G_c$ the thickness and shear stiffness of the foam. The second term below is how far the field of a strip on a layer reaches past its edges. The third is
 the length over which plies of stiffness $K_1$ between web and foam hand the flow on to $K_2$ beyond it. This is within a quarter of the slip that the
-2D joint (R2.24e) has where the foam is most of it. It moves no result: where two feet take more than half of a web's shear stiffness,
+2D joint (R2.24e) has where the foam is most of it. It moves no result: where two feet take more than 30 % of a web's shear stiffness,
 $s/(s + h/K_{web})$ with $s$ the sum of their slips and $h$ the web's height, a `UserWarning` names the web and the share. On boxes with one web
-in the middle the shear stiffness along it was then 23 to 71 % too high, and 11 % at most where no web was named. `corners="straining"` (3.17) has the slip and gives no warning.
+in the middle the shear stiffness along it was 23 to 71 % too high where the feet took more than half, and 11 % at most below that. On a box whose web stands off the middle it was 11 % where they took 38 %, and 4 % where they took 24 %. `corners="straining"` (3.17) has the slip and gives no warning.
 
 **A web that leans** stands to one side of its section point: its line leaves the wall under it
 at the face, a distance $a\cot\theta$ along that wall for a face at height $a$. Its shear flow
