@@ -104,6 +104,7 @@ release.
 | FD-099 | Fluid pressure on the default thin walls: `ThinWalledSectionAnalysis.pressure`, `ThinWalledSection.pressure`, hoop strains and curvatures, `outside_walls`, `end_thrust`; ply stresses and strength checks with it (`SaintVenantRecovery.at(pressure=)`, `SectionStrength.from_thin_walled(loads=)`) | [R2](../r/R2_coupled_thin_walled.md) §3.22 | `test_thin_walled_pressure.py` | #652 | Unreleased |
 | FD-100 | Taper in the wall strains, ply stresses and strength checks of the default thin walls: `TaperedWalls`, `wall_slopes`, `ThinWalledSection.slopes_to`, `SaintVenantRecovery(slopes=)`, `SectionStrength.from_thin_walled(slopes=)` | [R9](../r/R9_pretwist_taper.md) §3.10 | `test_tapered_walls.py` | #656 | Unreleased |
 | FD-102 | Foam in the cells of the default thin walls under pressure: `fill=` of `ThinWalledSection.pressure` and `ThinWalledSectionAnalysis.pressure` | [R2](../r/R2_coupled_thin_walled.md) §3.22 | `test_foam_fill.py` | #665 | Unreleased |
+| FD-103 | The whole coupling of a tapered section, to first order, with its layup derivatives: `SectionTaper.full` and `pretwist`, `section_taper(pretwist=)`, `solid_section_taper(pretwist=)`, `SectionAnalysis.taper_pretwist`, `TaperedWalls.flexibility_change`; contract 3.26 | [R9](../r/R9_pretwist_taper.md) §3.11 | `test_taper_twist.py` | #PRNUM | – |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

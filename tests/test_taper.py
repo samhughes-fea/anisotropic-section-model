@@ -12,13 +12,14 @@ from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysis
+from anisotropic_section_model.solid import taper as solid_taper
 from anisotropic_section_model.solid.taper import solid_section_taper
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled.laminate import card_from_constants
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, section_analysis_derivative,
                                                                      section_derivative)
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
-from anisotropic_section_model.thin_walled.taper import section_taper
+from anisotropic_section_model.thin_walled.taper import SectionTaper, section_taper
 
 CFRP = card_from_constants(E1=135e9, E2=10e9, G12=5e9, nu12=0.3, G13=5e9, G23=3.8e9, rho=1550.0)
 WIDTH, H0, H1, LENGTH = 0.2, 0.12, 0.06, 2.0
@@ -42,6 +43,10 @@ def _lams(d_ply=None, d_angle=0.0, d_thickness=0.0):
 
 def _depth(x):
     return H0 + (H1 - H0) * x / LENGTH
+
+
+def _difference(f, h):
+    return (8.0 * (f(h) - f(-h)) - (f(2 * h) - f(-2 * h))) / (12.0 * h)
 
 
 # ---------------------------------------------------------------------- Resal coupling
@@ -75,19 +80,20 @@ def test_thin_walled_taper_derivative(kind, ply):
     p = LayupParameter(*ply, kind)
     tw = section_taper(*_cuts(x, dx, lams), lams, dx)
     d = section_derivative(ThinWalledSectionAnalysis(_box(_depth(x)), lams), p, taper=tw)
-    h = 1e-2 if kind == "angle" else 1e-6
+    h = 0.1 if kind == "angle" else 1e-5
     key = "d_angle" if kind == "angle" else "d_thickness"
-    T = [section_taper(*_cuts(x, dx, _lams(ply, **{key: s})), _lams(ply, **{key: s}), dx).matrix() for s in (h, -h)]
-    fd = (T[0] - T[1]) / (2 * h)
-    np.testing.assert_allclose(d.taper.matrix(), fd, rtol=1e-6, atol=1e-8 * np.abs(fd).max())
+    fd = _difference(lambda s: section_taper(*_cuts(x, dx, _lams(ply, **{key: s})), _lams(ply, **{key: s}), dx).matrix(), h)
+    np.testing.assert_allclose(d.taper.matrix(), fd, rtol=1e-6, atol=1e-6 * np.abs(fd).max())
 
 
 @pytest.mark.parametrize("kind, ply", [("thickness", (1, 0)), ("angle", (1, 1)), ("thickness", (2, 1))])
-def test_solid_taper_derivative(kind, ply):
+def test_solid_taper_derivative(kind, ply, monkeypatch):
     """The two meshes move with the ply at their own velocities; the mean section and the
     rates move with them. Checked against the meshes rebuilt with the changed angle, or
     with their nodes moved along their velocities (a rebuilt mesh's butt joints merge
-    different nodes once the plies' interfaces move)."""
+    different nodes once the plies' interfaces move). The derivative is exact at any slope at which the first order is
+    taken; a larger one keeps the solve's rounding out of the differences."""
+    monkeypatch.setattr(solid_taper, "_SLOPE", 5e-3)
     x, dx = 0.8, 1e-3
     lams = _lams()
     p = LayupParameter(*ply, kind)
@@ -96,17 +102,14 @@ def test_solid_taper_derivative(kind, ply):
     mid = SectionMesh.from_thin_walled(_box(_depth(x)), lams, elements_along=3)
     d = solid_section_derivative(SolidSectionAnalysis(mid), p, taper=taper)
     if kind == "angle":
-        h = 1e-2
-        T = [solid_section_taper(*_cuts(x, dx, _lams(ply, d_angle=s), mesh=True), dx).matrix() for s in (h, -h)]
+        fd = _difference(lambda s: solid_section_taper(*_cuts(x, dx, _lams(ply, d_angle=s), mesh=True), dx).matrix(), 0.2)
     else:
-        h = 1e-7
 
         def moved(m, s):
             return SectionMesh(m.nodes + s * m.velocities[ply], m.elements, m.kinds, m.material_ids, m.theta,
                                m.alpha, m.materials, m.section_id, m.ties, m.plies)
 
-        T = [solid_section_taper(moved(a, s), moved(b, s), dx).matrix() for s in (h, -h)]
-    fd = (T[0] - T[1]) / (2 * h)
+        fd = _difference(lambda s: solid_section_taper(moved(a, s), moved(b, s), dx).matrix(), 4e-5)
     np.testing.assert_allclose(d.taper.matrix(), fd, rtol=1e-5, atol=1e-6 * np.abs(fd).max())
 
 
@@ -143,14 +146,15 @@ def test_thin_walled_thickness_derivative_of_stiffness_and_mass(ply):
 
 @pytest.mark.parametrize("kind, ply", [("angle", (1, 1)), ("thickness", (1, 0)), ("thickness", (2, 1))])
 def test_2d_section_with_a_split_thin_walled_taper(kind, ply):
-    """A 2D section carrying a thin-walled taper split by laminate (``section_taper``, as a
-    blade-cut job writes for 2D sections): ``laminates`` fills ``wall_axial``, the same as
+    """A 2D section carrying the rigid section's taper split by laminate (nine values, as rows written before contract
+    v3.26 hold): ``laminates`` fills ``wall_axial``, the same as
     the thin-walled one's, so the section derivative includes the taper's."""
     x, dx = 0.8, 1e-3
     p = LayupParameter(*ply, kind)
 
     def taper(lams):
-        return section_taper(*_cuts(x, dx, lams), lams, dx)
+        whole = section_taper(*_cuts(x, dx, lams), lams, dx)
+        return SectionTaper(whole.coupling, whole.shear, whole.parts)
 
     def element(mesh, lams):
         return SectionAnalysis.from_solid(SolidSectionAnalysis(mesh)).with_taper(taper(lams))

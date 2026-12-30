@@ -1114,10 +1114,11 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
     The classical stiffness is ``C = inv(F_c)`` with ``F_c`` the classical rows of the
     flexibility, so ``dC = -C dF_c C``. A tapered section adds ``d.taper`` when the
     derivative was taken with its taper, else the laminate's share of the taper
-    (``taper_parts``) scaled by ``d.wall_axial``.
+    (``taper_parts``) scaled by ``d.wall_axial``. With ``SectionTaper.full`` the classical
+    stiffness follows the tapered flexibility, as in ``with_taper``. What ``with_pretwist`` adds is not in.
     """
     from anisotropic_section_model.section_analysis import (_ENGINE_CLASSICAL, B_FRAME, _convert,
-                                                            _convert_fields)
+                                                            _convert_fields, _helix)
 
     if getattr(sa, "frame", None) != B_FRAME:
         raise ValueError(f"section_analysis_derivative takes a section in frame B, not {sa.frame!r}")
@@ -1129,24 +1130,40 @@ def section_analysis_derivative(sa, d: SectionDerivative) -> SectionAnalysisDeri
     if sa.tapered and d.taper is not None:
         dK += d.taper._engine_matrix()
     elif sa.tapered:
-        from anisotropic_section_model.thin_walled.taper import SectionTaper
+        from anisotropic_section_model.thin_walled.taper import _from_row
 
         if sa.taper_parts is None:
             # a coupling given as numbers alone (a [Section_Taper] row) does not say which walls
             # carry it, so no layup derivative of it exists; a taper the package built has its parts
             raise ValueError("the section's taper coupling is not split by laminate, so its layup derivative "
-                             "is unknown: give the split ([Section_Taper_Laminate] in section_taper.txt), or "
-                             "take the derivative with the section's SectionTaper (section_derivative(taper=))")
+                             "is unknown: take the derivative with the section's SectionTaper "
+                             "(section_derivative(taper=)), or give the split of a taper of nine values")
         row = sa.taper_parts.get(d.parameter.laminate_id)
         if row is not None:
-            dK += d.wall_axial * SectionTaper.from_row(row)._engine_matrix()
+            dK += d.wall_axial * _from_row(np.asarray(row, dtype=np.float64))._engine_matrix()
     idx = np.array(_ENGINE_CLASSICAL)
     C = np.asarray(sa.classical_stiffness, dtype=np.float64)
-    dC = -C @ np.asarray(d.flexibility, dtype=np.float64)[np.ix_(idx, idx)] @ C
+    dFc = np.asarray(d.flexibility, dtype=np.float64)[np.ix_(idx, idx)]
+    points = None
+    if d.axial_weights is not None and sa.axial_points is not None:
+        points = _axial_points_derivative(sa.axial_points, d.axial_weights, d.axial_positions)
+    twice, dtwice = np.zeros((6, 6)), np.zeros((6, 6))
+    if sa.tapered and d.taper is not None and d.taper.full is not None:
+        # ``with_taper``: the classical rows of the tapered flexibility, and what ``with_pretwist`` adds taken out
+        if sa.taper_pretwist:
+            if points is None:
+                raise ValueError("the derivative of a taper that holds the pretwist needs the axial points' own")
+            twice, dtwice = (_helix(p, -sa.taper_pretwist) for p in (np.asarray(sa.axial_points), points))
+            twice = twice * (sa.pretwist is None)
+        F = np.linalg.inv(sa.stiffness + twice)
+        dFc = -(F @ dK @ F)[np.ix_(idx, idx)]
+        C = C + twice[np.ix_(idx, idx)]
+        dK = dK - dtwice
+    dC = -C @ dFc @ C - dtwice[np.ix_(idx, idx)]
     kw: Dict[str, Any] = {"parameter": d.parameter, "stiffness": dK, "classical_stiffness": 0.5 * (dC + dC.T),
           "mass_matrix": dM}
-    if d.axial_weights is not None and sa.axial_points is not None:
-        kw["axial_points"] = _axial_points_derivative(sa.axial_points, d.axial_weights, d.axial_positions)
+    if points is not None:
+        kw["axial_points"] = points
     if d.benscoter_stiffness is not None:
         dK8 = np.array(d.benscoter_stiffness, dtype=np.float64, copy=True)
         dK8[:6, :6] = dK

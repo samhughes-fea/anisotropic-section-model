@@ -238,7 +238,7 @@
   },
   "anisotropic_section_model.SECTION_API_VERSION": {
    "kind": "constant",
-   "value": "(3, 25)"
+   "value": "(3, 26)"
   },
   "anisotropic_section_model.SectionField": {
    "kind": "class",
@@ -762,7 +762,7 @@
   },
   "anisotropic_section_model.section_analysis.SECTION_API_VERSION": {
    "kind": "constant",
-   "value": "(3, 25)"
+   "value": "(3, 26)"
   },
   "anisotropic_section_model.section_analysis.SECTION_CONSTANTS": {
    "kind": "constant",
@@ -770,7 +770,7 @@
   },
   "anisotropic_section_model.section_analysis.SectionAnalysis": {
    "kind": "class",
-   "signature": "(stiffness: 'npt.NDArray[np.float64]', classical_stiffness: 'npt.NDArray[np.float64]', warping_stiffness: 'float' = 0.0, shear_centre: 'Tuple[float, float]' = (0.0, 0.0), tension_centre: 'Tuple[float, float]' = (0.0, 0.0), mass: 'Dict[str, float]' = <factory>, source: 'str' = 'isotropic', section_id: 'Optional[int]' = None, benscoter_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, warping_inertia: 'float' = 0.0, gbt_modes: 'int' = 0, gbt_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, gbt_mass: 'Optional[npt.NDArray[np.float64]]' = None, gbt_shear_modes: 'int' = 0, gbt_sv_modes: 'int' = 0, third_order_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, third_order_rate: 'Optional[npt.NDArray[np.float64]]' = None, geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, benscoter_geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, third_order_geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, axial_points: 'Optional[npt.NDArray[np.float64]]' = None, gbt_geometric: 'Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]' = None, gbt_moments: 'Optional[npt.NDArray[np.float64]]' = None, tapered: 'bool' = False, taper_parts: 'Optional[Dict[int, npt.NDArray[np.float64]]]' = None, gbt_brazier: 'Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]' = None, frame: 'str' = 'B', section_constants: 'Optional[Dict[str, float]]' = None, initial_curvature: 'Optional[Tuple[float, float, float]]' = None, taper_solved: 'bool' = False, mode_basis: \"Optional['ModeBasis']\" = None, hygrothermal: 'Optional[Dict[str, SectionHygrothermal]]' = None, damping: 'Optional[npt.NDArray[np.float64]]' = None, curvature: 'Optional[Tuple[float, float]]' = None, pretwist: 'Optional[float]' = None, gbt_stiffness_rate: 'Optional[npt.NDArray[np.float64]]' = None, gbt_mass_rate: 'Optional[npt.NDArray[np.float64]]' = None, gbt_ends: \"Optional[Tuple['GBTFields', 'GBTFields']]\" = None) -> None",
+   "signature": "(stiffness: 'npt.NDArray[np.float64]', classical_stiffness: 'npt.NDArray[np.float64]', warping_stiffness: 'float' = 0.0, shear_centre: 'Tuple[float, float]' = (0.0, 0.0), tension_centre: 'Tuple[float, float]' = (0.0, 0.0), mass: 'Dict[str, float]' = <factory>, source: 'str' = 'isotropic', section_id: 'Optional[int]' = None, benscoter_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, warping_inertia: 'float' = 0.0, gbt_modes: 'int' = 0, gbt_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, gbt_mass: 'Optional[npt.NDArray[np.float64]]' = None, gbt_shear_modes: 'int' = 0, gbt_sv_modes: 'int' = 0, third_order_stiffness: 'Optional[npt.NDArray[np.float64]]' = None, third_order_rate: 'Optional[npt.NDArray[np.float64]]' = None, geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, benscoter_geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, third_order_geometric_terms: 'Optional[npt.NDArray[np.float64]]' = None, axial_points: 'Optional[npt.NDArray[np.float64]]' = None, gbt_geometric: 'Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]' = None, gbt_moments: 'Optional[npt.NDArray[np.float64]]' = None, tapered: 'bool' = False, taper_parts: 'Optional[Dict[int, npt.NDArray[np.float64]]]' = None, gbt_brazier: 'Optional[Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]' = None, frame: 'str' = 'B', section_constants: 'Optional[Dict[str, float]]' = None, initial_curvature: 'Optional[Tuple[float, float, float]]' = None, taper_solved: 'bool' = False, mode_basis: \"Optional['ModeBasis']\" = None, hygrothermal: 'Optional[Dict[str, SectionHygrothermal]]' = None, damping: 'Optional[npt.NDArray[np.float64]]' = None, curvature: 'Optional[Tuple[float, float]]' = None, pretwist: 'Optional[float]' = None, gbt_stiffness_rate: 'Optional[npt.NDArray[np.float64]]' = None, gbt_mass_rate: 'Optional[npt.NDArray[np.float64]]' = None, gbt_ends: \"Optional[Tuple['GBTFields', 'GBTFields']]\" = None, taper_pretwist: 'Optional[float]' = None) -> None",
    "members": {
     "euler_bernoulli_D": "(self) -> 'npt.NDArray[np.float64]'",
     "from_isotropic": "classmethod (cls, *, E: 'float', G: 'float', A: 'float', J_t: 'float', I_XX: 'Optional[float]' = None, I_YY: 'Optional[float]' = None, kappa: 'float' = 0.8333333333333334, Gamma: 'float' = 0.0, rho: 'float' = 0.0, I_p: 'Optional[float]' = None, X_sc: 'float' = 0.0, Y_sc: 'float' = 0.0, I_y: 'Optional[float]' = None, I_z: 'Optional[float]' = None, y_sc: 'Optional[float]' = None, z_sc: 'Optional[float]' = None) -> \"'SectionAnalysis'\"",
@@ -823,6 +823,7 @@
     "source",
     "stiffness",
     "taper_parts",
+    "taper_pretwist",
     "taper_solved",
     "tapered",
     "tension_centre",
@@ -1598,7 +1599,7 @@
   },
   "anisotropic_section_model.solid.solid_section_taper": {
    "kind": "function",
-   "signature": "(start: 'SectionMesh', end: 'SectionMesh', distance: 'float') -> 'SectionTaper'"
+   "signature": "(start: 'SectionMesh', end: 'SectionMesh', distance: 'float', *, pretwist: 'Optional[float]' = None) -> 'SectionTaper'"
   },
   "anisotropic_section_model.solid.solid_taper_derivative": {
    "kind": "function",
@@ -1861,7 +1862,7 @@
   },
   "anisotropic_section_model.thin_walled.SectionTaper": {
    "kind": "class",
-   "signature": "(coupling: 'npt.NDArray[np.float64]', shear: 'npt.NDArray[np.float64]', parts: 'Optional[Dict[int, npt.NDArray[np.float64]]]' = None, source: 'Optional[tuple]' = None, ply_rates: 'Optional[Dict[Tuple[int, int, str], npt.NDArray[np.float64]]]' = None) -> None",
+   "signature": "(coupling: 'npt.NDArray[np.float64]', shear: 'npt.NDArray[np.float64]', parts: 'Optional[Dict[int, npt.NDArray[np.float64]]]' = None, source: 'Optional[tuple]' = None, ply_rates: 'Optional[Dict[Tuple[int, int, str], npt.NDArray[np.float64]]]' = None, full: 'Optional[npt.NDArray[np.float64]]' = None, pretwist: 'Optional[float]' = None) -> None",
    "members": {
     "as_row": "(self) -> 'npt.NDArray[np.float64]'",
     "from_row": "staticmethod (row) -> \"'SectionTaper'\"",
@@ -1870,8 +1871,10 @@
    },
    "attributes": [
     "coupling",
+    "full",
     "parts",
     "ply_rates",
+    "pretwist",
     "shear",
     "source"
    ]
@@ -1882,6 +1885,7 @@
    "members": {
     "beam_coupling": "(self) -> '_Array'",
     "ends": "(self, n_modes: 'int', n_shear: 'int' = 0) -> 'Tuple[GBTFields, GBTFields]'",
+    "section_taper": "(self) -> 'SectionTaper'",
     "stiffness": "(self, n_modes: 'int', n_shear: 'int' = 0) -> '_Array'"
    },
    "attributes": [
@@ -1894,6 +1898,7 @@
    "kind": "class",
    "signature": "(analysis: \"'ThinWalledSectionAnalysis'\", slopes: 'Mapping[int, Sequence[float]]') -> 'None'",
    "members": {
+    "flexibility_change": "(self) -> 'Array'",
     "law_strain_rates_at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike') -> 'Array'",
     "law_strains_at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike') -> 'Array'",
     "strains_and_rates": "(self, wall_id: 'int', s: 'float') -> 'Tuple[Array, Array]'",
@@ -2110,7 +2115,7 @@
   },
   "anisotropic_section_model.thin_walled.section_taper_from_geometry": {
    "kind": "function",
-   "signature": "(geometry, z: 'float', laminates, step: 'float', library: 'Optional[Mapping[int, WallLaminate]]' = None, thickness_tol: 'float' = 0.01, ply_laminates: 'Optional[Mapping[int, WallLaminate]]' = None) -> 'SectionTaper'"
+   "signature": "(geometry, z: 'float', laminates, step: 'float', library: 'Optional[Mapping[int, WallLaminate]]' = None, thickness_tol: 'float' = 0.01, ply_laminates: 'Optional[Mapping[int, WallLaminate]]' = None, *, pretwist: 'Optional[float]' = None) -> 'SectionTaper'"
   },
   "anisotropic_section_model.thin_walled.stiffness_about": {
    "kind": "function",

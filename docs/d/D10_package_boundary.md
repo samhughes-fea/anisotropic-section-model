@@ -29,6 +29,23 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
+### v3.26: the whole coupling of a taper
+
+Theory in [R9](../r/R9_pretwist_taper.md) section 3.11. **Results of tapered sections change** (D6 SA-006, GB-030). `SectionTaper` takes two more optional fields:
+
+- `full`: the whole 6 x 6 change of the stiffness, engine frame. `matrix()` returns it in B. `coupling` and `shear` stay the rigid section's nine numbers.
+- `pretwist`: the pretwist rate, in rad/m about `+Z` of B, that `full` holds and `with_pretwist` will add as well. `0.0` holds none, `None` is not known.
+
+`section_taper`, `section_taper_from_geometry` and `solid_section_taper` fill `full` and take `pretwist=`. What a beam code has to do:
+
+- **Rows of a taper file.** `as_row` has 22 values with `full`: the upper triangle of the 6 x 6 row by row, then `pretwist` (`nan` where it is not known).
+  `from_row` reads 22 or nine; nine have the old coupling and warn. `ply_rates` have the same 22.
+- **Pretwist.** Cuts of a twisted blade in fixed axes hold its pretwist: pass the rate that `with_pretwist` gets as `pretwist=`, and it is counted once. Pass `0.0`
+  where the cuts are turned back to the section's axes. `SectionAnalysis.taper_pretwist` says what a tapered section holds, and `with_pretwist` refuses a rate that does not
+  match or is not known. A section solved with `initial_curvature` has its pretwist already, so its taper needs `0.0`.
+- **Layup derivatives.** `taper_parts` is `None` with `full`, whose derivative is not a sum over laminates' axial stiffness. Use `taper_derivative`, `SectionDerivative.taper` or `ply_rates`.
+- **Shear-rigid beams.** `classical_stiffness` follows the tapered section's flexibility, so it twists under bending too.
+
 ### v3.25 (0.25.0): the surface a thicker ply keeps in place
 
 Theory in [R8](../r/R8_layup_derivatives.md) section 2 (A1). `LayupParameter` takes one more optional
@@ -603,7 +620,7 @@ A matrix on strains maps as `T K T^T`; a vector as `T v`.
   `matrix()`); `axial_weights`, `wall_axial` unchanged.
 
 **Taper.** `SectionTaper.matrix()` returns the 6 x 6 in B (`T6`). Its stored `coupling`
-(3 x 2) and `shear` (2 x 2), and the nine numbers of a `section_taper.txt` row
+(3 x 2), `shear` (2 x 2) and, since 3.26, `full` (6 x 6), and the numbers of a `section_taper.txt` row
 (`as_row`, `from_row`), keep their engine order: they are a file format, not a contract
 face, and moving them would change every taper file.
 

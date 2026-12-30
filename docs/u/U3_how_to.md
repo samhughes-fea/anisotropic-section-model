@@ -172,7 +172,7 @@ sa = SectionAnalysis.from_isotropic(E=70e9, G=26e9, A=2e-3, I_XX=1.7e-6, I_YY=6.
 sa = sa.with_pretwist(np.radians(1.0))                        # rad/m about +Z: helical-fibre coupling
 ```
 
-`with_taper(taper)` adds the Resal coupling of a tapered station. 1d-fem checks
+`with_taper(taper)` adds the coupling of a tapered station, of bending with shear and with twist. 1d-fem checks
 `SECTION_API_VERSION` and refuses a provider whose major version differs from its own.
 
 ## Follow restrained torsion and distortion

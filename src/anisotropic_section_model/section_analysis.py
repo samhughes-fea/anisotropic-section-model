@@ -65,7 +65,7 @@ __all__ = ["B_FRAME", "CLASSICAL_INDEX", "MASS_KEYS", "SECTION_API_VERSION", "SE
            "SectionHygrothermal"]
 
 #: version of the section-provider contract (``docs/d/D10_package_boundary.md``): (major, minor)
-SECTION_API_VERSION: Tuple[int, int] = (3, 25)
+SECTION_API_VERSION: Tuple[int, int] = (3, 26)
 
 #: the frame of every contract section: the geometry kernel's blade frame B (``axes``)
 B_FRAME = "B"
@@ -103,9 +103,6 @@ def _blockdiag(A: np.ndarray, B: np.ndarray) -> np.ndarray:
 
 # strains and forces (axes.from_engine): [gX, gY, eps, kX, kY, kZ] = [g_xz, g_xy, eps, -k_z, -k_y, -phi]
 _T6 = _signed([(4, 1), (3, 1), (0, 1), (2, -1), (1, -1), (5, -1)])
-#: share of a taper's coupling with twist, against the stiffnesses it joins, above which ``with_taper`` warns that
-#: it leaves it out: 0.001 is a box 0.24 m deep at one side and 0.12 m at the other that tapers by 1 % per metre
-_TAPER_TWIST = 1e-3
 # classical strains [eps, kX, kY, kZ] = [eps, -k_z, -k_y, -phi]
 _T4 = _signed([(0, 1), (2, -1), (1, -1), (3, -1)])
 # displacements and rotations: [u_X, u_Y, u_Z, th_X, th_Y, th_Z] = [u_z, u_y, u_x, -th_z, -th_y, -th_x]
@@ -123,6 +120,36 @@ _K2 = _signed([(1, -1), (0, -1)])
 # mass and section-constant keys, B from engine
 _MASS_TO_B = {"m": "m", "z_m": "X_m", "y_m": "Y_m", "I_zz": "I_XX", "I_yy": "I_YY", "I_yz": "I_XY", "I_p": "I_p"}
 _CONSTANTS_TO_B = {"A": "A", "I_z": "I_XX", "I_y": "I_YY", "I_p": "I_p", "J_t": "J_t", "Gamma": "Gamma"}
+
+
+def _helix(points: np.ndarray, rate: float) -> np.ndarray:
+    """What a pretwist ``rate`` adds to the 6 x 6 by the stretch of the helical fibres at ``points`` (``y, z, EA``), engine
+    frame (``SectionAnalysis.with_pretwist``)."""
+    y, z, wE = points.T
+    r2 = y * y + z * z
+    H = np.zeros((6, 6), dtype=points.dtype)
+    H[:3, 5] = H[5, :3] = rate * np.array([wE @ r2, wE @ (z * r2), -(wE @ (y * r2))])   # rows eps_x, kappa_y, kappa_z
+    H[5, 5] = rate * rate * (wE @ (r2 * r2))
+    return H
+
+
+def _tapered_classical(C: np.ndarray, K: np.ndarray, dK: np.ndarray, index: Sequence[int]) -> np.ndarray:
+    """The classical stiffness ``C`` once a taper has changed the 6 x 6 ``K`` by ``dK``: the inverse of the flexibility's rows
+    ``index``, changed as those of ``K`` are."""
+    rows = np.ix_(index, index)
+    out = np.linalg.inv(np.linalg.inv(C) + np.linalg.inv(K + dK)[rows] - np.linalg.inv(K)[rows])
+    return np.asarray(0.5 * (out + out.T), dtype=np.float64)
+
+
+def _check_held_pretwist(held: Optional[float], rate: float) -> None:
+    """Refuse a taper and ``with_pretwist`` that would count the pretwist twice, or not at all."""
+    if held is None:
+        raise ValueError(
+            "the taper of this section does not say whether it holds the beam's pretwist, which with_pretwist would then "
+            "count twice. Give section_taper pretwist= the rate of with_pretwist, where its two sections turn with the beam, "
+            "or 0.0 where they are in the same turned axes. A section built on gbt_neighbours holds the pretwist already")
+    if held and abs(held - rate) > 1e-6 * max(abs(held), abs(rate)):
+        raise ValueError(f"the taper of this section holds a pretwist of {held:g} rad/m for with_pretwist to add, not {rate:g}")
 
 
 def _rename(d: Optional[Dict[str, float]], names: Dict[str, str], to_b: bool) -> Optional[Dict[str, float]]:
@@ -398,7 +425,11 @@ class SectionAnalysis:
         ``gbt_neighbours``); ``with_taper`` refuses it (a second call would add the coupling again).
     taper_parts : dict or None
         The taper's split by laminate (``SectionTaper.parts``: rows of ``section_taper.txt``),
-        when it has one.
+        when it has one and no ``SectionTaper.full``.
+    taper_pretwist : float or None
+        On a ``tapered`` section, the pretwist rate that its taper holds and leaves to ``with_pretwist``
+        (``SectionTaper.pretwist``): ``with_pretwist`` takes that rate only. ``0.0`` where the taper holds none, and any
+        rate goes; ``None`` where it does not say, and ``with_pretwist`` is refused (contract v3.26).
     frame : str
         ``"B"`` (module docstring). A beam code that converts a copy for its elements marks
         the copy with its own name; this package's station modifiers then refuse it.
@@ -512,6 +543,7 @@ class SectionAnalysis:
     gbt_stiffness_rate: Optional[npt.NDArray[np.float64]] = None
     gbt_mass_rate: Optional[npt.NDArray[np.float64]] = None
     gbt_ends: Optional[Tuple["GBTFields", "GBTFields"]] = None
+    taper_pretwist: Optional[float] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -805,7 +837,7 @@ class SectionAnalysis:
         beam, whose bending, shear and torsion load the distortional modes
         (``thin_walled.gbt_taper``, R5 section 3.12): the analyses of the same walls at
         ``-2, -1, +1, +2`` times ``gbt_step`` along the beam, in the same fixed axes. For a
-        beam element take ``gbt_step`` as half its length. The taper's coupling of the beam strains goes into the
+        beam element take ``gbt_step`` as half its length. The taper's coupling of the beam strains (``section_taper``) goes into the
         6 x 6, Benscoter and third-order stiffness too and the section is marked ``tapered``,
         so ``with_taper`` refuses it. A section that keeps its shape takes them too, with ``gbt=True`` and no
         ``gbt_modes``: an open one needs them, since its warping changes along the beam (D6 GB-023). The mass and the geometric and Brazier terms stay the
@@ -863,7 +895,7 @@ class SectionAnalysis:
             XB, X3 = analysis.benscoter_geometric_terms, analysis.third_order_geometric_terms
         except ValueError:
             XB = X3 = None
-        K_gbt = M_gbt = G_gbt = mom = brazier = ends = None
+        K_gbt = M_gbt = G_gbt = mom = brazier = ends = held = None
         n_sv = 0
         rates = tuple(getattr(analysis, "initial_curvature", (0.0, 0.0, 0.0)))
         curved = any(rates)
@@ -895,7 +927,9 @@ class SectionAnalysis:
                 ends = (here, here)
             else:
                 ends = tapered.ends(gbt_modes, gbt_shear_modes)
-                dK = tapered.beam_coupling()
+                dK = tapered.section_taper()._engine_matrix()
+                held = None if np.any(dK) else 0.0
+                C = _tapered_classical(C, K, dK, _ENGINE_CLASSICAL)
                 for A in (K, KB, K3):
                     if A is not None:
                         A[:6, :6] += dK
@@ -928,6 +962,7 @@ class SectionAnalysis:
             hygrothermal=hygro,
             tapered=gbt_neighbours is not None,
             gbt_ends=ends,
+            taper_pretwist=held,
         )
         if M_gbt is not None:
             # rigid block with the walls' own rotary inertia, as mass_matrix()
@@ -1156,6 +1191,8 @@ class SectionAnalysis:
                 f"with_pretwist was already applied to this section (rate = {self.pretwist:g} rad/m); "
                 "applying it again would add the coupling twice. Apply the total rate once to the "
                 "uncorrected section")
+        if self.tapered:
+            _check_held_pretwist(self.taper_pretwist, rate)
         self._refuse_hygrothermal("with_pretwist")
         self._refuse_damping("with_pretwist")
         if self.initial_curvature is not None and self.initial_curvature[2]:
@@ -1204,30 +1241,23 @@ class SectionAnalysis:
             UserWarning, stacklevel=3)
 
     def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
-        y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
-        r2 = y * y + z * z
-        c = rate * np.array([wE @ r2, wE @ (z * r2), -(wE @ (y * r2))])   # rows eps_x, kappa_y, kappa_z
-        d = rate * rate * (wE @ (r2 * r2))
+        H = _helix(np.asarray(self.axial_points, dtype=np.float64), rate)
 
-        def add(K, rows, twist):
+        def add(K, rows=slice(0, 6)):
             if K is None:
                 return None
             K = np.array(K, dtype=np.float64, copy=True)
-            for cj, j in zip(c, rows):
-                K[j, twist] += cj
-                K[twist, j] += cj
-            K[twist, twist] += d
+            K[:len(H[rows]), :len(H[rows])] += H[rows][:, rows]
             return K
 
         return dataclasses.replace(
             self,
-            stiffness=add(self.stiffness, (0, 1, 2), 5),
-            classical_stiffness=add(self.classical_stiffness, (0, 1, 2), 3),
-            benscoter_stiffness=add(self.benscoter_stiffness, (0, 1, 2), 5),
-            third_order_stiffness=add(self.third_order_stiffness, (0, 1, 2), 5),
-            gbt_stiffness=add(self.gbt_stiffness, (0, 1, 2), 5),
-            mode_basis=None if self.mode_basis is None else self.mode_basis.with_beam_stiffness_added(
-                add(np.zeros((6, 6)), (0, 1, 2), 5)),
+            stiffness=add(self.stiffness),
+            classical_stiffness=add(self.classical_stiffness, list(_ENGINE_CLASSICAL)),
+            benscoter_stiffness=add(self.benscoter_stiffness),
+            third_order_stiffness=add(self.third_order_stiffness),
+            gbt_stiffness=add(self.gbt_stiffness),
+            mode_basis=None if self.mode_basis is None else self.mode_basis.with_beam_stiffness_added(H),
         )
 
     def with_curvature(self, k_X: float, k_Y: float) -> "SectionAnalysis":
@@ -1311,17 +1341,18 @@ class SectionAnalysis:
         )
 
     def with_taper(self, taper) -> "SectionAnalysis":
-        """This section in a tapered beam: the Resal coupling of ``taper`` added.
+        """This section in a tapered beam: the coupling of ``taper`` added.
 
-        ``taper`` is a ``thin_walled.taper.SectionTaper``. Its 6 x 6 in B
-        (``taper.matrix()``, coupling the axial and bending strains with the shear strains)
-        goes into every stiffness that carries the shear strains: the 6 x 6 and the leading
-        blocks of the Benscoter, third-order and GBT ones. The classical (shear-rigid) stiffness
-        is unchanged: the coupling acts through the shear strains only. A section that already
-        carries a taper coupling (``tapered``) is refused: a second call would add it again.
+        ``taper`` is a ``thin_walled.taper.SectionTaper``. Its 6 x 6 in B (``taper.matrix()``) goes into the 6 x 6 and
+        the leading blocks of the Benscoter, third-order and GBT stiffness. The classical (shear-rigid) stiffness is the
+        inverse of the tapered flexibility's own rows, so a moment twists a shear-rigid beam as well; without
+        ``taper.full`` it is unchanged, because that coupling acts through the shear strains only.
+        A section that already carries a taper coupling (``tapered``) is refused: a second call would add it again.
+
+        A taper that holds the beam's pretwist (``SectionTaper.pretwist``) goes with ``with_pretwist`` at that same rate,
+        before or after, and the two count it once. One that does not say refuses ``with_pretwist``.
         An open thin-walled section with GBT matrices and no distortional modes warns: the change of its
-        warping is left out (D6 GB-023). So does a taper that should couple extension or bending with twist: that
-        coupling is left out too, and the section's twist is wrong (D6 SA-006).
+        warping is left out (D6 GB-023).
         """
         dK = np.asarray(taper.matrix(), dtype=np.float64)
         if not np.any(dK):
@@ -1341,7 +1372,22 @@ class SectionAnalysis:
 
             _warn_open_taper()
 
-        self._warn_taper_twist(getattr(taper, "_torque", None))
+        full = getattr(taper, "full", None) is not None
+        held = getattr(taper, "pretwist", None) if full else 0.0
+        if self.pretwist is not None:
+            _check_held_pretwist(held, self.pretwist)
+        if held != 0.0 and self.initial_curvature is not None and self.initial_curvature[2]:
+            raise ValueError("this section was solved with its pretwist (initial_curvature), and the taper may hold it too: "
+                             "turn its two sections back into the same axes and give section_taper pretwist=0.0")
+        C = np.array(self.classical_stiffness, dtype=np.float64)
+        if full:
+            C = _tapered_classical(C, self.stiffness, dK, CLASSICAL_INDEX)
+        if held:
+            if self.axial_points is None:
+                raise ValueError("a taper that holds the pretwist needs the section's axial_points")
+            twice = _T6 @ _helix(np.asarray(_convert(self, False).axial_points, dtype=np.float64), -held) @ _T6.T
+            dK = dK - twice
+            C -= twice[np.ix_(CLASSICAL_INDEX, CLASSICAL_INDEX)]
 
         def add(K):
             if K is None:
@@ -1353,30 +1399,16 @@ class SectionAnalysis:
         return dataclasses.replace(
             self,
             stiffness=add(self.stiffness),
+            classical_stiffness=C,
             benscoter_stiffness=add(self.benscoter_stiffness),
             third_order_stiffness=add(self.third_order_stiffness),
             gbt_stiffness=add(self.gbt_stiffness),
             mode_basis=None if self.mode_basis is None else self.mode_basis.mapped(_D6.T, ENGINE_FRAME, force_map=_T6.T)
             .with_beam_stiffness_added(_T6.T @ dK @ _T6).mapped(_D6, B_FRAME, force_map=_T6),
             tapered=True,
-            taper_parts=getattr(taper, "parts", None),
+            taper_parts=None if full else getattr(taper, "parts", None),
+            taper_pretwist=held,
         )
-
-    def _warn_taper_twist(self, torque) -> None:
-        """Warn where a taper's walls make a torque under extension or bending (``SectionTaper._torque``) that is
-        more than ``_TAPER_TWIST`` of the geometric mean of the two stiffnesses it joins (D6 SA-006)."""
-        if torque is None:
-            return
-        K = _T6.T @ self.stiffness @ _T6                  # the engine's order, the torque's
-        size = np.abs(torque) / np.sqrt(np.diag(K)[:3] * K[5, 5])
-        if np.max(size) > _TAPER_TWIST:
-            what = ("an axial force", "a bending moment", "a bending moment")[int(np.argmax(size))]
-            warnings.warn(
-                f"with_taper leaves out how this taper couples extension and bending with twist: {what} twists the "
-                "tapered section, and the twist returned for it is wrong, on some sections far too small (D6 SA-006). "
-                "Deflections hardly change. For the twist solve the section on its tapered beam: "
-                "solid.SolidSectionAnalysis(taper_rates=), on a 2D mesh or a WallMesh",
-                stacklevel=3)
 
     def _refuse_hygrothermal(self, what: str) -> None:
         if self.hygrothermal:

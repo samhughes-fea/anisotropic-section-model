@@ -57,6 +57,7 @@ from anisotropic_section_model.gbt_alignment import MIN_MATCH, GBTFields, metric
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.junctions import shared_joints, trimmed_walls
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
+from anisotropic_section_model.thin_walled.taper import SectionTaper, _first_order, section_taper
 
 __all__ = ["TaperedCrossSectionModes"]
 
@@ -291,7 +292,8 @@ class TaperedCrossSectionModes:
         """Right-handed GBT stiffness of the tapered station, in the order of ``CrossSectionModes.stiffness``.
 
         The leading 6 x 6 block carries the beam strains' own taper coupling
-        (``beam_coupling``): do not add a ``SectionTaper`` to it.
+        (``beam_coupling``), and with it a uniform axial force or bending moment twists the section as ``section_taper``
+        says (D6 GB-030): do not add a ``SectionTaper`` to it.
         """
         cm, d = self.modes, 2.0 * self.step
         first, before, at, after, last = self._aligned(n_modes, n_shear)
@@ -308,9 +310,10 @@ class TaperedCrossSectionModes:
         turn = cm._twist_carried[1]
         links = self._link_rates()
         index = {id(e): k for k, e in enumerate(cm._elements)}
-        K = np.zeros((n, n))
+        K, first_order = np.zeros((n, n)), np.zeros((n, n))
         for g in cm.analysis._gauss_points:
             H, _ = cm._strain_map(g, X, Om)
+            straight = H.copy()
             e, xi = cm._locate(g.wall_id, g.position)
             k = index[id(e)]
             r = (1.0 - xi) * rate[k, 0] + xi * rate[k, 1]
@@ -325,6 +328,8 @@ class TaperedCrossSectionModes:
             H[1, o_a + 2 * m:] += g_k[k]
             lid = e["wall"].laminate_id
             K += g.weight * H.T @ cm._laws[lid] @ H
+            change = g.weight * straight.T @ cm._laws[lid] @ (H - straight)
+            first_order += change + change.T
             if cm._shear[lid] > 0.0:
                 gam = cm._fields(e, xi)["gam"] @ X[cm._element_dofs(e)]
                 K[o_a + 2 * m:, o_a + 2 * m:] += g.weight * cm._shear[lid] * np.outer(gam, gam)
@@ -332,6 +337,24 @@ class TaperedCrossSectionModes:
             row = np.zeros(n)
             row[6 + p:o_a], row[o_a + 2 * m:] = Om[dof], s
             K += float(cm.analysis._ends[wall_id][end].shear) * np.outer(row, row)
+        if self._still():
+            return 0.5 * (K + K.T)
+        # How far a uniform axial force or bending moment twists the section. These rows keep the section from contracting
+        # sideways, and so miss a part where its width changes (D6 GB-030): it comes from the walls' own solve
+        steady = np.r_[6 + p:o_a, o_a + 2 * m:n]
+        K0 = cm.stiffness(n_modes, n_shear)
+        Z = np.zeros((n, 6))
+        Z[:6] = np.eye(6)
+        Z[steady] = -np.linalg.solve(K0[np.ix_(steady, steady)], K0[steady, :6]) if len(steady) else 0.0
+        F0 = np.linalg.inv(K0[:6] @ Z)
+        F1 = _first_order(self.stations[1].analysis._drawn, self.stations[3].analysis._drawn, cm.analysis.laminates, d)[1]
+        missing = np.zeros((6, 6))
+        missing[:3, 5] = F1[:3, 5] + (F0.T @ Z.T @ first_order @ Z @ F0)[:3, 5]
+        # as a change of the beam strains, which leaves the stiffness positive: F' = (1 + X) F (1 + X)^T
+        X = 0.5 * (missing + missing.T) @ np.linalg.inv(F0)
+        L = np.eye(n)
+        L[:6, :6] = np.linalg.inv(np.eye(6) + X)
+        K = L.T @ K @ L
         return 0.5 * (K + K.T)
 
     def _link_rates(self) -> Dict[int, List[Tuple[int, _Array, _Array]]]:
@@ -373,8 +396,9 @@ class TaperedCrossSectionModes:
         """The taper's share (6, 6) of the beam strains' plane-section stiffness, right-handed.
 
         The Resal coupling of the walls' tilt out of their own plane. A wall whose points only
-        slide along it has the same surface, so it adds nothing here; ``taper.section_taper``
+        slide along it has the same surface, so it adds nothing here; ``SectionTaper.coupling``
         counts that wall's fibres as inclined.
+        ``stiffness`` adds how far extension and bending twist the section where that leaves out a part of it.
         """
         cm = self.modes
         rate = (self._ends_of(self.stations[3]) - self._ends_of(self.stations[1])) / (2.0 * self.step)
@@ -390,3 +414,16 @@ class TaperedCrossSectionModes:
             KZ = law[0][rows] @ g.Z
             K += g.weight * (np.outer(row, KZ) + np.outer(KZ, row) + law[0, 0] * np.outer(row, row))
         return 0.5 * (K + K.T)
+
+    def section_taper(self) -> SectionTaper:
+        """The taper coupling of the beam strains with no modes at all (``taper.section_taper``), of the stations either
+        side on the middle one's laminates: for the section stiffnesses beside the GBT one."""
+        if self._still():
+            return SectionTaper.zero()
+        return section_taper(self.stations[1].analysis._drawn, self.stations[3].analysis._drawn,
+                             self.modes.analysis.laminates, 2.0 * self.step)
+
+    def _still(self) -> bool:
+        """Whether the walls keep their place from the station before to the one after."""
+        before, after = (s.analysis._drawn.points for s in (self.stations[1], self.stations[3]))
+        return all(np.array_equal(at, after[p]) for p, at in before.items())

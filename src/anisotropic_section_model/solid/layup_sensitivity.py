@@ -505,13 +505,14 @@ def _fields_rate(an, rates: List[_Rate], dT, dC: Optional[Dict[int, np.ndarray]]
     return dm, (P0, W0f, W1f), (dP0, dW0f, dW1f)
 
 
-def _general_fields_rate(an, rates: List[_Rate], dT, dC: Dict[int, np.ndarray], V: Optional[np.ndarray]):
+def _general_fields_rate(an, rates: List[_Rate], dT, dC: Dict[int, np.ndarray], V: Optional[np.ndarray],
+                         velocity_rates: Optional[np.ndarray] = None):
     """``_fields_rate`` of a curved, twisted or tapered section: the matrix rates
     (``operator_derivative.matrices_rate``) through the tangent of the section's own solve."""
     m = an._matrices
     D = an._independent(m["D_modes"])
     dm = matrices_rate(an, rates, dT)
-    dD, dDx = constraint_rate(an, rates, V, dT)
+    dD, dDx = constraint_rate(an, rates, V, dT, velocity_rates)
     if getattr(an, "taper_rates", None) is not None and an.taper_order == 2:
         def rates_of(a, x):
             if a is an:

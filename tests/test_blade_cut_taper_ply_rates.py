@@ -4,7 +4,7 @@
 A blade cut's taper is split by wall stack (a cap on a skin is one stack), while its 2D
 mesh tags plies by layer (skin, web, cap). ``ply_rates`` maps each layer ply to the stacks
 holding it; checked against central differences of the taper re-computed with the ply
-changed.
+changed in every stack that holds it.
 """
 
 from __future__ import annotations
@@ -26,7 +26,8 @@ from anisotropic_section_model.solid.section_analysis import SolidSectionAnalysi
 from anisotropic_section_model.thin_walled import WallLaminate  # noqa: E402
 from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
-from anisotropic_section_model.thin_walled.taper import section_taper_from_geometry  # noqa: E402
+from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from_cut  # noqa: E402
+from anisotropic_section_model.thin_walled.taper import section_taper, section_taper_from_geometry  # noqa: E402
 from laminate_binding import by_kind  # noqa: E402
 
 GLASS = card_from_constants(E1=38.6e9, E2=8.27e9, G12=4.14e9, nu12=0.26, G13=4.14e9, G23=3.063e9, rho=1800.0)
@@ -38,17 +39,12 @@ def lam(mat, angles, t=0.5e-3):
     return WallLaminate([Ply(mat, t, a) for a in angles])
 
 
-def _laminates(change=None):
+def _laminates():
     angles = {"skin": (GLASS, [0, 45, -45, -45, 45, 0]), "web": (GLASS, [45, -45, -45, 45]),
               "cap": (CARBON, [0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])}
     out = {}
     for name, (mat, a) in angles.items():
         plies = [Ply(mat, 0.5e-3, ang) for ang in a]
-        if change is not None and change[0] == name:
-            k, kind, h = change[1:]
-            p = plies[k]
-            plies[k] = Ply(mat, p.thickness, p.angle + h) if kind == "angle" else Ply(mat, p.thickness + h,
-                                                                                            p.angle)
         out[name] = WallLaminate(plies)
     return by_kind(out)
 
@@ -78,12 +74,28 @@ def test_ply_rates_match_central_differences(cut, layer, ply, kind):
     geo, lams, mesh, taper = cut
     lid = {id(v): k for k, v in mesh.laminates.items()}[id(lams[layer])]
     rate = taper.ply_rates[(lid, ply, kind)]
-    h = 1e-2 if kind == "angle" else 1e-7
-    rows = [section_taper_from_geometry(geo, Z, _laminates((layer, ply, kind, s)), STEP).as_row() for s in (h, -h)]
-    fd = (rows[0] - rows[1]) / (2 * h)
-    scale = np.abs(fd).max()
-    assert scale > 0.0
-    np.testing.assert_allclose(rate, fd, rtol=1e-5, atol=1e-6 * max(scale, np.abs(taper.as_row()).max() * 1e-6))
+    h = 0.5 if kind == "angle" else 1e-5
+    # the cuts' lines stay, and a wall keeps the face that its cut keeps (LayupParameter.fixed_surface)
+    ends = [thin_walled_from_cut(geo.section_at(Z + s), lams) for s in (-STEP, STEP)]
+    layers = {w.laminate_id: ends[0].wall_layers[w.wall_id] for w in ends[0].section.walls}
+
+    def row(change):
+        stacks = dict(ends[0].laminates)
+        for stack, labels in layers.items():
+            first = 0
+            for label in labels:
+                own = lams[next(name for name in ("web", "cap", "skin") if name in label)]
+                if own is lams[layer]:
+                    stacks[stack] = stacks[stack].with_ply_change(first + ply, kind, change, ends[0].fixed_surfaces.get(stack, "mid-plane"))
+                first += len(own.plies)
+        return section_taper(ends[0].section, ends[1].section, stacks, 2 * STEP).as_row()[:21]
+
+    np.testing.assert_allclose(row(0.0), taper.as_row()[:21], rtol=1e-12)
+    fd = (8.0 * (row(h) - row(-h)) - (row(2 * h) - row(-2 * h))) / (12.0 * h)
+    assert np.abs(fd).max() > 0.0
+    assert rate[21] == 0.0                                      # a ply does not change the pretwist that the row names
+    # the cut's shortest walls magnify rounding in the differences
+    np.testing.assert_allclose(rate[:21], fd, rtol=0, atol=3e-5 * np.abs(fd).max())
 
 
 def test_ply_rates_feed_the_2d_section_derivative(cut):

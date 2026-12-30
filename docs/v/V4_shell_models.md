@@ -30,10 +30,8 @@ bending and to 0.6 % in torsion; the shear stiffness, which the shell model reco
 precisely, within 4 %. Beam responses built on the section agree with the shell to a few per
 cent, and GBT with its distortional and shear-lag modes closes most of the remaining gap.
 
-The taper models are checked without a shell (example 42): the Resal coupling of a thin box
-equals the closed form (R9.5), and the section solved on its tapered beam has the
-plane-stress energy of a homogeneous tapered strip to $5\times10^{-7}$. On a layered strip it
-misses 4 to 6 % of the change the taper makes
-([#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)), and on
-boxes it stays up to 11 % below the Resal coupling, by an amount set by the webs. A shell
-model of a tapered box would settle which is right there.
+The taper models are checked without a shell in example 42: the rigid section's coupling of a thin box
+equals the closed form (R9.5), the section solved on its tapered beam has the
+plane-stress energy of homogeneous and layered tapered strips, and `with_taper` has the solved coupling to first order. Against
+shells of eleven steep thin tubes with rings, a cantilever's deflection with `with_taper` is within 3 % at most points and 21 % at the worst
+([R9](../r/R9_pretwist_taper.md) section 3.11).

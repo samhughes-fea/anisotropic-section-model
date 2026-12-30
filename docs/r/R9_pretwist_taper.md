@@ -150,7 +150,7 @@ modulus and $5\times10^{-6}$ on a tenth; on a hundredth it misses 0.6 % of the c
 taper makes, a remainder that grows as the square of the taper. On thin-walled boxes the
 solved coupling is 0.4 to 7 % above Resal's, at any wall thickness as the taper shrinks, and
 19 % above on $[0/45/-45]$ caps, whose extension–shear coupling (R9.4) leaves out
-(example 42); a shell model of a tapered box is still to settle the boxes. Up to 0.19.0
+(example 42). The first order of section 3.11 has all of it. Up to 0.19.0
 (SM-002, [#150](https://github.com/samhughes-fea/anisotropic-section-model/issues/150)) the
 tapered solve (R9.7) was never reached: a tapered section was solved as a prismatic one
 with only the drift and the fibre tilt, which missed 4 to 6 % of a layered strip's taper
@@ -414,6 +414,13 @@ For a box whose depth alone changes that is the classical $V - M\,h'/h$ in the w
 divides between the walls of several cells: on the two-cell box below it is 4 to 14 % off at a rate of 0.1 per metre. The
 rates are central differences between the sections a small step to either side, so a station costs three solves.
 
+A shear force makes the moment grow along the beam, $\mathbf F' = \mathbf T\mathbf F$, and every field under that moment grows with it. In the plane of
+the section the prismatic movement $\mathbf u_1 = \mathbf W_1\mathbf F$ then stretches a wall that leans across itself, by $b\,\mathbf n\cdot\mathbf u_1$ in
+$\Delta\varepsilon_{xx}$, and the wall's axial force pushes back on it. The field $(\mathbf w_t, \boldsymbol\psi_t)$ that the taper adds
+grows as $(\mathbf w_t, \boldsymbol\psi_t)\mathbf T$, which strains the walls by the operators of the rates, $\mathbf N\mathbf w_t\mathbf T +
+\mathbf Y\boldsymbol\psi_t\mathbf T$, and its forces enter (R9.16) with their growth. That is one more solve with the same matrix. It was left out
+at first (D6 TW-017).
+
 The strains are given on the lines that the points follow. The plies' interlaminar stresses need the rate of the strains along those lines,
 plus $a'_s\,\mathbf e_0$ where the lines close up or spread: $N_x' + a'_s N_x + \partial_s N_{xs} = 0$.
 
@@ -432,6 +439,77 @@ The table is the walls' shear stress against the 2D section solved with its `tap
 the stress, in per cent, and in brackets that of the uniform beam. The boxes are 0.4 m wide and 0.12 to 0.24 m deep, and 0.5 % is
 the 2D mesh's difference with no taper. The axial stresses hardly change.
 
+### 3.11 The stiffness of a tapered section to first order
+
+(R9.4) keeps the section rigid. The walls' own solution of section 3.10 gives the whole change of the section's stiffness, with no more
+unknowns. With $\mathbf e_0$ the prismatic strains per unit section force and $\mathbf e_1$ what the taper adds, the strain energy
+$\tfrac12\mathbf F^\top\int\mathbf e^\top\mathbf K\mathbf e\,ds\,\mathbf F$ has the first order
+
+\begin{equation*}
+\mathbf F_1 = \int \left(\mathbf e_0^\top\mathbf K\mathbf e_1 + \mathbf e_1^\top\mathbf K\mathbf e_0\right) ds .
+\tag{R9.18}
+\end{equation*}
+
+`with_taper` adds it to the stiffness $\mathbf K_0$ of the uniform section and not to its flexibility:
+
+\begin{equation*}
+\mathbf K_1 = -\mathbf K_0\mathbf F_1\mathbf K_0, \qquad
+\mathbf K_2 = \begin{bmatrix}\mathbf 0 & \mathbf 0\\ \mathbf 0 & \mathbf C^\top\mathbf A^{-1}\mathbf C\end{bmatrix}, \qquad
+\mathbf K_0 = \begin{bmatrix}\mathbf A & \cdot\\ \cdot & \cdot\end{bmatrix}, \quad
+\mathbf K_1 = \begin{bmatrix}\cdot & \mathbf C\\ \cdot & \cdot\end{bmatrix},
+\tag{R9.19}
+\end{equation*}
+
+with the blocks split between $(\varepsilon, \kappa_y, \kappa_z)$ and $(\gamma_{xy}, \gamma_{xz}, \varphi)$. $\mathbf K_2$ is of second order. It completes the
+square, as the $\mathbf Q$ of (R9.4) does for the rigid section, so the axial and bending strains that a beam sees are those of the sloping
+walls and the stiffness stays positive on the steep tapers tried (3 per metre on two glass boxes).
+
+On a solid section $\mathbf F_1$ is the odd part of the flexibility solved with $\pm10^{-5}$ of the rates (section 3.5). A 2D section with
+`taper_rates` keeps more than the first order and stays the better model where the taper is slow against its end effects.
+
+**What it contains.** The rigid section's coupling with the bending that webs carry counted rightly: on a box (R9.5) is exact only where the webs
+carry no bending. The coupling of bending and extension with twist, which (R9.4) lacks altogether (D6 SA-006): the sloping walls' torque, the change
+of the torsional warping along the beam, and the shear that a wall takes as the section contracts sideways by a different amount from one station to the
+next. The last is Poisson's effect, and what GBT on neighbouring sections lacked (D6 GB-030, [R5](R5_gbt.md) section 3.12).
+
+**What is a matter of definition.** The terms between a bending moment and a shear force, and between two shear forces, depend on the point of the section whose
+movement is called the beam's. Another choice changes them by an exact derivative along the beam, which changes no deflection but at the ends.
+ASM takes the mean over the walls, weighted by their thickness, as its prismatic sections do. The terms with twist, extension and bending alone do not depend on it.
+
+**Pretwist.** Sections cut from a pretwisted blade in fixed axes turn as well as taper, and $\mathbf F_1$ then holds the pretwist. Give the rate as `pretwist=` and
+`with_pretwist` adds only what is not there yet: the two together count it once, to round-off. Where the rate is not given, `with_pretwist` refuses the section. For
+isotropic walls that only turn, the twist coupling is that of `initial_curvature` ([R12](R12_initial_curvature.md)). For laminates it is not, because the
+plies here follow the helical lines of the wall points and there the beam axis: 0.090 against 0.166 of the geometric mean on one made-up glass box.
+
+| Box 0.4 m wide, caps 10 mm (glass 12), webs 3 mm (glass 4); 2 % per metre | 2D, solved | 2D, first order | thin walls | (R9.4) |
+|---|---:|---:|---:|---:|
+| aluminium, webs 0.24 and 0.12 m, depth falls | -4.67 | -4.96 | -4.71 | -1.25 |
+| the same, width falls | -3.60 | -3.57 | -3.83 | 0 |
+| aluminium, webs 0.20 and 0.05 m, depth falls | -9.42 | -9.65 | -9.69 | -0.21 |
+| the same, width falls | -2.31 | -2.30 | -2.74 | 0 |
+| glass, webs 0.24 and 0.12 m, depth falls | -6.57 | -7.24 | -7.35 | -0.40 |
+| the same, width falls | -3.71 | -3.63 | -4.52 | 0 |
+| glass, webs 0.20 and 0.05 m, depth falls | -12.82 | -13.41 | -13.87 | +6.08 |
+| the same, width falls | 0.51 | 0.53 | -0.69 | 0 |
+
+The table is the twist rate per unit bending moment [$10^{-10}$ rad/m per N m]. The thin walls' difference from the 2D section is at the corners, which overlap.
+In the last row two large parts cancel and the thin walls get the sign wrong.
+
+**Against shells.** Eleven made-up thin tubes that flatten from a circle to an ellipse within 1 to 4 m, with rings that hold their shape, bent as
+cantilevers: the deflection over a shell model's at the middle and the end of the flattening, at a fifth of the length and at the tip.
+
+| Deflection over the shell's | (R9.4) | (R9.19) |
+|---|---:|---:|
+| edgewise | 0.99 to 1.07 | 0.97 to 1.01 |
+| flapwise, ten tubes | 0.87 to 1.04 | 0.94 to 1.01 |
+| flapwise, the tube that flattens fastest to a quarter of its depth | 0.72 to 1.06 | 0.79 to 1.02 |
+
+$\mathbf F_0 + \mathbf F_1$ with its own square, the flexibility solved at the full slope, is 1.2 to 10 times too soft on the same tubes (section 3.9).
+
+**Layup derivatives.** `tapered_walls_derivative` differentiates the solution of section 3.10 for a change of one laminate's stiffness, with the matrix of
+each solve kept, and (R9.19) with it. $\mathbf F_1$ is linear in that change. The thickness enters once more, as the weight of the mean that the displacement is
+measured from.
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
@@ -444,8 +522,9 @@ the 2D mesh's difference with no taper. The axial stresses hardly change.
 3. **Curvature.** Sum (R9.10) over the axial quadrature points; a `from_isotropic` rectangle's
    $3\times3$ points are rebuilt on $5\times5$, which $1/g$ needs. Refuse a centre of
    curvature inside the section ($g \le 0$ at a point).
+   `coupling`, `shear` and `parts` are these. The whole coupling (R9.19) comes from the walls' own solution (section 3.11).
 4. Add the taper's $6\times6$ to the $6\times6$ and the leading blocks of the Benscoter,
-   third-order and GBT stiffnesses; the classical stiffness is unchanged.
+   third-order and GBT stiffnesses. The classical stiffness follows the flexibility of the tapered section; with (R9.4) alone it is unchanged.
 
 ## 5. Implementation
 
@@ -482,12 +561,15 @@ call is refused, since it would add the coupling again (D6 SA-002).
   the second order adds little and can overshoot (3 % on a thin box's GJ at a depth slope of
   0.05, where the first order is within 0.5 % of a 3D body; section 3.6).
 - The solved taper needs the section to change slowly against its end effects, and warns where it does not
-  (section 3.9). (R9.4) is up to 28 % off a shell on the steepest tubes that keep their shape; how much it
+  (section 3.9). (R9.4) is up to 28 % off a shell on the steepest tubes that keep their shape, (R9.19) 21 %; how much it
   changes the result says more about its error than the slope does.
 - The tapered walls (section 3.10) are first order in the slopes, for straight sections with `hoop="deformable"` and
   `junctions="points"`, and have no layup derivatives. The walls' laminates do not change along the beam. They were compared with the 2D
   section up to 0.1 per metre; beyond that, on a thin section with nothing to hold its shape, section 3.9 applies to them
-  too. The strains of a superposed pressure or temperature stay those of the uniform beam. The section's stiffness is not changed.
+  too. The strains of a superposed pressure or temperature stay those of the uniform beam. `slopes=` does not change the section's stiffness.
+- The first-order stiffness (section 3.11) counts the taper once: no second order but the square, so on fast tapers it misses what
+  `taper_rates` has (on a glass box whose depth falls by 10 % per metre the 2D section twists 1.7 times as much under a moment). It is for sections that keep their
+  shape between stations. On thin walls it needs what section 3.10 needs. A taper given as nine numbers has (R9.4) only.
 - With `taper_order=2` the Benscoter data, the spectrum's rates (R13 section 6d) and the
   load corrections (R15 section 6b) of a tapered section stay first order.
 - A2: only the axial stiffness enters the added terms; the shear and transverse stiffness
@@ -526,12 +608,16 @@ an independent 3D hex8 model of the whole body.
 under any slopes and of each strip of wall, that lines sliding along the walls or winding round a tube change no stress, and the shear
 stresses against the 2D section.
 
+`tests/test_taper_twist.py` checks section 3.11: every entry of (R9.18) on thin walls and the twist per unit moment against the 2D section, the
+2D first order against the solved section, the closed form with webs that carry no bending, points that slide along their walls, a section
+that only turns, positive stiffness on steep tapers, pretwist counted once, the GBT section and the layup derivatives.
+
 `tests/test_taper_too_fast.py` checks the warning of section 3.9 at both orders, that a slow taper and a section that
 only turns and moves do not raise it, and the slowest decay rate against the section's spectrum.
 
-Worked example 42 checks `with_taper` on a thin box against (R9.5) and the tapered-beam
-shear formula, the solved taper against plane-stress models of homogeneous and layered
-strips, and compares the two on boxes with different webs.
+Worked example 42 checks (R9.4) on a thin box against (R9.5) and the tapered-beam
+shear formula, the solved taper and the first order against plane-stress models of homogeneous and layered
+strips, and compares the three on boxes with different webs.
 
 The measured errors are tabulated in [V4](../v/V4_shell_models.md).
 
