@@ -71,7 +71,7 @@ requests.
 | [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #583 | Unreleased |
 | [SM-043](#sm-043) | solid engine | Restrained warping of walls with `corners="straining"` leaves out the joints' energy: the stiffness hangs on the element length, up to 5 times too high | Fixed | #573 | Unreleased |
 | [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
-| [SM-045](#sm-045) | solid engine | A tapered section with sharp corners or joints comes out wrong with `corners="straining"`, mostly with sandwich walls | Fixed | #PRNUM | Unreleased |
+| [SM-045](#sm-045) | solid engine | A tapered section with sharp corners or joints comes out wrong with `corners="straining"`, mostly with sandwich walls | Fixed | #636 | Unreleased |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
 | [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
@@ -1516,7 +1516,7 @@ No stored result of this repository uses it.
 
 ### SM-045
 
-**Status:** Fixed (#PRNUM), found 2026-12-29 ([#597](https://github.com/samhughes-fea/anisotropic-section-model/issues/597)) by the second and third reviews of #573, which refused sections with sandwich walls with an error.
+**Status:** Fixed (#636), found 2026-12-29 ([#597](https://github.com/samhughes-fea/anisotropic-section-model/issues/597)) by the second and third reviews of #573, which refused sections with sandwich walls with an error.
 
 **Affected versions.** 0.25.0, which returns the numbers without a warning. `corners="straining"` only. Not released: between #573 and this fix solid walls still returned them.
 
