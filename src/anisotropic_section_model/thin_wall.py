@@ -988,7 +988,7 @@ class ThinWalledSection:
 
         return {p: (dz, dy) for p, (dy, dz) in wall_slopes(self.analysis.section, end.analysis.section, distance).items()}
 
-    def pressure(self, pressures, reference=(0.0, 0.0)):
+    def pressure(self, pressures, reference=(0.0, 0.0), fill=None):
         """The section under fluid pressure on its walls: hoop strains, beam strains and the load's resultant.
 
         Parameters
@@ -998,15 +998,15 @@ class ThinWalledSection:
             pressure on each wall by its index or its ``Wall.name``, positive along the wall's ``normal`` and net
             of both its sides, as a number or as a function of the position ``(X, Y)`` in B.
         reference : (X, Y), optional
-            Reference point of the resultant and the beam strains. Default the origin.
+            Of the resultant and the beam strains. Default the origin.
+        fill : anisotropic_section_model.solid.SolidMaterial or mapping, optional
+            Foam in every closed cell, or ``{(X, Y): material}`` with a point inside each filled one. Default: hollow.
 
         Returns
         -------
-        anisotropic_section_model.thin_walled.pressure.BeamPressure
+        thin_walled.pressure.BeamPressure
             ``resultant`` and ``strain_offset`` in B; its ``response`` gives the walls' strains. Name it in
-            ``SectionStrength.from_thin_walled(loads=)`` to add its ply stresses to those of the section forces.
-            The thrust on a closed end is part of the beam's axial force and moments and is not in it
-            (``thin_walled.end_thrust``).
+            ``SectionStrength.from_thin_walled(loads=)`` for ply stresses. Without a closed end's ``end_thrust``.
         """
         if hasattr(pressures, "items"):
             by_wall = {}
@@ -1019,7 +1019,8 @@ class ThinWalledSection:
                         raise ValueError(f"wall {k} is given two pressures")
                     by_wall[k] = (lambda y, z, p=p: p(z, y)) if callable(p) else p
             pressures = by_wall
-        return self.analysis.pressure(pressures).beam(reference)
+        fill = {(y, x): m for (x, y), m in fill.items()} if hasattr(fill, "items") else fill
+        return self.analysis.pressure(pressures, fill).beam(reference)
 
     def __repr__(self) -> str:
         return (f"ThinWalledSection({len(self._points)} points, {len(self.walls)} walls, {self.n_cells} cells, "
