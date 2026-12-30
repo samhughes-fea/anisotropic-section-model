@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
+| [SA-004](#sa-004) | section analysis | The axial points of `from_isotropic` sum to the wrong axial stiffness unless the section is a rectangle, so `with_pretwist`, `with_curvature` and the quartic term are off | Fixed | #627 | Unreleased |
 | [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
@@ -173,6 +174,47 @@ about Y. The tests used sections at 45° or on their axes, or compared the funct
 frames, off the origin. `tests/test_thin_walled_section_analysis.py`: the moment about the
 returned axis of an unequal angle section is the larger one. Example 12's closed form is now an
 eigenvector of the weighted walls' moments.
+
+### SA-004
+
+**Status:** Fixed (#625, #627).
+
+**Affected.** 0.2.0, the first release with `axial_points`, to 0.25.0 (`with_curvature` from 0.22.0).
+
+**Symptom.** `SectionAnalysis.from_isotropic` gives nine points of the rectangle with the given
+inertias, of sides $b = \sqrt{12 I_{XX}/A}$ and $h = \sqrt{12 I_{YY}/A}$, with weights that sum
+to $E\,b\,h$ and not to $E A$. Every integral over them was off by $b h / A$, without a warning:
+1 for a rectangle, 0.955 for a solid circle, 1.333 for $I = A/900$ and 0.0133 for $I = A/90000$ at
+$A = 0.01$ m², 19.1 for a round tube of $R/t = 20$.
+
+**Effect on results.** Wrong by that factor: the extension–twist coupling of `with_pretwist`, the
+correction of `with_curvature` with its leading term $-k\,EI$, and the quartic (Wagner) term a beam
+code integrates from `axial_points`. On the tube, a pretwist of 1 rad/m left a negative torsional
+stiffness with extension free. Right: the 6 × 6 and the other stiffnesses without a modifier, the
+mass, `geometric_terms` and `section_constants`.
+
+**Reproduction.** The script in #625.
+
+**Root cause.** The weights took the area to be the rectangle's $b h$. Area and two inertias are three
+numbers, a rectangle has two sides: $b h = A$ only if the section is one.
+
+**Why the tests missed it.** The only test that used these points (`with_curvature` against the closed
+form) is on a true rectangle, the one shape without the error. Example 43 checks the moments of the
+points on thin-walled and 2D sections only.
+
+**Similar code.** `with_curvature` rebuilt the points on 5 × 5 and kept their wrong sum. The points of
+thin-walled and 2D sections come from their own walls and elements and sum to their axial stiffness (shear strains held);
+no other place builds a section shape from its inertias.
+
+**Fix.** The weights sum to $E A$. $E A$ and both $E I$ are then exact for any section. The fourth
+moments, which area and inertias do not fix, are those of the rectangle ([R11](../r/R11_second_order_terms.md)
+section 3.2): exact for a rectangle, 5 % too large on a solid circle, 40 % on a thin round tube and
+22 % too small on a thin cross, for $\int r^4 dA$.
+
+**Verification.** `tests/test_isotropic_sections.py`, on seven sections: moments up to the second
+against the given constants to 1e-12, the fourth against closed forms, the pretwist coupling
+against (R9.2) and against a thin-walled tube, no loss of torsional stiffness by pretwist, and the
+curvature's leading terms and a circle's Winkler integral. 23 of them fail without the fix.
 
 ### SA-005
 

@@ -376,7 +376,7 @@ sections say: edgewise by 1.5 times at a slope of 0.68 and 1.8 times at 0.86. A 
    Gauss–Legendre with three points (the integrand is cubic). Keep each laminate's share
    per unit $A$ for the layup derivatives of [R8](R8_layup_derivatives.md).
 3. **Curvature.** Sum (R9.10) over the axial quadrature points; a `from_isotropic` rectangle's
-   $3\times3$ points are rebuilt on $5\times5$, which $1/g$ needs. Refuse a centre of
+   $3\times3$ points ([R11](R11_second_order_terms.md) section 3.2) are rebuilt on $5\times5$, which $1/g$ needs. Refuse a centre of
    curvature inside the section ($g \le 0$ at a point).
 4. Add the taper's $6\times6$ to the $6\times6$ and the leading blocks of the Benscoter,
    third-order and GBT stiffnesses; the classical stiffness is unchanged.

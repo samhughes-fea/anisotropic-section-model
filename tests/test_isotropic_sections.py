@@ -160,3 +160,98 @@ def test_offset_shear_centre_matches_a_thin_walled_channel():
     for i, j in ((0, 0), (0, 5), (5, 5)):
         assert iso.stiffness[i, j] == pytest.approx(D[i, j], rel=1e-9)
     assert iso.stiffness[1, 5] == pytest.approx(0.0, abs=1e-6 * D[5, 5])
+
+
+# ------------------------------------------------------------------ axial points (D6 SA-004)
+def _constants(shape):
+    """``(A, I_XX, I_YY)`` [m^2, m^4] and the exact ``int r^4 dA`` [m^6] (``None``: no shape is given)."""
+    A = 0.01
+    if shape == "rectangle":
+        b, h = 0.05, 0.2                       # b along Y, h along X
+        return b * h, h * b**3 / 12, b * h**3 / 12, h * b**5 / 80 + b * h**5 / 80 + b**3 * h**3 / 72
+    if shape == "circle":
+        R = 0.06
+        return np.pi * R**2, np.pi * R**4 / 4, np.pi * R**4 / 4, np.pi * R**6 / 3
+    if shape == "tube":
+        R, t = 0.1, 0.005                      # its mid-line's constants
+        return 2 * np.pi * R * t, np.pi * R**3 * t, np.pi * R**3 * t, 2 * np.pi * R**5 * t
+    if shape == "cross":
+        a, t = 0.1, 0.002                      # two thin strips a x t
+        return 2 * a * t, a**3 * t / 12, a**3 * t / 12, a**5 * t / 40
+    return {"large b h": (A, A / 900, A / 900, None), "small b h": (A, A / 90000, A / 90000, None),
+            "unequal": (A, 2e-6, 9e-5, None)}[shape]
+
+
+SHAPES = ["rectangle", "circle", "tube", "cross", "large b h", "small b h", "unequal"]
+
+
+def _given(shape):
+    A, I_XX, I_YY, r4 = _constants(shape)
+    return SectionAnalysis.from_isotropic(E=E, G=G, A=A, I_XX=I_XX, I_YY=I_YY, J_t=0.3 * (I_XX + I_YY)), \
+        (A, I_XX, I_YY, r4)
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_axial_points_carry_the_given_area_and_inertias(shape):
+    """The points' moments up to the second are ``E A``, 0, ``E I``: 1e-12, a sum of nine products."""
+    sa, (A, I_XX, I_YY, _) = _given(shape)
+    X, Y, k = sa.axial_points.T
+    a = np.stack([np.ones_like(X), Y, -X])
+    scale = np.sqrt([A, I_XX, I_YY])
+    np.testing.assert_allclose((a * k) @ a.T / np.outer(scale, scale), E * np.eye(3), rtol=1e-12, atol=1e-12 * E)
+
+
+@pytest.mark.parametrize("shape, ratio", [("rectangle", 1.0), ("circle", 1.05), ("tube", 1.4), ("cross", 7 / 9)])
+def test_axial_points_have_a_rectangles_fourth_moments(shape, ratio):
+    """Exact for a rectangle; elsewhere the known ratio to the shape's own ``int r^4 dA`` (R11 section 3.2)."""
+    sa, (A, I_XX, I_YY, r4) = _given(shape)
+    X, Y, k = sa.axial_points.T
+    assert k @ Y**4 == pytest.approx(1.8 * E * I_XX**2 / A, rel=1e-12)
+    assert k @ X**4 == pytest.approx(1.8 * E * I_YY**2 / A, rel=1e-12)
+    assert k @ (X * Y) ** 2 == pytest.approx(E * I_XX * I_YY / A, rel=1e-12)
+    assert k @ (X**2 + Y**2) ** 2 == pytest.approx(ratio * E * r4, rel=1e-12)
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_pretwist_of_a_given_section(shape):
+    """The helical coupling is ``k E (I_XX + I_YY)`` (R9.2), and the twist only stiffens: with extension
+    free the added stiffness is ``k^2 E (int r^4 - I_p^2 / A)``, never negative."""
+    sa, (A, I_XX, I_YY, _) = _given(shape)
+    rate, I_p = 0.7, I_XX + I_YY
+    K = sa.with_pretwist(rate).stiffness
+    assert K[2, 5] == pytest.approx(rate * E * I_p, rel=1e-12)
+    added = K[5, 5] - K[2, 5] ** 2 / K[2, 2] - sa.stiffness[5, 5]
+    assert added == pytest.approx(rate**2 * E * 0.8 * (I_XX**2 + I_YY**2) / A, rel=1e-9)
+
+
+def test_pretwist_of_a_given_tube_is_the_thin_walled_tubes():
+    R, t, n = 0.1, 1e-3, 128
+    th = 2 * np.pi * np.arange(n) / n
+    tube = _thin_walled({i + 1: (R * np.cos(a), R * np.sin(a)) for i, a in enumerate(th)},
+                        [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, 1) for i in range(n)], t)
+    iso = SectionAnalysis.from_isotropic(E=E, G=G, A=2 * np.pi * R * t, I_XX=np.pi * R**3 * t, I_YY=np.pi * R**3 * t,
+                                         J_t=2 * np.pi * R**3 * t)
+    # the polygon of 128 walls is within 1e-3 of the circle
+    assert iso.with_pretwist(0.5).stiffness[2, 5] == pytest.approx(tube.with_pretwist(0.5).stiffness[2, 5], rel=1e-3)
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_curvature_of_a_given_section_couples_by_its_bending_stiffness(shape):
+    """First order in the curvature: ``D[eps, kappa_X] = -k E I_XX`` and ``D[eps, eps] = E A + k^2 E I_XX``;
+    the next terms are ``(k b)^2`` of these, under 1e-7 at ``k = 1e-4 / b``."""
+    sa, (A, I_XX, I_YY, _) = _given(shape)
+    k = 1e-4 / np.sqrt(12 * I_XX / A)
+    K = sa.with_curvature(k, 0.0).stiffness
+    assert K[2, 3] == pytest.approx(-k * E * I_XX, rel=1e-7)
+    k = 1e-4 / np.sqrt(12 * I_YY / A)
+    K = sa.with_curvature(0.0, k).stiffness
+    assert K[2, 4] == pytest.approx(-k * E * I_YY, rel=1e-7)
+
+
+def test_curvature_of_a_given_circle_is_winklers():
+    """A solid circle's ``int dA / (1 + k Y)`` in closed form (Winkler): ``2 A / (1 + sqrt(1 - (k R)^2))``.
+    The points give the rectangle's next order, ``(k R)^4`` of the axial stiffness: 1e-4 at ``k R = 0.3``."""
+    sa, (A, *_) = _given("circle")
+    k = 0.3 / 0.06
+    exact = E * A * 2 / (1 + np.sqrt(1 - 0.3**2))
+    assert sa.with_curvature(k, 0.0).stiffness[2, 2] == pytest.approx(exact, rel=2e-4)
