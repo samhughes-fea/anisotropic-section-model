@@ -1651,7 +1651,7 @@ option: axial stiffness 2.2 % too high. Whether a stored result has such walls i
 **Similar code.** Thin walls and `WallMesh` count such an area twice too, as any mid-line model does. The geometry kernel's meshes cut the walls against each other.
 
 **Fix.** `solid/mesh_overlap.py` clips the ply rows of every two walls against each other. From 0.1 % of the section's area on, a `UserWarning` names the walls and the share; from 1 % on
-`"butt"` stops, since a mitred edge avoids it. Walls that share a point keep the joints' own warning. A wall that is cut back past its own other end is named, where the error gave an element's number.
+the section is refused (`"butt"` since #634, every option since #637), unless `accept_overlap=True`. Walls that share a point keep the joints' own warning. A wall that is cut back past its own other end is named, where the error gave an element's number.
 
 **Check.** `tests/test_mesh_overlap.py` (numerics, closed forms of the common area).
 
