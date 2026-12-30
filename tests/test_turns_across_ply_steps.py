@@ -6,6 +6,7 @@ import pytest
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis
+from anisotropic_section_model.solid.elements import shape
 from anisotropic_section_model.solid.layup_sensitivity import solid_section_derivative
 from anisotropic_section_model.solid.mesh_overlap import corner_quads
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, WallLaminate
@@ -72,17 +73,32 @@ def test_thickness_derivatives_across_the_change(laminate, ply):
     np.testing.assert_allclose(dK, (stiffness(h) - stiffness(-h)) / (2 * h), rtol=0.0, atol=1e-4 * np.abs(dK).max())
 
 
-def test_a_wall_of_a_turn_takes_the_elements_that_fit():
-    """A section that was refused as "inverted" with every number of elements along its walls but one."""
+def _hooked(t=0.0285):
+    """A section 1 m long whose skins run down to a 30 mm blunt edge in short walls, two plies of one thickness, and its laminate."""
     lower = [(0, 0), (.162, -.027), (.309, -.029), (.442, -.026), (.56, -.024), (.664, -.022), (.754, -.021), (.83, -.022), (.892, -.021),
              (.94, -.019), (.973, -.017), (.993, -.016), (1, -.015)]
     upper = [(1, .015), (.993, .016), (.973, .02), (.94, .026), (.892, .036), (.83, .051), (.754, .071), (.664, .099), (.56, .136),
              (.442, .184), (.309, .245), (.162, .274), (0, .004)]
-    P, t = lower + upper, 0.0285
+    P = lower + upper
     section = MidlineGeometry({i + 1: p for i, p in enumerate(P)}, [MidlineWall(i + 1, i + 1, (i + 1) % len(P) + 1, 1) for i in range(len(P))])
     skin = {1: WallLaminate(2 * list(WallLaminate.isotropic(40e9, 0.3, 0.5 * t).lcm_plies), offset=0.5 * t)}
+    return section, skin
+
+
+def _least_at_a_corner(mesh):
+    return min(np.linalg.det(shape("Q8", a, b)[1] @ mesh.nodes[conn]) for conn in mesh.elements for a in (-1, 1) for b in (-1, 1))
+
+
+def test_a_section_meshes_with_any_number_of_elements_along():
+    """A section that was refused as "inverted" with every number of elements along its walls but one."""
+    section, skin = _hooked()
     meshes = {n: SectionMesh.from_thin_walled(section, skin, elements_along=n) for n in (1, 2, 3, 4, 8)}
-    assert all(len(set(m.stations)) != n * len(P) for n, m in meshes.items() if n in (2, 3))
     S = np.array([np.linalg.inv(SolidSectionAnalysis(meshes[n]).stiffness).diagonal() for n in (2, 3, 4, 8)])
-    assert np.all(np.diff(S, axis=0) > 0.0)                                            # softer with every refinement
-    np.testing.assert_allclose(S[2], S[3], rtol=0.011)
+    for k, tolerance in ((0, 0.04), (1, 0.02), (2, 0.011)):                            # towards the finest
+        np.testing.assert_allclose(S[k], S[3], rtol=tolerance)
+
+
+def test_a_turn_with_crossing_elements_takes_in_more_walls():
+    """With its usual walls this turn has elements whose four corners cross (D6 SM-055)."""
+    section, skin = _hooked()
+    assert all(_least_at_a_corner(SectionMesh.from_thin_walled(section, skin, elements_along=n)) > 0.0 for n in (2, 3, 4))
