@@ -20,7 +20,7 @@ requests.
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
-| [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #PRNUM | – |
+| [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
 | [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
@@ -347,7 +347,7 @@ layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a
 
 ### TW-016
 
-**Status:** Open, found 2026-12-30 ([#643](https://github.com/samhughes-fea/anisotropic-section-model/issues/643)). A warning names such webs (#PRNUM).
+**Status:** Open, found 2026-12-30 ([#643](https://github.com/samhughes-fea/anisotropic-section-model/issues/643)). A warning names such webs (#648).
 
 **Affected versions.** 0.20.0, 0.22.0, 0.24.0 and 0.25.0, all run, the same number in each. `ThinWalledSectionAnalysis` with either `junctions=`, and `WallMesh` with rigid corners, its default. With `corners="straining"`
 0.24.0 and 0.25.0 had it too; the joints' law of #573 cures it. The 2D mesh is not affected.
