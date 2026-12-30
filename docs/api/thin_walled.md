@@ -70,6 +70,22 @@ The classes and functions of `thin_walled`, which work in the engine frame [U4].
 .. autodata:: DEFAULT_SHEAR_CORRECTION
 ```
 
+## Local wall buckling ([R19](../r/R19_wall_buckling.md))
+
+```{eval-rst}
+.. currentmodule:: anisotropic_section_model.thin_walled.wall_buckling
+
+.. autofunction:: wall_buckling
+
+.. autoclass:: Strips
+   :members:
+
+.. autoclass:: StripBuckling
+   :members:
+
+.. autofunction:: core_shear
+```
+
 ## Ply stresses ([R7](../r/R7_stress_recovery_failure.md))
 
 ```{eval-rst}
