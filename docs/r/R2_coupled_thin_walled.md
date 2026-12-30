@@ -672,6 +672,10 @@ $\varphi_T$ and $\Delta u_{x,T}$). The first difference is what the corner's own
 beyond it, so it does not depend on their length. The second is what the section's elements miss of the walls' solution near the corner:
 the same walls on a fine mesh less those on the section's own elements.
 
+On long walls the compliances are up to a thousand times their difference, and a taper's rates and a ply's derivatives are differences of
+laws again. So each solution is corrected by what is left of its equations, taken from the strains at the points and not from the
+stiffness matrix, whose entries are up to $10^{13}$ times what bends a long wall. The laws are then good to about $10^{-11}$.
+
 The comparison has to be with walls that shear, and not with laminate theory. The normals of a wall turn along the beam next to its
 ends over the length
 
