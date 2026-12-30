@@ -51,6 +51,12 @@ from anisotropic_section_model.thin_walled.layup_sensitivity import (
     section_derivative,
 )
 from anisotropic_section_model.thin_walled.matched_walls import matched_sections
+from anisotropic_section_model.thin_walled.pressure import (
+    BeamPressure,
+    PressureResponse,
+    end_thrust,
+    outside_walls,
+)
 from anisotropic_section_model.thin_walled.stress_recovery import (
     SaintVenantRecovery,
     WallPointStress,
@@ -99,6 +105,10 @@ __all__ = [
     "section_analysis_derivative",
     "section_derivative",
     "matched_sections",
+    "BeamPressure",
+    "PressureResponse",
+    "end_thrust",
+    "outside_walls",
     "trimmed_walls",
     "wall_ends",
     "webs_on_foam",
