@@ -93,3 +93,31 @@ def test_reach_of_the_solved_thin_walled_section(angles, thin_over_solid):
     assert thin / solid == pytest.approx(thin_over_solid, abs=0.03)
     assert strained / solid == pytest.approx(1.0, abs=0.04)
     assert np.sign(thin) == np.sign(solid)
+
+
+@pytest.mark.parametrize("laminate, over_solid", [(ISO_WALL, 1.05), (_wall([45, -45, -45, 45]), 0.55)], ids=["isotropic", "[45/-45]s"])
+def test_reach_of_the_changing_gbt_section(laminate, over_solid):
+    """R12 section 8: the untwist per unit tension of a GBT section whose neighbours are turned, over the 2D section's, to
+    0.04. What changes sign with the twist is taken on both sides."""
+    lam, k, step, modes = {1: laminate}, 0.01, 0.1, 4
+
+    def turned(angle):
+        c, s = np.cos(angle), np.sin(angle)
+        points = {i: (c * y - s * z, s * y + c * z) for i, (y, z) in BOX.points.items()}
+        return ThinWalledSectionAnalysis(MidlineGeometry(points, BOX.walls), lam, hoop="restrained")
+
+    def gbt(rate):
+        s = SectionAnalysis.from_thin_walled(turned(0.0), gbt_modes=modes, gbt_step=step,
+                                             gbt_neighbours=[turned(-rate * j * step) for j in (-2, -1, 1, 2)])
+        # the uniform state: warping and distortion constant along the beam and free
+        w, n = s.gbt_sv_modes, s.gbt_stiffness.shape[0]
+        free = np.r_[0:6, 6 + w:6 + 2 * w, n - modes:n]
+        return np.linalg.inv(s.gbt_stiffness[np.ix_(free, free)])[5, 2]
+
+    mesh = SectionMesh.from_thin_walled(BOX, lam, elements_along=6)
+
+    def solid(rate):
+        an = SolidSectionAnalysis(mesh, initial_curvature=(0.0, 0.0, rate))
+        return np.linalg.inv(SectionAnalysis.from_solid(an).stiffness)[5, 2]
+
+    assert (gbt(k) - gbt(-k)) / (solid(k) - solid(-k)) == pytest.approx(over_solid, abs=0.04)
