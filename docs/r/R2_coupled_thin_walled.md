@@ -1110,6 +1110,21 @@ $\boldsymbol\psi = \mathbf S\mathbf F + \boldsymbol\psi_f$. They are what `solid
 **Closed ends.** Pressure on a closed end pushes the beam along its axis by $-pA$, with moments of the enclosed area $A$ about the
 section's axes. It is part of the beam's $N$, $M_y$ and $M_z$, so the response leaves it out and `end_thrust` gives it.
 
+**Foam in the cells.** A fill holds the walls apart, so the pressure goes through it and hardly bends them. A filled cell is an
+isotropic body in the section plane, bonded to the walls' inner faces, with the movement $\mathbf u$ and the forces
+$\mathbf t$ on its edge joined by Kelvin's solution in plane strain, $\mathbf G\mathbf t = \mathbf H\mathbf u$. The values are constant on each short piece of the
+edge and the integrals are exact. The edge moves with the walls, less the foam's free contraction $\mathbf C\boldsymbol\psi$ under the
+beam strains, which adds to the matrix of 3.5
+
+$$
+\begin{bmatrix}\mathbf T & -\mathbf C\end{bmatrix}^T \mathbf L\,\mathbf G^{-1}\mathbf H\,\begin{bmatrix}\mathbf T & -\mathbf C\end{bmatrix},
+\tag{R2.40}
+$$
+
+made symmetric and free of rigid movements, with $\mathbf L$ the pieces' lengths and $\mathbf T$ the walls' movement and turn at each piece. A wall
+bends on foam over about $(2D/E_f)^{1/3}$, so the walls round it are split to follow that. The foam's own axial stiffness is
+left out, as it is from the section's stiffness.
+
 **Limiting cases.** A ring has the hoop force $pR$. A rectangular box of one wall thickness has the corner moment $p(a^3+b^3)/12(a+b)$.
 Both come out to round-off.
 
@@ -1150,7 +1165,7 @@ section; `wall_strains_at` the four of (R2.5) for either.
 reports its results in B by (R0.6).
 
 `ThinWalledSectionAnalysis.pressure` and `ThinWalledSection.pressure` (frame B) solve 3.22; `thin_walled.pressure` has
-`PressureResponse`, `outside_walls` and `end_thrust`. `SaintVenantRecovery.at(pressure=)` and
+`PressureResponse`, `outside_walls` and `end_thrust`, and `thin_walled.foam_fill` the foam. `SaintVenantRecovery.at(pressure=)` and
 `SectionStrength.from_thin_walled(loads=)` add its strains to those of the section forces before the ply check.
 
 Shear-deformable walls (3.12) are opt-in: `solid.WallMesh.from_thin_walled(geometry, laminates)`
@@ -1239,7 +1254,13 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   hoop stresses are within 5 % of the 2D section's on a two-cell box with 4 and 6 mm walls and on a hollow blade-like section with 8 mm skins, away from the joints.
   The corners are rigid as above, so on boxes with off-axis plies the **beam strains** under pressure are not usable where the angles are not balanced through the
   thickness: with [45/−45]s walls the twist is zero against 2.6e-4 rad/m at 1 bar, with [0/45] it is 65 % too large. The hoop stresses on those boxes are
-  within 4 %. The cells are hollow: foam in them, its stresses and its crushing need the 2D section, and so do stresses inside a
+  within 4 %. The cells are hollow unless `fill=` is given. With it, on a glass box of 0.6 m x 0.2 m with two webs, solid caps and 8 mm skins, the largest
+  ply exposure under pressure alone away from the joints is 0.056 where the 2D section has 0.050 (foam of 60 MPa; hollow: 0.49), 0.146 for 0.133 at 20 MPa and
+  0.016 for 0.013 at 150 MPa. Within a web thickness of a web's face the answer turns on how far
+  the wall bends on the foam, $(2D/E_f)^{1/3}$ (12 mm for a 4 mm skin on 60 MPa), against the web's thickness, here 8 mm. Where it is longer the largest exposure there is 1.2 to 1.8 times the 2D
+  section's, on the safe side. **Where it is shorter it is on the unsafe side:** 0.12 for 0.19 with 2 mm skins on 60 MPa and 0.05 for 0.08 on 150 MPa, because the walls' joint is on the mid-lines,
+  inside the web, and the bending has died out at its face. Between one and two web thicknesses from the face it is up to 40 % low with 4 mm skins and 50 % with 2 mm, at exposures under 0.09, and beside a web on a cap 16 mm thick up to 4 times low, at under 0.08.
+  Further away it is within 10 % or on the safe side. The foam's own stresses and its crushing need the 2D section, and so do stresses inside a
   corner or a web's foot. The response is linear: a flat wall that moves by more than about half its thickness also stretches, and is then stiffer than this. The walls stay where they are drawn: pressure that grows as they flatten under bending, and buckling, are left out. Not with
   `junctions="faces"`, a rigid section, or a curved or twisted beam; no layup derivatives.
 - **Rigid corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall
