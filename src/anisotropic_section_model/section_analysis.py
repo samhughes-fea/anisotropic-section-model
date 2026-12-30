@@ -103,6 +103,9 @@ def _blockdiag(A: np.ndarray, B: np.ndarray) -> np.ndarray:
 
 # strains and forces (axes.from_engine): [gX, gY, eps, kX, kY, kZ] = [g_xz, g_xy, eps, -k_z, -k_y, -phi]
 _T6 = _signed([(4, 1), (3, 1), (0, 1), (2, -1), (1, -1), (5, -1)])
+#: share of a taper's coupling with twist, against the stiffnesses it joins, above which ``with_taper`` warns that
+#: it leaves it out: 0.001 is a box 0.24 m deep at one side and 0.12 m at the other that tapers by 1 % per metre
+_TAPER_TWIST = 1e-3
 # classical strains [eps, kX, kY, kZ] = [eps, -k_z, -k_y, -phi]
 _T4 = _signed([(0, 1), (2, -1), (1, -1), (3, -1)])
 # displacements and rotations: [u_X, u_Y, u_Z, th_X, th_Y, th_Z] = [u_z, u_y, u_x, -th_z, -th_y, -th_x]
@@ -1317,7 +1320,8 @@ class SectionAnalysis:
         is unchanged: the coupling acts through the shear strains only. A section that already
         carries a taper coupling (``tapered``) is refused: a second call would add it again.
         An open thin-walled section with GBT matrices and no distortional modes warns: the change of its
-        warping is left out (D6 GB-023).
+        warping is left out (D6 GB-023). So does a taper that should couple extension or bending with twist: that
+        coupling is left out too, and the section's twist is wrong (D6 SA-006).
         """
         dK = np.asarray(taper.matrix(), dtype=np.float64)
         if not np.any(dK):
@@ -1337,6 +1341,8 @@ class SectionAnalysis:
 
             _warn_open_taper()
 
+        self._warn_taper_twist(getattr(taper, "_torque", None))
+
         def add(K):
             if K is None:
                 return None
@@ -1355,6 +1361,22 @@ class SectionAnalysis:
             tapered=True,
             taper_parts=getattr(taper, "parts", None),
         )
+
+    def _warn_taper_twist(self, torque) -> None:
+        """Warn where a taper's walls make a torque under extension or bending (``SectionTaper._torque``) that is
+        more than ``_TAPER_TWIST`` of the geometric mean of the two stiffnesses it joins (D6 SA-006)."""
+        if torque is None:
+            return
+        K = _T6.T @ self.stiffness @ _T6                  # the engine's order, the torque's
+        size = np.abs(torque) / np.sqrt(np.diag(K)[:3] * K[5, 5])
+        if np.max(size) > _TAPER_TWIST:
+            what = ("an axial force", "a bending moment", "a bending moment")[int(np.argmax(size))]
+            warnings.warn(
+                f"with_taper leaves out how this taper couples extension and bending with twist: {what} twists the "
+                "tapered section, and the twist returned for it is wrong, on some sections far too small (D6 SA-006). "
+                "Deflections hardly change. For the twist solve the section on its tapered beam: "
+                "solid.SolidSectionAnalysis(taper_rates=), on a 2D mesh or a WallMesh",
+                stacklevel=3)
 
     def _refuse_hygrothermal(self, what: str) -> None:
         if self.hygrothermal:
