@@ -610,6 +610,29 @@ does not. With `junctions="faces"` the walls end where the others' faces are, an
 derivative of `EA` with a ply of its 4 mm sides goes from 9.3 (mid-plane held) to 5.9 (top) and 12.3 per metre (bottom) of `EA`, and on
 the 2D mesh from 7.7 to 4.5 and 10.9.
 
+### 3.22 The pretwist coupling of a 2D section
+
+The solved pretwist rate $\mathbf K_1$ ([R9](R9_pretwist_taper.md) section 3.10) is a difference of two sections solved on beams twisted at
+$\pm h$. Its derivative is the same difference of their exact derivatives (section 3.17):
+
+\begin{equation*}
+\frac{\partial\mathbf K_1}{\partial p} = \frac{1}{2h}\left(\frac{\partial\mathbf K(h)}{\partial p}
+ - \frac{\partial\mathbf K(-h)}{\partial p}\right).
+\tag{R8.28}
+\end{equation*}
+
+The pretwisted section is not linear in the section's matrices, unlike one that takes (R9.2): the classical stiffness takes the rate through
+the strains $\mathbf P$ of a shear-rigid beam, and the twist stiffness $s^2\int E r^4 dA$ through the solved share
+$s = K_{1,16}/\int E r^2 dA$. With $\mathbf F = \mathbf K^{-1}$ and $c$ the classical rows, $\mathbf P = \mathbf F_{:c}\mathbf F_{cc}^{-1}$, so
+
+\begin{equation*}
+\partial\mathbf P = \left(\partial\mathbf F_{:c} - \mathbf P\,\partial\mathbf F_{cc}\right)\mathbf F_{cc}^{-1},\qquad
+\partial\mathbf F = -\mathbf F\,\partial\mathbf K\,\mathbf F .
+\tag{R8.29}
+\end{equation*}
+
+`SectionAnalysisDerivative.with_pretwist` does this. Filling a copy of the section with its derivative and pretwisting that would be wrong.
+
 ## 4. Algorithm
 
 1. Differentiate the laminate (R8.2)–(R8.3) and the condensed law (R8.4) of the

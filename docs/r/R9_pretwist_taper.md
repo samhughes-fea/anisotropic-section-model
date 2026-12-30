@@ -432,7 +432,7 @@ modes or a shell.
 
 ## 5. Implementation
 
-`SectionAnalysis.with_pretwist` (R9.2, or R9.15 on a section from `from_solid(pretwist_rate=True)`), `SectionAnalysis.with_curvature` (R9.10) and
+`SectionAnalysis.with_pretwist` (R9.2, or R9.15 on a section from `from_solid(pretwist_rate=True, benscoter=False)`), `SectionAnalysis.with_curvature` (R9.10) and
 `SectionAnalysis.with_taper`;
 `solid.SolidSectionAnalysis(taper_rates=)` and `SolidSectionAnalysis.between` (section 3.5);
 `SolidSectionAnalysis(taper_order=2, taper_accelerations=)` and
@@ -493,7 +493,7 @@ a layered strip against the same model (to $10^{-3}$ of the taper's effect), and
 composite box whose solved coupling is first order in the taper and near (R9.5).
 
 `tests/test_pretwist_rate.py` checks section 3.10: the square bar's closed form, the odd part of the solved
-section, the sum of the rate and a fixed-axis taper, the table of couplings, and what is refused.
+section, the sum of the rate and a fixed-axis taper, the table of couplings, the layup derivatives, and what is refused.
 
 `tests/test_solid_taper_second_order.py` checks the second order (section 3.6): the sandwich
 strips against plane stress, the order of its error as the taper halves, a depth varying

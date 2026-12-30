@@ -5,12 +5,13 @@ import warnings
 
 import numpy as np
 import pytest
-from laminate_constitutive_model import Laminate, create_default_library
+from laminate_constitutive_model import Laminate, Ply, create_default_library
 
 from anisotropic_section_model.section_analysis import SectionAnalysis
-from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis
+from anisotropic_section_model.solid import SectionMesh, SolidMaterial, SolidSectionAnalysis, solid_section_derivative
 from anisotropic_section_model.solid.taper import solid_section_taper
-from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, SectionTaper, WallLaminate
+from anisotropic_section_model.thin_walled import (LayupParameter, MidlineGeometry, MidlineWall, SectionTaper, WallLaminate,
+                                                    section_analysis_derivative)
 
 E, NU = 70e9, 0.3
 ISO = SolidMaterial.isotropic(E, NU, 2700.0)
@@ -45,7 +46,7 @@ MESHES = {
 @pytest.fixture(scope="module", params=list(MESHES))
 def case(request):
     mesh = MESHES[request.param]()
-    return request.param, mesh, SectionAnalysis.from_solid(SolidSectionAnalysis(mesh), pretwist_rate=True)
+    return request.param, mesh, SectionAnalysis.from_solid(SolidSectionAnalysis(mesh), pretwist_rate=True, benscoter=False)
 
 
 def _size(s):
@@ -63,7 +64,7 @@ def _turned(mesh, angle):
 def test_square_bar_has_the_closed_form_rate():
     """``E (I_p - J_t)`` for extension with twist, ``J_t = 0.140577 b^4`` (Timoshenko), to the mesh's 1e-3."""
     b = 0.1
-    s = SectionAnalysis.from_solid(SolidSectionAnalysis(SectionMesh.rectangle(b, b, 12, 12, ISO)), pretwist_rate=True)
+    s = SectionAnalysis.from_solid(SolidSectionAnalysis(SectionMesh.rectangle(b, b, 12, 12, ISO)), pretwist_rate=True, benscoter=False)
     assert s.pretwist_rate[2, 5] == pytest.approx(E * (b**4 / 6 - 0.140577 * b**4), rel=1e-3 / 0.157)
 
 
@@ -92,9 +93,9 @@ def test_which_couplings_the_helical_fibres_miss():
     ratio = {}
     for name in ("wide, isotropic", "nearly round, isotropic"):
         mesh = MESHES[name]()
-        s = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh), pretwist_rate=True)
+        s = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh), pretwist_rate=True, benscoter=False)
         with pytest.warns(UserWarning, match="SA-005"):
-            given = dataclasses.replace(s, pretwist_rate=None).with_pretwist(1e-3).stiffness - s.stiffness
+            given = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh)).with_pretwist(1e-3).stiffness - s.stiffness
         ratio[name] = given[2:4, 5] / (1e-3 * s.pretwist_rate[2:4, 5])
     np.testing.assert_allclose(ratio["wide, isotropic"], [1.11, 1.01], atol=0.02)
     assert np.all(ratio["nearly round, isotropic"] > 3.0)
@@ -142,24 +143,96 @@ def test_twist_never_loses_stiffness(case):
 def test_what_the_rate_does_not_reach_raises():
     mesh = SectionMesh.rectangle(0.1, 0.05, 6, 4, ISO)
     an = SolidSectionAnalysis(mesh)
-    s = SectionAnalysis.from_solid(an, pretwist_rate=True)
+    s = SectionAnalysis.from_solid(an, pretwist_rate=True, benscoter=False)
     assert SectionAnalysis.from_solid(an).pretwist_rate is None
-    assert s.benscoter_stiffness is not None
+    with pytest.raises(NotImplementedError, match="Benscoter data"):
+        SectionAnalysis.from_solid(an, pretwist_rate=True).with_pretwist(0.1)
+    assert s.benscoter_stiffness is None and s.benscoter_geometric_terms is None
     out = s.with_pretwist(0.1)
-    assert out.benscoter_stiffness is None and out.benscoter_geometric_terms is None
     with pytest.raises(ValueError, match="already applied"):
         out.with_pretwist(0.1)
     with pytest.raises(NotImplementedError, match="GBT matrices"):
-        SectionAnalysis.from_solid(an, gbt=True, pretwist_rate=True).with_pretwist(0.1)
+        SectionAnalysis.from_solid(an, gbt=True, pretwist_rate=True, benscoter=False).with_pretwist(0.1)
     with pytest.raises(NotImplementedError, match="a mode basis"):
-        SectionAnalysis.from_solid(an, mode_basis="beam", pretwist_rate=True).with_pretwist(0.1)
+        SectionAnalysis.from_solid(an, mode_basis="beam", pretwist_rate=True, benscoter=False).with_pretwist(0.1)
     with pytest.raises(NotImplementedError, match="damping"):
         dataclasses.replace(s, damping=np.zeros((6, 6))).with_pretwist(0.1)
     with pytest.raises(ValueError, match="solved with its pretwist"):
-        SectionAnalysis.from_solid(SolidSectionAnalysis(mesh, initial_curvature=(0, 0, 0.1)), pretwist_rate=True)
+        SectionAnalysis.from_solid(SolidSectionAnalysis(mesh, initial_curvature=(0, 0, 0.1)), pretwist_rate=True, benscoter=False)
     with pytest.raises(NotImplementedError, match="taper_rates"):
-        SectionAnalysis.from_solid(SolidSectionAnalysis(mesh, taper_rates=0.01 * mesh.nodes), pretwist_rate=True)
+        SectionAnalysis.from_solid(SolidSectionAnalysis(mesh, taper_rates=0.01 * mesh.nodes), pretwist_rate=True, benscoter=False)
     with pytest.raises(ValueError, match="only a section with a pretwist_rate"):
         SectionAnalysis.from_solid(an).with_pretwist(0.1, taper_in_fixed_axes=False)
+    with pytest.raises(ValueError, match="needs pretwist_rate=True"):
+        SectionAnalysis.from_solid(an, benscoter=False)
     with pytest.raises(ValueError, match="too fast"):
         s.with_pretwist(200.0)
+
+
+# ------------------------------------------------------------------ layup derivatives
+BOX = [(-0.15, -0.05), (0.25, -0.05), (0.25, 0.05), (-0.15, 0.05)]
+PLIES = ([30.0, 30.0, -45.0, 0.0], [1e-3] * 4)
+
+
+def _station(kind, step):
+    angles, t = list(PLIES[0]), list(PLIES[1])
+    if kind == "angle":
+        angles[1] += step
+    else:
+        t[1] += step
+    laminate = WallLaminate([Ply(material=CFRP, angle=a, thickness=x) for a, x in zip(angles, t)])
+    an = SolidSectionAnalysis(_closed(BOX, laminate, 2))
+    return an, SectionAnalysis.from_solid(an, pretwist_rate=True, benscoter=False)
+
+
+@pytest.mark.parametrize("kind, step, tol", [("angle", 5e-2, 1e-5), ("thickness", 1e-6, 1e-5)])
+def test_the_layup_derivative_of_a_pretwisted_section(kind, step, tol):
+    """Against central differences of sections built again, whose next term is ``step^2`` and round-off over ``step``."""
+    an, s = _station(kind, 0.0)
+    d = section_analysis_derivative(s, solid_section_derivative(an, LayupParameter(1, 1, kind), pretwist_rate=True))
+    ends = [_station(kind, x)[1] for x in (step, -step)]
+    fd = (ends[0].pretwist_rate - ends[1].pretwist_rate) / (2 * step)
+    size = _size(s) * np.abs(fd / _size(s)).max()
+    np.testing.assert_allclose(d.pretwist_rate / size, fd / size, rtol=0.0, atol=tol)
+    k = 0.05
+    for flag in (False, True):
+        out = d.with_pretwist(s, k, taper_in_fixed_axes=flag)
+        a, b = (e.with_pretwist(k, taper_in_fixed_axes=flag) for e in ends)
+        for name in ("stiffness", "classical_stiffness"):
+            # the pretwist's own share, with and without on both sides
+            fd = (getattr(a, name) - getattr(ends[0], name) - getattr(b, name) + getattr(ends[1], name)) / (2 * step)
+            scale = np.abs(fd).max()
+            np.testing.assert_allclose((getattr(out, name) - getattr(d, name)) / scale, fd / scale, rtol=0.0, atol=2 * tol)
+
+
+def test_the_twist_stiffness_floor_has_its_derivative():
+    """Where the free stretch sets the twist stiffness and not the scaled fourth moment."""
+    from anisotropic_section_model.section_analysis import _pretwist_change
+
+    an, s = _station("angle", 0.0)
+    d = solid_section_derivative(an, LayupParameter(1, 1, "angle"), pretwist_rate=True)
+    d = section_analysis_derivative(s, d)
+    ring = 0.1 * np.array([[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]])
+
+    def change(x, weight=1e12, *args):
+        """The classical twist stiffness added, with stiff points that make the scaled moment small."""
+        moved = {n: getattr(s, n) + x * getattr(d, n) for n in ("stiffness", "classical_stiffness", "pretwist_rate")}
+        points = np.column_stack([ring, np.full(4, weight)])
+        return _pretwist_change(dataclasses.replace(s, axial_points=points, **moved), 0.05, False, *args)
+
+    assert change(0.0)[1][3, 3] == change(0.0, 2e12)[1][3, 3]          # the floor, not the moment
+    still = dataclasses.replace(d, axial_points=np.column_stack([ring, np.zeros(4)]))
+    step = 1e-3
+    assert change(0.0, 1e12, still)[3][3, 3] == pytest.approx(
+        (change(step)[1][3, 3] - change(-step)[1][3, 3]) / (2 * step), rel=1e-6)
+
+
+def test_the_derivative_refuses_what_it_does_not_have():
+    an, s = _station("angle", 0.0)
+    d = section_analysis_derivative(s, solid_section_derivative(an, LayupParameter(1, 1, "angle")))
+    assert d.pretwist_rate is None
+    with pytest.raises(ValueError, match="pretwist_rate=True"):
+        d.with_pretwist(s, 0.1)
+    with pytest.raises(ValueError, match="no pretwist_rate"):
+        d.with_pretwist(SectionAnalysis.from_solid(an), 0.1)
+    assert d.with_pretwist(s, 0.0) is d

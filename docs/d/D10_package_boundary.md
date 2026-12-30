@@ -29,7 +29,7 @@ differs. Worked example 45 builds one section by each builder and checks what th
 promises: the same section from every route, the centres a 6 × 6 implies, the reference
 axis and twist, and the refusals of a re-signed copy.
 
-### v3.26 (unreleased): a pretwist coupling with the warping solved
+### v3.27 (unreleased): a pretwist coupling with the warping solved
 
 Theory in [R9](../r/R9_pretwist_taper.md) section 3.10. New optional fields on `SectionAnalysis`:
 
@@ -43,13 +43,15 @@ numbers as before. What a beam code has to know:
 
 - The rate has shear rows, which a taper from cuts in fixed axes partly holds already. Pass `taper_in_fixed_axes=True` with such
   a taper, `False` with one from cuts that turn with the section or with none. Left out, a section with both warns.
-- The result has no Benscoter data (`benscoter_stiffness is None`). With GBT matrices, a mode basis, thermal loads or damping
-  it raises.
+- With Benscoter data, GBT matrices, a mode basis, thermal loads or damping it raises: the rate of their rows is not derived. A
+  2D section always has Benscoter data unless it is built with `from_solid(pretwist_rate=True, benscoter=False)`.
 - Do not convert `pretwist_rate` to other axes and back in part: a code that maps a section field by field leaves it in B, where
   `with_pretwist` reads it.
-- **Layup derivatives.** `section_analysis_derivative` has no derivative of the rate yet. A code that fills a copy of the section
-  with derivative matrices and calls `with_pretwist` on it must refuse a section that carries a `pretwist_rate`; otherwise
-  it adds the section's own rate to the derivative.
+- **Layup derivatives** ([R8](../r/R8_layup_derivatives.md) section 3.22). `solid_section_derivative(pretwist_rate=True)` fills
+  `pretwist_rate` on the `SectionDerivative` and on the `section_analysis_derivative`, whose
+  `with_pretwist(sa, rate, taper_in_fixed_axes)` is the derivative of `sa.with_pretwist(rate, taper_in_fixed_axes)`. The
+  pretwisted section is no longer linear in the section, so a code that fills a copy of it with derivative matrices and
+  pretwists that copy must use this method for a section that carries a `pretwist_rate`; the copy would add the section's own rate.
 
 ### v3.25 (0.25.0): the surface a thicker ply keeps in place
 

@@ -1472,7 +1472,8 @@ class SolidSectionAnalysis:
         return 0.5 * (K + K.T)
 
     @cached_property
-    def _pretwist_rate(self) -> npt.NDArray[np.float64]:
+    def _pretwist_pair(self) -> Tuple[float, "SolidSectionAnalysis", "SolidSectionAnalysis"]:
+        """``(h, plus, minus)``: this section twisted at ``+-h``, whose difference is ``pretwist_rate``."""
         kX, kY, kZ = self.initial_curvature
         if kZ:
             raise ValueError(f"this section was solved with its pretwist (initial_curvature k_Z = {kZ:g} 1/m): pretwist_rate "
@@ -1483,8 +1484,13 @@ class SolidSectionAnalysis:
         # central difference with k times the section size at 1e-4. The next term is not (k size)^2 but that over the
         # softest distortion of a closed cell, so the step is small; round-off is 1e-12 / 1e-4
         h = 1e-4 / float(np.abs(self.mesh.nodes).max())
-        plus, minus = (SolidSectionAnalysis(self.mesh, initial_curvature=(kX, kY, s * h)).stiffness for s in (1.0, -1.0))
-        R = (plus - minus) / (2.0 * h)
+        plus, minus = (SolidSectionAnalysis(self.mesh, initial_curvature=(kX, kY, s * h)) for s in (1.0, -1.0))
+        return h, plus, minus
+
+    @cached_property
+    def _pretwist_rate(self) -> npt.NDArray[np.float64]:
+        h, plus, minus = self._pretwist_pair
+        R = (plus.stiffness - minus.stiffness) / (2.0 * h)
         return np.asarray(0.5 * (R + R.T))
 
     @property
