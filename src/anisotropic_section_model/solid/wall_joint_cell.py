@@ -252,7 +252,7 @@ def matched_law(leg: float, walls: Sequence[CellWall], laminates, inward: Sequen
     key = ("cell", leg, faces, tuple(inward), *((w.out, w.start, *(p.key() for p in w.plies)) for w in walls))
     if key not in known:
         mesh = _joint_mesh(walls, inward, leg, laminates)
-        known[key] = None if mesh.ties else _compliance(mesh, walls, [leg] * n) - fine([leg] * n)
+        known[key] = None if mesh is None else _compliance(mesh, walls, [leg] * n) - fine([leg] * n)
     solid = known[key]
     more = (0.0 if solid is None else solid) + fine(ends) - on_walls(ends, [[float(x) for x in cuts] for cuts in own], 1, order)
     flows, moments, pulls = slice(1, n), slice(n, 2 * n - 1), slice(2 * n - 1, 4 * n - 3)
