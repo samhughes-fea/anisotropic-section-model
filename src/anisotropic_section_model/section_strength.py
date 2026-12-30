@@ -55,6 +55,9 @@ with ``F`` the section forces the beam carries and ``a_k`` each load's amplitude
   ``F = K (psi - a psi_T)`` (contract 3.7), and ``F`` here is that beam force. The stresses
   are linear in the load state, so ``a`` scales the temperature, moisture and eigenstrain
   together.
+- A **pressure on thin walls** (R2 section 3.22): what ``ThinWalledSection.pressure`` returns. Its block is
+  the walls' stretching and bending round the section, at zero section force. The thrust on a closed end is part
+  of ``F``.
 - A **distributed load** (R15; 2D sections): a ``solid.SectionLoad`` (pressure, body force,
   gravity, centrifugal). Its block is ``SectionLoads.response(load).stresses``, the
   load-dependent solution at zero section force, which holds what the Saint-Venant state
@@ -343,6 +346,15 @@ def _ply_rows(st) -> Array:
                      for p in st.plies])
 
 
+def _pressure_response(load):
+    """The engine response of a pressure on thin walls (``ThinWalledSection.pressure`` or the analysis' own), or
+    ``None`` for another load."""
+    from anisotropic_section_model.thin_walled import BeamPressure, PressureResponse
+
+    load = load.response if isinstance(load, BeamPressure) else load
+    return load if isinstance(load, PressureResponse) else None
+
+
 def _hygro_response(analysis, load, convert: Optional[Callable[[Any], Any]] = None):
     """The engine response of a thermal load: given (``HygrothermalBeamLoad`` or the
     analysis' own response) or solved here."""
@@ -362,7 +374,7 @@ def _check_load_names(loads: Mapping[str, Any]) -> None:
 
 
 def _thin_responses(section, analysis, loads: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """Each named thermal load's engine response on a thin-walled analysis."""
+    """Each named thermal or pressure load's engine response on a thin-walled analysis."""
     if not loads:
         return {}
     _check_load_names(loads)
@@ -379,8 +391,14 @@ def _thin_responses(section, analysis, loads: Optional[Mapping[str, Any]]) -> Di
     for key, load in loads.items():
         if _is_section_load(load):
             raise NotImplementedError(f"load {key!r}: distributed loads need a section meshed in 2D "
-                                      "(SectionStrength.from_solid); the thin-walled engine has no "
-                                      "load-dependent solutions yet")
+                                      "(SectionStrength.from_solid); thin walls take a pressure only "
+                                      "(ThinWalledSection.pressure)")
+        pressure = _pressure_response(load)
+        if pressure is not None:
+            if pressure.analysis is not analysis:
+                raise ValueError(f"load {key!r} is the response of another section analysis")
+            out[str(key)] = pressure
+            continue
         out[str(key)] = _hygro_response(analysis, load, convert)
     return out
 
@@ -533,7 +551,7 @@ class SectionStrength:
 
     @property
     def load_kinds(self) -> Dict[str, str]:
-        """``"hygrothermal"`` or ``"distributed"`` per superposed load."""
+        """``"hygrothermal"``, ``"pressure"`` or ``"distributed"`` per superposed load."""
         return dict(self._load_kind)
 
     @property
@@ -582,7 +600,8 @@ class SectionStrength:
             a ``HygrothermalBeamLoad`` (``ThinWalledSection.hygrothermal``), a
             ``HygrothermalSectionResponse`` of the analysis, or any load the section's
             ``hygrothermal`` takes (in B for a ``ThinWalledSection``, in the engine's axes
-            for an analysis). Distributed loads need a 2D section (``from_solid``).
+            for an analysis), or a fluid pressure on the walls (what ``ThinWalledSection.pressure`` or the
+            analysis' ``pressure`` returns). Other distributed loads need a 2D section (``from_solid``).
         """
         from anisotropic_section_model.thin_walled import wall_point_stress
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
@@ -636,6 +655,15 @@ class SectionStrength:
                 for key, resp in responses.items():
                     a, _ = geometry.endpoints(w)
                     t = geometry.tangent(w)
+                    if hasattr(resp, "pressure_at"):
+                        def pressed(ss, resp=resp):
+                            return resp.law_strains_at(wid, ss), resp.law_strain_rates_at(wid, ss)
+
+                        st = wall_point_stress(lam, pressed, wid, float(s), pos, span, analysis.hoop, points_per_ply,
+                                               pressure=resp.pressure_at(wid, float(s)))
+                        load_blocks[key] = _ply_rows(st)
+                        continue
+
                     def load_field(ss, resp=resp):
                         e = resp.law_strains_at(wid, ss)
                         return e, np.zeros_like(e)
@@ -670,7 +698,7 @@ class SectionStrength:
         out._recovery = (analysis, plan, int(points_per_ply))
         for key, lr in load_rows.items():
             out._load_influence[key] = np.array(lr, dtype=np.float64)
-            out._load_kind[key] = "hygrothermal"
+            out._load_kind[key] = "pressure" if hasattr(responses[key], "pressure_at") else "hygrothermal"
             out._load_of[key] = responses[key]
         return out
 
@@ -895,6 +923,9 @@ class SectionStrength:
         for key in (self._load_influence if names is None else [str(k) for k in names]):
             if key not in self._load_influence:
                 raise KeyError(f"no superposed load named {key!r}; built with {list(self._load_influence)}")
+            if self._load_kind[key] == "pressure":
+                raise NotImplementedError(f"load {key!r}: the layup derivative of a pressure on thin walls is not "
+                                          "built; mesh the section in 2D (SectionStrength.from_solid)")
             if self._solid is None:
                 out[key] = self._thin_load_influence_derivative(key, param)
                 continue

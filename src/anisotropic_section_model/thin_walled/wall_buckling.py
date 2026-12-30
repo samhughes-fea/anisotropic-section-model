@@ -30,6 +30,7 @@ from anisotropic_section_model.thin_walled.laminate import WallLaminate
 from anisotropic_section_model.thin_walled.stress_recovery import mid_surface_strains, wall_resultants
 
 if TYPE_CHECKING:
+    from anisotropic_section_model.thin_walled.pressure import PressureResponse
     from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
 Array = npt.NDArray[np.float64]
@@ -118,13 +119,16 @@ class Strips:
         True for the motions held at each node, order ``HELD``.
     springs : array (m,) or callable, optional
         Stiffness per area against the strips' normal displacement [N/m^3], or a function of the half-wavelength.
+    pressure : array (m,), optional
+        Fluid pressure that pushes each strip along its normal [Pa] and turns with it (R19 section 3.7). Its hoop
+        forces belong in ``forces``.
     walls : array (m,), optional
         The wall each strip belongs to; the strip's own number if left out.
     """
 
     def __init__(self, nodes: npt.ArrayLike, strips: npt.ArrayLike, stiffness: npt.ArrayLike, shear: npt.ArrayLike,
                  forces: npt.ArrayLike, held: Optional[npt.ArrayLike] = None, springs: Optional[Spring] = None,
-                 walls: Optional[npt.ArrayLike] = None) -> None:
+                 walls: Optional[npt.ArrayLike] = None, pressure: Optional[npt.ArrayLike] = None) -> None:
         self.nodes = np.asarray(nodes, dtype=np.float64).reshape(-1, 2)
         self.strips = np.asarray(strips, dtype=np.int64).reshape(-1, 2)
         n, m = len(self.nodes), len(self.strips)
@@ -149,7 +153,10 @@ class Strips:
         #: 1 / load factor at which a wall would strain by 1: less is round-off, not buckling
         self._least = float(np.max(np.abs(N)) / np.max(C[:, 0, 0]))
         self._number(n, np.zeros((n, 5), bool) if held is None else np.asarray(held, dtype=bool))
-        self._assemble(C, H, N)
+        P = np.zeros(m) if pressure is None else np.asarray(pressure, dtype=np.float64)
+        if P.shape != (m,):
+            raise ValueError(f"pressure must be ({m},), got {P.shape}")
+        self._assemble(C, H, N, P)
 
     def gauss(self) -> Array:
         """Where along each strip, as parts of its width, ``forces`` are read when given at points (4,)."""
@@ -186,7 +193,7 @@ class Strips:
             count += 9
         self._dof, self._sign, self._size = dof, sign, count
 
-    def _assemble(self, C: Array, H: Array, N: Array) -> None:
+    def _assemble(self, C: Array, H: Array, N: Array, P: Array) -> None:
         m, g = len(self.strips), len(_XI)
         le = self.widths[:, None, None]
         # shapes of the wall's own fields (m, g, 19): u, v, w, the lean b_x and the turn b_s, then their slopes along s
@@ -229,6 +236,12 @@ class Strips:
             G[2] += np.einsum("mg,mgi,mgj->mij", wt * N[..., 0], f[c], f[c], optimize=True)
             half = np.einsum("mg,mgi,mgj->mij", wt * N[..., 2], fs[c], f[c], optimize=True)
             G[1] += half - half.transpose(0, 2, 1)
+        # and of the pressure, which stays normal to the wall: -P Re[w* (u_x + v_s) - u* w_x - v* w_s]
+        push = wt * P[:, None]
+        turn = np.einsum("mg,mgi,mgj->mij", push, w, fs[1], optimize=True) - np.einsum("mg,mgi,mgj->mij", push, v, fs[2], optimize=True)
+        G[0] -= 0.5 * (turn + turn.transpose(0, 2, 1))
+        lean = np.einsum("mg,mgi,mgj->mij", push, w, u, optimize=True)
+        G[1] -= lean - lean.transpose(0, 2, 1)
         self._G0, self._G1, self._G2 = G
         self._W = np.einsum("mg,mgi,mgj->mij", wt, w, w, optimize=True)
         for M in (self._K0, self._K1, self._K2, self._G0, self._G1, self._G2, self._W):
@@ -333,7 +346,7 @@ def _joints(section) -> List[int]:
 def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, longest: Optional[float] = None,
                   shortest: Optional[float] = None, hold_joints: bool = False,
                   springs: Optional[Mapping[int, Union[float, Callable[[float], float]]]] = None,
-                  strips_per_wall: int = 4) -> StripBuckling:
+                  strips_per_wall: int = 4, pressure: Optional["PressureResponse"] = None) -> StripBuckling:
     """When the walls of a thin-walled section buckle under section forces (R19).
 
     Parameters
@@ -355,8 +368,13 @@ def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, 
         What fills the section behind a wall, as a stiffness per area [N/m^3] or a function of the half-wavelength
         (R19 section 3.5). Not for a core that is in the wall's laminate already: that would count it twice.
     strips_per_wall : int, optional
+    pressure : PressureResponse, optional
+        Fluid pressure on this section (``ThinWalledSectionAnalysis.pressure``). It grows with the section forces: the load
+        factor multiplies both. Its hoop forces count, and so does its turning with the walls.
     """
     section, laminates = analysis.section, analysis.laminates
+    if pressure is not None and pressure.analysis is not analysis:
+        raise ValueError("pressure is the response of another section analysis")
     if analysis.junctions != "points":
         raise NotImplementedError('wall_buckling needs a section with junctions="points"')
     if longest is None:
@@ -374,7 +392,7 @@ def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, 
     f = np.asarray(forces, dtype=np.float64)
     number: Dict[int, int] = {pid: i for i, pid in enumerate(section.points)}
     nodes = [section.points[pid] for pid in number]
-    ends, stiffness, shear, wall_forces, ids = [], [], [], [], []
+    ends, stiffness, shear, wall_forces, ids, push = [], [], [], [], [], []
     laws = {i: (laminates[i].ABD(), core_shear(laminates[i])) for i in {w.laminate_id for w in section.walls}}
     twice = []
     for w in section.walls:
@@ -392,8 +410,11 @@ def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, 
             shear.append(H)
             ids.append(w.wall_id)
             at = [length * (j + x) / strips_per_wall for x in _XI]
-            wall_forces.append([wall_resultants(lam, mid_surface_strains(
-                lam, analysis.law_strains_at(w.wall_id, s, f), analysis.hoop))[:3] for s in at])
+            strains = [mid_surface_strains(lam, analysis.law_strains_at(w.wall_id, s, f), analysis.hoop) for s in at]
+            if pressure is not None:
+                strains = [e + pressure.law_strains_at(w.wall_id, s) for e, s in zip(strains, at)]
+            push.append(0.0 if pressure is None else float(_WT @ [pressure.pressure_at(w.wall_id, s) for s in at]))
+            wall_forces.append([wall_resultants(lam, e)[:3] for e in strains])
     if twice:
         warnings.warn(f"walls {twice} have a soft core in their laminate and springs behind them: if both are the same "
                       "foam it is counted twice and the buckling load is too high", UserWarning, stacklevel=2)
@@ -409,4 +430,4 @@ def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, 
         def behind(half_wave: float) -> Array:
             got = {i: float(k(half_wave)) if callable(k) else float(k) for i, k in springs.items()}
             return np.array([got.get(i, 0.0) for i in ids])
-    return Strips(nodes, ends, stiffness, shear, wall_forces, held, behind, ids).lowest(longest, shortest)
+    return Strips(nodes, ends, stiffness, shear, wall_forces, held, behind, ids, push).lowest(longest, shortest)

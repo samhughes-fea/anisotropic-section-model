@@ -13,6 +13,7 @@ from anisotropic_section_model.thin_walled import (
     WallLaminate,
     card_from_constants,
     make_ply,
+    outside_walls,
 )
 from anisotropic_section_model.thin_walled.wall_buckling import Strips, core_shear, wall_buckling
 
@@ -293,3 +294,38 @@ def test_hoop_force():
     for hoop in (-0.5, 0.5):
         exact = D * (k**2 + q**2) ** 2 / (k**2 + hoop * q**2)
         assert _plate(*_wall(lam), (-1, -hoop, 0)).load_factor(B) == pytest.approx(exact, rel=2e-3)
+
+
+def _tube(n=48, radius=0.5, flip=False):
+    """A round tube in flat pieces, its walls drawn one way round or the other."""
+    a = 2 * np.pi * np.arange(n) / n
+    pts = {i + 1: (radius * np.cos(x), radius * np.sin(x)) for i, x in enumerate(a)}
+    ends = [(i + 1, (i + 1) % n + 1) for i in range(n)]
+    walls = [MidlineWall(i + 1, *(e[::-1] if flip else e), 1) for i, e in enumerate(ends)]
+    return ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), {1: WallLaminate.isotropic(E, NU, 0.005)})
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_long_tube_under_outside_pressure(flip):
+    # Bresse: p = 3 D / R^3 for a pressure that turns with the wall, 4 D / R^3 for one that keeps its direction. The pressure's
+    # own turning is a quarter of the load, on the unsafe side if it is left out. 0.5 %: 48 pieces are 0.4 % high, 96 are 0.1 %
+    an, radius = _tube(flip=flip), 0.5
+    D = an.laminates[1].D()[0, 0]
+    load = an.pressure({k: s * 1e3 for k, s in outside_walls(an.section).items()})
+    found = wall_buckling(an, np.zeros(6), longest=120.0, shortest=118.0, strips_per_wall=1, pressure=load)
+    assert found.load_factor * 1e3 * radius**3 / D == pytest.approx(3.0, rel=5e-3)
+    nodes = np.array(list(an.section.points.values()))
+    ends = [(w.start - 1, w.end - 1) for w in an.section.walls]
+    C, H = _wall(an.laminates[1])
+    still = Strips(nodes, ends, [C] * 48, [H] * 48, [(0, -radius, 0)] * 48)
+    assert still.load_factor(120.0) * radius**3 / D == pytest.approx(4.0, rel=5e-3)
+
+
+def test_inside_pressure_holds_a_box_against_buckling():
+    an = _box()
+    out = {k: s * 1e5 for k, s in outside_walls(an.section).items()}
+    plain, pressed, blown = (wall_buckling(an, [-1e6, 0, 0, 0, 0, 0], longest=1.0, pressure=p).load_factor
+                             for p in (None, an.pressure(out), an.pressure({k: -p for k, p in out.items()})))
+    assert pressed < plain < blown
+    with pytest.raises(ValueError, match="another section"):
+        wall_buckling(_box(), [-1e6, 0, 0, 0, 0, 0], longest=1.0, pressure=an.pressure(out))

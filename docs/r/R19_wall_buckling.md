@@ -21,7 +21,8 @@ blades with ribs are shell-fem's.
    strength after it.
 5. **A4.** Walls shear through their thickness as first-order plates (FSDT), with the shear stiffness of
    their own layers.
-6. **A5.** The wall forces before buckling are the section's Saint-Venant ones ([R7](R7_stress_recovery_failure.md)).
+6. **A5.** The wall forces before buckling are the section's Saint-Venant ones ([R7](R7_stress_recovery_failure.md)), with those of a
+   fluid pressure ([R2](R2_coupled_thin_walled.md) section 3.22) if one is given.
 
 ## 3. Derivation
 
@@ -135,9 +136,31 @@ search needs a bound, and there is no default:
 
 `at_longest` tells that the lowest load was at the end of the range, and a longer wave may buckle earlier.
 
-A bound on the wavelength is not a support at the ribs. Under compression alone, with no $D_{16}$, $D_{26}$ or
-shear, waves of $a = L/m$ are zero at the ribs and the result is that of simple supports there. With them it is an
-approximation whose error is not measured yet.
+A bound on the wavelength is not a support at the ribs. In compression without shear or coupling, waves of
+$a = L/m$ are zero at the ribs and the result is that of simple supports there. A skewed wave does not meet the ribs,
+which then hold the wall more than the strips know. Against shells on made-up boxes with ribs
+(`benchmarks/wall_buckling_ribs`) the strips were on the safe side: 0 to 13 % low in compression, 4 to 21 % low under
+torque with a 10 mm foam core, and 16 to 68 % low under torque with thin 2 mm walls, most where the ribs are close
+together. The ribs of that model also stop the walls' cross lines from turning along the rib. Where a rib leaves them free, a
+sandwich wall buckles up to 2 % earlier in compression, which put the strips 1 to 2 % on the unsafe side in two of three cases.
+
+### 3.7 Pressure
+
+Fluid pressure enters in two ways. Its hoop forces are in $N_{ss}$ of (R19.4). And it stays normal to the wall as the
+wall moves, which a load of fixed direction does not. With $P$ the pressure along $+n$, the work of a uniform pressure on a
+closed section is $P$ times the change of the volume swept, whose second-order part adds to (R19.4)
+
+$$
+-\int P\,\operatorname{Re}\left[ w^{*}\,(ik\,u + v_{,s}) - u^{*}\,ik\,w - v^{*}\,w_{,s} \right] ds . \tag{R19.8}
+$$
+
+For a long tube of radius $R$ this is the difference between $4D/R^3$ and Bresse's $3D/R^3$, so leaving it out is unsafe
+by a third. It matters where the section distorts, and little for one wall between held edges. Where the pressure
+jumps from wall to wall or varies along one, the load is not quite conservative; (R19.8) keeps its symmetric part with the
+mean pressure on each strip.
+
+The load factor multiplies the section forces and the pressure together. The thrust on a closed end is the caller's, in the
+section forces (`thin_walled.end_thrust`).
 
 ## 4. Algorithm
 
@@ -150,7 +173,7 @@ approximation whose error is not measured yet.
 
 ## 5. Implementation
 
-`thin_walled.wall_buckling`: `Strips` holds sections 3.1 to 3.5 on plain arrays, `Strips.lowest` section 3.6,
+`thin_walled.wall_buckling`: `Strips` holds sections 3.1 to 3.5 and 3.7 on plain arrays, `Strips.lowest` section 3.6,
 `core_shear` section 3.3 and `wall_buckling` reads a `ThinWalledSectionAnalysis` and its section forces.
 
 ## 6. Limits
@@ -173,8 +196,16 @@ approximation whose error is not measured yet.
 | Strips per wall | numerics | convergence from above | order of at least 3 |
 | One box on three sets of lines | numerics | itself | 3 %: the corners' overlap |
 | A section turned, and its walls cut in two | numerics | itself | $10^{-6}$ |
+| Long tube under pressure, $3D/R^3$ turning with the wall and $4D/R^3$ not | equations | Bresse | 0.5 %: 48 flat pieces |
+| Plate with a hoop force | equations | closed form | 0.2 % |
+| Unsymmetric channel drawn from either end | numerics | itself | $10^{-6}$ |
 | Lipped channel, waves of 40 mm to 3 m | code to code | thin-plate strips of 1d-fem's example 06 | 1 % |
+| Carbon angle and lipped channel (0° plies), compression and bending, waves of 40 mm to 1.2 m | code to code | pyCUFSM 0.2.0 | 0.1 % |
+| [30/0/0/90] channel under compression and shear flow | code to code | another strip code with complex amplitudes | 0.2 % |
+| Foam-cored box with ribs, compression | code to code | shell-fem | 1 % |
 
-Not done yet, and needed before another tool relies on the check: a laminated box with foam and a capped wavelength
-against a shell model with ribs, and a corner section of laminated walls against an open finite strip code. The checks above
-are in `tests/test_wall_buckling.py`. None is a comparison with measurements.
+pyCUFSM takes one orthotropic layer and no shear flow, so the couplings of a laminate are checked against the other code only.
+Under shear the foam-cored box is 20 % below shell-fem, for the reason in section 3.6; the test holds that number, not an agreement.
+
+The checks are in `tests/test_wall_buckling.py` and `tests/test_benchmark_wall_buckling_ribs.py`. None is a comparison with
+measurements. Not checked: foam springs behind a real foam core, and curved skins drawn in flat pieces under bending or shear.
