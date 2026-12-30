@@ -84,6 +84,7 @@ requests.
 | [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
 | [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #PRNUM | Unreleased |
 | [SM-057](#sm-057) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for as "inverted", by the number of elements along the walls | Fixed | #PRNUM | Unreleased |
+| [SM-055](#sm-055) | solid mesh | The 2D mesh of a thick blunt trailing edge can have elements inverted at a corner, without a warning | Fixed | #PRNUM | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1871,6 +1872,30 @@ A mesh without such a chain has the ties it had; one with a chain could not be s
 
 **Regression test.** `tests/test_tie_chains.py` (numerics): every order solves, axial stiffness within 0.5 % and the rest within 2 % of each other; the weights of each tie add up to one; the thickness derivatives of the 6 x 6 agree
 with sections built anew to 1e-5.
+
+### SM-055
+
+**Status:** Fixed (#PRNUM), found 2026-12-30 ([#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660)) while SM-052 was checked.
+
+**Affected versions.** 0.22.0 and 0.25.0, both run.
+
+**Symptom.** None that shows. A few elements at the turn of a thick skin round a blunt trailing edge are in order at every integration point and turned inside out at a corner.
+
+**Effect on results.** Of 258 random made-up sections with thick walls, 11 had such elements (four elements along each wall). Their cure moves the axial, bending and shear stiffness by at most 0.02 %, and
+the other two by at most 0.33 %, mostly towards a mesh three times as fine along and twice through the plies. On five of them, peak stresses in these elements were 0.69 to 1.19 of those without the fault, and in their
+neighbours 0.75 to 1.30. They sit at the inner corner of the edge, where the peak hangs on the mesh in any case.
+
+**How to reproduce.** The script in [#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660).
+
+**Root cause.** That of SM-052, less far off: a kink in a row pulls a side's middle node off the line between its corners. The mesh check looks at the integration points only.
+
+**Fix.** The turn gets straight-sided elements also where one of them is inverted at a corner only. **Those meshes change.**
+
+**Why the tests missed it.** They took a mesh that is accepted for a sound one.
+
+**Similar code.** The check of `SectionMesh` itself still looks at the integration points only, for meshes of other makers. Elements at a sharp edge whose four corners cross are another fault (#655).
+
+**Regression test.** `tests/test_solid_section_mesh.py::test_a_blunt_edge_leaves_no_element_inverted_at_a_corner` (numerics).
 
 ## GBT and restrained torsion (GB)
 

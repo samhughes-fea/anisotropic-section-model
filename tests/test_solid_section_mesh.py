@@ -389,6 +389,15 @@ def test_a_blunt_edge_shorter_than_its_stack_is_meshed(edge, t, plies, along):
     np.testing.assert_allclose(m.velocities[(1, 0)], _node_rates(g, lam, along), atol=1e-5)
 
 
+@pytest.mark.parametrize("edge, t, plies, along", [(0.03, 0.04, 2, 4), (0.03, 0.04, 8, 2), (0.01, 0.02, 6, 8), (0.02, 0.02, 3, 4)])
+def test_a_blunt_edge_leaves_no_element_inverted_at_a_corner(edge, t, plies, along):
+    """These meshes had elements in order at every integration point and turned inside out at a corner (SM-055)."""
+    g, lam, _ = _blunt_edge(edge, t, plies)
+    m = SectionMesh.from_thin_walled(g, {1: lam}, elements_along=along)
+    least = min(np.linalg.det(shape("Q8", a, b)[1] @ m.nodes[conn]) for conn in m.elements for a in (-1, 1) for b in (-1, 1))
+    assert least > 0.0
+
+
 def _inner(P, d):
     """The convex polygon that lies ``d`` inside every edge of the convex counter-clockwise polygon ``P``."""
     out = [np.array(p) for p in P]
