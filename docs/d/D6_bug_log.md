@@ -82,6 +82,8 @@ requests.
 | [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
 | [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
+| [SM-053](#sm-053) | solid mesh | `SectionMesh.from_thin_walled` refuses sharp edges between curved skins drawn in short pieces | Fixed | #655 | Never released |
+| [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1386,6 +1388,13 @@ in short straight pieces it ties the web's foot into that wall instead, without 
 8 pieces per wall the mass is 3.0 % too high, the flapwise shear stiffness 17 % and the torsional stiffness 12 % too low. With
 leaning webs it starts at fewer pieces (7 there, not 4), and the errors are 3.7 %, 20 % and 13 %.
 
+**It also happens at sharp edges.** Where two skins meet at 18° to 37° with no web, one stands on the other's face, and drawn in short pieces it was tied as well: both skins run to the point and their
+material counts twice there. With 20 mm skins 0.4 m long that meet at 20°, 30 pieces each (#655), the area is 7 % too large, the flapwise shear stiffness about 40 % and the torsional stiffness about 20 % too low.
+
+**And in thin walls with `corners="straining"`** (0.24.0 and 0.25.0): the small 2D corner that gives the joint's law draws each wall in three pieces, so its edge was tied too, at 20° to 30°, with 9.1, 7.4 and 6.3 % too much area at
+20°, 25° and 30° (right at 16° and 40°). It hardly moves a result. On a triangle 0.3 m long with 10 mm walls, isotropic, ±45° glass and 0/45 carbon, the section's stiffnesses with that corner and with one drawn whole differ by at most 3e-4
+(isotropic: not at all). What else changed in those stiffnesses since 0.25.0, up to 16 % in flapwise shear, is the new law of the joints ([SM-035](#sm-035)), not this.
+
 **Evidence.** The script in #528.
 
 **Root cause.** `solid.mesh._wall_feet` leaves a joint to the ties where a wall would keep less than a fifth of its length,
@@ -1919,6 +1928,56 @@ with equal plies, is refused with a message that says so. A sharp edge drawn in 
 
 **Regression test.** `tests/test_solid_section_mesh.py::test_a_blunt_edge_shorter_than_its_stack_is_meshed` (numerics): the exact area to 1e-4, the 6 x 6's compliances of the same section in four rows to 0.5 %, and the nodes'
 velocities against meshes built anew.
+
+### SM-053
+
+**Status:** Fixed (#658), found 2026-12-30 ([#655](https://github.com/samhughes-fea/anisotropic-section-model/issues/655)) on made-up aerofoils with thick skins.
+
+**Affected versions.** Main since #534. No release: 0.22.0 to 0.25.0 mesh these sections, but wrongly ([SM-033](#sm-033)).
+
+**Symptom.** With the default joints some sharp edges between curved skins drawn in short pieces are refused: "element N is inverted or degenerate", or "the walls ... are cut back past their own other end".
+
+**Effect on results.** An error, not a wrong number, in most cases: 12 of 800 made-up aerofoils. On 3 more an element at the edge was folded over at a corner and the mesh was accepted. With the fix their stiffnesses
+move by up to 1.7 %, and by up to 6 % (torsion 4 %) on the 0.4 m section of the check below with 12 pieces a skin. No other mesh changes, and no stored result does.
+
+**How to reproduce.** The script in #655.
+
+**Root cause.** At a corner too sharp to mitre one skin stops at the other's face, further from the point than a drawn piece is long, and `slid_section` makes room by sliding the points between the pieces. On a curved
+skin the last piece then turns by a degree or two. The angle between the skins gets smaller, and what the joint takes, worked out again on the new points, can be more than the piece has. It was not checked again.
+
+**Fix.** It is checked on the slid points (`drawn_pieces.short_of_room`). Where it leaves the piece less than 1 %, the drawn points are slid again to make room for the longer cut, up to ten times. If there is still no room
+the joint is left to the ties and named in the warning, as before.
+
+**Why the tests missed it.** The tests of #534 have webs on curved walls, whose feet reach a few millimetres. Only an edge between two curved skins has a foot longer than a piece that also turns.
+
+**Similar code.** `junctions="faces"` on thin walls had the same fault ([TW-015](#tw-015)), fixed too.
+
+**Check.** `tests/test_mesh_walls_in_pieces.py` (numerics): the area against the walls' length times their thickness, to 1 %, and no corner of an element folded over.
+
+### SM-054
+
+**Status:** Fixed (#666), found 2026-12-30 ([#659](https://github.com/samhughes-fea/anisotropic-section-model/issues/659)) on sections with thick walls that SM-052 had kept from being meshed.
+
+**Affected versions.** 0.20.0, 0.22.0 and 0.25.0, all run; older ones were not.
+
+**Symptom.** `SectionMesh.from_thin_walled` gives a mesh, and the solver stops with "tied node N is itself a master of another tie".
+
+**Effect on results.** None is wrong: the section cannot be solved. It hangs on the order of the walls: 4 of the 24 orders of a wedge with 20 mm walls and a 10 mm blunt edge.
+
+**How to reproduce.** The script in [#659](https://github.com/samhughes-fea/anisotropic-section-model/issues/659).
+
+**Root cause.** The ties are made one section point after the other. A tied node hangs on the nodes of the nearest element of another wall. Where that wall is shorter than its stack, the element may reach to its far end,
+whose nodes are free then and are tied later. The rows that hung on them were not resolved again.
+
+**Fix.** When a node is tied, every row that has it as a master takes the node's own masters instead, and a node that comes to hang on itself is solved for. `solid/layup_sensitivity.py` does the same with the rows' rates.
+A mesh without such a chain has the ties it had; one with a chain could not be solved before.
+
+**Why the tests missed it.** Their tied walls are many thicknesses long.
+
+**Similar code.** The ties of `parse_section_mesh_2d` are read as written. The file of such a mesh now holds resolved ones.
+
+**Regression test.** `tests/test_tie_chains.py` (numerics): every order solves, axial stiffness within 0.5 % and the rest within 2 % of each other; the weights of each tie add up to one; the thickness derivatives of the 6 x 6 agree
+with sections built anew to 1e-5.
 
 ## GBT and restrained torsion (GB)
 

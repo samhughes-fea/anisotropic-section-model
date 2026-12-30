@@ -86,5 +86,19 @@ def test_butted_skins_of_a_sharp_edge_are_refused():
 
 
 def test_a_wall_cut_back_past_its_end_is_named():
-    with pytest.raises(ValueError, match="the walls 1, 29 are cut back past their own other end"):
-        SectionMesh.from_thin_walled(_curled_edge(12), _skin(0.02, offset=-0.01), junctions="butt")
+    """A wall 26 mm high between two curved skins 30 mm thick, which stop at its faces, has no length left."""
+    a = np.radians(np.linspace(10.0, 0.0, 13))
+    upper = [0.15 / np.sin(a[0]) * np.array([np.sin(a[0]) - np.sin(x), np.cos(x) - np.cos(a[0])]) for x in a]
+    with pytest.raises(ValueError, match="the walls 13 are cut back past their own other end"):
+        SectionMesh.from_thin_walled(_ring([*upper, *(p * [1, -1] for p in upper[:0:-1])]), _skin(0.03))
+
+
+def test_a_butted_edge_of_curved_skins_in_short_pieces_is_meshed():
+    """It was refused with the walls 1 and 29 cut back past their end (D6 SM-053). 12 pieces and 30 have the same arc to 0.3 %."""
+    areas = []
+    for n in (12, 30):
+        mesh = SectionMesh.from_thin_walled(_curled_edge(n), _skin(0.02, offset=-0.01), junctions="butt")
+        assert not mesh.ties
+        areas.append(mesh.properties()["A"])
+    assert areas[0] == pytest.approx(areas[1], rel=5e-3)
+
