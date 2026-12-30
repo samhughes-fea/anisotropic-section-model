@@ -2529,15 +2529,19 @@ With the depth falling at the same rate, GBT without modes is within 3 % of the 
 
 **Reproduction.** The boxes are those of the script in #644, with the numbers of both tapers in #653.
 
-**Root cause.** Not known yet. A likely place is walls whose points slide along them, as these caps do: R5 section 3.12 counts only a wall's tilt out of its own
-plane in the coupling of the beam strains.
+**Root cause.** Poisson's ratio. Under bending the walls contract and the section moves in its own plane, and as the width changes along the beam that movement
+changes too and shears the walls. GBT keeps the section rigid under the beam strains, so (R5.14) has no such shear. With a Poisson's ratio of zero GBT without modes, the 2D
+section and the shell agree on all three boxes: -1.3, -1.2 and -1.2 on the first with its width falling, -2.0, -1.9 and -1.9 on the second and 0.7, 1.0 and 0.7 on the third. Walls that slide
+along themselves, the first suspect, are counted rightly.
 
 **Why the tests missed it.** `tests/test_gbt_taper.py` and `benchmarks/gbt_changing_tube` have no unsymmetric section whose width alone changes, and check no
-twist under bending there. `test_points_that_slide_along_their_walls_do_not_couple` asserts the assumption the fault may come from.
+twist under bending there.
 
 **Similar code.** `with_taper` lacks the same coupling altogether (SA-006, #644).
 
-**Fix.** Not done. Until then solve the section with its `taper_rates` where the twist under bending matters.
+**Fix.** Not done. Adding the missing shear alone is not enough: on aluminium boxes whose width falls it brings the twist from half the 2D section's to 1.1 times or more, but on
+glass boxes with off-axis plies it overshoots by up to 1.2e-9 rad/m per N m. The walls' whole first-order solution, the one that SA-006 needs, is within 0.3e-10 on the aluminium sections tried and 1.1e-10 on the
+glass ones (2D: -13e-10 to 0.4e-10), so one fix can serve both. Until then solve the section with its `taper_rates` where the twist under bending matters.
 
 ## Closed forms (CF)
 
