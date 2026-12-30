@@ -157,7 +157,8 @@ def test_a_sharp_wedge(name, degrees):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         got = named_stiffness(shell(laminates, **wedge))
-    assert [str(w.message) for w in caught if "corners at the points [2] keep their angles" in str(w.message)] if degrees < 18.0 else not caught
+    said = [str(w.message) for w in caught]                   # and nothing on the points and walls of the small section
+    assert len(said) == (degrees < 18.0) and all("corners at the points [2] keep their angles" in x for x in said)
     ref = named_stiffness(SolidSectionAnalysis(SectionMesh.from_thin_walled(cells(near=NEAR, **wedge), laminates, elements_along=6)))
     for key in ("EA", "EI_flap", "EI_edge", "GJ", "GA_edge", "GA_flap"):
         assert got[key] == pytest.approx(ref[key], rel=0.02), key

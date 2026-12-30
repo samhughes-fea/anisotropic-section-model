@@ -16,9 +16,11 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
+| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
 | [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
@@ -74,7 +76,9 @@ requests.
 | [SM-045](#sm-045) | solid engine | A tapered section with sharp corners or joints of sandwich walls comes out wrong with `corners="straining"` | Fixed | #636 | Unreleased |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
 | [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
+| [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
 | [SM-050](#sm-050) | solid engine | A tapered section with solid walls comes out up to 7 % too soft with `corners="straining"`, without a warning | Fixed | #636 | never released |
+| [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -172,6 +176,42 @@ about Y. The tests used sections at 45° or on their axes, or compared the funct
 frames, off the origin. `tests/test_thin_walled_section_analysis.py`: the moment about the
 returned axis of an unequal angle section is the larger one. Example 12's closed form is now an
 eigenvector of the weighted walls' moments.
+
+### SA-005
+
+**Status:** Open, warned about since #631. Found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
+
+**Affected.** 0.2.0, the first release with `with_pretwist`, to 0.25.0. Sections from
+`from_isotropic`, `from_thin_walled` and `from_solid`. Sections solved with their twist
+(`initial_curvature`) are right.
+
+**Symptom.** The modifier adds the extension–twist coupling $k\int E r^2 dA$, $k E I_p$ for an
+isotropic section. The right first-order term is $k E (I_p - J_t)$. Given over right: 6.4 on a square
+bar, 2.2 on a 2:1 rectangle, 1.04 at 10:1, 1.00 on a thin strip; 4.0 on a square box, 2.4 on a box of
+0.4 m × 0.2 m, 1.4 on 0.8 m × 0.2 m. A round bar or tube gets a coupling and should have none.
+
+**Effect on results.** A pretwisted beam untwists too much under tension and stretches too much under
+torque, by about the same factor. The twist stiffness the modifier adds, $k^2\int E r^4 dA$, has the
+same cause. `EA`, `EI` and `G J_t` of the straight section are right.
+
+**Reproduction.** The script in #628.
+
+**Root cause.** The modifier takes the fibre strain as $k r^2 \phi$ and leaves out the warping. The warping
+pattern turns with the section, which strains the fibres by $k\,(z\,\omega_{,y} - y\,\omega_{,z})\,\phi$ in all.
+That equals $k r^2 \phi$ only where the walls are thin and open. The docstring called the
+warping's part second order in $k$; it is first order.
+
+**Why the tests missed it.** The closed-form checks (Rosen's strip, example 41) use thin strips.
+Example 40 compares boxes in normalised terms at 0.003 rad/m, where the coupling itself is under 1 %.
+`test_open_section_agrees_with_the_station_modifier_and_a_closed_one_does_not` measured the gap on a
+box and took it for a limit of the modifier, as U7 and R12 did.
+
+**Warning.** `with_pretwist` warns where the warping's share, `J_t / I_p` or its like in shear stiffness, is above 5 %, and
+where unbalanced plies shear under extension, which the modifier leaves out too (2.2 times too large on a channel of [30]
+plies). It says which solve to use instead. Thin open walls of balanced plies are right within 1 % and do not warn.
+
+**Similar code.** `with_curvature` has no such term to first order: extension and bending of an
+isotropic section have no axial warping of their own. The quartic term is of rigid sections by definition (R11).
 
 ## Thin-walled engine (TW)
 
@@ -304,6 +344,25 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-014
+
+**Status:** Open, found 2026-12-29 ([#630](https://github.com/samhughes-fea/anisotropic-section-model/issues/630)).
+
+**Affected versions.** 0.21.0, the first release with `initial_curvature` on thin walls, to 0.25.0 and main.
+
+**Symptom.** Walls all on one line have no shear stiffness across it. The straight `ThinWalledSectionAnalysis` refuses
+their 6 × 6. With `initial_curvature` the stiffness and flexibility come back without a warning: right at some rates and
+round-off at others, between nine times and many powers of ten off.
+
+**Effect on results.** Only sections that are a single straight line. An L, a channel and a line bent by 1 mm in 200 mm
+agree with the 2D section within 2 %.
+
+**Reproduction.** The script in #630.
+
+**Root cause.** The check of the straight 6 × 6 (`_straight_stiffness`) is not made on the curved one.
+
+**Why the tests missed it.** The curved solve is tested on boxes, I-sections and tubes.
 
 ### TW-013
 
@@ -1633,6 +1692,33 @@ the test for a mitre was not changed with them.
 
 **Check.** The mesher now compares the nodes of the two walls at every mitred corner. `tests/test_wall_feet.py::test_a_corner_of_two_offsets_is_never_left_open` and `test_offsets_that_differ_by_whole_plies_are_refused_too` (numerics, against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %).
 
+### SM-049
+
+**Status:** Fixed (#634) by a warning and an error, found 2026-12-29 ([#633](https://github.com/samhughes-fea/anisotropic-section-model/issues/633)) while checking trailing edges with thick skins.
+
+**Affected versions.** With `junctions="butt"`: 0.22.0, which brought it in, 0.23.0, 0.24.0 and 0.25.0, all run. Main has warned at the edge itself since #586, without saying how much.
+With any option, the default included, where walls nearly touch between joints: 0.6.0 to 0.25.0, run on eight of these versions. 0.4.0 and 0.5.0 have the same mesher and were not run.
+
+**Symptom.** Each wall is meshed on its own. Where two walls come closer together than they are thick, away from a joint, their strips lie inside each other, and the mesh holds the area twice.
+
+**Effect on results.** Stiffness and mass too high. Two 36 mm skins that meet in a sharp edge, 0.48 m long, with `"butt"`: 17 % of the area is there twice, the axial stiffness is 30 % and the
+torsional stiffness 17 % higher than with a mitred edge. With 10 mm skins 1.2 %, 2 % and 6 %. A 0.4 m x 0.1 m box of 20 mm walls whose skins come within 6 mm of each other half-way, default
+option: axial stiffness 2.2 % too high. No stored result is affected: none of the
+worked examples and benchmarks that use this mesher has such walls.
+
+**How to reproduce.** The script in [#633](https://github.com/samhughes-fea/anisotropic-section-model/issues/633).
+
+**Root cause.** The joints keep strips out of each other only where walls share a point. A mitred edge cuts two skins back to the line between them, however far they touch; a butted one does not.
+
+**Why the tests missed it.** They mesh `"butt"` on boxes with thin walls, and compare areas only at joints.
+
+**Similar code.** Thin walls and `WallMesh` count such an area twice too, as any mid-line model does. The geometry kernel's meshes cut the walls against each other.
+
+**Fix.** `solid/mesh_overlap.py` clips the ply rows of every two walls against each other. From 0.1 % of the section's area on, a `UserWarning` names the walls and the share; from 1 % on
+`"butt"` stops, since a mitred edge avoids it. Walls that share a point keep the joints' own warning. A wall that is cut back past its own other end is named, where the error gave an element's number.
+
+**Check.** `tests/test_mesh_overlap.py` (numerics, closed forms of the common area).
+
 ### SM-050
 
 **Status:** Fixed (#636), found 2026-12-30 ([#638](https://github.com/samhughes-fea/anisotropic-section-model/issues/638)) while mending [SM-045](#sm-045).
@@ -1656,6 +1742,32 @@ slid boxes with a web both ways, but with sandwich walls. They found SM-045 so, 
 **Similar code.** See SM-045.
 
 **Regression test.** `tests/test_wall_joint_sandwich.py::test_what_a_slide_does_to_a_box`, its case of solid walls: a web, two plies, both ways of the slide, against the 2D mesh.
+
+### SM-051
+
+**Status:** Fixed (#642), found 2026-12-30 ([#641](https://github.com/samhughes-fea/anisotropic-section-model/issues/641)) where a test passed on one processor and failed on another.
+
+**Affected versions.** Main between #573, which brought it in, and #642. No release. `corners="straining"` only.
+
+**Symptom.** The derivative of a tapered box's free twist by a ply's thickness was 0.88469, 0.88542 or 0.88656, by the processor type that OpenBLAS works for.
+
+**Effect on results.** That derivative scattered by 0.2 %; with the fix by 0.003 %. The twist itself scatters by 4.5e-6 of its value, against 3.5e-9 before #573 and 7.5e-9 with the fix. The 6 x 6 is as steady as ever (2e-10).
+The derivatives by a ply's thickness of the stresses under cooling scattered by 2e-4 (now 2e-5); by a ply's angle, that of the twist by 7e-5 (4e-7). On straight, curved and twisted walls no derivative scatters by
+more than 3e-5, with or without the fix. No stored result of this repository moves (example 64: 1e-8, on main too).
+
+**How to reproduce.** #641.
+
+**Root cause.** A joint's law is the difference of the compliances of two joints (R2 (R2.24e)). That of a wall 97 thicknesses long is 900 times the law. The stiffness matrix has entries up to 1e13 times what bends
+such a wall, and with round-off in them the solution was good to 2e-10, the law to 2e-7. The law's rate along a tapered beam is a difference of laws over a step of 1e-3, and a derivative by a ply a difference of those.
+
+**Fix.** The solution was already corrected once by what is left of its equations, but that was taken with the same matrix. It is now taken from the strains at the points, and twice. The law is good to 1e-11.
+
+**Why the tests missed it.** The test compares the derivative with a plain difference on one machine. Its limit is five times what the difference loses there, and the scatter of the derivative itself was not looked at.
+
+**Similar code.** The derivative of a tapered section's bow under its own weight scatters by 3e-4 with these corners, before the fix and after (2e-4 and 3e-4; 4e-7 with rigid corners). It does not come from the laws, whose rates are now
+good to 1e-8, but from the solution of the section; where is not known yet. The scatter is all in the section's softest motion, its walls bending in turn. Its test allows 1e-3. No other code takes a law as a difference of compliances.
+
+**Regression test.** `tests/test_wall_joint.py::test_a_joints_law_keeps_its_digits`: plies three times as stiff round every number otherwise and must give a third of the compliance, to 1e-9.
 
 ## GBT and restrained torsion (GB)
 
@@ -1964,6 +2076,8 @@ of the 2D section, with any number of modes and without a warning.
 modes. With 8 mm aluminium walls it is 234 % off with 6 modes. A GBT beam therefore gets the rotation of one
 cell against the other wrong, most where a load acts on one web or one cell. The next pair of rates is within
 3 %, and with the web removed the slowest rates are within 2 %. The 6 x 6 does not use these modes.
+On the made-up three-cell blade section of worked example 19 two lengths are missing: the 2D section's slowest end
+effects decay over 4.3 and 1.4 chords, and the longest that `CrossSectionModes` finds is 1.1 chords.
 
 **How to reproduce.** The script in [#470](https://github.com/samhughes-fea/anisotropic-section-model/issues/470), which needs no data beyond itself.
 
