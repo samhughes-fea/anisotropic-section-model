@@ -1875,29 +1875,35 @@ with sections built anew to 1e-5.
 
 ### SM-055
 
-**Status:** Fixed (#PRNUM), found 2026-12-30 ([#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660)) while SM-052 was checked.
+**Status:** Fixed (#PRNUM), found 2026-12-30 ([#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660)) while SM-052 was checked. A few extreme sections keep such elements, now with a warning.
 
 **Affected versions.** 0.22.0 and 0.25.0, both run.
 
-**Symptom.** None that shows. A few elements at the turn of a thick skin round a blunt trailing edge are in order at every integration point and turned inside out at a corner.
+**Symptom.** None that shows. A few elements at the turn of a thick skin round a blunt trailing edge are in order at every integration point and turned inside out at a corner. On some the side between two corners is kinked, on others the four corners really cross.
 
-**Effect on results.** Of 258 random made-up sections with thick walls, 11 had such elements (four elements along each wall). Their cure moves the axial, bending and edgewise shear stiffness by at most 0.02 %, the
-flapwise shear stiffness by 0.11 % and the torsional by 0.33 %, mostly towards a mesh three times as fine along and twice through the plies. On five of them, peak stresses in these elements were 0.69 to 1.19 of those without the fault, and in their
-neighbours 0.75 to 1.30. They sit at the inner corner of the edge, where the peak hangs on the mesh in any case.
+**Effect on results.** Of 268 random made-up sections with thick walls (four elements along each wall), the cure moves 19 by more than 0.01 %, by at most:
+
+| | axial | bending | shear | torsion |
+|---|---|---|---|---|
+| stiffness | 0.07 % | 0.37 % | 0.51 % | 0.37 % |
+
+Most move towards a mesh three times as fine along and twice through the plies; three move away from it by 0.1 to 0.4 %. Peak stresses around these elements, on 11 of the 19: 0.94 to 1.35 times what they were, and 0.60 to 1.47 on one. They sit at the
+inner corner of the edge, where the peak hangs on the mesh in any case.
 
 **How to reproduce.** The script in [#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660).
 
-**Root cause.** That of SM-052, less far off: a kink in a row pulls a side's middle node off the line between its corners. The mesh check looks at the integration points only.
+**Root cause.** For the kinked sides that of SM-052, less far off: a kink in a row pulls a side's middle node off the line between its corners. Corners cross where the rows inside a turn are much shorter than the outer ones, and the walls' shares
+of them lie far off the walls. The mesh check looked at the integration points only.
 
-**Fix.** The turn gets straight-sided elements also where one of them is inverted at a corner only. **Those meshes change.**
+**Fix.** A turn is settled with the corners looked at too: straight sides first, on a face without a kink last, since chords cut material off a bent face; then one or two more walls at either end of the turn, which give its rows room. **Those meshes change.**
+Of 250 sections with a blunt edge, 2 still have elements whose corners cross. `SectionMesh` now warns of any element turned inside out at a corner, in meshes of other makers too.
 
 **Why the tests missed it.** They took a mesh that is accepted for a sound one.
 
-**Similar code.** The check of `SectionMesh` itself still looks at the integration points only, for meshes of other makers. Elements at a sharp edge whose four corners cross are another fault (#655).
+**Similar code.** Sharp edges have such elements for another reason (#655).
 
-**Regression test.** `tests/test_solid_section_mesh.py::test_a_blunt_edge_leaves_no_element_inverted_at_a_corner` (numerics).
-
-## GBT and restrained torsion (GB)
+**Regression test.** `tests/test_solid_section_mesh.py::test_a_blunt_edge_leaves_no_element_inverted_at_a_corner` and `::test_an_element_turned_inside_out_at_a_corner_is_named`, and
+`tests/test_turns_across_ply_steps.py::test_a_turn_with_crossing_elements_takes_in_more_walls` (numerics).
 
 ### SM-056
 
@@ -1950,7 +1956,7 @@ Every section that meshed before keeps its mesh, bit for bit.
 
 **Similar code.** None: only these turns share out a curve's length.
 
-**Regression test.** `tests/test_turns_across_ply_steps.py::test_a_wall_of_a_turn_takes_the_elements_that_fit` (numerics): the section of the issue meshes with one to eight elements along, and its stiffnesses go one way, four elements within 1.1 % of eight.
+**Regression test.** `tests/test_turns_across_ply_steps.py::test_a_section_meshes_with_any_number_of_elements_along` (numerics): the section of the issue meshes with one to eight elements along, and its stiffnesses approach those with eight: two elements within 4 %, four within 1.1 %.
 
 ### GB-001
 

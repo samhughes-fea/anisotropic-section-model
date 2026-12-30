@@ -545,14 +545,14 @@ class SectionMesh:
         normal_of = {w.wall_id: _wall_normal(section, w) for w in section.walls}
         extend = _butt_extensions(section, laminates, corners) if junctions in ("auto", "butt") else {}
         # walls on a mitred turn that the stack is too thick for: each fills its share of the turn
-        fills = _turn_fills(section, laminates, corners, extend, set(joined) - set(corners) - set(feet))
+        butted = dict(extend)
         extend = {(wid, pid): e for (wid, pid), e in extend.items() if pid not in feet}
         extend_rate = {key: e for key, e in _butt_extension_rates(section, laminates, corners).items()
                        if key[:2] in extend}
-        for turn in {id(f): f for f in fills.values()}.values():
-            turn.settle([(w.wall_id, _rows(_interfaces(laminates[w.laminate_id]), rows_per_ply),
-                          elements_along + sum(f.columns(w.wall_id) for f in map(feet.get, (w.start, w.end)) if f is not None))
-                         for w in section.walls if w.wall_id in turn.walls])
+        fills = _settled_fills(section, laminates, corners, butted, set(joined) - set(corners) - set(feet), {
+            w.wall_id: (_rows(_interfaces(laminates[w.laminate_id]), rows_per_ply),
+                        elements_along + sum(f.columns(w.wall_id) for f in map(feet.get, (w.start, w.end)) if f is not None))
+            for w in section.walls})
         used_laminates = sorted({w.laminate_id for w in section.walls})
         thickness_keys = [(int(lid), k) for lid in used_laminates for k in range(len(laminates[lid].plies))]
         velocity: Dict[Tuple[int, int], List[np.ndarray]] = {key: [] for key in thickness_keys}
@@ -616,8 +616,8 @@ class SectionMesh:
 
             nodes, elems = _structured_q8(strip(rows, e0, e1, rows_of) if fill is None
                                           else fill.place(w.wall_id, rows), columns, len(rows) - 1)
-            if fill is not None and fill.straight:
-                nodes = _straight_sides(nodes, elems)
+            if fill is not None:
+                nodes = fill.straighten(nodes, elems, rows)
             for key in thickness_keys:
                 lid, k = key
 
@@ -633,7 +633,7 @@ class SectionMesh:
                 rate = strip(drows, d0, d1, drows_of, origin=False) if fill is None \
                     else fill.rate(w.wall_id, rows, drows)
                 moves = _structured_q8(rate, columns, len(rows) - 1)[0]
-                velocity[key].append(_straight_sides(moves, elems) if fill is not None and fill.straight else moves)
+                velocity[key].append(moves if fill is None else fill.straighten(moves, elems, rows))
             gv = 2 * (len(rows) - 1) + 1
             n_edge = gv                                      # nodes on the u = 0 (and u = 1) edge
             edges[(w.wall_id, w.start)] = list(range(offset, offset + n_edge))
@@ -891,34 +891,30 @@ class _TurnFill:
         self.s = np.concatenate([[0.0], np.cumsum(length)]) / length.sum()
         self.walls = {wid: k for k, wid in enumerate(walls)}
         self._rows: Dict[float, Tuple[np.ndarray, np.ndarray]] = {}
-        #: whether the turn's elements have straight sides (``settle``)
-        self.straight = False
+        self._trimmed: Dict[float, bool] = {}                # whether a loop was cut off that row
+        #: whether the turn's elements have straight sides (``settle``): 0 not, 1 all but those on a face that is not trimmed, 2 all
+        self.straight = 0
         #: ``{(wall id, 0 at its start or 1 at its end): the numbers of its rows that lie on rows of the next wall}``
         #: where the plies change (``settle``)
         self.shared: Dict[Tuple[int, int], List[int]] = {}
         #: ``{wall id: its number of columns}`` where that is not the usual one (``settle``)
         self.columns: Dict[int, int] = {}
 
-    def settle(self, strips: Sequence[Tuple[int, np.ndarray, int]]) -> None:
-        """Take straight sides if an element of the turn is inverted without them; ``strips``: each wall's id, rows and columns.
+    def settle(self, strips: Sequence[Tuple[int, np.ndarray, int]], corners: bool = True) -> bool:
+        """Take straight sides, on a face without a kink last, if an element of the turn is inverted without them; ``strips``: each wall's id, rows and columns.
 
         Where the plies change from one wall to the next, the line between them is bent alike for both: between two
         rows that both have it is one parabola (one straight line, with straight sides), which the elements of either side follow exactly.
         If that line crosses the next one of a short wall, all the lines between the turn's walls are bent so.
         If an element is still inverted, its wall takes the nearest number of columns with which none is.
-        An element counts as inverted at a corner too; where that cannot be had, at the integration points only.
+        Returns whether no element is inverted then: at an integration point or, with ``corners``, at a corner.
         """
-        if not self._settle(strips, corners=True):
-            self._settle(strips, corners=False)
-
-    def _settle(self, strips: Sequence[Tuple[int, np.ndarray, int]], corners: bool) -> bool:
-        """``settle``, with an element's ``corners`` looked at or not; whether no element is inverted then."""
         def folded(wid, rows, columns):
             nodes, elements = _structured_q8(self.place(wid, rows), columns, len(rows) - 1)
-            return _folded(_straight_sides(nodes, elements) if self.straight else nodes, elements, corners)
+            return _folded(self.straighten(nodes, elements, rows), elements, corners)
 
         def settled():
-            for self.straight in (False, True):
+            for self.straight in (0, 1, 2):
                 if not any(folded(*strip) for strip in strips):
                     return True
             return False
@@ -940,24 +936,41 @@ class _TurnFill:
                 self.shared = {key: same[key[0]] for one, two in joints for key in ((one, 1), (two, 0))}
                 if settled():
                     return True
-        for self.straight in (False, True):
+        for self.straight in (0, 1, 2):
             self.columns = {}
             for wid, rows, columns in strips:
                 nearest = sorted((abs(c - columns), -c) for c in range(1, 2 * columns + 1))
                 self.columns[wid] = next((-c for _, c in nearest if not folded(wid, rows, -c)), 0)
             if all(self.columns.values()):
                 return True
-        self.columns = {}                                    # (the mesh is refused, by its inverted element)
+        self.columns = {}
         return False
+
+    def straighten(self, values: np.ndarray, elements: Sequence[np.ndarray], rows: np.ndarray) -> np.ndarray:
+        """``values`` at the nodes of a wall's strip with the turn's ``straight`` sides.
+
+        A face without a kink keeps its shape as long as that will do: chords would cut material off a bent face."""
+        if not self.straight:
+            return values
+        out = _straight_sides(values, elements)
+        if self.straight == 1:
+            n = len(rows) - 1
+            for r, first, side in ((rows[0], 0, 4), (rows[-1], n - 1, 6)):
+                self._row(float(r))
+                if not self._trimmed[float(r)]:
+                    own = np.array(elements)[first::n, side]
+                    out[own] = values[own]
+        return out
 
     def _row(self, r: float) -> Tuple[np.ndarray, np.ndarray]:
         if r not in self._rows:
-            pts, _ = _trim_local_loops(self.points + r * self.mitres, self.tangents)
+            pts, cuts = _trim_local_loops(self.points + r * self.mitres, self.tangents)
             seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
             keep = np.r_[True, seg > 0.0]                    # a cut point can fall on a vertex
             pts, seg = pts[keep], seg[keep[1:]]
             if len(pts) < 2:
                 raise ValueError("internal: a trimmed row of a turn has no length")
+            self._trimmed[r] = bool(cuts)
             self._rows[r] = (pts, np.concatenate([[0.0], np.cumsum(seg)]) / seg.sum())
         return self._rows[r]
 
@@ -1017,7 +1030,35 @@ def _same_rows(stacks: Sequence[np.ndarray]) -> List[List[int]]:
     return [[int(g[i].argmin()) for i in same] for g in gaps]
 
 
-def _turn_fills(section, laminates, corners, extend, steps=frozenset()) -> Dict[int, "_TurnFill"]:
+def _settled_fills(section, laminates, corners, extend, steps, strips: Mapping[int, Tuple[np.ndarray, int]]) -> Dict[int, "_TurnFill"]:
+    """``_turn_fills``, each turn settled (``_TurnFill.settle``); ``strips``: ``{wall id: (its rows, its columns)}``.
+
+    A turn that has an element inverted at a corner takes in one or two more walls at either end, so that its rows
+    have more room to go round; if that does not help either, only the integration points count (D6 SM-055).
+    """
+    wider: Dict[int, int] = {}
+    for more in (1, 2, 0):
+        try:
+            fills = _turn_fills(section, laminates, corners, extend, steps, wider)
+        except ValueError:
+            if not wider:
+                raise
+            wider = {}                                       # (the wider turn cannot be filled)
+            break
+        turns = {id(f): f for f in fills.values()}.values()
+        bad = [f for f in turns if not f.settle([(wid, *strips[wid]) for wid in f.walls])]
+        if not bad:
+            return fills
+        wider = {**wider, **{wid: more for f in bad for wid in f.walls}}
+    fills = _turn_fills(section, laminates, corners, extend, steps, wider)
+    for f in {id(f): f for f in fills.values()}.values():
+        own = [(wid, *strips[wid]) for wid in f.walls]
+        if not f.settle(own):
+            f.settle(own, corners=False)                     # (what is still inverted then is refused by ``SectionMesh``)
+    return fills
+
+
+def _turn_fills(section, laminates, corners, extend, steps=frozenset(), wider: Mapping[int, int] = {}) -> Dict[int, "_TurnFill"]:
     """``{wall id: _TurnFill}`` for the walls of mitred runs whose stacks fold at a turn.
 
     Where a fold reaches the end of its run at one of ``steps`` (points of two walls in line whose
@@ -1027,12 +1068,12 @@ def _turn_fills(section, laminates, corners, extend, steps=frozenset()) -> Dict[
     if not corners:
         return {}
     try:
-        return _fills_of_runs(section, laminates, corners, extend)
+        return _fills_of_runs(section, laminates, corners, extend, wider=wider)
     except ValueError:
         joined = {**corners, **_in_line(section, steps)}
         if len(joined) == len(corners):
             raise
-        return _fills_of_runs(section, laminates, joined, extend, set(joined) - set(corners))
+        return _fills_of_runs(section, laminates, joined, extend, set(joined) - set(corners), wider)
 
 
 def _in_line(section, steps) -> Dict[int, Tuple[int, int]]:
@@ -1048,8 +1089,9 @@ def _in_line(section, steps) -> Dict[int, Tuple[int, int]]:
     return out
 
 
-def _fills_of_runs(section, laminates, corners, extend, steps=frozenset()) -> Dict[int, "_TurnFill"]:
-    """The fills of the runs that ``corners`` join; at ``steps`` the plies may change inside a turn."""
+def _fills_of_runs(section, laminates, corners, extend, steps=frozenset(), wider: Mapping[int, int] = {}) -> Dict[int, "_TurnFill"]:
+    """The fills of the runs that ``corners`` join; at ``steps`` the plies may change inside a turn. ``wider`` says
+    by how many walls at either end the turn over a wall is widened, as far as the run has them."""
     walls = {w.wall_id: w for w in section.walls}
     after = {w0: w1 for w0, w1 in corners.values()}
     before = {w1: w0 for w0, w1 in corners.values()}
@@ -1131,14 +1173,31 @@ def _fills_of_runs(section, laminates, corners, extend, steps=frozenset()) -> Di
                 merged[-1][1] = max(merged[-1][1], b)
             else:
                 merged.append([a, b])
+
+        def stack_of(k, ws=ws):
+            lam = laminates[ws[k].laminate_id]
+            return tuple(p.thickness for p in lam.plies), float(getattr(lam, "offset", 0.0))
+
+        if wider:
+            least, most = (0, len(ws)) if closed else (1, len(ws) - 1)
+            grown: List[List[int]] = []
+            for a, b in merged:
+                more = max((wider.get(ws[k].wall_id, 0) for k in range(max(a, 0), min(b, len(ws)))), default=0)
+                for _ in range(more):
+                    a -= a > least and stack_of(a - 1) == stack_of(a)
+                    b += b < most and stack_of(b) == stack_of(b - 1)
+                if grown and a < grown[-1][1]:
+                    grown[-1][1] = max(b, grown[-1][1])
+                else:
+                    grown.append([a, b])
+            merged = grown
         for a, b in merged:
             names = [ws[k].wall_id for k in range(max(a, 0), min(b, len(ws)))]
             if not closed and (a < 1 or b > len(ws) - 1):
                 raise ValueError(f"walls {names}: the stack is thicker than the turn of the mid-line and the fold "
                                  "reaches the end of the mitred run, so it cannot be filled; split the walls "
                                  "differently or mesh the section with junctions='tie'")
-            stacks = [(tuple(p.thickness for p in laminates[ws[k].laminate_id].plies),
-                       float(getattr(laminates[ws[k].laminate_id], "offset", 0.0))) for k in range(a, b)]
+            stacks = [stack_of(k) for k in range(a, b)]
             if any(stacks[k] != stacks[k + 1] and ws[a + k].end not in steps for k in range(b - a - 1)):
                 raise ValueError(f"walls {names}: the stack is thicker than the turn of the mid-line, and the "
                                  "walls' laminate offsets differ, so the turn cannot be filled")
