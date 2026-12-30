@@ -138,8 +138,9 @@ def check_strips(section, nodes, elements, strips: Mapping[int, Sequence[int]], 
     if junctions == "butt" and share >= STOP_SHARE:
         raise ValueError(said + '. Behind a sharp edge junctions="auto" keeps the skins apart, by mitring the edge; elsewhere '
                          "move the walls' lines or their laminates' offsets (D6 SM-049)")
-    warnings.warn(said + ", so its stiffness and mass are too high. The walls are closer together than they are thick: move their "
-                  "lines or their laminates' offsets (D6 SM-049)", UserWarning, stacklevel=3)
+    warnings.warn(said + ". Its mass and axial stiffness are too high by about that share, and other stiffnesses can be off by more. "
+                  "The walls are closer together than they are thick: move their lines or their laminates' offsets apart, or give one "
+                  "wall the plies of both where they touch (D6 SM-049)", UserWarning, stacklevel=3)
 
 
 def _shown(names: Sequence, most: int = 8) -> str:
