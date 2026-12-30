@@ -914,8 +914,8 @@ class _TurnFill:
         for self.straight in (False, True):
             self.columns = {}
             for wid, rows, columns in strips:
-                other = sorted(range(1, 2 * columns + 1), key=lambda c, n=columns: (abs(c - n), -c))
-                self.columns[wid] = next((c for c in other if not folded(wid, rows, c)), 0)
+                nearest = sorted((abs(c - columns), -c) for c in range(1, 2 * columns + 1))
+                self.columns[wid] = next((-c for _, c in nearest if not folded(wid, rows, -c)), 0)
             if all(self.columns.values()):
                 return
         self.columns = {}                                    # (the mesh is refused, by its inverted element)
