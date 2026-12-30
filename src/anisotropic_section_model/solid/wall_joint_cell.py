@@ -31,6 +31,8 @@ __all__ = ["bonds_only", "matched_law", "wall_cell"]
 #: wall that stands on another, and in so many places in all. The number does not depend on the walls'
 #: lengths, so that the law changes smoothly with them along a tapered beam
 _FIRST_CUT, _N_CUTS = 1.5, 7
+#: how often a joint's solution is corrected by what is left of its equations
+_REFINED = 2
 _GAUSS = np.polynomial.legendre.leggauss(3)
 
 
@@ -128,6 +130,16 @@ def _states(walls: Sequence[CellWall], ends: Sequence[float]) -> List[List[Tuple
     return plan
 
 
+def _strain_maps(an) -> Tuple[sp.csr_matrix, sp.csr_matrix]:
+    """``(S, F)`` with the strains ``S x`` at the points of the strain energy, and ``F`` such that ``F^T S`` is the stiffness."""
+    points = an._energy_points
+    rows = np.concatenate([np.repeat(6 * i + np.arange(6), p.dofs.size) for i, p in enumerate(points)])
+    columns = np.concatenate([np.tile(p.dofs, 6) for p in points])
+    strains, stresses = (sp.csr_matrix((np.concatenate(values), (rows, columns)), shape=(6 * len(points), an.n_full)) @ an.T
+                         for values in ([p.B.ravel() for p in points], [(p.weight * p.C @ p.B).ravel() for p in points]))
+    return strains, stresses
+
+
 def _compliance(mesh, walls: Sequence[CellWall], ends: Sequence[float]) -> Array:
     """``(n_loads, n_loads)``: the work of the end forces of each load of ``_states`` on the displacements of each
     other. ``mesh`` is the joint as a 2D section or as walls; its walls are numbered from 1 and wall ``k``
@@ -200,10 +212,14 @@ def _compliance(mesh, walls: Sequence[CellWall], ends: Sequence[float]) -> Array
     N = N / np.linalg.norm(N, axis=0)
     size = float(np.abs(K).max())
     A = sp.bmat([[K / size, sp.csr_matrix(N)], [sp.csr_matrix(N.T), None]], format="csc")
-    b, lu = np.vstack([rhs / size, np.zeros((4, rhs.shape[1]))]), spla.splu(A)
-    x = lu.solve(b)
-    x += lu.solve(b - A @ x)                                  # once more on what is left: laws are differences of these
-    g = an.T @ x[:K.shape[0]]
+    lu, forces, (strains, stresses) = spla.splu(A), rhs / size, _strain_maps(an)
+    found = np.zeros((A.shape[0], rhs.shape[1]))
+    n = K.shape[0]
+    # Laws are small differences of these. The entries of K are up to 1e13 times what bends a long wall, and round-off in them would
+    # stay however often the solution is corrected by K, so what is left of the equations is taken from the strains (D6 SM-051)
+    for _ in range(1 + _REFINED):
+        found += lu.solve(np.vstack([forces - stresses.T @ (strains @ found[:n]) / size - N @ found[n:], -N.T @ found[:n]]))
+    g = an.T @ found[:n]
     return np.asarray(work.T @ g, dtype=np.float64)
 
 
