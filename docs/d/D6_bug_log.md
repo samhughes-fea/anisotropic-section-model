@@ -17,7 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
-| [SA-006](#sa-006) | section analysis | `with_taper` leaves out the torque of the sloping walls' axial forces: a bending moment twists a tapered section 4 to 46 times too little on made-up boxes | Open | – | – |
+| [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Open | – | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
@@ -219,32 +219,34 @@ isotropic section have no axial warping of their own. The quartic term is of rig
 **Affected.** `section_taper` and `with_taper` from 0.2.0, `solid_section_taper` from 0.5.0, both to 0.25.0 and
 main. 0.25.0 and main were run; the formula is the same in the releases before. Sections solved on their tapered beam (`taper_rates`) are right.
 
-**Symptom.** The Resal coupling (R9.3) stretches a sloping fibre by $y'\gamma_{xy} + z'\gamma_{xz}$. A twist rate
-moves the fibre sideways too, which adds $(y z' - z y')\,\phi$, of the same order in the slope. The term is
-left out without a warning. It vanishes where the section grows in proportion about its origin, and on a section and
-a taper symmetric about the bending axis.
+**Symptom.** The Resal coupling (R9.3) stretches a sloping fibre by $y'\gamma_{xy} + z'\gamma_{xz}$ and has no
+entry between the twist rate and the axial and bending strains. A bending moment on a tapered section then twists it
+wrongly, without a warning. The error vanishes only where the section, its taper and its walls are symmetric about the
+bending axis.
 
 **Effect on results.** Twist per unit bending moment on boxes 0.4 m wide with 10 mm caps and 3 mm webs, both web
 depths falling by 2 % per metre, against the 2D section solved with its taper: 3.8 times too small with webs
-0.24 m and 0.12 m deep, 3.7 with 0.20 m and 0.16 m, 46 with 0.20 m and 0.05 m. With the term all three are within 3 %.
-The webs' shear flows under bending and shear are up to 5 % off where the depth falls by 10 % per metre, and
-28 % where the width falls by 10 % per metre from one side; with the term they are within 2 %. Bending and shear strains barely change. A beam model that takes `with_taper` gets the same
-fault in the twist of a tapered blade.
+0.24 m and 0.12 m deep, 3.7 with 0.20 m and 0.16 m, 46 with 0.20 m and 0.05 m. The bending stiffness and the shear strains
+barely change. On cantilevers of 10 m whose first box halves its depth, or its depth and its width, a tip force moves the tip as the 2D sections say
+within 0.1 %; the tip's twist is 0.10 and 0.26 mrad out, a third of it in the second case.
 
 **Reproduction.** The script in #644.
 
-**Root cause.** The derivation lets the section move sideways by the shear strains and forgets that it also turns. R9
-says so in words ("under a rigid translation of the section") without naming what is left out.
+**Root cause.** The derivation lets the section move sideways by the shear strains and leaves out that it turns, that its
+torsional warping changes along the beam, and that a wall whose points slide along it shears its fibres when it stretches.
+All three are of first order in the slope. The first alone, $(y z' - z y')\,\phi$, is not a fix: it is within 3 % where
+the depth of a box falls, and 3 times too large where its width does.
 
 **Why the tests missed it.** Every check of the coupling against an independent result is on a section and a taper symmetric about the bending axis
-(`tests/test_taper.py`, example 42), where the term is zero.
+(`tests/test_taper.py`, example 42), where it is zero.
 
-**Similar code.** `solid_section_taper` (R9.11) has the same formula, and `taper_derivative` its derivative. The pretwist
-modifier's coupling is this term for the slopes of a turning section, and is kept apart (R9 section 3.4), so a fix
-must not count it twice.
+**Similar code.** `solid_section_taper` (R9.11) has the same formula, and `taper_derivative` its derivative.
+`with_pretwist` leaves out the warping in the same way (SA-005): a turning section is one case of a moving one.
 
-**Fix.** Not known yet in full: `SectionTaper` holds a 3 x 2 and a 2 x 2 block, which the third column does not fit, and a
-beam code reads both from a file of nine columns.
+**Fix.** Not done. All three parts together, from the walls' own solution at two stations, are within 10 % of the 2D
+section's twist per unit moment on eight tapers of 1 % per metre. `SectionTaper` holds a 3 x 2 and a 2 x 2 block, which do
+not fit them, and a beam code reads both from a file of nine columns. Until then solve the section with its
+`taper_rates`, on a 2D mesh or on `WallMesh`, where the twist of a tapered beam matters.
 
 ## Thin-walled engine (TW)
 
