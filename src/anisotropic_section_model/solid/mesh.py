@@ -1293,10 +1293,12 @@ def _junction_ties(section, nodes, elements, strips, edges,
     At a section point the first wall listed is the master. Every later wall's end-edge
     node that is not already a node of an earlier wall's strip there becomes the
     interpolation of the earlier strip's element nearest to it (the point clamped into the
-    element). Ties onto tied nodes are resolved, so masters are always free nodes.
+    element). Ties onto tied nodes are resolved, also where the master is tied only later
+    (at the other end of a wall shorter than its stack), so masters are always free nodes.
     ``order`` names the walls to tie at some points, the master first (``_Foot.tied``).
     """
     ties: Dict[int, List[Tuple[int, float]]] = {}
+    masters: set = set()
     for pid in section.points:
         if pid in skip:
             continue
@@ -1323,8 +1325,27 @@ def _junction_ties(section, nodes, elements, strips, edges,
                 for m, c in zip(elements[e], N):
                     for mm, cc in ties.get(int(m), [(int(m), 1.0)]):
                         row[mm] = row.get(mm, 0.0) + c * cc
-                ties[int(n)] = [(m, c) for m, c in row.items() if abs(c) > 1e-14]
+                free = _free_of({m: c for m, c in row.items() if abs(c) > 1e-14}, int(n))
+                ties[int(n)] = list(free.items())
+                late = [k for k, held in ties.items() if k != n and any(m == n for m, _ in held)] if n in masters else []
+                masters.update(free)
+                for other in late:                           # rows that took ``n`` as a master while it was free
+                    through = dict(ties[other])
+                    c = through.pop(int(n))
+                    for m, cc in free.items():
+                        through[m] = through.get(m, 0.0) + c * cc
+                    ties[other] = list(_free_of(through, other).items())
     return ties
+
+
+def _free_of(row: Dict[int, float], n: int) -> Dict[int, float]:
+    """The tie ``row`` of node ``n``, solved for ``n`` where the row has ``n`` itself among its masters."""
+    if n not in row:
+        return row
+    rest = 1.0 - row[n]
+    if rest < 1e-9:
+        raise ValueError(f"internal: node {n} is tied to itself")
+    return {m: c / rest for m, c in row.items() if m != n}
 
 
 def _closest_natural(X: np.ndarray, p: np.ndarray) -> Tuple[float, float, float]:
