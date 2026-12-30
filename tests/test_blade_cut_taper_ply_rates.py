@@ -74,7 +74,7 @@ def test_ply_rates_match_central_differences(cut, layer, ply, kind):
     geo, lams, mesh, taper = cut
     lid = {id(v): k for k, v in mesh.laminates.items()}[id(lams[layer])]
     rate = taper.ply_rates[(lid, ply, kind)]
-    h = 0.5 if kind == "angle" else 1e-5
+    h = 0.5 if kind == "angle" else 6e-5
     # the cuts' lines stay, and a wall keeps the face that its cut keeps (LayupParameter.fixed_surface)
     ends = [thin_walled_from_cut(geo.section_at(Z + s), lams) for s in (-STEP, STEP)]
     layers = {w.laminate_id: ends[0].wall_layers[w.wall_id] for w in ends[0].section.walls}
@@ -91,10 +91,10 @@ def test_ply_rates_match_central_differences(cut, layer, ply, kind):
         return section_taper(ends[0].section, ends[1].section, stacks, 2 * STEP).as_row()[:21]
 
     np.testing.assert_allclose(row(0.0), taper.as_row()[:21], rtol=1e-12)
-    fd = (8.0 * (row(h) - row(-h)) - (row(2 * h) - row(-2 * h))) / (12.0 * h)
+    # of eighth order, for a step long enough to drown the solves' rounding, which the cut's shortest walls magnify
+    fd = sum(c * (row(k * h) - row(-k * h)) for k, c in ((1, 672.0), (2, -168.0), (3, 32.0), (4, -3.0))) / (840.0 * h)
     assert np.abs(fd).max() > 0.0
     assert rate[21] == 0.0                                      # a ply does not change the pretwist that the row names
-    # the cut's shortest walls magnify rounding in the differences
     np.testing.assert_allclose(rate[:21], fd, rtol=0, atol=3e-5 * np.abs(fd).max())
 
 

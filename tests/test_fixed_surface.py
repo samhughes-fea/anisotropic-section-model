@@ -46,6 +46,11 @@ def _difference(value, h):
     return (v[0] - 8.0 * v[1] + 8.0 * v[2] - v[3]) / (12.0 * h)
 
 
+def _eighth_order(value, h):
+    """For a step long enough to drown the rounding of a 2D section's tapered solves, which differs between machines."""
+    return sum(c * (value(k * h) - value(-k * h)) for k, c in ((1, 672.0), (2, -168.0), (3, 32.0), (4, -3.0))) / (840.0 * h)
+
+
 def _close(d, fd, rtol):
     d, fd = np.asarray(d, dtype=float), np.asarray(fd, dtype=float)
     assert np.abs(fd).max() > 0.0
@@ -106,7 +111,7 @@ def test_walls_that_end_at_faces(surface):
 
 @pytest.mark.parametrize("lid, surface", [(1, "top"), (2, "bottom")])
 def test_a_2d_mesh_of_the_walls_keeps_the_surface(lid, surface, monkeypatch):
-    monkeypatch.setattr("anisotropic_section_model.solid.taper._SLOPE", 5e-3)      # keeps rounding out of the differences
+    monkeypatch.setattr("anisotropic_section_model.solid.taper._SLOPE", 2e-2)      # with the long step below, keeps rounding out
     param = LayupParameter(lid, 0, "thickness", surface)
 
     def mesh(h=0.0, scale=1.0):
@@ -119,8 +124,8 @@ def test_a_2d_mesh_of_the_walls_keeps_the_surface(lid, surface, monkeypatch):
     d = solid_section_derivative(SolidSectionAnalysis(base), param)
     _close(d.stiffness, _difference(lambda e: _solid_stiffness(mesh(e)), h), 1e-5)
     taper = solid_section_taper(mesh(scale=1.01), mesh(scale=0.99), 0.1)
-    _close(solid_taper_derivative(taper, param).matrix(), _difference(
-        lambda e: solid_section_taper(mesh(e, 1.01), mesh(e, 0.99), 0.1).matrix(), 1e-5), 1e-5)
+    _close(solid_taper_derivative(taper, param).matrix(), _eighth_order(
+        lambda e: solid_section_taper(mesh(e, 1.01), mesh(e, 0.99), 0.1).matrix(), 1e-4), 1e-5)
 
 
 @pytest.mark.parametrize("junctions", ["points", "faces"])
