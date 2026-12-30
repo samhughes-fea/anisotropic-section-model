@@ -72,7 +72,7 @@ def _joint_mesh(joint: Sequence[CellWall], inward: Sequence[bool], leg: float, l
         warnings.filterwarnings("error", message="walls lie inside each other", category=UserWarning)
         try:
             mesh = SectionMesh.from_thin_walled(MidlineGeometry(points, walls), {k + 1: lam for k, lam in enumerate(laminates)},
-                                                elements_along=_LEG_ELEMENTS)
+                                                elements_along=_LEG_ELEMENTS, accept_overlap=True)
         except UserWarning:
             return None
     if mesh.ties:

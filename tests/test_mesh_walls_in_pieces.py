@@ -67,7 +67,7 @@ def test_the_2d_mesh_of_a_foot_on_a_curved_wall_in_pieces(lean, piece, on_the_fa
     section, laminates = _arch(lean, 3, 3, piece=piece, turn=5.0), _arch_laminates()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        mesh = SectionMesh.from_thin_walled(section, laminates, elements_along=1)
+        mesh = SectionMesh.from_thin_walled(section, laminates, elements_along=1, accept_overlap=True)
     assert mesh.n_parts() == 1
     named = " ".join(str(w.message) for w in caught)
     assert on_the_face == (" 7" not in named.split("run to the point")[0])

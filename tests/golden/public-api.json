@@ -1130,7 +1130,7 @@
     "free_stretch": "(self, free_strains: 'npt.NDArray[np.float64]', points: 'Sequence[Any]')",
     "from_gmsh": "classmethod (cls, path: 'str', groups: 'Mapping[object, Tuple[int, float, float]]', materials: 'Mapping[int, SolidMaterial]') -> \"'SectionMesh'\"",
     "from_kernel": "classmethod (cls, mesh, laminates=None, section_id: 'Optional[int]' = None, **options) -> \"'SectionMesh'\"",
-    "from_thin_walled": "classmethod (cls, section, laminates: 'Mapping[int, Any]', elements_along: 'int' = 8, rows_per_ply: 'int' = 1, materials: 'Optional[Mapping[object, SolidMaterial]]' = None, junctions: 'str' = 'auto', fixed_surfaces: 'Optional[Mapping[int, str]]' = None) -> \"'SectionMesh'\"",
+    "from_thin_walled": "classmethod (cls, section, laminates: 'Mapping[int, Any]', elements_along: 'int' = 8, rows_per_ply: 'int' = 1, materials: 'Optional[Mapping[object, SolidMaterial]]' = None, junctions: 'str' = 'auto', fixed_surfaces: 'Optional[Mapping[int, str]]' = None, *, accept_overlap: 'bool' = False) -> \"'SectionMesh'\"",
     "has_damping": "property -> bool",
     "helical_tilt": "(self, initial_curvature: 'Sequence[float]') -> 'List[float]'",
     "hung": "(self) -> 'List[Tuple[int, List[int], npt.NDArray[np.float64]]]'",

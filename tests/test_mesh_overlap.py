@@ -65,7 +65,7 @@ def test_skins_that_nearly_touch_between_joints_warn_with_the_share(gap):
     height = t * np.sqrt(1.0 + slope**2) - gap                # of the overlap at the waist
     twice = 2 * 0.5 * height * height / (2 * slope)
     with pytest.warns(UserWarning, match="walls lie inside each other away from their joints") as caught:
-        mesh = SectionMesh.from_thin_walled(_waist(gap), _skin(t))
+        mesh = SectionMesh.from_thin_walled(_waist(gap), _skin(t), accept_overlap=True)
     said = next(str(w.message) for w in caught if "lie inside" in str(w.message))
     assert float(said.split(": ")[1].split(" %")[0]) == pytest.approx(100 * twice / mesh.properties()["A"], rel=0.05)
     assert "2 and 4" in said and "1 and 5" in said
@@ -88,3 +88,13 @@ def test_butted_skins_of_a_sharp_edge_are_refused():
 def test_a_wall_cut_back_past_its_end_is_named():
     with pytest.raises(ValueError, match="the walls 1, 29 are cut back past their own other end"):
         SectionMesh.from_thin_walled(_curled_edge(12), _skin(0.02, offset=-0.01), junctions="butt")
+
+
+@pytest.mark.parametrize("junctions", ["auto", "butt", "tie"])
+def test_one_per_cent_of_the_area_twice_is_refused_unless_accepted(junctions):
+    with pytest.raises(ValueError, match="accept_overlap=True"):
+        SectionMesh.from_thin_walled(_waist(0.006), _skin(0.02), junctions=junctions)
+    with pytest.warns(UserWarning, match="walls lie inside each other"):
+        SectionMesh.from_thin_walled(_waist(0.006), _skin(0.02), junctions=junctions, accept_overlap=True)
+    with pytest.warns(UserWarning, match="0.8 % of the section's area is there twice"):
+        SectionMesh.from_thin_walled(_waist(0.012), _skin(0.02))

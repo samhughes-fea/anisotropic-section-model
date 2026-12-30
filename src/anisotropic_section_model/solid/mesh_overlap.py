@@ -113,16 +113,16 @@ def strip_overlaps(nodes, elements, strips: Mapping[int, Sequence[int]], rows: M
     return out, total
 
 
-#: share of the section's area that walls which do not meet may have in common before a mesh warns, and before ``"butt"`` stops
+#: share of the section's area that walls which do not meet may have in common before a mesh warns, and before it is refused
 WARN_SHARE, STOP_SHARE = 1e-3, 1e-2
 
 
-def check_strips(section, nodes, elements, strips: Mapping[int, Sequence[int]], rows: Mapping[int, int], junctions: str) -> None:
+def check_strips(section, nodes, elements, strips: Mapping[int, Sequence[int]], rows: Mapping[int, int], junctions: str,
+                 accept: bool = False) -> None:
     """Stop at a wall that is turned inside out, and warn of walls that lie inside each other away from their joints.
 
-    Walls that meet at a point are left to the joints' own rules and warning. With ``"butt"`` a
-    section with more than ``STOP_SHARE`` of its area twice is refused, since the other options
-    cut its walls back.
+    Walls that meet at a point are left to the joints' own rules and warning. A section with
+    ``STOP_SHARE`` of its area twice or more is refused, unless ``accept``.
     """
     turned = turned_strips(nodes, elements, strips)
     if turned:
@@ -137,12 +137,12 @@ def check_strips(section, nodes, elements, strips: Mapping[int, Sequence[int]], 
         return
     worst = [f"{a} and {b}" for a, b in sorted(common, key=lambda pair: -common[pair])]
     said = f"walls lie inside each other away from their joints ({_shown(worst, 4)}): {100 * share:.2g} % of the section's area is there twice"
-    if junctions == "butt" and share >= STOP_SHARE:
-        raise ValueError(said + '. Behind a sharp edge junctions="auto" keeps the skins apart, by mitring the edge; elsewhere '
-                         "move the walls' lines or their laminates' offsets (D6 SM-049)")
-    warnings.warn(said + ". Its mass and axial stiffness are too high by about that share, and other stiffnesses can be off by more. "
-                  "The walls are closer together than they are thick: move their lines or their laminates' offsets apart, or give one "
-                  "wall the plies of both where they touch (D6 SM-049)", UserWarning, stacklevel=3)
+    advice = ("The walls are closer together than they are thick: move their lines or their laminates' offsets apart, or give one wall the "
+              "plies of both where they touch" + ('. Behind a sharp edge junctions="auto" keeps the skins apart, by mitring the edge' if junctions == "butt" else ""))
+    if share >= STOP_SHARE and not accept:
+        raise ValueError(f"{said}. {advice}. accept_overlap=True builds the mesh all the same (D6 SM-049)")
+    warnings.warn(f"{said}. Its mass and axial stiffness are too high by about that share, and other stiffnesses can be off by more. "
+                  f"{advice} (D6 SM-049)", UserWarning, stacklevel=3)
 
 
 def _shown(names: Sequence, most: int = 8) -> str:
