@@ -1246,8 +1246,11 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   thickness: with [45/−45]s walls the twist is zero against 2.6e-4 rad/m at 1 bar, with [0/45] it is 65 % too large. The hoop stresses on those boxes are
   within 4 %. The cells are hollow unless `fill=` is given. With it, on a glass box of 0.6 m x 0.2 m with two webs, solid caps and 8 mm skins, the largest
   ply exposure under pressure alone away from the joints is 0.056 where the 2D section has 0.050 (foam of 60 MPa; hollow: 0.49), 0.146 for 0.133 at 20 MPa and
-  0.016 for 0.013 at 150 MPa. At the joints it is 1.3 to 1.8 times the 2D section's, on the safe side. With 4 mm skins it is 0.016 for 0.026 away from
-  the joints, where little is left. The foam's own stresses and its crushing need the 2D section, and so do stresses inside a
+  0.016 for 0.013 at 150 MPa. Within a web thickness of a web's face the answer turns on how far
+  the wall bends on the foam, $(2D/E_f)^{1/3}$ (12 mm for a 4 mm skin on 60 MPa), against the web's thickness, here 8 mm. Where it is longer the largest exposure there is 1.2 to 1.8 times the 2D
+  section's, on the safe side. **Where it is shorter it is on the unsafe side:** 0.12 for 0.19 with 2 mm skins on 60 MPa and 0.05 for 0.08 on 150 MPa, because the walls' joint is on the mid-lines,
+  inside the web, and the bending has died out at its face. Between one and two web thicknesses from the face it is up to 40 % low with 4 mm skins and 50 % with 2 mm, at exposures under 0.09, and beside a web on a cap 16 mm thick up to 4 times low, at under 0.08.
+  Further away it is within 10 % or on the safe side. The foam's own stresses and its crushing need the 2D section, and so do stresses inside a
   corner or a web's foot. The response is linear: a flat wall that moves by more than about half its thickness also stretches, and is then stiffer than this. The walls stay where they are drawn: pressure that grows as they flatten under bending, and buckling, are left out. Not with
   `junctions="faces"`, a rigid section, or a curved or twisted beam; no layup derivatives.
 - **Rigid corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall

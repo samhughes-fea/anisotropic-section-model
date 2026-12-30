@@ -132,7 +132,10 @@ class PressureResponse:
     _psi: List[Array] = field(repr=False)
     _w: List[Array] = field(repr=False)
     #: the analysis that the unknowns are of: ``analysis``, or one with finer walls round a foam fill
-    _solved: Any = field(repr=False)
+    _solved: Any = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_solved", self.analysis)
 
     def law_strains_at(self, wall_id: int, s: float) -> Array:
         """All six wall strains ``[eps_xx, eps_ss, gamma_xs, kappa_xx, kappa_ss, kappa_xs]`` (order
@@ -225,7 +228,9 @@ def solve(analysis: Any, pressures: Mapping[int, WallPressure], fill: Any = None
     for g in points:
         unit = g.strains(sol["P0"], sol["P1"], sol["W0"], sol["W1"])
         offset += g.weight * unit.T @ g.K @ _strains(g, psi, w, 0)
-    return PressureResponse(asked, dict(pressures), q, offset, psi, w, analysis)
+    out = PressureResponse(asked, dict(pressures), q, offset, psi, w)
+    object.__setattr__(out, "_solved", analysis)
+    return out
 
 
 @dataclass(frozen=True)
