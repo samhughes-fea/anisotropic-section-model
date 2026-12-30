@@ -77,10 +77,11 @@ requests.
 | [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
 | [SM-045](#sm-045) | solid engine | A tapered section with sandwich walls at sharp corners or joints comes out wrong with `corners="straining"` | Open, refused | #573 | – |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
-| [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
+| [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Fixed | #624 (refused since #623) | Unreleased |
 | [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
 | [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
+| [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1733,7 +1734,7 @@ twenty times the section's width) and `test_benscoter_has_one_rate`.
 
 ### SM-048
 
-**Status:** Open, found 2026-12-29 ([#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622)) while checking #601 on random sections. Such a corner is refused with an error since #623; it cannot be mitred yet.
+**Status:** Fixed (#624), found 2026-12-29 ([#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622)) while checking #601 on random sections. #623 refused such a corner with an error; #624 mitres it.
 
 **Affected versions.** 0.8.1, 0.9.0, 0.12.0, 0.17.0 and 0.19.0 to 0.25.0, all run, with the same numbers. 0.8.0 is not affected: it ignored the offsets ([SM-001](#sm-001)).
 #586, not yet released, did not bring it in or change it.
@@ -1751,10 +1752,12 @@ offsets from their lines. `SectionMesh.from_thin_walled` with `"auto"` (the defa
 | -1, 0, 0, 0 | 7.21e6 | 2.2e5 | 1.530e7 |
 | 1, -1, 1, -1 | 8.6e4 | 3.9e3 | 1.518e7 |
 
-Offsets that differ by whole plies leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
+Offsets that differ by whole or half plies, by less than the stack, leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
 offsets of 1, -1, 1 and -1 mm the torsional stiffness is 0.8 to 1.1 % low, and falls as the mesh is refined.
+The twist under pressure, which comes from the corners, is wrong by several times even then: on a 0.4 m x 0.2 m box of 4 mm [45/-45]s carbon walls with 1 bar inside
+and two of the laminates moved off their lines by 1 mm it was 171e-6 rad/m where the closed section gives -66e-6.
 
-`WallMesh.from_thin_walled(corners="straining")` solves the law of each corner on such a mesh, so it had the fault too: up to 1 % in torsion on that box. Its default, `corners="rigid"`, does not.
+`WallMesh.from_thin_walled(corners="straining")` solves the law of each corner on such a mesh, so it had the fault too: up to 1 % in torsion on that box, and 333e-6 against -65e-6 rad/m in the twist of the box under pressure. Its default, `corners="rigid"`, does not.
 
 A joint of three walls, a corner of walls with different ply thicknesses, `junctions="butt"` where the walls turn by more than 17° and `"tie"` are not affected: on these boxes the last two give 1.52e7 to 1.54e7.
 
@@ -1771,9 +1774,12 @@ the test for a mitre was not changed with them.
 
 **Similar code.** Where two walls carry on under a web their offsets are compared (`_wall_feet`). Thin walls and `WallMesh` with rigid corners join walls at the section point. The geometry kernel's section meshes do not use laminate offsets.
 
-**Fix.** For now an error that names the points and the ways round it: lines that give both laminates one offset, `junctions="butt"`, `"tie"`, or `corners="rigid"` for a `WallMesh`. A mitre for two offsets is separate work.
+**Fix.** Each row of plies ends where its line meets that of the same row of the other wall, so the two walls share their nodes at any two offsets. A body drawn on its mid-planes and on any
+other lines now has one mesh and one stiffness, to round-off. Walls that turn by less than 17° with two offsets are tied, since their rows cross far away or nowhere. Sections whose corners have one offset keep their mesh bit for bit.
 
-**Check.** The mesher now compares the nodes of the two walls at every mitred corner. `tests/test_wall_feet.py::test_a_corner_of_two_offsets_is_never_left_open` and `test_offsets_that_differ_by_whole_plies_are_refused_too` (numerics, against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %).
+**Check.** `tests/test_wall_feet.py` (numerics): `test_a_corner_of_two_offsets_is_never_left_open` (torsion against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %),
+`test_a_mitred_section_does_not_depend_on_where_its_lines_are_drawn` and `test_the_nodes_of_a_corner_of_two_offsets_move_with_every_ply` (to round-off),
+`test_walls_nearly_in_line_with_two_offsets_are_tied` and `test_straining_corners_of_two_offsets` (twist under pressure against the 2D section, within 2 %). The mesher also stops where two mitred walls share no edge.
 
 ### SM-049
 
@@ -1854,6 +1860,31 @@ with equal plies, is refused with a message that says so. A sharp edge drawn in 
 
 **Regression test.** `tests/test_solid_section_mesh.py::test_a_blunt_edge_shorter_than_its_stack_is_meshed` (numerics): the exact area to 1e-4, the 6 x 6's compliances of the same section in four rows to 0.5 %, and the nodes'
 velocities against meshes built anew.
+
+### SM-054
+
+**Status:** Fixed (#666), found 2026-12-30 ([#659](https://github.com/samhughes-fea/anisotropic-section-model/issues/659)) on sections with thick walls that SM-052 had kept from being meshed.
+
+**Affected versions.** 0.20.0, 0.22.0 and 0.25.0, all run; older ones were not.
+
+**Symptom.** `SectionMesh.from_thin_walled` gives a mesh, and the solver stops with "tied node N is itself a master of another tie".
+
+**Effect on results.** None is wrong: the section cannot be solved. It hangs on the order of the walls: 4 of the 24 orders of a wedge with 20 mm walls and a 10 mm blunt edge.
+
+**How to reproduce.** The script in [#659](https://github.com/samhughes-fea/anisotropic-section-model/issues/659).
+
+**Root cause.** The ties are made one section point after the other. A tied node hangs on the nodes of the nearest element of another wall. Where that wall is shorter than its stack, the element may reach to its far end,
+whose nodes are free then and are tied later. The rows that hung on them were not resolved again.
+
+**Fix.** When a node is tied, every row that has it as a master takes the node's own masters instead, and a node that comes to hang on itself is solved for. `solid/layup_sensitivity.py` does the same with the rows' rates.
+A mesh without such a chain has the ties it had; one with a chain could not be solved before.
+
+**Why the tests missed it.** Their tied walls are many thicknesses long.
+
+**Similar code.** The ties of `parse_section_mesh_2d` are read as written. The file of such a mesh now holds resolved ones.
+
+**Regression test.** `tests/test_tie_chains.py` (numerics): every order solves, axial stiffness within 0.5 % and the rest within 2 % of each other; the weights of each tie add up to one; the thickness derivatives of the 6 x 6 agree
+with sections built anew to 1e-5.
 
 ## GBT and restrained torsion (GB)
 
