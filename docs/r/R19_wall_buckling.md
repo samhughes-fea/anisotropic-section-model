@@ -179,10 +179,12 @@ section forces (`thin_walled.end_thrust`).
 ## 6. Limits
 
 - Straight walls with `junctions="points"`. `"faces"` is refused for now.
-- Curved skins are stiffer against buckling than their flat pieces show when the pieces are few.
+- Curved skins drawn in flat pieces are checked only as a long tube under pressure. How many pieces a curved skin needs in
+  compression, bending or shear is not known.
 - Webs that stand on foam have wrong shear forces in the section itself (D6 TW-016); the check warns.
 - Free edges of a sandwich wall, and very short waves, are at the limit of FSDT.
 - No thermal or residual wall forces yet.
+- Foam springs (section 3.5) are checked against the closed form only, not against a real foam core between two walls.
 
 ## 7. Verification
 

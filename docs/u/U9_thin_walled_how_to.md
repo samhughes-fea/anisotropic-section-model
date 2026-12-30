@@ -197,6 +197,22 @@ check.evaluate(forces, loads={"water": 1.0}).critical()
 The cells are hollow. For foam in them, for stresses inside a corner or at a web's foot, and for the beam strains of
 unbalanced off-axis walls under pressure, use a 2D mesh and `SectionLoads`.
 
+## Check the plies of a tapered section
+
+Where the section shrinks along the beam, its sloping walls carry a part of the shear force and the torque, and the shear flows change
+([R9](../r/R9_pretwist_taper.md) section 3.10). Give the check the slopes of the section's points, from the sections either side of it:
+
+```python
+slopes = inboard.slopes_to(outboard, 0.5)            # two ThinWalledSections with the same walls, 0.5 m apart
+check = SectionStrength.from_thin_walled(section, slopes=slopes, loads={"water": water})
+check.evaluate(forces, loads={"water": 1.0}).critical()
+```
+
+The forces are the beam's own, about the same axes: do not take the walls' share off them first. Give all sections in the same fixed axes: on a pretwisted
+blade the slopes then hold the pretwist, which belongs in the stresses. A stiffness solved with `taper_rates` would count it twice where the beam has its own
+pretwist term (`with_pretwist`): turn the neighbours back to the section's axes for that. Ply angles are measured from the lines that the points follow. This
+changes the stresses only: the taper's part of the section's stiffness is `with_taper` or a section solved with `taper_rates`.
+
 ## Give a beam code the section's distortion
 
 A closed section under a torque or a load on one wall also changes shape, and that change of shape travels along the

@@ -54,6 +54,15 @@ Fluid pressure on the walls ([R2](../r/R2_coupled_thin_walled.md) section 3.22):
 .. autofunction:: anisotropic_section_model.thin_walled.end_thrust
 ```
 
+Wall strains on a tapered beam ([R9](../r/R9_pretwist_taper.md) section 3.10):
+
+```{eval-rst}
+.. autofunction:: anisotropic_section_model.thin_walled.wall_slopes
+
+.. autoclass:: anisotropic_section_model.thin_walled.TaperedWalls
+   :members:
+```
+
 Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):
 
 ```{eval-rst}
