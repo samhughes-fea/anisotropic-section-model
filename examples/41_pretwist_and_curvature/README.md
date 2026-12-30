@@ -47,7 +47,7 @@ straight strip's):
 | 2 | 0.618 | 0.643 | 0.394 | 0.428 | 1.000 | 0.332 | 0.360 |
 
 On a thin strip `with_pretwist` is exact to first order and stays at Rosen's values; on closed or
-compact sections its coupling is too large (D6 SA-005). The solved section
+compact sections its coupling is too large, and it warns (D6 SA-005). The solved section
 follows the helical fibres to 0.2 % up to k b = 0.5 and to 1.1 % at k b = 1. At k b = 1 the
 strip has lost 14 % of its EA and a quarter of its coupling, which a first-order modifier
 cannot show. Beyond that the in-plane deformation the helical model leaves out begins to

@@ -122,12 +122,13 @@
 - **Pretwist and curvature.** Solid and thin-walled sections can be solved on the curved
   and twisted beam (`initial_curvature`, [R12](../r/R12_initial_curvature.md)), warping and
   in-plane distortion included. The station modifier `with_pretwist` is first order and
-  rigid in the section plane. On thin-walled and 2D sections it also leaves out the warping, so its
-  extension–twist coupling is too large unless the walls are thin and open: 2.4 times on a closed box twice as
-  wide as deep, 4 on a square one, 6.4 on a square bar (D6 SA-005). On a closed cell it misses the torsional softening of a twisted cell, which grows as
+  rigid in the section plane. On thin-walled and 2D sections it also leaves out the warping, so its extension–twist coupling is too large unless
+  the walls are thin, open and of balanced plies: 2.5 times on a closed box twice as wide as deep, 4 on a square one,
+  6.4 on a square bar. It warns there (D6 SA-005). On a closed cell it misses the torsional softening of a twisted cell, which grows as
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
-  thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
-  `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
+  thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and its corners are rigid: on a
+  **closed cell with off-axis plies** its extension–twist coupling from `initial_curvature` is too small, by up to 45 % with
+  `[45/-45]s` carbon walls. `WallMesh` with `corners="straining"` is within 2 % (R12 section 8).
   The thin-walled engine gives no wall strains, stresses or thermal loads on a curved section; the
   solid engine does, on a 2D mesh or on shear-deformable walls (`solid.WallMesh`). Neither engine gives GBT matrices there, by design in the solid one, since GBT's
   kinematics over-stiffen a curved beam ([R5](../r/R5_gbt.md) section 3.10): use its spectral mode

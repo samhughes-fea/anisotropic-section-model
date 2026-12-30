@@ -17,10 +17,11 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [SA-004](#sa-004) | section analysis | The axial points of `from_isotropic` sum to the wrong axial stiffness unless the section is a rectangle, so `with_pretwist`, `with_curvature` and the quartic term are off | Fixed | #627 | Unreleased |
-| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, fixed for `from_isotropic` | #629 | – |
+| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns; fixed for `from_isotropic` | #631, #629 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
 | [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
@@ -217,7 +218,7 @@ curvature's leading terms and a circle's Winkler integral. 23 of them fail witho
 
 ### SA-005
 
-**Status:** Open for thin-walled and 2D sections, fixed for `from_isotropic` (#629). Found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
+**Status:** Open for thin-walled and 2D sections, which warn since #631; fixed for `from_isotropic` (#629). Found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
 
 **Affected.** 0.2.0, the first release with `with_pretwist`, to 0.25.0. Sections from
 `from_isotropic`, `from_thin_walled` and `from_solid`. Sections solved with their twist
@@ -246,12 +247,14 @@ box and took it for a limit of the modifier, as U7 and R12 did.
 
 **Fix, `from_isotropic`.** It knows $J_t$, so the stretch $k r^2$ is multiplied by $1 - J_t/I_p$ (R9 section
 3.1): the coupling is exact, the twist stiffness an estimate. Tests in `tests/test_isotropic_sections.py`
-against the 2D and the thin-walled engine solved with the twist, and a circle. Thin-walled and 2D
-sections stay open; the docstring and U7 say how far off they are and to solve them with
-`initial_curvature`.
+against the 2D and the thin-walled engine solved with the twist, and a circle. Such a section no longer warns.
 
-**Similar code.** `with_curvature` has no such term to first order: extension and bending have no
-warping of their own there. The quartic term is of rigid sections by definition (R11).
+**Warning, thin-walled and 2D sections.** These stay open. `with_pretwist` warns where the warping's share in shear stiffness is above 5 %, and
+where unbalanced plies shear under extension, which the modifier leaves out too (2.2 times too large on a channel of [30]
+plies). It says which solve to use instead. Thin open walls of balanced plies are right within 1 % and do not warn.
+
+**Similar code.** `with_curvature` has no such term to first order: extension and bending of an
+isotropic section have no axial warping of their own. The quartic term is of rigid sections by definition (R11).
 
 ## Thin-walled engine (TW)
 
@@ -384,6 +387,25 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-014
+
+**Status:** Open, found 2026-12-29 ([#630](https://github.com/samhughes-fea/anisotropic-section-model/issues/630)).
+
+**Affected versions.** 0.21.0, the first release with `initial_curvature` on thin walls, to 0.25.0 and main.
+
+**Symptom.** Walls all on one line have no shear stiffness across it. The straight `ThinWalledSectionAnalysis` refuses
+their 6 × 6. With `initial_curvature` the stiffness and flexibility come back without a warning: right at some rates and
+round-off at others, between nine times and many powers of ten off.
+
+**Effect on results.** Only sections that are a single straight line. An L, a channel and a line bent by 1 mm in 200 mm
+agree with the 2D section within 2 %.
+
+**Reproduction.** The script in #630.
+
+**Root cause.** The check of the straight 6 × 6 (`_straight_stiffness`) is not made on the curved one.
+
+**Why the tests missed it.** The curved solve is tested on boxes, I-sections and tubes.
 
 ### TW-013
 
