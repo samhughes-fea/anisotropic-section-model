@@ -103,6 +103,7 @@ requests.
 | [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
 | [GB-026](#gb-026) | GBT | The signs of the GBT modes and warping fields of a symmetric section depended on round-off | Fixed | #606 | Unreleased |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
+| [GB-030](#gb-030) | GBT | A GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -2476,6 +2477,39 @@ matrices take six.
 **Test of the way round.** `tests/test_gbt_angled_caps.py::test_all_shear_lag_modes_twist_as_laminated_plates`; of the warning, `test_too_few_shear_lag_modes_warn` and `test_harmless_sections_stay_quiet` there.
 
 **Similar code.** The Benscoter beam has one warping field. Not looked at on such sections.
+
+### GB-030
+
+**Status:** Open, found 2026-12-30 ([#653](https://github.com/samhughes-fea/anisotropic-section-model/issues/653)).
+
+**Affected.** `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)`, 0.25.0 and main at 2fc5baf, with the same numbers. The option came in
+0.22.0; the releases between were not run.
+
+**Symptom.** On a section whose width changes along the beam, a bending moment twists the GBT section by the wrong amount, without a warning. Where only the depth
+changes the twist is right.
+
+**Effect on results.** Twist per unit bending moment on boxes 0.4 m wide with 10 mm caps and 3 mm webs [1e-10 rad/m per N m], width falling by 2 % per
+metre with the first web staying where it is. The shell is 6 m long with ribs every 1 m, which hold the section's shape:
+
+| Web depths [m] | GBT, no modes | GBT, 1 mode | 2D section with `taper_rates` | shell |
+|---|---|---|---|---|
+| 0.24, 0.12 | -1.7 | -2.2 | -3.6 | -3.5 |
+| 0.20, 0.16 | -2.6 | -2.9 | -4.8 | -4.6 |
+| 0.20, 0.05 | +1.0 | 0.0 | -2.4 | -1.8 |
+
+With the depth falling at the same rate, GBT without modes is within 3 % of the 2D section on all three. A check on whole blades downstream changed no result.
+
+**Reproduction.** The boxes are those of the script in #644, with the numbers of both tapers in #653.
+
+**Root cause.** Not known yet. A likely place is walls whose points slide along them, as these caps do: R5 section 3.12 counts only a wall's tilt out of its own
+plane in the coupling of the beam strains.
+
+**Why the tests missed it.** `tests/test_gbt_taper.py` and `benchmarks/gbt_changing_tube` have no unsymmetric section whose width alone changes, and check no
+twist under bending there. `test_points_that_slide_along_their_walls_do_not_couple` asserts the assumption the fault may come from.
+
+**Similar code.** `with_taper` lacks the same coupling altogether (SA-006, #644).
+
+**Fix.** Not done. Until then solve the section with its `taper_rates` where the twist under bending matters.
 
 ## Closed forms (CF)
 
