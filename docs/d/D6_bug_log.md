@@ -84,6 +84,8 @@ requests.
 | [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
 | [SM-053](#sm-053) | solid mesh | `SectionMesh.from_thin_walled` refuses sharp edges between curved skins drawn in short pieces | Fixed | #655 | Never released |
 | [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
+| [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #670 | Unreleased |
+| [SM-057](#sm-057) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for as "inverted", by the number of elements along the walls | Fixed | #670 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1980,6 +1982,59 @@ A mesh without such a chain has the ties it had; one with a chain could not be s
 with sections built anew to 1e-5.
 
 ## GBT and restrained torsion (GB)
+
+### SM-056
+
+**Status:** Fixed (#670), found 2026-12-30 ([#668](https://github.com/samhughes-fea/anisotropic-section-model/issues/668)) on random made-up aerofoils with thick walls.
+
+**Affected versions.** 0.22.0 and 0.25.0, both run. 0.20.0 refuses such a section too, but also with one stack all round (SM-052). Older ones were not run.
+
+**Symptom.** "the stack is thicker than the turn of the mid-line and the turn cannot be filled: the offset folds at the end of the run", on a section that meshes when all its walls have the same plies.
+
+**Effect on results.** None is wrong: there is no mesh. A blunt trailing edge with a laminate of its own is the usual place.
+
+**How to reproduce.** The script in [#668](https://github.com/samhughes-fea/anisotropic-section-model/issues/668): one glass skin of one thickness, in four plies, and in three, two or one around the edge.
+
+**Root cause.** A turn is filled along a run of mitred walls. Two walls in line whose plies differ are tied, not mitred, so the run ends between them. The rows of the turn fold back past that end, where there is no wall to trim them against.
+
+**Fix.** Where a turn cannot be filled, it is tried again with the run carried on through such points. The rows are offset curves of the mid-line, whatever the plies, so both walls' ends lie on one line across the turn and are tied on it as before.
+On a turn that line has a kink, which few elements through the thickness follow less closely than many. So between two rows that both walls have it is drawn as one parabola, or one straight line, for both: else up to 1.6 % of the area was missing or there twice.
+Every section that meshed before keeps its mesh, bit for bit.
+
+**What is still refused.** A fold that reaches a point where the run really ends, such as a web's foot or a corner that cannot be mitred, with the message "the fold reaches the end of the mitred run".
+
+**Why the tests missed it.** Their thick turns had one stack all round.
+
+**Similar code.** Meshes from the kernel (`from_kernel`) do not fill turns this way.
+
+**Regression test.** `tests/test_turns_across_ply_steps.py` (numerics): the same body with another number of plies around the edge keeps its axial stiffness to 2e-5 and its other flexibilities to 0.6 %, its area to 1e-4 wherever the plies change; the
+thickness derivatives of the 6 x 6 agree with sections built anew to 1e-4.
+
+### SM-057
+
+**Status:** Fixed (#670), found 2026-12-30 ([#669](https://github.com/samhughes-fea/anisotropic-section-model/issues/669)) on 2 of 500 random made-up sections with thick walls.
+
+**Affected versions.** 0.20.0, 0.22.0 and 0.25.0, all run; older ones were not.
+
+**Symptom.** "element N is inverted or degenerate" with some values of `elements_along` and not with others.
+
+**Effect on results.** None is wrong: there is no mesh.
+
+**How to reproduce.** The script in [#669](https://github.com/samhughes-fea/anisotropic-section-model/issues/669). It is a matter of luck: with a skin 0.5 mm thicker or thinner the section meshes.
+
+**Root cause.** The rows of such a turn are offset curves, trimmed where they cross themselves. Each wall takes its share of a trimmed row's length. Where the curve's sharp corner lies in a wall's share, an element whose sides are cut at an unlucky place
+folds over, with straight sides (SM-052) too.
+
+**Fix.** If an element of the turn is still inverted with straight sides, its wall takes the nearest number of elements along it with which none is, between one and twice `elements_along`. The walls meet on lines across them, so each can have its own number.
+Every section that meshed before keeps its mesh, bit for bit.
+
+**What is still refused.** A turn with walls of less than about a hundredth of the thickness.
+
+**Why the tests missed it.** SM-052's tests go over plies and elements, but not over the thickness in small steps.
+
+**Similar code.** None: only these turns share out a curve's length.
+
+**Regression test.** `tests/test_turns_across_ply_steps.py::test_a_wall_of_a_turn_takes_the_elements_that_fit` (numerics): the section of the issue meshes with one to eight elements along, and its stiffnesses go one way, four elements within 1.1 % of eight.
 
 ### GB-001
 
