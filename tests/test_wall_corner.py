@@ -212,11 +212,11 @@ def test_corners_of_a_cooled_box_spring_in(name):
 
 def test_end_zone_of_a_cooled_box():
     """The walls bow between corners that spring in, and flatten towards the box's free end: both
-    displacements within 5 % of the 2D mesh's."""
+    displacements within 5 % of the 2D mesh's. (120 modes: with 40 the end's displacement still moves by a tenth.)"""
     laminates, out = {1: lam(LAYUPS["45/-45"])}, []
     for mesh, step in ((WallMesh.from_thin_walled(loop(BOX), laminates, elements_along=2, corners="straining"), 2),
                        (SectionMesh.from_thin_walled(loop(sharp((3 * T, 8 * T))), laminates, elements_along=4), 1)):
-        zone = HygrothermalEndZone(SolidSectionAnalysis(mesh), COLD, n_modes=40)
+        zone = HygrothermalEndZone(SolidSectionAnalysis(mesh), COLD, n_modes=120)
         fields = (zone.response.warping, zone.decaying_displacement(0.0))
         out.append([np.abs(g.reshape(-1, 3)[::step]).max() for g in fields])
     assert out[0] == pytest.approx(out[1], rel=0.05)

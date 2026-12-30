@@ -75,7 +75,7 @@ The same with a blunt base, on the NACA thickness forms opened up by a wedge. Th
 | 18 % thick, 6 mm skin, two webs, 8 mm carbon caps, 8 mm base, pinched | +0.48 | +0.48 | −5.81 | −5.69 | −1.41 | −1.12 | −4.5 | −3.6 |
 
 What is left with webs is where they meet the thick caps, not the trailing edge. `junctions="faces"` changes every "before" and
-"after" by about the same (0.15 % in GJ with webs, 0.02 % without). Shear-deformable walls
+"after" by about the same: with webs by up to 0.25 % in GJ and 1.2 % in flapwise shear, without them by 0.02 %. Shear-deformable walls
 (`solid.WallMesh`) of the NACA 0012 with 9 mm skins still have the fault: −3.8 % in GJ and −31 mm.
 
 **Thin-walled thickness derivatives.** Those of the walls that are not pressed, added up, leave out the pressed ones. For the first ply of

@@ -123,4 +123,4 @@ def slid_section(section, runs: List[List[Any]], strips: Callable[[Any], Tuple[n
                 points[w.start] = p
     if crowded or all(points[pid] is p for pid, p in section.points.items()):
         return section, crowded                  # the caller tries again without the crowded feet
-    return type(section)(points, section.walls, section_id=section.section_id), crowded
+    return type(section)(points, section.walls, section_id=section.section_id, touching=section.touching), crowded

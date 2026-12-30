@@ -329,6 +329,25 @@ def test_the_gbt_section_twists_as_the_saint_venant_one():
     assert np.linalg.inv(Kc)[5, 5] == pytest.approx(modes.analysis.flexibility[5, 5], rel=1e-6)
 
 
+@pytest.mark.parametrize("pieces", [4, 60])
+def test_the_skins_still_touch_when_points_slide_for_a_joint(pieces):
+    """A web's end at the skin takes its first pieces where it is finely drawn. ``junctions="faces"`` slides the points
+    between those (D6 TW-009) and draws the section again, which must keep the lines across the trailing edge."""
+    drawn = wedge((10, 10))
+    foot, top = drawn.walls[2].end, drawn.walls[18].start      # opposite points of the skins, a fifth of the chord aft
+    a, b = np.array(drawn.points[foot]), np.array(drawn.points[top])
+    ids = [foot, *range(100, 99 + pieces), top]
+    points = {**drawn.points, **{k: a + (i + 1) / pieces * (b - a) for i, k in enumerate(ids[1:-1])}}
+    walls = [*drawn.walls, *(MidlineWall(100 + i, p, q, 1) for i, (p, q) in enumerate(zip(ids, ids[1:])))]
+    section = MidlineGeometry(points, walls, touching=drawn.touching)
+    an = ThinWalledSectionAnalysis(section, laminates(), junctions="faces")
+    slid = any(not np.allclose(an.section.points[k], p) for k, p in section.points.items())
+    assert slid == (pieces == 60)                              # four pieces are long enough for the joints
+    assert len(an._contacts) == len(ThinWalledSectionAnalysis(section, laminates())._contacts) > 0
+    without = ThinWalledSectionAnalysis(MidlineGeometry(points, walls), laminates(), junctions="faces")
+    assert an.stiffness[5, 5] > 1.01 * without.stiffness[5, 5]
+
+
 def test_no_contact_at_a_blunt_corner_and_unknown_points_are_refused():
     box = {1: (0.0, 0.0), 2: (0.2, 0.0), 3: (0.2, 0.1), 4: (0.0, 0.1)}
     walls = [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)]

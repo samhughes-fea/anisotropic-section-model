@@ -141,6 +141,8 @@ def derivatives(an, param, load):
 @pytest.mark.parametrize("name", list(SECTIONS))
 def test_every_output_against_the_section_drawn_anew(name, param, h):
     """The faces, corners, joints, wall ends and ramps follow the ply; the load's nodal forces are held."""
+    if name == "tapered" and param is THICKNESS:
+        h = 1e-6                                              # at 1e-7 round-off is 5e-3 of its small twist by heat
     an = drawn(name)
     load = weight(an)
     ahead, behind = (outputs(drawn(name, param, x), load) for x in (h, -h))
