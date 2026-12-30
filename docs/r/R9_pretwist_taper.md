@@ -366,6 +366,72 @@ bulkheads, the sections of this tube deform where the taper starts and ends, and
 sections say: edgewise by 1.5 times at a slope of 0.68 and 1.8 times at 0.86. A beam needs distortion modes there
 ([R5](R5_gbt.md) section 3.12), or use a shell.
 
+### 3.10 Wall strains of a tapered thin-walled section
+
+The thin-walled engine recovers wall strains from the section forces as if the beam were uniform. A section point that moves
+sideways by $\mathbf r'$ per unit length changes them to first order in $\mathbf r'$. `TaperedWalls` solves that change on the walls
+themselves, on the unknowns and with the matrix of the prismatic section
+([R2](R2_coupled_thin_walled.md) section 3.5), so no 2D mesh is needed.
+
+Write the slope of a wall point as $\mathbf r' = a\,\mathbf t + b\,\mathbf n$, along and across its wall. The station is at $x = 0$. Let
+$\mathbf e_0(x)$ be the prismatic strains of the section at $x$ under the section forces that act at the station, with warping $u_x$, movement
+in the plane $\mathbf u$ and $\theta = \partial_s u_n$. In the wall's own axes the derivative along the beam is
+$\partial_x - a\,\partial_s$, with $\partial_x$ taken at a point that moves with the section, so the known fields add
+
+\begin{equation*}
+\begin{aligned}
+\Delta\varepsilon_{xx} &= u_x' - a\,\partial_s u_x + b\,[\,\mathbf n\cdot\boldsymbol\gamma + (\mathbf r\times\mathbf n)\,\varphi\,], \\
+\Delta\gamma_{xs} &= \mathbf t\cdot\mathbf u' - a\,\varepsilon_{ss} + b\,\theta, \\
+\Delta\kappa_{xs} &= -2\theta' - 2a\,\kappa_{ss},
+\end{aligned}
+\tag{R9.15}
+\end{equation*}
+
+and $\mathbf Y\boldsymbol\psi'$, the strains of beam strains that change along the beam. The laminates turn with the lines that the points
+follow, by $a$, so a wall's stiffness in its own axes changes by $a(\mathbf J^\top\mathbf K + \mathbf K\mathbf J)$ with
+$\mathbf J$ the generator of that turn.
+
+The unknown part $(\mathbf w_t, \boldsymbol\psi_t)$ follows from the virtual work of the walls,
+
+\begin{equation*}
+\int (\mathbf B + \mathbf B_t)^\top\mathbf K\mathbf e\,ds - \int \mathbf U^\top \partial_x(\mathbf f\,ds) = \mathbf 0,
+\qquad
+\int (\mathbf Z + \mathbf Z_t)^\top\mathbf K\mathbf e\,ds - \partial_x\!\int \mathbf Y^\top\mathbf K\mathbf e\,ds = \mathbf F,
+\tag{R9.16}
+\end{equation*}
+
+with $\mathbf B_t$ and $\mathbf Z_t$ the terms of (R9.15) in $a$ and $b$ and $\mathbf f = (N_x, N_{xs}\mathbf t, M_{xs})$ the forces that a
+cut across the beam shows. The first equation balances each strip of wall: where the section shrinks, the axial force that its walls shed
+goes into the shear flows beside them. The second balances the section: $\mathbf Z_t$ is the part of the shear forces and of the
+torque that the sloping walls carry by their axial force,
+
+\begin{equation*}
+\int N_x\,y'\,ds, \qquad \int N_x\,z'\,ds, \qquad \int N_x\,(y\,z' - z\,y')\,ds .
+\tag{R9.17}
+\end{equation*}
+
+For a box whose depth alone changes that is the classical $V - M\,h'/h$ in the webs. (R9.17) alone gets the total right but not how it
+divides between the walls of several cells: on the two-cell box below it is 4 to 14 % off at a rate of 0.1 per metre. The
+rates are central differences between the sections a small step to either side, so a station costs three solves.
+
+The strains are given on the lines that the points follow. The plies' interlaminar stresses need the rate of the strains along those lines,
+plus $a'_s\,\mathbf e_0$ where the lines close up or spread: $N_x' + a'_s N_x + \partial_s N_{xs} = 0$.
+
+**Pretwist.** Slopes taken between cuts of a pretwisted beam, both in the same fixed axes, hold $k\,(-z, y)$ as well as the taper. For the wall strains that is
+right: the section forces are given, and the helical lines carry their part of them once. On uniform boxes that only turn, the shear
+stresses are within 0.4 to 1.4 % of the 2D section solved on its pretwisted beam at 0.1 rad/m for one cell, and within 0.5 % at 0.02 rad/m, and 6 % at 0.1, for
+two. A stiffness solved with such `taper_rates` holds the helical lines' coupling of twist too, and would count it twice where the beam
+adds (R9.2). Take the pretwist out of those rates, by turning both cuts back to the station's axes. (R9.4) leaves twist out, so section 3.4 holds for it.
+
+| Rate per metre | One cell, metal and angled plies | Two cells: depth, both | Two cells: width | Two cells: one side's depth |
+|---|---:|---:|---:|---:|
+| 0.02 | 0.4 to 0.6 (2 to 6) | 0.4 (4 to 5) | 0.4 (5) | 0.5 (4) |
+| 0.1 | 0.4 to 0.7 (12 to 24) | 0.4 to 0.9 (18 to 20) | 2.3 (28) | 9 (23) |
+
+The table is the walls' shear stress against the 2D section solved with its `taper_rates`: the root mean square of the difference over that of
+the stress, in per cent, and in brackets that of the uniform beam. The boxes are 0.4 m wide and 0.12 to 0.24 m deep, and 0.5 % is
+the 2D mesh's difference with no taper. The axial stresses hardly change.
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$
@@ -389,6 +455,8 @@ sections say: edgewise by 1.5 times at a slope of 0.68 and 1.8 times at 0.86. A 
 `SolidSectionAnalysis(taper_order=2, taper_accelerations=)` and
 `SolidSection(node_rates=, node_accelerations=, taper_order=2)` (section 3.6; a geometry-kernel
 section jet gives both as `RunRates.shape` and `RunRates.shape_second`);
+`thin_walled.TaperedWalls`, `wall_slopes` and the `slopes=` of `SaintVenantRecovery` and
+`SectionStrength.from_thin_walled` (section 3.10);
 `thin_walled.taper.SectionTaper`, `section_taper` (R9.4), `section_taper_from_geometry`
 (cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
 `solid.taper.solid_section_taper` (R9.11) and `solid_taper_derivative` (R9.12, R9.13) for
@@ -416,6 +484,10 @@ call is refused, since it would add the coupling again (D6 SA-002).
 - The solved taper needs the section to change slowly against its end effects, and warns where it does not
   (section 3.9). (R9.4) is up to 28 % off a shell on the steepest tubes that keep their shape; how much it
   changes the result says more about its error than the slope does.
+- The tapered walls (section 3.10) are first order in the slopes, for straight sections with `hoop="deformable"` and
+  `junctions="points"`, and have no layup derivatives. The walls' laminates do not change along the beam. They were compared with the 2D
+  section up to 0.1 per metre; beyond that, on a thin section with nothing to hold its shape, section 3.9 applies to them
+  too. The strains of a superposed pressure or temperature stay those of the uniform beam. The section's stiffness is not changed.
 - With `taper_order=2` the Benscoter data, the spectrum's rates (R13 section 6d) and the
   load corrections (R15 section 6b) of a tapered section stay first order.
 - A2: only the axial stiffness enters the added terms; the shear and transverse stiffness
@@ -449,6 +521,10 @@ quadratically with and without the accelerations, the curved and tapered arch, t
 pretwisted cone, and the operators' rates against the closed forms of section 3.5.
 `tests/test_solid_taper_box_3d.py` checks both orders on a tapered thin box in torsion against
 an independent 3D hex8 model of the whole body.
+
+`tests/test_tapered_walls.py` checks the tapered walls (section 3.10): $V - M\,h'/h$ in the webs of a box, the balance of all six forces
+under any slopes and of each strip of wall, that lines sliding along the walls or winding round a tube change no stress, and the shear
+stresses against the 2D section.
 
 `tests/test_taper_too_fast.py` checks the warning of section 3.9 at both orders, that a slow taper and a section that
 only turns and moves do not raise it, and the slowest decay rate against the section's spectrum.

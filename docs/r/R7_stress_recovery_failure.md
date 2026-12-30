@@ -280,9 +280,9 @@ Superposed loads: `from_thin_walled(loads=)`, `from_solid(loads=, mode_basis=)`,
 ## 6. Limits
 
 - A1: a distributed load adds a $V'$ part to the interlaminar stresses. It is left out of
-  (R7.8) and comes in through a distributed-load block (R7.11) on 2D sections; the
-  thin-walled engine has no load-dependent solutions yet (phase 3), so its checks still
-  leave it out.
+  (R7.8) and comes in through a distributed-load block (R7.11) on 2D sections, and through
+  a pressure on thin walls ([R2](R2_coupled_thin_walled.md) section 3.22). Thin walls take no other distributed load, so their checks
+  leave its part out.
 - Layup derivatives (R8) cover the Saint-Venant block and the superposed loads
   (`load_influence_derivative`, `derivative(loads=)`; R8 sections 3.11, 3.14 and 3.18), the
   loads and their amplitudes held. The mode-basis block (`mode_influence`) has none.
