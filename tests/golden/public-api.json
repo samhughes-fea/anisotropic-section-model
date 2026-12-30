@@ -403,7 +403,7 @@
     "normal": "property -> np.ndarray",
     "omega": "property -> np.ndarray",
     "points": "property -> np.ndarray",
-    "pressure": "(self, pressures, reference=(0.0, 0.0))",
+    "pressure": "(self, pressures, reference=(0.0, 0.0), fill=None)",
     "r_n": "property -> np.ndarray",
     "shear_centre": "property -> Tuple[float, float]",
     "shear_flow": "property -> np.ndarray",
@@ -1784,7 +1784,7 @@
   },
   "anisotropic_section_model.thin_walled.PressureResponse": {
    "kind": "class",
-   "signature": "(analysis: 'Any', pressures: 'Dict[int, Union[float, Callable[[float, float], float]]]', resultant: 'Array', strain_offset: 'Array', _psi: 'List[Array]', _w: 'List[Array]') -> None",
+   "signature": "(analysis: 'Any', pressures: 'Dict[int, Union[float, Callable[[float, float], float]]]', resultant: 'Array', strain_offset: 'Array', _psi: 'List[Array]', _w: 'List[Array]', _solved: 'Any') -> None",
    "members": {
     "beam": "(self, reference: 'Sequence[float]' = (0.0, 0.0)) -> \"'BeamPressure'\"",
     "law_strain_rates_at": "(self, wall_id: 'int', s: 'float') -> 'Array'",
@@ -1943,7 +1943,7 @@
     "omega_at": "(self, wall_id: 'int', s: 'float') -> 'float'",
     "point_at": "(self, wall_id: 'int', s: 'float') -> '_GaussPoint'",
     "point_warping": "(self) -> 'Dict[int, float]'",
-    "pressure": "(self, pressures) -> \"'PressureResponse'\"",
+    "pressure": "(self, pressures, fill=None) -> \"'PressureResponse'\"",
     "principal_angle": "property -> float",
     "principal_axes": "property -> Tuple[float, Tuple[float, float]]",
     "principal_moments": "property -> Tuple[float, float]",

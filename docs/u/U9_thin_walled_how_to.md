@@ -194,7 +194,19 @@ check.evaluate(forces, loads={"water": 1.0}).critical()
 **The thrust on a closed end is yours to add.** The pressure on a blade's tip is part of the axial force and moments, and the response leaves it out.
 `axes.from_engine(end_thrust(section.geometry, 5.0e2))` (`from anisotropic_section_model import axes`) gives it for a cut whose whole outboard end is closed.
 
-The cells are hollow. For foam in them, for stresses inside a corner or at a web's foot, and for the beam strains of
+**Cells full of foam** bend their walls far less, so say so where they are: hollow cells overstate the stresses, on a glass box with 8 mm
+skins and foam of 60 MPa by ten times.
+
+```python
+foam = SolidMaterial.isotropic(E=60e6, nu=0.3, rho=100.0)      # from anisotropic_section_model.solid
+section.pressure(5.0e2, fill=foam)                             # every closed cell
+section.pressure(5.0e2, fill={(0.0, 0.3): foam})               # only the cell round this point (X, Y)
+```
+
+The fill acts in the pressure response only: the stiffness, the mass and the section forces' stresses stay those of the walls. **The stress in the foam itself is
+not checked:** take it from a 2D mesh with the foam in it (`SectionLoads`).
+
+For the foam's own stress, for stresses inside a corner or at a web's foot, and for the beam strains of
 unbalanced off-axis walls under pressure, use a 2D mesh and `SectionLoads`.
 
 ## Check the plies of a tapered section

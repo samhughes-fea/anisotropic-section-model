@@ -4,6 +4,7 @@
 
 ### Added
 
+- Foam in the cells of the default thin walls under fluid pressure (R2 section 3.22, #664): `fill=` of `ThinWalledSection.pressure` and `ThinWalledSectionAnalysis.pressure` takes an isotropic material for every closed cell or for chosen ones. The foam carries the pressure across, so the walls bend far less. Without `fill` no result changes. The foam's own stress is not checked (#PRNUM).
 - `SectionStrength.from_thin_walled(slopes=)`, `SaintVenantRecovery(slopes=)` and `thin_walled.TaperedWalls`: wall strains and ply stresses of a tapered section on its thin walls, with how far each section point moves along the beam from `wall_slopes` or `ThinWalledSection.slopes_to` (R9 section 3.10). Nothing changes without slopes (#656).
 - Fluid pressure on the default thin walls (R2 section 3.22, #647): `ThinWalledSection.pressure` and `ThinWalledSectionAnalysis.pressure` take a pressure round the outside or one for each wall, and give the walls' hoop strains and curvatures, the beam strains and the load's resultant. `SaintVenantRecovery.at(pressure=)` and `SectionStrength.from_thin_walled(loads=)` add its ply stresses to those of the section forces. `thin_walled.end_thrust` gives the thrust on a closed end, which is not added. Hollow cells only. No existing result changes (#652).
 - `thin_walled.trimmed_walls`: the section whose walls end at each other's faces, with the pieces of a wall on its own material, the walls' ends and the joints that have no room for it (#534).
