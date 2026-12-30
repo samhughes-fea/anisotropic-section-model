@@ -19,6 +19,8 @@
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
   A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
   when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
+  `with_taper` has no coupling of bending with twist, so a bending moment twists a tapered section wrongly, on some far too
+  little, unless the section and its taper are symmetric about the bending axis (D6 SA-006). Solve it with `taper_rates` where the twist matters.
   `with_taper` keeps the section rigid, and leaves out how the warping changes along the beam: on an open thin
   section with GBT matrices it warns, and `gbt_neighbours` with `gbt=True` carries it (D6 GB-023). A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
@@ -56,6 +58,11 @@
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
+- **Webs on foam.** Where a web stands on the foam of a skin whose glass, all or most of it, lies beyond, thin walls and shear-deformable walls with
+  rigid corners join it as if it stood on the glass: on a made-up box 22 % too stiff in torsion and on another 61 % in shear along the web. A `UserWarning` names such
+  webs (R2 section 3.11, D6 TW-016). Use a 2D mesh or `WallMesh` with `corners="straining"`. The same can happen at a corner of two walls with different laminates, where one may stand on the other's foam or run through it to the
+  glass. Thin walls take it as joined to the glass, and `SectionMesh.from_thin_walled` stands the later wall on the earlier one's face. No warning is given there, since the walls
+  do not say which is built.
 - **Kernel-meshed sections.** `SolidSection.from_kernel_mesh` reads the geometry
   kernel's own solid mesh and carries the ply tags, the wall stations and the
   ply-thickness velocities, so it gives ply-angle and ply-thickness derivatives and the
@@ -122,11 +129,15 @@
 - **Pretwist and curvature.** Solid and thin-walled sections can be solved on the curved
   and twisted beam (`initial_curvature`, [R12](../r/R12_initial_curvature.md)), warping and
   in-plane distortion included. The station modifier `with_pretwist` is first order and
-  rigid in the section plane: on a closed cell it overstates the extension–twist coupling
-  about 2.3 times and misses the torsional softening of a twisted cell, which grows as
+  rigid in the section plane. It also leaves out the warping, so its extension–twist coupling is too large unless
+  the walls are thin, open and of balanced plies: 2.5 times on a closed box twice as wide as deep, 4 on a square one,
+  6.4 on a square bar. It warns there (D6 SA-005). The bending–twist coupling, through which an edgewise load twists a blade, is
+  nearly right on wide sections whose centroid is off the beam axis (1.01 times on a 1 m chord 0.2 m deep) and as wrong as the
+  other on nearly round ones (4 times). On a closed cell it misses the torsional softening of a twisted cell, which grows as
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
-  thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
-  `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
+  thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and its corners are rigid: on a
+  **closed cell with off-axis plies** its extension–twist coupling from `initial_curvature` is too small, by up to 45 % with
+  `[45/-45]s` carbon walls. `WallMesh` with `corners="straining"` is within 2 % (R12 section 8).
   The thin-walled engine gives no wall strains, stresses or thermal loads on a curved section; the
   solid engine does, on a 2D mesh or on shear-deformable walls (`solid.WallMesh`). Neither engine gives GBT matrices there, by design in the solid one, since GBT's
   kinematics over-stiffen a curved beam ([R5](../r/R5_gbt.md) section 3.10): use its spectral mode

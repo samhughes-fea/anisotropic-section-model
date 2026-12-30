@@ -39,6 +39,7 @@ import numpy.typing as npt
 from anisotropic_section_model.solid.drawn_pieces import slid_section, wall_runs
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
+from anisotropic_section_model.solid.mesh_overlap import check_strips
 from anisotropic_section_model.solid.node_map import NodeMap, nodal_map
 from anisotropic_section_model.thin_walled.laminate import OFFSET_RATE, interface_derivative, material_lookup
 
@@ -475,6 +476,11 @@ class SectionMesh:
           ratio the error in the shear stiffness does not fall with the wall thickness
           (D6 SM-022).
 
+        Walls that come closer together than they are thick away from their joints, such as thick skins
+        behind a sharp edge, lie inside each other in the mesh. Where 0.1 % of the section's area or
+        more is there twice, a ``UserWarning`` names the walls and gives the share, and ``"butt"``
+        refuses the section from 1 % on: its walls run into each other where mitred ones do not.
+
         How the plies turn a corner is part of the section, not of the mesh. In a mitred corner
         the plies turn with the wall, as in a wound or wrapped box, so the angle between the
         walls changes by ``(eps_nn - eps_ss) sin(turn)`` when the walls strain by ``eps_ss`` along
@@ -523,6 +529,10 @@ class SectionMesh:
         extend = {(wid, pid): e for (wid, pid), e in extend.items() if pid not in feet}
         extend_rate = {key: e for key, e in _butt_extension_rates(section, laminates, corners).items()
                        if key[:2] in extend}
+        for turn in {id(f): f for f in fills.values()}.values():
+            turn.settle([(w.wall_id, _rows(_interfaces(laminates[w.laminate_id]), rows_per_ply),
+                          elements_along + sum(f.columns(w.wall_id) for f in map(feet.get, (w.start, w.end)) if f is not None))
+                         for w in section.walls if w.wall_id in turn.walls])
         used_laminates = sorted({w.laminate_id for w in section.walls})
         thickness_keys = [(int(lid), k) for lid in used_laminates for k in range(len(laminates[lid].plies))]
         velocity: Dict[Tuple[int, int], List[np.ndarray]] = {key: [] for key in thickness_keys}
@@ -584,6 +594,8 @@ class SectionMesh:
 
             nodes, elems = _structured_q8(strip(rows, e0, e1, rows_of) if fill is None
                                           else fill.place(w.wall_id, rows), columns, len(rows) - 1)
+            if fill is not None and fill.straight:
+                nodes = _straight_sides(nodes, elems)
             for key in thickness_keys:
                 lid, k = key
 
@@ -598,7 +610,8 @@ class SectionMesh:
                     continue
                 rate = strip(drows, d0, d1, drows_of, origin=False) if fill is None \
                     else fill.rate(w.wall_id, rows, drows)
-                velocity[key].append(_structured_q8(rate, columns, len(rows) - 1)[0])
+                moves = _structured_q8(rate, columns, len(rows) - 1)[0]
+                velocity[key].append(_straight_sides(moves, elems) if fill is not None and fill.straight else moves)
             gv = 2 * (len(rows) - 1) + 1
             n_edge = gv                                      # nodes on the u = 0 (and u = 1) edge
             edges[(w.wall_id, w.start)] = list(range(offset, offset + n_edge))
@@ -642,6 +655,8 @@ class SectionMesh:
                              "but different offsets, so their plies do not meet (D6 SM-048). Draw the lines so that both "
                              'have one offset, or use junctions="butt" ("tie" where the walls are nearly in line), or for a '
                              'WallMesh corners="rigid"')
+        check_strips(section, nodes, elements, strips, {w.wall_id: rows_per_ply * len(laminates[w.laminate_id].plies) for w in section.walls},
+                     junctions)
         tie_points: List[Tuple[int, int, float, float]] = []
         order = {pid: f.tied for pid, f in feet.items()}
         if junctions != "tie":
@@ -736,6 +751,20 @@ def _structured_q8(at, n_u: int, n_v: int) -> Tuple[np.ndarray, List[np.ndarray]
     return np.array(pts, dtype=np.float64), elems
 
 
+def _straight_sides(values: np.ndarray, elements: Sequence[np.ndarray]) -> np.ndarray:
+    """``values`` at the nodes of ``Q8`` elements, with the mean of the two corners at every node between them."""
+    out = values.copy()
+    corners = np.array(elements)[:, :4]
+    out[np.array(elements)[:, 4:]] = 0.5 * (values[corners] + values[np.roll(corners, -1, axis=1)])
+    return out
+
+
+def _folded(nodes: np.ndarray, elements: Sequence[np.ndarray]) -> bool:
+    """Whether ``SectionMesh`` would refuse one of these ``Q8`` elements as inverted or degenerate."""
+    X = nodes[np.array(elements)]
+    return any(bool(np.any(np.linalg.det(shape("Q8", *p)[1] @ X) <= 0.0)) for p in quadrature("Q8")[0])
+
+
 def _wall_normal(section, w) -> np.ndarray:
     a, b = (np.asarray(p, dtype=float) for p in section.endpoints(w))
     t = (b - a) / np.linalg.norm(b - a)
@@ -823,6 +852,11 @@ class _TurnFill:
     cross, ``first`` and ``last``, are spread along each trimmed row in proportion to their
     arc length on the mid-line. The two end columns are the usual mitred ones, so the
     strips around the turn are unchanged and still share their nodes with it.
+
+    A trimmed row has a kink where its loop was cut off, and a kink inside an element's side
+    puts that side's middle node off the line between its corners. Far enough off, and the
+    element is inverted at a corner though its four corners are in order (D6 SM-052).
+    ``settle`` then gives the whole turn straight-sided elements.
     """
 
     def __init__(self, points: np.ndarray, mitres: np.ndarray, tangents: np.ndarray, walls: Sequence[int]):
@@ -833,6 +867,12 @@ class _TurnFill:
         self.s = np.concatenate([[0.0], np.cumsum(length)]) / length.sum()
         self.walls = {wid: k for k, wid in enumerate(walls)}
         self._rows: Dict[float, Tuple[np.ndarray, np.ndarray]] = {}
+        #: whether the turn's elements have straight sides (``settle``)
+        self.straight = False
+
+    def settle(self, strips: Sequence[Tuple[int, np.ndarray, int]]) -> None:
+        """Take straight sides if an element of the turn is inverted without them; ``strips``: each wall's id, rows and columns."""
+        self.straight = any(_folded(*_structured_q8(self.place(wid, rows), columns, len(rows) - 1)) for wid, rows, columns in strips)
 
     def _row(self, r: float) -> Tuple[np.ndarray, np.ndarray]:
         if r not in self._rows:

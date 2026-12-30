@@ -224,15 +224,34 @@ and the scripts of the pull request). First-order terms are `(K(k) - K(-k)) / 2k
 | I-section, isotropic | 0.1 % | 0.6 % | 3.3 % |
 | Channel, UD glass | 2.0 % | 0.9 % | 0.9 % |
 | Box, foam sandwich | 6 % | 5.5 % | 6 % |
-| Box, quasi-isotropic glass `[0/45/-45]s` | 9 % | 3 % | 10 % |
-| Box, `[45/-45]s` glass | 27 % | 2 % | 11 % |
+| Box, quasi-isotropic glass `[0/45/-45]s` | 9 % (`"straining"` corners: 1 %) | 3 % (1 %) | 10 % (3 %) |
+| Box, `[45/-45]s` glass | 27 % (3 %) | 2 % (1 %) | 11 % (3 %) |
 | Channel, quasi-isotropic glass | 35 % (`V_y` term) | 2 % | 4 % |
 
-Homogeneous walls (isotropic, orthotropic, UD) are within 4 %. A wall of `±45°` plies keeps
-ply-level terms that its `ABD` does not see: diagonal first-order terms that change sign with
-the stacking order and halve when the plies are interleaved twice as finely, up to 0.06 per
-metre of the scaled terms on the boxes above. An orthotropic wall with the `[45/-45]s`
-laminate's effective constants is within 3 %.
+Isotropic walls, and walls with their plies along or across the beam, are within 4 % of the largest term on a closed cell.
+**Closed cells with off-axis plies are not, because the ring keeps its corners rigid.** Such a laminate contracts far more
+along the wall than through its thickness, so a corner of the real section changes its angle under extension and twist,
+by an amount that does not fall with the thickness ([R2](R2_coupled_thin_walled.md) section 3.13). The walls between the corners bend with it, and the shear
+flow works on that movement to first order in the rate. Open sections have no shear flow round a cell, and agree.
+The extension–twist term per unit rate on the 0.4 × 0.2 m box, over the 2D section's:
+
+| Walls | This section, or `WallMesh` with rigid corners | `WallMesh(corners="straining")` |
+|---|---:|---:|
+| Isotropic; carbon `[0/90]s` | 1.03; 1.05 | –; 1.03 |
+| Carbon `[0/45/-45]s` | 0.87 | 1.02 |
+| Carbon `[30]4`, a uniform wall | 0.72 | 0.98 |
+| Carbon `[45/-45]s` | 0.55 | 1.02 |
+| E-glass `[45/-45]s`; `[30]4` | 0.84; 0.88 | 1.02; 1.01 |
+
+The ratios are the same for walls of 1 mm and 4 mm, and a finer 2D mesh, down to half a wall thickness at the corners,
+moves them by about 2 % at most. The change of the torsional stiffness in proportion to the rate (it changes sign with the stacking order) needs that finer mesh: with elements longer than
+the wall is thick at the corners it came out nearly twice too large. In the brackets of the table above are the errors with `"straining"` corners
+against the finer mesh. For a closed cell with off-axis plies solve the 2D section, or `WallMesh` with `corners="straining"`.
+
+A GBT section that changes along the beam (`from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)`, [R5](R5_gbt.md) section 3.12) sees the turning
+too, if its neighbours are cut in fixed axes. Its untwist per unit tension, warping and four distortion modes free, over the 2D section's on the
+0.4 m × 0.2 m box at 0.01 rad/m is 1.07 with 8 mm aluminium walls, 1.08 with carbon `[0/90]s`, 0.88 with `[0/45/-45]s`, 0.83 with `[30]4` and 0.55
+with `[45/-45]s`: right for isotropic and 0/90 walls, and too small with other plies for the same reason, its corners are rigid.
 
 At finite rates the ring gives the solid section's distortion:
 
@@ -247,7 +266,7 @@ The torsional softening of a twisted closed cell grows as `(k b^2 / t)^2`: a box
 with 2 mm walls loses 6 % of its `GJ` at 0.02 rad/m, with 8 mm walls 0.4 %. `with_pretwist`
 (R9.2) has none of it, and on a closed cell its extension–twist coupling is 2.3 times the
 solved one (0.43 of it is solved, 0.44 in the solid); on an open I-section the two agree within
-1 %.
+1 %. The modifier warns where it is off (D6 SA-005).
 
 **Walls that end at each other's faces.** With `junctions="faces"` (R2 §3.11) the ring ends
 each wall at the same face as the straight section, hangs its end from the same joint by the
@@ -264,7 +283,7 @@ Limits of the thin-walled section, besides those of section 6:
 - The ring walls are Kirchhoff: a sandwich ring distorts more than it lets it (the foam box
   above has half the solid section's softening), as with the GBT modes before
   `wall_theory="mindlin"` (R5 §3.5).
-- Ply-level terms of laminated walls are not modelled (above).
+- Corners are rigid: on closed cells with off-axis plies the first-order terms of a pretwist are up to 45 % off (above).
 - Not `hoop="restrained"`. Wall strains, stresses, the Benscoter and third-order data and the GBT
   matrices of a curved thin-walled section are refused; its stiffness, flexibility and mass
   have their layup derivatives (R8 section 3.17). The second-order terms and axial points stay the straight section's.
