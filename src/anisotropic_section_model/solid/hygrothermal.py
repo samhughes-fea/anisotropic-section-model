@@ -338,27 +338,50 @@ def _held(analysis: "SolidSectionAnalysis", eps0: Array, grows: Optional[Array] 
     what of them is a displacement the section's unknowns cannot follow (``SectionMesh.free_stretch``).
     ``grows`` (n, 3) is the rate of that displacement along a tapered beam, at fixed material point."""
     mesh, points = analysis.mesh, analysis._points
-    stretch = mesh.free_stretch(eps0, points)
-    if stretch is None:
+    known = _known(analysis, eps0, grows)
+    if known is None:
         return _tilted(analysis, mesh.free_shear(eps0, points))
+    if points[0].rate is None:
+        return _tilted(analysis, mesh.free_shear(eps0 - known, points))
+    eps, tau = _tilted(analysis, mesh.free_shear(eps0, points))
+    return eps - known, tau - np.array([p.C @ e for p, e in zip(points, known)])
+
+
+def _known(analysis: "SolidSectionAnalysis", eps0: Array, grows: Optional[Array] = None) -> Optional[Array]:
+    """The strains (n, 6) of the displacement that ``_held`` takes off, None where there is none."""
+    points = analysis._points
+    stretch = analysis.mesh.free_stretch(eps0, points)
+    if stretch is None:
+        return None
     from anisotropic_section_model.solid.section_analysis import _XX, _XY, _XZ, field_strain
 
     known = np.array([field_strain(p.y, p.z, g, grad, analysis._rates) for p, g, grad in zip(points, *stretch)])
     if points[0].rate is None:
-        return _tilted(analysis, mesh.free_shear(eps0 - known, points))
+        return known
     # a tapered beam's material points move across the section, and the displacement with them
     for k, (p, grad) in enumerate(zip(points, stretch[1])):
         assert p.rate is not None
         along = (0.0 if grows is None else grows[k]) - p.rate @ grad
         known[k, [_XX, _XY, _XZ]] += along / p.sqrt_g
-    eps, tau = _tilted(analysis, mesh.free_shear(eps0, points))
-    return eps - known, tau - np.array([p.C @ e for p, e in zip(points, known)])
+    return known
 
 
-def _corners_free(analysis: "SolidSectionAnalysis", eps0: Array) -> List[Tuple[Any, Array]]:
+def _corners_free(analysis: "SolidSectionAnalysis", eps0: Array, grows: Optional[Array] = None) -> List[Tuple[Any, Array]]:
     """``_corner_strains`` from the plies' free strains ``eps0``."""
-    corners = analysis._energy_points[len(analysis._points):]
-    return list(zip(corners, analysis.mesh.corner_free_strains(eps0, analysis._points))) if corners else []
+    points = analysis._points
+    corners = analysis._energy_points[len(points):]
+    if not corners:
+        return []
+    free = analysis.mesh.corner_free_strains(eps0, points)
+    known = _known(analysis, eps0, grows)
+    if known is not None:                                     # the bonds hold the walls' whole strains
+        first: Dict[int, int] = {}
+        for k, p in enumerate(points):
+            first.setdefault(p.element, k)
+        for k, c in enumerate(corners):
+            if c.bonds:
+                free[k] -= sum(H @ analysis.mesh._between_points(e, xi, eta, known[first[e]:]) for end in c.reads for e, xi, eta, H in end)
+    return list(zip(corners, free))
 
 
 def _corner_strains(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad) -> List[Tuple[Any, Array]]:
@@ -454,9 +477,9 @@ def _tapered_load(analysis: "SolidSectionAnalysis", load: SolidHygrothermalLoad)
     stretch = [an.mesh.free_stretch(e0, an._points) for an, e0 in stations]
     grows = None if stretch[0] is None or stretch[1] is None else (stretch[0][0] - stretch[1][0]) / (2.0 * h)
     for an, e0 in stations:
-        moved.append(_work(an, _held(an, e0, grows)[1], _corners_free(an, e0)))
+        moved.append(_work(an, _held(an, e0, grows)[1], _corners_free(an, e0, grows)))
     eps, tau = _held(analysis, eps0, grows)
-    here = _work(analysis, tau, _corners_free(analysis, eps0))
+    here = _work(analysis, tau, _corners_free(analysis, eps0, grows))
     rx1, rs1, fz1 = ((a - b) / (2.0 * h) for a, b in zip(moved[0], moved[1]))
     rx1, rs1 = (analysis._load_rate(r, r1) for r, r1 in zip(here, (rx1, rs1)))
     return eps0, eps, tau, here, (rx1, rs1, fz1)
