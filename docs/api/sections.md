@@ -49,6 +49,9 @@ Fluid pressure on the walls ([R2](../r/R2_coupled_thin_walled.md) section 3.22):
 .. autoclass:: anisotropic_section_model.thin_walled.pressure.PressureResponse
    :members:
 
+.. autoclass:: anisotropic_section_model.thin_walled.foam_fill.FillStress
+   :members: traction
+
 .. autofunction:: anisotropic_section_model.thin_walled.outside_walls
 
 .. autofunction:: anisotropic_section_model.thin_walled.end_thrust

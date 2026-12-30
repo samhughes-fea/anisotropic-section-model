@@ -21,7 +21,7 @@ The section forces' own solution, the stiffness and the mass stay those of the w
 
 Public API
 ----------
-FilledCell, filled_cells, buried_ends, finer_walls, fill_matrix.
+FillStress (``PressureResponse.fill_stresses``), FilledCell, filled_cells, buried_ends, finer_walls, fill_matrix, edge_stress.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Mapping, NamedTuple, Tuple
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["FilledCell", "buried_ends", "fill_matrix", "filled_cells", "finer_walls"]
+__all__ = ["FillStress", "FilledCell", "buried_ends", "edge_stress", "fill_matrix", "filled_cells", "finer_walls"]
 
 Array = npt.NDArray[np.float64]
 #: pieces round the edge of a cell, at least and at most about
@@ -57,6 +57,26 @@ class FilledCell(NamedTuple):
     E: float
     nu: float
     length: float
+
+
+class FillStress(NamedTuple):
+    """Stresses in the foam of one cell, at points along its edge on the walls' inner faces (``PressureResponse.fill_stresses``).
+
+    ``position`` (n, 2) in the section plane; ``stress`` (n, 6) in the order xx, yy, zz, yz, xz, xy with ``x`` along the beam [Pa];
+    ``normal`` (n, 2) out of the foam, into the wall; ``wall`` (n,) the ``wall_id`` it touches there; ``to_corner`` (n,) the distance to the
+    nearer end of that side of the foam [m]."""
+
+    position: Array
+    stress: Array
+    normal: Array
+    wall: npt.NDArray[np.int64]
+    to_corner: Array
+
+    def traction(self) -> Tuple[Array, Array]:
+        """Normal stress on the bond between foam and wall, tension positive, and the size of the shear stress in it."""
+        (ny, nz), s = self.normal.T, self.stress
+        ty, tz = s[:, 1] * ny + s[:, 3] * nz, s[:, 3] * ny + s[:, 2] * nz
+        return ty * ny + tz * nz, np.abs(tz * ny - ty * nz)
 
 
 class Buried(NamedTuple):
@@ -341,6 +361,47 @@ def finer_walls(analysis: Any, cells: List[FilledCell], buried: Mapping[int, Bur
     return c
 
 
+def _edge_movement(analysis: Any, cell: FilledCell, x: Array, side: Array) -> Array:
+    """(2m, n + 6) the movement of the foam's edge at ``x`` less its free contraction, on the section's unknowns and beam strains."""
+    section, nd = analysis.section, analysis.n_law_dof
+    T = np.zeros((2 * len(x), nd + 6))
+    for j, p in enumerate(x):
+        w = section.wall(cell.walls[side[j]])
+        s = float((p - section.endpoints(w)[0]) @ section.tangent(w))
+        g = analysis.point_at(w.wall_id, float(np.clip(s, 0.0, section.length(w)))).law
+        r = p - g.position
+        turn = -0.5 * g.Nx_local[5]                               # the wall's own turn, du_n/ds
+        np.add.at(T[2 * j:2 * j + 2].T, g.dofs, (g.U_local[1:] + np.outer([-r[1], r[0]], turn)).T)
+    T[:, nd:] = -_free_contraction(x, cell.nu)
+    return T
+
+
+def edge_stress(analysis: Any, cell: FilledCell, w: Array, psi: Array) -> FillStress:
+    """The foam's stresses along its edge for the unknowns ``w`` and beam strains ``psi`` of the section: the forces that hold the edge
+    give the stress on it, and the stretch along it the stress beside that (R2.42)."""
+    A, B, side = _pieces(cell.corners, cell.length)
+    x, L = 0.5 * (A + B), np.linalg.norm(B - A, axis=1)
+    t = (B - A) / L[:, None]
+    n = np.column_stack([t[:, 1], -t[:, 0]])
+    u = _edge_movement(analysis, cell, x, side) @ np.concatenate([w, psi])
+    f = (_edge_stiffness(A, B, cell.E, cell.nu) @ u).reshape(-1, 2) / L[:, None]
+    nn, nt = np.sum(f * n, axis=1), np.sum(f * t, axis=1)
+    stretch, corner = np.zeros(len(x)), np.zeros(len(x))
+    for k in np.unique(side):
+        i = np.flatnonzero(side == k)
+        at = (x[i] - A[i[0]]) @ t[i[0]]
+        stretch[i] = np.gradient(u.reshape(-1, 2)[i] @ t[i[0]], at)
+        corner[i] = np.minimum(at, float((B[i[-1]] - A[i[0]]) @ t[i[0]]) - at)
+    nu = cell.nu
+    tt = cell.E / (1.0 - nu**2) * stretch + nu / (1.0 - nu) * nn
+    s = np.zeros((len(x), 6))
+    s[:, 0] = nu * (nn + tt) + cell.E * (psi[0] + x[:, 1] * psi[1] - x[:, 0] * psi[2])
+    s[:, 1] = nn * n[:, 0]**2 + tt * t[:, 0]**2 + 2.0 * nt * n[:, 0] * t[:, 0]
+    s[:, 2] = nn * n[:, 1]**2 + tt * t[:, 1]**2 + 2.0 * nt * n[:, 1] * t[:, 1]
+    s[:, 3] = nn * n[:, 0] * n[:, 1] + tt * t[:, 0] * t[:, 1] + nt * (n[:, 0] * t[:, 1] + n[:, 1] * t[:, 0])
+    return FillStress(x, s, n, np.array([cell.walls[k] for k in side], dtype=np.int64), corner)
+
+
 def fill_matrix(analysis: Any, cells: List[FilledCell], buried: Mapping[int, Buried]) -> Array:
     """What the foam, and the joints at its edge, add to the section's matrix, on its unknowns and beam strains ``(n + 6, n + 6)``."""
     section, nd = analysis.section, analysis.n_law_dof
@@ -354,16 +415,7 @@ def fill_matrix(analysis: Any, cells: List[FilledCell], buried: Mapping[int, Bur
                 np.add.at(out, np.ix_(g.dofs, g.dofs), g.weight * STIFF * g.K[4, 4] * np.outer(bend, bend))
     for cell in cells:
         A, B, side = _pieces(cell.corners, cell.length)
-        x = 0.5 * (A + B)
-        T = np.zeros((2 * len(x), nd + 6))
-        for j, p in enumerate(x):
-            w = section.wall(cell.walls[side[j]])
-            s = float((p - section.endpoints(w)[0]) @ section.tangent(w))
-            g = analysis.point_at(w.wall_id, float(np.clip(s, 0.0, section.length(w)))).law
-            r = p - g.position
-            turn = -0.5 * g.Nx_local[5]                           # the wall's own turn, du_n/ds
-            np.add.at(T[2 * j:2 * j + 2].T, g.dofs, (g.U_local[1:] + np.outer([-r[1], r[0]], turn)).T)
-        T[:, nd:] = -_free_contraction(x, cell.nu)
+        T = _edge_movement(analysis, cell, 0.5 * (A + B), side)
         used = np.flatnonzero(np.any(T, axis=0))
         out[np.ix_(used, used)] += T[:, used].T @ _edge_stiffness(A, B, cell.E, cell.nu) @ T[:, used]
     return out
