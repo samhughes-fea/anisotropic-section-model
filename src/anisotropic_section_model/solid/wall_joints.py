@@ -48,10 +48,12 @@ _PIECES, _REACH = 3, 15.0
 _TWO = (-1.0 / np.sqrt(3.0), 1.0 / np.sqrt(3.0))
 
 
-def _joint_mesh(joint: Sequence[CellWall], inward: Sequence[bool], leg: float, laminates) -> SectionMesh:
+def _joint_mesh(joint: Sequence[CellWall], inward: Sequence[bool], leg: float, laminates) -> Optional[SectionMesh]:
     """The 2D joint of walls ``leg`` long that leave the origin, with the shapes of their ``laminates`` and
     the stiffness of the plies of ``joint``, each wall drawn the way it runs. The elements are smallest
-    near the joint; the first cut is far enough out for a wall to stand on another's face."""
+    near the joint; the first cut is far enough out for a wall to stand on another's face. ``None`` where the walls
+    do not mesh without ties or lie inside each other: the mesh's own warnings name points and walls of this small section
+    that the user does not have, so the caller says it."""
     from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall
 
     cut = 2.0 * max(float(np.abs(lam.interfaces).max()) for lam in laminates)
@@ -65,8 +67,16 @@ def _joint_mesh(joint: Sequence[CellWall], inward: Sequence[bool], leg: float, l
             ids.append(len(points))
         for a, b in zip(ids, ids[1:]):
             walls.append(MidlineWall(len(walls) + 1, *((b, a) if into else (a, b)), k + 1))
-    mesh = SectionMesh.from_thin_walled(MidlineGeometry(points, walls), {k + 1: lam for k, lam in enumerate(laminates)},
-                                        elements_along=_LEG_ELEMENTS)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="the walls at section points .* are tied there", category=UserWarning)
+        warnings.filterwarnings("error", message="walls lie inside each other", category=UserWarning)
+        try:
+            mesh = SectionMesh.from_thin_walled(MidlineGeometry(points, walls), {k + 1: lam for k, lam in enumerate(laminates)},
+                                                elements_along=_LEG_ELEMENTS, accept_overlap=True)
+        except UserWarning:
+            return None
+    if mesh.ties:
+        return None
     return replace(mesh, **_ply_materials(mesh, joint, inward))
 
 
