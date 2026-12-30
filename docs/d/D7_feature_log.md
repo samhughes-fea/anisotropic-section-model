@@ -106,6 +106,7 @@ release.
 | FD-101 | Local buckling of a section's walls under one load by finite strips, with the core shear of sandwich walls and fluid pressure: `thin_walled.wall_buckling` (`Strips`, `wall_buckling`). Optional: nothing reads it | [R19](../r/R19_wall_buckling.md) | `test_wall_buckling.py`, `benchmarks/wall_buckling_ribs` | #661 | Unreleased |
 | FD-102 | Foam in the cells of the default thin walls under pressure: `fill=` of `ThinWalledSection.pressure` and `ThinWalledSectionAnalysis.pressure` | [R2](../r/R2_coupled_thin_walled.md) §3.22 | `test_foam_fill.py` | #665 | Unreleased |
 | FD-104 | Stresses in the foam of cells under pressure: `PressureResponse.fill_stresses` | [R2](../r/R2_coupled_thin_walled.md) §3.22 | `test_foam_fill.py` | #676 | Unreleased |
+| FD-105 | Tapered walls whose webs stand in thick caps: `TaperedWalls`, `SaintVenantRecovery(slopes=)` and `SectionStrength.from_thin_walled(slopes=)` with `junctions="faces"` | [R9](../r/R9_pretwist_taper.md) §3.10 | `test_tapered_walls.py` | #678 | Unreleased |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

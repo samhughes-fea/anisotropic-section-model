@@ -235,6 +235,15 @@ blade the slopes then hold the pretwist, which belongs in the stresses. A stiffn
 pretwist term (`with_pretwist`): turn the neighbours back to the section's axes for that. Ply angles are measured from the lines that the points follow. This
 changes the stresses only: the taper's part of the section's stiffness is `with_taper` or a section solved with `taper_rates`.
 
+**Webs that stand in thick caps** carry more shear than the default walls say: 3 to 12 % more on a box 0.25 m deep with 50 mm caps. End the walls at
+faces for the check. The analysis' axes are the engine's, `(y, z) = (Y, X)`:
+
+```python
+from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
+faces = ThinWalledSectionAnalysis(section.geometry, section.analysis.laminates, junctions="faces")
+check = SectionStrength.from_thin_walled(faces, slopes={p: (dY, dX) for p, (dX, dY) in slopes.items()})
+```
+
 ## Give a beam code the section's distortion
 
 A closed section under a torque or a load on one wall also changes shape, and that change of shape travels along the

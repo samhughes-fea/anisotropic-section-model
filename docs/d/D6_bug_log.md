@@ -1033,6 +1033,9 @@ thin-walled section with `"faces"` agrees with it, while the one with walls run 
 points is still too soft. Open until `"faces"` is
 the default and SM-023 is fixed.
 
+**Update 2026-12-30 (#677).** It reaches strength checks: the default walls give webs in 50 mm caps 3 to 12 % too little shear flow, the
+unsafe side. `"faces"` is right there, and since #678 on tapered sections too (`SectionStrength.from_thin_walled(slopes=)`).
+
 ### SM-010
 
 **Status:** Fixed 2026-12-15 ([#275](https://github.com/samhughes-fea/anisotropic-section-model/pull/275)).
