@@ -1280,6 +1280,10 @@ leaning webs it starts at fewer pieces (7 there, not 4), and the errors are 3.7 
 **It also happens at sharp edges.** Where two skins meet at 18° to 37° with no web, one stands on the other's face, and drawn in short pieces it was tied as well: both skins run to the point and their
 material counts twice there. With 20 mm skins 0.4 m long that meet at 20°, 30 pieces each (#655), the area is 7 % too large, the flapwise shear stiffness about 40 % and the torsional stiffness about 20 % too low.
 
+**And in thin walls with `corners="straining"`** (0.24.0 and 0.25.0): the small 2D corner that gives the joint's law draws each wall in three pieces, so its edge was tied too, at 20° to 30°, with 9.1, 7.4 and 6.3 % too much area at
+20°, 25° and 30° (right at 16° and 40°). It hardly moves a result. On a triangle 0.3 m long with 10 mm walls, isotropic, ±45° glass and 0/45 carbon, the section's stiffnesses with that corner and with one drawn whole differ by at most 3e-4
+(isotropic: not at all). What else changed in those stiffnesses since 0.25.0, up to 16 % in flapwise shear, is the new law of the joints ([SM-035](#sm-035)), not this.
+
 **Evidence.** The script in #528.
 
 **Root cause.** `solid.mesh._wall_feet` leaves a joint to the ties where a wall would keep less than a fifth of its length,
