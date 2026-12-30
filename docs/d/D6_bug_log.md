@@ -21,6 +21,7 @@ requests.
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
 | [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
@@ -380,6 +381,43 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-016
+
+**Status:** Open, found 2026-12-30 ([#643](https://github.com/samhughes-fea/anisotropic-section-model/issues/643)). A warning names such webs (#648).
+
+**Affected versions.** 0.20.0, 0.22.0, 0.24.0 and 0.25.0, all run, the same number in each. `ThinWalledSectionAnalysis` with either `junctions=`, and `WallMesh` with rigid corners, its default. With `corners="straining"`
+0.24.0 and 0.25.0 had it too; the joints' law of #573 cures it. The 2D mesh is not affected.
+
+**Symptom.** A web stands on the foam inside a skin whose glass lies on the far side. The walls are joined as if it stood on the glass, so the section is too stiff in torsion and in shear along the web.
+
+**Effect on results.** A made-up box of 1.0 m x 0.3 m, isotropic glass and foam, one web (code to code, against this package's 2D mesh). Torsional stiffness in MN m²:
+
+| | web on foam | web on glass |
+|---|---|---|
+| 2D mesh | 5.22 | 6.30 |
+| thin walls, `points` / `faces` | 6.35 / 6.00 | 6.24 / 6.25 |
+| `WallMesh`, rigid / straining corners | 6.34 / 5.25 | 6.23 / 6.28 |
+
+The shear stiffness along a web suffers more: a 0.7 m x 0.3 m box with a web in the middle, over the 2D mesh: 1.61 with 20 mm of foam, 1.34 with 5 mm, 1.23 with 1 mm of glass
+inside the 20 mm, 1.03 with half of the glass inside. No result moves. The warning names no web in worked examples 42, 46 and 62, which have sandwich skins.
+
+**How to reproduce.** The box is in #643 and in `tests/test_web_on_foam.py`.
+
+**Root cause.** The web's shear flow crosses the foam under a foot as wide as the web and slips there. The walls have no such slip. `junctions="faces"` has that of the skin's turn under the foot (R2 (R2.13)), a part of it.
+
+**Not [SM-040](#sm-040).** There the web itself has its face on one side of its core, and the section is too soft.
+
+**Workaround.** The 2D mesh, or `WallMesh` with `corners="straining"`.
+
+**What a fix needs.** The slip of (R2.38) at each foot. That moves default results, so it needs the maintainer's yes.
+
+**Why the tests missed it.** Their sandwich skins have glass on both sides of the core, which spreads the flow, or webs on solid caps.
+
+**Similar code.** A corner of two walls with different laminates can have it too. The walls do not say which of them runs through, so it is not named (U7). On the first box with a rear wall that ends on the
+caps' foam, thin walls are 83 % too stiff in torsion against the 2D mesh.
+
+**Check.** `tests/test_web_on_foam.py`: the warning names these webs and no others, and its estimate is within a quarter of the solved joint's.
 
 ### TW-014
 
