@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- `SectionMesh.from_thin_walled` meshes a turn that the stack is too thick for also where the plies change between two walls in line, such as a reinforced blunt trailing edge (D6 SM-056). It stopped with "the stack is thicker than the turn of the mid-line". Every section that meshed before keeps its mesh (#668) (#PRNUM).
 - A 2D mesh with a wall shorter than its stack that is tied at both ends can be solved whatever the order of its walls, and so can its thickness derivatives (D6 SM-054). Some orders stopped with "tied node N is itself a master of another tie" (#659) (#666).
 - `SectionMesh.from_thin_walled` meshes a blunt trailing edge that is shorter than its skin is thick (D6 SM-052). It refused such sections as "inverted or degenerate", depending on the number of plies and elements. No section that was meshed before changes (#650) (#651).
 - D6 bug log: GB-030, a GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam (#653), open. Docs only (#654).

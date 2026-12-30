@@ -878,16 +878,28 @@ class _TurnFill:
 
         Where the plies change from one wall to the next, the line between them is bent alike for both: between two
         rows that both have it is one parabola (one straight line, with straight sides), which the elements of either side follow exactly.
+        If that line crosses the next one of a short wall, all the lines between the turn's walls are bent so.
         """
+        def folded(straight):
+            self.straight = straight
+            meshes = [_structured_q8(self.place(wid, rows), columns, len(rows) - 1) for wid, rows, columns in strips]
+            return any(_folded(_straight_sides(*mesh) if straight else mesh[0], mesh[1]) for mesh in meshes)
+
         rows_of = {wid: rows for wid, rows, _ in strips}
         names = list(self.walls)
-        for one, two in zip(names, names[1:]):
+        joints = list(zip(names, names[1:]))
+        for one, two in joints:
             a, b = rows_of[one], rows_of[two]
-            same = np.abs(a[:, None] - b[None]) <= 1e-9 * max(np.ptp(a), np.ptp(b))
-            if (len(a) != len(b) or not np.all(np.diag(same))) and same.sum() > 1:
-                i, j = np.nonzero(same)
-                self.shared[(one, 1)], self.shared[(two, 0)] = i.tolist(), j.tolist()
-        self.straight = any(_folded(*_structured_q8(self.place(wid, rows), columns, len(rows) - 1)) for wid, rows, columns in strips)
+            i, j = _same_rows([a, b])
+            if len(i) > 1 and not len(i) == len(a) == len(b):
+                self.shared[(one, 1)], self.shared[(two, 0)] = i, j
+        if not folded(False) or not folded(True) or not self.shared:
+            return
+        same = dict(zip(names, _same_rows([rows_of[wid] for wid in names])))
+        if len(same[names[0]]) > 1:
+            self.shared = {key: same[key[0]] for one, two in joints for key in ((one, 1), (two, 0))}
+            if folded(False):
+                self.straight = True
 
     def _row(self, r: float) -> Tuple[np.ndarray, np.ndarray]:
         if r not in self._rows:
@@ -945,6 +957,15 @@ class _TurnFill:
             d = (a - b) / (2.0 * eps)
             return d[0], d[1]
         return at
+
+
+def _same_rows(stacks: Sequence[np.ndarray]) -> List[List[int]]:
+    """The numbers, in each of the ``stacks`` of row offsets, of the rows that all of them have. Rows are one to 1 % of the
+    thickness, so that a small change of a ply thickness keeps the mesh."""
+    first = stacks[0]
+    gaps = [np.abs(first[:, None] - rows[None]) for rows in stacks]
+    same = [i for i in range(len(first)) if all(g[i].min() <= 0.01 * np.ptp(first) and g[:, g[i].argmin()].argmin() == i for g in gaps)]
+    return [[int(g[i].argmin()) for i in same] for g in gaps]
 
 
 def _turn_fills(section, laminates, corners, extend, steps=frozenset()) -> Dict[int, "_TurnFill"]:
