@@ -1765,7 +1765,8 @@ such a wall, and with round-off in them the solution was good to 2e-10, the law 
 **Why the tests missed it.** The test compares the derivative with a plain difference on one machine. Its limit is five times what the difference loses there, and the scatter of the derivative itself was not looked at.
 
 **Similar code.** The derivative of a tapered section's bow under its own weight scatters by 3e-4 with these corners, before the fix and after (2e-4 and 3e-4; 4e-7 with rigid corners). It does not come from the laws, whose rates are now
-good to 1e-8, but from the solution of the section; where is not known yet. The scatter is all in the section's softest motion, its walls bending in turn. Its test allows 1e-3. No other code takes a law as a difference of compliances.
+good to 1e-8. It is round-off in the section's own stiffness matrix: changing the last digit of its entries at random moves the bow by 5e-9 to 2e-8 of its size, as two processor types do, all in the section's softest motion, its walls bending
+in turn (rigid corners: 3e-10 to 2e-9). The derivative divides that by a step of 3e-4. The joints add large entries that nearly cancel. The same cure would do there, but it would touch the solution of every section, for a scatter a third of what the test allows. Its test allows 1e-3. No other code takes a law as a difference of compliances.
 
 **Regression test.** `tests/test_wall_joint.py::test_a_joints_law_keeps_its_digits`: plies three times as stiff round every number otherwise and must give a third of the compliance, to 1e-9.
 
