@@ -46,7 +46,8 @@ def _depth(x):
 
 
 def _difference(f, h):
-    return (8.0 * (f(h) - f(-h)) - (f(2 * h) - f(-2 * h))) / (12.0 * h)
+    """Central, of eighth order: a step long enough to drown the solves' rounding, which differs between machines."""
+    return sum(c * (f(k * h) - f(-k * h)) for k, c in ((1, 672.0), (2, -168.0), (3, 32.0), (4, -3.0))) / (840.0 * h)
 
 
 # ---------------------------------------------------------------------- Resal coupling
@@ -109,7 +110,7 @@ def test_solid_taper_derivative(kind, ply, monkeypatch):
             return SectionMesh(m.nodes + s * m.velocities[ply], m.elements, m.kinds, m.material_ids, m.theta,
                                m.alpha, m.materials, m.section_id, m.ties, m.plies)
 
-        fd = _difference(lambda s: solid_section_taper(moved(a, s), moved(b, s), dx).matrix(), 2.5e-5)
+        fd = _difference(lambda s: solid_section_taper(moved(a, s), moved(b, s), dx).matrix(), 1e-4)
     np.testing.assert_allclose(d.taper.matrix(), fd, rtol=1e-5, atol=1e-6 * np.abs(fd).max())
 
 
