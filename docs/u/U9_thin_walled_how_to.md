@@ -208,7 +208,9 @@ check = SectionStrength.from_thin_walled(section, slopes=slopes, loads={"water":
 check.evaluate(forces, loads={"water": 1.0}).critical()
 ```
 
-The forces are the beam's own, about the same axes: do not take the walls' share off them first. Ply angles are measured from the lines that the points follow. This
+The forces are the beam's own, about the same axes: do not take the walls' share off them first. Give all sections in the same fixed axes: on a pretwisted
+blade the slopes then hold the pretwist, which belongs in the stresses. For the stiffness it does not, where the beam has its own pretwist term: turn the
+neighbours back to the section's axes before `with_taper` or `taper_rates`. Ply angles are measured from the lines that the points follow. This
 changes the stresses only: the taper's part of the section's stiffness is `with_taper` or a section solved with `taper_rates`.
 
 ## Give a beam code the section's distortion

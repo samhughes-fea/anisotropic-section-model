@@ -65,6 +65,10 @@ class TaperedWalls:
     The strains and the laminates are in axes along the lines that the section points follow, so a ply angle is
     measured from the line through its wall point, not from the beam axis.
 
+    Slopes between cuts of a pretwisted beam, both in the same fixed axes, hold the pretwist too: its lines are
+    helices. That is right here, where the section forces are given and nothing else counts the pretwist. A stiffness is
+    another matter: take the pretwist out of the rates of a section whose beam adds it (``with_pretwist``).
+
     Parameters
     ----------
     analysis : ThinWalledSectionAnalysis

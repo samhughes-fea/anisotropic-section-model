@@ -982,7 +982,7 @@ class ThinWalledSection:
         """How far each point moves sideways per metre from this section to ``end``, ``distance`` further along ``Z``.
 
         ``{point: (dX/dZ, dY/dZ)}`` in B, for ``SectionStrength.from_thin_walled(slopes=)`` on a tapered beam. ``end``
-        has the same points and walls. Two sections either side of the one that is checked give its slopes best.
+        has the same points, walls and fixed axes. Two sections either side of the one that is checked give its slopes best.
         """
         from anisotropic_section_model.thin_walled import wall_slopes
 

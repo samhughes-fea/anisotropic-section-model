@@ -417,6 +417,12 @@ rates are central differences between the sections a small step to either side, 
 The strains are given on the lines that the points follow. The plies' interlaminar stresses need the rate of the strains along those lines,
 plus $a'_s\,\mathbf e_0$ where the lines close up or spread: $N_x' + a'_s N_x + \partial_s N_{xs} = 0$.
 
+**Pretwist.** Slopes taken between cuts of a pretwisted beam, both in the same fixed axes, hold $k\,(-z, y)$ as well as the taper. For the wall strains that is
+right: the section forces are given, and the helical lines carry their part of them once. On uniform boxes that only turn, the shear
+stresses are within 0.4 to 1.4 % of the 2D section solved on its pretwisted beam at 0.1 rad/m for one cell, and within 0.5 % at 0.02 rad/m, and 6 % at 0.1, for
+two. In a stiffness the pretwist would be counted twice where the beam adds it with (R9.2): take it out of the rates of `with_taper` and
+`taper_rates` there, by cuts that are both turned back to the station's axes.
+
 | Rate per metre | One cell, metal and angled plies | Two cells: depth, both | Two cells: width | Two cells: one side's depth |
 |---|---:|---:|---:|---:|
 | 0.02 | 0.4 to 0.6 (2 to 6) | 0.4 (4 to 5) | 0.4 (5) | 0.5 (4) |

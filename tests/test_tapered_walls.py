@@ -162,13 +162,14 @@ def test_helical_lines_on_a_round_tube_change_nothing():
 
 
 # ------------------------------------------------------------------------------------------------ against the 2D mesh
-def shear_error(g, lams, slopes, mesh_along):
+def shear_error(g, lams, slopes, mesh_along, twist=None):
     """Root mean square difference of the walls' mean shear stress from the 2D section's, on lines, over its size:
-    of the tapered walls and of the prismatic section."""
+    of the tapered walls and of the prismatic section. With ``twist`` the 2D section is solved on a beam of that pretwist."""
     an, d = ThinWalledSectionAnalysis(g, lams), 1e-4
     tapered = TaperedWalls(an, slopes)
     a, b, c = (SectionMesh.from_thin_walled(moved(g, slopes, x), lams, elements_along=mesh_along) for x in (-d, 0.0, d))
-    solid = SolidSectionAnalysis(b, taper_rates=(c.nodes - a.nodes) / (2 * d))
+    solid = (SolidSectionAnalysis(b, taper_rates=(c.nodes - a.nodes) / (2 * d)) if twist is None else
+             SolidSectionAnalysis(b, initial_curvature=(0.0, 0.0, twist)))
     bins = {}
     for p, q in zip(solid.point_stresses(FORCES), solid._points):
         for w in g.walls:
@@ -199,6 +200,16 @@ def test_wall_shear_against_the_2d_tapered_section(g, lams, rate, along, limit, 
     """The 2D mesh's own error on the prismatic sections is 0.4 to 0.6 %; the rest is of second order in the taper."""
     error, plain = shear_error(g, lams, slopes_of(g, rate), along)
     assert error < limit
+    assert plain > without
+
+
+@pytest.mark.parametrize("g, lams, along, k, without", [
+    (BOX, METAL, 12, 0.1, 0.06), (BOX, ANGLED, 12, 0.1, 0.07), (CELLS, SKINS, 16, 0.02, 0.04)])
+def test_the_slopes_of_a_pretwisted_beam_are_its_helical_lines(g, lams, along, k, without):
+    """A uniform beam that only turns, against the 2D section solved on its pretwisted beam: the slopes hold the pretwist,
+    and the stresses under given section forces count it once. The engine's rate of turn ``k`` is ``-k_Z``."""
+    error, plain = shear_error(g, lams, slopes_of(g, lambda y, z: (-k * z, k * y)), along, twist=-k)
+    assert error < 0.015
     assert plain > without
 
 
