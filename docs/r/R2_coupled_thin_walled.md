@@ -405,6 +405,22 @@ counts as what it is. The slip is one more unknown per foot, added to the node's
 shear stiffness $k\,d$ and no other. Nothing is fitted, and both $d$ and the slip vanish with the
 wall thickness.
 
+**A web on foam.** A skin may have its foam on the inside, and all or most of its glass beyond it. The web's shear flow then crosses the foam
+under the foot and slips there. Neither `points` nor (R2.13), which has the turn of the whole stack but not the shear of the foam under the foot, has that slip, so the
+section is too stiff in shear and torsion (bug log TW-016). Let $f$ be the share of the flow that goes on past a height $n$ in the
+wall, by the plies' in-plane shear stiffnesses $K$, and $G_{xn}$ the plies' shear stiffness through the thickness. Per unit flow the slip is about
+
+$$
+\frac{1}{k_f} = \frac{\int f^2\,dn/G_{xn}}{b + \frac{4\ln 2}{\pi}\,c + 2\sqrt{K_1 K_2 c/(K G_c)}}
+\tag{R2.38}
+$$
+
+with $c$ and $G_c$ the thickness and shear stiffness of the foam. The second term below is how far the field of a strip on a layer reaches past its edges. The third is
+the length over which plies of stiffness $K_1$ between web and foam hand the flow on to $K_2$ beyond it. This is within a quarter of the slip that the
+2D joint (R2.24e) has where the foam is most of it. It moves no result: where two feet take more than half of a web's shear stiffness,
+$s/(s + h/K_{web})$ with $s$ the sum of their slips and $h$ the web's height, a `UserWarning` names the web and the share. On boxes with one web
+in the middle the shear stiffness along it was then 23 to 71 % too high, and 11 % at most where no web was named. `corners="straining"` (3.17) has the slip and gives no warning.
+
 **A web that leans** stands to one side of its section point: its line leaves the wall under it
 at the face, a distance $a\cot\theta$ along that wall for a face at height $a$. Its shear flow
 enters the wall there, so that is where its end is tied: the wall under it has a node at the foot
