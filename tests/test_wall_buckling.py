@@ -224,3 +224,72 @@ def test_webs_on_foam_warn():
         an = ThinWalledSectionAnalysis(MidlineGeometry(pts, walls), laminates)
     with pytest.warns(UserWarning, match=r"webs \[7\] stand on foam"):
         wall_buckling(an, [0, 0, 0, 0, 1e4, 0], longest=0.5)
+
+
+def _reversed(lam):
+    """The same laminate for its wall drawn the other way: the normal turns over, so plies, angles and offset do."""
+    return WallLaminate([make_ply(GLASS, p.thickness, -p.angle) for p in reversed(lam.lcm_plies)], offset=-lam.offset)
+
+
+def test_walls_drawn_the_other_way():
+    # laminates and shear flow both turn with the wall. A flat plate hides a slip here; an angled section does not
+    lam = WallLaminate([make_ply(GLASS, 5e-4, a) for a in (30, 0, 0, 90)], offset=3e-4)
+    pts = {1: (0.04, -0.05), 2: (0.0, -0.05), 3: (0.0, 0.05), 4: (0.04, 0.05)}
+    force = [-1e4, 0, 0, 0, 2e4, 0]
+    one, other, wrong = (
+        wall_buckling(ThinWalledSectionAnalysis(MidlineGeometry(pts, [MidlineWall(i, *ends(i), 1) for i in (1, 2, 3)]), {1: lay}),
+                      force, hold_joints=True).load_factor
+        for ends, lay in ((lambda i: (i, i + 1), lam), (lambda i: (i + 1, i), _reversed(lam)), (lambda i: (i + 1, i), lam)))
+    assert other == pytest.approx(one, rel=1e-6)
+    assert abs(wrong / one - 1) > 0.01
+
+
+def test_channel_with_every_coupling_against_another_strip_code():
+    # Thin-plate strips with complex amplitudes written apart from these, on the same nodes cut in 4 (at 2 its load is 0.2 % higher):
+    # a [30/0/0/90] channel, 100 x 40 mm, held corners, compression 1 N/m with a shear flow of 2 kN/m, half-wave 114.4 mm
+    ply = card_from_constants(120e9, 8e9, 4e9, 0.3, 4e9, 4e9, 1600.0)
+    lam = WallLaminate([make_ply(ply, 2e-4, a) for a in (30, 0, 0, 90)])
+    corners = np.array([[0.04, 0], [0, 0], [0, 0.1], [0.04, 0.1]])
+    nodes = [corners[0]] + [a + (b - a) * j / 6 for a, b in zip(corners, corners[1:]) for j in range(1, 7)]
+    held = np.zeros((19, 5), bool)
+    held[[6, 12], 1:3] = True
+    strips = Strips(nodes, [(i, i + 1) for i in range(18)], [lam.ABD()] * 18, [1e10 * np.eye(2)] * 18, [(-1, 0, 2e3)] * 18, held)
+    assert strips.load_factor(0.1144268848) == pytest.approx(2.11216, rel=2e-3)
+
+
+#: pyCUFSM 0.2.0 (AFL-3.0; numpy 2.3.5), 16 strips to a wall, half-waves of 40, 80, 150, 300, 600 and 1200 mm: load factors on a peak
+#: compression of 1 MPa. Walls 2 mm thick of one 0 degree carbon ply, E 140 and 9 GPa, G 5 GPa, nu 0.3; its axis y is along the beam.
+#: Its strips for 8 to a wall are within 0.2 % of these.
+PYCUFSM = {
+    "angle": [292.29723, 75.32583, 23.62479, 8.24055, 4.40093, 3.43924],
+    "lipped channel": [299.79983, 86.21479, 44.88150, 60.97797, 45.57651, 65.99422],
+    "lipped channel in bending": [323.68461, 123.52676, 107.91987, 109.88600, 62.59181, 95.17304],
+}
+
+
+@pytest.mark.parametrize("name", PYCUFSM)
+def test_corner_sections_against_an_open_strip_code(name):
+    # 0.1 %; the walls' transverse shear is made stiff because the other code has none
+    ply = card_from_constants(140e9, 9e9, 5e9, 0.3, 3e12, 3e12, 1600.0)
+    lam, m, t = WallLaminate([make_ply(ply, 2e-3, 0)]), 4, 2e-3
+    corners = [(0.08, 0), (0, 0), (0, 0.08)] if name == "angle" else \
+        [(0.06, 0.04), (0.06, 0.05), (0, 0.05), (0, -0.05), (0.06, -0.05), (0.06, -0.04)]
+    corners = np.array(corners, float)
+    nodes = np.array([corners[0]] + [a + (b - a) * j / m for a, b in zip(corners, corners[1:]) for j in range(1, m + 1)])
+    n = len(nodes) - 1
+    stress = 1e6 * nodes[:, 1] / 0.05 if "bending" in name else np.full(n + 1, 1e6)
+    C, H = _wall(lam)
+    g = Strips(nodes[:2], [(0, 1)], [C], [H], [(0, 0, 0)]).gauss()
+    force = np.zeros((n, 4, 3))
+    force[:, :, 0] = -t * (stress[:-1, None] * (1 - g) + stress[1:, None] * g)
+    strips = Strips(nodes, [(i, i + 1) for i in range(n)], [C] * n, [H] * n, force)
+    assert [strips.load_factor(a) for a in (0.04, 0.08, 0.15, 0.3, 0.6, 1.2)] == pytest.approx(PYCUFSM[name], rel=1e-3)
+
+
+def test_hoop_force():
+    # simply supported, equal in all directions: N_x k^2 + N_s (m pi / b)^2 = D (k^2 + (m pi / b)^2)^2, m = 1 lowest here
+    lam = WallLaminate.isotropic(E, NU, T)
+    k, q, D = np.pi / B, np.pi / B, lam.D()[0, 0]
+    for hoop in (-0.5, 0.5):
+        exact = D * (k**2 + q**2) ** 2 / (k**2 + hoop * q**2)
+        assert _plate(*_wall(lam), (-1, -hoop, 0)).load_factor(B) == pytest.approx(exact, rel=2e-3)

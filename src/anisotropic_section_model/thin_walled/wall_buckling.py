@@ -105,8 +105,8 @@ class Strips:
     ----------
     nodes : array (n, 2)
         ``(y, z)``.
-    strips : int array (m, 2)
-        Nodes at each strip's ends. ``s`` runs from the first to the second and the normal is ``x`` cross ``s``.
+    strips : array (m, 2)
+        Node numbers at each strip's ends. ``s`` runs from the first to the second and the normal is ``x`` cross ``s``.
     stiffness : array (m, 6, 6)
         Wall stiffness, order ``[N_xx, N_ss, N_xs, M_xx, M_ss, M_xs]``, about the line between the nodes.
     shear : array (m, 2, 2)
@@ -114,11 +114,11 @@ class Strips:
         layers: 5/6 is far too stiff for a sandwich wall.
     forces : array (m, 3) or (m, 4, 3)
         ``[N_xx, N_ss, N_xs]``, tension positive, one for a strip or one at each of ``gauss()``.
-    held : bool array (n, 5), optional
-        Motions held at each node, order ``HELD``.
+    held : array (n, 5), optional
+        True for the motions held at each node, order ``HELD``.
     springs : array (m,) or callable, optional
         Stiffness per area against the strips' normal displacement [N/m^3], or a function of the half-wavelength.
-    walls : int array (m,), optional
+    walls : array (m,), optional
         The wall each strip belongs to; the strip's own number if left out.
     """
 
