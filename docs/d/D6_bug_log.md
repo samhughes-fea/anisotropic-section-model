@@ -82,8 +82,8 @@ requests.
 | [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
 | [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
-| [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #PRNUM | Unreleased |
-| [SM-057](#sm-057) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for as "inverted", by the number of elements along the walls | Fixed | #PRNUM | Unreleased |
+| [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #670 | Unreleased |
+| [SM-057](#sm-057) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for as "inverted", by the number of elements along the walls | Fixed | #670 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1892,7 +1892,7 @@ with sections built anew to 1e-5.
 
 ### SM-056
 
-**Status:** Fixed (#PRNUM), found 2026-12-30 ([#668](https://github.com/samhughes-fea/anisotropic-section-model/issues/668)) on random made-up aerofoils with thick walls.
+**Status:** Fixed (#670), found 2026-12-30 ([#668](https://github.com/samhughes-fea/anisotropic-section-model/issues/668)) on random made-up aerofoils with thick walls.
 
 **Affected versions.** 0.22.0 and 0.25.0, both run. 0.20.0 refuses such a section too, but also with one stack all round (SM-052). Older ones were not run.
 
@@ -1919,7 +1919,7 @@ thickness derivatives of the 6 x 6 agree with sections built anew to 1e-4.
 
 ### SM-057
 
-**Status:** Fixed (#PRNUM), found 2026-12-30 ([#669](https://github.com/samhughes-fea/anisotropic-section-model/issues/669)) on 2 of 500 random made-up sections with thick walls.
+**Status:** Fixed (#670), found 2026-12-30 ([#669](https://github.com/samhughes-fea/anisotropic-section-model/issues/669)) on 2 of 500 random made-up sections with thick walls.
 
 **Affected versions.** 0.20.0, 0.22.0 and 0.25.0, all run; older ones were not.
 

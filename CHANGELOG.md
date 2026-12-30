@@ -20,8 +20,8 @@
 
 ### Fixed
 
-- `SectionMesh.from_thin_walled` no longer refuses a turn that the stack is too thick for as "inverted or degenerate" with some values of `elements_along` (D6 SM-057): the wall in question takes the nearest number that fits. Every section that meshed before keeps its mesh (#669) (#PRNUM).
-- `SectionMesh.from_thin_walled` meshes a turn that the stack is too thick for also where the plies change between two walls in line, such as a reinforced blunt trailing edge (D6 SM-056). It stopped with "the stack is thicker than the turn of the mid-line". Every section that meshed before keeps its mesh (#668) (#PRNUM).
+- `SectionMesh.from_thin_walled` no longer refuses a turn that the stack is too thick for as "inverted or degenerate" with some values of `elements_along` (D6 SM-057): the wall in question takes the nearest number that fits. Every section that meshed before keeps its mesh (#669) (#670).
+- `SectionMesh.from_thin_walled` meshes a turn that the stack is too thick for also where the plies change between two walls in line, such as a reinforced blunt trailing edge (D6 SM-056). It stopped with "the stack is thicker than the turn of the mid-line". Every section that meshed before keeps its mesh (#668) (#670).
 - `SectionMesh.from_thin_walled` mitres corners of two walls whose laminates have different offsets (D6 SM-048, #622), and ties them where the walls turn by less than 17 degrees. Such a section is no longer refused, and `WallMesh` with `corners="straining"` works on it. One body drawn on two sets of lines gives one mesh. Other meshes do not change (#624).
 - `SectionMesh.from_thin_walled` meshes a blunt trailing edge that is shorter than its skin is thick (D6 SM-052). It refused such sections as "inverted or degenerate", depending on the number of plies and elements. No section that was meshed before changes (#650) (#651).
 - D6 bug log: GB-030, a GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam (#653), open. Docs only (#654).
