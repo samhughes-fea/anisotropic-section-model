@@ -660,7 +660,7 @@ class SectionStrength:
                     field = (lambda ss, f=f, fx=fx: (analysis.law_strains_at(wid, ss, f),
                                                      analysis.law_strains_at(wid, ss, fx)))
                     if tapered is not None:
-                        field = (lambda ss, i=i: tuple(m[:, i] for m in tapered.strains_and_rates(wid, ss)))
+                        field = tapered.unit_field(wid, i)
                     st = wall_point_stress(lam, field, wid, float(s), pos, span, analysis.hoop, points_per_ply)
                     cols.append(np.array([[p.stress_ply[0], p.stress_ply[1], p.sigma_nn, p.tau_23, p.tau_13,
                                            p.stress_ply[2]] for p in st.plies]))

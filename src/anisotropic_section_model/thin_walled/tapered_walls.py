@@ -24,7 +24,7 @@ wall_slopes, TaperedWalls (``SaintVenantRecovery(slopes=)``, ``SectionStrength.f
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Dict, Mapping, Sequence, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, Mapping, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -177,6 +177,14 @@ class TaperedWalls:
         rate = (self._prismatic(self._sides[1], after) - self._prismatic(self._sides[0], before)) / (2.0 * self._step)
         self._cache[key] = (e, e0 @ T_RATE + rate + widening * e0)
         return self._cache[key]
+
+    def unit_field(self, wall_id: int, force: int) -> Callable[[float], Tuple[Array, Array]]:
+        """The strains along a wall under one unit section force, and their rates, as functions of ``s``."""
+        def field(s: float) -> Tuple[Array, Array]:
+            e, rate = self.strains_and_rates(wall_id, s)
+            return e[:, force], rate[:, force]
+
+        return field
 
     def law_strains_at(self, wall_id: int, s: float, forces: npt.ArrayLike) -> Array:
         """The six wall strains at distance ``s`` along a wall under section forces (6,), order ``FORCES``."""
