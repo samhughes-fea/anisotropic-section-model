@@ -563,6 +563,10 @@ class SectionAnalysis:
     taper_in_fixed_axes : bool or None
         The argument ``with_pretwist`` was given when it applied ``pretwist_rate``; ``None`` if it was
         not given or no rate was applied (contract v3.27).
+    pretwist_softening : float or None
+        ``b`` [m^2] in ``G J / (1 + b k^2)``, how the torsional stiffness of the section solved with
+        a small twist ``k`` falls (R9 section 3.10; contract v3.27). Built with ``pretwist_rate``.
+        ``with_pretwist`` only warns by it. Negative where the twist stiffens.
     """
 
     stiffness: npt.NDArray[np.float64]
@@ -605,6 +609,7 @@ class SectionAnalysis:
     gbt_ends: Optional[Tuple["GBTFields", "GBTFields"]] = None
     pretwist_rate: Optional[npt.NDArray[np.float64]] = None
     taper_in_fixed_axes: Optional[bool] = None
+    pretwist_softening: Optional[float] = None
 
     def __post_init__(self) -> None:
         K = np.asarray(self.stiffness, dtype=np.float64)
@@ -1160,6 +1165,7 @@ class SectionAnalysis:
             damping=np.array(analysis.damping_matrix, dtype=np.float64) if getattr(analysis, "has_damping", False)
             else None,
             pretwist_rate=np.array(analysis.pretwist_rate, dtype=np.float64) if pretwist_rate else None,
+            pretwist_softening=float(analysis.pretwist_softening) if pretwist_rate else None,
         )
         if M_gbt is not None:
             M_gbt[:6, :6] = out.mass_matrix()
@@ -1311,6 +1317,13 @@ class SectionAnalysis:
         if np.linalg.eigvalsh(K)[0] <= 0.0 or np.linalg.eigvalsh(C)[0] <= 0.0:
             raise ValueError(f"the pretwist rate {k:g} rad/m is too fast for the first-order pretwist_rate: the stiffness is no "
                              "longer positive. Solve the section with initial_curvature=(0, 0, rate)")
+        softer = 0.0 if self.pretwist_softening is None else self.pretwist_softening * k * k
+        if softer > 0.05:
+            warnings.warn(
+                f"at a pretwist of {k:g} rad/m the walls of this section distort: in a long beam of that twist its torsional "
+                f"stiffness is about {100.0 * softer / (1.0 + softer):.0f} % lower, and with_pretwist leaves this out (R9 section 3.10). "
+                "Webs, ribs and the beam's ends hold the shape; where nothing does, solve the section with initial_curvature=(0, 0, rate)",
+                UserWarning, stacklevel=3)
         return dataclasses.replace(self, stiffness=K, classical_stiffness=C, pretwist=k,
                                    taper_in_fixed_axes=taper_in_fixed_axes)
 
@@ -1342,7 +1355,7 @@ class SectionAnalysis:
         warnings.warn(
             f"with_pretwist makes the extension-twist coupling of this section too large: it is {why} "
             "(D6 SA-005). For example, it is 2.5 times too large on a closed box twice as wide as deep and 6 times on a square "
-            "bar; a round section should have none. Solve the section with initial_curvature=(0, 0, rate) instead. "
+            "bar; a round section should have none. The untwist under tension is too large by the same factor; the torsional stiffness hardly changes. Solve the section with initial_curvature=(0, 0, rate) instead. "
             "A 2D mesh is right for any plies, and SectionAnalysis.from_solid(pretwist_rate=True, benscoter=False) lets with_pretwist use its rate. ThinWalledSectionAnalysis is within about 5 % on open sections, and on "
             "closed ones with isotropic or 0/90 plies; with other plies round a closed cell its rigid corners make "
             'the coupling up to 45 % too small, and solid.WallMesh with corners="straining" is within about 2 %',

@@ -173,6 +173,36 @@ def test_twist_never_loses_stiffness(case):
     assert np.mean(both) >= base * (1.0 - 1e-5)
 
 
+def test_warns_where_the_solved_twist_softens_a_cell():
+    """A 1 m x 0.4 m box of 8 mm walls. Code to code: ``G J / (1 + b k^2)`` (R9.19) against the section solved
+    with its twist, to 1e-2 of ``G J``. A web takes most of it, and a bar stiffens instead."""
+    corners = {1: (-0.2, -0.5), 2: (-0.2, 0.0), 3: (-0.2, 0.5), 4: (0.2, 0.5), 5: (0.2, 0.0), 6: (0.2, -0.5)}
+    walls = [MidlineWall(i, i, i % 6 + 1, 1) for i in range(1, 7)]
+
+    def section(web):
+        g = MidlineGeometry(corners, walls + [MidlineWall(7, 2, 5, 1)] * web)
+        return SectionMesh.from_thin_walled(g, {1: WallLaminate.isotropic(E, NU, 8e-3)}, elements_along=4)
+
+    def built(mesh):
+        return SectionAnalysis.from_solid(SolidSectionAnalysis(mesh), pretwist_rate=True, benscoter=False)
+
+    mesh, k = section(0), 0.03
+    box, webbed, bar = built(mesh), built(section(1)), built(SectionMesh.rectangle(0.1, 0.1, 8, 8, ISO))
+    solved = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh, initial_curvature=(0.0, 0.0, k)))
+    left = solved.classical_stiffness[3, 3] / box.classical_stiffness[3, 3]
+    assert left < 0.8
+    assert 1.0 / (1.0 + box.pretwist_softening * k**2) == pytest.approx(left, abs=1e-2)
+    with pytest.warns(UserWarning, match="torsional stiffness is about"):
+        box.with_pretwist(k)
+    assert 0.0 < webbed.pretwist_softening < 0.1 * box.pretwist_softening
+    assert bar.pretwist_softening < 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        box.with_pretwist(0.005)
+        webbed.with_pretwist(k)
+        bar.with_pretwist(2.0)
+
+
 def test_what_the_rate_does_not_reach_raises():
     mesh = SectionMesh.rectangle(0.1, 0.05, 6, 4, ISO)
     an = SolidSectionAnalysis(mesh)

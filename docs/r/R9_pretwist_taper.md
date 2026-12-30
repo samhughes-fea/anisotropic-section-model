@@ -449,6 +449,32 @@ $(k b^2 / t)^2$ (R12 section 6). The rate has none of this, and the solved secti
 Where that measure is not small the two differ, and neither is a beam whose ends or ribs hold the section's shape: use distortion
 modes or a shell.
 
+Made-up sections of 8 mm isotropic walls about their centroids: a box of 1 m × 0.4 m, and a D of a half ellipse 0.5 m long and
+0.4 m deep closed by a web, each with one cell and with a second web. The twist stiffness is its change over $GJ$:
+
+| Section, twist | Extension–twist, (R9.2) over solved | with the solved rate | Twist stiffness, solved | (R9.2) | (R9.17) |
+|---|---:|---:|---:|---:|---:|
+| box, one cell, 0.01 rad/m | 1.97 | 0.97 | −4.3 % | +0.01 % | +0.003 % |
+| box, one cell, 0.03 rad/m | 1.68 | 0.83 | −29 % | +0.10 % | +0.03 % |
+| box, two cells, 0.01 rad/m | 2.00 | 1.00 | −0.3 % | +0.01 % | +0.004 % |
+| box, two cells, 0.03 rad/m | 1.97 | 0.98 | −2.4 % | +0.10 % | +0.03 % |
+| D, one cell, 0.01 rad/m | 4.46 | 1.00 | −0.1 % | +0.002 % | +0.0002 % |
+| D, one cell, 0.03 rad/m | 4.35 | 0.97 | −1.2 % | +0.02 % | +0.001 % |
+| D, two cells, 0.01 rad/m | 3.82 | 1.00 | −0.03 % | +0.002 % | +0.0002 % |
+| D, two cells, 0.03 rad/m | 3.80 | 1.00 | −0.3 % | +0.02 % | +0.002 % |
+
+So on closed cells the term in $k^2$ that `with_pretwist` adds does not matter, whichever form it has. The coupling does, and so does the
+softening of a cell without webs, which follows
+
+\begin{equation*}
+GJ(k) \approx \frac{GJ}{1 + b\,k^2}
+\tag{R9.19}
+\end{equation*}
+
+to the figures of the table, with $b$ (`pretwist_softening`) from the same two solves as $\mathbf K_1$. Similar sections share $b$ over
+the square of their size: 448 m² for the box with one cell and 27 m² with two. `with_pretwist` leaves it out and warns where
+$b k^2 > 0.05$.
+
 ## 4. Algorithm
 
 1. **Pretwist.** Sum (R9.2) over the section's axial quadrature points $(y, z, wE)$

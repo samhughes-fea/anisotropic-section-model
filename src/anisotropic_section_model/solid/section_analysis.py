@@ -1502,6 +1502,16 @@ class SolidSectionAnalysis:
         """
         return self._pretwist_rate.copy()
 
+    @cached_property
+    def pretwist_softening(self) -> float:
+        """``b`` [m^2] in ``G J / (1 + b k^2)``: how the torsional stiffness, shear free and extension and bending
+        held, falls with a small twist ``k`` [rad/m] of the section (R9 section 3.10). Large on thin closed cells, whose
+        walls bend as their stresses turn; negative where the twist stiffens. From the solves of ``pretwist_rate``."""
+        h, plus, minus = self._pretwist_pair
+        cl = [0, 1, 2, 5]
+        J = [float(np.linalg.inv(np.linalg.inv(a.stiffness)[np.ix_(cl, cl)])[3, 3]) for a in (self, plus, minus)]
+        return (J[0] - 0.5 * (J[1] + J[2])) / (h * h * J[0])
+
     @property
     def has_damping(self) -> bool:
         """True when a material of the mesh carries loss factors (``SolidMaterial.damping``)."""

@@ -37,6 +37,8 @@ Theory in [R9](../r/R9_pretwist_taper.md) section 3.10. New optional fields on `
   in the units of `stiffness` times m/rad. Built by `from_solid(pretwist_rate=True)` (two more solves), `None` otherwise, and
   always `None` on a thin-walled section.
 - `taper_in_fixed_axes`: the argument `with_pretwist` was given when it applied the rate.
+- `pretwist_softening`: `b` [m²] in $GJ/(1 + b k^2)$, the fall of the torsional stiffness of the section solved with a small
+  twist, which `with_pretwist` leaves out. It warns where `b k^2` is above 0.05.
 
 `with_pretwist(rate, taper_in_fixed_axes=None)` uses the rate where the section has one. A section without one gives the same
 numbers as before. What a beam code has to know:
