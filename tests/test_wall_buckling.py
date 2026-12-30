@@ -1,6 +1,8 @@
 # tests/test_wall_buckling.py
 """Local buckling of a section's walls by finite strips (R19)."""
 
+import warnings
+
 import numpy as np
 import pytest
 import scipy.linalg as sla
@@ -210,6 +212,24 @@ def test_springs_behind_a_cored_wall_warn():
         wall_buckling(_box(lam=laminate), [-1e5, 0, 0, 0, 0, 0], longest=1.0, springs={1: 1e7})
     with pytest.raises(ValueError, match="not in the section"):
         wall_buckling(_box(), [-1e5, 0, 0, 0, 0, 0], longest=1.0, springs={9: 1e7})
+
+
+def test_springs_outside_their_range():
+    # the box is 0.388 m deep between its lines: 15 times 26 mm; half-waves up to 8 depths are 3.1 m
+    load, half_space = [-1e5, 0, 0, 0, 0, 0], lambda a: np.pi * 60e6 / (2 * (1 - 0.3**2) * a)
+    with pytest.raises(ValueError, match="wall thicknesses deep"):
+        wall_buckling(_box(t=0.03), load, longest=1.0, springs={1: half_space})
+    for turn in (0.0, 0.5):
+        with pytest.raises(ValueError, match="longest is 8.25 times"):
+            wall_buckling(_box(turn=turn), load, longest=3.2, springs={1: half_space})
+    wall_buckling(_box(t=0.03), load, longest=3.2)                                  # neither without springs
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        inside = wall_buckling(_box(), load, longest=3.0, springs=dict.fromkeys(range(1, 5), half_space))
+        wall_buckling(_box(), load, longest=3.2, hold_joints=True, springs=dict.fromkeys(range(1, 5), half_space))
+    assert inside.half_wavelength < 0.388
+    with pytest.warns(UserWarning, match="times the section's depth"):
+        wall_buckling(_box(), load, longest=1.0, shortest=0.5, springs={1: half_space})
 
 
 def test_webs_on_foam_warn():

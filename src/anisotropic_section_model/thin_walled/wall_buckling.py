@@ -42,6 +42,10 @@ HELD: Tuple[str, ...] = ("u", "y", "z", "turn", "lean")
 #: walls that meet within this angle [deg] run on into each other: one lean along the beam
 RUN_ON = 15.0
 
+#: where springs were tested against a real foam core (R19 section 3.5): the least depth of the section over the thickness of a wall
+#: with springs, and the longest half-wave over the depth
+SPRING_DEPTH, SPRING_WAVE = 15.0, 8.0
+
 _XG, _WG = np.polynomial.legendre.leggauss(4)
 _XI, _WT = 0.5 * (1.0 + _XG), 0.5 * _WG
 _NODES3 = np.array([0.0, 1.0, 1.0 / 3.0, 2.0 / 3.0])      # ends first, then the inside
@@ -343,6 +347,16 @@ def _joints(section) -> List[int]:
     return out
 
 
+def _depth(section) -> float:
+    """The section's least extent over all directions."""
+    P = np.array(list(section.points.values()), dtype=np.float64)
+    i, j = np.triu_indices(len(P), 1)
+    d = P[j] - P[i]                                       # the least extent is square to a line through two points
+    d = d[np.linalg.norm(d, axis=1) > 0.0]
+    n = np.column_stack([-d[:, 1], d[:, 0]]) / np.linalg.norm(d, axis=1)[:, None]
+    return float(min(np.ptp(P @ x) for x in n))
+
+
 def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, longest: Optional[float] = None,
                   shortest: Optional[float] = None, hold_joints: bool = False,
                   springs: Optional[Mapping[int, Union[float, Callable[[float], float]]]] = None,
@@ -367,6 +381,9 @@ def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, 
     springs : mapping wall id -> float or callable, optional
         What fills the section behind a wall, as a stiffness per area [N/m^3] or a function of the half-wavelength
         (R19 section 3.5). Not for a core that is in the wall's laminate already: that would count it twice.
+        A spring holds a wall to the ground, which foam between two walls does not, so the load can come out far too
+        high. An error where the section is less deep than ``SPRING_DEPTH`` thicknesses of a wall with springs, or, unless
+        ``hold_joints``, where ``longest`` is over ``SPRING_WAVE`` depths. A warning where the half-wave found is longer than the depth.
     strips_per_wall : int, optional
     pressure : PressureResponse, optional
         Fluid pressure on this section (``ThinWalledSectionAnalysis.pressure``). It grows with the section forces: the load
@@ -388,6 +405,17 @@ def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, 
     unknown = sorted(set(springs) - {w.wall_id for w in section.walls})
     if unknown:
         raise ValueError(f"springs given for walls that are not in the section: {unknown}")
+    depth = _depth(section) if springs else np.inf
+    if springs:
+        thickest = max(laminates[w.laminate_id].thickness for w in section.walls if w.wall_id in springs)
+        if depth < SPRING_DEPTH * thickest * (1.0 - 1e-9):
+            raise ValueError(f"the section is {depth / thickest:.3g} wall thicknesses deep, and springs are too stiff for the foam in a section "
+                             f"under {SPRING_DEPTH:g}: the buckling load can be several times too high (R19 section 3.5). Leave the springs "
+                             "out, which is safe, or model the foam")
+        if not hold_joints and longest > SPRING_WAVE * depth * (1.0 + 1e-9):
+            raise ValueError(f"longest is {longest / depth:.3g} times the section's depth: over {SPRING_WAVE:g}, springs hold a filled section "
+                             "that would bend as a whole, and the buckling load can be several times too high (R19 section 3.5). Search up to "
+                             f"{SPRING_WAVE * depth:.4g} with springs, and longer half-waves without them, which is safe")
 
     f = np.asarray(forces, dtype=np.float64)
     number: Dict[int, int] = {pid: i for i, pid in enumerate(section.points)}
@@ -430,4 +458,8 @@ def wall_buckling(analysis: "ThinWalledSectionAnalysis", forces: npt.ArrayLike, 
         def behind(half_wave: float) -> Array:
             got = {i: float(k(half_wave)) if callable(k) else float(k) for i, k in springs.items()}
             return np.array([got.get(i, 0.0) for i in ids])
-    return Strips(nodes, ends, stiffness, shear, wall_forces, held, behind, ids, push).lowest(longest, shortest)
+    found = Strips(nodes, ends, stiffness, shear, wall_forces, held, behind, ids, push).lowest(longest, shortest)
+    if np.isfinite(found.load_factor) and found.half_wavelength > depth * (1.0 + 1e-3):
+        warnings.warn(f"the half-wave found is {found.half_wavelength / depth:.3g} times the section's depth: opposite walls can then buckle the "
+                      "same way, which springs do not know, and the buckling load can be too high (R19 section 3.5)", UserWarning, stacklevel=2)
+    return found

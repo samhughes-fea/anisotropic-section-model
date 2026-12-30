@@ -124,6 +124,27 @@ $$
 which is why a spring can be a function of $a$. The caller chooses it. Foam that is a layer of the wall's
 laminate is in $\mathbf{ABD}$ and $\mathbf S$ already and must not be given again as a spring; a wall with both warns.
 
+**Range of use.** A spring holds a wall to the ground. Foam between two walls does not: they can buckle the same way, and
+the foam between them then resists little. Springs can therefore be far on the unsafe side. They were compared with foam
+modelled as a solid that is glued to the walls and moves in the same wave, on made-up two-cell boxes 30 to 200 mm deep with solid
+glass or carbon skins of 3 to 8 mm and foam of 20, 60 and 180 MPa. With (R19.7) behind every wall and on both sides of the
+inner web, the load factor was off by:
+
+| Section and half-wave found | Compression, shear or both | Bending, torque | `wall_buckling` |
+|---|---|---|---|
+| At least 15 skin thicknesses deep, half-wave up to the depth | 0 to 13 % low | 14 to 30 % low | runs |
+| The same, half-wave of 1 to 2 depths | 3 % low to 16 % **high** | 22 to 30 % low | warns |
+| The same, `longest` over 8 depths | up to 3.4 times the right load at 20 depths | bending up to 1.8 times | error |
+| 10 skin thicknesses deep (30 mm) | 14 to 250 % **high** | bending 9 to 79 % **high** | error |
+
+- The depth is the section's least extent, and it counts against the skin's thickness: a section and its buckles scaled together
+  keep their load factor. Where foam is thinner than that, near a trailing edge, these numbers do not hold.
+- Over long half-waves a filled section bends as a whole, which springs forbid. `hold_joints` leaves that motion out, so it
+  has no such limit on `longest`.
+- A constant spring (the foam's confined modulus over half the depth) was worse: up to 60 % high at 1 to 2 depths.
+- Leaving the springs out is always safe. The reference is checked against closed forms for a deep foam layer (0.01 %), not against
+  another code, and covers rectangular cells only.
+
 ### 3.6 Which wavelength
 
 The lowest load over all wavelengths is the answer only for a plate with held edges. A section's load goes on
@@ -184,7 +205,8 @@ section forces (`thin_walled.end_thrust`).
 - Webs that stand on foam have wrong shear forces in the section itself (D6 TW-016); the check warns.
 - Free edges of a sandwich wall, and very short waves, are at the limit of FSDT.
 - No thermal or residual wall forces yet.
-- Foam springs (section 3.5) are checked against the closed form only, not against a real foam core between two walls.
+- Foam springs can be far on the unsafe side outside the range of section 3.5. `wall_buckling` refuses or warns there; `Strips`
+  does not know the section and does neither.
 
 ## 7. Verification
 
@@ -210,4 +232,5 @@ pyCUFSM takes one orthotropic layer and no shear flow, so the couplings of a lam
 Under shear the foam-cored box is 20 % below shell-fem, for the reason in section 3.6; the test holds that number, not an agreement.
 
 The checks are in `tests/test_wall_buckling.py` and `tests/test_benchmark_wall_buckling_ribs.py`. None is a comparison with
-measurements. Not checked: foam springs behind a real foam core, and curved skins drawn in flat pieces under bending or shear.
+measurements. Not checked: foam springs in cells that are not rectangular, and curved skins drawn in flat pieces under compression, bending or shear.
+The comparison of springs with solid foam (section 3.5) is not in the tests yet.
