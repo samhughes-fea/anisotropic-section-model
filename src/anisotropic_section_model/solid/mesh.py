@@ -439,7 +439,8 @@ class SectionMesh:
     @classmethod
     def from_thin_walled(cls, section, laminates: Mapping[int, Any], elements_along: int = 8,
                          rows_per_ply: int = 1, materials: Optional[Mapping[object, SolidMaterial]] = None,
-                         junctions: str = "auto", fixed_surfaces: Optional[Mapping[int, str]] = None) -> "SectionMesh":
+                         junctions: str = "auto", fixed_surfaces: Optional[Mapping[int, str]] = None, *,
+                         accept_overlap: bool = False) -> "SectionMesh":
         """Mesh the walls of a ``thin_walled.MidlineGeometry`` with ``WallLaminate`` s.
 
         Each wall is a strip from its start point to its end point, its plies stacked from
@@ -478,8 +479,8 @@ class SectionMesh:
 
         Walls that come closer together than they are thick away from their joints, such as thick skins
         behind a sharp edge, lie inside each other in the mesh. Where 0.1 % of the section's area or
-        more is there twice, a ``UserWarning`` names the walls and gives the share, and ``"butt"``
-        refuses the section from 1 % on: its walls run into each other where mitred ones do not.
+        more is there twice, a ``UserWarning`` names the walls and gives the share. From 1 % on the
+        section is refused, unless ``accept_overlap=True``, which leaves it at the warning.
 
         How the plies turn a corner is part of the section, not of the mesh. In a mitred corner
         the plies turn with the wall, as in a wound or wrapped box, so the angle between the
@@ -649,7 +650,7 @@ class SectionMesh:
                              'have one offset, or use junctions="butt" ("tie" where the walls are nearly in line), or for a '
                              'WallMesh corners="rigid"')
         check_strips(section, nodes, elements, strips, {w.wall_id: rows_per_ply * len(laminates[w.laminate_id].plies) for w in section.walls},
-                     junctions)
+                     junctions, accept_overlap)
         tie_points: List[Tuple[int, int, float, float]] = []
         order = {pid: f.tied for pid, f in feet.items()}
         if junctions != "tie":
