@@ -36,7 +36,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.solid.drawn_pieces import slid_section, wall_runs
+from anisotropic_section_model.solid.drawn_pieces import short_of_room, slid_section, wall_runs
 from anisotropic_section_model.solid.elements import n_nodes, quadrature, shape
 from anisotropic_section_model.solid.material import AnySolidMaterial, SolidMaterial, material_from_card
 from anisotropic_section_model.solid.mesh_overlap import check_strips
@@ -1271,6 +1271,10 @@ def _footed(at, rows: np.ndarray, elements_along: int, first, last):
     return footed
 
 
+#: how often the points of a bent wall are slid again before a foot whose wall still has no room is left to the ties
+_TURNS = 10
+
+
 def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Tuple[Any, Dict[int, _Foot], List[int]]:
     """``(section, feet, tied)``. ``feet`` is ``{section point: _Foot}`` of the joints meshed with a wall standing on another's face:
 
@@ -1334,27 +1338,44 @@ def _wall_feet(section, laminates, corners, rows_per_ply: int) -> Tuple[Any, Dic
 
     runs = wall_runs(section, corners)
 
-    def strips(w) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Where the wall's strip starts and stops on every row, along it from its start, and the rows."""
-        a, b = (np.asarray(p, dtype=float) for p in section.endpoints(w))
-        length = float(np.linalg.norm(b - a))
-        t = (b - a) / length
-        offsets = rows_of(w.laminate_id)
-        rows = range(len(offsets))
-        ends = [None if f is None else np.array([(f.lines(w.wall_id, rows_of)[-1](j) - a) @ t for j in rows])
-                for f in (feet.get(w.start), feet.get(w.end))]
-        return (np.zeros(len(rows)) if ends[0] is None else ends[0],
-                np.full(len(rows), length) if ends[1] is None else ends[1], offsets)
+    def cuts(sec, on: Mapping[int, _Foot], w) -> Tuple[np.ndarray, np.ndarray]:
+        """How far the wall's strip stops short of its start and of its end on every row, with the feet ``on`` them."""
+        a, b = (np.asarray(p, dtype=float) for p in sec.endpoints(w))
+        t = (b - a) / np.linalg.norm(b - a)
+        rows = range(len(rows_of(w.laminate_id)))
+        out = [np.zeros(len(rows)) if pid not in on else
+               np.array([(on[pid].lines(w.wall_id, rows_of)[-1](j) - p) @ (sign * t) for j in rows])
+               for pid, p, sign in ((w.start, a, 1.0), (w.end, b, -1.0))]
+        return out[0], out[1]
 
-    while True:                                  # a foot left to the ties gives the walls beside it their length back
+    turns = 0
+    deep = {w.wall_id: cuts(section, feet, w) for w in section.walls}
+    while True:
+        def strips(w) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+            """Where the wall's strip starts and stops on every row, along it from its start, and the rows."""
+            first, last = deep[w.wall_id]
+            return first, float(np.linalg.norm(np.subtract(*section.endpoints(w)))) - last, rows_of(w.laminate_id)
+
         slid, crowded = slid_section(section, runs, strips)
-        if not crowded & set(feet):
-            if slid is not section:              # a piece between slid points of a bent wall has turned a little
-                feet = {pid: _Foot(slid, laminates, pid, *stands[pid], rows_of) for pid in feet}
-            return slid, feet, sorted(tied)
-        for pid in crowded & set(feet):
+        left = crowded & set(feet)
+        if not left:
+            if slid is section:
+                return section, feet, sorted(tied)
+            # a piece between slid points of a bent wall has turned a little, and its feet with it
+            moved = {pid: _Foot(slid, laminates, pid, *stands[pid], rows_of) for pid in feet}
+            now = {w.wall_id: cuts(slid, moved, w) for w in section.walls}
+            left = short_of_room(slid, runs, now, {w: rows_of(section.wall(w).laminate_id) for w in now}) & set(feet)
+            if not left:
+                return slid, moved, sorted(tied)
+            if turns < _TURNS:                   # slide them again, by what the feet take now
+                turns += 1
+                deep = {k: (np.maximum(a, now[k][0]), np.maximum(b, now[k][1])) for k, (a, b) in deep.items()}
+                continue
+        for pid in left:                         # a foot left to the ties gives the walls beside it their length back
             del feet[pid]
             tied.append(pid)
+        turns = 0
+        deep = {w.wall_id: cuts(section, feet, w) for w in section.walls}
 
 
 def _interfaces(lam) -> np.ndarray:

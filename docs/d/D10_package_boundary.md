@@ -9,7 +9,8 @@ section, with no span coordinate, element connectivity or mesh of the beam.
 | 6 × 6 Timoshenko stiffness, 4 × 4 classical, rigid-section mass | elements, shape functions, kinematics |
 | shear, tension and mass centres; second-order terms (polar, Wagner) | Ke, Kg, Fe integration at its Gauss points |
 | warping (Benscoter), third-order and GBT section matrices | assembly, supports, loads |
-| station modifiers: pretwist rate, curvature (Winkler), taper (Resal) coupling | static, nonlinear, eigen, buckling, harmonic, transient solves |
+| station modifiers: pretwist rate, curvature (Winkler), taper (Resal) coupling | static, nonlinear, eigen, harmonic, transient solves; buckling of the blade as a beam |
+| local buckling of one section's walls, the half-wavelength scanned as a number ([0009](../decisions/0009-modelling-scope.md)) | buckling along the span, the GBT signature curve |
 | stress recovery, ply stresses, failure exposures (`SectionStrength`) | ply checks along the beam and load-case envelopes (`ply_strength.txt`) |
 | layup derivatives of the section (`dD`, `dM`) and of its ply stresses and exposures at fixed section forces (`SectionStrength.derivative`) | adjoint sensitivities of beam responses; how section forces change with the layup; aggregating exposure derivatives over points, stations and load cases |
 | builders: walls + laminates, 2D meshes, geometry-kernel cuts, isotropic constants, 6 × 6 tables (`from_matrices`) | job input: `section.txt`, `element_section.txt`, `section_matrix.txt`, `section_taper.txt` ... |

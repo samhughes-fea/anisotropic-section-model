@@ -374,6 +374,8 @@ class ThinWalledSectionAnalysis:
         #: the section as it was given; ``section`` has the pieces of a wall slid onto its own material
         #: (``junctions="faces"``, ``thin_walled.junctions.trimmed_walls``)
         self._drawn = section
+        #: the joints it shares with its neighbours along a beam (``_joined_as``)
+        self._shared: Optional["Joints"] = None
         #: the breaks, stands and foot nodes given by another station (``_joined_as``)
         self._joints_of: Optional[Tuple[Dict, Dict, Dict]] = None
         if junctions == "faces":
@@ -522,6 +524,7 @@ class ThinWalledSectionAnalysis:
 
         c = type(self)(self._drawn, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
         c.section, c._ends, _ = trimmed_walls(self._drawn, self.laminates, joints)
+        c._shared = joints
         sec = c.section
         if other is None:
             c._build_dofs()
