@@ -678,10 +678,8 @@ class SectionStrength:
                     a, _ = geometry.endpoints(w)
                     t = geometry.tangent(w)
                     if hasattr(resp, "pressure_at"):
-                        def pressed(ss, resp=resp):
-                            return resp.law_strains_at(wid, ss), resp.law_strain_rates_at(wid, ss)
-
-                        st = wall_point_stress(lam, pressed, wid, float(s), pos, span, analysis.hoop, points_per_ply,
+                        pressed, on = resp._field_about(wid, float(s))
+                        st = wall_point_stress(lam, pressed, wid, float(s), pos, on, analysis.hoop, points_per_ply,
                                                pressure=resp.pressure_at(wid, float(s)))
                         load_blocks[key] = _ply_rows(st)
                         continue

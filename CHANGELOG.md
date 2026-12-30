@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- Pressure on thin walls with foam in the cells (`fill=`, unreleased) holds the skin over the whole thickness of a web, not at its middle, and takes the shear through a wall from the elements it is solved on (D6 TW-018). Beside the foot of a web thicker than the skin, the skin's bending stress was up to 62 % too low; it is now within 6 % of the 2D section's on isotropic boxes, and higher on laminated ones. Nothing changes without `fill=` (#673) (#PRN).
 - A 2D mesh with a wall shorter than its stack that is tied at both ends can be solved whatever the order of its walls, and so can its thickness derivatives (D6 SM-054). Some orders stopped with "tied node N is itself a master of another tie" (#659) (#666).
 - `SectionMesh.from_thin_walled` mitres corners of two walls whose laminates have different offsets (D6 SM-048, #622), and ties them where the walls turn by less than 17 degrees. Such a section is no longer refused, and `WallMesh` with `corners="straining"` works on it. One body drawn on two sets of lines gives one mesh. Other meshes do not change (#624).
 - `SectionMesh.from_thin_walled` meshes a blunt trailing edge that is shorter than its skin is thick (D6 SM-052). It refused such sections as "inverted or degenerate", depending on the number of plies and elements. No section that was meshed before changes (#650) (#651).

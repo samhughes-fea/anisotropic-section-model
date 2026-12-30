@@ -1115,6 +1115,19 @@ made symmetric and free of rigid movements, with $\mathbf L$ the pieces' lengths
 bends on foam over about $(2D/E_f)^{1/3}$, so the walls round it are split to follow that. The foam's own axial stiffness is
 left out, as it is from the section's stiffness.
 
+*Joints beside foam.* The foam ends at the faces of a web, and the skin over the web's thickness stands on the web. It bends most where it leaves the web, so a skin
+held at the web's middle only has lost most of that where its bending length is shorter than the web is thick (D6 TW-018). Where two walls round a filled cell turn by
+45 to 135 degrees, the parts of them between that point and the foam's edge therefore do not bend round the section. At the foot of a web the skin still turns a little in the material
+under it. A linear bending stress of moment $M$ on the edge of an isotropic half plane turns its own strip of thickness $t$ by
+
+$$
+\theta = \frac{18}{\pi}\frac{(1-\nu^2) M}{E t^2} = \frac{M}{D}\,\frac{3t}{2\pi},
+\tag{R2.41}
+$$
+
+the mean that does the work of $M$, from $\iint_{-1/2}^{1/2} x\xi\ln|x-\xi|\,dx\,d\xi = -1/16$ in Flamant's solution. So the last $3t/2\pi$ before the foam bends as well. At a corner of two walls there is no such body, and nothing of
+the joint bends. Inside a joint the wall reads the strains at its face. Without `fill` nothing of this applies: a hollow section's moments are those of a frame on its mid-lines, which are larger.
+
 **Limiting cases.** A ring has the hoop force $pR$. A rectangular box of one wall thickness has the corner moment $p(a^3+b^3)/12(a+b)$.
 Both come out to round-off.
 
@@ -1246,11 +1259,11 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   thickness: with [45/−45]s walls the twist is zero against 2.6e-4 rad/m at 1 bar, with [0/45] it is 65 % too large. The hoop stresses on those boxes are
   within 4 %. The cells are hollow unless `fill=` is given. With it, on a glass box of 0.6 m x 0.2 m with two webs, solid caps and 8 mm skins, the largest
   ply exposure under pressure alone away from the joints is 0.056 where the 2D section has 0.050 (foam of 60 MPa; hollow: 0.49), 0.146 for 0.133 at 20 MPa and
-  0.016 for 0.013 at 150 MPa. Within a web thickness of a web's face the answer turns on how far
-  the wall bends on the foam, $(2D/E_f)^{1/3}$ (12 mm for a 4 mm skin on 60 MPa), against the web's thickness, here 8 mm. Where it is longer the largest exposure there is 1.2 to 1.8 times the 2D
-  section's, on the safe side. **Where it is shorter it is on the unsafe side:** 0.12 for 0.19 with 2 mm skins on 60 MPa and 0.05 for 0.08 on 150 MPa, because the walls' joint is on the mid-lines,
-  inside the web, and the bending has died out at its face. Between one and two web thicknesses from the face it is up to 40 % low with 4 mm skins and 50 % with 2 mm, at exposures under 0.09, and beside a web on a cap 16 mm thick up to 4 times low, at under 0.08.
-  Further away it is within 10 % or on the safe side. The foam's own stresses and its crushing need the 2D section, and so do stresses inside a
+  0.016 for 0.013 at 150 MPa. At the face of a web the skin's bending stress is within
+  6 % of the 2D section's on boxes of one isotropic material, with skins of 2 to 8 mm and webs of 8 and 24 mm, and at the corners of the box up to 20 % high. Laminated skins turn more in the joint than (R2.41)
+  allows, so there the largest exposure is on the safe side: 0.23 for 0.16 with 4 mm glass skins on 50 MPa. On an aerofoil with two webs and solid caps
+  the largest at the webs' feet is 0.19 for 0.18 (4 mm skins) and 0.18 for 0.16 (2 mm skins on 16 mm webs), and in the webs 0.055 for 0.060 and 0.047 for 0.035. The very end of a
+  web is up to 13 % low, where the 2D section has the notch between web and skin; so are single points of a cap within half a millimetre of that notch. The foam's own stresses and its crushing need the 2D section, and so do stresses inside a
   corner or a web's foot. The response is linear: a flat wall that moves by more than about half its thickness also stretches, and is then stiffer than this. The walls stay where they are drawn: pressure that grows as they flatten under bending, and buckling, are left out. Not with
   `junctions="faces"`, a rigid section, or a curved or twisted beam; no layup derivatives.
 - **Rigid corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall
