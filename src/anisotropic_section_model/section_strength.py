@@ -646,7 +646,6 @@ class SectionStrength:
 
             return field
 
-
         rows: List[Array] = []
         plan: List[Tuple[int, float, Tuple[float, float], List[int]]] = []
         meta: Dict[str, list] = {"wall": [], "ply": [], "position": [], "n": [], "names": [], "strength": []}
