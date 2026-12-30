@@ -90,10 +90,12 @@ def strip_overlaps(nodes, elements, strips: Mapping[int, Sequence[int]], rows: M
     low, high = (np.array([f(f(quads[w], axis=0), axis=0) for w in walls]) for f in (np.min, np.max))
     out: Dict[Tuple[int, int], float] = {}
     for i, wall in enumerate(walls):
-        near = np.flatnonzero(np.all((low[i + 1:] < high[i]) & (high[i + 1:] > low[i]), axis=1)) + i + 1
+        close = np.all((low[i + 1:] < high[i]) & (high[i + 1:] > low[i]), axis=1)
         a = quads[wall]
         a0, a1 = a.min(axis=1), a.max(axis=1)
-        for j in near:
+        for j in range(i + 1, len(walls)):
+            if not close[j - i - 1]:
+                continue
             mine = np.flatnonzero(np.all((a0 < high[j]) & (a1 > low[j]), axis=1))
             b = quads[walls[j]]
             b0, b1 = b.min(axis=1), b.max(axis=1)
