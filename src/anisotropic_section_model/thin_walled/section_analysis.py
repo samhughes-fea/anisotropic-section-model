@@ -367,6 +367,9 @@ class ThinWalledSectionAnalysis:
         if junctions not in JUNCTION_OPTIONS:
             raise ValueError(f"junctions must be one of {JUNCTION_OPTIONS}, got {junctions!r}")
         self.junctions = junctions
+        from anisotropic_section_model.thin_walled.junctions import webs_on_foam
+
+        webs_on_foam(section, self.laminates, warn=True)
         #: the section as it was given; ``section`` has the pieces of a wall slid onto its own material
         #: (``junctions="faces"``, ``thin_walled.junctions.trimmed_walls``)
         self._drawn = section
