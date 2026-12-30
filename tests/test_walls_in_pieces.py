@@ -433,3 +433,67 @@ def test_a_wall_left_without_material_is_refused():
     joints = shared_joints([(section, thin)], 0)
     with pytest.raises(ValueError, match=r"walls \[2, 4\] have no material"):
         trimmed_walls(section, thick, joints)
+
+
+@pytest.mark.parametrize("sliver", [1e-3, 1e-5, 1e-7])
+def test_a_piece_that_keeps_almost_no_length(sliver):
+    """A point drawn ``sliver`` metres from a sharp corner: the first piece reaches back to the corner and keeps that much
+    material, 0.3 to 3e-5 of its length. The plain section is the reference for stiffness, derivative and stresses, those in the
+    piece too."""
+    from anisotropic_section_model.solid import solid_section_derivative
+    from anisotropic_section_model.thin_walled import SaintVenantRecovery
+
+    lam = {1: WallLaminate([make_ply(GLASS, 3e-3, a) for a in (45, -45, -45, 45)], offset=6e-3)}
+    corners = np.array([(0.0, 0.0), (0.4, -0.08), (0.4, 0.10)])
+
+    def drawn(d):
+        points = {k + 1: tuple(p) for k, p in enumerate(corners)}
+        if not d:
+            return MidlineGeometry(points, [MidlineWall(k, k, k % 3 + 1, 1) for k in (1, 2, 3)])
+        points.update({4: tuple(d * corners[1] / np.hypot(*corners[1])), 5: tuple(d * corners[2] / np.hypot(*corners[2]))})
+        return MidlineGeometry(points, [MidlineWall(k + 1, *w, 1) for k, w in enumerate([(1, 4), (2, 3), (5, 1), (4, 2), (3, 5)])])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        one, many = (_faces(drawn(d), lam) for d in (0.0, sliver))
+        walls = [SolidSectionAnalysis(WallMesh.from_thin_walled(drawn(d), lam, junctions="faces", elements_along=4)) for d in (0.0, sliver)]
+    lo, hi = many.wall_span(1)
+    assert 0.0 < hi - lo < sliver and lo > 0.02
+    _close(many.stiffness, one.stiffness, 1e-9)
+    _close(walls[1].stiffness, walls[0].stiffness, 1e-4)
+    param = LayupParameter(1, 0, "thickness")
+    for derivative, pair, tol in ((_engine_section_derivative, (many, one), 1e-5), (solid_section_derivative, walls[::-1], 1e-3)):
+        a, b = (np.asarray(derivative(an, param).stiffness) for an in pair)
+        np.testing.assert_allclose(a, b, atol=tol * np.abs(b).max())
+    forces = [1e5, 2e4, 3e4, 4e3, 5e3, 3e3]
+    for part in (0.1, 0.5, 0.9):
+        a, b = (SaintVenantRecovery(an).at(1, an.wall_span(1)[0] + part * (hi - lo), forces) for an in (many, one))
+        size = max(np.abs(p.stress_wall).max() for p in b.plies)
+        for p, q in zip(a.plies, b.plies):
+            np.testing.assert_allclose(p.stress_ply, q.stress_ply, atol=1e-8 * size)
+            for name in ("tau_xn", "tau_sn", "sigma_nn"):          # what the shortest walls leave out (D6 TW-008)
+                np.testing.assert_allclose(getattr(p, name), getattr(q, name), atol=1e-2 * size)
+    a, b = (np.abs([p.stress for p in an.point_stresses(forces)]).max(axis=0) for an in walls[::-1])
+    np.testing.assert_allclose(a, b, rtol=5e-3)
+
+
+def _curling(n):
+    """Two skins that leave a sharp edge at 35 and 14 degrees and curl on to 20 and 8 on a 0.12 m radius, in ``n`` pieces, then run straight."""
+    turn = np.radians(np.linspace(35.0, 20.0, n + 1))
+    p = 0.12 * np.stack([-np.sin(turn), np.cos(turn)], axis=1)
+    p = p - p[0]
+    for length in (0.15, 0.30):
+        p = np.vstack([p, p[-1] + length * np.array([np.cos(turn[-1]), np.sin(turn[-1])])])
+    ring = np.vstack([p, (p * [1.0, -0.4])[:0:-1]])
+    return MidlineGeometry({i + 1: tuple(q) for i, q in enumerate(ring)},
+                           [MidlineWall(i + 1, i + 1, (i + 1) % len(ring) + 1, 1) for i in range(len(ring))])
+
+
+def test_pieces_share_a_wall_as_they_are_drawn():
+    """The cut takes the whole curl and part of the long straight piece behind it. Shared evenly, that piece gave half its
+    length to the curl's, whose points left the curve: the mass and the stiffness then changed with the number of pieces, by
+    up to 0.35 % and 0.8 % here, though no wall was turned round."""
+    lam = {1: WallLaminate([make_ply(GLASS, 4e-3, a) for a in (45, -45, -45, 45)], offset=-8e-3)}
+    few, many = (_faces(_curling(n), lam) for n in (6, 24))
+    assert few.mass_properties["m"] == pytest.approx(many.mass_properties["m"], rel=5e-4)
+    _close(few.stiffness, many.stiffness, 1.5e-3)
