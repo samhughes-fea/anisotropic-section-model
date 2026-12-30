@@ -22,6 +22,7 @@ requests.
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-018](#tw-018) | thin-walled | `pressure(fill=)` read the skin's stresses up to 62 % too low at the foot of a web thicker than the skin | Fixed | #674 | Unreleased |
 | [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
 | [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
@@ -399,6 +400,38 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-018
+
+**Status:** Fixed in #674, found 2026-12-30 ([#673](https://github.com/samhughes-fea/anisotropic-section-model/issues/673)) by comparing the foam fill of #665 with the 2D section.
+
+**Affected versions.** Commits 9bc9753 (#665) to the fix. No release, and nothing without `fill=`.
+
+**Symptom.** With foam in the cells, pressure bent the skin too little beside a web, without a warning. Bending stress of a 4 mm aluminium skin on foam of 60 MPa at the web's face, 1 bar:
+
+| web | 2D section | before | fixed |
+|---|---|---|---|
+| 8 mm | 19.9 MPa | 16.5 MPa | 19 MPa |
+| 24 mm | 20.4 MPa | 9.5 MPa | 20 MPa |
+
+On a made-up aerofoil with 2 mm skins on 16 mm webs the largest ply exposure at the webs' feet was 0.08 where the 2D section has 0.16. The web's own stress at its foot was up to half too low. The shear stress through a skin
+hung on the number of elements the wall is drawn in: up to 1.8 times too low.
+
+**Evidence.** The script in #673.
+
+**Root cause.** Two. The walls' joint is one point on their mid-lines and the foam ends at the web's face, so the skin over the web's thickness hung free between them. Its bending dies out over $(2D/E_f)^{1/3}$, so
+at the web's face much of it had gone. And the pressure is solved on walls split finely round the foam, while the stress recovery took the rates along the wall from one polynomial over the element as drawn.
+
+**Fix.** The part of a wall inside a joint beside foam does not bend round the section, but for the last $3t/2\pi$ at a web (R2 section 3.22), and reads the strains at the joint's face, so that evenly spaced points
+do not miss the largest. The recovery takes the rates on the elements that were solved.
+
+**Stored results.** None.
+
+**Why the tests missed it.** The box of the comparison with the 2D section had walls and web of one thickness, 8 mm, that bend on the foam over 34 mm, and it compared bending and not shear.
+
+**Similar code.** Hollow walls under pressure are frames on their mid-lines, whose moment at the joint's middle is above the one at its face: safe, and not changed. Local wall buckling refuses `fill=`.
+
+**Regression tests.** `tests/test_foam_fill.py`: `test_skin_at_the_face_of_a_thick_web_against_the_2d_section`, `test_a_skin_in_short_pieces_over_the_web`, `test_shear_through_the_skin_on_unsplit_walls`.
 
 ### TW-015
 

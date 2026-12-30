@@ -11,6 +11,7 @@ from anisotropic_section_model.solid.structured import Patch
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.foam_fill import _cells, _edge, _edge_stiffness, _pieces
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
+from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery
 
 E, NU, P = 70e9, 0.3, 1e5
 ALU = card_from_constants(E, E, E / 2 / (1 + NU), NU, E / 2 / (1 + NU), E / 2 / (1 + NU), 2700.0)
@@ -18,13 +19,20 @@ GLASS = create_default_library().get("E-glass/epoxy")
 FOAM = SolidMaterial.isotropic(E=60e6, nu=0.3, rho=100.0)
 
 
-def _box(t=0.008, a=0.4, b=0.2, n_sub=1):
-    """An aluminium box, ``a`` x ``b`` outside, with a web off its middle."""
+def _box(t=0.008, a=0.4, b=0.2, n_sub=1, t_web=None, beside=()):
+    """An aluminium box, ``a`` x ``b`` outside, with a web off its middle, of ``t_web`` if given. The top wall may be drawn with
+    more points, ``beside`` the web's middle."""
     y, z, w = (a - t) / 2, (b - t) / 2, 0.05
     points = {1: (-y, -z), 2: (w, -z), 3: (y, -z), 4: (y, z), 5: (w, z), 6: (-y, z)}
     ends = [(1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 1), (2, 5)]
-    g = MidlineGeometry(points, [MidlineWall(k, i, j, 1) for k, (i, j) in enumerate(ends, start=1)])
-    return ThinWalledSectionAnalysis(g, {1: WallLaminate([make_ply(ALU, t, 0.0)])}, n_sub=n_sub)
+    if beside:                                                    # wall 5 keeps its far end, the new ones follow the web
+        points |= {10 + i: (w - d, z) for i, d in enumerate(sorted(beside))}
+        chain = [5, *(10 + i for i in range(len(beside)))]
+        ends[4] = (chain[-1], 6)
+        ends += list(zip(chain, chain[1:]))
+    g = MidlineGeometry(points, [MidlineWall(k, i, j, 2 if k == 7 else 1) for k, (i, j) in enumerate(ends, start=1)])
+    laminates = {1: WallLaminate([make_ply(ALU, t, 0.0)]), 2: WallLaminate([make_ply(ALU, t_web or t, 0.0)])}
+    return ThinWalledSectionAnalysis(g, laminates, n_sub=n_sub)
 
 
 def _tail(n_sub=1):
@@ -74,12 +82,13 @@ def test_ring_shares_the_pressure_with_its_foam():
     assert foam_share + wall_share == pytest.approx(P, rel=0.01)
 
 
-def _filled_mesh(t=0.008, a=0.4, b=0.2, w=0.05):
+def _filled_mesh(t=0.008, a=0.4, b=0.2, w=0.05, t_web=None):
     """The box of ``_box`` with its two cells full, in 2D."""
-    ys = [np.linspace(-a / 2, -a / 2 + t, 3), None, np.linspace(w - t / 2, w + t / 2, 3), None, np.linspace(a / 2 - t, a / 2, 3)]
+    f = (t_web or t) / 2
+    ys = [np.linspace(-a / 2, -a / 2 + t, 3), None, np.linspace(w - f, w + f, 3 if t_web is None else 7), None, np.linspace(a / 2 - t, a / 2, 3)]
     grade = lambda p, q, n: p + (q - p) * 0.5 * (1 - np.cos(np.pi * np.arange(n + 1) / n))  # noqa: E731
     ys[1], ys[3] = grade(ys[0][-1], ys[2][0], 16), grade(ys[2][-1], ys[4][0], 12)
-    zs = [np.linspace(-b / 2, -b / 2 + t, 3), grade(-b / 2 + t, b / 2 - t, 14), np.linspace(b / 2 - t, b / 2, 3)]
+    zs = [np.linspace(-b / 2, -b / 2 + t, 3), grade(-b / 2 + t, b / 2 - t, 14 if t_web is None else 22), np.linspace(b / 2 - t, b / 2, 3)]
     patches = []
     for j, z in enumerate(zs):
         for i, y in enumerate(ys):
@@ -119,6 +128,64 @@ def test_filled_box_against_the_2d_section(top_only):
     assert np.abs(bare).max() > 3.0 * size
 
 
+def _hoop(r, wall, s, t):
+    """Membrane and bending hoop stress at the face of an aluminium wall."""
+    e = r.law_strains_at(wall, s)
+    return E / (1 - NU**2) * (e[1] + NU * e[0]), E / (1 - NU**2) * (e[4] + NU * e[3]) * t / 2
+
+
+@pytest.mark.parametrize("t, t_web", [(0.004, 0.008), (0.004, 0.024)])
+def test_skin_at_the_face_of_a_thick_web_against_the_2d_section(t, t_web):
+    """code to code: the skin bends most at the web's face, whatever the web's thickness (D6 TW-018: 17 and 54 % low), and the
+    web's foot takes the pressure over its whole width."""
+    mesh = _filled_mesh(t=t, t_web=t_web)
+    edge = lambda y, z: abs(abs(y) - 0.2) < 1e-9 or abs(abs(z) - 0.1) < 1e-9  # noqa: E731
+    ref = SectionLoads(SolidSectionAnalysis(mesh)).response(SectionLoad.pressure(mesh, P, where=edge))
+    st = np.array([(y, z, s[1], s[2]) for _, y, z, s in ref.stresses])
+    r = _box(t=t, t_web=t_web).pressure(P, FOAM)
+    skin = st[(st[:, 1] > 0.1 - t) & (st[:, 0] < 0.05 - t_web / 2)]
+    for back in (0.0, t, 2 * t):
+        y0 = skin[np.argmin(abs(skin[:, 0] - (0.05 - t_web / 2 - back))), 0]
+        at = skin[abs(skin[:, 0] - y0) < 1e-9]
+        want = -np.polyfit(at[:, 1] - (0.1 - t / 2), at[:, 2], 1)[0] * t / 2
+        got = _hoop(r, 5, 0.05 - y0, t)[1]
+        assert 0.94 < got / want < 1.15
+    web = st[(abs(st[:, 0] - 0.05) < t_web / 2) & (abs(st[:, 1]) < 0.1 - t)]
+    z0 = web[np.argmin(abs(web[:, 1] - (0.1 - t - t_web))), 1]
+    row = web[abs(web[:, 1] - z0) < 1e-9]
+    want = np.tile([5.0, 8.0, 5.0], 6) @ row[np.argsort(row[:, 0]), 3] / 108.0      # Gauss weights of its six elements
+    assert _hoop(r, 7, z0 + 0.1 - t / 2, t_web)[0] == pytest.approx(want, rel=0.06)
+
+
+def test_a_skin_in_short_pieces_over_the_web():
+    """numerics: points of the skin inside the web's thickness, as a blade section's are drawn, change nothing."""
+    whole, pieces = (_box(t=0.004, t_web=0.024, beside=b).pressure(P, FOAM) for b in ((), (0.004, 0.009, 0.015, 0.03)))
+    assert set(pieces._buried) >= {8, 9, 10}                        # 8 and 9 whole, the web's face is in 10
+    size = abs(_hoop(whole, 5, 0.012, 0.004)[1])
+    for d, wall, s in ((0.0125, 10, 0.0035), (0.02, 11, 0.005), (0.05, 5, 0.02), (0.12, 5, 0.09)):
+        assert _hoop(pieces, wall, s, 0.004)[1] == pytest.approx(_hoop(whole, 5, d, 0.004)[1], abs=0.03 * size)
+
+
+def test_shear_through_the_skin_on_unsplit_walls():
+    """equations: the shear stress through a wall is that of its own bending, ``Q = dM/ds``, though the wall is drawn
+    in one element and bends over a tenth of it (D6 TW-018)."""
+    t, stiff = 0.004, SolidMaterial.isotropic(E=400e6, nu=0.3, rho=1.0)
+    D = E * t**3 / 12 / (1 - NU**2)
+    one, many = _box(t=t, n_sub=1), _box(t=t, n_sub=16)
+    ra, rb = one.pressure(P, stiff), many.pressure(P, stiff)
+    moment = lambda s: D * (ra.law_strains_at(5, s)[4] + NU * ra.law_strains_at(5, s)[3])  # noqa: E731
+    # at mid-depth, less the mean of the faces, where the foam's own shear acts
+    middle = lambda an, r, s: (lambda p: p[1].tau_23 - 0.5 * (p[0].tau_23 + p[2].tau_23))(  # noqa: E731
+        SaintVenantRecovery(an).at(5, s, np.zeros(6), pressure=r).plies)
+    size = abs(middle(many, rb, 0.0))
+    for s in (0.0, 0.004, 0.0065, 0.012, 0.03):
+        a = middle(one, ra, s)
+        assert a == pytest.approx(middle(many, rb, s), abs=0.05 * size)
+        if s > 0.002:
+            Q = (moment(s + 1e-5) - moment(s - 1e-5)) / 2e-5
+            assert abs(a) == pytest.approx(1.5 * abs(Q) / t, rel=1e-3)
+
+
 def test_the_answer_does_not_depend_on_the_elements():
     """numerics: walls drawn in one element are split round the foam."""
     a, b = (_box(n_sub=n).pressure(P, FOAM) for n in (1, 16))
@@ -128,10 +195,21 @@ def test_the_answer_does_not_depend_on_the_elements():
 
 
 def test_soft_foam_goes_to_the_hollow_section():
+    """The skin then spans hollow cells between joints that hold it: the bending moment falls by the same ``p s^2 / 2`` between
+    its faces, and is no more than on walls that bend up to the web's middle."""
     an = _box()
     soft, hollow = an.pressure(P, SolidMaterial.isotropic(E=1.0, nu=0.3, rho=1.0)), an.pressure(P)
-    for s in (0.0, 0.1, 0.2):
-        np.testing.assert_allclose(soft.law_strains_at(5, s), hollow.law_strains_at(5, s), rtol=1e-5, atol=1e-10)
+    a, b = (np.array([r.law_strains_at(5, s)[4] for s in (0.02, 0.1, 0.18)]) for r in (soft, hollow))
+    assert a @ [1, -2, 1] == pytest.approx(b @ [1, -2, 1], rel=1e-5)
+    assert np.abs(a - b).max() < 0.1 * np.abs(b).max()
+    # with no joint at the foam's edge it is the hollow section
+    n, R = 24, 0.2
+    points = {i: (R * np.cos(2 * np.pi * i / n), 0.6 * R * np.sin(2 * np.pi * i / n)) for i in range(n)}
+    g = MidlineGeometry(points, [MidlineWall(i, i, (i + 1) % n, 1) for i in range(n)])
+    an = ThinWalledSectionAnalysis(g, {1: WallLaminate([make_ply(ALU, 0.004, 0.0)])})
+    soft, hollow = an.pressure(P, SolidMaterial.isotropic(E=1.0, nu=0.3, rho=1.0)), an.pressure(P)
+    for k in (0, 5, 11):
+        np.testing.assert_allclose(soft.law_strains_at(k, 0.01), hollow.law_strains_at(k, 0.01), rtol=1e-5, atol=1e-10)
 
 
 def test_a_sharp_cell_takes_foam():

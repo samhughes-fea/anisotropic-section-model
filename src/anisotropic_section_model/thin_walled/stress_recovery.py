@@ -460,8 +460,17 @@ class SaintVenantRecovery:
             state_field = lambda si: ht.state_at(wall_id, a + si * t)  # noqa: E731
         if pressure is not None and pressure.analysis is not an:
             raise ValueError("pressure is the response of another section analysis")
-        return wall_point_stress(lam, self.kept_field(wall_id, forces, hygrothermal, pressure), wall_id, s, pos,
-                                 self.element_span(wall_id, s), an.hoop, points_per_ply, state_field,
+        field, span = self.kept_field(wall_id, forces, hygrothermal), self.element_span(wall_id, s)
+        if pressure is not None:                                  # its elements are finer beside foam: rates from those
+            rest, (pressed, on) = field, pressure._field_about(wall_id, s)
+            span = (max(span[0], on[0]), min(span[1], on[1]))
+
+            def field(si: float) -> Tuple[Array, Array]:
+                (e, ex), (p, px) = rest(si), pressed(si)
+                return e + p, ex + px
+
+        return wall_point_stress(lam, field, wall_id, s, pos,
+                                 span, an.hoop, points_per_ply, state_field,
                                  0.0 if pressure is None else pressure.pressure_at(wall_id, s))
 
     def along(self, wall_id: int, forces: npt.ArrayLike, n_points: int = 11,

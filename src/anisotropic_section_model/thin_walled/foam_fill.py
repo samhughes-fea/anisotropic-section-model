@@ -14,11 +14,14 @@ moves with the walls, ``u = T w``, less the foam's own free contraction under th
 
 A wall on foam bends over a length of about ``(2 D / E)^(1/3)``, with ``D`` its hoop bending stiffness and ``E`` the
 foam's modulus, which one element for each wall cannot follow: ``finer_walls`` splits the walls round the foam.
+The foam ends at the face of a web, not at its middle: over the web's thickness the skin stands on the web, which
+is far stiffer, and it bends most where it leaves it. So the part of a wall inside a joint does not bend round the
+section (``buried_ends``), and it reads the strains of the wall at the joint's face.
 The section forces' own solution, the stiffness and the mass stay those of the walls.
 
 Public API
 ----------
-FilledCell, filled_cells, finer_walls, fill_matrix.
+FilledCell, filled_cells, buried_ends, finer_walls, fill_matrix.
 """
 
 from __future__ import annotations
@@ -28,13 +31,21 @@ from typing import Any, Dict, List, Mapping, NamedTuple, Tuple
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["FilledCell", "fill_matrix", "filled_cells", "finer_walls"]
+__all__ = ["FilledCell", "buried_ends", "fill_matrix", "filled_cells", "finer_walls"]
 
 Array = npt.NDArray[np.float64]
 #: pieces round the edge of a cell, at least and at most about
 PIECES = (160, 600)
 #: two sides that turn less than this [rad] are one smooth wall, whose faces may step
 SMOOTH = 0.2
+#: two walls that turn by an angle of this sine or more [-], up or down from a right angle, are a joint with a body of its own
+#: (45 to 135 degrees); skins that close on each other at a sharper edge are not
+JOINT = float(np.sqrt(0.5))
+#: a wall that ends in a much larger body turns there by what this many of its thicknesses more of it would bend:
+#: that of a plate on a half plane of one isotropic material (R2.41)
+ROOT = 3.0 / (2.0 * np.pi)
+#: hoop bending stiffness of a wall inside a joint, over its own
+STIFF = 1e4
 
 
 class FilledCell(NamedTuple):
@@ -46,6 +57,16 @@ class FilledCell(NamedTuple):
     E: float
     nu: float
     length: float
+
+
+class Buried(NamedTuple):
+    """How much of a wall lies inside a joint from its start and from its end, both the whole length where all of it does, and
+    how much of that does not bend round the section."""
+
+    start: float
+    end: float
+    stiff_start: float
+    stiff_end: float
 
 
 def _isotropic(material: Any) -> Tuple[float, float]:
@@ -243,26 +264,94 @@ def filled_cells(analysis: Any, fill: Any) -> List[FilledCell]:
     return out
 
 
-def finer_walls(analysis: Any, cells: List[FilledCell]) -> Any:
-    """``analysis`` with the walls round the foam in elements no longer than they bend over on it."""
+def buried_ends(analysis: Any, cells: List[FilledCell]) -> Dict[int, Buried]:
+    """The parts of walls that lie inside a joint at an edge of the foam, ``{wall id: Buried}``.
+
+    A joint is a point where two walls round a filled cell turn by 45 to 135 degrees, as at the foot of a web or the corner of a box."""
     section = analysis.section
-    breaks = {k: np.asarray(v) for k, v in analysis._breaks.items()}
+    size = {w.wall_id: section.length(w) for w in section.walls}
+    meet = {p: sum(p in (w.start, w.end) for w in section.walls) for p in section.points}
+    found: Dict[Tuple[int, int], List[Tuple[float, float]]] = {}    # (wall, end): what is inside from that end, and stiff
+    loops = _cells(section)
+    for cell in cells:
+        loop = next(c for c in loops if set(cell.walls) <= {k for k, _ in c})
+        way = dict(loop)
+        ids = [k for k, _ in loop]
+        for i, last in enumerate(cell.walls):
+            run = [cell.walls[i - 1]]                             # from the wall before the corner to the one after it
+            while run[-1] != last:
+                run.append(ids[(ids.index(run[-1]) + 1) % len(ids)])
+            t = [section.tangent(section.wall(k)) * way[k] for k in run]
+            turns = [j for j in range(len(run) - 1) if abs(float(t[j] @ t[j + 1])) <= JOINT]
+            if len(turns) != 1:
+                continue
+            j = turns[0]
+            for path, side in ((run[j::-1], 1), (run[j + 1:], -1)):   # away from the joint on both sides
+                near = [int(way[k] * side > 0) for k in path]         # the end of each wall towards the joint
+                first = section.wall(path[0])
+                z = analysis.laminates[first.laminate_id].interfaces
+                bends = ROOT * float(z[-1] - z[0]) if meet[first.end if near[0] else first.start] > 2 else 0.0
+                w = section.wall(path[-1])
+                s = float((cell.corners[i] - section.endpoints(w)[0]) @ section.tangent(w))
+                inside = [size[k] for k in path[:-1]] + [max(size[path[-1]] - s if near[-1] else s, 0.0)]
+                stiff = max(sum(inside) - bends, 0.0)
+                for k, end, d in zip(path, near, inside):
+                    found.setdefault((k, end), []).append((d, min(stiff, d)))
+                    stiff = max(stiff - d, 0.0)
+                    if k != path[-1]:                             # no room for foam beside it: all inside
+                        found.setdefault((k, 1 - end), []).append((d, 0.0))
+    # a web has a cell on either side: where it leans they end at different heights, and it is free from the first
+    least = {at: (min(d for d, _ in v), min(r for _, r in v)) for at, v in found.items()}
+    out = {}
+    for k in size:
+        (d0, r0), (d1, r1) = least.get((k, 0), (0.0, 0.0)), least.get((k, 1), (0.0, 0.0))
+        if max(d0, d1) > 1e-9 * size[k]:
+            out[k] = Buried(d0, d1, r0, r1)
+    return out
+
+
+def finer_walls(analysis: Any, cells: List[FilledCell], buried: Mapping[int, Buried]) -> Any:
+    """``analysis`` with the walls round the foam in elements no longer than they bend over on it, and with
+    ends of elements at the faces of the joints (``buried_ends``)."""
+    section = analysis.section
+    size: Dict[int, float] = {}
     for cell in cells:
         for k in cell.walls:
-            size = section.length(section.wall(k))
-            n = int(np.ceil(size / (1.25 * cell.length)))
-            if n > len(breaks[k]) - 1:
-                breaks[k] = np.linspace(0.0, size, n + 1)
+            size[k] = min(size.get(k, np.inf), 1.25 * cell.length)
+    breaks = {}
+    for k, old in analysis._breaks.items():
+        old = np.asarray(old, dtype=np.float64)
+        if k not in size and k not in buried:
+            breaks[k] = old
+            continue
+        b, full = buried.get(k, Buried(0.0, 0.0, 0.0, 0.0)), float(old[-1])
+        stiff = [s for s, r in ((b.stiff_start, b.stiff_start), (full - b.stiff_end, b.stiff_end)) if r > 0.0]
+        lo, hi = b.start, full - b.end
+        parts = []
+        if hi > lo:
+            near = 1e-2 * (hi - lo)                               # the elements there were keep their ends, but for a sliver
+            ends = [lo, *old[(old > lo + near) & (old < hi - near)], hi]
+            parts = [np.linspace(p, q, max(int(np.ceil((q - p) / size.get(k, np.inf))), 1) + 1) for p, q in zip(ends, ends[1:])]
+        at = np.unique(np.concatenate([[0.0], stiff, *parts, [full]]))
+        breaks[k] = at[np.concatenate([[True], np.diff(at) > 1e-9 * full])]
+        breaks[k][-1] = full
     c = type(analysis)(section, analysis.laminates, hoop=analysis.hoop, n_sub=analysis.n_sub)
     c._joints_of = (breaks, {}, {})
     c._build_dofs()
     return c
 
 
-def fill_matrix(analysis: Any, cells: List[FilledCell]) -> Array:
-    """What the foam adds to the section's matrix, on its unknowns and beam strains ``(n + 6, n + 6)``."""
+def fill_matrix(analysis: Any, cells: List[FilledCell], buried: Mapping[int, Buried]) -> Array:
+    """What the foam, and the joints at its edge, add to the section's matrix, on its unknowns and beam strains ``(n + 6, n + 6)``."""
     section, nd = analysis.section, analysis.n_law_dof
     out = np.zeros((nd + 6, nd + 6))
+    for g in (p.law for p in analysis._law_points):
+        if g.wall_id in buried:
+            w = section.wall(g.wall_id)
+            s = float((g.position - section.endpoints(w)[0]) @ section.tangent(w))
+            if s < buried[g.wall_id].stiff_start or s > section.length(w) - buried[g.wall_id].stiff_end:
+                bend = g.B_local[4]
+                np.add.at(out, np.ix_(g.dofs, g.dofs), g.weight * STIFF * g.K[4, 4] * np.outer(bend, bend))
     for cell in cells:
         A, B, side = _pieces(cell.corners, cell.length)
         x = 0.5 * (A + B)

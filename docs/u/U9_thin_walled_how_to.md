@@ -203,8 +203,8 @@ section.pressure(5.0e2, fill=foam)                             # every closed ce
 section.pressure(5.0e2, fill={(0.0, 0.3): foam})               # only the cell round this point (X, Y)
 ```
 
-The fill acts in the pressure response only: the stiffness, the mass and the section forces' stresses stay those of the walls. Beside a web's
-foot it reads low where the skin bends on the foam over less than the web's thickness (thin skins, stiff foam; [R2](../r/R2_coupled_thin_walled.md) section 6): check those places in 2D. **The stress in the foam itself is
+The fill acts in the pressure response only: the stiffness, the mass and the section forces' stresses stay those of the walls. Within a joint
+the walls read the strains at its face, where they bend most ([R2](../r/R2_coupled_thin_walled.md) section 6 says how close they come). **The stress in the foam itself is
 not checked:** take it from a 2D mesh with the foam in it (`SectionLoads`).
 
 For the foam's own stress, for stresses inside a corner or at a web's foot, and for the beam strains of
