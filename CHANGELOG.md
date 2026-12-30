@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- `SectionMesh.from_thin_walled` mitres corners of two walls whose laminates have different offsets (D6 SM-048, #622), and ties them where the walls turn by less than 17 degrees. Such a section is no longer refused, and `WallMesh` with `corners="straining"` works on it. One body drawn on two sets of lines gives one mesh. Other meshes do not change (#624).
 - `SectionMesh.from_thin_walled` meshes a blunt trailing edge that is shorter than its skin is thick (D6 SM-052). It refused such sections as "inverted or degenerate", depending on the number of plies and elements. No section that was meshed before changes (#650) (#651).
 - D6 bug log: GB-030, a GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam (#653), open. Docs only (#654).
 - A `UserWarning` names webs that stand on foam with most of the skin's glass beyond it (D6 TW-016, open, R2 section 3.11). Thin walls, and shear-deformable walls with rigid corners, join them as if they stood on the glass: 22 % too stiff in torsion on a made-up box, 61 % in shear along the web on another. `thin_walled.webs_on_foam` gives the webs and the part of their shear stiffness that is lost. No result changes (#643) (#648).
