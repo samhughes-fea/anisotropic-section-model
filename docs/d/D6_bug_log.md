@@ -1640,7 +1640,8 @@ With any option, the default included, where walls nearly touch between joints: 
 
 **Effect on results.** Stiffness and mass too high. Two 36 mm skins that meet in a sharp edge, 0.48 m long, with `"butt"`: 17 % of the area is there twice, the axial stiffness is 30 % and the
 torsional stiffness 17 % higher than with a mitred edge. With 10 mm skins 1.2 %, 2 % and 6 %. A 0.4 m x 0.1 m box of 20 mm walls whose skins come within 6 mm of each other half-way, default
-option: axial stiffness 2.2 % too high. Whether a stored result has such walls is checked with the pull request.
+option: axial stiffness 2.2 % too high. No stored result is affected: none of the
+worked examples and benchmarks that use this mesher has such walls.
 
 **How to reproduce.** The script in [#633](https://github.com/samhughes-fea/anisotropic-section-model/issues/633).
 
