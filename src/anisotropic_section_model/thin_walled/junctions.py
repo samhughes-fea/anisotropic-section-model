@@ -73,7 +73,7 @@ CARRY_ON = 30.0
 MIN_SINE = 0.3
 #: the least part of a wall's length that its ends leave
 ROOM = 0.2
-#: a web is named where its feet take more than this part of its shear stiffness (``warn_of_webs_on_foam``)
+#: a web is named where its feet take more than this part of its shear stiffness (``_warn_of_webs_on_foam``)
 _LOST = 0.5
 #: a ply is foam if another of the wall's is this many times stiffer in shear through the thickness; a ply that is stiffer
 #: than the foam by as much spreads a web's shear flow along the wall
@@ -605,12 +605,14 @@ def webs_on_foam(section, laminates: Mapping[int, WallLaminate], lines: Optional
     return found
 
 
-def warn_of_webs_on_foam(webs: Mapping[int, float], stacklevel: int = 2) -> None:
-    """Name the ``webs`` of ``webs_on_foam``."""
+def _warn_of_webs_on_foam(section, laminates: Mapping[int, WallLaminate], lines: Optional[Sequence[Any]] = None,
+                          far: Optional[Mapping[int, WallLaminate]] = None) -> None:
+    """Name the webs of ``webs_on_foam`` to who called the caller."""
+    webs = webs_on_foam(section, laminates, lines, far)
     if webs:
         named = ", ".join(f"{i} (about {round(100.0 * part)} %)" for i, part in list(webs.items())[:8])
         more = f" and {len(webs) - 8} more" if len(webs) > 8 else ""
         warnings.warn(f"the webs {named}{more} land on foam with most of the wall's stiffness beyond it. Their shear flow has to cross the foam, which "
                       "takes that part of their shear stiffness. The walls here are joined as if it did not, so the section is too stiff in "
                       "shear and in torsion. Use a 2D mesh (SectionMesh.from_thin_walled), or WallMesh with corners='straining' (D6 TW-016)",
-                      UserWarning, stacklevel=stacklevel + 1)
+                      UserWarning, stacklevel=3)

@@ -457,9 +457,9 @@ class WallMesh(WallThickening):
             mesh._corner_laws({_point(section, a) for a, _ in smooth})
         if corners == "rigid":                                # else the joints pass the moment on, or say that they do not
             _warn_of_webs_beside_their_line(mesh, section, smooth, lines, count, junctions == "faces")
-            from anisotropic_section_model.thin_walled.junctions import warn_of_webs_on_foam, webs_on_foam
+            from anisotropic_section_model.thin_walled import _warn_of_webs_on_foam
 
-            warn_of_webs_on_foam(webs_on_foam(section, laminates, lines, ramps))
+            _warn_of_webs_on_foam(section, laminates, lines, ramps)
         mesh.made_from = (section, dict(laminates), {"elements_along": elements_along, "order": order, "materials": materials,
                                                      "junctions": junctions, "corners": corners, "curves": curves, "ramps": ramps})
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]
