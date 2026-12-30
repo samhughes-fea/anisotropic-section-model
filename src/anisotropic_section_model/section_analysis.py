@@ -220,6 +220,16 @@ def _convert(sa: "SectionAnalysis", to_b: bool) -> "SectionAnalysis":
     return _convert_fields(sa, to_b, {"mass": _MASS_TO_B, "section_constants": _CONSTANTS_TO_B})
 
 
+def _warped_part(share, I_min, I_max):
+    """The part of the helical twist stiffness, extension and bending free, that the turning warping leaves
+    (R9.2c): ``s^(2 - m (5/2 - m))`` with ``m = sqrt(I_min / I_max)`` and ``s`` the part of the
+    extension-twist coupling that is left. A fit to solved rectangles, 0 for a round section and 1 for thin open walls."""
+    if not 0.0 < share < 1.0:
+        return 0.0 if share <= 0.0 else 1.0
+    m = np.sqrt(I_min / I_max) if I_min > 0.0 else 0.0
+    return share ** (2.0 - m * (2.5 - m))
+
+
 def _rectangle_points(E: float, A: float, I_y: float, I_z: float) -> Optional[npt.NDArray[np.float64]]:
     """3 x 3 Gauss points ``[y, z, E dA]`` standing for a section known by ``A``, ``I_y``, ``I_z`` only.
 
@@ -1147,13 +1157,19 @@ class SectionAnalysis:
         of a pretwisted strip (Rosen 1980; Hodges 2006, sec. 3.4); the frame's own turning
         along the beam is in the element geometry, not here.
 
-        The warping turns with the section too and stretches the fibres to the same order in
-        ``k``, which is left out (D6 SA-005): the coupling of an isotropic section should be
-        ``k E (I_p - J_t)``, not ``k E I_p``. The result is right for thin open walls of balanced
-        laminates. It is too large on closed cells (2.5 times on a box twice as wide as deep),
-        on compact sections (6.4 times on a square bar; a round one should have none) and on
-        walls whose plies are not balanced. Such a section warns: solve it with
-        ``initial_curvature`` instead.
+        The section's warping turns with it and stretches the fibres too, to the same order in
+        ``k``: the coupling of an isotropic section is ``k E (I_p - J_t)`` and not ``k E I_p``
+        (R9 section 3.1). A ``from_isotropic`` section knows ``J_t`` and has it: ``r^2`` above is
+        multiplied by ``1 - J_t / (I_XX + I_YY)`` in the coupling, which makes it exact. The twist
+        stiffness ``D[kZ, kZ]`` is then an estimate (R9.2c), within 10 % on solid rectangles and exact for
+        a circle; on other shapes the section's constants do not fix it.
+
+        Sections from ``from_thin_walled`` and ``from_solid`` do not have it yet (D6 SA-005).
+        Theirs is right for thin open walls of balanced laminates. It is too large on closed cells
+        (2.5 times on a box twice as wide as deep), on compact sections (6.4 times on a square bar; a
+        round one should have none) and on walls whose plies are not balanced. Such a section
+        warns: solve it with ``initial_curvature`` instead. The warping of the Benscoter and
+        distortional fields is left out as well.
 
         A section that already carries a pretwist (``pretwist``, from an earlier call) is
         refused: a second call would add the coupling again, and the coupling is not linear in
@@ -1184,24 +1200,22 @@ class SectionAnalysis:
         """Warn where ``with_pretwist`` leaves out more than about 5 % (D6 SA-005): the warping's
         share of the coupling, or the shear that unbalanced plies make under extension.
 
-        The first is ``J_t / I_p``, for a section solved from walls or a mesh the same in shear
-        stiffness, ``G J / (G J + S)`` with ``S = benscoter_stiffness[6, 6]``: 0 for a thin open
+        A ``from_isotropic`` section has its warping's share (``_helical_share``) and never warns. The first is
+        ``J_t / I_p`` in shear stiffness, ``G J / (G J + S)`` with ``S = benscoter_stiffness[6, 6]``: 0 for a thin open
         section and 1 for a round one. (A flat strip has ``S = 0`` too: its small ``G J`` tells it.) The second shows where the points' axial and bending
         stiffness, with the shear strains held, is above the section's own."""
+        if self.source == "isotropic":
+            return
         C = self.classical_stiffness
-        c = self.section_constants
-        if self.source == "isotropic" and c:
-            closed = c["J_t"] / (c["I_XX"] + c["I_YY"])
-        elif self.benscoter_stiffness is not None:
+        closed = 0.0
+        if self.benscoter_stiffness is not None:
             closed = C[3, 3] / (C[3, 3] + self.benscoter_stiffness[6, 6])
-        else:
-            closed = 0.0
         X, Y, k = np.asarray(self.axial_points, dtype=np.float64).T
         if C[3, 3] < 2e-3 * (k @ (X * X + Y * Y)):
             closed = 0.0            # one flat wall: G J is small, and S is zero as well
         held = np.array([k.sum(), k @ (Y * Y), k @ (X * X)])
         own = np.diag(C)[:3]
-        unbalanced = self.source != "isotropic" and bool(np.any(held > 1.05 * own + 1e-9 * abs(own[0])))
+        unbalanced = bool(np.any(held > 1.05 * own + 1e-9 * abs(own[0])))
         if closed <= 0.05 and not unbalanced:
             return
         why = " and ".join(["closed or compact"] * bool(closed > 0.05) + ["of unbalanced plies"] * unbalanced)
@@ -1216,9 +1230,12 @@ class SectionAnalysis:
 
     def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
         y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
-        r2 = y * y + z * z
-        c = rate * np.array([wE @ r2, wE @ (z * r2), -(wE @ (y * r2))])   # rows eps_x, kappa_y, kappa_z
+        r2, share = y * y + z * z, self._helical_share
+        c = share * rate * np.array([wE @ r2, wE @ (z * r2), -(wE @ (y * r2))])   # rows eps_x, kappa_y, kappa_z
         d = rate * rate * (wE @ (r2 * r2))
+        if share != 1.0:        # a from_isotropic section: its points are a rectangle's, about the centroid
+            free, (low, high) = (wE @ r2) ** 2 / wE.sum(), np.sort([wE @ (y * y), wE @ (z * z)])
+            d = rate * rate * (share**2 * free + _warped_part(share, low, high) * (wE @ (r2 * r2) - free))
 
         def add(K, rows, twist):
             if K is None:
@@ -1240,6 +1257,17 @@ class SectionAnalysis:
             mode_basis=None if self.mode_basis is None else self.mode_basis.with_beam_stiffness_added(
                 add(np.zeros((6, 6)), (0, 1, 2), 5)),
         )
+
+    @property
+    def _helical_share(self) -> float:
+        """The part ``(I_p - J_t) / I_p`` of the helical stretch ``k r^2`` that the warping leaves
+        (R9.2a), for a ``from_isotropic`` section; 1 for the others (D6 SA-005). It is taken as 0
+        for a ``J_t`` above ``I_p``, which no section has."""
+        c = self.section_constants
+        if self.source != "isotropic" or not c:
+            return 1.0
+        I_p = c["I_y"] + c["I_z"] if self.frame == ENGINE_FRAME else c["I_YY"] + c["I_XX"]
+        return max(0.0, 1.0 - c["J_t"] / I_p) if I_p > 0.0 else 1.0
 
     def with_curvature(self, k_X: float, k_Y: float) -> "SectionAnalysis":
         """This section on a beam curved at ``(k_X, k_Y)`` (1/m, about ``X`` and ``Y``, frame B):

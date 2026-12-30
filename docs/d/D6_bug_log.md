@@ -17,7 +17,7 @@ requests.
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [SA-004](#sa-004) | section analysis | The axial points of `from_isotropic` sum to the wrong axial stiffness unless the section is a rectangle, so `with_pretwist`, `with_curvature` and the quartic term are off | Fixed | #627 | Unreleased |
-| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
+| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns; fixed for `from_isotropic` | #631, #629 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
@@ -218,7 +218,7 @@ curvature's leading terms and a circle's Winkler integral. 23 of them fail witho
 
 ### SA-005
 
-**Status:** Open, warned about since #631. Found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
+**Status:** Open for thin-walled and 2D sections, which warn since #631; fixed for `from_isotropic` (#629). Found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
 
 **Affected.** 0.2.0, the first release with `with_pretwist`, to 0.25.0. Sections from
 `from_isotropic`, `from_thin_walled` and `from_solid`. Sections solved with their twist
@@ -236,8 +236,8 @@ same cause. `EA`, `EI` and `G J_t` of the straight section are right.
 **Reproduction.** The script in #628.
 
 **Root cause.** The modifier takes the fibre strain as $k r^2 \phi$ and leaves out the warping. The warping
-pattern turns with the section, which strains the fibres by $k\,(z\,\omega_{,y} - y\,\omega_{,z})\,\phi$ in all.
-That equals $k r^2 \phi$ only where the walls are thin and open. The docstring called the
+pattern turns with the section, which strains the fibres by $k\,(z\,\omega_{,y} - y\,\omega_{,z})\,\phi$ in all
+(R9.2a). That equals $k r^2 \phi$ only where the walls are thin and open. The docstring called the
 warping's part second order in $k$; it is first order.
 
 **Why the tests missed it.** The closed-form checks (Rosen's strip, example 41) use thin strips.
@@ -245,7 +245,12 @@ Example 40 compares boxes in normalised terms at 0.003 rad/m, where the coupling
 `test_open_section_agrees_with_the_station_modifier_and_a_closed_one_does_not` measured the gap on a
 box and took it for a limit of the modifier, as U7 and R12 did.
 
-**Warning.** `with_pretwist` warns where the warping's share, `J_t / I_p` or its like in shear stiffness, is above 5 %, and
+**Fix, `from_isotropic`.** It knows $J_t$, so the coupling is multiplied by $1 - J_t/I_p$ (R9 section
+3.1) and is exact. The twist stiffness was too large as well, 7 times on a square bar and 3.4 on a 2:1 rectangle. It is now an estimate
+(R9.2c), within 10 % on rectangles of ordinary metals. Tests in `tests/test_isotropic_sections.py`
+against the 2D and the thin-walled engine solved with the twist, and a circle. Such a section no longer warns.
+
+**Warning, thin-walled and 2D sections.** These stay open. `with_pretwist` warns where the warping's share in shear stiffness is above 5 %, and
 where unbalanced plies shear under extension, which the modifier leaves out too (2.2 times too large on a channel of [30]
 plies). It says which solve to use instead. Thin open walls of balanced plies are right within 1 % and do not warn.
 

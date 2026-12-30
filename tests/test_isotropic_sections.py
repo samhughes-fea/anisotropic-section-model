@@ -214,25 +214,55 @@ def test_axial_points_have_a_rectangles_fourth_moments(shape, ratio):
 
 @pytest.mark.parametrize("shape", SHAPES)
 def test_pretwist_of_a_given_section(shape):
-    """The helical coupling is ``k E (I_XX + I_YY)`` (R9.2), and the twist only stiffens: with extension
-    free the added stiffness is ``k^2 E (int r^4 - I_p^2 / A)``, never negative."""
+    """The coupling is ``k E (I_XX + I_YY - J_t)`` (R9.2b), here with ``J_t = 0.3 (I_XX + I_YY)``, and the
+    twist only stiffens: with extension free the added stiffness is a part (R9.2c) of ``k^2 E (int r^4 - I_p^2 / A)``."""
     sa, (A, I_XX, I_YY, _) = _given(shape)
     rate, I_p = 0.7, I_XX + I_YY
     K = sa.with_pretwist(rate).stiffness
-    assert K[2, 5] == pytest.approx(rate * E * I_p, rel=1e-12)
+    assert K[2, 5] == pytest.approx(rate * E * 0.7 * I_p, rel=1e-12)
     added = K[5, 5] - K[2, 5] ** 2 / K[2, 2] - sa.stiffness[5, 5]
-    assert added == pytest.approx(rate**2 * E * 0.8 * (I_XX**2 + I_YY**2) / A, rel=1e-9)
+    m = np.sqrt(min(I_XX, I_YY) / max(I_XX, I_YY))
+    part = 0.7 ** (2.0 - m * (2.5 - m))
+    assert added == pytest.approx(part * rate**2 * E * 0.8 * (I_XX**2 + I_YY**2) / A, rel=1e-9)
 
 
-def test_pretwist_of_a_given_tube_is_the_thin_walled_tubes():
-    R, t, n = 0.1, 1e-3, 128
-    th = 2 * np.pi * np.arange(n) / n
-    tube = _thin_walled({i + 1: (R * np.cos(a), R * np.sin(a)) for i, a in enumerate(th)},
-                        [MidlineWall(i + 1, i + 1, (i + 1) % n + 1, 1) for i in range(n)], t)
-    iso = SectionAnalysis.from_isotropic(E=E, G=G, A=2 * np.pi * R * t, I_XX=np.pi * R**3 * t, I_YY=np.pi * R**3 * t,
-                                         J_t=2 * np.pi * R**3 * t)
-    # the polygon of 128 walls is within 1e-3 of the circle
-    assert iso.with_pretwist(0.5).stiffness[2, 5] == pytest.approx(tube.with_pretwist(0.5).stiffness[2, 5], rel=1e-3)
+@pytest.mark.parametrize("ratio", [1, 2, 5, 20])
+def test_pretwist_of_a_given_rectangle_is_the_solved_sections(ratio):
+    """D6 SA-005: the coupling of the 2D section solved with its twist, within 1e-3 (the mesh and
+    ``(k b)^2``). Its twist stiffness is a fit (R9.2c), so 10 % is what R9 says of it and not round-off."""
+    b, h, rate = 0.1, 0.1 / ratio, 0.05
+    mesh = SectionMesh.rectangle(b, h, 16, 8, SolidMaterial.isotropic(E, NU, RHO))
+    straight = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh)).stiffness
+    solved = SectionAnalysis.from_solid(SolidSectionAnalysis(mesh, initial_curvature=(0.0, 0.0, rate))).stiffness
+    A, I_XX, I_YY = b * h, h * b**3 / 12, b * h**3 / 12
+    iso = SectionAnalysis.from_isotropic(E=E, G=G, A=A, I_XX=I_XX, I_YY=I_YY, J_t=straight[5, 5] / G)
+    K = iso.with_pretwist(rate).stiffness
+    assert K[2, 5] == pytest.approx(solved[2, 5], rel=1e-3)
+    assert K[5, 5] - straight[5, 5] == pytest.approx(solved[5, 5] - straight[5, 5], rel=0.10)
+
+
+def test_pretwist_of_a_given_box_is_the_solved_thin_walled_sections():
+    """A closed cell: ``J_t`` is 0.6 of ``I_p``. Within 1 % (walls of thickness ``t / b = 0.01``)."""
+    b, h, t, rate = 0.4, 0.2, 0.004, 0.005
+    geo = MidlineGeometry({1: (-b / 2, -h / 2), 2: (b / 2, -h / 2), 3: (b / 2, h / 2), 4: (-b / 2, h / 2)},
+                          [MidlineWall(i, i, i % 4 + 1, 1) for i in (1, 2, 3, 4)])
+    lam = {1: WallLaminate.isotropic(E, NU, t, rho=RHO)}
+    K0 = SectionAnalysis.from_thin_walled(ThinWalledSectionAnalysis(geo, lam)).stiffness
+    solved = SectionAnalysis.from_thin_walled(
+        ThinWalledSectionAnalysis(geo, lam, initial_curvature=(0.0, 0.0, rate))).stiffness
+    iso = SectionAnalysis.from_isotropic(E=E, G=G, A=K0[2, 2] / E, I_XX=K0[3, 3] / E, I_YY=K0[4, 4] / E,
+                                         J_t=K0[5, 5] / G)
+    assert iso.with_pretwist(rate).stiffness[2, 5] == pytest.approx(solved[2, 5], rel=1e-2)
+
+
+@pytest.mark.parametrize("J_over_I_p", [1.0, 1.2])
+def test_pretwisting_a_given_circle_changes_nothing(J_over_I_p):
+    """``J_t = I_p``: a round bar or tube is the same body pretwisted. A larger ``J_t``, which no
+    section has, is taken as this and not as a coupling of the other sign."""
+    R, t = 0.1, 0.005
+    I = np.pi * R**3 * t
+    iso = SectionAnalysis.from_isotropic(E=E, G=G, A=2 * np.pi * R * t, I_XX=I, I_YY=I, J_t=J_over_I_p * 2 * I)
+    np.testing.assert_allclose(iso.with_pretwist(0.5).stiffness, iso.stiffness, rtol=1e-12, atol=1e-6)
 
 
 @pytest.mark.parametrize("shape", SHAPES)

@@ -55,8 +55,7 @@ def _given(J_over_I_p):
     (lambda: _thin(CHANNEL, _wall([30] * 4)), "of unbalanced plies"),
     (lambda: _solid(0.1, 0.1), "closed or compact"),
     (lambda: _solid(0.1, 0.05), "closed or compact"),
-    (lambda: _given(1.0), "closed or compact"),
-], ids=["box", "UD box", "[30] box", "[30] channel", "square bar", "2:1 bar", "given round bar"])
+], ids=["box", "UD box", "[30] box", "[30] channel", "square bar", "2:1 bar"])
 def test_with_pretwist_warns_where_the_coupling_is_too_large(make, reason):
     with pytest.warns(UserWarning, match=f"it is {reason} \\(D6 SA-005\\)"):
         make().with_pretwist(0.1)
@@ -68,7 +67,8 @@ def test_with_pretwist_warns_where_the_coupling_is_too_large(make, reason):
     lambda: _thin(STRIP, _wall([0, 90, 90, 0])),
     lambda: _solid(0.1, 0.005),
     lambda: _given(0.01),
-], ids=["channel", "[45/-45]s channel", "flat strip", "20:1 bar", "given open section"])
+    lambda: _given(1.0),
+], ids=["channel", "[45/-45]s channel", "flat strip", "20:1 bar", "given open section", "given round bar"])
 def test_with_pretwist_does_not_warn_where_it_is_right(make):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
