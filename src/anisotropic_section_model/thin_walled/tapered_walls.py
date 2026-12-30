@@ -110,10 +110,12 @@ class TaperedWalls:
         rhs = np.zeros((analysis._system.shape[0], 6))
         points = [[p.law for p in an._law_points] for an in (analysis, *self._sides)]
         self._known: List[Tuple[Any, Array, Array]] = []
+        self._along: List[float] = []                # the slope of each point along its wall
         pushed: List[Tuple[Array, Array]] = []
         for g, before, after in zip(*points):
             e0, more, a, b, Zt = self._explicit(g, before, after)
             self._known.append((g, e0, more + a * _TURN @ e0))
+            self._along.append(a)
             S0 = g.K @ e0
             S = g.K @ more + a * (_TURN.T @ S0 + g.K @ _TURN @ e0)
             pushed.append((S, b * np.outer(g.normal @ g.U_local[1:], S0[0])))
@@ -179,13 +181,20 @@ class TaperedWalls:
         more[5] += turn - 2.0 * a * warping[4]
         return self._prismatic(an, g), more, a, b, Zt
 
-    def flexibility_change(self) -> Array:
+    def flexibility_change(self, plies_along_axis: bool = False) -> Array:
         """How the taper changes the section's strains per unit section force, ``(6, 6)``, engine frame: the first
-        order of the walls' strain energy ``int e^T K e ds`` in the slopes, and no more (R9.18)."""
+        order of the walls' strain energy ``int e^T K e ds`` in the slopes, and no more (R9.18).
+
+        With ``plies_along_axis`` the ply angles are measured from the beam axis in the plane of each wall, as the GBT
+        section on neighbouring sections takes them: a wall that slides along itself is then the same wall. It is right
+        for the terms between extension, bending and twist only.
+        """
         F = np.zeros((6, 6))
         if not self._zero:
-            for g, e0, known in self._known:
+            for (g, e0, known), a in zip(self._known, self._along):
                 F += g.weight * e0.T @ g.K @ (known + self._added(g))
+                if plies_along_axis:
+                    F += g.weight * a * e0.T @ g.K @ _TURN @ e0
         return F + F.T
 
     def strains_and_rates(self, wall_id: int, s: float) -> Tuple[Array, Array]:

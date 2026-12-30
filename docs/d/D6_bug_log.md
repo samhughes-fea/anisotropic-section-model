@@ -2614,7 +2614,8 @@ and distortion fields carry part of it already; that part is worked out from the
 symmetric. On the first and third box above GBT without modes gives -3.8 and -2.8, 6 and 19 % from the 2D section, the thin walls' own difference at the corners. The
 bending-shear terms and the benchmark tube (`benchmarks/gbt_changing_tube`) do not change. Adding the missing Poisson shear alone was tried and overshoots on glass boxes with off-axis plies.
 
-**The check that now catches it.** `tests/test_taper_twist.py` compares the GBT section with the thin walls' taper where the width changes.
+**The check that now catches it.** `tests/test_taper_twist.py` compares the GBT section with the thin walls' taper where the width changes, and
+`tests/test_pretwist_coupling.py` a section that only turns, with angled plies, with the 2D section.
 
 ## Closed forms (CF)
 

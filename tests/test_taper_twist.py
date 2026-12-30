@@ -8,6 +8,7 @@ import pytest
 from anisotropic_section_model import axes
 from anisotropic_section_model.section_analysis import SectionAnalysis
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, solid_section_taper
+from anisotropic_section_model.taper_stiffness import stiffness_change
 from anisotropic_section_model.thin_walled import (MidlineGeometry, MidlineWall, SectionTaper, ThinWalledSectionAnalysis,
                                                    WallLaminate, section_derivative)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -189,17 +190,41 @@ def test_a_row_of_nine_values_warns():
 @pytest.mark.parametrize("way", [DEPTH, WIDTH], ids=["depth", "width"])
 @pytest.mark.parametrize("modes", [0, 2])
 def test_gbt_twists_as_the_walls_do(laminates, way, modes):
-    """A uniform moment on a section with GBT modes on its neighbours: before, half the twist or twice where the width changes."""
+    """A uniform moment on a section with GBT modes on its neighbours: before, half the twist or twice where the width changes.
+    GBT measures ply angles from the beam axis, ``section_taper`` from the lines that the points follow."""
     step, rate = 0.05, scaled(way, 0.02)
     near = [ThinWalledSectionAnalysis(box(0.24, 0.12, rate, k * step), laminates) for k in (-2, -1, 0, 1, 2)]
     s = SectionAnalysis.from_thin_walled(near[2], gbt=True, gbt_modes=modes, gbt_neighbours=[*near[:2], *near[3:]], gbt_step=step)
     K, p = s.gbt_stiffness, s.gbt_sv_modes
     kept = np.r_[:6, 6 + p:6 + 2 * p, len(K) - modes:len(K)]                      # nothing changes along the beam
     F = np.linalg.inv(K[np.ix_(kept, kept)])[:6, :6]
-    want = np.linalg.inv(near[2].stiffness + section_taper(near[1].section, near[3].section, laminates, 2 * step).full)
+    walls = TaperedWalls(near[2], wall_slopes(near[1].section, near[3].section, 2 * step))
+    want = np.linalg.inv(near[2].stiffness + stiffness_change(near[2].stiffness, walls.flexibility_change(plies_along_axis=True)))
     assert axes.from_engine(want)[5, 4] == pytest.approx(F[5, 4], rel=0.01)
     with pytest.raises(ValueError, match="does not say"):
         s.with_pretwist(0.01)
+
+
+def test_plies_along_the_axis_are_plies_turned_back_by_the_slope():
+    """Equations: a wall that slides along itself at one slope is the same wall with its plies turned back by that angle, so
+    the two readings of the ply angles differ by the straight section's derivative by those angles."""
+    slope, turn = 0.02, 0.01
+    slopes = {p: (slope if p in (3, 4) else 0.0, 0.0) for p in (1, 2, 3, 4)}                   # wall 3, its laminate its own
+    walls = [MidlineWall(1, 1, 2, 1), MidlineWall(2, 2, 3, 2), MidlineWall(3, 3, 4, 3), MidlineWall(4, 4, 1, 2)]
+    section = MidlineGeometry(box(0.24, 0.24).points, walls)
+
+    def solved(by=0.0):
+        top = WallLaminate([make_ply(GLASS, t, a + by) for t, a in ((0.002, 45), (0.004, 0), (0.003, 20))])
+        return ThinWalledSectionAnalysis(section, {**PLIES, 3: top})
+
+    tapered = TaperedWalls(solved(), slopes)
+    got = tapered.flexibility_change(plies_along_axis=True) - tapered.flexibility_change()
+    along = slope * section.tangent(walls[2])[0]
+    want = (solved(-np.degrees(turn)).flexibility - solved(np.degrees(turn)).flexibility) * along / (2 * turn)
+    size = np.sqrt(np.outer(np.diag(solved().flexibility), np.diag(solved().flexibility)))
+    kept = np.ix_([N, MY, MZ, T], [N, MY, MZ, T])
+    np.testing.assert_allclose((got / size)[kept], (want / size)[kept], atol=1e-3 * np.abs((want / size)[kept]).max())
+    assert np.abs((want / size)[kept]).max() > 1e-4
 
 
 # ---------------------------------------------------------------------- layup derivatives

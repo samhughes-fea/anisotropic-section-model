@@ -469,7 +469,13 @@ as the webs of a box that tapers in depth; a wall that slides along itself is th
 (D6 GB-030). The terms of the beam strains' block that join $(\varepsilon, \kappa_y, \kappa_z)$ with $\varphi$ are corrected to the walls' whole first order, $\mathbf F_1$ of
 ([R9](R9_pretwist_taper.md) (R9.18)). With $\mathbf F_1^{\text{rows}}$ what the rows give once their warping fields are condensed out, and
 $\Delta\mathbf F$ the difference in those entries alone, the block becomes
-$\mathbf L^\top\mathbf K\,\mathbf L$, $\mathbf L = (\mathbf 1 + \tfrac12\Delta\mathbf F\,\mathbf F_0^{-1})^{-1}$, which is $-\mathbf K\Delta\mathbf F\mathbf K$ to first order and stays positive.
+$\mathbf L^\top\mathbf K\,\mathbf L$, $\mathbf L = (\mathbf 1 + \mathbf X\,\mathbf F_0^{-1})^{-1}$ with $\mathbf X$ the rows of $\Delta\mathbf F$ that belong to extension and bending. That is
+$-\mathbf K\Delta\mathbf F\mathbf K$ to first order and stays positive, and extension and bending do not take up the torsional stiffness, which depends on the
+elements' length (D6 GB-014).
+
+(R5.14) takes a wall that slides along itself for the same wall, so its ply angles are measured from the beam axis in the plane of the wall. `section_taper` measures
+them from the lines that the section points follow. $\mathbf F_1$ is taken here with the first: it gains $\int a\,\mathbf e_0^\top(\mathbf J^\top\mathbf K +
+\mathbf K\mathbf J)\,\mathbf e_0\,ds$, with $a$ and $\mathbf J$ of (R9.15). On walls of off-axis plies the two readings can differ by a factor of two in the twist per moment.
 The bending-shear terms stay (R5.14)'s, which the shell benchmark confirms.
 
 ### 3.13 Walls that end at each other's faces

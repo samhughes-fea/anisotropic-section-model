@@ -23,7 +23,8 @@
   `with_taper` leaves out how the GBT modes change along the beam: on an open thin
   section with GBT matrices it warns, and `gbt_neighbours` with `gbt=True` carries it (D6 GB-023). A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
-  ([R5](../r/R5_gbt.md) section 3.12).
+  ([R5](../r/R5_gbt.md) section 3.12). It measures ply angles from the beam axis, `section_taper` from the lines that the section points follow:
+  with angled plies the two can twist differently under bending, by a factor of two on a glass box whose width falls.
 - **GBT modes of walls off their reference lines** are too stiff: local buckling loads can come out up to 1.8 times too
   high, on the unsafe side (D6 GB-025). The section warns. Draw the lines on the walls' mid-planes. Shear-lag modes are no cure: with
   `gbt_shear_modes=4` a box is still 12 to 22 % too high, and a wing with offset spar caps 29 % (39 % without them).

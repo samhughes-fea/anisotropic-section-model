@@ -1898,7 +1898,7 @@
    "kind": "class",
    "signature": "(analysis: \"'ThinWalledSectionAnalysis'\", slopes: 'Mapping[int, Sequence[float]]') -> 'None'",
    "members": {
-    "flexibility_change": "(self) -> 'Array'",
+    "flexibility_change": "(self, plies_along_axis: 'bool' = False) -> 'Array'",
     "law_strain_rates_at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike') -> 'Array'",
     "law_strains_at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike') -> 'Array'",
     "strains_and_rates": "(self, wall_id: 'int', s: 'float') -> 'Tuple[Array, Array]'",

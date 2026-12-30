@@ -57,7 +57,7 @@ from anisotropic_section_model.gbt_alignment import MIN_MATCH, GBTFields, metric
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.junctions import shared_joints, trimmed_walls
 from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
-from anisotropic_section_model.thin_walled.taper import SectionTaper, _first_order, section_taper
+from anisotropic_section_model.thin_walled.taper import SectionTaper, _tapered, section_taper
 
 __all__ = ["TaperedCrossSectionModes"]
 
@@ -292,8 +292,9 @@ class TaperedCrossSectionModes:
         """Right-handed GBT stiffness of the tapered station, in the order of ``CrossSectionModes.stiffness``.
 
         The leading 6 x 6 block carries the beam strains' own taper coupling
-        (``beam_coupling``), and with it a uniform axial force or bending moment twists the section as ``section_taper``
-        says (D6 GB-030): do not add a ``SectionTaper`` to it.
+        (``beam_coupling``), and with it a uniform axial force or bending moment twists the section as the
+        walls' own solution says (D6 GB-030): do not add a ``SectionTaper`` to it. Ply angles are measured from the beam
+        axis in the plane of each wall, by ``section_taper`` from the lines that the section points follow.
         """
         cm, d = self.modes, 2.0 * self.step
         first, before, at, after, last = self._aligned(n_modes, n_shear)
@@ -347,11 +348,13 @@ class TaperedCrossSectionModes:
         Z[:6] = np.eye(6)
         Z[steady] = -np.linalg.solve(K0[np.ix_(steady, steady)], K0[steady, :6]) if len(steady) else 0.0
         F0 = np.linalg.inv(K0[:6] @ Z)
-        F1 = _first_order(self.stations[1].analysis._drawn, self.stations[3].analysis._drawn, cm.analysis.laminates, d)[1]
+        # with the plies along the beam axis, as the rows above have them: a wall that slides along itself is the same wall
+        F1 = _tapered(self.stations[1].analysis._drawn, self.stations[3].analysis._drawn, cm.analysis.laminates,
+                      d).flexibility_change(plies_along_axis=True)
         missing = np.zeros((6, 6))
         missing[:3, 5] = F1[:3, 5] + (F0.T @ Z.T @ first_order @ Z @ F0)[:3, 5]
         # as a change of the beam strains, which leaves the stiffness positive: F' = (1 + X) F (1 + X)^T
-        X = 0.5 * (missing + missing.T) @ np.linalg.inv(F0)
+        X = missing @ np.linalg.inv(F0)
         L = np.eye(n)
         L[:6, :6] = np.linalg.inv(np.eye(6) + X)
         K = L.T @ K @ L

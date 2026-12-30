@@ -93,7 +93,7 @@ def test_solid_taper_derivative(kind, ply, monkeypatch):
     with their nodes moved along their velocities (a rebuilt mesh's butt joints merge
     different nodes once the plies' interfaces move). The derivative is exact at any slope at which the first order is
     taken; a larger one keeps the solve's rounding out of the differences."""
-    monkeypatch.setattr(solid_taper, "_SLOPE", 5e-3)
+    monkeypatch.setattr(solid_taper, "_SLOPE", 2e-2)
     x, dx = 0.8, 1e-3
     lams = _lams()
     p = LayupParameter(*ply, kind)
@@ -109,7 +109,7 @@ def test_solid_taper_derivative(kind, ply, monkeypatch):
             return SectionMesh(m.nodes + s * m.velocities[ply], m.elements, m.kinds, m.material_ids, m.theta,
                                m.alpha, m.materials, m.section_id, m.ties, m.plies)
 
-        fd = _difference(lambda s: solid_section_taper(moved(a, s), moved(b, s), dx).matrix(), 4e-5)
+        fd = _difference(lambda s: solid_section_taper(moved(a, s), moved(b, s), dx).matrix(), 2.5e-5)
     np.testing.assert_allclose(d.taper.matrix(), fd, rtol=1e-5, atol=1e-6 * np.abs(fd).max())
 
 
