@@ -82,7 +82,7 @@ requests.
 | [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
 | [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
-| [SM-055](#sm-055) | solid mesh | The 2D mesh of a thick blunt trailing edge can have elements inverted at a corner, without a warning | Fixed | #PRNUM | Unreleased |
+| [SM-055](#sm-055) | solid mesh | The 2D mesh of a thick blunt trailing edge can have elements inverted at a corner, without a warning | Fixed | #671 | Unreleased |
 | [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #670 | Unreleased |
 | [SM-057](#sm-057) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for as "inverted", by the number of elements along the walls | Fixed | #670 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
@@ -1891,7 +1891,7 @@ with sections built anew to 1e-5.
 
 ### SM-055
 
-**Status:** Fixed (#PRNUM), found 2026-12-30 ([#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660)) while SM-052 was checked. A few extreme sections keep such elements, now with a warning.
+**Status:** Fixed (#671), found 2026-12-30 ([#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660)) while SM-052 was checked. A few extreme sections keep such elements, now with a warning.
 
 **Affected versions.** 0.22.0 and 0.25.0, both run.
 
