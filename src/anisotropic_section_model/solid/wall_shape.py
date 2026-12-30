@@ -76,6 +76,8 @@ class CornerPoint:
         self.S: Optional[Array] = None
         self.plain: Optional[Tuple[Array, Array]] = None
         self.own_rates: Optional[Tuple[Array, Array, Array, float]] = None
+        #: ``B0`` and ``own_rates`` where the plies have the taper's tilt, as in ``C`` (``_station_operators``)
+        self.tilted: Optional[Tuple[Array, Tuple[Array, Array, Array, float]]] = None
         self.C_x: Optional[Array] = None
         self.C0_x: Optional[Array] = None
 

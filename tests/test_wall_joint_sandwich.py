@@ -184,21 +184,27 @@ def test_restrained_warping_does_not_hang_on_the_element_length(angles, one_face
         assert np.abs(K[:6, 6] * d[:6] * d[6]).max() < 1e-3
 
 
-def test_tapered_sandwich_joints_are_refused():
-    """D6 SM-045, open. What a taper does at a sharp corner or a joint is wrong where a wall is a sandwich: an error, not a number. Rigid corners
-    and solid walls give one."""
-    def flexibility(laminates, corners, **kw):
-        mesh = WallMesh.from_thin_walled(cells(**kw), laminates, corners=corners, elements_along=2)
-        rates = np.zeros_like(mesh.nodes)
-        rates[::2] = [0.0, 0.025]
-        return SolidSectionAnalysis(mesh, taper_rates=rates, wall_rates=mesh.wall_rates(rates)).flexibility
+@pytest.mark.parametrize("wall, corners, slope", [(sandwich((45,)), ONE_CELL, 0.01), (sandwich((45,)), {}, 0.01),
+                                                  (WallLaminate(plies((45, -45), 4e-3)), {}, 0.025)],
+                         ids=["sandwich, one cell", "sandwich, two cells", "solid, two cells"])
+def test_what_a_slide_does_to_a_box(wall, corners, slope):
+    """D6 SM-045. [numerics] The whole box, of 45 degree faces on a 10 mm core or of [45/-45] walls, slides up. What that changes in the flexibility, both ways of the
+    slide apart, against the 2D mesh, over its diagonal. The whole change is 1.1 to 2.4 %, and the part that is even in the slope about 0.1 %. The tolerance is
+    a tenth of the smallest change. The even part was 4.4, 2.7 and 7 % off, and hung on the element length."""
+    laminates = {1: wall, 2: wall}
 
-    solid_wall, soft = WallLaminate(plies((45,), 4e-3)), sandwich((45,))
-    for laminates, points, kw in (({1: soft, 2: soft}, "1, 3, 4, 6, 2, 5", {}), ({1: solid_wall, 2: soft}, "2, 5", {}), ({1: soft}, "1, 2, 3, 4", ONE_CELL)):
-        with pytest.raises(NotImplementedError, match=rf"at sharp corners or joints, as at the points \[{points}\].*SM-045.*rigid"):
-            flexibility(laminates, "straining", **kw)
-        assert np.all(np.isfinite(flexibility(laminates, "rigid", **kw)))
-    assert np.all(np.isfinite(flexibility({1: solid_wall, 2: solid_wall}, "straining")))
+    def change(mesh, rates):
+        F = SolidSectionAnalysis(mesh).flexibility
+        scale = np.sqrt(np.diag(F))
+        return np.array([(SolidSectionAnalysis(mesh, taper_rates=s * rates).flexibility - F) / np.outer(scale, scale) for s in (slope, -slope)])
+
+    ref = SectionMesh.from_thin_walled(cells(near=NEAR, **corners), laminates, elements_along=2)
+    ref = change(ref, np.tile([0.0, 1.0], (len(ref.nodes), 1)))
+    for elements_along in (2, 6):
+        mesh = WallMesh.from_thin_walled(cells(**corners), laminates, corners="straining", elements_along=elements_along)
+        rates = np.zeros_like(mesh.nodes)
+        rates[::2] = [0.0, 1.0]
+        assert np.abs(change(mesh, rates) - ref).max() < 1.1e-3
 
 
 @pytest.mark.parametrize("moving, tol", [((2, 3), 0.0105), ((0, 1, 2, 3), 1e-3)], ids=["upper wall sideways", "all up"])

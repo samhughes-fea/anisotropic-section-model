@@ -71,7 +71,7 @@ requests.
 | [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #583 | Unreleased |
 | [SM-043](#sm-043) | solid engine | Restrained warping of walls with `corners="straining"` leaves out the joints' energy: the stiffness hangs on the element length, up to 5 times too high | Fixed | #573 | Unreleased |
 | [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
-| [SM-045](#sm-045) | solid engine | A tapered section with sandwich walls at sharp corners or joints comes out wrong with `corners="straining"` | Open, refused | #573 | – |
+| [SM-045](#sm-045) | solid engine | A tapered section with sharp corners or joints comes out wrong with `corners="straining"`, mostly with sandwich walls | Fixed | #PRNUM | Unreleased |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
 | [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
@@ -1499,7 +1499,7 @@ still left out of $E\Gamma$, for the default corners too: a part in 1e4 of the c
 
 **Effect on results.** A 0.4 m x 0.2 m box with 45° faces on a 10 mm core whose upper wall slides by 25 mm per metre: that part was off by up to 39 % of the
 flexibility's diagonal with two elements to a wall, 1.4 % with four and 0.7 % with sixteen, where its largest term is 2.1 %. Now 0.2 to 0.5 % (rigid corners: 0.6 %). That is the part that is odd in the slope. The part that is even in it is not cured on sandwich walls,
-so they are refused ([SM-045](#sm-045)); the fix serves solid walls. On 4 mm solid walls it is 0.02 % (rigid corners: 0.11 %).
+which is [SM-045](#sm-045). On 4 mm solid walls it is 0.02 % (rigid corners: 0.11 %).
 No stored result of this repository uses it.
 
 **How to reproduce.** The script in #590.
@@ -1516,27 +1516,33 @@ No stored result of this repository uses it.
 
 ### SM-045
 
-**Status:** Open, found 2026-12-29 ([#597](https://github.com/samhughes-fea/anisotropic-section-model/issues/597)) by the second and third reviews of #573, which refuses such sections with an error.
+**Status:** Fixed (#PRNUM), found 2026-12-29 ([#597](https://github.com/samhughes-fea/anisotropic-section-model/issues/597)) by the second and third reviews of #573, which refused sections with sandwich walls with an error.
 
-**Affected versions.** 0.25.0, which returns the numbers without a warning. `corners="straining"` only.
+**Affected versions.** 0.25.0, which returns the numbers without a warning. `corners="straining"` only. Not released: between #573 and this fix solid walls still returned them.
 
-**Symptom.** What a taper changes in a section's flexibility is wrong, and hangs on the length of the elements, where a sandwich wall ends at a sharp corner or a joint of three walls.
+**Symptom.** What a taper changes in a section's flexibility is wrong, and hangs on the length of the elements, where walls end at a sharp corner or a joint of three walls, mostly sandwich walls.
 
 **Effect on results.** A one-cell 0.4 m x 0.2 m box with 45° faces on a 10 mm core that slides up: the edgewise bending flexibility is 4.4 % too high at 10 mm per metre and 5.3 % too low at 25 mm with two
 elements to a wall, +1.8 and -7.9 % with eight. The 2D mesh changes by 0.03 % at most, rigid corners by 0.3 %. A height that grows by 10 % per metre: 7.6 % in torsion. Two-cell 0.4 m x 0.2 m boxes on a 10 mm core with the fix of SM-044. 45° faces, sliding up by 25 mm per metre: the flapwise bending flexibility is 8 % off with two
-elements to a wall, 1.6 % with three, 0.3 % with eight. [20/−70] faces, sliding sideways: 0.4 % of the diagonal with two, 3.8 % with eight. Rigid corners: within 1.3 % in all four of these cases. No stored result
-of this repository uses it.
+elements to a wall, 1.6 % with three, 0.3 % with eight. [20/−70] faces, sliding sideways: 0.4 % of the diagonal with two, 3.8 % with eight. Rigid corners: within 1.3 % in all four of these cases. A two-cell box of 4 mm solid [45/−45] walls that slides up by 25 mm per metre: 7.0 % in the
+flapwise bending flexibility, where the 2D mesh changes by 0.1 %. No stored result of this repository uses it.
 
 **How to reproduce.** #597.
 
-**Root cause.** Not known yet. It is not the bonds of the normals, the turn about the joint's line, the law's rate along the beam or the stiffness of the constraints. A quarter of the 8 % is of first
-order in the slope. On one cell the error grows faster than the slope squared and then changes sign, as near a singular stiffness; the joints' stiffness has large negative eigenvalues there.
+**Root cause.** The law of a joint takes the stiffness of the walls' end elements against the joint's slip out again, and what is left is a small part of either. On a tapered section the
+two did not match, in three ways. The joint read each ply's own transverse shear strain where the element has the wall's. It turned the strains to its line to first order only. And the station's
+operators without the drift, from which the section's change along the beam is solved, had tilted plies in the walls and untilted ones in the joint. The rest is of second order in the slope, but it crossed the
+small stiffness at a slope of about 0.013, where the response goes to infinity and changes its sign.
 
-**Workaround.** `corners="rigid"` or the 2D mesh. Solid laminates are right.
+**Fix.** The joint reads the walls' strains as their elements have them, turned by the whole tilt of the plies, in the tapered operators and in the station's (`_station_operators`). The refusal is gone. Fifteen cases,
+one and two cells with 45° and [20/−70] faces that slide or grow: within 0.6 % of the diagonal at 10 mm per metre, 1.3 % at 25 mm (rigid corners: 0.8 and 3.5 %), the same with two and six elements to a wall. The solid box
+above is within 0.1 %.
 
-**Why the tests missed it.** The test of SM-044 had one cell and took the part that is odd in the slope only.
+**Why the tests missed it.** The test of SM-044 had one cell and took the part that is odd in the slope only, and its walls had one ply.
 
-**Check.** `tests/test_wall_joint_sandwich.py::test_tapered_sandwich_joints_are_refused`.
+**Similar code.** Rigid corners have no such law. The laws of shallow corners (R2.23) store no energy. The bonds of the normals (R2.24g) hold strains near zero and read them the same way now.
+
+**Regression test.** `tests/test_wall_joint_sandwich.py::test_what_a_slide_does_to_a_box`.
 
 ### SM-046
 
