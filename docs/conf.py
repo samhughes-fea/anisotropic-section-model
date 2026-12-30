@@ -75,6 +75,7 @@ napoleon_type_aliases = {
     "MidlineGeometry": "anisotropic_section_model.thin_walled.MidlineGeometry",
     "WallLaminate": "anisotropic_section_model.thin_walled.WallLaminate",
     "LinearSectionField": "anisotropic_section_model.thin_walled.hygrothermal.LinearSectionField",
+    "PressureResponse": "anisotropic_section_model.thin_walled.pressure.PressureResponse",
     "PlyPoint": "anisotropic_section_model.thin_walled.stress_recovery.PlyPoint",
     "SolidHygrothermalResponse": "anisotropic_section_model.solid.hygrothermal.SolidHygrothermalResponse",
     "solid.hygrothermal.SolidHygrothermalResponse": "anisotropic_section_model.solid.hygrothermal.SolidHygrothermalResponse",
