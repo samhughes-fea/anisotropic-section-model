@@ -204,10 +204,19 @@ section.pressure(5.0e2, fill={(0.0, 0.3): foam})               # only the cell r
 ```
 
 The fill acts in the pressure response only: the stiffness, the mass and the section forces' stresses stay those of the walls. Within a joint
-the walls read the strains at its face, where they bend most ([R2](../r/R2_coupled_thin_walled.md) section 6 says how close they come). **The stress in the foam itself is
-not checked:** take it from a 2D mesh with the foam in it (`SectionLoads`).
+the walls read the strains at its face, where they bend most ([R2](../r/R2_coupled_thin_walled.md) section 6 says how close they come). The strength check
+is of the walls' plies. **Check the foam yourself**, from its stresses on the faces of the walls:
 
-For the foam's own stress, for stresses inside a corner or at a web's foot, and for the beam strains of
+```python
+for cell in section.pressure(5.0e2, fill=foam).response.fill_stresses():
+    clear = cell.to_corner > 0.004                             # half a skin's thickness: the corners are sharp notches
+    crushing, shear = cell.traction()                          # on the bond, tension positive; cell.stress has all six
+    print(crushing[clear].min(), shear[clear].max())
+```
+
+They are the pressure's alone. Section forces add `E_foam` times their axial strain along the beam. The largest shear is up to 11 % low.
+
+For stresses inside a corner or at a web's foot, and for the beam strains of
 unbalanced off-axis walls under pressure, use a 2D mesh and `SectionLoads`.
 
 ## Check the plies of a tapered section

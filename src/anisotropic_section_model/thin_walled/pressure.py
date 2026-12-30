@@ -35,13 +35,16 @@ outside_walls, end_thrust, PressureResponse (``ThinWalledSectionAnalysis.pressur
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Sequence, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
 import scipy.sparse as sp
 
 from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry
+
+if TYPE_CHECKING:
+    from anisotropic_section_model.thin_walled.foam_fill import FillStress
 
 Array = npt.NDArray[np.float64]
 #: a pressure [Pa]: a number, or a function of the position ``(y, z)`` on the wall's mid-line
@@ -135,10 +138,13 @@ class PressureResponse:
     _solved: Any = field(init=False, repr=False)
     #: lengths at the start and end of a wall inside a joint at the edge of a foam fill (``foam_fill.buried_ends``)
     _buried: Dict[int, Any] = field(init=False, repr=False)
+    #: the cells with foam in them (``foam_fill.FilledCell``)
+    _cells: List[Any] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "_solved", self.analysis)
         object.__setattr__(self, "_buried", {})
+        object.__setattr__(self, "_cells", [])
 
     def _clear(self, wall_id: int, s: float) -> float:
         """``s``, or inside a joint beside foam the distance of the joint's face, where the wall bends most."""
@@ -178,6 +184,18 @@ class PressureResponse:
         a, _ = self.analysis.section.endpoints(self.analysis.section.wall(wall_id))
         p = a + s * self.analysis.section.tangent(self.analysis.section.wall(wall_id))
         return _value(self.pressures.get(wall_id, 0.0), p)
+
+    def fill_stresses(self) -> List[FillStress]:
+        """Stresses in the foam (``fill``) from the pressure, one ``foam_fill.FillStress`` for each filled cell, on the foam's edge.
+
+        They are those of the pressure alone at ``x = 0``. Section forces stretch the foam along the beam as well: add ``E_foam`` times
+        their axial strain to ``xx``. Within about half a wall thickness of a corner (``to_corner``) the stress grows
+        without limit as the points get closer, as in any sharp notch: leave those points out."""
+        from anisotropic_section_model.thin_walled.foam_fill import edge_stress
+
+        if not self._cells:
+            raise ValueError("no cell of this section has foam in it: give pressure(fill=)")
+        return [edge_stress(self._solved, cell, self._w[0], self._psi[0]) for cell in self._cells]
 
     def beam(self, reference: Sequence[float] = (0.0, 0.0)) -> "BeamPressure":
         """This response as the beam sees it, in the public frame B about ``reference`` (X, Y)."""
@@ -258,6 +276,7 @@ def solve(analysis: Any, pressures: Mapping[int, WallPressure], fill: Any = None
     out = PressureResponse(asked, dict(pressures), q, offset, psi, w)
     object.__setattr__(out, "_solved", analysis)
     object.__setattr__(out, "_buried", buried)
+    object.__setattr__(out, "_cells", cells)
     return out
 
 
