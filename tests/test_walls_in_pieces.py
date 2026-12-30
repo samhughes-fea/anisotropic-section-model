@@ -1,4 +1,4 @@
-"""Walls drawn in many short pieces end at each other's faces as whole walls do (D6 TW-009, #526).
+"""Walls drawn in many short pieces end at each other's faces as whole walls do (D6 TW-009, #526; TW-015, #632).
 
 How finely a wall is drawn says nothing about its material, so with ``junctions="faces"`` every result has to be
 the one of the wall drawn in one piece. The reference is the same section with one piece per wall. The
@@ -14,6 +14,8 @@ from anisotropic_section_model.solid import SolidSectionAnalysis, WallMesh
 from anisotropic_section_model.thin_walled import (CrossSectionModes, MidlineGeometry, MidlineWall,
                                                    TaperedCrossSectionModes, ThinWalledSectionAnalysis, WallLaminate,
                                                    make_ply, trimmed_walls, wall_ends)
+from anisotropic_section_model.thin_walled.junctions import shared_joints
+from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter, _engine_section_derivative
 
 LAMINATES = {1: _cap(0.07), 2: _web(20e-3)}
 PIECES = (2, 4, 7, 8, 16, 33)
@@ -297,3 +299,137 @@ def test_a_wall_that_turns_too_far_within_the_cut_is_left():
     section = MidlineGeometry(points, [MidlineWall(i, i, i % n + 1, 1) for i in range(1, n + 1)])
     trimmed = trimmed_walls(section, {1: WallLaminate([make_ply(GLASS, 0.03, 0)], offset=0.015)})
     assert len(line) in trimmed.left
+
+
+# --------------------------------------------------------------------------- walls that curve within the cut (TW-015)
+def _curled(n, scale=1.0):
+    """Two skins, drawn on their outer faces, that leave a sharp edge at 35 degrees to the chord, curl to 5 degrees on a radius
+    of 70 mm over ``n`` pieces and run on straight."""
+    a = np.radians(np.linspace(35.0, 5.0, n + 1))
+    upper = [0.07 * np.array([np.sin(a[0]) - np.sin(x), np.cos(x) - np.cos(a[0])]) for x in a]
+    for length in (0.15, 0.30):
+        upper.append(upper[-1] + length * np.array([np.cos(a[-1]), np.sin(a[-1])]))
+    ring = [*upper, *(p * [1, -1] for p in upper[:0:-1])]
+    walls = [MidlineWall(i + 1, i + 1, (i + 1) % len(ring) + 1, 1) for i in range(len(ring))]
+    return MidlineGeometry({i + 1: scale * p for i, p in enumerate(ring)}, walls)
+
+
+def _skin(t):
+    return {1: WallLaminate([make_ply(GLASS, t / 4, a) for a in (45, -45, -45, 45)], offset=-0.5 * t)}
+
+
+def _free(K):
+    """Axial, bending and torsional stiffness, each with the other strains free, but the axial one."""
+    return np.r_[K[0, 0], 1.0 / np.diag(np.linalg.inv(K))[[3, 4, 5]]]
+
+
+@pytest.mark.parametrize("t", [0.010, 0.020])
+@pytest.mark.parametrize("n", [4, 8, 12, 30, 60])
+def test_skins_that_curve_at_the_corner_they_meet_in(n, t):
+    """Numerics: thin and shear-deformable walls do not depend on how finely the curve is drawn, but for the
+    error of straight pieces on a curve, which falls with their number squared (measured 0.56 % with 4, 0.04 % with 12). Before the fix a piece was cut back past its other end, and ``GJ`` of the
+    shear-deformable walls fell by 27 %. Every piece has material of its own, on which stresses can be read."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        an, fine = (_faces(_curled(m), _skin(t)) for m in (n, 40))
+        mesh, fine_mesh = (WallMesh.from_thin_walled(_curled(m), _skin(t), junctions="faces") for m in (n, 40))
+    for w in an.section.walls:
+        first, last = an.wall_span(w.wall_id)
+        assert -1e-12 <= first < last <= an.section.length(w) + 1e-12
+        an.point_at(w.wall_id, 0.5 * (first + last))
+    np.testing.assert_allclose(_free(an.stiffness), _free(fine.stiffness), rtol=0.1 / n**2 + 1e-3)
+    np.testing.assert_allclose(_free(SolidSectionAnalysis(mesh).stiffness), _free(SolidSectionAnalysis(fine_mesh).stiffness),
+                               rtol=0.1 / n**2 + 1e-3)
+
+
+def test_the_curved_corner_against_the_2d_section():
+    """Numerics: the 2D mesh of the same section, ``EA`` 0.3 % and ``GJ`` 2 % (measured 0.05 % and 1.4 %; with
+    ``junctions="points"`` 4 % and 6 %)."""
+    from anisotropic_section_model.solid import SectionMesh
+
+    K = SolidSectionAnalysis(SectionMesh.from_thin_walled(_curled(12), _skin(0.010))).stiffness
+    got = _faces(_curled(12), _skin(0.010)).stiffness
+    assert got[0, 0] == pytest.approx(K[0, 0], rel=3e-3)
+    assert np.linalg.inv(got)[5, 5] == pytest.approx(np.linalg.inv(K)[5, 5], rel=2e-2)
+
+
+def test_a_curved_corner_keeps_the_direction_of_its_walls():
+    """Equations: each skin's material starts where the mid-planes meet, by symmetry on the chord, and its first piece runs
+    along the drawn one that is there, not along a chord from the old corner."""
+    n, t = 30, 0.020
+    drawn = _curled(n)
+    out = trimmed_walls(drawn, _skin(t))
+    w = out.section.wall(1)
+    angles = [np.degrees(np.arctan2(*drawn.tangent(drawn.wall(i))[::-1])) for i in range(1, n + 1)]
+    angle = np.degrees(np.arctan2(*out.section.tangent(w)[::-1]))
+    assert min(abs(np.array(angles) - angle)) < 1e-6
+    a, _ = out.section.endpoints(w)
+    joint = a + out.ends[1][0].clear * out.section.tangent(w) - 0.5 * t * out.section.normal(w)
+    assert joint[1] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_skins_that_curve_until_they_run_beside_each_other_are_left():
+    """The mid-planes of 36 mm skins meet only where the two are 10 degrees apart: no corner, as for straight walls."""
+    with pytest.warns(UserWarning, match="section points 1 .*17 degrees"):
+        an = _faces(_curled(12), _skin(0.036))
+    assert an.wall_span(1)[0] == 0.0
+
+
+@pytest.mark.parametrize("surface", ["top", "bottom", "mid-plane"])
+@pytest.mark.parametrize("n", [4, 12, 30])
+def test_thickness_derivatives_follow_a_curved_corner(n, surface):
+    """Numerics: against the difference of sections drawn again, 1e-3 of the entries' scale (measured 5e-6 to 3e-4,
+    the round-off of the differences in the shear entries on 1 mm pieces; the others 1e-7). Before the fix they were
+    wrong by a factor of 100 and more where a piece was turned."""
+    param = LayupParameter(1, 1, "thickness", surface)
+
+    def stiffness(h):
+        return _faces(_curled(n), {1: _skin(0.020)[1].with_ply_change(1, "thickness", h, surface)}).stiffness
+
+    want = (stiffness(5e-6) - stiffness(-5e-6)) / 1e-5
+    _close(_engine_section_derivative(_faces(_curled(n), _skin(0.020)), param).stiffness, want, 1e-3)
+
+
+def test_a_tapered_gbt_section_with_a_curved_corner():
+    """Numerics: the stations share how the pieces slide, so the axial and bending stiffness do not depend on the drawing: 0.1 %
+    (measured 0.02 %). The shear entries still depend on the elements' length (GB-014, #531)."""
+    def station(x, n):
+        return CrossSectionModes(_faces(_curled(n, 1.0 - 0.1 * x), _skin(0.010 * (1.0 - 0.1 * x)), hoop="restrained"))
+
+    step = 0.05
+    got = [TaperedCrossSectionModes([station(k * step, n) for k in (-2, -1, 0, 1, 2)], step).stiffness(0) for n in (12, 24)]
+    beam = np.arange(3)
+    _close(got[0][np.ix_(beam, beam)], got[1][np.ix_(beam, beam)], 1e-3)
+
+
+@pytest.mark.parametrize("web", [False, True])
+@pytest.mark.parametrize("at", [0.5005, 0.51, 0.9, 0.96, 0.999])
+def test_a_sliver_in_a_thick_wall(at, web):
+    """Numerics: a 0.5 mm piece in a 34 mm wall that turns by 1 degree there, anywhere along it, beside a web's foot and in
+    the depth of a corner's cut: 1e-4 of the section without it (measured 4e-5)."""
+    def solved(small):
+        a = np.radians(1.0)
+        line = [(at, 0.0)] + ([(at + small * np.cos(a / 2), small * np.sin(a / 2))] if small else [])
+        end = (1.0, line[-1][1] + (1.0 - line[-1][0]) * np.tan(a))
+        ring = [(0.0, 0.0), *([(0.5, 0.0)] if web else []), *line, end, (1.0, 0.4), *([(0.5, 0.4)] if web else []), (0.0, 0.4)]
+        m = len(ring)
+        walls = [MidlineWall(i, i, i % m + 1, 1) for i in range(1, m + 1)] + ([MidlineWall(99, 2, m - 1, 2)] if web else [])
+        section = MidlineGeometry({i + 1: p for i, p in enumerate(ring)}, walls)
+        lam = {1: WallLaminate([make_ply(GLASS, 0.034, 0)], offset=0.017), 2: WallLaminate([make_ply(GLASS, 0.01, 45)])}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            return [_diagonal(_faces(section, lam).stiffness),
+                    _diagonal(SolidSectionAnalysis(WallMesh.from_thin_walled(section, lam, junctions="faces")).stiffness)]
+
+    for got, want in zip(solved(5e-4), solved(0.0)):
+        np.testing.assert_allclose(got, want, rtol=1e-4)
+
+
+def test_a_wall_left_without_material_is_refused():
+    """The joints of a thin section forced on a thick one leave its short walls nothing: an error that names them."""
+    points = {1: (0.0, 0.0), 2: (0.5, 0.0), 3: (0.5, 0.05), 4: (0.0, 0.05)}
+    section = MidlineGeometry(points, [MidlineWall(i, i, i % 4 + 1, 1) for i in range(1, 5)])
+    thin, thick = ({1: WallLaminate([make_ply(GLASS, t, 0)], offset=0.5 * t)} for t in (0.005, 0.06))
+    joints = shared_joints([(section, thin)], 0)
+    with pytest.raises(ValueError, match=r"walls \[2, 4\] have no material"):
+        trimmed_walls(section, thick, joints)

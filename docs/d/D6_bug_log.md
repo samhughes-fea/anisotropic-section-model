@@ -16,6 +16,7 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
+| [TW-015](#tw-015) | thin-walled | `junctions="faces"` cut a short wall at a curved trailing edge back past its own end | Fixed | #PRNUM | Unreleased |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
@@ -303,6 +304,51 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-015
+
+**Status:** Fixed in #PRNUM, found 2026-12-30 ([#632](https://github.com/samhughes-fea/anisotropic-section-model/issues/632)) in a use of the option on a finely drawn section.
+
+**Affected versions.** None released: 0.22.0, 0.23.0, 0.24.0 and 0.25.0, all run, cut no wall so. It came with the fix of [TW-009](#tw-009) (#534). `WallMesh` has it with
+the same option. The default `junctions="points"` and the 2D mesh's default do not have it.
+
+**Symptom.** Where two skins that curve meet at a sharp edge and are drawn in short pieces, the first piece's material starts beyond its
+end, for example from 18.7 mm to 15.9 mm along it. The section is solved, without a warning. Only `point_at` stops, with "is outside wall 1".
+
+**Effect on results.** Made-up section: E-glass skins of [45/-45/-45/45] on their inner side of the lines, which leave the edge at 35° to the chord, curl to 5° on a radius of 70 mm in `n` pieces
+and run on straight for 0.45 m. Torsional stiffness [kN m2]:
+
+| Skin, `n` | thin walls, before | fixed | `WallMesh`, before | fixed | pieces cut so |
+|---|---|---|---|---|---|
+| 10 mm, 4 | 243.9 | 244.0 | 243.5 | 243.6 | 0 |
+| 10 mm, 30 | 243.7 | 243.7 | 243.1 | 243.3 | 2 |
+| 10 mm, 60 | 243.7 | 243.7 | 178.0 | 243.3 | 2 |
+| 20 mm, 4 | 343.1 | 343.2 | 339.9 | 340.5 | 2 |
+| 20 mm, 12 | 342.3 | 342.4 | 249.5 | 339.9 | 2 |
+| 20 mm, 30 | 342.1 | 342.5 | 265.0 | 339.9 | 4 |
+
+The derivative for a ply thickness that grows from one face of the laminate was wrong by factors of 100 and more in every section with such a piece. It
+was also up to 0.1 % off without one, because it held the points that slide.
+
+**How to reproduce.** The script in #632.
+
+**Root cause.** The points between short pieces slide along the wall onto its own material. The first piece then ran from the corner, which stayed, to a point farther
+round the curve, so it had another direction than before. The cut depends on the direction, was worked out again on the moved section, and could come out longer than the
+piece. Even where it did not, the piece met the next one at a kink the skin does not have, where both were cut once more.
+
+**Fix.** The corner is found where the mid-planes of the pieces that are there meet, and its section point moves so that both walls keep their direction
+(`junctions._meeting`, R2 section 3.11). The pieces share the wall in the proportions they are drawn in, no longer evenly, so a long straight piece does not stretch the curve. Room is checked on the section
+as moved. Skins that curve until they are less than 17° apart are left at the section point, with a warning, as 36 mm skins on that section are. A wall that still has no
+material raises `ValueError`. The error alone was not enough: finely drawn sections whose stiffness was right to 0.1 % would have been refused. Thickness derivatives move the points too.
+
+**Why the tests missed it.** The tests of #534 had straight walls, one bend, or a curl of too large an angle, which is left alone. None read the walls' own lengths on a curved corner,
+and none drew one finer and finer.
+
+**Similar code.** `WallMesh`, the tapered GBT stations and the thickness derivatives use the same rules and are fixed with them. A web whose own foot curves within the depth of the cut keeps its
+section point, so its first piece is still a chord. It is now left at the point, with a warning, where that costs a piece its room.
+
+**Check.** `tests/test_walls_in_pieces.py`: the curl in 4 to 60 pieces with thin and shear-deformable walls, against the 2D section, its thickness derivatives and a tapered beam, a 0.5 mm piece in a
+34 mm wall, and the error.
 
 ### TW-013
 

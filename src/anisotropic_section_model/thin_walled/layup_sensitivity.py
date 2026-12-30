@@ -496,9 +496,10 @@ def _moved_ends(an, param: LayupParameter):
 
     A section with ``junctions="faces"`` depends on a ply in two ways: through the wall laws, which
     the derivative takes in closed form, and through where the walls end (the heights of the
-    faces, and the stiffness a buried end slips against), which this carries. The matrices are
+    faces, and the stiffness a buried end slips against), which this carries. The points that slide
+    with the ends move too. The matrices are
     smooth in the ends, so their central difference is good to about ``1e-8`` of them."""
-    from anisotropic_section_model.thin_walled.junctions import wall_ends
+    from anisotropic_section_model.thin_walled.junctions import shared_joints, trimmed_walls
     from anisotropic_section_model.thin_walled.stress_derivative import _with_ply
 
     cached = an.__dict__.get("_moved_ends_of")
@@ -507,11 +508,14 @@ def _moved_ends(an, param: LayupParameter):
     lam = an.laminates[param.laminate_id]
     h = _END_STEP[param.kind] * (float(lam.lcm_plies[param.ply].thickness) if param.kind == "thickness" else 1.0)
     out = []
+    # the same pieces share a wall while the ply changes
+    joints = shared_joints([(an._drawn, an.laminates)], 0) if an._shared is None else an._shared
     for sign in (1.0, -1.0):
         laminates = dict(an.laminates)
         laminates[param.laminate_id] = _with_ply(lam, param.ply, param.kind, sign * h, param.fixed_surface)
         c = type(an)(an.section, an.laminates, hoop=an.hoop, n_sub=an.n_sub, junctions=an.junctions)
-        c._ends = wall_ends(an.section, laminates)
+        moved = trimmed_walls(an._drawn, laminates, joints)
+        c.section, c._ends = moved.section, moved.ends
         c._build_dofs()
         if c.n_law_dof != an.n_law_dof or c._stands != an._stands:
             raise NotImplementedError(f"{param.label}: a joint of the section changes kind at this value")
