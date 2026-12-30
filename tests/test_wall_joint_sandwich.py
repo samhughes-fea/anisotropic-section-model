@@ -188,7 +188,7 @@ def test_restrained_warping_does_not_hang_on_the_element_length(angles, one_face
                                                   (WallLaminate(plies((45, -45), 4e-3)), {}, 0.025)],
                          ids=["sandwich, one cell", "sandwich, two cells", "solid, two cells"])
 def test_what_a_slide_does_to_a_box(wall, corners, slope):
-    """D6 SM-045. [numerics] The whole box, of 45 degree faces on a 10 mm core or of [45/-45] walls, slides up. What that changes in the flexibility, both ways of the
+    """D6 SM-045 and SM-050. [numerics] The whole box, of 45 degree faces on a 10 mm core or of [45/-45] walls, slides up. What that changes in the flexibility, both ways of the
     slide apart, against the 2D mesh, over its diagonal. The whole change is 1.1 to 2.4 %, and the part that is even in the slope about 0.1 %. The tolerance is
     a tenth of the smallest change. The even part was 4.4, 2.7 and 7 % off, and hung on the element length."""
     laminates = {1: wall, 2: wall}
