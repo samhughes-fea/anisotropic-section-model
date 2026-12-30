@@ -61,6 +61,11 @@ class QuadraturePoint:
     nodes: np.ndarray                   # (n,) node indices
 
 
+#: natural coordinates of the corners of each kind of element
+_CORNERS = {"T6": ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0)), "Q8": ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)),
+            "Q4": ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))}
+
+
 @dataclass
 class SectionMesh:
     nodes: npt.NDArray[np.float64]                       # (n_nodes, 2)
@@ -131,6 +136,7 @@ class SectionMesh:
         if missing:
             raise ValueError(f"SectionMesh: no material for ids {sorted(missing)}")
         self._check_jacobians()
+        self._check_corners()
 
     # ------------------------------------------------------------------ integration
     def _check_jacobians(self) -> None:
@@ -140,6 +146,20 @@ class SectionMesh:
                 _, dN = self.element_shape(e, *p)
                 if np.linalg.det(dN @ X) <= 0.0:
                     raise ValueError(f"element {e} is inverted or degenerate (order its corners counter-clockwise)")
+
+    def _check_corners(self) -> None:
+        """Warn of elements that are in order at every integration point and turned inside out at a corner (D6 SM-055)."""
+        bad: List[int] = []
+        for kind, points in _CORNERS.items():
+            ids = np.array([e for e, k in enumerate(self.kinds) if k == kind], dtype=int)
+            if len(ids):
+                X = self.nodes[np.array([self.elements[e] for e in ids])]
+                det = np.array([np.linalg.det(shape(kind, *p)[1] @ X) for p in points])
+                bad += ids[det.min(axis=0) < -1e-6 * np.abs(det).max(axis=0)].tolist()      # (a corner of 180 degrees is no fault)
+        if bad:
+            shown = ", ".join(map(str, sorted(bad)[:8])) + (f" and {len(bad) - 8} more" if len(bad) > 8 else "")
+            warnings.warn(f"elements {shown} are turned inside out at a corner. The stiffness hardly feels it, but stresses in and next to them "
+                          "can be off: change the number of elements there, or draw the walls differently (D6 SM-055)", UserWarning, stacklevel=4)
 
     def element_nodes(self, e: int) -> int:
         """Nodes that element ``e`` must have."""
@@ -761,11 +781,11 @@ def _straight_sides(values: np.ndarray, elements: Sequence[np.ndarray]) -> np.nd
     return out
 
 
-def _folded(nodes: np.ndarray, elements: Sequence[np.ndarray]) -> bool:
+def _folded(nodes: np.ndarray, elements: Sequence[np.ndarray], corners: bool = True) -> bool:
     """Whether one of these ``Q8`` elements is turned inside out at an integration point, where ``SectionMesh``
-    refuses it, or at a corner, where it does not look (D6 SM-055)."""
+    refuses it, or, with ``corners``, at a corner, where it warns (D6 SM-055)."""
     X = nodes[np.array(elements)]
-    points = [*quadrature("Q8")[0], (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+    points = [*quadrature("Q8")[0], *(_CORNERS["Q8"] if corners else ())]
     return any(bool(np.any(np.linalg.det(shape("Q8", *p)[1] @ X) <= 0.0)) for p in points)
 
 
@@ -886,10 +906,16 @@ class _TurnFill:
         rows that both have it is one parabola (one straight line, with straight sides), which the elements of either side follow exactly.
         If that line crosses the next one of a short wall, all the lines between the turn's walls are bent so.
         If an element is still inverted, its wall takes the nearest number of columns with which none is.
+        An element counts as inverted at a corner too; where that cannot be had, at the integration points only.
         """
+        if not self._settle(strips, corners=True):
+            self._settle(strips, corners=False)
+
+    def _settle(self, strips: Sequence[Tuple[int, np.ndarray, int]], corners: bool) -> bool:
+        """``settle``, with an element's ``corners`` looked at or not; whether no element is inverted then."""
         def folded(wid, rows, columns):
             nodes, elements = _structured_q8(self.place(wid, rows), columns, len(rows) - 1)
-            return _folded(_straight_sides(nodes, elements) if self.straight else nodes, elements)
+            return _folded(_straight_sides(nodes, elements) if self.straight else nodes, elements, corners)
 
         def settled():
             for self.straight in (False, True):
@@ -900,27 +926,29 @@ class _TurnFill:
         rows_of = {wid: rows for wid, rows, _ in strips}
         names = list(self.walls)
         joints = list(zip(names, names[1:]))
+        self.shared = {}
         for one, two in joints:
             a, b = rows_of[one], rows_of[two]
             i, j = _same_rows([a, b])
             if len(i) > 1 and not len(i) == len(a) == len(b):
                 self.shared[(one, 1)], self.shared[(two, 0)] = i, j
         if settled():
-            return
+            return True
         if self.shared:
             same = dict(zip(names, _same_rows([rows_of[wid] for wid in names])))
             if len(same[names[0]]) > 1:
                 self.shared = {key: same[key[0]] for one, two in joints for key in ((one, 1), (two, 0))}
                 if settled():
-                    return
+                    return True
         for self.straight in (False, True):
             self.columns = {}
             for wid, rows, columns in strips:
                 nearest = sorted((abs(c - columns), -c) for c in range(1, 2 * columns + 1))
                 self.columns[wid] = next((-c for _, c in nearest if not folded(wid, rows, -c)), 0)
             if all(self.columns.values()):
-                return
+                return True
         self.columns = {}                                    # (the mesh is refused, by its inverted element)
+        return False
 
     def _row(self, r: float) -> Tuple[np.ndarray, np.ndarray]:
         if r not in self._rows:
