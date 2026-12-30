@@ -420,8 +420,8 @@ plus $a'_s\,\mathbf e_0$ where the lines close up or spread: $N_x' + a'_s N_x + 
 **Pretwist.** Slopes taken between cuts of a pretwisted beam, both in the same fixed axes, hold $k\,(-z, y)$ as well as the taper. For the wall strains that is
 right: the section forces are given, and the helical lines carry their part of them once. On uniform boxes that only turn, the shear
 stresses are within 0.4 to 1.4 % of the 2D section solved on its pretwisted beam at 0.1 rad/m for one cell, and within 0.5 % at 0.02 rad/m, and 6 % at 0.1, for
-two. In a stiffness the pretwist would be counted twice where the beam adds it with (R9.2): take it out of the rates of `with_taper` and
-`taper_rates` there, by cuts that are both turned back to the station's axes.
+two. A stiffness solved with such `taper_rates` holds the helical lines' coupling of twist too, and would count it twice where the beam
+adds (R9.2). Take the pretwist out of those rates, by turning both cuts back to the station's axes. (R9.4) leaves twist out, so section 3.4 holds for it.
 
 | Rate per metre | One cell, metal and angled plies | Two cells: depth, both | Two cells: width | Two cells: one side's depth |
 |---|---:|---:|---:|---:|

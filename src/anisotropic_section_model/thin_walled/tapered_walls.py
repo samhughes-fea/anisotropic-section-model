@@ -67,7 +67,7 @@ class TaperedWalls:
 
     Slopes between cuts of a pretwisted beam, both in the same fixed axes, hold the pretwist too: its lines are
     helices. That is right here, where the section forces are given and nothing else counts the pretwist. A stiffness is
-    another matter: take the pretwist out of the rates of a section whose beam adds it (``with_pretwist``).
+    another matter: a section solved with ``taper_rates`` that hold the pretwist must not get ``with_pretwist`` as well.
 
     Parameters
     ----------
