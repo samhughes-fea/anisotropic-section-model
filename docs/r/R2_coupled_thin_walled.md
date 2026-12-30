@@ -1138,6 +1138,14 @@ $$
 the mean that does the work of $M$, from $\iint_{-1/2}^{1/2} x\xi\ln|x-\xi|\,dx\,d\xi = -1/16$ in Flamant's solution. So the last $3t/2\pi$ before the foam bends as well. At a corner of two walls there is no such body, and nothing of
 the joint bends. Inside a joint the wall reads the strains at its face. Without `fill` nothing of this applies: a hollow section's moments are those of a frame on its mid-lines, which are larger.
 
+*Stresses in the foam.* The forces $\mathbf t = \mathbf G^{-1}\mathbf H\mathbf u$ on the edge are its normal and shear stress, $\sigma_n$ and $\tau$. The stress along the edge, and along the beam, follow from the
+stretch $\varepsilon_s = \partial u_s/\partial s$ of the edge less the free contraction, and from the beam's axial strain:
+
+$$
+\sigma_s = \frac{E_f}{1-\nu^2}\,\varepsilon_s + \frac{\nu}{1-\nu}\,\sigma_n,\qquad \sigma_x = \nu(\sigma_n + \sigma_s) + E_f\,(\psi_1 + z\psi_2 - y\psi_3).
+\tag{R2.42}
+$$
+
 **Limiting cases.** A ring has the hoop force $pR$. A rectangular box of one wall thickness has the corner moment $p(a^3+b^3)/12(a+b)$.
 Both come out to round-off.
 
@@ -1273,8 +1281,9 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   6 % of the 2D section's on boxes of one isotropic material, with skins of 2 to 8 mm and webs of 8 and 24 mm, and at the corners of the box up to 20 % high. Laminated skins turn more in the joint than (R2.41)
   allows, so there the largest exposure is on the safe side: 0.23 for 0.16 with 4 mm glass skins on 50 MPa. On an aerofoil with two webs and solid caps
   the largest at the webs' feet is 0.19 for 0.18 (4 mm skins) and 0.18 for 0.16 (2 mm skins on 16 mm webs), and in the webs 0.055 for 0.060 and 0.047 for 0.035. The very end of a
-  web is up to 13 % low, where the 2D section has the notch between web and skin; so are single points of a cap within half a millimetre of that notch. The foam's own stresses and its crushing need the 2D section, and so do stresses inside a
-  corner or a web's foot. The response is linear: a flat wall that moves by more than about half its thickness also stretches, and is then stiffer than this. The walls stay where they are drawn: pressure that grows as they flatten under bending, and buckling, are left out. Not with
+  web is up to 13 % low, where the 2D section has the notch between web and skin; so are single points of a cap within half a millimetre of that notch. The stresses in the foam (`fill_stresses`), away from its corners by half a skin
+  thickness, are within 1 % of the 2D section's in crushing and up to 11 % low in the largest shear and von Mises stress on those boxes. Stresses inside a
+  corner or a web's foot need the 2D section. The response is linear: a flat wall that moves by more than about half its thickness also stretches, and is then stiffer than this. The walls stay where they are drawn: pressure that grows as they flatten under bending, and buckling, are left out. Not with
   `junctions="faces"`, a rigid section, or a curved or twisted beam; no layup derivatives.
 - **Rigid corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall
   expands across the thickness of the other, and the corner's angle changes with temperature

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Stresses in the foam of a thin-walled section under fluid pressure: `PressureResponse.fill_stresses` gives all six on the foam's edge, and `traction()` the normal and shear stress on its bond to the walls (R2 section 3.22). Crushing is within 1 % of the 2D section's on made-up boxes, the largest shear up to 11 % low. No result changes (#675) (#676).
 - `thin_walled.wall_buckling`: an optional check of local wall buckling at one section by finite strips ([R19](docs/r/R19_wall_buckling.md)). It gives the load factor, half-wavelength, wall and mode, and counts the core shear of sandwich walls and fluid pressure. Springs for foam behind a wall are refused where a real foam core showed them far on the unsafe side, and warn near there. No other result changes (#657) (#661).
 - Foam in the cells of the default thin walls under fluid pressure (R2 section 3.22, #664): `fill=` of `ThinWalledSection.pressure` and `ThinWalledSectionAnalysis.pressure` takes an isotropic material for every closed cell or for chosen ones. The foam carries the pressure across, so the walls bend far less. Without `fill` no result changes. The foam's own stress is not checked (#665).
 - `SectionStrength.from_thin_walled(slopes=)`, `SaintVenantRecovery(slopes=)` and `thin_walled.TaperedWalls`: wall strains and ply stresses of a tapered section on its thin walls, with how far each section point moves along the beam from `wall_slopes` or `ThinWalledSection.slopes_to` (R9 section 3.10). Nothing changes without slopes (#656).

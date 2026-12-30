@@ -9,7 +9,8 @@ from anisotropic_section_model.section_strength import SectionStrength
 from anisotropic_section_model.solid import SectionLoad, SectionLoads, SolidMaterial, SolidSectionAnalysis, structured_mesh
 from anisotropic_section_model.solid.structured import Patch
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
-from anisotropic_section_model.thin_walled.foam_fill import _cells, _edge, _edge_stiffness, _pieces
+from anisotropic_section_model.thin_walled.foam_fill import (_cells, _edge, _edge_movement, _edge_stiffness, _free_contraction, _pieces,
+                                                             edge_stress)
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery
 
@@ -184,6 +185,48 @@ def test_shear_through_the_skin_on_unsplit_walls():
         if s > 0.002:
             Q = (moment(s + 1e-5) - moment(s - 1e-5)) / 2e-5
             assert abs(a) == pytest.approx(1.5 * abs(Q) / t, rel=1e-3)
+
+
+def test_stresses_in_the_foam():
+    """code to code: against the 2D section along the skins' and web's inner faces, half a wall thickness clear of the corners; and
+    equations: the foam is in balance, and a free stretch of the beam alone puts only an axial stress in it."""
+    t, t_web = 0.004, 0.024
+    mesh = _filled_mesh(t=t, t_web=t_web)
+    edge = lambda y, z: abs(abs(y) - 0.2) < 1e-9 or abs(abs(z) - 0.1) < 1e-9  # noqa: E731
+    ref = SectionLoads(SolidSectionAnalysis(mesh)).response(SectionLoad.pressure(mesh, P, where=edge))
+    st = np.array([(y, z, *s) for _, y, z, s in ref.stresses])
+    r = _box(t=t, t_web=t_web).pressure(P, FOAM)
+    cells = r.fill_stresses()
+    assert len(cells) == 2
+    for c in cells:
+        (y0, z0), (y1, z1) = c.position.min(axis=0), c.position.max(axis=0)
+        inside = st[(st[:, 0] > y0) & (st[:, 0] < y1) & (st[:, 1] > z0) & (st[:, 1] < z1)]
+        clear = np.hypot(np.minimum(inside[:, 0] - y0, y1 - inside[:, 0]), np.minimum(inside[:, 1] - z0, z1 - inside[:, 1])) > t / 2
+        want, got = inside[clear, 2:], c.stress[c.to_corner > t / 2]
+        assert got[:, :3].min() == pytest.approx(want[:, :3].min(), rel=0.02)
+        assert 0.85 < np.abs(got[:, 3]).max() / np.abs(want[:, 3]).max() < 1.05
+        for part in (0.3, 0.5):                                   # points on the top skin
+            j = np.argmin(np.hypot(c.position[:, 0] - (y0 + part * (y1 - y0)), c.position[:, 1] - z1))
+            k = np.argmin(np.hypot(inside[:, 0] - c.position[j, 0], inside[:, 1] - z1))
+            np.testing.assert_allclose(c.stress[j], inside[k, 2:], atol=0.03 * P)
+        normal, shear = c.traction()
+        top = c.normal[:, 1] > 0.99
+        np.testing.assert_allclose(normal[top], c.stress[top, 2], rtol=1e-9)
+        np.testing.assert_allclose(shear[top], np.abs(c.stress[top, 3]), rtol=1e-9)
+    # stretched along the beam with its free contraction
+    an, c = r._solved, r._cells[0]
+    A, B, _ = _pieces(c.corners, c.length)
+    psi = np.array([1e-3, 2e-3, -3e-3, 0.0, 0.0, 0.0])
+    free = _free_contraction(0.5 * (A + B), FOAM.nu12) @ psi
+    w = np.linalg.lstsq(_edge_movement(an, c, 0.5 * (A + B), _pieces(c.corners, c.length)[2])[:, :-6], free, rcond=None)[0]
+    s = edge_stress(an, c, w, psi)
+    y, z = s.position.T
+    axial = FOAM.E1 * (psi[0] + z * psi[1] - y * psi[2])
+    clear = s.to_corner > t
+    np.testing.assert_allclose(s.stress[clear, 0], axial[clear], rtol=0.02)
+    assert np.abs(s.stress[clear, 1:]).max() < 0.02 * np.abs(axial).max()
+    with pytest.raises(ValueError, match="foam"):
+        _box().pressure(P).fill_stresses()
 
 
 def test_the_answer_does_not_depend_on_the_elements():
