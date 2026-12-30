@@ -525,7 +525,7 @@ class SectionMesh:
         normal_of = {w.wall_id: _wall_normal(section, w) for w in section.walls}
         extend = _butt_extensions(section, laminates, corners) if junctions in ("auto", "butt") else {}
         # walls on a mitred turn that the stack is too thick for: each fills its share of the turn
-        fills = _turn_fills(section, laminates, corners, extend)
+        fills = _turn_fills(section, laminates, corners, extend, set(joined) - set(corners) - set(feet))
         extend = {(wid, pid): e for (wid, pid), e in extend.items() if pid not in feet}
         extend_rate = {key: e for key, e in _butt_extension_rates(section, laminates, corners).items()
                        if key[:2] in extend}
@@ -915,10 +915,39 @@ class _TurnFill:
         return at
 
 
-def _turn_fills(section, laminates, corners, extend) -> Dict[int, "_TurnFill"]:
-    """``{wall id: _TurnFill}`` for the walls of mitred runs whose stacks fold at a turn."""
+def _turn_fills(section, laminates, corners, extend, steps=frozenset()) -> Dict[int, "_TurnFill"]:
+    """``{wall id: _TurnFill}`` for the walls of mitred runs whose stacks fold at a turn.
+
+    Where a fold reaches the end of its run at one of ``steps`` (points of two walls in line whose
+    plies differ, tied there), the turn is filled across the step: the rows are offset curves of the
+    mid-line whatever the laminate, so both walls' ends lie on one line across the turn and are tied on it.
+    """
     if not corners:
         return {}
+    try:
+        return _fills_of_runs(section, laminates, corners, extend)
+    except ValueError:
+        joined = {**corners, **_in_line(section, steps)}
+        if len(joined) == len(corners):
+            raise
+        return _fills_of_runs(section, laminates, joined, extend, set(joined) - set(corners))
+
+
+def _in_line(section, steps) -> Dict[int, Tuple[int, int]]:
+    """``{point: (wall ending there, wall starting there)}`` of the ``steps`` that two walls run through in one direction."""
+    out = {}
+    for pid in steps:
+        ending = [w for w in section.walls if w.end == pid]
+        starting = [w for w in section.walls if w.start == pid]
+        if len(ending) == len(starting) == 1 and ending[0] is not starting[0] \
+                and _wall_normal(section, ending[0]) @ _wall_normal(section, starting[0]) > np.sqrt(1.0 - _MIN_SINE ** 2) \
+                and sum(pid in (w.start, w.end) for w in section.walls) == 2:
+            out[pid] = (ending[0].wall_id, starting[0].wall_id)
+    return out
+
+
+def _fills_of_runs(section, laminates, corners, extend, steps=frozenset()) -> Dict[int, "_TurnFill"]:
+    """The fills of the runs that ``corners`` join; at ``steps`` the plies may change inside a turn."""
     walls = {w.wall_id: w for w in section.walls}
     after = {w0: w1 for w0, w1 in corners.values()}
     before = {w1: w0 for w0, w1 in corners.values()}
@@ -974,15 +1003,25 @@ def _turn_fills(section, laminates, corners, extend) -> Dict[int, "_TurnFill"]:
             ends[0] -= extend.get((ws[0].wall_id, ws[0].start), 0.0) * T[0]
             ends[-1] += extend.get((ws[-1].wall_id, ws[-1].end), 0.0) * T[-1]
         windows: List[List[int]] = []
-        for r in (min(bounds), max(bounds)):
+        spans = [bounds[2 * k:2 * k + 2] for k in range(len(run))]
+        if closed:
+            spans = spans[k0:] + spans[:k0]
+        for r in sorted(set(bounds)) if steps else (min(bounds), max(bounds)):
             try:
                 cuts = _trim_local_loops(ends + r * B, T)[1]
             except ValueError as exc:
                 raise ValueError(f"walls {[w.wall_id for w in ws]}: the stack is thicker than the turn of the "
                                  f"mid-line and the turn cannot be filled: {exc}") from None
-            windows += [[i - 1, j + 1] for i, j in cuts]
+            # (with steps, a loop counts where a wall in it is as thick as this row is deep)
+            windows += [[i - 1, j + 1] for i, j in cuts
+                        if not steps or any(lo <= r <= hi for lo, hi in spans[max(i - 1, 0):j + 1])]
         if not windows:
             continue
+        for w in windows if steps else ():                   # a turn ends at a mitred corner, whose end line its neighbour shares
+            while w[0] > 0 and ws[w[0]].start in steps:
+                w[0] -= 1
+            while w[1] < len(ws) and ws[w[1]].start in steps:
+                w[1] += 1
         windows.sort()
         merged = [windows[0]]
         for a, b in windows[1:]:
@@ -996,9 +1035,9 @@ def _turn_fills(section, laminates, corners, extend) -> Dict[int, "_TurnFill"]:
                 raise ValueError(f"walls {names}: the stack is thicker than the turn of the mid-line and the fold "
                                  "reaches the end of the mitred run, so it cannot be filled; split the walls "
                                  "differently or mesh the section with junctions='tie'")
-            lams = {(tuple(p.thickness for p in laminates[ws[k].laminate_id].plies),
-                     float(getattr(laminates[ws[k].laminate_id], "offset", 0.0))) for k in range(a, b)}
-            if len(lams) != 1:
+            stacks = [(tuple(p.thickness for p in laminates[ws[k].laminate_id].plies),
+                       float(getattr(laminates[ws[k].laminate_id], "offset", 0.0))) for k in range(a, b)]
+            if any(stacks[k] != stacks[k + 1] and ws[a + k].end not in steps for k in range(b - a - 1)):
                 raise ValueError(f"walls {names}: the stack is thicker than the turn of the mid-line, and the "
                                  "walls' laminate offsets differ, so the turn cannot be filled")
             fill = _TurnFill(P[a:b + 1], B[a:b + 1], T[a:b], [ws[k].wall_id for k in range(a, b)])
