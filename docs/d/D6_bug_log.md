@@ -76,7 +76,7 @@ requests.
 | [SM-045](#sm-045) | solid engine | A tapered section with sandwich walls at sharp corners or joints comes out wrong with `corners="straining"` | Open, refused | #573 | – |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
 | [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
-| [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #PRNUM | Never released |
+| [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1688,9 +1688,9 @@ the test for a mitre was not changed with them.
 
 ### SM-051
 
-**Status:** Fixed (#PRNUM), found 2026-12-30 ([#641](https://github.com/samhughes-fea/anisotropic-section-model/issues/641)) where a test passed on one processor and failed on another.
+**Status:** Fixed (#642), found 2026-12-30 ([#641](https://github.com/samhughes-fea/anisotropic-section-model/issues/641)) where a test passed on one processor and failed on another.
 
-**Affected versions.** Main between #573, which brought it in, and #PRNUM. No release. `corners="straining"` only.
+**Affected versions.** Main between #573, which brought it in, and #642. No release. `corners="straining"` only.
 
 **Symptom.** The derivative of a tapered box's free twist by a ply's thickness was 0.88469, 0.88542 or 0.88656, by the processor type that OpenBLAS works for.
 
