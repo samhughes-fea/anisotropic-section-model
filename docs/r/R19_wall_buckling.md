@@ -130,20 +130,21 @@ modelled as a solid that is glued to the walls and moves in the same wave, on ma
 glass or carbon skins of 3 to 8 mm and foam of 20, 60 and 180 MPa. With (R19.7) behind every wall and on both sides of the
 inner web, the load factor was off by:
 
-| Section and half-wave found | Compression, shear or both | Bending, torque | `wall_buckling` |
-|---|---|---|---|
-| At least 15 skin thicknesses deep, half-wave up to the depth | 0 to 13 % low | 14 to 30 % low | runs |
-| The same, half-wave of 1 to 2 depths | 3 % low to 16 % **high** | 22 to 30 % low | warns |
-| The same, `longest` over 8 depths | up to 3.4 times the right load at 20 depths | bending up to 1.8 times | error |
-| 10 skin thicknesses deep (30 mm) | 14 to 250 % **high** | bending 9 to 79 % **high** | error |
+| Section and half-wave found | Compression, edgewise bending or both | Flapwise bending | Shear force, torque | `wall_buckling` |
+|---|---|---|---|---|
+| At least 15 skin thicknesses deep, half-wave up to the depth | 12 % low to 2 % high | 9 to 12 % low | 11 to 30 % low | runs |
+| The same, half-wave over the depth | 5 % low to 15 % **high** | 10 to 15 % low | 14 to 30 % low | warns |
+| The same, `longest` of 20 depths | up to 3.3 times the right load | 9 to 15 % low | up to 1.8 times (chordwise shear) | error |
+| 10 skin thicknesses deep (30 mm), `longest` of 8 depths | 1 % low to 45 % **high** | 11 to 20 % low | 36 % low to 9 % **high** | error |
+| The same, `longest` of 20 depths | 14 to 246 % **high** | 11 to 20 % low | 36 % low to 80 % **high** | error |
 
 - The depth is the section's least extent, and it counts against the skin's thickness: a section and its buckles scaled together
   keep their load factor. Where foam is thinner than that, near a trailing edge, these numbers do not hold.
 - Over long half-waves a filled section bends as a whole, which springs forbid. `hold_joints` leaves that motion out, so it
   has no such limit on `longest`.
-- A constant spring (the foam's confined modulus over half the depth) was worse: up to 60 % high at 1 to 2 depths.
-- Leaving the springs out is always safe. The reference is checked against closed forms for a deep foam layer (0.01 %), not against
-  another code, and covers rectangular cells only.
+- A constant spring (the foam's confined modulus over half the depth) was worse: up to 61 % high in sections at least 15 skin thicknesses deep.
+- Leaving the springs out is always safe. The reference is checked against closed forms for a deep foam layer (0.01 %), against
+  Allen's wrinkling stress in its limit of soft foam (0.2 %), and against shell-fem with solid elements on a small box (0.3 %).
 
 ### 3.6 Which wavelength
 
