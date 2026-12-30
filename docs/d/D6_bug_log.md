@@ -79,7 +79,7 @@ requests.
 | [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Open, refuses | #623 | – |
 | [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
 | [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
-| [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses sharp edges between curved skins drawn in short pieces | Fixed | #655 | Never released |
+| [SM-053](#sm-053) | solid mesh | `SectionMesh.from_thin_walled` refuses sharp edges between curved skins drawn in short pieces | Fixed | #655 | Never released |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -1782,7 +1782,7 @@ good to 1e-8, but from the solution of the section; where is not known yet. The 
 
 **Regression test.** `tests/test_wall_joint.py::test_a_joints_law_keeps_its_digits`: plies three times as stiff round every number otherwise and must give a third of the compliance, to 1e-9.
 
-### SM-052
+### SM-053
 
 **Status:** Fixed (#658), found 2026-12-30 ([#655](https://github.com/samhughes-fea/anisotropic-section-model/issues/655)) on made-up aerofoils with thick skins.
 

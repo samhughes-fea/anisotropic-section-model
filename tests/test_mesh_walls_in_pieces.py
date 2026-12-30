@@ -108,7 +108,7 @@ def _angled(t):
 
 @pytest.mark.parametrize("n, chord, t", [(20, 0.4, 0.02), (30, 0.4, 0.02), (50, 0.4, 0.02), (30, 0.8, 0.045)])
 def test_a_foot_on_a_curved_skin_keeps_its_piece(n, chord, t):
-    """D6 SM-052 (#655): the last piece of a curved skin turns as its points slide, and the foot of a sharp edge then took
+    """D6 SM-053 (#655): the last piece of a curved skin turns as its points slide, and the foot of a sharp edge then took
     more than the piece had: the mesh was refused. The area is the walls' length times their thickness, less what the
     corners take (up to 0.4 %); a mesh whose edge is only tied holds 7 % too much."""
     section = _curved_edge(n, chord=chord)

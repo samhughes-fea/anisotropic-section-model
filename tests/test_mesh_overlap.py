@@ -94,7 +94,7 @@ def test_a_wall_cut_back_past_its_end_is_named():
 
 
 def test_a_butted_edge_of_curved_skins_in_short_pieces_is_meshed():
-    """It was refused with the walls 1 and 29 cut back past their end (D6 SM-052). 12 pieces and 30 have the same arc to 0.3 %."""
+    """It was refused with the walls 1 and 29 cut back past their end (D6 SM-053). 12 pieces and 30 have the same arc to 0.3 %."""
     areas = []
     for n in (12, 30):
         mesh = SectionMesh.from_thin_walled(_curled_edge(n), _skin(0.02, offset=-0.01), junctions="butt")
