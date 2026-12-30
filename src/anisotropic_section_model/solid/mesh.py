@@ -762,9 +762,11 @@ def _straight_sides(values: np.ndarray, elements: Sequence[np.ndarray]) -> np.nd
 
 
 def _folded(nodes: np.ndarray, elements: Sequence[np.ndarray]) -> bool:
-    """Whether ``SectionMesh`` would refuse one of these ``Q8`` elements as inverted or degenerate."""
+    """Whether one of these ``Q8`` elements is turned inside out at an integration point, where ``SectionMesh``
+    refuses it, or at a corner, where it does not look (D6 SM-055)."""
     X = nodes[np.array(elements)]
-    return any(bool(np.any(np.linalg.det(shape("Q8", *p)[1] @ X) <= 0.0)) for p in quadrature("Q8")[0])
+    points = [*quadrature("Q8")[0], (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+    return any(bool(np.any(np.linalg.det(shape("Q8", *p)[1] @ X) <= 0.0)) for p in points)
 
 
 def _wall_normal(section, w) -> np.ndarray:
