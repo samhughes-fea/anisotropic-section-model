@@ -18,12 +18,12 @@ requests.
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-015](#tw-015) | thin-walled | `junctions="faces"` cut a short wall at a curved trailing edge back past its own end | Fixed | #639 | Unreleased |
 | [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
-| [SA-007](#sa-007) | strength | `SectionStrength.from_thin_walled(laminates=)` is accepted and ignored | Open | – | – |
+| [SA-007](#sa-007) | strength | `SectionStrength.from_thin_walled(laminates=)` is accepted and ignored | Fixed, warns | #688 | Unreleased |
 | [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Open, warns | #649 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
-| [TW-021](#tw-021) | thin-walled | With foam in the cells, a wall's interlaminar stresses under pressure depend on which way it is drawn | Open | – | – |
+| [TW-021](#tw-021) | thin-walled | With foam in the cells, a wall's interlaminar stresses under pressure depend on which way it is drawn | Fixed | #688 | Unreleased |
 | [TW-020](#tw-020) | thin-walled | `slopes=` left out laminates that change along the beam: webs beside caps that thin read up to 17 % too low, without a warning | Fixed | #687 | Unreleased |
 | [TW-018](#tw-018) | thin-walled | `pressure(fill=)` read the skin's stresses up to 62 % too low at the foot of a web thicker than the skin | Fixed | #674 | Unreleased |
 | [TW-019](#tw-019) | thin-walled | Foam in the cells is missing from the walls' stresses under section forces: up to 11 % too low beside a web, webs up to 27 % too high | Open, way round tested | #681 | – |
@@ -239,7 +239,7 @@ isotropic section have no axial warping of their own. The quartic term is of rig
 
 ### SA-007
 
-**Status:** Open, found 2026-12-31 ([#686](https://github.com/samhughes-fea/anisotropic-section-model/issues/686)) by reading.
+**Status:** Fixed in #688, found 2026-12-31 ([#686](https://github.com/samhughes-fea/anisotropic-section-model/issues/686)) by reading.
 
 **Affected versions.** 0.5.0, where the parameter appears, to main. Only main was run.
 
@@ -250,9 +250,11 @@ gets the check of the section's own laminates, without a warning.
 
 **How to reproduce.** The script in #686.
 
-**Fix.** Not made yet: deprecate the parameter, with a warning, then remove it.
+**Fix.** The parameter warns that it has no effect (`DeprecationWarning`), and will be removed.
 
-**Why the tests missed it.** None gives the parameter.
+**Why the tests missed it.** None gave the parameter.
+
+**Regression test.** `tests/test_strength_checks.py::test_laminates_given_to_a_thin_walled_check_warn`.
 
 **Similar code.** Not known yet.
 
@@ -437,9 +439,9 @@ layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a
 
 ### TW-021
 
-**Status:** Open, found 2026-12-31 ([#684](https://github.com/samhughes-fea/anisotropic-section-model/issues/684)) by drawing the same section's walls the other way round.
+**Status:** Fixed in #688, found 2026-12-31 ([#684](https://github.com/samhughes-fea/anisotropic-section-model/issues/684)) by drawing the same section's walls the other way round.
 
-**Affected versions.** Commits 9bc9753 (#665) to main. No release, and nothing without `fill=`.
+**Affected versions.** Commits 9bc9753 (#665) to the fix. No release, and nothing without `fill=`.
 
 **Symptom.** The interlaminar stresses are integrated from a wall's bottom face, where they start at the pressure on it. The foam's traction is left out, so the stress at
 one of the faces is wrong, and which one depends on the wall's direction.
@@ -449,13 +451,17 @@ one of the faces is wrong, and which one depends on the wall's direction.
 
 **How to reproduce.** The script in #684.
 
-**Fix.** Not made yet: start the integration at the traction that `PressureResponse.traction` knows, on whichever face the foam is.
+**Fix.** A wall with foam on one side starts at its other face, where the stress is known. One with foam on both sides starts at the foam's own stress on each face
+and takes the mean (`PressureResponse.faces_at`, R2 section 3.22). On a made-up aluminium box `sigma_nn` is within 3 % of the pressure of the 2D section's in the web and 4 % in the skin.
+Stresses at the point where two wall elements meet still take one element's, by direction: up to 0.006 MPa there at 0.1 MPa.
 
 **Stored results.** None.
 
 **Why the tests missed it.** The interlaminar stresses of #674 are checked in the middle of the skin and on walls drawn one way.
 
 **Similar code.** Hollow walls are right: a pressure on either face closes the balance through the wall.
+
+**Regression tests.** `tests/test_foam_fill.py`: `test_interlaminar_stresses_do_not_depend_on_the_walls_direction`, `test_stress_across_the_walls_against_the_2d_section`.
 
 ### TW-020
 

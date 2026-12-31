@@ -181,6 +181,31 @@ def _cumulative(z: Array, polys: List[Array]) -> List[Array]:
     return out
 
 
+#: ``(tau_sn, sigma_nn, d tau_sn/ds)`` on the bottom and on the top face of a wall, ``None`` where it is not known
+Faces = Tuple[Optional[Tuple[float, float, float]], Optional[Tuple[float, float, float]]]
+
+
+def _from_faces(z: Array, faces: Faces, txn: List[Array], tsn: List[Array], inner: List[Array], snn: List[Array],
+                sloped: Optional[Array]) -> Tuple[List[Array], List[Array], List[Array]]:
+    """The interlaminar stresses, integrated from a bottom face without stress, moved to the stress on the ``faces``."""
+    ways = []
+    for face, at in zip(faces, (0, -1)):
+        if face is None:
+            continue
+        tau, sigma, rate = face
+        carried = np.zeros(2) if sloped is None or at == 0 else sloped       # by a top face that slopes along the beam
+        dx, ds, slope = 0.0, tau, rate
+        if at:
+            dx = float(carried[0] - P.polyval(z[-1], txn[-1]))
+            ds = float(tau + carried[1] - P.polyval(z[-1], tsn[-1]))
+            slope = rate - float(P.polyval(z[-1], inner[-1]))                # d/ds of the shear that this adds at every height
+        dn = [np.array([slope * z[0], -slope]) for _ in snn]
+        up = sigma - (float(P.polyval(z[-1], snn[-1])) - slope * float(z[-1] - z[0]) if at else 0.0)
+        ways.append(([P.polyadd(c, [dx]) for c in txn], [P.polyadd(c, [ds]) for c in tsn],
+                     [P.polyadd(P.polyadd(c, d), [up]) for c, d in zip(snn, dn)]))
+    return tuple([sum(c) / len(ways) for c in zip(*(w[i] for w in ways))] for i in range(3))  # type: ignore[return-value]
+
+
 def through_thickness(
     laminate: WallLaminate,
     strains6: npt.ArrayLike,
@@ -195,6 +220,7 @@ def through_thickness(
     face_pressure: float = 0.0,
     ply_slopes: Optional[npt.ArrayLike] = None,
     sloped_strains: Optional[npt.ArrayLike] = None,
+    faces: Optional[Faces] = None,
 ) -> List[PlyPoint]:
     """Ply stresses at ``points_per_ply`` heights per ply (bottom, ..., top of each ply).
 
@@ -208,7 +234,11 @@ def through_thickness(
     ``ply_slopes`` are the slopes along the beam of the ply surfaces (plies + 1,), bottom face first: a surface that slopes hands
     on ``tau_xn - sigma_xx slope`` and ``tau_sn - tau_xs slope`` from ply to ply, with the in-plane stresses
     of ``sloped_strains`` (default ``strains6``). ``sigma_nn`` leaves that out.
+    ``faces`` replaces ``face_pressure`` by what is known of the stress on the bottom and on the top face, ``(tau_sn, sigma_nn, d tau_sn/ds)``
+    or ``None`` each: the interlaminar stresses start at the face that is known, or are the mean of both ways.
     """
+    if faces is not None and faces[0] is None and faces[1] is None:
+        raise ValueError("faces needs the stress on one face at least")
     e = np.asarray(strains6, dtype=np.float64)
     z = laminate.interfaces
     zero = np.zeros(6)
@@ -237,9 +267,14 @@ def through_thickness(
             tsn[k][0] += step[1]
     # d tau_xn/dx + d tau_sn/ds = -int (d2 tau_xs/dx ds) - int (d2 tau_xs/dx ds + d2 sigma_ss/ds2)
     g = [-(2.0 * sxs[k][2] + sss[k][1]) for k in range(len(z) - 1)]
-    snn = [-c for c in _cumulative(z, _cumulative(z, g))]
-    for c in snn:
-        c[0] -= face_pressure
+    inner = _cumulative(z, g)
+    snn = [-c for c in _cumulative(z, inner)]
+    if faces is None:
+        for c in snn:
+            c[0] -= face_pressure
+    else:
+        txn, tsn, snn = _from_faces(z, faces, txn, tsn, inner, snn, None if ply_slopes is None else
+                                    float(np.asarray(ply_slopes)[-1]) * P.polyval(z[-1], loaded[-1].T)[[0, 2]])
 
     out: List[PlyPoint] = []
     for k, ply in enumerate(laminate.lcm_plies):
@@ -358,6 +393,7 @@ def wall_point_stress(
     pressure: float = 0.0,
     ply_slopes: Optional[npt.ArrayLike] = None,
     sloped_strains: Optional[npt.ArrayLike] = None,
+    faces: Optional[Faces] = None,
 ) -> WallPointStress:
     """Recover the state at ``s`` from a kept-strain field along the wall.
 
@@ -368,7 +404,8 @@ def wall_point_stress(
     resultants and ply stresses are then net of the free strains, and the kept
     strains from ``field`` must include those of the free beam. ``pressure`` is a pressure at ``s``
     along the wall's normal, whose strains ``field`` includes; it is taken to act on the face it pushes on.
-    ``ply_slopes`` and ``sloped_strains`` are for a laminate that changes along the beam (``through_thickness``).
+    ``ply_slopes`` and ``sloped_strains`` are for a laminate that changes along the beam (``through_thickness``), and ``faces``, in place
+    of ``pressure``, for a wall beside a foam fill (``PressureResponse.faces_at``).
     """
     from anisotropic_section_model.thin_walled.hygrothermal import ply_free_strain_polys, state_degree, wall_free_resultants
 
@@ -401,7 +438,7 @@ def wall_point_stress(
         c_f = np.tensordot(Ci, np.array(polys), axes=(1, 0))
         free, free_s, free_ss = list(c_f[0]), list(c_f[1]), list(2.0 * c_f[2])
     plies = through_thickness(laminate, e0, ex0, es, exs, ess, points_per_ply, free, free_s, free_ss,
-                             max(float(pressure), 0.0), ply_slopes, sloped_strains)
+                             max(float(pressure), 0.0), ply_slopes, sloped_strains, faces)
     return WallPointStress(int(wall_id), float(s), np.asarray(position, dtype=np.float64), e0, R, Q, plies)
 
 
@@ -500,7 +537,8 @@ class SaintVenantRecovery:
             sloping, sloped = self._tapered.ply_slopes_at(wall_id), self._tapered.law_strains_at(wall_id, s, forces)
         return wall_point_stress(lam, field, wall_id, s, pos,
                                  span, an.hoop, points_per_ply, state_field,
-                                 0.0 if pressure is None else pressure.pressure_at(wall_id, s), sloping, sloped)
+                                 ply_slopes=sloping, sloped_strains=sloped,
+                                 faces=None if pressure is None else pressure.faces_at(wall_id, s))
 
     def along(self, wall_id: int, forces: npt.ArrayLike, n_points: int = 11,
               points_per_ply: int = 3, hygrothermal=None, pressure=None) -> List[WallPointStress]:

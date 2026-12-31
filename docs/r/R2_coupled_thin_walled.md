@@ -1151,6 +1151,10 @@ $$
 \tag{R2.42}
 $$
 
+**Stresses through a wall beside foam.** The plies' interlaminar stresses follow from the balance through the wall, from a face where the stress is known. Without foam that is the
+bottom face, under the pressure on it or none. A wall with foam on one side starts at its other face, and the balance then gives the foam's stress on it. A wall with foam on both sides
+starts at the foam's own normal and shear stress on each face (R2.42), no nearer to a corner of the foam than the wall is thick, and takes the mean of the two.
+
 **Limiting cases.** A ring has the hoop force $pR$. A rectangular box of one wall thickness has the corner moment $p(a^3+b^3)/12(a+b)$.
 Both come out to round-off.
 

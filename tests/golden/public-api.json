@@ -1788,6 +1788,7 @@
    "signature": "(analysis: 'Any', pressures: 'Dict[int, Union[float, Callable[[float, float], float]]]', resultant: 'Array', strain_offset: 'Array', _psi: 'List[Array]', _w: 'List[Array]') -> None",
    "members": {
     "beam": "(self, reference: 'Sequence[float]' = (0.0, 0.0)) -> \"'BeamPressure'\"",
+    "faces_at": "(self, wall_id: 'int', s: 'float') -> 'Tuple[Any, Any]'",
     "fill_stresses": "(self) -> 'List[FillStress]'",
     "law_strain_rates_at": "(self, wall_id: 'int', s: 'float') -> 'Array'",
     "law_strains_at": "(self, wall_id: 'int', s: 'float') -> 'Array'",
@@ -2146,7 +2147,7 @@
   },
   "anisotropic_section_model.thin_walled.wall_point_stress": {
    "kind": "function",
-   "signature": "(laminate: 'WallLaminate', field: 'KeptField', wall_id: 'int', s: 'float', position: 'npt.ArrayLike', element_span: 'Tuple[float, float]', hoop: 'str' = 'free', points_per_ply: 'int' = 3, state_field: 'Optional[Callable[[float], Any]]' = None, pressure: 'float' = 0.0, ply_slopes: 'Optional[npt.ArrayLike]' = None, sloped_strains: 'Optional[npt.ArrayLike]' = None) -> 'WallPointStress'"
+   "signature": "(laminate: 'WallLaminate', field: 'KeptField', wall_id: 'int', s: 'float', position: 'npt.ArrayLike', element_span: 'Tuple[float, float]', hoop: 'str' = 'free', points_per_ply: 'int' = 3, state_field: 'Optional[Callable[[float], Any]]' = None, pressure: 'float' = 0.0, ply_slopes: 'Optional[npt.ArrayLike]' = None, sloped_strains: 'Optional[npt.ArrayLike]' = None, faces: 'Optional[Faces]' = None) -> 'WallPointStress'"
   },
   "anisotropic_section_model.thin_walled.wall_point_stress_derivative": {
    "kind": "function",

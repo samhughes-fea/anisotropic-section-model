@@ -92,6 +92,11 @@ def test_exposures_scale_linearly_and_match_ply_failure(composite_box):
     assert set(r1.by_name()) == {"flange", "web"}
 
 
+def test_laminates_given_to_a_thin_walled_check_warn(composite_box):
+    with pytest.warns(DeprecationWarning, match="no effect"):
+        SectionStrength.from_thin_walled(composite_box, points_per_wall=1, laminates={})
+
+
 def test_missing_strengths_are_left_out(composite_box, lib):
     carbon = lib.get("T300/5208")
     only_carbon = SectionStrength.from_thin_walled(composite_box, {carbon: material_strength(1e9, 1e9, 5e7, 2e8, 7e7)})
