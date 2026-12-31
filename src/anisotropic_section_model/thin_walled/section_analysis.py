@@ -840,6 +840,17 @@ class ThinWalledSectionAnalysis:
         return modes
 
     @cached_property
+    def _rigid_warping(self) -> npt.NDArray[np.float64]:
+        """``_rigid_modes`` with a wall's end that hangs off a joint at the joint: the unknown there is the
+        joint's warping, the arm's own follows the beam's shear strains (``_point``)."""
+        modes = self._rigid_modes.copy()
+        for w in self.section.walls:
+            for j in (0, len(self._breaks[w.wall_id]) - 1):
+                if np.any(self._arm(w, int(j > 0))):
+                    modes[self._wall_dofs[w.wall_id][3 * j]] = [1.0, *self._frame_node(w, j)]
+        return modes
+
+    @cached_property
     def _law_rigid_modes(self) -> npt.NDArray[np.float64]:
         """Unknowns equal to rigid motions of the section: the three of the warping
         (``_rigid_modes``) and, when the section is deformable, its translations and rotation in

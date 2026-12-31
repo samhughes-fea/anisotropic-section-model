@@ -26,6 +26,7 @@ from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrot
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
 from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, _engine_gbt_section_derivative,
                                                                      _engine_section_derivative, section_derivative)
+from anisotropic_section_model.thin_walled.warping_lag import WarpingLag
 
 CFRP = card_from_constants(135e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, rho=1550.0,
                            hygrothermal=HygrothermalProperties(-0.5e-6, 30e-6))
@@ -165,29 +166,16 @@ def test_thermal_contract_field():
 GBT_MODES = 3
 
 
-def _sv_warping(modes):
-    """The Saint-Venant warping span less its rigid part (``_warping_derivative``'s ``D``)."""
-    an = modes.analysis
-    A = modes._axial_warping_stiffness
-    sol = an._solution
-    W = np.hstack([sol["W0"], sol["W1"]])
-    U, sv, _ = np.linalg.svd(an._rigid_modes, full_matrices=False)
-    Q = U[:, sv > 1e-12 * sv[0]]
-    return W - Q @ np.linalg.solve(Q.T @ A @ Q, Q.T @ A @ W)
-
-
 def _gbt_values(modes, base=None):
     """The GBT matrices, with the kept modes in the base section's basis: ``X0^T C0 X`` and the
-    Saint-Venant warping's coefficients held, as the derivative holds them."""
+    section forces of the warping fields held, as the derivative holds them."""
     if base is not None:
         X0, C0 = base._modes[1][:, :GBT_MODES], base._frame_matrices["C"]
         lam, X = modes._modes
         X = X.copy()
         X[:, :GBT_MODES] = X[:, :GBT_MODES] @ np.linalg.solve(X0.T @ C0 @ X[:, :GBT_MODES], X0.T @ C0 @ X0)
         modes.__dict__["_modes"] = (lam, X)
-        Om, n_sv, mu = base._warping_basis
-        T, *_ = np.linalg.lstsq(_sv_warping(base), Om[:, :n_sv], rcond=None)
-        modes.__dict__["_warping_basis"] = (_sv_warping(modes) @ T, n_sv, mu[:n_sv])
+        modes.__dict__["_warping_lag"] = WarpingLag(modes.analysis, like=base._warping_lag)
     TX, TY = modes.geometric_tensor(GBT_MODES, 0)
     return [modes.stiffness(GBT_MODES, 0), modes.mass(GBT_MODES, 0), TX, TY]
 
@@ -207,6 +195,39 @@ def test_gbt_matrices(theory, parameter):
     rebuilt = [_gbt_values(CrossSectionModes(_analysis(param, s * h, **kw), theory), base) for s in (-2, -1, 1, 2)]
     for value, i in ((dK, 0), (dM, 1), (dTX, 2), (dTY, 3)):
         _close(value, _five_point([r[i] for r in rebuilt], h), 1e-6)
+
+
+@pytest.mark.parametrize("parameter", sorted(PARAMETERS))
+def test_gbt_stiffness_with_shear_lag_modes(parameter):
+    """The shear-lag modes' own change, seen in what does not depend on the basis: the stiffness with the
+    warping free, and with one of its two parts held. A quarter of the usual step: a field of this section
+    stores 1e-10 of a force's energy and comes or goes at the wider one."""
+    param, h = PARAMETERS[parameter]
+    n_shear, h = 2, 0.25 * h
+    base = CrossSectionModes(_analysis(hoop="restrained", n_sub=2))
+    d = _engine_section_derivative(base.analysis, param)
+    K, p = base.stiffness(0, n_shear), base.n_warping(n_shear)
+    dK = _engine_gbt_section_derivative(base, d, 0, n_shear)[0]
+    rebuilt = [CrossSectionModes(_analysis(param, s * h, hoop="restrained", n_sub=2)).stiffness(0, n_shear)
+               for s in (-2, -1, 1, 2)]
+
+    def rate(K, dK, kept):
+        """The derivative of ``kept``'s stiffness when the others are free, from ``K`` and ``dK``."""
+        free = np.setdiff1d(np.arange(len(K)), kept)
+        T = np.zeros((len(K), len(kept)))
+        T[kept] = np.eye(len(kept))
+        T[free] = -np.linalg.solve(K[np.ix_(free, free)], K[np.ix_(free, kept)])
+        return T.T @ dK @ T
+
+    def condensed(K, kept):
+        free = np.setdiff1d(np.arange(len(K)), kept)
+        return K[np.ix_(kept, kept)] - K[np.ix_(kept, free)] @ np.linalg.solve(K[np.ix_(free, free)], K[np.ix_(free, kept)])
+
+    beam, growth = np.arange(6), np.arange(6, 6 + p)
+    _close(rate(K, dK, beam), _five_point([condensed(k, beam) for k in rebuilt], h), 1e-6)
+    held = np.r_[beam, growth + p]                                     # b' held at zero, b free
+    _close(rate(K[np.ix_(held, held)], dK[np.ix_(held, held)], beam),
+           _five_point([condensed(k[np.ix_(held, held)], beam) for k in rebuilt], h), 1e-6)
 
 
 def _check(param=None, h=0.0, hoop="free"):
