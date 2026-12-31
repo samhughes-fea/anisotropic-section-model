@@ -64,6 +64,8 @@ Wall strains on a tapered beam ([R9](../r/R9_pretwist_taper.md) section 3.10):
 ```{eval-rst}
 .. autofunction:: anisotropic_section_model.thin_walled.wall_slopes
 
+.. autofunction:: anisotropic_section_model.thin_walled.ply_slopes
+
 .. autoclass:: anisotropic_section_model.thin_walled.TaperedWalls
    :members:
 ```

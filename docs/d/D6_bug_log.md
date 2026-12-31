@@ -18,10 +18,13 @@ requests.
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
 | [TW-015](#tw-015) | thin-walled | `junctions="faces"` cut a short wall at a curved trailing edge back past its own end | Fixed | #639 | Unreleased |
 | [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
+| [SA-007](#sa-007) | strength | `SectionStrength.from_thin_walled(laminates=)` is accepted and ignored | Open | – | – |
 | [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Open, warns | #649 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-021](#tw-021) | thin-walled | With foam in the cells, a wall's interlaminar stresses under pressure depend on which way it is drawn | Open | – | – |
+| [TW-020](#tw-020) | thin-walled | `slopes=` left out laminates that change along the beam: webs beside caps that thin read up to 17 % too low, without a warning | Fixed | #687 | Unreleased |
 | [TW-018](#tw-018) | thin-walled | `pressure(fill=)` read the skin's stresses up to 62 % too low at the foot of a web thicker than the skin | Fixed | #674 | Unreleased |
 | [TW-019](#tw-019) | thin-walled | Foam in the cells is missing from the walls' stresses under section forces: up to 11 % too low beside a web, webs up to 27 % too high | Open, way round tested | #681 | – |
 | [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
@@ -91,6 +94,7 @@ requests.
 | [SM-055](#sm-055) | solid mesh | The 2D mesh of a thick blunt trailing edge can have elements inverted at a corner, without a warning | Fixed | #671 | Unreleased |
 | [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #670 | Unreleased |
 | [SM-057](#sm-057) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for as "inverted", by the number of elements along the walls | Fixed | #670 | Unreleased |
+| [SM-058](#sm-058) | solid mesh | The 2D mesh of `SectionMesh.from_thin_walled` is too stiff in shear at 8 elements along a wall where plies couple shear with twist | Open, way round | – | – |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -231,6 +235,25 @@ plies). It says which solve to use instead. Thin open walls of balanced plies ar
 
 **Similar code.** `with_curvature` has no such term to first order: extension and bending of an
 isotropic section have no axial warping of their own. The quartic term is of rigid sections by definition (R11).
+
+### SA-007
+
+**Status:** Open, found 2026-12-31 ([#686](https://github.com/samhughes-fea/anisotropic-section-model/issues/686)) by reading.
+
+**Affected versions.** 0.5.0, where the parameter appears, to main. Only main was run.
+
+**Symptom.** `laminates` is a parameter of `SectionStrength.from_thin_walled` that nothing reads and the documentation does not name. Whoever gives it
+gets the check of the section's own laminates, without a warning.
+
+**Effect on results.** None in this repository: no example, benchmark or test gives it. Wrong for whoever relied on it.
+
+**How to reproduce.** The script in #686.
+
+**Fix.** Not made yet: deprecate the parameter, with a warning, then remove it.
+
+**Why the tests missed it.** None gives the parameter.
+
+**Similar code.** Not known yet.
 
 ### SA-006
 
@@ -410,6 +433,66 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-021
+
+**Status:** Open, found 2026-12-31 ([#684](https://github.com/samhughes-fea/anisotropic-section-model/issues/684)) by drawing the same section's walls the other way round.
+
+**Affected versions.** Commits 9bc9753 (#665) to main. No release, and nothing without `fill=`.
+
+**Symptom.** The interlaminar stresses are integrated from a wall's bottom face, where they start at the pressure on it. The foam's traction is left out, so the stress at
+one of the faces is wrong, and which one depends on the wall's direction.
+
+**Effect on results.** Up to 0.13 MPa in `sigma_nn` and 0.08 MPa in shear at a pressure of 0.1 MPa, on a made-up aerofoil whose in-plane ply stresses reach
+8 MPa. The error is about the size of the foam's traction. In-plane stresses are not touched.
+
+**How to reproduce.** The script in #684.
+
+**Fix.** Not made yet: start the integration at the traction that `PressureResponse.traction` knows, on whichever face the foam is.
+
+**Stored results.** None.
+
+**Why the tests missed it.** The interlaminar stresses of #674 are checked in the middle of the skin and on walls drawn one way.
+
+**Similar code.** Hollow walls are right: a pressure on either face closes the balance through the wall.
+
+### TW-020
+
+**Status:** Fixed in #687, found 2026-12-31 ([#683](https://github.com/samhughes-fea/anisotropic-section-model/issues/683)) by comparing a made-up box with caps that thin along the beam with the 2D section.
+
+**Affected versions.** Commits 2fd1812 (#656) to the fix. No release, and nothing without `slopes=`.
+
+**Symptom.** A check with `slopes=` took the laminates as constant along the beam. A cap that gets thinner sheds axial force into the shear flows beside it; without
+that the webs carry too little shear, on the unsafe side where the moment grows towards the thicker end. `slopes_to` has both sections' laminates and said nothing.
+R9 section 6 had the limit in one line and the user manual did not.
+
+**Effect on results.** Shear flow in the webs of a 1.0 m x 0.25 m box with 30 mm caps that lose 2 mm per metre, over the 2D section solved with its `taper_rates`:
+
+| Box | Load | `slopes=` alone | with `ply_slopes=` |
+|---|---|---|---|
+| aluminium | 10 m outboard | -4 %, -3 % | +1 %, +1 % |
+| the same, depth -2 % per metre | 10 m outboard | -4 %, -4 % | +2 %, +1 % |
+| glass skins, carbon caps | 10 m outboard | -10 %, -10 % | -1 %, 0 % |
+| glass skins, carbon caps | 20 m outboard | -17 %, -17 % | -1 %, 0 % |
+
+The error grows with the moment for a given shear force. The skins between the webs read up to 20 % too high, and are within 7 % with the fix.
+
+**How to reproduce.** The script in #683.
+
+**Root cause.** The sections to either side of the station, whose difference gives the rates along the beam, were built with the station's laminates.
+
+**Fix.** `ply_slopes=`, how far each ply surface moves along its wall's normal per metre (R9 section 3.10), and `ThinWalledSection.taper_to`, which gives both kinds of slopes. `slopes_to` warns
+where the laminates differ. The plies' interlaminar stresses hand on what a sloping ply surface carries. Without `ply_slopes=` no result changes. A ply that ends is refused.
+
+**Stored results.** None: no example, benchmark or golden value uses `slopes=`.
+
+**Why the tests missed it.** Every tapered section of `tests/test_tapered_walls.py` kept its laminates, the 2D ones too.
+
+**Similar code.** The 2D section takes it with its `taper_rates`, and tapered GBT sections have each station's laminates. `section_taper` and `with_taper` take one set of laminates too: their
+coupling follows the slope of the fibres alone, and what a change of thickness adds to the 6 x 6 is not known yet.
+
+**Regression tests.** `tests/test_tapered_walls.py`: `test_webs_beside_caps_that_thin_against_the_2d_tapered_section`, `test_a_wall_that_thins_hands_its_axial_force_on`,
+`test_a_reference_line_that_crosses_a_uniform_plate_changes_nothing`, `test_laminates_that_change_are_taken_along_or_warned_about`.
 
 ### TW-019
 
@@ -2187,6 +2270,33 @@ Every section that meshed before keeps its mesh, bit for bit.
 
 **Regression test.** `tests/test_turns_across_ply_steps.py` (numerics): the same body with another number of plies around the edge keeps its axial stiffness to 2e-5 and its other flexibilities to 0.6 %, its area to 1e-4 wherever the plies change; the
 thickness derivatives of the 6 x 6 agree with sections built anew to 1e-4.
+
+### SM-058
+
+**Status:** Open, found 2026-12-31 ([#685](https://github.com/samhughes-fea/anisotropic-section-model/issues/685)) on 24 random made-up sections. The mesher takes no more fixes; the way round is below.
+
+**Affected versions.** Main was run; the even spacing along a wall is as old as the mesher.
+
+**Symptom.** On walls whose plies couple shear or stretch with twist, the section's shear flexibility rises slowly with `elements_along`, without a warning.
+
+**Effect on results.** Shear flexibility of the worst section, thin walls with `junctions="faces"` over the 2D mesh:
+
+| Elements along a wall | 4 | 8 (default) | 16 | 32 | 64 | split walls, 5 each |
+|---|---|---|---|---|---|---|
+| under V_y | 1.30 | 1.20 | 1.14 | 1.09 | 1.07 | 1.06 |
+| under V_z | 1.14 | 1.11 | 1.09 | 1.07 | 1.05 | 1.05 |
+
+Ply stresses in one wall of another section were 75 % off at the default. With the nearly balanced laminates of a blade it is about 1 % or less.
+
+**How to reproduce.** The script in #685.
+
+**Root cause.** Near a joint the walls' warping changes over a length like the wall's thickness, and the elements there are as long as elsewhere.
+
+**Way round.** Give each wall points at 5, 15, 85 and 95 % of its length and mesh with `elements_along=5`.
+
+**Why the tests missed it.** Meshes are refined in the tests on metal and on balanced or symmetric laminates.
+
+**Similar code.** The geometry kernel's section meshes were not run.
 
 ### SM-057
 

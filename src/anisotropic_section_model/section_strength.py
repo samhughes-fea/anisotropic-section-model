@@ -561,7 +561,8 @@ class SectionStrength:
                          tsai_wu_interaction: Union[str, float, None] = None,
                          puck: Optional[PuckParameters] = None,
                          loads: Optional[Mapping[str, Any]] = None,
-                         slopes: Optional[Mapping[int, Sequence[float]]] = None) -> "SectionStrength":
+                         slopes: Optional[Mapping[int, Sequence[float]]] = None,
+                         ply_slopes: Optional[Mapping[int, Sequence[float]]] = None) -> "SectionStrength":
         """Sampling points over the walls of a thin-walled section.
 
         Parameters
@@ -598,6 +599,11 @@ class SectionStrength:
             ``{point id: (dy/dx, dz/dx)}`` for an analysis (``thin_walled.wall_slopes``). The section forces'
             stresses are then those of the tapered walls (``thin_walled.TaperedWalls``, R9 section 3.10), with ply
             angles from the points' own lines. Layup derivatives are not available with it.
+        ply_slopes : dict, optional
+            With ``slopes``, where laminates get thinner or thicker along the beam: ``{wall: slopes of its ply surfaces}``
+            (``thin_walled.ply_slopes``). ``ThinWalledSection.taper_to`` gives both:
+            ``from_thin_walled(section, **inboard.taper_to(outboard, distance))``. A cap that thins sheds its axial force
+            into the shear flows beside it, which ``slopes`` alone leave out.
         """
         from anisotropic_section_model.thin_walled import TaperedWalls, wall_point_stress
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
@@ -613,7 +619,9 @@ class SectionStrength:
         if slopes is not None:
             if hasattr(section, "analysis"):          # B's (X, Y) are the engine's (z, y)
                 slopes = {p: (v[1], v[0]) for p, v in slopes.items()}
-            tapered = TaperedWalls(analysis, slopes)
+            tapered = TaperedWalls(analysis, slopes, ply_slopes)
+        elif ply_slopes is not None:
+            raise ValueError("ply_slopes need slopes, the section points' own (zero where they do not move)")
         responses = _thin_responses(section, analysis, loads)
         load_rows: Dict[str, List[Array]] = {k: [] for k in responses}
         lookup = _strength_lookup(strengths, _strength_of_card)
@@ -649,6 +657,7 @@ class SectionStrength:
                 continue
             span = analysis.wall_span(wid)
             s_values = [0.5 * sum(span)] if npw == 1 else np.linspace(span[0], span[1], npw)
+            sloping = None if tapered is None else tapered.ply_slopes_at(wid)
             for s in s_values:
                 j = int(np.clip(np.searchsorted(ends, s, side="right") - 1, 0, len(ends) - 2))
                 span = (float(ends[j]), float(ends[j + 1]))
@@ -656,7 +665,8 @@ class SectionStrength:
                 cols = []
                 for i in range(6):
                     field = unit_field(wid, i) if tapered is None else tapered.unit_field(wid, i)
-                    st = wall_point_stress(lam, field, wid, float(s), pos, span, analysis.hoop, points_per_ply)
+                    st = wall_point_stress(lam, field, wid, float(s), pos, span, analysis.hoop, points_per_ply,
+                                           ply_slopes=sloping)
                     cols.append(np.array([[p.stress_ply[0], p.stress_ply[1], p.sigma_nn, p.tau_23, p.tau_13,
                                            p.stress_ply[2]] for p in st.plies]))
                     plies = st.plies
