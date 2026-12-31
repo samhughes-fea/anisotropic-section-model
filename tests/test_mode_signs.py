@@ -25,7 +25,7 @@ def _box(noise: float, seed: int) -> MidlineGeometry:
 
 def _thin(g):
     cm = CrossSectionModes(ThinWalledSectionAnalysis(g, LAMINATES))
-    return cm._modes[1][:, :5], cm._warping_basis[0][:, :7]
+    return cm._modes[1][:, :5], cm._check_warping(7 - cm.n_sv_warping)
 
 
 def _solid(g):

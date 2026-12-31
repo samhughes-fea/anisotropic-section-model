@@ -29,6 +29,8 @@ Distortion of a thin-walled section that changes along the beam ([R5](../r/R5_gb
 .. autoclass:: anisotropic_section_model.thin_walled.gbt_taper.TaperedCrossSectionModes
    :members:
 
+.. autoclass:: anisotropic_section_model.thin_walled.warping_lag.WarpingLag
+
 .. autofunction:: anisotropic_section_model.thin_walled.matched_walls.matched_sections
 
 .. autoclass:: anisotropic_section_model.thin_walled.from_geometry.GeometrySection
@@ -39,6 +41,31 @@ The trailing-edge bond of a medial trailing edge ([R1](../r/R1_thin_wall.md) sec
 ```{eval-rst}
 .. automodule:: anisotropic_section_model.thin_walled.trailing_edge_bond
    :members: own_bond_laminate, pressed_bond_laminate, pressed_skin_laminate, medial_trailing_edge, MedialTrailingEdge, BondSegment
+```
+
+Fluid pressure on the walls ([R2](../r/R2_coupled_thin_walled.md) section 3.22):
+
+```{eval-rst}
+.. autoclass:: anisotropic_section_model.thin_walled.pressure.BeamPressure
+
+.. autoclass:: anisotropic_section_model.thin_walled.pressure.PressureResponse
+   :members:
+
+.. autoclass:: anisotropic_section_model.thin_walled.foam_fill.FillStress
+   :members: traction
+
+.. autofunction:: anisotropic_section_model.thin_walled.outside_walls
+
+.. autofunction:: anisotropic_section_model.thin_walled.end_thrust
+```
+
+Wall strains on a tapered beam ([R9](../r/R9_pretwist_taper.md) section 3.10):
+
+```{eval-rst}
+.. autofunction:: anisotropic_section_model.thin_walled.wall_slopes
+
+.. autoclass:: anisotropic_section_model.thin_walled.TaperedWalls
+   :members:
 ```
 
 Thermal and moisture loads ([R14](../r/R14_hygrothermal_sections.md)):

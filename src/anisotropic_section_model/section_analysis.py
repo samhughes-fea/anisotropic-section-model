@@ -103,6 +103,9 @@ def _blockdiag(A: np.ndarray, B: np.ndarray) -> np.ndarray:
 
 # strains and forces (axes.from_engine): [gX, gY, eps, kX, kY, kZ] = [g_xz, g_xy, eps, -k_z, -k_y, -phi]
 _T6 = _signed([(4, 1), (3, 1), (0, 1), (2, -1), (1, -1), (5, -1)])
+#: share of a taper's coupling with twist, against the stiffnesses it joins, above which ``with_taper`` warns that
+#: it leaves it out: 0.001 is a box 0.24 m deep at one side and 0.12 m at the other that tapers by 1 % per metre
+_TAPER_TWIST = 1e-3
 # classical strains [eps, kX, kY, kZ] = [eps, -k_z, -k_y, -phi]
 _T4 = _signed([(0, 1), (2, -1), (1, -1), (3, -1)])
 # displacements and rotations: [u_X, u_Y, u_Z, th_X, th_Y, th_Z] = [u_z, u_y, u_x, -th_z, -th_y, -th_x]
@@ -1131,9 +1134,15 @@ class SectionAnalysis:
         to every stiffness carrying ``kappa_Z`` (the 6 x 6, classical, Benscoter, third-order
         and GBT ones). The integrals use ``axial_points``. This is the extension-twist coupling
         of a pretwisted strip (Rosen 1980; Hodges 2006, sec. 3.4); the frame's own turning
-        along the beam is in the element geometry, not here. As for the Benscoter warping, the
-        helical stretch of the warping and distortional fields is left out (``k`` times their
-        axial strain: second order in ``k r`` for the slender blades it is meant for).
+        along the beam is in the element geometry, not here.
+
+        The warping turns with the section too and stretches the fibres to the same order in
+        ``k``, which is left out (D6 SA-005): the coupling of an isotropic section should be
+        ``k E (I_p - J_t)``, not ``k E I_p``. The result is right for thin open walls of balanced
+        laminates. It is too large on closed cells (2.5 times on a box twice as wide as deep),
+        on compact sections (6.4 times on a square bar; a round one should have none) and on
+        walls whose plies are not balanced. Such a section warns: solve it with
+        ``initial_curvature`` instead.
 
         A section that already carries a pretwist (``pretwist``, from an earlier call) is
         refused: a second call would add the coupling again, and the coupling is not linear in
@@ -1155,9 +1164,44 @@ class SectionAnalysis:
                 f"{self.initial_curvature[2]:g} 1/m); with_pretwist would count it twice")
         if self.axial_points is None:
             raise ValueError("pretwist needs the section's axial_points (a section with area and inertias)")
+        self._warn_pretwist()
         # the engine twist rate about x is -rate (engine x = Z, a reflection of B)
         out = _convert(_convert(self, False)._pretwist_engine(-float(rate)), True)
         return dataclasses.replace(out, pretwist=float(rate))
+
+    def _warn_pretwist(self) -> None:
+        """Warn where ``with_pretwist`` leaves out more than about 5 % (D6 SA-005): the warping's
+        share of the coupling, or the shear that unbalanced plies make under extension.
+
+        The first is ``J_t / I_p``, for a section solved from walls or a mesh the same in shear
+        stiffness, ``G J / (G J + S)`` with ``S = benscoter_stiffness[6, 6]``: 0 for a thin open
+        section and 1 for a round one. (A flat strip has ``S = 0`` too: its small ``G J`` tells it.) The second shows where the points' axial and bending
+        stiffness, with the shear strains held, is above the section's own."""
+        C = self.classical_stiffness
+        c = self.section_constants
+        if self.source == "isotropic" and c:
+            closed = c["J_t"] / (c["I_XX"] + c["I_YY"])
+        elif self.benscoter_stiffness is not None:
+            closed = C[3, 3] / (C[3, 3] + self.benscoter_stiffness[6, 6])
+        else:
+            closed = 0.0
+        X, Y, k = np.asarray(self.axial_points, dtype=np.float64).T
+        if C[3, 3] < 2e-3 * (k @ (X * X + Y * Y)):
+            closed = 0.0            # one flat wall: G J is small, and S is zero as well
+        held = np.array([k.sum(), k @ (Y * Y), k @ (X * X)])
+        own = np.diag(C)[:3]
+        unbalanced = self.source != "isotropic" and bool(np.any(held > 1.05 * own + 1e-9 * abs(own[0])))
+        if closed <= 0.05 and not unbalanced:
+            return
+        why = " and ".join(["closed or compact"] * bool(closed > 0.05) + ["of unbalanced plies"] * unbalanced)
+        warnings.warn(
+            f"with_pretwist makes the extension-twist coupling of this section too large: it is {why} "
+            "(D6 SA-005). For example, it is 2.5 times too large on a closed box twice as wide as deep and 6 times on a square "
+            "bar; a round section should have none. Solve the section with initial_curvature=(0, 0, rate) instead. "
+            "A 2D mesh is right for any plies. ThinWalledSectionAnalysis is within about 5 % on open sections, and on "
+            "closed ones with isotropic or 0/90 plies; with other plies round a closed cell its rigid corners make "
+            'the coupling up to 45 % too small, and solid.WallMesh with corners="straining" is within about 2 %',
+            UserWarning, stacklevel=3)
 
     def _pretwist_engine(self, rate: float) -> "SectionAnalysis":
         y, z, wE = np.asarray(self.axial_points, dtype=np.float64).T
@@ -1276,7 +1320,8 @@ class SectionAnalysis:
         is unchanged: the coupling acts through the shear strains only. A section that already
         carries a taper coupling (``tapered``) is refused: a second call would add it again.
         An open thin-walled section with GBT matrices and no distortional modes warns: the change of its
-        warping is left out (D6 GB-023).
+        warping is left out (D6 GB-023). So does a taper that should couple extension or bending with twist: that
+        coupling is left out too, and the section's twist is wrong (D6 SA-006).
         """
         dK = np.asarray(taper.matrix(), dtype=np.float64)
         if not np.any(dK):
@@ -1296,6 +1341,8 @@ class SectionAnalysis:
 
             _warn_open_taper()
 
+        self._warn_taper_twist(getattr(taper, "_torque", None))
+
         def add(K):
             if K is None:
                 return None
@@ -1314,6 +1361,22 @@ class SectionAnalysis:
             tapered=True,
             taper_parts=getattr(taper, "parts", None),
         )
+
+    def _warn_taper_twist(self, torque) -> None:
+        """Warn where a taper's walls make a torque under extension or bending (``SectionTaper._torque``) that is
+        more than ``_TAPER_TWIST`` of the geometric mean of the two stiffnesses it joins (D6 SA-006)."""
+        if torque is None:
+            return
+        K = _T6.T @ self.stiffness @ _T6                  # the engine's order, the torque's
+        size = np.abs(torque) / np.sqrt(np.diag(K)[:3] * K[5, 5])
+        if np.max(size) > _TAPER_TWIST:
+            what = ("an axial force", "a bending moment", "a bending moment")[int(np.argmax(size))]
+            warnings.warn(
+                f"with_taper leaves out how this taper couples extension and bending with twist: {what} twists the "
+                "tapered section, and the twist returned for it is wrong, on some sections far too small (D6 SA-006). "
+                "Deflections hardly change. For the twist solve the section on its tapered beam: "
+                "solid.SolidSectionAnalysis(taper_rates=), on a 2D mesh or a WallMesh",
+                stacklevel=3)
 
     def _refuse_hygrothermal(self, what: str) -> None:
         if self.hygrothermal:

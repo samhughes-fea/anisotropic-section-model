@@ -16,9 +16,16 @@ requests.
 | [SA-001](#sa-001) | section analysis | `from_isotropic(y_sc=, z_sc=)` recorded the shear centre but did not couple shear and twist about it | Fixed | – | 0.6.1 |
 | [SA-002](#sa-002) | section analysis | `with_pretwist` and `with_taper` added their coupling again when called on a section that already carried it | Fixed | #312 | 0.22.0 |
 | [SA-003](#sa-003) | section analysis | `principal_axes_from_mass`, and the sections' `principal_axes`, returned the wrong angle | Fixed | #434 | 0.23.0 |
+| [TW-015](#tw-015) | thin-walled | `junctions="faces"` cut a short wall at a curved trailing edge back past its own end | Fixed | #639 | Unreleased |
+| [SA-005](#sa-005) | section analysis | `with_pretwist` makes the extension–twist coupling too large unless the section is thin and open: 6.4 times on a square bar, 2.4 on a 2:1 box | Open, warns | #631 | – |
+| [SA-006](#sa-006) | section analysis | `with_taper` has no coupling of bending with twist: a bending moment twisted three made-up tapered boxes 4 to 46 times too little | Open, warns | #649 | – |
 | [TW-010](#tw-010) | thin-walled | `junctions="faces"` cut a web at the edge of a cap back to the cap's inner face | Fixed | #534 | Unreleased |
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
+| [TW-018](#tw-018) | thin-walled | `pressure(fill=)` read the skin's stresses up to 62 % too low at the foot of a web thicker than the skin | Fixed | #674 | Unreleased |
+| [TW-019](#tw-019) | thin-walled | Foam in the cells is missing from the walls' stresses under section forces: up to 11 % too low beside a web, webs up to 27 % too high | Open, way round tested | #681 | – |
+| [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
+| [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returned round-off instead of an error | Fixed | #680 | Unreleased |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
 | [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
@@ -61,14 +68,29 @@ requests.
 | [SM-032](#sm-032) | solid engine | Round-off on the translations in a mode basis' matrices is an elastic foundation under a long beam | Fixed | #521 | Unreleased |
 | [SM-033](#sm-033) | solid mesh | `SectionMesh.from_thin_walled` ties web feet, without a warning, where walls are drawn in short pieces | Fixed | #586 | – |
 | [SM-034](#sm-034) | solid engine | Round-off gave some round tubes a solid-GBT warping field they do not have | Fixed | #540 | Unreleased |
-| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of three sandwich walls with off-axis faces far too stiff in shear, without a warning | Open | – | – |
+| [SM-035](#sm-035) | solid engine | `corners="straining"` makes joints of sandwich walls with off-axis faces far too stiff in shear, and leaves webs with a face on one side far too soft, without a warning | Fixed | #573 | Unreleased |
 | [SM-036](#sm-036) | solid engine | Ply-thickness derivatives on a geometry kernel mesh are wrong where the skins are pressed into the trailing edge, without a warning | Open | – | – |
 | [SM-037](#sm-037) | solid engine | Taking plies off a `WallMesh` section (`drop_mesh`, `delamination_release`) gives wrong numbers without a warning; other corner and ply-end calls stop with a bare `KeyError` | Fixed | #572 | Unreleased |
 | [SM-038](#sm-038) | solid mesh | `section_mesh_from_cut` leaves the skins of a sharp or pinched trailing edge apart where they touch: too soft in torsion and flapwise shear | Open | – | – |
+| [SM-039](#sm-039) | solid engine | Heat on tapered shear-deformable walls keeps the corners' laws of the station, so the free strains are wrong, without a warning | Fixed | #573 | Unreleased |
 | [SM-040](#sm-040) | solid engine | Shear-deformable walls are too soft in shear where a sandwich web has its face on one side of the core: the web loses half of its shear stiffness or more | Open, warns | #580 | – |
 | [SM-041](#sm-041) | solid mesh | The ANBA4 and OpenSG writers drop a tilted ply's tilt without a warning | Fixed | #575 | Unreleased |
 | [SM-042](#sm-042) | solid engine | A section solved on its tapered beam is several times too soft where a thin tube changes its shape fast along the beam, without a warning | Fixed | #583 | Unreleased |
+| [SM-043](#sm-043) | solid engine | Restrained warping of walls with `corners="straining"` leaves out the joints' energy: the stiffness hangs on the element length, up to 5 times too high | Fixed | #573 | Unreleased |
+| [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
+| [SM-045](#sm-045) | solid engine | A tapered section with sharp corners or joints of sandwich walls comes out wrong with `corners="straining"` | Fixed | #636 | Unreleased |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
+| [SM-047](#sm-047) | solid engine | Ply and wall stresses, ply failure and interface stresses of a section solved on its tapered beam are read in axes that do not lean with the fibre, without a warning | Fixed | #620 | – |
+| [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Fixed | #624 (refused since #623) | Unreleased |
+| [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
+| [SM-050](#sm-050) | solid engine | A tapered section with solid walls comes out up to 7 % too soft with `corners="straining"`, without a warning | Fixed | #636 | never released |
+| [SM-051](#sm-051) | solid engine | Derivatives of tapered walls with `corners="straining"` depend on the processor type | Fixed | #642 | Never released |
+| [SM-052](#sm-052) | solid mesh | `SectionMesh.from_thin_walled` refuses a blunt trailing edge shorter than its skin as "inverted", by the number of plies and elements | Fixed | #651 | Unreleased |
+| [SM-053](#sm-053) | solid mesh | `SectionMesh.from_thin_walled` refuses sharp edges between curved skins drawn in short pieces | Fixed | #655 | Never released |
+| [SM-054](#sm-054) | solid mesh | A mesh with a wall shorter than its stack, tied at both ends, cannot be solved for some orders of the walls | Fixed | #666 | Unreleased |
+| [SM-055](#sm-055) | solid mesh | The 2D mesh of a thick blunt trailing edge can have elements inverted at a corner, without a warning | Fixed | #671 | Unreleased |
+| [SM-056](#sm-056) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for where the plies change between two walls in line | Fixed | #670 | Unreleased |
+| [SM-057](#sm-057) | solid mesh | `SectionMesh.from_thin_walled` refuses a turn that the stack is too thick for as "inverted", by the number of elements along the walls | Fixed | #670 | Unreleased |
 | [GB-001](#gb-001) | GBT | GBT wall stiffness taken about the laminate's mid-plane, not the wall's reference line | Fixed | #50 | 0.8.1 |
 | [GB-002](#gb-002) | restrained torsion | Vlasov `RestrainedTorsionBeam.solve` used a penalty whose round-off (~1e-5) made a test fail intermittently | Fixed | #84 | 0.13.0 |
 | [GB-003](#gb-003) | restrained torsion | The solid section's Benscoter shear stiffness S is about 5.5 times the thin-walled one on a thin closed box | Fixed | #183 | 0.20.0 |
@@ -82,18 +104,23 @@ requests.
 | [GB-011](#gb-011) | restrained torsion | The thin-walled Benscoter stiffness and warping inertia left out the bending of the walls (0.60 of the solid section with 70 mm caps inside their lines) | Fixed | #467 | 0.24.0 |
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
-| [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the shear and torsion entries of the GBT stiffness grow with the number of elements; the Benscoter warping shear stiffness did too | Open for GBT, the rest fixed | #593 | – |
-| [GB-015](#gb-015) | restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #601 | – |
+| [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the GBT shear stiffnesses and the Benscoter warping shear stiffness grew with the number of elements | Fixed | #596, #593 | – |
+| [GB-015](#gb-015) | GBT, restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #596, #601 | – |
 | [GB-016](#gb-016) | GBT | Tapered GBT sections with `junctions="faces"` compared the arms of different walls where an arm vanishes at one station | Fixed | #557 | – |
-| [GB-017](#gb-017) | restrained torsion | The Benscoter couplings of the warping deviation with the beam strains depend on where a wall's line is drawn | Fixed | #593, #601 | – |
+| [GB-017](#gb-017) | GBT, restrained torsion | The Benscoter couplings of the warping with the beam strains, and the GBT stiffness at held warping, depend on where a wall's line is drawn | Fixed | #596, #593, #601 | – |
+| [GB-018](#gb-018) | GBT | The number of thin-walled warping fields depends on where the axes are; a slit tube lacks one | Fixed | #596 | – |
+| [GB-019](#gb-019) | GBT | End effects of an L or a triangle with angled plies are up to hundreds of metres long and depend on the direction of the axes | Fixed | #596 | – |
 | [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depended on the section's axes and the number of elements | Fixed | #593 | – |
-| [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Open | – | – |
+| [GB-021](#gb-021) | GBT | A clamped L with angled plies twists up to 1.8 times as much as a free one | Fixed | #596 | – |
 | [GB-022](#gb-022) | GBT | With `junctions="faces"` the first distortional mode of an L or a Z with laminates off their lines is a rigid rotation | Fixed | #603 | Unreleased |
 | [GB-023](#gb-023) | GBT | GBT elements without distortion modes on tapered open sections are up to 1.9 times too soft, without a warning | Fixed | #600 | Unreleased |
 | [GB-024](#gb-024) | GBT | The 2D section's GBT modes bent the walls 1.6 times too much where the twist rate changes, on meshes with mitred corners | Fixed | #599 | Unreleased |
-| [GB-025](#gb-025) | GBT | Thin-walled GBT modes depend on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads come out up to 1.8 times too high | Open | – | – |
+| [GB-025](#gb-025) | GBT | Thin-walled GBT modes depended on where the walls' reference lines are drawn: the first by up to 9 %, local ones 3.5 times, and local buckling loads came out up to 1.8 times too high | Fixed | #608 | next |
 | [GB-026](#gb-026) | GBT | The signs of the GBT modes and warping fields of a symmetric section depended on round-off | Fixed | #606 | Unreleased |
+| [GB-027](#gb-027) | GBT | Angle derivatives of thin-walled GBT sections are wrong, by a few per cent up to the size of the rate, where the ply's turn breaks a symmetry of the layup | Open (warned) | – | – |
+| [GB-028](#gb-028) | GBT, 6 x 6 | With `junctions="faces"` a web whose reference line is off its middle is tied beside its own foot: modes and 6 x 6 move by about 1 % and 0.1 %, at worst 16 % and 3 % | Open | – | – |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
+| [GB-030](#gb-030) | GBT | A GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam | Open | – | – |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -168,6 +195,89 @@ about Y. The tests used sections at 45° or on their axes, or compared the funct
 frames, off the origin. `tests/test_thin_walled_section_analysis.py`: the moment about the
 returned axis of an unequal angle section is the larger one. Example 12's closed form is now an
 eigenvector of the weighted walls' moments.
+
+### SA-005
+
+**Status:** Open, warned about since #631. Found 2026-12-29 ([#628](https://github.com/samhughes-fea/anisotropic-section-model/issues/628)).
+
+**Affected.** 0.2.0, the first release with `with_pretwist`, to 0.25.0. Sections from
+`from_isotropic`, `from_thin_walled` and `from_solid`. Sections solved with their twist
+(`initial_curvature`) are right.
+
+**Symptom.** The modifier adds the extension–twist coupling $k\int E r^2 dA$, $k E I_p$ for an
+isotropic section. The right first-order term is $k E (I_p - J_t)$. Given over right: 6.4 on a square
+bar, 2.2 on a 2:1 rectangle, 1.04 at 10:1, 1.00 on a thin strip; 4.0 on a square box, 2.4 on a box of
+0.4 m × 0.2 m, 1.4 on 0.8 m × 0.2 m. A round bar or tube gets a coupling and should have none.
+
+**Effect on results.** A pretwisted beam untwists too much under tension and stretches too much under
+torque, by about the same factor. The twist stiffness the modifier adds, $k^2\int E r^4 dA$, has the
+same cause. `EA`, `EI` and `G J_t` of the straight section are right.
+
+**Reproduction.** The script in #628.
+
+**Root cause.** The modifier takes the fibre strain as $k r^2 \phi$ and leaves out the warping. The warping
+pattern turns with the section, which strains the fibres by $k\,(z\,\omega_{,y} - y\,\omega_{,z})\,\phi$ in all.
+That equals $k r^2 \phi$ only where the walls are thin and open. The docstring called the
+warping's part second order in $k$; it is first order.
+
+**Why the tests missed it.** The closed-form checks (Rosen's strip, example 41) use thin strips.
+Example 40 compares boxes in normalised terms at 0.003 rad/m, where the coupling itself is under 1 %.
+`test_open_section_agrees_with_the_station_modifier_and_a_closed_one_does_not` measured the gap on a
+box and took it for a limit of the modifier, as U7 and R12 did.
+
+**Warning.** `with_pretwist` warns where the warping's share, `J_t / I_p` or its like in shear stiffness, is above 5 %, and
+where unbalanced plies shear under extension, which the modifier leaves out too (2.2 times too large on a channel of [30]
+plies). It says which solve to use instead. Thin open walls of balanced plies are right within 1 % and do not warn.
+
+**Similar code.** `with_curvature` has no such term to first order: extension and bending of an
+isotropic section have no axial warping of their own. The quartic term is of rigid sections by definition (R11).
+
+### SA-006
+
+**Status:** Open, found 2026-12-30; `with_taper` warns since #649 ([#644](https://github.com/samhughes-fea/anisotropic-section-model/issues/644)).
+
+**Affected.** `section_taper` and `with_taper` from 0.2.0, `solid_section_taper` from 0.5.0, both to 0.25.0 and
+main. 0.25.0 and main were run; the formula is the same in the releases before. Sections solved on their tapered beam (`taper_rates`) are right.
+
+**Symptom.** The Resal coupling (R9.3) stretches a sloping fibre by $y'\gamma_{xy} + z'\gamma_{xz}$ and has no
+entry between the twist rate and the axial and bending strains. A bending moment on a tapered section then twists it
+wrongly, without a warning. The error vanishes only where the section, its taper and its walls are symmetric about the
+bending axis.
+
+**Effect on results.** Twist per unit bending moment on boxes 0.4 m wide with 10 mm caps and 3 mm webs, both web
+depths falling by 2 % per metre, against the 2D section solved with its taper: 3.8 times too small with webs
+0.24 m and 0.12 m deep, 3.7 with 0.20 m and 0.16 m, 46 with 0.20 m and 0.05 m. The bending stiffness and the shear strains
+barely change. On cantilevers of 10 m whose first box halves its depth, or its depth and its width, a tip force moves the tip as the 2D sections say
+within 0.1 %; the tip's twist is 0.10 and 0.26 mrad out, a third of it in the second case.
+
+**Reproduction.** The script in #644.
+
+**Root cause.** The derivation lets the section move sideways by the shear strains and leaves out that it turns, that its
+torsional warping changes along the beam, and that a wall whose points slide along it shears its fibres when it stretches.
+All three are of first order in the slope. The first alone, $(y z' - z y')\,\phi$, is not a fix: it is within 3 % where
+the depth of a box falls, and 3 times too large where its width does.
+
+**Why the tests missed it.** Every check of the coupling against an independent result is on a section and a taper symmetric about the bending axis
+(`tests/test_taper.py`, example 42), where it is zero.
+
+**Similar code.** `solid_section_taper` (R9.11) has the same formula, and `taper_derivative` its derivative.
+`with_pretwist` leaves out the warping in the same way (SA-005): a turning section is one case of a moving one.
+
+**A shell model of the same boxes** (6 m long, bent by a moment at the tip, twist rate at the middle) gives the first
+three -4.6, -1.7 and -7.9 [1e-10 rad/m per N m], against -4.7, -1.6 and -9.5 for the 2D section solved with its taper. Where the
+width falls by 2 % per metre from one side instead, it gives -3.1, -3.6 and -3.3 against -3.6, -4.8 and -2.4: a finite beam's
+section also distorts, which no 6 × 6 shows. The GBT stiffness on neighbouring sections (`gbt_neighbours`), without distortional modes, gives
+-4.7, -1.6 and -9.8 where the depth falls, and -1.7, -2.6 and +1.0 where the width does. It is a way round in the
+first case only (GB-030, #653).
+
+**Warning.** `with_taper` warns where the torque of the sloping walls under extension or bending is more than 0.001 of the
+geometric mean of the two stiffnesses it joins (`tests/test_taper_twist_warning.py`). A `SectionTaper` read from a file's nine columns does not
+know that torque, so it does not warn. No result changes.
+
+**Fix.** Not done. All three parts together, from the walls' own solution at two stations, are within 10 % of the 2D
+section's twist per unit moment on eight tapers of 1 % per metre. `SectionTaper` holds a 3 x 2 and a 2 x 2 block, which do
+not fit them, and a beam code reads both from a file of nine columns. Until then solve the section with its
+`taper_rates`, on a 2D mesh or on `WallMesh`, where the twist of a tapered beam matters.
 
 ## Thin-walled engine (TW)
 
@@ -300,6 +410,190 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-019
+
+**Status:** Open, found 2026-12-30 ([#679](https://github.com/samhughes-fea/anisotropic-section-model/issues/679)). The way round is documented and tested (#681).
+
+**Affected versions.** Every version with thin walls; 280e862 and 1379b7b were run. The 2D mesh with the foam in it is right.
+
+**Symptom.** Thin walls leave out foam that fills the cells, and say nothing, since the section does not hold it. Largest ply exposure over the 2D section's,
+on a made-up aerofoil of 1 m chord with 8 mm glass skins, two webs, solid carbon caps and foam with a shear modulus of 50 MPa, and the same with the way round (strips 30 mm apart):
+
+| Load | Tail skin | with strips | Front web | with strips | Rear web | with strips |
+|---|---|---|---|---|---|---|
+| Torque | -10 % | +1 % | +7 % | +2 % | +27 % | +4 % |
+| Combined | -11 % | 0 % | +11 % | +2 % | +23 % | +3 % |
+
+Flapwise shear stiffness is 12.7 % too low and torsion 3.7 %.
+
+**Root cause.** The foam carries shear along the depth. It hands it to the skin near a web and takes it off the skin further away, so the skin's shear flow is not even along a cell.
+`pressure(fill=)` has the foam under pressure only.
+
+**Way round.** Walls of foam from skin to skin, as thick as they are apart (U9). They leave out the foam's shear along the chord. Peaks at the webs' feet stay outside the walls' theory.
+
+**Similar code.** GBT and Benscoter sections take the same walls and leave the foam out too; not run with strips.
+
+**Why the tests missed it.** The foam checks of #665 and #674 are under pressure.
+
+**Check.** `tests/test_foam_fill.py::test_foam_drawn_as_strips_carries_its_shear_under_section_forces`.
+
+### TW-018
+
+**Status:** Fixed in #674, found 2026-12-30 ([#673](https://github.com/samhughes-fea/anisotropic-section-model/issues/673)) by comparing the foam fill of #665 with the 2D section.
+
+**Affected versions.** Commits 9bc9753 (#665) to the fix. No release, and nothing without `fill=`.
+
+**Symptom.** With foam in the cells, pressure bent the skin too little beside a web, without a warning. Bending stress of a 4 mm aluminium skin on foam of 60 MPa at the web's face, 1 bar:
+
+| web | 2D section | before | fixed |
+|---|---|---|---|
+| 8 mm | 19.9 MPa | 16.5 MPa | 19 MPa |
+| 24 mm | 20.4 MPa | 9.5 MPa | 20 MPa |
+
+On a made-up aerofoil with 2 mm skins on 16 mm webs the largest ply exposure at the webs' feet was 0.08 where the 2D section has 0.16. The web's own stress at its foot was up to half too low. The shear stress through a skin
+hung on the number of elements the wall is drawn in: up to 1.8 times too low.
+
+**Evidence.** The script in #673.
+
+**Root cause.** Two. The walls' joint is one point on their mid-lines and the foam ends at the web's face, so the skin over the web's thickness hung free between them. Its bending dies out over $(2D/E_f)^{1/3}$, so
+at the web's face much of it had gone. And the pressure is solved on walls split finely round the foam, while the stress recovery took the rates along the wall from one polynomial over the element as drawn.
+
+**Fix.** The part of a wall inside a joint beside foam does not bend round the section, but for the last $3t/2\pi$ at a web (R2 section 3.22), and reads the strains at the joint's face, so that evenly spaced points
+do not miss the largest. The recovery takes the rates on the elements that were solved.
+
+**Stored results.** None.
+
+**Why the tests missed it.** The box of the comparison with the 2D section had walls and web of one thickness, 8 mm, that bend on the foam over 34 mm, and it compared bending and not shear.
+
+**Similar code.** Hollow walls under pressure are frames on their mid-lines, whose moment at the joint's middle is above the one at its face: safe, and not changed. Local wall buckling refuses `fill=`.
+
+**Regression tests.** `tests/test_foam_fill.py`: `test_skin_at_the_face_of_a_thick_web_against_the_2d_section`, `test_a_skin_in_short_pieces_over_the_web`, `test_shear_through_the_skin_on_unsplit_walls`.
+
+### TW-015
+
+**Status:** Fixed in #639, found 2026-12-30 ([#632](https://github.com/samhughes-fea/anisotropic-section-model/issues/632)) in a use of the option on a finely drawn section.
+
+**Affected versions.** None released: 0.22.0, 0.23.0, 0.24.0 and 0.25.0, all run, cut no wall so. It came with the fix of [TW-009](#tw-009) (#534). `WallMesh` has it with
+the same option. The default `junctions="points"` and the 2D mesh's default do not have it.
+
+**Symptom.** Where two skins that curve meet at a sharp edge and are drawn in short pieces, the first piece's material starts beyond its
+end, for example from 18.7 mm to 15.9 mm along it. The section is solved, without a warning. Only `point_at` stops, with "is outside wall 1".
+
+**Effect on results.** Made-up section: E-glass skins of [45/-45/-45/45] on their inner side of the lines, which leave the edge at 35° to the chord, curl to 5° on a radius of 70 mm in `n` pieces
+and run on straight for 0.45 m. Torsional stiffness [kN m2]:
+
+| Skin, `n` | thin walls, before | fixed | `WallMesh`, before | fixed | pieces cut so |
+|---|---|---|---|---|---|
+| 10 mm, 4 | 243.9 | 244.0 | 243.5 | 243.6 | 0 |
+| 10 mm, 30 | 243.7 | 243.7 | 243.1 | 243.3 | 2 |
+| 10 mm, 60 | 243.7 | 243.7 | 178.0 | 243.3 | 2 |
+| 20 mm, 4 | 343.1 | 343.2 | 339.9 | 340.5 | 2 |
+| 20 mm, 12 | 342.3 | 342.4 | 249.5 | 339.9 | 2 |
+| 20 mm, 30 | 342.1 | 342.5 | 265.0 | 339.9 | 4 |
+
+The derivative for a ply thickness that grows from one face of the laminate was wrong by factors of 100 and more in every section with such a piece. It
+was also up to 0.1 % off without one, because it held the points that slide.
+
+Sections with no such piece move too, by up to about 1 % of a diagonal entry, where the cut takes a whole curve and part of a long piece behind it. The pieces shared what was left
+evenly, so the curve's points went out along the long piece and the curve was lost. Skins that leave a sharp edge at 35° and 14° and curl to 20° and 8° on a radius of 120 mm, 16 mm thick, in `n` pieces, against 48 pieces:
+
+| `n` | mass, before | fixed | chordwise shear, before | fixed | flapwise shear, before | fixed |
+|---|---|---|---|---|---|---|
+| 3 | −0.98 % | −0.24 % | −1.35 % | −0.32 % | +1.25 % | +0.29 % |
+| 6 | −0.65 % | −0.01 % | −0.89 % | −0.02 % | +0.82 % | +0.02 % |
+| 12 | −0.32 % | −0.01 % | −0.43 % | −0.01 % | +0.39 % | +0.01 % |
+
+The edgewise bending stiffness about the section's own neutral axis was 3.1, 2.1 and 1.0 % too low with 3, 6 and 12 pieces and is 0.75, 0.04 and 0.02 % too low now.
+
+Against the exact area of such sections the mass is within 0.33 % now and was within 0.38 %. The 2D section does not tell the two apart: thin walls differ from it by 1 % to 4 % in the shear stiffnesses there, more
+than the fix moves, and each is the closer one in some entries.
+
+**How to reproduce.** The script in #632.
+
+**Root cause.** The points between short pieces slide along the wall onto its own material. The first piece then ran from the corner, which stayed, to a point farther
+round the curve, so it had another direction than before. The cut depends on the direction, was worked out again on the moved section, and could come out longer than the
+piece. Even where it did not, the piece met the next one at a kink the skin does not have, where both were cut once more.
+
+**Fix.** The corner is found where the mid-planes of the pieces that are there meet, and its section point moves so that both walls keep their direction
+(`junctions._meeting`, R2 section 3.11). The pieces share the wall in the proportions they are drawn in, no longer evenly, so a long straight piece does not stretch the curve. Room is checked on the section
+as moved. Skins that curve until they are less than 17° apart are left at the section point, with a warning, as 36 mm skins on that section are. A wall that still has no
+material raises `ValueError`. The error alone was not enough: finely drawn sections whose stiffness was right to 0.1 % would have been refused. Thickness derivatives move the points too.
+
+**Why the tests missed it.** The tests of #534 had straight walls, one bend, or a curl of too large an angle, which is left alone. None read the walls' own lengths on a curved corner,
+and none drew one finer and finer.
+
+**Similar code.** `WallMesh`, the tapered GBT stations and the thickness derivatives use the same rules and are fixed with them. A web whose own foot curves within the depth of the cut keeps its
+section point, so its first piece is still a chord. It is now left at the point, with a warning, where that costs a piece its room.
+
+**Check.** `tests/test_walls_in_pieces.py`: the curl in 4 to 60 pieces with thin and shear-deformable walls, against the 2D section, its thickness derivatives and a tapered beam, a 0.5 mm piece in a
+34 mm wall, a curl in 6 and 24 pieces, pieces that keep 1 mm to 0.1 µm of material, and the error.
+
+### TW-016
+
+**Status:** Open, found 2026-12-30 ([#643](https://github.com/samhughes-fea/anisotropic-section-model/issues/643)). A warning names such webs (#648), since #682
+also where a thin layer of glass lies under the web: from 30 % of its shear stiffness lost, not 50 %. With 2 mm of the skin's 6 mm of glass under it, a box was 11 % too stiff in shear along the web and no web was named.
+
+**Affected versions.** 0.20.0, 0.22.0, 0.24.0 and 0.25.0, all run, the same number in each. `ThinWalledSectionAnalysis` with either `junctions=`, and `WallMesh` with rigid corners, its default. With `corners="straining"`
+0.24.0 and 0.25.0 had it too; the joints' law of #573 cures it. The 2D mesh is not affected.
+
+**Symptom.** A web stands on the foam inside a skin whose glass lies on the far side. The walls are joined as if it stood on the glass, so the section is too stiff in torsion and in shear along the web.
+
+**Effect on results.** A made-up box of 1.0 m x 0.3 m, isotropic glass and foam, one web (code to code, against this package's 2D mesh). Torsional stiffness in MN m²:
+
+| | web on foam | web on glass |
+|---|---|---|
+| 2D mesh | 5.22 | 6.30 |
+| thin walls, `points` / `faces` | 6.35 / 6.00 | 6.24 / 6.25 |
+| `WallMesh`, rigid / straining corners | 6.34 / 5.25 | 6.23 / 6.28 |
+
+The shear stiffness along a web suffers more: a 0.7 m x 0.3 m box with a web in the middle, over the 2D mesh: 1.61 with 20 mm of foam, 1.34 with 5 mm, 1.23 with 1 mm of glass
+inside the 20 mm, 1.03 with half of the glass inside. No result moves. The warning names no web in worked examples 42, 46 and 62, which have sandwich skins.
+
+**How to reproduce.** The box is in #643 and in `tests/test_web_on_foam.py`.
+
+**Root cause.** The web's shear flow crosses the foam under a foot as wide as the web and slips there. The walls have no such slip. `junctions="faces"` has that of the skin's turn under the foot (R2 (R2.13)), a part of it.
+
+**Not [SM-040](#sm-040).** There the web itself has its face on one side of its core, and the section is too soft.
+
+**Workaround.** The 2D mesh, or `WallMesh` with `corners="straining"`.
+
+**What a fix needs.** The slip of (R2.38) at each foot. That moves default results, so it needs the maintainer's yes.
+
+**Why the tests missed it.** Their sandwich skins have glass on both sides of the core, which spreads the flow, or webs on solid caps.
+
+**Similar code.** A corner of two walls with different laminates can have it too. The walls do not say which of them runs through, so it is not named (U7). On the first box with a rear wall that ends on the
+caps' foam, thin walls are 83 % too stiff in torsion against the 2D mesh.
+
+**Check.** `tests/test_web_on_foam.py`: the warning names these webs and no others, and its estimate is within a quarter of the solved joint's.
+
+### TW-014
+
+**Status:** Fixed in #680, found 2026-12-29 ([#630](https://github.com/samhughes-fea/anisotropic-section-model/issues/630)).
+
+**Affected versions.** 0.21.0, the first release with `initial_curvature` on thin walls, to 0.25.0 and main.
+
+**Symptom.** Walls all on one line have no shear stiffness across it. The straight `ThinWalledSectionAnalysis` refuses
+their 6 × 6. With `initial_curvature` the stiffness and flexibility come back without a warning: right at some rates and
+round-off at others, between nine times and many powers of ten off.
+
+**Effect on results.** Only sections that are a single straight line. An L, a channel and a line bent by 1 mm in 200 mm
+agree with the 2D section within 2 %.
+
+**Reproduction.** The script in #630.
+
+**Root cause.** The check of the straight 6 × 6 (`_straight_stiffness`) is not made on the curved one.
+
+**Why the tests missed it.** The curved solve is tested on boxes, I-sections and tubes.
+
+**Fix.** `initial_curvature` refuses a section whose walls are all on one line, to 1e-6 rad, for either `hoop`. The straight section is as
+before. No other result changes.
+
+**Stored results.** None.
+
+**Similar code.** Shear-deformable walls (`WallMesh`) and the 2D mesh carry shear across the line.
+
+**Check.** `tests/test_thin_walled_initial_curvature.py::test_walls_on_one_line_are_refused`, which also solves a line bent by 1 mm.
 
 ### TW-013
 
@@ -786,6 +1080,9 @@ thin-walled section with `"faces"` agrees with it, while the one with walls run 
 points is still too soft. Open until `"faces"` is
 the default and SM-023 is fixed.
 
+**Update 2026-12-30 (#677).** It reaches strength checks: the default walls give webs in 50 mm caps 3 to 12 % too little shear flow, the
+unsafe side. `"faces"` is right there, and since #678 on tapered sections too (`SectionStrength.from_thin_walled(slopes=)`).
+
 ### SM-010
 
 **Status:** Fixed 2026-12-15 ([#275](https://github.com/samhughes-fea/anisotropic-section-model/pull/275)).
@@ -1176,6 +1473,13 @@ in short straight pieces it ties the web's foot into that wall instead, without 
 8 pieces per wall the mass is 3.0 % too high, the flapwise shear stiffness 17 % and the torsional stiffness 12 % too low. With
 leaning webs it starts at fewer pieces (7 there, not 4), and the errors are 3.7 %, 20 % and 13 %.
 
+**It also happens at sharp edges.** Where two skins meet at 18° to 37° with no web, one stands on the other's face, and drawn in short pieces it was tied as well: both skins run to the point and their
+material counts twice there. With 20 mm skins 0.4 m long that meet at 20°, 30 pieces each (#655), the area is 7 % too large, the flapwise shear stiffness about 40 % and the torsional stiffness about 20 % too low.
+
+**And in thin walls with `corners="straining"`** (0.24.0 and 0.25.0): the small 2D corner that gives the joint's law draws each wall in three pieces, so its edge was tied too, at 20° to 30°, with 9.1, 7.4 and 6.3 % too much area at
+20°, 25° and 30° (right at 16° and 40°). It hardly moves a result. On a triangle 0.3 m long with 10 mm walls, isotropic, ±45° glass and 0/45 carbon, the section's stiffnesses with that corner and with one drawn whole differ by at most 3e-4
+(isotropic: not at all). What else changed in those stiffnesses since 0.25.0, up to 16 % in flapwise shear, is the new law of the joints ([SM-035](#sm-035)), not this.
+
 **Evidence.** The script in #528.
 
 **Root cause.** `solid.mesh._wall_feet` leaves a joint to the ties where a wall would keep less than a fifth of its length,
@@ -1208,33 +1512,67 @@ use it were run with a trace. Whether a stored result downstream does is not kno
 
 ### SM-035
 
-**Status:** Open, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
+**Status:** Fixed in #573, found 2026-12-29 ([#532](https://github.com/samhughes-fea/anisotropic-section-model/issues/532)).
 
 **Affected versions.** 0.24.0, the first with the law of a joint of three walls (#476), and 0.25.0. Only
-`WallMesh.from_thin_walled(corners="straining")` with sandwich walls at such a joint; no default and no stored result.
+`WallMesh.from_thin_walled(corners="straining")`; no default.
 
-**Symptom.** A two-cell box of 0.4 m by 0.2 m with walls of 1 mm T300/5208 faces at 45° on a 10 mm foam core has 57 % too
-much edgewise shear stiffness against the 2D mesh, and its slowest decay rates are 54 % off. With rigid corners the stiffness
-is 13 % too high. With the faces at 0° both are within 2 %, and with [45/−45]s walls and no core within 0.4 %. #532 has a
-script with another carbon (+37 %).
+**Symptom.** Against the 2D mesh, on made-up sections:
 
-**Root cause.** The law comes from a small 2D section of the joint, less what the walls beside it already do.
-`solid.wall_joints._joint_points` also takes off the turn a wall's normal makes in a boundary layer at a free end
-(`_layer`), for the two walls that run through the joint too. Their normals are tied together and make no such turn. For
-these walls that term (3e-5) is larger than the joint's whole compliance (2e-5), so a negative compliance is left.
+| | before | fixed |
+|---|---|---|
+| two-cell box of 0.4 m by 0.2 m, 1 mm T300/5208 faces at 45° on a 10 mm foam core: edgewise shear stiffness | +58 % | -1.1 % |
+| the same: slowest decay rate | +14 % | 0.0 % |
+| the same with another carbon: edgewise shear stiffness | +38 % | -2.8 % |
+| two-cell box of 1.2 m by 0.4 m, a web with its face on one side of the core: flapwise shear stiffness | -20 to -26 % | -0.1 % |
 
-**What the full fix needs.** Leaving the term out for the two through walls turns +57 % into −11 % and leaves solid
-laminates as they are, so it is not the whole answer. The law also depends on how long the small section's walls
-are drawn (51 % at 4 to 8 thicknesses, 115 % at 40), because a sandwich wall's shear reaches further than the legs do.
+**Evidence.** The script in #532.
 
-**Similar code.** Corners of two sandwich walls take off the same term, rightly: neither runs through. A one-cell sandwich
-box is within 1.7 %, with decay rates 18 % off (R2 section 6).
+**Root cause.** The law of a corner was a small 2D section of it less laminate theory. Next to its end a wall's normal turns
+along the beam over a length of 0.3 thicknesses in a solid laminate and 3 to 4 in a sandwich (R2.24f). Shear-deformable walls do that
+themselves, so the law counted it twice. A term meant to take it off again (`_layer`) was wrong for walls that run through a joint. And nothing
+held the end of a web's normal to the wall it stands on, so the web's twisting moment dropped to zero there.
 
-**Why the tests missed it.** The joint tests with straining corners have solid laminates only; the sandwich case of
-`tests/test_wall_mesh_faces.py` has rigid corners.
+**Fix.** The small section is compared with the same corner made of shear-deformable walls, by the work of the forces at its ends (R2.24e), and
+the normals are bonded to the walls they meet (R2.24g). Every sharp corner and joint of three walls uses it (`solid.wall_joint_cell`).
+A joint of three walls that cannot be drawn as a 2D section, a web between unlike skins for example, keeps its angles but has the bonds and
+the walls' part of the law; on the box of #570 with unlike skins its web was 31 % too soft and is within 1 %. A `UserWarning` names such joints, and those of four or more walls.
 
-**Check.** `tests/test_wall_mesh_exit.py::test_walls_agree_with_the_2d_mesh[two cells, sandwich]`, a strict expected failure
-until the fix.
+**Stored results.** Example 64: the twist of its five sharp boxes under pressure moves by up to 1.5 %. No golden value.
+
+**Why the tests missed it.** The joint tests with straining corners had solid laminates only, and the sandwich case of `tests/test_wall_mesh_faces.py`
+has rigid corners. No test had a web with one face.
+
+**Similar code.** Corners in small steps (`CornerLaw`) come from laminate theory and have no such term. Rigid corners have the second half of the
+fault, [SM-040](#sm-040). The Kirchhoff walls have no normals that turn on their own.
+
+**Regression tests.** `tests/test_wall_joint_sandwich.py`.
+
+### SM-039
+
+**Status:** Fixed in #573, found 2026-12-29 ([#569](https://github.com/samhughes-fea/anisotropic-section-model/issues/569)) by the check of SM-035.
+
+**Affected versions.** 0.25.0, the first in which tapered walls take thermal loads (#507). Only `corners="straining"` with `taper_rates` and a
+thermal or moisture load, where the angle between two walls changes along the beam.
+
+**Symptom.** On a 0.4 m by 0.2 m box with 4 mm [20/−20]s walls whose upper wall slides sideways by 5 mm per metre, cooled by 100 K, the taper gives
+a twist rate of −34.8e-6 rad/m, against −50.0e-6 on the 2D mesh. Fixed: −50.3e-6.
+
+**Evidence.** The script in #569. A field of free strains that a tapered box can follow without stress has to come back as it is; it did not.
+
+**Root cause.** `SolidSectionAnalysis._moved` made the sections a step ahead and behind with `dataclasses.replace`, which keeps the
+corners' laws. The stiffness side takes their change along the beam.
+
+**Fix.** The mesh makes its own moved copy (`SectionMesh._with`), and walls find their laws again.
+
+**Stored results.** None.
+
+**Why the tests missed it.** `test_cooling_a_tapered_box` allowed 1.2e-6 per metre and was 0.9e-6 off, a fifth of what it measures. It now allows 0.05e-6. It also left the twist rate out.
+
+**Similar code.** Every other place that copies a mesh with moved nodes was read. The second-order taper keeps the laws on purpose (R2 section 3.19). The derivatives of
+walls draw the walls anew.
+
+**Regression tests.** `tests/test_wall_mesh_tapered.py::test_cooling_a_tapered_box` and `::test_free_strains_a_tapered_box_can_follow_make_no_stress`.
 
 ### SM-036
 
@@ -1330,6 +1668,8 @@ checked on EA, flapwise bending and GJ, not on the shear centre.
 **Affected versions.** 0.22.0 to 0.25.0, all four run, the same size in each. `WallMesh` only, with either `junctions=`, and with either `corners=` since that option came in 0.24.0.
 `ThinWalledSectionAnalysis` and the 2D mesh are not affected.
 
+**Fixed for `corners="straining"`** by #573. Rigid corners, the default, still have it.
+
 **Symptom.** A sandwich web with all or most of its face laminate on one side of the core is too soft in shear on shear-deformable walls, and the section's shear stiffness is off. So is a wall whose reference line is not near its mid-plane.
 
 **Effect on results.** The shear stiffness along the web only; bending, torsion and the shear stiffness across it move by less than 0.5 %. The web by itself, 0.5 m
@@ -1349,7 +1689,7 @@ Walls drawn at one of their faces have it too: with `junctions="points"` a 0.4 m
 **Root cause.** The shear flow of such a web acts beside its mid-plane and makes a twisting moment there. A solid joint passes that moment on. In the walls each
 wall's normal is free to turn along the beam at its ends, so the moment drops to zero and the web bends out of its plane (R2 (R2.37)).
 
-**Workaround.** The 2D mesh, or thin walls.
+**Workaround.** `corners="straining"`, the 2D mesh, or thin walls.
 
 **What a fix needs.** The normals of walls that meet must be held together along the beam. That moves results of the default, so it needs the maintainer's yes.
 
@@ -1424,6 +1764,85 @@ limit, its evidence and the error of the Resal coupling.
 
 **Check.** `tests/test_taper_too_fast.py`.
 
+### SM-043
+
+**Status:** Fixed (#573), found 2026-12-29 ([#589](https://github.com/samhughes-fea/anisotropic-section-model/issues/589)) by the review of #573.
+
+**Affected versions.** 0.24.0, the first with `corners=`, and 0.25.0, both run. `corners="straining"` only.
+
+**Symptom.** `SolidSectionAnalysis.benscoter_stiffness` and `warping_constant` of shear-deformable walls hang on the length of the elements.
+
+**Effect on results.** 0.4 m x 0.2 m boxes with 45° faces on a 10 mm core, two and eight elements to a wall, against the 2D mesh. Shear part $S$: one cell -0.5 and +69 %, two cells
++25 and +170 %, two cells that lean by 30° +86 and +452 %; $E\Gamma$ of the last two +19 and +76 %, +13 and +165 %. After the fix $S$ is within 1 % and $E\Gamma$ within 1 %
+(3 % on the leaning box). With ±45° faces $S$ is 3 % low on that box, 17 % on one of 0.16 m x 0.12 m. No stored result of this repository uses it.
+
+**How to reproduce.** The script in #589.
+
+**Root cause.** The sum took the plies' strain energy only. A joint's law has an energy of its own, negative where short elements spread its slip.
+
+**Fix.** The joints' points of the strain energy are in the sum for $E\Gamma$. In $S$ they nearly cancel the walls' own energy (+467 and -368 % of $S$ on a 45° box), so $S$ hung on the
+element length still and came out negative on small ±45° boxes; it is taken from the same walls with rigid corners.
+
+**Why the tests missed it.** They compared it on solid laminates, where the joints slip little.
+
+**Similar code.** The 6 x 6, mode bases, decaying modes, loads and thermal response sum over the joints already. Solid GBT refuses these walls. The energy of a web's foot (R2 section 3.16) is
+still left out of $E\Gamma$, for the default corners too: a part in 1e4 of the couplings.
+
+**Regression test.** `tests/test_wall_joint_sandwich.py::test_restrained_warping_does_not_hang_on_the_element_length`.
+
+### SM-044
+
+**Status:** Fixed (#573), found 2026-12-29 ([#590](https://github.com/samhughes-fea/anisotropic-section-model/issues/590)) by the review of #573.
+
+**Affected versions.** 0.25.0, run; 0.24.0 cannot run the script. `corners="straining"` only.
+
+**Symptom.** The part of a sandwich box's flexibility that comes from its taper hangs on the length of the elements.
+
+**Effect on results.** A 0.4 m x 0.2 m box with 45° faces on a 10 mm core whose upper wall slides by 25 mm per metre: that part was off by up to 39 % of the
+flexibility's diagonal with two elements to a wall, 1.4 % with four and 0.7 % with sixteen, where its largest term is 2.1 %. Now 0.2 to 0.5 % (rigid corners: 0.6 %). That is the part that is odd in the slope. The part that is even in it is not cured on sandwich walls,
+which is [SM-045](#sm-045). On 4 mm solid walls it is 0.02 % (rigid corners: 0.11 %).
+No stored result of this repository uses it.
+
+**How to reproduce.** The script in #590.
+
+**Root cause.** The law of a joint holds in the axes of the joint's line, which slopes on a tapered beam. It was read from strains along the beam.
+
+**Fix.** The strains are turned to the joint's axes (R2.25a).
+
+**Why the tests missed it.** The tapered tests had solid laminates.
+
+**Similar code.** The laws of shallow corners (R2.23) are still read along the beam. They hold two strains near zero and store no energy, so nothing grows on short elements; what the slope changes there is not known yet.
+
+**Regression test.** `tests/test_wall_joint_sandwich.py::test_what_a_slide_does`.
+
+### SM-045
+
+**Status:** Fixed (#636), found 2026-12-29 ([#597](https://github.com/samhughes-fea/anisotropic-section-model/issues/597)) by the second and third reviews of #573, which refused sections with sandwich walls with an error.
+
+**Affected versions.** 0.25.0, which returns the numbers without a warning. `corners="straining"` only. Solid walls have it from #573 on ([SM-050](#sm-050)).
+
+**Symptom.** What a taper changes in a section's flexibility is wrong, and hangs on the length of the elements, where a sandwich wall ends at a sharp corner or a joint of three walls.
+
+**Effect on results.** A one-cell 0.4 m x 0.2 m box with 45° faces on a 10 mm core that slides up: the edgewise bending flexibility is 4.4 % too high at 10 mm per metre and 5.3 % too low at 25 mm with two
+elements to a wall, +1.8 and -7.9 % with eight. The 2D mesh changes by 0.03 % at most, rigid corners by 0.3 %. A height that grows by 10 % per metre: 7.6 % in torsion. Two-cell 0.4 m x 0.2 m boxes on a 10 mm core with the fix of SM-044. 45° faces, sliding up by 25 mm per metre: the flapwise bending flexibility is 8 % off with two
+elements to a wall, 1.6 % with three, 0.3 % with eight. [20/−70] faces, sliding sideways: 0.4 % of the diagonal with two, 3.8 % with eight. Rigid corners: within 1.3 % in all four of these cases. No stored result of this repository uses it.
+
+**How to reproduce.** #597.
+
+**Root cause.** The law of a joint takes the stiffness of the walls' end elements against the joint's slip out again, and what is left is a small part of either. On a tapered section the
+two did not match, in three ways. The joint read each ply's own transverse shear strain where the element has the wall's. It turned the strains to its line to first order only. And the station's
+operators without the drift, from which the section's change along the beam is solved, had tilted plies in the walls and untilted ones in the joint. The rest is of second order in the slope, but it crossed the
+small stiffness at a slope of about 0.013, where the response goes to infinity and changes its sign.
+
+**Fix.** The joint reads the walls' strains as their elements have them, turned by the whole tilt of the plies, in the tapered operators and in the station's (`_station_operators`). The refusal is gone. Fifteen cases,
+one and two cells with 45° and [20/−70] faces that slide or grow: within 0.6 % of the diagonal at 10 mm per metre, 1.3 % at 25 mm (rigid corners: 0.8 and 3.5 %), the same with two and six elements to a wall.
+
+**Why the tests missed it.** The test of SM-044 had one cell and took the part that is odd in the slope only, and its walls had one ply.
+
+**Similar code.** Rigid corners have no such law. The laws of shallow corners (R2.23) store no energy. The bonds of the normals (R2.24g) hold strains near zero and read them the same way now.
+
+**Regression test.** `tests/test_wall_joint_sandwich.py::test_what_a_slide_does_to_a_box`.
+
 ### SM-046
 
 **Status:** Fixed (#616), found 2026-12-29 ([#615](https://github.com/samhughes-fea/anisotropic-section-model/issues/615)).
@@ -1470,7 +1889,330 @@ no difference to the rates of a given stiffness and is accepted as before.
 each rate put into the full equation), `test_no_true_rate_is_missing` (at `scale` from a hundredth to
 twenty times the section's width) and `test_benscoter_has_one_rate`.
 
-## GBT and restrained torsion (GB)
+### SM-047
+
+**Status:** Fixed (#620), found 2026-12-29 ([#619](https://github.com/samhughes-fea/anisotropic-section-model/issues/619)).
+
+**Affected versions.** 0.16.0, the first with `taper_rates`, to 0.25.0, all run. In 0.16.0 to 0.19.0 the section-axis stresses
+were wrong as well, by more (SM-002).
+
+**Symptom.** `PointStress.stress_material` and `stress_wall` of a section solved with `taper_rates`, `SolidSection(node_rates=)` or
+`SolidSectionAnalysis.between`, which solves with taper without being given rates, are in the axes of a ply that runs along $x$. No warning.
+
+**Effect on results.** Each is off by about the fibre's lean times the largest stress. On a made-up 0.8 m x 0.4 m carbon box, 12 mm
+walls of [45/-45/0/0/-45/45], shrinking by 5 % per metre, the in-plane ply shear is off by 11 % (axial force) to 18 % (torque), rms, and the
+largest exposure is 2 to 5 % too high; at single points the exposure is 0.89 to 1.14 of the right one. Also wrong: `interface_stresses`,
+`SectionStrength.from_solid` with its loads and exposures, `AveragedStress.stress_material`, and the layup derivatives of the ply stresses.
+Not affected: `stress` and `strain` in section axes, every section matrix, and straight, curved and twisted sections.
+
+**How to reproduce.** The script in [#619](https://github.com/samhughes-fea/anisotropic-section-model/issues/619).
+
+**Root cause.** The taper turns each point's stiffness to its leaning fibre, $\mathbf{C} = \mathbf{T}_b\mathbf{C}_0\mathbf{T}_b^\top$. The
+recovery turned the stress back by the ply's axes in the section only, not by $\mathbf{T}_b$.
+
+**Why the tests missed it.** The taper tests compared energies, section matrices and section-axis stresses. The derivative tests
+compared ply stresses with differences of the same wrong values. No test compared the ply stresses of a tapered section with a reference.
+
+**Similar code.** The same turn was missing in the superposed loads of `SectionStrength`, the corner's averaged stress and four
+derivatives (ply stresses, thermal, distributed loads, `WallMesh`); all are fixed here. Second-order taper shares the code. `SectionJump`
+refuses tapered sections. The end zones and the ANBA4 comparison use section axes. Thin walls and GBT are not affected: they
+have no fibre tilt in their stiffness, and their stresses are in each wall's own axes.
+
+**Fix.** One function, `_stress_turn`, gives the turn wherever stresses go to ply or wall axes, and one, `material_stress_rate`, its
+derivative, with the change of the lean. R9 section 3.5.
+
+**Check.** `tests/test_tapered_ply_axes.py`: a straight laminated bar cut obliquely against the same bar cut square, in every component and on
+the interfaces (equations); the turn on a box and on `WallMesh` against a tensor turned by hand (equations); derivatives against
+differences (numerics). No comparison with a separate code yet.
+
+### SM-048
+
+**Status:** Fixed (#624), found 2026-12-29 ([#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622)) while checking #601 on random sections. #623 refused such a corner with an error; #624 mitres it.
+
+**Affected versions.** 0.8.1, 0.9.0, 0.12.0, 0.17.0 and 0.19.0 to 0.25.0, all run, with the same numbers. 0.8.0 is not affected: it ignored the offsets ([SM-001](#sm-001)).
+#586, not yet released, did not bring it in or change it.
+
+**Symptom.** Two walls meet at a corner, one ending and the next starting there, with the same ply thicknesses but laminates at different
+offsets from their lines. `SectionMesh.from_thin_walled` with `"auto"` (the default) or `"mitre"` did not join them, and did not say so. The section was open at that corner, or in several loose parts.
+
+**Effect on results.** Everything that rests on a closed section: torsion and shear above all, and the warping and stresses with them. Box of 1 m by
+0.4 m, walls of one 3 mm ply at 45°, torsional stiffness [N m^2]:
+
+| Offsets of the four laminates [mm] | 16 elements along a wall | 32 | thin walls |
+|---|---|---|---|
+| 0, 0, 0, 0 | 1.534e7 | 1.531e7 | 1.526e7 |
+| 1, 1, 1, 1 | 1.521e7 | 1.518e7 | 1.510e7 |
+| -1, 0, 0, 0 | 7.21e6 | 2.2e5 | 1.530e7 |
+| 1, -1, 1, -1 | 8.6e4 | 3.9e3 | 1.518e7 |
+
+Offsets that differ by whole or half plies, by less than the stack, leave some of the nodes shared, so less is lost and it is harder to see: with walls of three 1 mm plies at 45, -45 and 45° and
+offsets of 1, -1, 1 and -1 mm the torsional stiffness is 0.8 to 1.1 % low, and falls as the mesh is refined.
+The twist under pressure, which comes from the corners, is wrong by several times even then: on a 0.4 m x 0.2 m box of 4 mm [45/-45]s carbon walls with 1 bar inside
+and two of the laminates moved off their lines by 1 mm it was 171e-6 rad/m where the closed section gives -66e-6.
+
+`WallMesh.from_thin_walled(corners="straining")` solves the law of each corner on such a mesh, so it had the fault too: up to 1 % in torsion on that box, and 333e-6 against -65e-6 rad/m in the twist of the box under pressure. Its default, `corners="rigid"`, does not.
+
+A joint of three walls, a corner of walls with different ply thicknesses, `junctions="butt"` where the walls turn by more than 17° and `"tie"` are not affected: on these boxes the last two give 1.52e7 to 1.54e7.
+
+**Stored results.** None in this repository: the tests that use this mesher, the worked examples and the benchmarks have no such corner.
+
+**How to reproduce.** The script in [#622](https://github.com/samhughes-fea/anisotropic-section-model/issues/622).
+
+**Root cause.** A corner is mitred where the two walls have the same ply thicknesses (`mesh._mitre_points`). Their offsets were not compared. Each wall
+then ends on the corner's bisector at its own offset, so the two walls' nodes lie apart and are not merged. The step that ties walls together passes over mitred
+corners, as their nodes are taken to be shared. A singular or nearly singular section still gives numbers, which move with the mesh. The offsets came into the mesh with the fix of SM-001, and
+the test for a mitre was not changed with them.
+
+**Why the tests missed it.** Every tested section with offsets had one offset all round, or walls of different thickness, which stand on each other's faces.
+
+**Similar code.** Where two walls carry on under a web their offsets are compared (`_wall_feet`). Thin walls and `WallMesh` with rigid corners join walls at the section point. The geometry kernel's section meshes do not use laminate offsets.
+
+**Fix.** Each row of plies ends where its line meets that of the same row of the other wall, so the two walls share their nodes at any two offsets. A body drawn on its mid-planes and on any
+other lines now has one mesh and one stiffness, to round-off. Walls that turn by less than 17° with two offsets are tied, since their rows cross far away or nowhere. Sections whose corners have one offset keep their mesh bit for bit.
+
+**Check.** `tests/test_wall_feet.py` (numerics): `test_a_corner_of_two_offsets_is_never_left_open` (torsion against thin walls within 2 %, the thickness effect of 3 mm walls being under 1 %),
+`test_a_mitred_section_does_not_depend_on_where_its_lines_are_drawn` and `test_the_nodes_of_a_corner_of_two_offsets_move_with_every_ply` (to round-off),
+`test_walls_nearly_in_line_with_two_offsets_are_tied` and `test_straining_corners_of_two_offsets` (twist under pressure against the 2D section, within 2 %). The mesher also stops where two mitred walls share no edge.
+
+### SM-049
+
+**Status:** Fixed (#634) by a warning and an error, found 2026-12-29 ([#633](https://github.com/samhughes-fea/anisotropic-section-model/issues/633)) while checking trailing edges with thick skins.
+
+**Affected versions.** With `junctions="butt"`: 0.22.0, which brought it in, 0.23.0, 0.24.0 and 0.25.0, all run. Main has warned at the edge itself since #586, without saying how much.
+With any option, the default included, where walls nearly touch between joints: 0.6.0 to 0.25.0, run on eight of these versions. 0.4.0 and 0.5.0 have the same mesher and were not run.
+
+**Symptom.** Each wall is meshed on its own. Where two walls come closer together than they are thick, away from a joint, their strips lie inside each other, and the mesh holds the area twice.
+
+**Effect on results.** Stiffness and mass too high. Two 36 mm skins that meet in a sharp edge, 0.48 m long, with `"butt"`: 17 % of the area is there twice, the axial stiffness is 30 % and the
+torsional stiffness 17 % higher than with a mitred edge. With 10 mm skins 1.2 %, 2 % and 6 %. A 0.4 m x 0.1 m box of 20 mm walls whose skins come within 6 mm of each other half-way, default
+option: axial stiffness 2.2 % too high. No stored result is affected: none of the
+worked examples and benchmarks that use this mesher has such walls.
+
+**How to reproduce.** The script in [#633](https://github.com/samhughes-fea/anisotropic-section-model/issues/633).
+
+**Root cause.** The joints keep strips out of each other only where walls share a point. A mitred edge cuts two skins back to the line between them, however far they touch; a butted one does not.
+
+**Why the tests missed it.** They mesh `"butt"` on boxes with thin walls, and compare areas only at joints.
+
+**Similar code.** Thin walls and `WallMesh` count such an area twice too, as any mid-line model does. The geometry kernel's meshes cut the walls against each other.
+
+**Fix.** `solid/mesh_overlap.py` clips the ply rows of every two walls against each other. From 0.1 % of the section's area on, a `UserWarning` names the walls and the share; from 1 % on
+`"butt"` stops, since a mitred edge avoids it. Walls that share a point keep the joints' own warning. A wall that is cut back past its own other end is named, where the error gave an element's number.
+
+**Check.** `tests/test_mesh_overlap.py` (numerics, closed forms of the common area).
+
+### SM-050
+
+**Status:** Fixed (#636), found 2026-12-30 ([#638](https://github.com/samhughes-fea/anisotropic-section-model/issues/638)) while mending [SM-045](#sm-045).
+
+**Affected versions.** No release. main from be7d317a (#573), which brought it in, to #636. 0.24.0 and 0.25.0, both run, are right. `corners="straining"` only.
+
+**Symptom.** What a taper changes in the flexibility of a section with solid walls is wrong, without an error or a warning.
+
+**Effect on results.** A two-cell 0.4 m x 0.2 m box of 4 mm [45/−45] walls that slides up: the flapwise bending flexibility is 1.1 % too high at 10 mm per metre, 7.0 % at 25 mm and 10 % at 30 mm, where the 2D
+mesh changes by 0.2 % at most. Eight other cases, one and two cells with [45], [20/−20] and [45/−45] walls that slide or grow, move by 0.2 % at most with the fix. No stored result of this repository uses it.
+
+**How to reproduce.** The regression test below, on be7d317a.
+
+**Root cause.** That of SM-045. To read a taper along a joint's own line, #573 gave the joint each ply's own transverse shear strain where the walls' elements have the wall's.
+
+**Fix.** That of SM-045. The box above is within 0.1 % of the 2D mesh.
+
+**Why the tests missed it.** The tests of #573 for a taper with solid walls had one ply and one cell, and the older ones with a web [20/−20]s walls and only the part that is odd in the slope, where this error is even. Its reviews
+slid boxes with a web both ways, but with sandwich walls. They found SM-045 so, and took solid walls to be right from cases that do not show it.
+
+**Similar code.** See SM-045.
+
+**Regression test.** `tests/test_wall_joint_sandwich.py::test_what_a_slide_does_to_a_box`, its case of solid walls: a web, two plies, both ways of the slide, against the 2D mesh.
+
+### SM-051
+
+**Status:** Fixed (#642), found 2026-12-30 ([#641](https://github.com/samhughes-fea/anisotropic-section-model/issues/641)) where a test passed on one processor and failed on another.
+
+**Affected versions.** Main between #573, which brought it in, and #642. No release. `corners="straining"` only.
+
+**Symptom.** The derivative of a tapered box's free twist by a ply's thickness was 0.88469, 0.88542 or 0.88656, by the processor type that OpenBLAS works for.
+
+**Effect on results.** That derivative scattered by 0.2 %; with the fix by 0.003 %. The twist itself scatters by 4.5e-6 of its value, against 3.5e-9 before #573 and 7.5e-9 with the fix. The 6 x 6 is as steady as ever (2e-10).
+The derivatives by a ply's thickness of the stresses under cooling scattered by 2e-4 (now 2e-5); by a ply's angle, that of the twist by 7e-5 (4e-7). On straight, curved and twisted walls no derivative scatters by
+more than 3e-5, with or without the fix. No stored result of this repository moves (example 64: 1e-8, on main too).
+
+**How to reproduce.** #641.
+
+**Root cause.** A joint's law is the difference of the compliances of two joints (R2 (R2.24e)). That of a wall 97 thicknesses long is 900 times the law. The stiffness matrix has entries up to 1e13 times what bends
+such a wall, and with round-off in them the solution was good to 2e-10, the law to 2e-7. The law's rate along a tapered beam is a difference of laws over a step of 1e-3, and a derivative by a ply a difference of those.
+
+**Fix.** The solution was already corrected once by what is left of its equations, but that was taken with the same matrix. It is now taken from the strains at the points, and twice. The law is good to 1e-11.
+
+**Why the tests missed it.** The test compares the derivative with a plain difference on one machine. Its limit is five times what the difference loses there, and the scatter of the derivative itself was not looked at.
+
+**Similar code.** The derivative of a tapered section's bow under its own weight scatters by 3e-4 with these corners, before the fix and after (2e-4 and 3e-4; 4e-7 with rigid corners). It does not come from the laws, whose rates are now
+good to 1e-8. It is round-off in the section's own stiffness matrix: changing the last digit of its entries at random moves the bow by 5e-9 to 2e-8 of its size, as two processor types do, all in the section's softest motion, its walls bending
+in turn (rigid corners: 3e-10 to 2e-9). The derivative divides that by a step of 3e-4. The joints add large entries that nearly cancel. The same cure would do there, but it would touch the solution of every section, for a scatter a third of what the test allows. Its test allows 1e-3. No other code takes a law as a difference of compliances.
+
+**Regression test.** `tests/test_wall_joint.py::test_a_joints_law_keeps_its_digits`: plies three times as stiff round every number otherwise and must give a third of the compliance, to 1e-9.
+
+### SM-052
+
+**Status:** Fixed (#651), found 2026-12-30 ([#650](https://github.com/samhughes-fea/anisotropic-section-model/issues/650)) while meshing sections with thick walls.
+
+**Affected versions.** 0.22.0 to 0.25.0, the first and the last run. 0.21.0 refuses these sections too, for SM-004.
+
+**Symptom.** "element N is inverted or degenerate" where a thick skin turns a blunt trailing edge that is shorter than, or about as long as, the skin is thick. A 30 mm edge with a 40 mm skin of one ply is
+refused with any number of elements; with eight plies only at `elements_along=8`.
+
+**Effect on results.** None is wrong: the section has no mesh.
+
+**How to reproduce.** The script in [#650](https://github.com/samhughes-fea/anisotropic-section-model/issues/650).
+
+**Root cause.** Around the edge every row follows its offset curve with the loop cut off (SM-004), which leaves a kink. A kink inside an element's side takes the side's middle node off the line between its corners, and
+the quadratic element is inverted at a corner though its four corners are in order.
+
+**Fix.** Where an element of such a turn is inverted, all elements of that turn get straight sides (`_TurnFill.settle`): the middle nodes, and their velocities by the ply thicknesses, are the means of the corners'.
+Every other turn is meshed as before. Of 160 random made-up sections, each with two numbers of elements, all that main meshes have the same nodes, elements and velocities bit for bit.
+
+**Why the tests missed it.** They turn a corner with twelve thin plies, where a kink moves a middle node by little.
+
+**Similar code.** Walls outside a turn have straight rows. The geometry kernel's meshes and `section_mesh_from_cut` do not use the turns. Not mended here: a turn whose laminate changes, or that reaches the end of a run of walls
+with equal plies, is refused with a message that says so. A sharp edge drawn in very short walls can be refused on main since #534; that is another fault, with its own fix.
+
+**Regression test.** `tests/test_solid_section_mesh.py::test_a_blunt_edge_shorter_than_its_stack_is_meshed` (numerics): the exact area to 1e-4, the 6 x 6's compliances of the same section in four rows to 0.5 %, and the nodes'
+velocities against meshes built anew.
+
+### SM-053
+
+**Status:** Fixed (#658), found 2026-12-30 ([#655](https://github.com/samhughes-fea/anisotropic-section-model/issues/655)) on made-up aerofoils with thick skins.
+
+**Affected versions.** Main since #534. No release: 0.22.0 to 0.25.0 mesh these sections, but wrongly ([SM-033](#sm-033)).
+
+**Symptom.** With the default joints some sharp edges between curved skins drawn in short pieces are refused: "element N is inverted or degenerate", or "the walls ... are cut back past their own other end".
+
+**Effect on results.** An error, not a wrong number, in most cases: 12 of 800 made-up aerofoils. On 3 more an element at the edge was folded over at a corner and the mesh was accepted. With the fix their stiffnesses
+move by up to 1.7 %, and by up to 6 % (torsion 4 %) on the 0.4 m section of the check below with 12 pieces a skin. No other mesh changes, and no stored result does.
+
+**How to reproduce.** The script in #655.
+
+**Root cause.** At a corner too sharp to mitre one skin stops at the other's face, further from the point than a drawn piece is long, and `slid_section` makes room by sliding the points between the pieces. On a curved
+skin the last piece then turns by a degree or two. The angle between the skins gets smaller, and what the joint takes, worked out again on the new points, can be more than the piece has. It was not checked again.
+
+**Fix.** It is checked on the slid points (`drawn_pieces.short_of_room`). Where it leaves the piece less than 1 %, the drawn points are slid again to make room for the longer cut, up to ten times. If there is still no room
+the joint is left to the ties and named in the warning, as before.
+
+**Why the tests missed it.** The tests of #534 have webs on curved walls, whose feet reach a few millimetres. Only an edge between two curved skins has a foot longer than a piece that also turns.
+
+**Similar code.** `junctions="faces"` on thin walls had the same fault ([TW-015](#tw-015)), fixed too.
+
+**Check.** `tests/test_mesh_walls_in_pieces.py` (numerics): the area against the walls' length times their thickness, to 1 %, and no corner of an element folded over.
+
+### SM-054
+
+**Status:** Fixed (#666), found 2026-12-30 ([#659](https://github.com/samhughes-fea/anisotropic-section-model/issues/659)) on sections with thick walls that SM-052 had kept from being meshed.
+
+**Affected versions.** 0.20.0, 0.22.0 and 0.25.0, all run; older ones were not.
+
+**Symptom.** `SectionMesh.from_thin_walled` gives a mesh, and the solver stops with "tied node N is itself a master of another tie".
+
+**Effect on results.** None is wrong: the section cannot be solved. It hangs on the order of the walls: 4 of the 24 orders of a wedge with 20 mm walls and a 10 mm blunt edge.
+
+**How to reproduce.** The script in [#659](https://github.com/samhughes-fea/anisotropic-section-model/issues/659).
+
+**Root cause.** The ties are made one section point after the other. A tied node hangs on the nodes of the nearest element of another wall. Where that wall is shorter than its stack, the element may reach to its far end,
+whose nodes are free then and are tied later. The rows that hung on them were not resolved again.
+
+**Fix.** When a node is tied, every row that has it as a master takes the node's own masters instead, and a node that comes to hang on itself is solved for. `solid/layup_sensitivity.py` does the same with the rows' rates.
+A mesh without such a chain has the ties it had; one with a chain could not be solved before.
+
+**Why the tests missed it.** Their tied walls are many thicknesses long.
+
+**Similar code.** The ties of `parse_section_mesh_2d` are read as written. The file of such a mesh now holds resolved ones.
+
+**Regression test.** `tests/test_tie_chains.py` (numerics): every order solves, axial stiffness within 0.5 % and the rest within 2 % of each other; the weights of each tie add up to one; the thickness derivatives of the 6 x 6 agree
+with sections built anew to 1e-5.
+
+### SM-055
+
+**Status:** Fixed (#671), found 2026-12-30 ([#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660)) while SM-052 was checked. A few extreme sections keep such elements, now with a warning.
+
+**Affected versions.** 0.22.0 and 0.25.0, both run.
+
+**Symptom.** None that shows. A few elements at the turn of a thick skin round a blunt trailing edge are in order at every integration point and turned inside out at a corner. On some the side between two corners is kinked, on others the four corners really cross.
+
+**Effect on results.** Of 268 random made-up sections with thick walls (four elements along each wall), the cure moves 19 by more than 0.01 %, by at most:
+
+| | axial | bending | shear | torsion |
+|---|---|---|---|---|
+| stiffness | 0.07 % | 0.37 % | 0.51 % | 0.37 % |
+
+Most move towards a mesh three times as fine along and twice through the plies; three move away from it by 0.1 to 0.4 %. Peak stresses around these elements, on 11 of the 19: 0.94 to 1.35 times what they were, and 0.60 to 1.47 on one. They sit at the
+inner corner of the edge, where the peak hangs on the mesh in any case.
+
+**How to reproduce.** The script in [#660](https://github.com/samhughes-fea/anisotropic-section-model/issues/660).
+
+**Root cause.** For the kinked sides that of SM-052, less far off: a kink in a row pulls a side's middle node off the line between its corners. Corners cross where the rows inside a turn are much shorter than the outer ones, and the walls' shares
+of them lie far off the walls. The mesh check looked at the integration points only.
+
+**Fix.** A turn is settled with the corners looked at too: straight sides first, on a face without a kink last, since chords cut material off a bent face; then one or two more walls at either end of the turn, which give its rows room. **Those meshes change.**
+Of 250 sections with a blunt edge, 2 still have elements whose corners cross. `SectionMesh` now warns of any element turned inside out at a corner, in meshes of other makers too.
+
+**Why the tests missed it.** They took a mesh that is accepted for a sound one.
+
+**Similar code.** Sharp edges have such elements for another reason (#655).
+
+**Regression test.** `tests/test_solid_section_mesh.py::test_a_blunt_edge_leaves_no_element_inverted_at_a_corner` and `::test_an_element_turned_inside_out_at_a_corner_is_named`, and
+`tests/test_turns_across_ply_steps.py::test_a_turn_with_crossing_elements_takes_in_more_walls` (numerics).
+
+### SM-056
+
+**Status:** Fixed (#670), found 2026-12-30 ([#668](https://github.com/samhughes-fea/anisotropic-section-model/issues/668)) on random made-up aerofoils with thick walls.
+
+**Affected versions.** 0.22.0 and 0.25.0, both run. 0.20.0 refuses such a section too, but also with one stack all round (SM-052). Older ones were not run.
+
+**Symptom.** "the stack is thicker than the turn of the mid-line and the turn cannot be filled: the offset folds at the end of the run", on a section that meshes when all its walls have the same plies.
+
+**Effect on results.** None is wrong: there is no mesh. A blunt trailing edge with a laminate of its own is the usual place.
+
+**How to reproduce.** The script in [#668](https://github.com/samhughes-fea/anisotropic-section-model/issues/668): one glass skin of one thickness, in four plies, and in three, two or one around the edge.
+
+**Root cause.** A turn is filled along a run of mitred walls. Two walls in line whose plies differ are tied, not mitred, so the run ends between them. The rows of the turn fold back past that end, where there is no wall to trim them against.
+
+**Fix.** Where a turn cannot be filled, it is tried again with the run carried on through such points. The rows are offset curves of the mid-line, whatever the plies, so both walls' ends lie on one line across the turn and are tied on it as before.
+On a turn that line has a kink, which few elements through the thickness follow less closely than many. So between two rows that both walls have it is drawn as one parabola, or one straight line, for both: else up to 1.6 % of the area was missing or there twice.
+Every section that meshed before keeps its mesh, bit for bit.
+
+**What is still refused.** A fold that reaches a point where the run really ends, such as a web's foot or a corner that cannot be mitred, with the message "the fold reaches the end of the mitred run".
+
+**Why the tests missed it.** Their thick turns had one stack all round.
+
+**Similar code.** Meshes from the kernel (`from_kernel`) do not fill turns this way.
+
+**Regression test.** `tests/test_turns_across_ply_steps.py` (numerics): the same body with another number of plies around the edge keeps its axial stiffness to 2e-5 and its other flexibilities to 0.6 %, its area to 1e-4 wherever the plies change; the
+thickness derivatives of the 6 x 6 agree with sections built anew to 1e-4.
+
+### SM-057
+
+**Status:** Fixed (#670), found 2026-12-30 ([#669](https://github.com/samhughes-fea/anisotropic-section-model/issues/669)) on 2 of 500 random made-up sections with thick walls.
+
+**Affected versions.** 0.20.0, 0.22.0 and 0.25.0, all run; older ones were not.
+
+**Symptom.** "element N is inverted or degenerate" with some values of `elements_along` and not with others.
+
+**Effect on results.** None is wrong: there is no mesh.
+
+**How to reproduce.** The script in [#669](https://github.com/samhughes-fea/anisotropic-section-model/issues/669). It is a matter of luck: with a skin 0.5 mm thicker or thinner the section meshes.
+
+**Root cause.** The rows of such a turn are offset curves, trimmed where they cross themselves. Each wall takes its share of a trimmed row's length. Where the curve's sharp corner lies in a wall's share, an element whose sides are cut at an unlucky place
+folds over, with straight sides (SM-052) too.
+
+**Fix.** If an element of the turn is still inverted with straight sides, its wall takes the nearest number of elements along it with which none is, between one and twice `elements_along`. The walls meet on lines across them, so each can have its own number.
+Every section that meshed before keeps its mesh, bit for bit.
+
+**What is still refused.** A turn with walls of less than about a hundredth of the thickness.
+
+**Why the tests missed it.** SM-052's tests go over plies and elements, but not over the thickness in small steps.
+
+**Similar code.** None: only these turns share out a curve's length.
+
+**Regression test.** `tests/test_turns_across_ply_steps.py::test_a_section_meshes_with_any_number_of_elements_along` (numerics): the section of the issue meshes with one to eight elements along, and its stiffnesses approach those with eight: two elements within 4 %, four within 1.1 %.
 
 ### GB-001
 
@@ -1667,7 +2409,7 @@ moment. The Saint-Venant solution has both; the GBT strains hold no rate of the 
 so the second part was missing and the webs reached between the reference lines instead of
 between the caps.
 
-**Fix.** `CrossSectionModes._shear_reach` turns the shear strains so that the shear flow has the
+**Fix.** (Until #596, which replaced it by the rule of R5 section 3.15.) `CrossSectionModes._shear_reach` turned the shear strains so that the shear flow has the
 resultant the Saint-Venant solution gives it (R5 section 3.14). It enters the stiffness, the wall
 strains, the geometric and Brazier terms, the stiffness of sections that change shape and the
 layup derivatives. Sections of thin centred walls change little.
@@ -1707,12 +2449,10 @@ middle it was within 1 %.
 the beam, $\kappa_{xx} = -r_n\varphi'$. (This entry first said that the Benscoter stiffness has it. It did not:
 [GB-011](#gb-011).)
 
-**Fix.** The warping amplitudes carry it (`CrossSectionModes._twist_carried`, R5 section 3.15), with its
-rate on sections that change along the beam and its layup derivative.
+**Fix.** The warping amplitudes carried it, with its
+rate on sections that change along the beam and its layup derivative. That term caused [GB-019](#gb-019) and [GB-021](#gb-021), and #596 replaced it: the walls bend with the section's own twist rate, as far as that follows the warping (R5 section 3.15). A first form of #596 left the bending out; a clamped channel then distorted 24 to 28 % too much (folded plates, `benchmarks/gbt_channel_distortion`). It was not released.
 
-**Verification.** `tests/test_gbt_shear_reach.py`
-(`test_a_changing_twist_rate_bends_the_walls_about_the_axis_of_twist`,
-`test_layup_derivative_of_the_axis_of_twist`); R5 section 7 has the solid models.
+**Verification.** `tests/test_warping_lag.py`; R5 section 7 has the solid models.
 
 ### GB-011
 
@@ -1777,6 +2517,8 @@ of the 2D section, with any number of modes and without a warning.
 modes. With 8 mm aluminium walls it is 234 % off with 6 modes. A GBT beam therefore gets the rotation of one
 cell against the other wrong, most where a load acts on one web or one cell. The next pair of rates is within
 3 %, and with the web removed the slowest rates are within 2 %. The 6 x 6 does not use these modes.
+On the made-up three-cell blade section of worked example 19 two lengths are missing: the 2D section's slowest end
+effects decay over 4.3 and 1.4 chords, and the longest that `CrossSectionModes` finds is 1.1 chords.
 
 **How to reproduce.** The script in [#470](https://github.com/samhughes-fea/anisotropic-section-model/issues/470), which needs no data beyond itself.
 
@@ -1798,38 +2540,42 @@ two or more modes, or its spectrum (`SectionSpectrum`, or `solid_mode_basis(kind
 
 ### GB-014
 
-**Status:** Open for the GBT stiffness; fixed in #593 for the Benscoter section ([GB-020](#gb-020)). Found 2026-12-29 ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531)).
+**Status:** Fixed: the GBT section in #596, `benscoter_stiffness[6, 6]` in #593 ([GB-020](#gb-020)). Found 2026-12-29 ([#531](https://github.com/samhughes-fea/anisotropic-section-model/issues/531)).
 
-**Affected versions.** 0.22.0, 0.23.0, 0.24.0 and 0.25.0, all run, with the same numbers. 0.22.0 is the first with the option. Shear-deformable
-walls (`WallMesh`) are not affected: their values settle, within 1 % from one element per wall to sixteen.
+**Affected versions.** 0.22.0, the first with the option, to 0.25.0, all run, with the same numbers. `junctions="points"`, the default, is not affected.
 
-**Symptom.** With `junctions="faces"` two results do not converge as the walls get more elements, but grow in
-proportion to their number, whether from `n_sub` or from walls drawn in pieces: `benscoter_stiffness[6, 6]` and the
-shear and torsion entries of the GBT stiffness, tapered or not. On the box of [TW-009](#tw-009) with 1, 4 and 16 elements per wall the first is
-4.16e7, 4.99e7 and 8.40e7 N m^2, where the 2D section has 5.19e7, and the GBT flapwise shear entry 3.20e8, 3.94e8 and 7.00e8 N.
-The 6 x 6, the warping stiffness, the mass and `junctions="points"` are not affected.
+**Symptom.** With `junctions="faces"` the shear and torsion entries of the GBT stiffness and the Benscoter warping shear stiffness grow in proportion to the number of elements. On a 1.4 m by 0.66 m
+box with 70 mm caps inside their lines, one, four and sixteen elements per wall:
 
-**Evidence.** The script in #531.
+| | 0.22.0 to 0.25.0 | fixed |
+|---|---|---|
+| GBT flapwise shear entry [N] | 3.199e8, 3.943e8, 7.002e8 | 3.058e8 at all three |
+| GBT torsion entry [N m^2] | 1.036e8, 1.119e8, 1.460e8 | 1.151e8 at all three |
 
-**Root cause.** A wall's end follows its joint by a rigid arm, which adds to its warping by (R2.12). The warping
-deviation of the Benscoter section leaves that part out, and the GBT stiffness gives it to the beam strains
-instead of to the warping amplitudes. Either way the warping jumps over the wall's first element, and the strain energy of the jump
-goes as one over the element's length.
+The $6 \times 6$ and the mass are not affected.
 
-**Fix.** For the Benscoter section #593 counts the arm's part: `benscoter_stiffness[6, 6]` of that box is 4.14e7 N m^2 with 1, 4 and 16 elements per wall. The rest of its distance from the 2D section is [#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539). For the GBT stiffness the fix is not merged yet.
+**How to reproduce.** The script in #531.
 
-**Stored results.** No result that is judged downstream changes. None in this repository uses the option.
+**Root cause.** A wall's end follows its joint by a rigid arm, which adds to its warping. The GBT stiffness gave that part to the beam strains and not to the warping amplitudes, so the warping jumped over
+the wall's first element, and the energy of a jump goes as one over the element's length.
 
-**Workaround.** For the GBT stiffness none that is exact.
+**Fix.** The arms' part of the warping is in the fields (R5 section 3.15, `WarpingLag`). In the Benscoter section #593 counts it: `benscoter_stiffness[6, 6]` of the box of [TW-009](#tw-009) went from 4.16e7, 4.99e7 and 8.40e7 N m^2 with 1, 4 and 16 elements per wall to 4.14e7 at all three. The rest of its distance from the 2D section's 5.19e7 is [GB-015](#gb-015).
+
+**Why the tests missed it.** The GBT tests of the option had one element per wall, where the error is smallest.
+
+**Similar code.** The tapered GBT section had it and is fixed too. Shear-deformable walls do not.
+
+**Regression tests.** `tests/test_warping_lag.py::test_the_number_of_elements_does_not_matter`.
 
 ### GB-015
 
-**Status:** Fixed for the Benscoter section in #601, not yet released, found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected. The GBT section's part is not in this fix.
+**Status:** Fixed, not yet released: the GBT section in #596, `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping` in #601. Found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected.
 
 **Affected versions.** 0.22.0 to 0.25.0, all run, with the same number. Earlier ones: not run.
 
-**Symptom.** The warping shear stiffness of thin walls, `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping`, was too small where a laminate is offset from its reference line and another is not,
-and depended on where the line is drawn. On a 1.4 m by 0.66 m box with two 20 mm webs, against the 2D section:
+**Symptom.** The warping shear stiffness is too small where a laminate is offset from its reference line and another is not, and depends on where the line is drawn.
+The GBT section lacked as much. A clamped 3 m carbon box, 1.0 m by 0.3 m with 30 mm caps drawn on their outer faces, twists 0.7 % less with the fix.
+`benscoter_stiffness[6, 6]` of a 1.4 m by 0.66 m box with two 20 mm webs, against the 2D section:
 
 | Caps | `"points"`, before | fixed | `"faces"`, before | fixed |
 |---|---|---|---|---|
@@ -1839,24 +2585,23 @@ and depended on where the line is drawn. On a 1.4 m by 0.66 m box with two 20 mm
 | 70 mm, on their lines | -0.8 % | -0.8 % | +2.3 % | +2.4 % |
 | 10 mm, inside their lines | +1.3 % | +2.0 % | +0.2 % | +0.8 % |
 
-**Effect on results.** Restrained torsion near a clamp. The 6 x 6, the warping stiffness and the mass are not affected.
+**Effect on results.** Restrained torsion near a clamp. The $6 \times 6$, the warping stiffness and the mass are not affected.
 
-**Evidence.** The script in #539.
+**How to reproduce.** The script in #539.
 
-**Root cause.** The torsional warping also varies through a wall, and that part turns with the twist rate and not with the warping amplitude. The deviation of the amplitude from the twist rate was given the
-slope of the warping of the walls' lines. That holds a piece of the turning normals wherever a line lies off its wall's layer.
+**Root cause.** The warping varies through a wall by $-n\,r_n$, and $r_n$ grows along the wall. That part turns with the twist rate and does not lag behind it. The sections gave a lag the slope of the warping of the walls' lines,
+which holds a piece of the turning normals wherever a line lies off its wall's layer.
 
-**Fix.** The deviation takes the warping that is constant through each wall and slopes as the walls' layers do (R4.1a, R4.1c; `thin_walled/layer_warping.py`), with its layup derivative.
-One section on two sets of lines now gives one result, to round-off.
+**Fix.** A lag takes the warping that is constant through each wall and slopes as the walls' layers do (R4.1a, R4.1c, R5 section 3.15). Both sections take it from `thin_walled/layer_warping.py`. One section on two sets of lines now gives one result, to round-off.
 
-**Stored results.** The made-up blade section of worked examples 02, 18 and 19 has a warping decay length of 0.21 chords, 0.22 before. In 02 the Benscoter root bimoment goes from -6.83 to -7.14 N m² and the tip twist from 3.1433 to 3.1431 mrad. All checks pass at their tolerances.
+**Stored results.** The made-up blade section of worked examples 02, 18 and 19 has a Benscoter decay length of 0.21 chords, 0.22 before. In 02 the Benscoter root bimoment goes from -6.83 to -7.14 N m² and the tip twist from 3.1433 to 3.1431 mrad. All checks pass at their tolerances.
 
 **Why the tests missed it.** The checks against the 2D section compared this entry for walls centred on their lines only. For caps off their lines they compared the warping stiffness and inertia ([GB-011](#gb-011)).
-No test drew one section on two sets of lines and compared more than the 6 x 6.
+No test drew one section on two sets of lines and compared more than the $6 \times 6$.
 
-**Similar code.** The GBT section has the same fault. The solid engine has the strain in full.
+**Similar code.** The solid engine has the strain in full.
 
-**Regression tests.** `tests/test_layer_warping.py`.
+**Regression tests.** `tests/test_warping_lag.py::test_the_lines_of_the_section_do_not_matter` and `tests/test_layer_warping.py`.
 
 ### GB-016
 
@@ -1902,21 +2647,22 @@ after the middle station, against caps bent there by 0.1 micrometre.
 
 ### GB-017
 
-**Status:** Fixed for the Benscoter section, for `junctions="faces"` in #593 and for the default in #601, not yet released, found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)).
+**Status:** Fixed, not yet released: the GBT section in #596, `benscoter_stiffness[6, :6]` in #593 for `junctions="faces"` and in #601 for the default. Found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)). The default is affected.
 
-**Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Others: not run. The default is affected.
+**Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Others: not run.
 
-**Symptom.** `benscoter_stiffness[6, :6]`, the couplings of the warping deviation `d` with the six beam strains, are wrong where a laminate is offset from its reference line, and depend on where the
-line is drawn. On a made-up box without symmetry, 1 m by 0.25 m with walls of 6 to 30 mm, they are up to 0.13 off the 2D section's, over the square root of the two diagonal entries. The 6 x 6 and the diagonal are not affected.
+**Symptom.** The couplings of the warping deviation with the beam strains are wrong where a laminate is offset from its reference line, and depend on where the line is drawn. On a made-up box without symmetry, 1 m by 0.25 m with
+walls of 6 to 30 mm, they are up to 0.13 off the 2D section's, over the root of the two diagonal entries. The GBT stiffness at held warping depended on the lines as well.
 
 **Effect on results.** A uniform beam that is free to warp had a false deviation and was too soft, by about the square of that number, 1 to 2 %.
 
-**Evidence.** The table in #561.
+**How to reproduce.** The table in #561.
 
-**Root cause.** The work of the beam strains' stress on `d` was summed over the walls' lines. That leaves out what the walls' bending moments do on the warping through their thickness.
+**Root cause.** The work of the uniform beam's stress on a lag was summed over the walls' lines. That leaves out what the walls' moments and the arms do.
 
-**Fix.** The couplings follow from equilibrium (R4.1b), and so do their layup derivatives. Taken in full they made the stiffness negative on 5 % of random sections of strips from one point with `hoop="free"` or `"restrained"`,
-which an independent review found before release. They now go as far towards equilibrium as leaves half of the energy that the walls' sum leaves (R4 section 3.1). Boxes, channels and all sections with the default `hoop` that were tried take them in full.
+**Fix.** In the GBT section there is no such work to sum: by equilibrium it is zero on the fields of R5 section 3.15. In the Benscoter section the couplings follow from equilibrium (R4.1b), and so do their layup derivatives.
+Taken in full they made the stiffness negative on 5 % of random sections of strips from one point with `hoop="free"` or `"restrained"`, which an independent review found before release.
+They now go as far towards equilibrium as leaves half of the energy that the walls' sum leaves (R4 section 3.1). Boxes, channels and all sections with the default `hoop` that were tried take them in full.
 
 **Stored results.** None hold a coupling that moves.
 
@@ -1924,8 +2670,51 @@ which an independent review found before release. They now go as far towards equ
 
 **Similar code.** The 2D section has the couplings from its own fields.
 
-**Regression tests.** `tests/test_layer_warping.py`: `test_the_couplings_of_laminates_off_their_lines_are_the_2d_sections` and `test_a_section_does_not_depend_on_its_lines`.
+**Regression tests.** `tests/test_warping_lag.py`: `test_a_uniform_beam_has_the_6x6_and_leaves_the_warping_alone` and `test_the_lines_of_the_section_do_not_matter`. `tests/test_layer_warping.py`:
+`test_the_couplings_of_laminates_off_their_lines_are_the_2d_sections` and `test_a_section_does_not_depend_on_its_lines`.
 
+### GB-018
+
+**Status:** Fixed in #596, found 2026-12-29 ([#571](https://github.com/samhughes-fea/anisotropic-section-model/issues/571)). The default is affected.
+
+**Affected versions.** 0.22.0, 0.24.0 and 0.25.0, all run, with the same numbers. Others: not run.
+
+**Symptom.** `CrossSectionModes.n_sv_warping`, and with it the size of the GBT matrices, can change when the section's axes are moved: a Z with plies at 25° has 5 fields about its middle and 4 with its axes moved by (0.4, -0.3) m.
+A slit tube has 2 in place of 3. Shear entries of the Z move by under 1e-4 of their scale.
+
+**How to reproduce.** The script in #571. It gives 5 and 5 with the fix.
+
+**Root cause.** Each force's field was tested by itself and the alike ones thinned out by a second tolerance. Far from the shear centre all forces warp a section almost alike, and what tells them apart fell under it.
+
+**Fix.** The fields are combined over section forces of unit energy first, which do not depend on the axes.
+
+**Why the tests missed it.** They count fields about the sections' own axes, and none of a slit tube.
+
+**Similar code.** The solid section's fields follow another rule ([SM-028](#sm-028)) and were not changed.
+
+**Regression tests.** `tests/test_warping_lag.py`: `test_the_axes_do_not_matter` and `test_a_tube_has_a_torsional_warping_only_when_it_is_slit`.
+
+### GB-019
+
+**Status:** Fixed in #596, found 2026-12-29 ([#581](https://github.com/samhughes-fea/anisotropic-section-model/issues/581)). The default is affected.
+
+**Affected versions.** 0.23.0 to 0.25.0, all run, with the same numbers. 0.21.0 and 0.22.0 are not affected.
+
+**Symptom.** Slowest end effect of an L with legs of 0.4 m, plies at 25° in one and 10° in the other: 463 m, 67.7 m and 31.9 m with the section's axes at 0, 0.6 and 1.1 rad. It is 0.29 m at all three with the fix. A 3 m clamped
+L with plies at 20° and 10° deflects 10 and 21 % more under the two shear forces with the fix. Of 352 random sections 19 were hit, among them every L and triangle with laminates that couple stretch and shear.
+
+**How to reproduce.** The script in #581.
+
+**Root cause.** A warping field stood for a twist rate (the term of [GB-010](#gb-010)), 1 on the torque's warping and 0 on the shear forces'. Where the torque's warping is a combination of theirs there is no such field, and the code
+measured the twist by a small rest.
+
+**Fix.** No field stands for a twist rate. An amplitude carries the warping that can lag. The walls' own bending and twist go with the beam strains, and follow a lag only as far as equilibrium ties the twist to it (R5 section 3.15).
+
+**Why the tests missed it.** They use boxes and channels, whose torque has a warping of its own.
+
+**Similar code.** The Benscoter section takes the torque's warping as a field of its own and is not affected.
+
+**Regression tests.** `tests/test_warping_lag.py`: `test_no_end_effect_is_much_longer_than_the_section` and `test_the_axes_do_not_matter`.
 
 ### GB-020
 
@@ -1966,36 +2755,31 @@ at every wall point, also at the buried end of the web, whose slip has no such p
 
 ### GB-021
 
-**Status:** Open, found 2026-12-29 ([#585](https://github.com/samhughes-fea/anisotropic-section-model/issues/585)).
+**Status:** Fixed in #596, found 2026-12-29 ([#585](https://github.com/samhughes-fea/anisotropic-section-model/issues/585)). The default is affected.
 
-**Affected versions.** 0.23.0, 0.24.0 and 0.25.0, all run, with the same numbers. 0.18.0 to 0.22.0, all run, are not affected. Earlier ones: not run. The default is affected.
+**Affected versions.** 0.23.0 to 0.25.0, all run, with the same numbers. 0.18.0 to 0.22.0, all run, are not affected. Earlier ones: not run.
 
-**Symptom.** An open section that hardly warps, with plies at an angle, twists more in the thin-walled GBT section when its warping is held. Twist of a clamped 2 m beam over the
-twist with the warping free, for an L with legs of 0.4 m, 12 mm and 8 mm of one ply each:
+**Symptom.** Twist of a clamped 2 m beam over the twist with the warping free, for an L with legs of 0.4 m, 12 mm and 8 mm of one ply each:
 
-| Plies, by leg | 0.18.0 to 0.22.0 | 0.23.0 to 0.25.0 | plate model |
+| Plies, by leg | 0.23.0 to 0.25.0 | fixed | plate model |
 |---|---|---|---|
 | 0° and 0° | 1.000 | 1.000 | 0.70 |
-| 20° and 10° | 1.000 | 1.279 | 1.03 |
-| 20° and -10° | 1.000 | 1.781 | 1.18 |
+| 20° and 10° | 1.279 | 1.000 | 1.03 |
+| 20° and -10° | 1.781 | 1.000 | 1.18 |
 
-The plate model takes each leg as a Kirchhoff plate on a straight corner line. The first row is a limit of the section model and not this bug: the walls' secondary warping holds a
-real L, and the section strains have no rate of the twist to carry it.
+What is left against the plates is a limit of the section model: the bending of the walls by a changing twist rate holds a real L, and the section strains have no such rate (R5 section 3.15).
 
-**Effect on results.** Twist and torsional stiffness near a clamp, from `CrossSectionModes.stiffness`. The 6 x 6 is not affected, nor a beam whose warping is free. Boxes and channels
-have a large warping along their walls and are not known to be affected.
+**How to reproduce.** The script in #585.
 
-**How to reproduce.** The script in [#585](https://github.com/samhughes-fea/anisotropic-section-model/issues/585).
+**Root cause.** As [GB-019](#gb-019): an amplitude also carried the walls' bending, and on a section that hardly warps nothing ties it to the twist rate. With angled plies the free amplitude releases energy.
 
-**Root cause.** Not fully known yet. Since 0.23.0 a changing warping amplitude also bends the walls ([GB-010](#gb-010), R5 section 3.15), as the secondary warping of a twisted beam does. That part
-belongs to the twist rate, and nothing ties the amplitude to the twist rate on a section that hardly warps. With angled plies the walls' bending couples with their twist, and a
-free amplitude releases energy. The end effects of [#581](https://github.com/samhughes-fea/anisotropic-section-model/issues/581) come from the same term.
+**Fix.** As GB-019.
 
-**Fix.** None yet. Until then, use the solid engine near a clamp for open sections with angled plies.
+**Why the tests missed it.** No test held the warping of a section that hardly warps.
 
-**Why the tests missed it.** The tests of that term use boxes and channels. No test holds the warping of a section that hardly warps. No test catches it yet.
+**Similar code.** The tapered GBT section had the same term and is fixed too.
 
-**Similar code.** The tapered GBT section has the same term. The Benscoter section takes the torque's warping as a field of its own; not checked for this effect.
+**Regression tests.** `tests/test_warping_lag.py::test_a_small_bend_in_a_leg_changes_nothing`.
 
 ### GB-022
 
@@ -2085,7 +2869,7 @@ Benscoter warping of the 2D section frees no hoop strain. The thin-walled modes 
 
 ### GB-025
 
-**Status:** Open, found 2026-12-29 ([#602](https://github.com/samhughes-fea/anisotropic-section-model/issues/602)).
+**Status:** Fixed, found 2026-12-29 ([#602](https://github.com/samhughes-fea/anisotropic-section-model/issues/602), #608).
 
 **Affected versions.** 0.18.0, 0.22.0 and 0.25.0, all run, default included. Earlier ones: not run.
 
@@ -2094,31 +2878,32 @@ those of the walls' local modes are about 3.5 times too low.
 
 **Effect on results.** Local buckling loads from GBT modes are too high, on the unsafe side. That box under uniform compression, 12 mm aluminium, ten modes, by the section's own matrices for a wave along a long beam; a wall with clamped edges has 176 MPa:
 
-| Lines on | Modes alone | A beam, no shear-lag modes (default) | A beam, 4 shear-lag modes |
-|---|---:|---:|---:|
-| mid-planes | 131 MPa | 131 | 131 |
-| outer faces | 298 (2.3) | 199 (1.52) | 147 (1.12) |
-| inner faces | 321 (2.5) | 228 (1.74) | 160 (1.22) |
+| Lines on | Modes alone | A beam, no shear-lag modes (default) | A beam, 4 shear-lag modes | Fixed, all three |
+|---|---:|---:|---:|---:|
+| mid-planes | 131 MPa | 131 | 131 | 131 |
+| outer faces | 298 (2.3) | 199 (1.52) | 147 (1.12) | 131 |
+| inner faces | 321 (2.5) | 228 (1.74) | 160 (1.22) | 133 (132 with shear-lag modes) |
 
-A beam's warping and bending take part of the false stiffness off. With 4 mm walls the factors are 1.6 and 1.7, and with carbon walls ([45/-45/0]s, outer faces) 1.47, or 1.11 with the shear-lag modes. A pinned beam model gave 187 to 190 MPa where this gives 199. The shear-lag modes help less elsewhere:
-on a made-up wing with spar caps 4 mm off its lines (a 1 m pinned column, 20 elements, 12 modes) the
-load is 1.39 times too high by default (840 kN against 605 with zero offsets) and still 1.29 times with four of them (758 against 586). Distortion of the
-whole box moves by a few per cent. Sections on their mid-planes, the $6 \times 6$ and beams without distortional modes are right.
+With 4 mm walls the factors in a beam are 1.6 and 1.7, and with carbon walls ([45/-45/0]s, outer faces) 1.47. The shear-lag modes help less elsewhere: on a made-up wing with spar caps 4 mm off its lines (a 1 m pinned column, 20 elements, 12 modes) the
+load is 1.39 times too high by default and still 1.29 times with four of them. Distortion of the whole box moves by a few per cent. Sections with symmetric laminates on their lines, the $6 \times 6$ and beams without distortional modes are right.
+Tapered sections had it too: the bending strains that a changing section gives its walls were left out, so the modes' stiffness on two sets of lines differed by up to 37 % (an L whose flanges thin out).
 
 **How to reproduce.** The script in #602.
 
-**Root cause.** A mode's wall neither stretches round the section nor shears at its reference line. Both belong at the laminate's own planes ($B_{22}/A_{22}$ and $B_{66}/A_{66}$). Set at a line off them, the layers slide as the wall bends and it resists bending along the beam
-with $D + A h^2$. With the two conditions at the laminate's planes, a trial gives one body the same modes on either set of lines ($10^{-6}$).
+**Root cause.** A mode's wall neither stretched round the section nor sheared at its reference line. Both belong at the laminate's own planes ($B_{22}/A_{22}$ and $B_{66}/A_{66}$). Set at a line off them, the layers slide as the wall bends and it resists bending along the beam
+with $D + A h^2$.
 
-**Fix.** None yet. From #604 on, asking for distortional modes warns where laminates sit off their lines. The threshold is a uniform wall a tenth of its thickness off its line. On that box a beam's load is 1 % too high at a twentieth of the
-thickness, 5 to 6 % at a tenth, 20 to 23 % at a fifth and 1.5 to 1.7 times at a half, at 4 mm and at 12 mm; other laminates are judged by the same ratio of $D_{11} + A_{11} e^2$ to $D_{11}$. Only lines on the mid-planes avoid it;
-`gbt_shear_modes=4` takes off a part that differs from section to section.
+**Fix.** Both conditions hold at the laminate's planes (`free_planes`, R5 section 3.18), in the frame elements, the layup derivatives and the tapered sections. One body now has the same modes on either set of lines, to round-off where the walls end at each
+other's faces and no web is involved, or only upright webs drawn on their own middle; other webs still move them by about 1 % (GB-028). Where the section changes along the beam it is within 2 % (steep made-up tapers).
 
-**Test of the warning.** `tests/test_gbt_alignment.py::test_modes_of_walls_off_their_lines_warn`.
+**What gets further from a reference.** The distortion of a channel with Poisson's ratio 0.3 and its lines on a face is up to 15 % off full folded plates, 10 % before: GBT leaves out the walls' free contraction, and the old error partly cancelled that. Against plates without
+that contraction it is within 2.6 %, before up to 7 %. A steep tube that changes shape along the beam is 0.8 % stiffer in flap than its shell; before it was equal.
 
-**Why the tests missed it.** No test draws one body on two sets of lines and compares its distortional modes.
+**Regression tests.** `tests/test_gbt_own_planes.py`: the modes, their matrices, the tapered stiffness and the layup derivatives.
 
-**Similar code.** The warping of the beam had the same fault (GB-008).
+**Why the tests missed it.** No test drew one body on two sets of lines and compared its distortional modes.
+
+**Similar code.** The warping of the beam had the same fault (GB-008). `GeneralizedBeam` also keeps its walls' lines from stretching; it has no buckling, and its effect there is not measured.
 
 ### GB-026
 
@@ -2151,6 +2936,72 @@ itself and left the tie in place.
 
 **Similar code.** The spectrum's modes and the mode bases of neighbouring sections are joined by `align_mode_basis`, which does not depend on
 the sign.
+
+### GB-027
+
+**Status:** Open, found 2026-12-29 in the review of #596 ([#607](https://github.com/samhughes-fea/anisotropic-section-model/issues/607)). The derivative warns since #610.
+
+**Affected versions.** 0.18.0 and 0.21.0 to 0.25.0, all run with the same numbers. Earlier ones: not run. #596 does not settle it, and makes it worse on I-sections (below).
+
+**Symptom.** A warping field that vanishes by symmetry is no field of the section, and it is there as soon as a ply turns and breaks the symmetry. The angle derivative at the symmetric layup lacks its part, and the beam jumps there. The layups are ordinary ones:
+the turning ply's laminate has no coupling of stretch and shear ($A_{16} = 0$), as with all plies at 0° or 90° or with balanced ones, or two walls alike of which one turns.
+
+**Effect on results.** Angle gradients of thin-walled GBT beams at such a layup. Error of a tip compliance's rate on 1.5 m carbon beams whose warping is held at both ends, as a share of the largest rate:
+
+| Section and turning ply | Error |
+|---|---|
+| Channel, plies at 0° or 90° | 4 to 9 % |
+| Channel, 0° ply of [45, -45, 0, 0, -45, 45] side walls on caps of angled plies | 10 to 63 %, with #596 10 to 39 % |
+| L; box | 0.1 to 4 %; up to 0.1 % |
+| I, one flange turning, [0], [0/90/0] or cross-ply | 14 to 24 %, with #596 16 to 24 % |
+| I, one flange turning, balanced or quasi-isotropic, web laid up as the flanges | 1 to 35 %, with #596 14 to 51 % |
+| The same with a web of ±45° | 1 to 31 %, with #596 17 to 107 % |
+
+In the last row the twist's own rate is wrong: next to nothing in truth, and as large as the largest rate in #596. The jump of the stiffness is mostly below 1e-2 of the compliance, but 29 % on the second row's side walls with [30] caps:
+that is GB-029 (#612, #614). Thickness derivatives and the $6 \times 6$ are not affected. No stored result is.
+
+**Up to #596 also beside such a layup.** The fields were kept by their size against the largest, and one just below that limit was left out: 0.2 % of the rate at 0.5° and 0.04 to 0.06 % at 2° on the side walls above. With that field kept the error is 1e-7. #596 judges a field by the energy of its
+lag, keeps this one, and is right at both angles.
+
+**How to reproduce.** The script in #607.
+
+**Root cause.** The field's shear energy grows with the square of the angle, and a field below a fixed share is left out. The derivative holds the fields of the section as it is. A new field changes the beam at first order, because its stiffness goes to zero with it.
+With the vanished field put in by hand the jump of #607's channel falls from 6.7e-4 to 3e-7.
+
+**Fix.** None yet: which field is missing depends on the ply that turns, so the section alone cannot know it. Until then `gbt_section_derivative` warns, and `missing_warping_fields` counts the fields that a turn brings. It found every case above 0.05 % of 128 channels, boxes, L and I. It also counts fields that hardly matter: 41 of
+the 100 sections it found were less than 0.05 % off.
+
+**Way round.** The mean of the beam's derivatives with the ply 0.1° to either side. With #596 it is within 0.2 % of the largest rate on eleven of these sections. In 0.25.0 it is as good on channels with plies at 0° or 90° and on I-sections, but not always on balanced
+side walls: 7 % off, 2 to 4 % on single responses, where the caps couple only through one ply of ten degrees, since the derivative beside the layup is itself off there (above). One side alone can be 11 % off, and shear-lag modes do not help, not even all of them. A central difference on #596 needs steps of
+0.5° or more: round-off in the weak fields moves the compliances by up to 1e-6.
+
+**Why the tests missed it.** None compared a channel's angle derivative at a symmetric layup with sections built on both sides. One test of the shear-lag modes takes a quarter of the usual step to stay clear of such a change.
+
+**Test of the warning.** `tests/test_thin_walled_derivatives.py::test_a_ply_whose_turn_brings_a_warping_field`.
+
+**Similar code.** The number of fields may also differ between two stations of a beam. Not looked at. Timoshenko and Benscoter beams have no such choice of fields and are right.
+
+### GB-028
+
+**Status:** Open, found 2026-12-29 ([#609](https://github.com/samhughes-fea/anisotropic-section-model/issues/609)).
+
+**Affected versions.** 0.22.0, the first with the option, and 0.25.0, both run, with the same numbers. `junctions="points"`, the default, ends every wall at the section points and is not affected.
+
+**Symptom.** With `junctions="faces"` one body with a web has slightly different distortional modes and a slightly different $6 \times 6$ for different reference lines. An upright web on its own middle is exact, and so are sections without webs.
+
+**Effect on results.** With GB-025 mended, over 700 random sections: eigenvalues of the modes by about 1 % (median), at worst 10 % on a box with a web and 16 % on a T. Compliance of the $6 \times 6$, over 160 sections: 0.1 % (median), at worst 3 %.
+Before GB-025's fix the modes moved by more, for that reason.
+
+**How to reproduce.** The script in #609.
+
+**Root cause.** A web is tied to the wall it stands on where the two reference lines cross, or for a web that leans under the end of its line, and not under its own middle. The section point also stays a node of the wall under the web, so other lines
+put the nodes elsewhere.
+
+**Fix.** Not known yet. Placing the web's end and foot by its middle alone was tried and is not enough: the section point has to go out of the wall under the foot as well. This moves the $6 \times 6$ and `WallMesh`, which share the rule.
+
+**Why the tests missed it.** The tests of webs compare a $6 \times 6$ with 2D sections within 1 %, and `tests/test_gbt_own_planes.py` has an upright web on its own middle.
+
+**Similar code.** `WallMesh.from_thin_walled(junctions="faces")` places its feet by the same rule; the effect there is not measured.
 
 ### GB-029
 
@@ -2192,6 +3043,43 @@ matrices take six.
 **Test of the way round.** `tests/test_gbt_angled_caps.py::test_all_shear_lag_modes_twist_as_laminated_plates`; of the warning, `test_too_few_shear_lag_modes_warn` and `test_harmless_sections_stay_quiet` there.
 
 **Similar code.** The Benscoter beam has one warping field. Not looked at on such sections.
+
+### GB-030
+
+**Status:** Open, found 2026-12-30 ([#653](https://github.com/samhughes-fea/anisotropic-section-model/issues/653)).
+
+**Affected.** `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)`, 0.25.0 and main at 2fc5baf, with the same numbers. The option came in
+0.22.0; the releases between were not run.
+
+**Symptom.** On a section whose width changes along the beam, a bending moment twists the GBT section by the wrong amount, without a warning. Where only the depth
+changes the twist is right.
+
+**Effect on results.** Twist per unit bending moment on boxes 0.4 m wide with 10 mm caps and 3 mm webs [1e-10 rad/m per N m], width falling by 2 % per
+metre with the first web staying where it is. The shell is 6 m long with ribs every 1 m, which hold the section's shape:
+
+| Web depths [m] | GBT, no modes | GBT, 1 mode | 2D section with `taper_rates` | shell |
+|---|---|---|---|---|
+| 0.24, 0.12 | -1.7 | -2.2 | -3.6 | -3.5 |
+| 0.20, 0.16 | -2.6 | -2.9 | -4.8 | -4.6 |
+| 0.20, 0.05 | +1.0 | 0.0 | -2.4 | -1.8 |
+
+With the depth falling at the same rate, GBT without modes is within 3 % of the 2D section on all three. A check on whole blades downstream changed no result.
+
+**Reproduction.** The boxes are those of the script in #644, with the numbers of both tapers in #653.
+
+**Root cause.** Poisson's ratio. Under bending the walls contract and the section moves in its own plane, and as the width changes along the beam that movement
+changes too and shears the walls. GBT keeps the section rigid under the beam strains, so (R5.14) has no such shear. With a Poisson's ratio of zero GBT without modes, the 2D
+section and the shell agree on all three boxes: -1.3, -1.2 and -1.2 on the first with its width falling, -2.0, -1.9 and -1.9 on the second and 0.7, 1.0 and 0.7 on the third. Walls that slide
+along themselves, the first suspect, are counted rightly.
+
+**Why the tests missed it.** `tests/test_gbt_taper.py` and `benchmarks/gbt_changing_tube` have no unsymmetric section whose width alone changes, and check no
+twist under bending there.
+
+**Similar code.** `with_taper` lacks the same coupling altogether (SA-006, #644).
+
+**Fix.** Not done. Adding the missing shear alone is not enough: on aluminium boxes whose width falls it brings the twist from half the 2D section's to 1.1 times or more, but on
+glass boxes with off-axis plies it overshoots by up to 1.2e-9 rad/m per N m. The walls' whole first-order solution, the one that SA-006 needs, is within 0.3e-10 on the aluminium sections tried and 1.1e-10 on the
+glass ones (2D: -13e-10 to 0.4e-10), so one fix can serve both. Until then solve the section with its `taper_rates` where the twist under bending matters.
 
 ## Closed forms (CF)
 

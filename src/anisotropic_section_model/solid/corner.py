@@ -42,10 +42,10 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import numpy.typing as npt
 import scipy.linalg as sla
-from laminate_constitutive_model import bond_matrix_3d
 
 from anisotropic_section_model._mode_sign import leading_entry
 from anisotropic_section_model.solid.material import material_axes
+from anisotropic_section_model.solid.section_analysis import _stress_turn
 
 __all__ = ["CornerSector", "CornerMode", "CornerSpectrum", "CornerField", "corner_spectrum", "corner_sectors",
            "corner_field"]
@@ -546,7 +546,7 @@ class CornerField:
             sing_d += (K * d ** (m.lam - 1.0) * S).real
             sing_avg += (K * d ** (m.lam - 1.0) / m.lam * S).real
         sig = sing_avg + (fe - sing_d)
-        T = bond_matrix_3d(sp.sectors[k].axes)
+        T = _stress_turn(self.analysis._point_at(e, xi, eta), sp.sectors[k].axes)
         return AveragedStress(d, float(phi), int(k), sig, np.linalg.solve(T, sig), sing_avg)
 
 
@@ -563,6 +563,8 @@ def corner_field(analysis, node: int, forces: Optional[npt.ArrayLike] = None, *,
     strains) are fitted by least squares to the nodes within ``radius`` of the corner
     (default: 4 times the longest element edge at the corner). ``radius`` must stay inside
     the corner's own neighbourhood (no other corner or free face within it).
+
+    On a section solved with ``taper_rates`` the corner's modes are the straight section's.
     """
     mesh = analysis.mesh
     if displacement is None:
