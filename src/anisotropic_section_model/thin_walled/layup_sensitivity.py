@@ -498,9 +498,10 @@ def _moved_ends(an, param: LayupParameter):
 
     A section with ``junctions="faces"`` depends on a ply in two ways: through the wall laws, which
     the derivative takes in closed form, and through where the walls end (the heights of the
-    faces, and the stiffness a buried end slips against), which this carries. The matrices are
+    faces, and the stiffness a buried end slips against), which this carries. The points that slide
+    with the ends move too. The matrices are
     smooth in the ends, so their central difference is good to about ``1e-8`` of them."""
-    from anisotropic_section_model.thin_walled.junctions import wall_ends
+    from anisotropic_section_model.thin_walled.junctions import shared_joints, trimmed_walls
     from anisotropic_section_model.thin_walled.stress_derivative import _with_ply
 
     cached = an.__dict__.get("_moved_ends_of")
@@ -509,11 +510,14 @@ def _moved_ends(an, param: LayupParameter):
     lam = an.laminates[param.laminate_id]
     h = _END_STEP[param.kind] * (float(lam.lcm_plies[param.ply].thickness) if param.kind == "thickness" else 1.0)
     out = []
+    # the same pieces share a wall while the ply changes
+    joints = shared_joints([(an._drawn, an.laminates)], 0) if an._shared is None else an._shared
     for sign in (1.0, -1.0):
         laminates = dict(an.laminates)
         laminates[param.laminate_id] = _with_ply(lam, param.ply, param.kind, sign * h, param.fixed_surface)
         c = type(an)(an.section, an.laminates, hoop=an.hoop, n_sub=an.n_sub, junctions=an.junctions)
-        c._ends = wall_ends(an.section, laminates)
+        moved = trimmed_walls(an._drawn, laminates, joints)
+        c.section, c._ends = moved.section, moved.ends
         c._build_dofs()
         if c.n_law_dof != an.n_law_dof or c._stands != an._stands:
             raise NotImplementedError(f"{param.label}: a joint of the section changes kind at this value")
@@ -777,8 +781,15 @@ def _ring_shear_rates(modes, lam: WallLaminate, param: LayupParameter, dlaw: np.
     return 6.0 * (dlaw[3, 3] / S - D * dS / S**2), dS
 
 
+def _plane_rates(lam: WallLaminate, dABD: np.ndarray, law: np.ndarray, dlaw: np.ndarray) -> Tuple[float, float]:
+    """Rates of ``cross_section_modes.free_planes``, ``(B22 / A22, K14 / K11)`` with ``K`` the GBT law."""
+    A, B = lam.A()[1, 1], lam.B()[1, 1]
+    return (float((dABD[1, 4] - B / A * dABD[1, 1]) / A),
+            float((dlaw[1, 4] - law[1, 4] / law[1, 1] * dlaw[1, 1]) / law[1, 1]))
+
+
 def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: float = 0.0,
-                     dS: float = 0.0) -> np.ndarray:
+                     dS: float = 0.0, dplanes: Tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
     """``dX`` of the first ``n_modes`` distortional modes, up to a change of basis of their span.
 
     The modes are eigenvectors of ``B x = lambda C x`` on the admissible frame space, whose
@@ -787,7 +798,10 @@ def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: floa
     mode ``x_j`` is ``-x_j^T r_k / ((lambda_j - lambda_k) x_j^T C x_j)`` and on the rigid modes
     ``R`` it solves ``R^T C R c = -R^T dC x_k``. The components on the first ``n_modes`` modes
     only turn the basis of their span, which a GBT beam does not see (its amplitudes are free
-    within the block), so they are left out.
+    within the block), so they are left out. Where the laminate's planes (``dplanes``, of
+    ``cross_section_modes.free_planes``) or the ring's shear move, so do the constraints and all
+    vectors must follow, ``G dx = -dG x``: a rigid mode by its warping alone, the others by the
+    smallest change. The rates above then count the strains of that change too.
     """
     lam_all, X_all = modes._modes
     X, rest, R = X_all[:, :n_modes], X_all[:, n_modes:], modes._rigid
@@ -795,8 +809,20 @@ def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: floa
     # W^T dC X and W^T dB X from the strains at each point: the entries of dB itself go as
     # 1 / le^3 and would drown a section with a very short wall in round-off (D6 GB-005)
     dC, dB = np.zeros((W.shape[1], n_modes)), np.zeros((W.shape[1], n_modes))
+    moving = bool(dphi or any(dplanes))
+    dX, dW = np.zeros_like(X), np.zeros_like(W)
+    if any(dplanes):
+        G, n_other = modes._constraints, rest.shape[1]
+        V = np.hstack([X, rest])
+        dV = -np.linalg.lstsq(G, modes._constrained_rates(lid, dphi, dplanes, V), rcond=1e-10)[0]
+        YX, Yd = modes._strains(X)[0], modes._strains(dV[:, :n_modes])[0]
+        dX = dV[:, :n_modes] - X @ np.linalg.solve(YX.T @ YX, YX.T @ Yd)            # no turn of the kept span
+        dW[:, :n_other] = dV[:, n_modes:]
+        u = np.arange(3, modes.n_frame_dof, 4)
+        dW[np.ix_(u, np.arange(n_other, W.shape[1]))] = -np.linalg.lstsq(
+            G[:, u], modes._constrained_rates(lid, dphi, dplanes, R), rcond=1e-10)[0]
 
-    def add(e, wt, f, g, law, S):
+    def add(e, wt, f, g, law, S, W=W, X=X):
         """The energies of the strains ``f`` (of ``W``) and ``g`` (of ``X``) with ``law`` and ``S``."""
         d = modes._element_dofs(e)
         w, x = W[d], X[d]
@@ -808,8 +834,12 @@ def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: floa
     for e, f, wt, l in modes._gauss():
         if l == lid:
             add(e, wt, f, f, dlaw, dS)
-    if dphi:
-        # Mindlin walls: the frame element's interpolation moves with phi = 6 D / S
+        if any(dplanes):
+            K, S = modes._laws[l], modes._shear[l]
+            add(e, wt, f, f, K, S, X=dX)
+            add(e, wt, f, f, K, S, W=dW)
+    if moving:
+        # the frame element's interpolation moves with phi = 6 D / S (Mindlin walls) and with the planes
         for e in modes._elements:
             if e["wall"].laminate_id != lid:
                 continue
@@ -817,7 +847,7 @@ def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: floa
             for x, w in zip(xg, wg):
                 xi = 0.5 * (1.0 + x)
                 wt = 0.5 * w * e["le"]
-                f, r = modes._fields(e, xi), modes._field_rates(e, xi, dphi)
+                f, r = modes._fields(e, xi), modes._field_rates(e, xi, dphi, dplanes)
                 add(e, wt, f, r, K, S)
                 add(e, wt, r, f, K, S)
     n_rest = rest.shape[1]
@@ -826,7 +856,7 @@ def _mode_derivative(modes, lid: int, dlaw: np.ndarray, n_modes: int, dphi: floa
     out = np.zeros((modes.n_frame_dof, n_modes))
     for k in range(n_modes):
         c = -(dB[:n_rest, k] - lam_all[k] * dC[:n_rest, k]) / ((lam_all[n_modes:] - lam_all[k]) * cj)
-        out[:, k] = rest @ c + R @ np.linalg.solve(YR.T @ YR, -dC[n_rest:, k])
+        out[:, k] = dX[:, k] + rest @ c + R @ np.linalg.solve(YR.T @ YR, -dC[n_rest:, k])
     return out
 
 
@@ -924,7 +954,8 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
     dABD, dm = laminate_derivative(lam, param)
     dlaw = _gbt_law_derivative(lam, dABD)
     dphi, dS = _ring_shear_rates(modes, lam, param, dlaw)
-    dX = _mode_derivative(modes, param.laminate_id, dlaw, n_modes, dphi, dS)
+    dplanes = _plane_rates(lam, dABD, modes._laws[param.laminate_id], dlaw)
+    dX = _mode_derivative(modes, param.laminate_id, dlaw, n_modes, dphi, dS, dplanes)
     dlaw4 = wall_law_derivative(lam, dABD, an.hoop)
     moved, step = _moved_lag(modes, param.laminate_id, dlaw4, d)
     Omc = moved.modes
@@ -951,8 +982,10 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dH[rows, :o_b] = moved.wall_strains(g, Omc).imag / step
         xi = modes._locate(g.wall_id, g.position)[1]
         q = X[modes._element_dofs(ex)]
-        rates = modes._field_rates(ex, xi, dphi if own else 0.0)
-        # a Mindlin wall's interpolation moves with its phi: the modes' fields change at fixed dofs
+        rates = modes._field_rates(ex, xi, *((dphi, dplanes) if own else (0.0,)))
+        # the wall's interpolation moves with its phi (Mindlin) and its laminate's planes: the modes' fields change at fixed dofs
+        dH[0, 6 + 2 * p:6 + 2 * p + m] += rates["u"] @ q
+        dH[1, 6 + 2 * p + m:o_a] += (rates["u_s"] + rates["v"]) @ q
         dH[2, 6 + 2 * p:6 + 2 * p + m] -= rates["w"] @ q
         dH[4, 6 + 2 * p + m:o_a] -= (rates["w_s"] + rates["th"]) @ q
         dH[3, o_a:] -= rates["th_s"] @ q
@@ -970,10 +1003,11 @@ def _engine_gbt_section_derivative(modes, d: SectionDerivative, n_modes: int, n_
         dPi, dw_s = frame(g, dX, ex, xi)
         dPi[:, :6] = 0.0
         dPi[:, 6:6 + p] = moved.displacement(g, Omc).imag / step
-        dw_k = rates["w"] @ q
+        dw_k, dv_k = rates["w"] @ q, rates["v"] @ q
         o = 6 + p
-        dPi[1, o:o + m] += dw_k * ex["n"][0]
-        dPi[2, o:o + m] += dw_k * ex["n"][1]
+        dPi[1, o:o + m] += dw_k * ex["n"][0] + dv_k * ex["t"][0]
+        dPi[2, o:o + m] += dw_k * ex["n"][1] + dv_k * ex["t"][1]
+        dPi[0, o + m:] += rates["u"] @ q
         dw_s = dw_s + rates["w_s"] @ q
         rho = an.laminates[lid_of[g.wall_id]].mass_per_area
         dM += g.weight * rho * (dPi.T @ Pi + Pi.T @ dPi)

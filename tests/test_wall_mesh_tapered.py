@@ -167,14 +167,47 @@ def test_the_laminates_that_turn_with_their_walls():
 
 def test_cooling_a_tapered_box():
     """What the taper does to the free strains of a cooled box whose points all move, against the
-    2D mesh."""
+    2D mesh (D6 SM-039). A finer mesh moves the reference by 0.001."""
     from laminate_constitutive_model import HygrothermalState
     cold = HygrothermalState(delta_temperature=-100.0)
     wall, solid = (1e6 * odd(lambda s: tapered(BOX, MOVING, k, s).hygrothermal(cold).free_strains)
                    for k in ("straining", "solid"))
-    # the two curvatures [1e-6/m], beside a free shortening of 170e-6
-    assert wall[3:5] == pytest.approx(solid[3:5], abs=1.2)
+    # the two curvatures [1e-6/m], of 2.5 and 4.9: 1 % of the larger
+    assert wall[3:5] == pytest.approx(solid[3:5], abs=0.05)
     assert np.abs(wall[:3]).max() < 0.02 and np.abs(solid[:3]).max() < 0.02
+
+
+#: a box whose upper wall slides sideways along the beam, so that its corners' angles change
+SLIDING = {1: (0.0, 0.0), 2: (0.0, 0.0), 3: (0.005, 0.0), 4: (0.005, 0.0)}
+
+
+def test_cooling_a_box_whose_corners_change_their_angles():
+    """The twist rate that a taper gives a cooled box, against the 2D mesh: 30 % too small when the corners' laws did not
+    change along the beam (D6 SM-039). The tolerance is that of the straining corners themselves (R2 section 6)."""
+    from laminate_constitutive_model import HygrothermalState
+    cold = HygrothermalState(delta_temperature=-100.0)
+    wall, solid = (tapered(BOX, SLIDING, k, 1.0).hygrothermal(cold).free_strains[5] for k in ("straining", "solid"))
+    assert wall == pytest.approx(solid, rel=0.03)
+
+
+def test_free_strains_a_tapered_box_can_follow_make_no_stress(monkeypatch):
+    """Equations: free strains that are those of a beam strained along its axis leave the tapered box free of stress and
+    give that strain back, corners and joints and all (D6 SM-039: a false twist rate of 5e-6 beside a strain of 170e-6)."""
+    from laminate_constitutive_model import HygrothermalState
+
+    from anisotropic_section_model.solid import hygrothermal
+    axial = 170e-6
+
+    def held(an, eps0, grows=None):
+        eps = np.array([p.Z[:, 0] * axial for p in an._points])
+        return eps, np.array([p.C @ e for p, e in zip(an._points, eps)])
+
+    monkeypatch.setattr(hygrothermal, "_held", held)
+    monkeypatch.setattr(hygrothermal, "_corners_free", lambda an, eps0, grows=None: [
+        (p, p.Z[:, 0] * axial) for p in an._energy_points[len(an._points):]])
+    got = tapered(BOX, SLIDING, "straining", 1.0).hygrothermal(HygrothermalState(delta_temperature=-100.0)).free_strains
+    # differences along the beam leave about 1e-5 of it in the twist rate
+    assert got == pytest.approx([axial, 0, 0, 0, 0, 0], abs=1e-4 * axial)
 
 
 def test_pressure_in_a_tapered_box():

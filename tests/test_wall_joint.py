@@ -1,10 +1,11 @@
-"""Joints of three or more walls that change their angles as the walls strain (``solid.wall_corner.
-joint_law``, R2 section 3.17), on a box with a web, against a fine 2D mesh."""
+"""Joints of three or more walls that change their angles as the walls strain (``solid.wall_joint_cell.
+matched_law``, R2 section 3.17), on a box with a web, against a fine 2D mesh."""
 import numpy as np
 import pytest
 from test_wall_corner import BOX, COLD, LAYUPS, P, T, lam, loop, pressed
 
 from anisotropic_section_model.solid import SectionMesh, SolidSectionAnalysis, WallMesh
+from anisotropic_section_model.solid.material import GeneralSolidMaterial
 from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall
 
 WEB = 0.05
@@ -105,7 +106,8 @@ def test_joints_the_small_section_cannot_mesh_stay_rigid():
     """Four walls at a point: tied meshes would give a wrong law without a warning."""
     points = {1: (0.0, 0.0), 2: (0.2, 0.0), 3: (0.0, 0.2), 4: (-0.2, 0.0), 5: (0.0, -0.2)}
     cross = MidlineGeometry(points, [MidlineWall(i, 1, i + 1, 1) for i in range(1, 5)])
-    mesh = WallMesh.from_thin_walled(cross, {1: lam(LAYUPS["20/-20"])}, corners="straining")
+    with pytest.warns(UserWarning, match=r"points \[1\] keep their angles"):
+        mesh = WallMesh.from_thin_walled(cross, {1: lam(LAYUPS["20/-20"])}, corners="straining")
     rigid = WallMesh.from_thin_walled(cross, {1: lam(LAYUPS["20/-20"])})
     assert not mesh.joint_laws
     np.testing.assert_array_equal(SolidSectionAnalysis(mesh).stiffness, SolidSectionAnalysis(rigid).stiffness)
@@ -132,3 +134,16 @@ def test_a_section_turned_half_round_stays_symmetric(junctions):
                                        for k, w in enumerate(g.walls)])
     _, psi = pressed(walls(laminates, geometry=boxed, junctions=junctions), LEFT)
     assert np.abs(psi[[1, 3]]).max() < 1e-4 * np.abs(psi).max()
+
+@pytest.mark.parametrize("along", [1, 2])
+def test_a_joints_law_keeps_its_digits(along):
+    """A law is the difference of the compliances of two joints, up to a thousand times itself where the walls are long. Plies three
+    times as stiff round every number otherwise, and must give a third of the compliance (D6 SM-051). They do to 6e-12; before it was
+    2e-7 and 2e-8."""
+    mesh = WallMesh.from_thin_walled(loop(BOX), {1: lam(LAYUPS["20/-20"])}, elements_along=along, corners="straining")
+    stiffer = mesh._with(materials={k: GeneralSolidMaterial(3.0 * m.stiffness()) for k, m in mesh.materials.items()})
+    for point, law in mesh.corner_laws.items():
+        other = stiffer.corner_laws[point]
+        for name, times in (("compliance", 3.0), ("flow", 3.0), ("shear_slips", 3.0), ("axial", 1.0)):
+            a, b = getattr(law, name), times * getattr(other, name)
+            assert b == pytest.approx(a, abs=1e-9 * np.abs(a).max()), name

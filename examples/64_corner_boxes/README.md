@@ -15,7 +15,7 @@ their angle (`WallMesh.from_thin_walled(corners="straining")`,
 
 | Check | Result |
 |---|---|
-| Twist rate, straining corners, sharp box, five layups | within 3 % of the solid section |
+| Twist rate, straining corners, sharp box, five layups | within 2.5 % of the solid section, 3.1 % with [30/−10] |
 | Twist rate, straining corners, box with curved corners | within 1.5 %, 4 % with [30/−10] |
 | Strain along the beam, both boxes | within 5e-6 of the solid section |
 | Twist with rigid sharp corners, the three symmetric angle-ply layups | 2 to 7 % of the solid section's |

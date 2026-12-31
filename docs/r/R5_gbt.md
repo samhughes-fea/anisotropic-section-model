@@ -444,7 +444,7 @@ change of the tilt along the beam and has to stay: without it the twist of a tub
 transition comes out 12 % short.
 
 $g_k$ is taken as its mean over each frame element, because $Y_k$ is linear there; its variation
-would lock the element. The bending strains of the walls keep their prismatic form.
+would lock the element. The walls' bending strains are in §3.18.
 
 **Rates over an element.** The rates are differences over a beam element, not tangents at its
 middle. The section at $x$ takes four neighbours at $\pm h/2$ and $\pm h$ for an element of
@@ -752,6 +752,61 @@ monomials of degree up to 3 and the harmonics 2 to 16 of the angle about the sec
 unit of the walls' length. The harmonics are there for modes with several waves round the section, which have
 next to no low moments.
 
+### 3.18 Walls that bend about their laminates' own planes
+
+A distortional mode's wall neither stretches round the section nor shears. For a laminate that sits beside its
+wall's reference line this has to hold at the laminate, not at the line. A layer at height $n$ moves by
+$v - n\theta$ along the wall and warps by $u - n\,\partial_s w$, so round the section and in shear it strains by
+
+$$
+\varepsilon_{ss} = v_{,s} - n\,\theta_{,s},\qquad \gamma_{xs} = u_{,s} + v - n\,(w_{,s} + \theta).
+$$
+
+Set to zero at $n = 0$ they force the layers of a wall beside its line to slide, and the wall resists bending
+along the beam with $D + A h^2$ in place of $D$: four times as much for a uniform wall with its line on a face.
+They belong at the heights where the wall law itself has no hoop force and no shear flow,
+
+$$
+e_2 = \frac{B_{22}}{A_{22}},\qquad e_6 = \frac{K_{\gamma\kappa}}{K_{\gamma\gamma}},\qquad
+v_{,s} = e_2\,\theta_{,s},\qquad u_{,s} + v = e_6\,(w_{,s} + \theta),
+\tag{R5.25}
+$$
+
+with $\mathbf K$ the $5 \times 5$ law with the hoop force released and $\kappa$ its $\kappa_{xs}$ (`free_planes`). With $\operatorname{lin}$ for
+linear between a frame element's ends they are solved inside it, for the Kirchhoff and the Mindlin wall alike, by
+
+$$
+v = \operatorname{lin} v + e_2\,(\theta - \operatorname{lin}\theta),\qquad
+u = \operatorname{lin} u + (2e_6 - e_2)(w - \operatorname{lin} w),
+\tag{R5.26}
+$$
+
+and leave two equations on the ends' unknowns, as before: $v_j - v_i = e_2(\theta_j - \theta_i)$ and the second of
+(R5.25) at one end. If the line moves by $h$, both heights move by $h$ and every layer keeps its displacement.
+The modes and their energies then do not depend on where the lines are drawn. A symmetric laminate on
+its line has $e_2 = e_6 = 0$. Modes are scaled, and matched along a beam, by the displacement at $e_2$.
+
+**Tapered sections.** (R5.13) holds on every layer: the one at height $n$ is a surface at the rate
+$\mathbf r' - n\,\omega\,\mathbf t$, with $\omega = \mathbf n\cdot\mathbf r'_{,s}$, that moves by $\mathbf d - n\theta\,\mathbf t$ and warps by
+$u - n\psi$ per $a_k$, where $\psi = \mathbf n\cdot\mathbf d_{,x} - \tau\,w_{,s}$ is the slope of the wall's normal. The part linear in $n$ gives
+the walls bending strains that §3.12 lacked,
+
+$$
+\Delta\kappa_{xs} = -(\psi_{,s} + \theta_{,x} - \tau\,\theta_{,s} - \omega\,v_{,s})\,a_k,\qquad
+\Delta\kappa_{xx} = -\big(2\psi - \omega\,(u_{k,s} + v_k)\big)\,a_k' + \dots a_k ,
+\tag{R5.27}
+$$
+
+and $\gamma_{xs}$ gains $-\tau v_{,s}\,a_k$, $\varepsilon_{xx}$ gains $-\tau(u_{k,s} + v_k)\,a_k'$. $Y_k$ relieves the shear at $e_6$, and its plane part is
+taken off with the walls' own bending. These strains are there with laminates on their lines too, where they are small. They are first order in the
+wall's lean $\tau$; the parts in $\tau^2$ ($-\tau^2 v_{,s}$ in $\varepsilon_{xx}$) are left out, 0.15 % in flap on a steep tube.
+
+**Webs.** With `junctions="faces"` a web is tied to the wall under it where the reference lines cross, not under its own middle, so the modes
+of a section with a web that leans, or is drawn off its middle, still move with the lines by about 1 % (D6 GB-028).
+
+**Layup derivatives.** $e_2$ and $e_6$ move with a ply, so the constraints $\mathbf G\mathbf x = \mathbf 0$ do. A mode's rate gains
+a part with $\mathbf G\,\mathbf x' = -\mathbf G'\mathbf x$, and the strains of that part enter $\mathbf C'$ and $\mathbf B'$ ([R8](R8_layup_derivatives.md) section 3.19).
+
 ## 4. Algorithm
 
 1. Build the wall integration points (4-point Gauss along each wall) and the strain rows
@@ -784,7 +839,7 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
 `thin_walled.gbt_taper.TaperedCrossSectionModes` and
 `SectionAnalysis.from_thin_walled(gbt_neighbours=, gbt_step=)` (§3.12).
 `thin_walled.warping_lag.WarpingLag` (§3.15). `gbt_alignment.metric_turn`, `align_gbt_pair`, `TaperedCrossSectionModes.ends` and
-`SectionAnalysis.gbt_ends` (§3.17).
+`SectionAnalysis.gbt_ends` (§3.17). `cross_section_modes.free_planes` (§3.18).
 
 ## 6. Limits
 
@@ -829,6 +884,9 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   give 0.9995 with six. Keep more strips per wall where many modes are kept.
 - The beam's twist unknown is not the section's mean turn where the section distorts: the modes
   carry a share of the turn. Compare with a shell model by a rigid fit to the wall points of both.
+- With `junctions="points"` the walls run on to the section points, so other lines are also another body: the
+  modes of thick walls still differ by that.
+- The mass and the geometric terms take the in-plane motion of a wall's line (§3.18), not of its laminate.
 
 ## 7. Verification
 

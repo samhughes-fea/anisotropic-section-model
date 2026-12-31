@@ -122,6 +122,7 @@ GEOMETRIC_TERMS: Tuple[str, ...] = ("N", "S_y", "S_z", "W", "V_y", "V_z", "Q_r")
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.thin_walled.hygrothermal import HygrothermalSectionResponse
     from anisotropic_section_model.thin_walled.junctions import Joints
+    from anisotropic_section_model.thin_walled.pressure import PressureResponse
 
 #: ``hoop`` options: a section that deforms in its own plane, or one rigid in its plane whose
 #: walls are free of hoop resultants or held against hoop curvature (``wall_law``)
@@ -367,9 +368,14 @@ class ThinWalledSectionAnalysis:
         if junctions not in JUNCTION_OPTIONS:
             raise ValueError(f"junctions must be one of {JUNCTION_OPTIONS}, got {junctions!r}")
         self.junctions = junctions
+        from anisotropic_section_model.thin_walled.junctions import webs_on_foam
+
+        webs_on_foam(section, self.laminates, warn=True)
         #: the section as it was given; ``section`` has the pieces of a wall slid onto its own material
         #: (``junctions="faces"``, ``thin_walled.junctions.trimmed_walls``)
         self._drawn = section
+        #: the joints it shares with its neighbours along a beam (``_joined_as``)
+        self._shared: Optional["Joints"] = None
         #: the breaks, stands and foot nodes given by another station (``_joined_as``)
         self._joints_of: Optional[Tuple[Dict, Dict, Dict]] = None
         if junctions == "faces":
@@ -396,6 +402,11 @@ class ThinWalledSectionAnalysis:
                 if hoop == "restrained":
                     raise NotImplementedError('initial_curvature needs hoop="deformable" or "free": the walls of a '
                                               "curved or twisted beam bend round the section")
+                along = section.tangent(section.walls[0])
+                if all(abs(float(along[0] * t[1] - along[1] * t[0])) < 1e-6 for t in map(section.tangent, section.walls)):
+                    raise ValueError(f"section {section.section_id}: all walls are on one line and carry no shear across it, so its "
+                                     "6 x 6 on a curved or twisted beam is round-off. Use a 2D mesh (solid.SectionMesh) with "
+                                     "initial_curvature, or the straight section with SectionAnalysis.with_pretwist")
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
         used = {w.laminate_id for w in section.walls}
@@ -518,6 +529,7 @@ class ThinWalledSectionAnalysis:
 
         c = type(self)(self._drawn, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
         c.section, c._ends, _ = trimmed_walls(self._drawn, self.laminates, joints)
+        c._shared = joints
         sec = c.section
         if other is None:
             c._build_dofs()
@@ -1028,6 +1040,48 @@ class ThinWalledSectionAnalysis:
         """
         self._require_straight("law_strains_at")
         return self._law_strains(self.point_at(wall_id, s), forces)
+
+    def pressure(self, pressures, fill=None) -> "PressureResponse":
+        """The section under fluid pressure on its walls, with no section force: hoop strains and curvatures
+        of the walls, the beam strains and the load's resultant (R2 section 3.22).
+
+        Parameters
+        ----------
+        pressures : float or mapping int -> float or callable
+            A number is a pressure [Pa] round the outside of the section, pushing inward. A mapping gives the
+            pressure on each wall by its ``wall_id``, positive along the wall's normal (``e_x`` cross the
+            direction from its first point to its second) and net of both its sides, as a number or as a function
+            of the position ``(y, z)``; ``thin_walled.outside_walls`` gives the sign that points inward.
+        fill : anisotropic_section_model.solid.SolidMaterial or mapping, optional
+            Isotropic foam in the section's cells, which holds the walls against the pressure
+            (``thin_walled.foam_fill``): one material for every closed cell, or ``{(y, z): material}`` with a point
+            inside each filled cell. Default: hollow cells.
+
+        Returns
+        -------
+        anisotropic_section_model.thin_walled.pressure.PressureResponse
+            ``law_strains_at(wall_id, s)`` adds to the same method of this analysis; ``SaintVenantRecovery``
+            and ``SectionStrength.from_thin_walled(loads=)`` take it for ply stresses. The thrust on a closed end is
+            not in it (``thin_walled.end_thrust``).
+
+        Notes
+        -----
+        The pressure acts on the walls' mid-lines. Only for a straight section that
+        deforms in its plane (``hoop="deformable"``) with ``junctions="points"``.
+        """
+        from collections.abc import Mapping as MappingABC
+
+        from anisotropic_section_model.thin_walled.pressure import outside_walls, solve
+
+        self._require_straight("pressure")
+        if not self.deformable:
+            raise NotImplementedError(f'pressure needs hoop="deformable", got {self.hoop!r}: a section rigid in its '
+                                      "plane has no hoop strains to carry it")
+        if self.junctions != "points":
+            raise NotImplementedError(f'pressure needs junctions="points", got {self.junctions!r}')
+        if not isinstance(pressures, MappingABC):
+            pressures = {k: sign * float(pressures) for k, sign in outside_walls(self.section).items()}
+        return solve(self, pressures, fill)
 
     def hygrothermal(self, load) -> "HygrothermalSectionResponse":
         """The free beam under a temperature and moisture change from the stress-free state.

@@ -19,13 +19,12 @@
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
   A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
   when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
+  `with_taper` has no coupling of bending with twist, so a bending moment twists a tapered section wrongly, on some far too
+  little, unless the section and its taper are symmetric about the bending axis (D6 SA-006). Solve it with `taper_rates` where the twist matters.
   `with_taper` keeps the section rigid, and leaves out how the warping changes along the beam: on an open thin
   section with GBT matrices it warns, and `gbt_neighbours` with `gbt=True` carries it (D6 GB-023). A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).
-- **GBT modes of walls off their reference lines** are too stiff: local buckling loads can come out up to 1.8 times too
-  high, on the unsafe side (D6 GB-025). The section warns. Draw the lines on the walls' mid-planes. Shear-lag modes are no cure: with
-  `gbt_shear_modes=4` a box is still 12 to 22 % too high, and a wing with offset spar caps 29 % (39 % without them).
 - **GBT sections without shear-lag modes** can be far too stiff in torsion near a clamp on open sections whose caps have angled plies only, by up to 47 % on a
   1.5 m I-beam with [30] caps (D6 GB-029). The section warns. Ask for all of them there: `gbt_shear_modes=CrossSectionModes(analysis).n_shear_modes`.
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
@@ -40,12 +39,13 @@
   webs need `junctions="faces"` there too (R2 section 3.16; not on tapered sections yet). Pressure on
   a box with off-axis plies needs corners that change their angle (`corners="straining"`, R2
   section 3.13, [example 64](../../examples/64_corner_boxes/)): the default rigid ones lose most of the twist it gives. With straining
-  corners the twist is within 4 % of a 2D mesh's on thin walls, 6 % where a 4 mm wall meets a 10 mm one, and up to about 15 % on
+  corners the twist is within 4 % of a 2D mesh's on thin walls and where a 4 mm wall meets a 10 mm one, and up to about 15 % on
   a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
-  box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates, but up to 19 % high on
-  a sandwich box, whose corners give. On open sections
-  they are 2 to 4 % soft in torsion. A sandwich web with its face laminate on one side of the core, or mostly on one side, loses up to half
-  or more of its shear stiffness on them (between skins of ±45° plies only, the section is up to 50 % too stiff in shear instead), and a box drawn at its walls' faces with `junctions="points"` up to a quarter or more, with a `UserWarning` (R2 (R2.37), D6 SM-040): use thin walls or a 2D mesh there. Rigid corners do not spring in with temperature as a
+  box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates; on a sandwich
+  box, whose corners give, they are up to 19 % high with rigid corners and within 7 % with straining ones. With straining corners the ply stresses of sandwich
+  walls near a joint are up to a third off: read them with rigid corners, or with short elements and four wall thicknesses away (R2 section 6). On open sections
+  they are 2 to 4 % soft in torsion. With rigid corners a sandwich web with its face laminate on one side of the core, or mostly on one side, loses up to half
+  or more of its shear stiffness (between skins of ±45° plies only, the section is up to 50 % too stiff in shear instead), and a box drawn at its walls' faces with `junctions="points"` up to a quarter or more, with a `UserWarning` (R2 (R2.37), D6 SM-040): use straining corners, thin walls or a 2D mesh there. Rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
   are approximated by short straight ones, as `from_geometry` and `from_blade_mesh`
   do; shear-deformable ones can be curved (`curves=`, R2 section 3.14) where you give points on them,
@@ -54,6 +54,13 @@
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
+- **Foam that fills the cells** is not in thin walls. Under section forces the skin beside a web came out 11 % too low and the webs up to 27 % too high on a
+  made-up aerofoil (D6 TW-019). Draw the foam as strips ([U9](U9_thin_walled_how_to.md)), or use a 2D mesh.
+- **Webs on foam.** Where a web stands on the foam of a skin whose glass, all or most of it, lies beyond, thin walls and shear-deformable walls with
+  rigid corners join it as if it stood on the glass: on a made-up box 22 % too stiff in torsion and on another 61 % in shear along the web. A `UserWarning` names such
+  webs (R2 section 3.11, D6 TW-016). Use a 2D mesh or `WallMesh` with `corners="straining"`. The same can happen at a corner of two walls with different laminates, where one may stand on the other's foam or run through it to the
+  glass. Thin walls take it as joined to the glass, and `SectionMesh.from_thin_walled` stands the later wall on the earlier one's face. No warning is given there, since the walls
+  do not say which is built.
 - **Kernel-meshed sections.** `SolidSection.from_kernel_mesh` reads the geometry
   kernel's own solid mesh and carries the ply tags, the wall stations and the
   ply-thickness velocities, so it gives ply-angle and ply-thickness derivatives and the
@@ -120,11 +127,15 @@
 - **Pretwist and curvature.** Solid and thin-walled sections can be solved on the curved
   and twisted beam (`initial_curvature`, [R12](../r/R12_initial_curvature.md)), warping and
   in-plane distortion included. The station modifier `with_pretwist` is first order and
-  rigid in the section plane: on a closed cell it overstates the extension–twist coupling
-  about 2.3 times and misses the torsional softening of a twisted cell, which grows as
+  rigid in the section plane. It also leaves out the warping, so its extension–twist coupling is too large unless
+  the walls are thin, open and of balanced plies: 2.5 times on a closed box twice as wide as deep, 4 on a square one,
+  6.4 on a square bar. It warns there (D6 SA-005). The bending–twist coupling, through which an edgewise load twists a blade, is
+  nearly right on wide sections whose centroid is off the beam axis (1.01 times on a 1 m chord 0.2 m deep) and as wrong as the
+  other on nearly round ones (4 times). On a closed cell it misses the torsional softening of a twisted cell, which grows as
   `(k b^2 / t)^2` (a 0.4 m box with 4 mm walls loses 1.6 % of its GJ at 0.02 rad/m). The
-  thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and
-  `±45°` ply stacks keep ply-level terms that the wall's ABD does not see (R12 section 8).
+  thin-walled section's ring walls are Kirchhoff (a sandwich ring distorts more), and its corners are rigid: on a
+  **closed cell with off-axis plies** its extension–twist coupling from `initial_curvature` is too small, by up to 45 % with
+  `[45/-45]s` carbon walls. `WallMesh` with `corners="straining"` is within 2 % (R12 section 8).
   The thin-walled engine gives no wall strains, stresses or thermal loads on a curved section; the
   solid engine does, on a 2D mesh or on shear-deformable walls (`solid.WallMesh`). Neither engine gives GBT matrices there, by design in the solid one, since GBT's
   kinematics over-stiffen a curved beam ([R5](../r/R5_gbt.md) section 3.10): use its spectral mode

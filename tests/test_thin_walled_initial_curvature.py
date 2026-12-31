@@ -161,3 +161,14 @@ def test_contract_field_and_refusals():
         ThinWalledSectionAnalysis(geo, LAM, hoop="restrained", initial_curvature=rates)
     with pytest.raises(ValueError, match="centre of curvature"):
         _ = ThinWalledSectionAnalysis(geo, LAM, initial_curvature=(-25.0, 0.0, 0.0)).stiffness
+
+
+@pytest.mark.parametrize("hoop", ["deformable", "free"])
+def test_walls_on_one_line_are_refused(hoop):
+    """D6 TW-014: such walls carry no shear across their line, and the solve gave round-off without a warning."""
+    line = MidlineGeometry({1: (-0.1, -0.05), 2: (0.0, 0.0), 3: (0.1, 0.05)}, [MidlineWall(1, 1, 2, 1), MidlineWall(2, 3, 2, 1)])
+    with pytest.raises(ValueError, match="on one line"):
+        ThinWalledSectionAnalysis(line, LAM, hoop=hoop, initial_curvature=(0.0, 0.0, 0.001))
+    ThinWalledSectionAnalysis(line, LAM, hoop=hoop, initial_curvature=(0.0, 0.0, 0.0))
+    bent = MidlineGeometry({**line.points, 2: (0.0, 0.001)}, line.walls)
+    assert np.isfinite(ThinWalledSectionAnalysis(bent, LAM, hoop=hoop, initial_curvature=(0.0, 0.0, 0.001)).stiffness).all()

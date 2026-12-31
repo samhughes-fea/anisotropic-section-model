@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass
-from itertools import product
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -54,6 +53,8 @@ __all__ = ["WallMesh"]
 SMOOTH = 30.0
 #: the least share of a wall's length that must be left on its shorter face between tilted directors
 _SHORTEST = 0.2
+#: how many thicknesses from a joint with a law a wall is cut once more
+_NEAR = 2.5
 #: a wall is named when it is more compliant in shear than laminate theory by more than this part (R2 section 6)
 _SOFT_WEB = 0.05
 
@@ -102,6 +103,20 @@ def _folds(z: Sequence[float], line: WallLine, first: float, last: float) -> boo
         turn = sum(float(np.arctan2(a[0] * b[1] - a[1] * b[0], a @ b)) for a, b in zip(at, at[1:]))
     spread = last - first - turn
     return min(float(z[0]) * spread, float(z[-1]) * spread) < (_SHORTEST - 1.0) * line.length
+
+
+def _cut_near(cuts: Array, length: float, thick: Tuple[float, float]) -> Array:
+    """The places ``cuts`` (0 to 1) where a part of a wall of ``length`` is cut into elements, with another ``_NEAR`` of
+    the thickness ``thick`` of the joint at either end or so from it, where the element there is twice as long or longer. The
+    normals of a wall turn along the beam next to a joint, which a long element spreads over all its length."""
+    # in steps of a quarter power of two, so that a section that changes a little keeps its cuts where they are
+    first, last = (2.0 ** (0.25 * round(4.0 * np.log2(_NEAR * t / length))) if t else 0.0 for t in thick)
+    out = list(cuts)
+    if first and out[1] >= 2.0 * first:
+        out.insert(1, first)
+    if last and 1.0 - out[-2] >= 2.0 * last:
+        out.insert(-1, 1.0 - last)
+    return np.array(out)
 
 
 def _warn_of_locking_walls(section, smooth: Sequence[Tuple[_End, _End]], count: Mapping[int, int]) -> None:
@@ -330,7 +345,9 @@ class WallMesh(WallThickening):
         ``SectionMesh.from_thin_walled`` gives walls drawn this way: mitred if one wall ends and
         the other starts there with the same ply thicknesses, else one standing on the other.
         A point where three walls meet, two of them nearly in line, takes its law from a small
-        2D section too (R2 section 3.17). Other joints stay rigid. Smooth walls bend by the same
+        2D section too (R2 section 3.17). Other joints stay rigid, and a ``UserWarning`` names them. A wall's
+        last element before such a corner or joint is cut in two, 2.5 thicknesses from it, where it is twice as long
+        or longer. Smooth walls bend by the same
         effect where they are curved (R2 section 3.14).
 
         ``junctions="points"`` runs every wall to its section points. ``"faces"`` ends a wall
@@ -369,6 +386,12 @@ class WallMesh(WallThickening):
         if order == 2 and elements_along == 1:
             _warn_of_locking_walls(section, smooth, count)
         cuts, places, grips = _wall_cuts(section, own_parts, ends, lines, smooth, corners == "straining") if own_parts is not None else ({}, {}, {})
+        runs_on = {end for pair in smooth for end in pair}
+        thick: Dict[int, float] = {}                          # the thickest wall at each joint
+        for w, pair in zip(section.walls, ends):
+            for pid, lam in zip((w.start, w.end), pair):
+                if count[pid] > 1:
+                    thick[pid] = max(thick.get(pid, 0.0), float(np.ptp(lam.interfaces)))
         nodes: List[Array] = []
         joints: List[int] = []
         offsets: List[Array] = []
@@ -380,12 +403,18 @@ class WallMesh(WallThickening):
         for number, (wall, w, (lam, far)) in enumerate(zip(lines, section.walls, ends)):
             # the wall's own part, cut where another wall stands on it: (fraction, joint) of each cut
             at = cuts.get(w.wall_id, [(0.0, w.start), (1.0, w.end)])
-            n_elements = elements_along * (len(at) - 1)
-            first, last = len(joints), elements_along * order
+            shares = [np.linspace(0.0, 1.0, elements_along + 1)] * (len(at) - 1)
+            if corners == "straining":
+                sharp = [thick.get(p, 0.0) if 0 < i < len(at) - 1 or (number, int(i > 0)) not in runs_on else 0.0 for i, (_, p) in enumerate(at)]
+                shares = [_cut_near(x, (b[0] - a[0]) * wall.length, ends) for x, a, b, ends in zip(shares, at, at[1:], zip(sharp, sharp[1:]))]
             # each part has its own nodes, so that the wall can bend sharply under a foot
-            for piece, j in product(range(len(at) - 1), range(last + 1)):
+            starts: List[int] = []                            # the first node of each element
+            for piece, j in ((piece, j) for piece, x in enumerate(shares) for j in range((len(x) - 1) * order + 1)):
                 within, k = divmod(j, order)
-                part = (within + 0.5 * (1.0 + line[k])) / elements_along if j < last else 1.0
+                cut, last = shares[piece], (len(shares[piece]) - 1) * order
+                part = cut[within] + 0.5 * (1.0 + line[k]) * (cut[within + 1] - cut[within]) if j < last else 1.0
+                if k == 0 and j < last:
+                    starts.append(len(joints))
                 u = at[piece][0] + part * (at[piece + 1][0] - at[piece][0])
                 nodes += [wall.at(u), wall.normal(u)]
                 spans.append((number, float(u)))
@@ -393,8 +422,7 @@ class WallMesh(WallThickening):
                 joints.append(end if end >= 0 and count.get(end, 2) > 1 else -1)
                 away = nodes[-2] - places[end] if joints[-1] in places else np.zeros(2)
                 offsets.append(away if np.linalg.norm(away) > 1e-12 * wall.length else np.zeros(2))
-            for e in range(n_elements):
-                start = first + e * order + e // elements_along
+            for start in starts:
                 u, v = (spans[start + k][1] for k in (0, order))
                 z = lam.interfaces if far is lam else _between_laminates(lam, far, 0.5 * (u + v)).interfaces
                 rise = np.zeros_like(z) if far is lam else 0.5 * (v - u) * (far.interfaces - lam.interfaces)
@@ -427,7 +455,11 @@ class WallMesh(WallThickening):
         if corners == "straining":
             mesh._find_joint_laws()
             mesh._corner_laws({_point(section, a) for a, _ in smooth})
-        _warn_of_webs_beside_their_line(mesh, section, smooth, lines, count, junctions == "faces")
+        if corners == "rigid":                                # else the joints pass the moment on, or say that they do not
+            _warn_of_webs_beside_their_line(mesh, section, smooth, lines, count, junctions == "faces")
+            from anisotropic_section_model.thin_walled import webs_on_foam
+
+            webs_on_foam(section, laminates, lines, ramps, warn=True)
         mesh.made_from = (section, dict(laminates), {"elements_along": elements_along, "order": order, "materials": materials,
                                                      "junctions": junctions, "corners": corners, "curves": curves, "ramps": ramps})
         mesh.smooth = [pair for pair in smooth if _point(section, pair[0]) not in mesh.joint_laws]

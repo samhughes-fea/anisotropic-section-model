@@ -347,7 +347,8 @@ stiffness's), so a later layup derivative can differentiate it.
 `all_eigenvalues`), `CornerMode` (`lam`, `exponent`, `displacement`, `stress`,
 `reference`), `corner_sectors`, `corner_field`, `CornerField` (`intensities`, `residual`,
 `singular_stress`, `averaged_stress`) and `AveragedStress` (`stress`, `stress_material`,
-`singular`, `exposures`). `solid.structured.graded` grades a patch's cells geometrically
+`singular`, `exposures`). On a section solved with `taper_rates` the averaged stress is given in axes that
+lean with the fibre, but the corner's modes are those of the straight section. `solid.structured.graded` grades a patch's cells geometrically
 toward an edge, so a coupon mesh can be refined at its corners.
 
 `solid/jump.py`: `drop_mesh`, `SectionJump` (`eigenvalues`, `solve`) and `JumpResponse`
