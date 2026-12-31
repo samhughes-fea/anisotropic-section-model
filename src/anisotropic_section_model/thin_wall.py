@@ -561,10 +561,7 @@ class ThinWalledSection:
         one engine behind ``EA``, ``EI_*``, ``GJ``, the centres, ``EGamma`` and the
         stiffness matrices. The two agree for balanced, symmetric walls.
         """
-        from anisotropic_section_model.thin_walled import WallLaminate
-        from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
-        from anisotropic_section_model.thin_walled import MidlineGeometry
-        from anisotropic_section_model.thin_walled import MidlineWall
+        from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 
         self._classical = {
             "EA": self.EA, "EI_xx": self._EI_xx, "EI_yy": self._EI_yy, "EI_xy": self._EI_xy, "GJ": self.GJ,
