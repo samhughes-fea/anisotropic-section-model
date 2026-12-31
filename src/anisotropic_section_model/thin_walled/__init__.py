@@ -67,7 +67,7 @@ from anisotropic_section_model.thin_walled.taper import (
     SectionTaper,
     section_taper_from_geometry,
 )
-from anisotropic_section_model.thin_walled.tapered_walls import TaperedWalls, wall_slopes
+from anisotropic_section_model.thin_walled.tapered_walls import TaperedWalls, ply_slopes, wall_slopes
 
 from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
 from anisotropic_section_model.thin_walled.hygrothermal_derivative import hygrothermal_derivative
@@ -121,6 +121,7 @@ __all__ = [
     "SectionTaper",
     "TaperedWalls",
     "section_taper_from_geometry",
+    "ply_slopes",
     "wall_slopes",
     "SectionDerivative",
     "TaperedCrossSectionModes",

@@ -14,6 +14,7 @@ from anisotropic_section_model.thin_walled import (
     TaperedWalls,
     ThinWalledSectionAnalysis,
     WallLaminate,
+    ply_slopes,
     wall_slopes,
 )
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -245,6 +246,86 @@ def test_webs_through_thick_caps_against_the_2d_tapered_section(rate):
         assert max(errors["points"]) < -0.025
 
 
+# ---------------------------------------------------------------------------------- laminates that change along the beam
+def faces_of(L, bottom, top):
+    """Ply slopes of a one-ply wall whose faces move by ``bottom`` and ``top`` along its normal."""
+    assert len(L.interfaces) == 2
+    return (bottom, top)
+
+
+def test_a_reference_line_that_crosses_a_uniform_plate_changes_nothing():
+    """The plate is uniform; only the line that its wall is drawn on rises through it. In axes along that line the in-plane
+    stresses are the plate's and ``tau_xn`` is its own less ``b sigma_xx``."""
+    b, h, F = 1e-3, 0.02, np.array([4e4, 300.0, 0.0, 0.0, 500.0, 0.0])
+    g = section({1: (-.2, 0.), 2: (0., 0.), 3: (.2, 0.)}, [(1, 2, 1), (2, 3, 1)])
+    an = ThinWalledSectionAnalysis(g, {1: lam((ALU, h, 0))})
+    rec = SaintVenantRecovery(an, {p: (0.0, b) for p in g.points}, {k: faces_of(an.laminates[1], -b, -b) for k in (1, 2)})
+    a, plain = rec.at(1, 0.1, F, points_per_ply=5), SaintVenantRecovery(an).at(1, 0.1, F, points_per_ply=5)
+    peak = max(abs(p.tau_xn) for p in plain.plies)
+    assert peak > 0.5 * F[4] / (0.4 * h)
+    for p, q in zip(a.plies, plain.plies):
+        # exact under N and M; under V the taper's own field grows along the beam, which is left out: 1e-4 here
+        assert p.stress_wall[0] == pytest.approx(q.stress_wall[0], abs=2e-4 * max(abs(r.stress_wall[0]) for r in plain.plies))
+        assert p.tau_xn == pytest.approx(q.tau_xn - b * q.stress_wall[0], abs=2e-3 * peak)
+    assert a.transverse_shear[0] == pytest.approx(plain.transverse_shear[0] - b * plain.resultants[0], rel=2e-3)
+
+
+@pytest.mark.parametrize("junctions", ["points", "faces"])
+def test_a_wall_that_thins_hands_its_axial_force_on(junctions):
+    """``N_x' + dN_xs/ds = 0`` with the resultants of the sections to either side, and no traction on the wall's free faces."""
+    an, slopes = ThinWalledSectionAnalysis(CELLS, SKINS, junctions=junctions), slopes_of(CELLS, one_side(0.02))
+    rec = SaintVenantRecovery(an, slopes, {1: faces_of(SKINS[1], 0.0, -2e-3), 7: faces_of(SKINS[2], 1e-3, -1e-3)})
+    for k, half in ((1, 2e-3), (7, 1e-3)):
+        lo, hi = an.wall_span(k)
+        shears = max(abs(rec.at(k, s, FORCES).resultants[2]) for s in (lo, hi))
+        for s in np.linspace(lo, hi, 5)[1:-1]:
+            at = rec.at(k, s, FORCES)
+            top, bottom, t = at.plies[-1], at.plies[0], an.laminates[an.section.wall(k).laminate_id].thickness
+            slope = {1: (0.0, -half), 7: (half, -half)}[k]
+            assert bottom.tau_xn == pytest.approx(bottom.stress_wall[0] * slope[0], abs=1e-6 * shears / t)
+            assert top.tau_xn == pytest.approx(top.stress_wall[0] * slope[1], abs=2e-3 * shears / t)
+
+
+CARBON = create_default_library().get("T300/5208")
+
+
+@pytest.mark.parametrize("lams, rate, arm, limit, without", [
+    ({1: lam((ALU, .005, 0)), 2: lam((ALU, .03, 0)), 3: lam((ALU, .006, 0))}, depth(0.02), 10.0, 0.025, -0.03),
+    ({1: lam((GLASS, .003, 45), (GLASS, .003, -45)), 3: lam((GLASS, .004, 45), (GLASS, .004, -45)),
+      2: WallLaminate([make_ply(GLASS, .003, 45), make_ply(GLASS, .003, -45), make_ply(CARBON, .03, 0)], offset=.015)},
+     depth(0.0), 20.0, 0.015, -0.16)])
+def test_webs_beside_caps_that_thin_against_the_2d_tapered_section(lams, rate, arm, limit, without):
+    """code to code: the shear flow in the middle of two webs beside 30 mm caps that lose 2 mm per metre, under a load ``arm``
+    metres outboard. Slopes alone leave the caps' shed axial force out."""
+    slopes, d = slopes_of(CAPPED, rate), 1e-4
+    caps, n = [w.wall_id for w in CAPPED.walls if w.laminate_id == 2], len(lams[2].plies)
+    # metal caps thin on both faces, laid-up ones on the inside, over the skin
+    faces = np.array([1e-3, -1e-3]) if n == 1 else np.array([0.0, 0.0, 0.0, -2e-3])
+
+    def cut(x):
+        z = lams[2].interfaces + x * faces
+        plies = [make_ply(p.material, h, p.angle) for p, h in zip(lams[2].lcm_plies, np.diff(z))]
+        return moved(CAPPED, slopes, x), {**lams, 2: WallLaminate(plies, offset=0.5 * (z[0] + z[-1]))}
+
+    a, b, c = (SectionMesh.from_thin_walled(*cut(x), elements_along=5) for x in (-d, 0.0, d))
+    solid = SolidSectionAnalysis(b, taper_rates=(c.nodes - a.nodes) / (2 * d))
+    an, sides = (ThinWalledSectionAnalysis(CAPPED, lams, junctions="faces"),
+                 [ThinWalledSectionAnalysis(*cut(x), junctions="faces") for x in (-0.5, 0.5)])
+    found = ply_slopes(*sides, 1.0)
+    assert sorted(found) == caps and found[caps[0]] == pytest.approx(faces, abs=1e-12)
+    walls = [TaperedWalls(an, slopes, found), TaperedWalls(an, slopes)]
+    F, t = np.array([0.0, -arm, 0.0, 0.0, 1.0, 0.0]) * 1e4, lams[3].thickness
+    for web, y in ((13, -0.1), (14, 0.2)):
+        mine = [(p.stress[4], q.weight) for p, q in zip(solid.point_stresses(F), solid._points)
+                if abs(p.y - y) < 0.51 * t and abs(p.z) < 0.04]
+        two = t * sum(v * w for v, w in mine) / sum(w for _, w in mine)
+        length = an.section.length(an.section.wall(web))
+        errors = [np.mean([(an._full_laws[3] @ w.law_strains_at(web, u * length, F))[2]
+                           for u in np.linspace(0.36, 0.64, 7)]) / two - 1.0 for w in walls]
+        assert abs(errors[0]) < limit
+        assert errors[1] < without
+
+
 # ------------------------------------------------------------------------------------------------ frame B, strength
 def lcm_box(scale=1.0):
     skin = Laminate([Ply(GLASS, t, a) for t, a in ((.001, 45), (.002, 0), (.001, -45))])
@@ -270,6 +351,31 @@ def test_strength_check_in_frame_b():
         check.influence_derivative(None)
 
 
+def test_laminates_that_change_are_taken_along_or_warned_about():
+    def box(scale, t, more=()):
+        skin = Laminate([Ply(GLASS, h, a) for h, a in ((.001, 45), (t, 0), (.001, -45), *more)])
+        return ThinWalledSection(lcm_box(scale).points, [Wall(i, (i + 1) % 4, skin) for i in range(4)])
+
+    s, inboard, outboard = box(1.0, .002), box(1.02, .0022), box(0.98, .0018)
+    with pytest.warns(UserWarning, match="taper_to"):
+        slopes = inboard.slopes_to(outboard, 0.5)
+    taper = inboard.taper_to(outboard, 0.5)
+    assert taper["slopes"] == slopes
+    assert taper["ply_slopes"][2] == pytest.approx([4e-4, 4e-4, -4e-4, -4e-4])
+    F = np.array([500.0, 200.0, 4e3, 300.0, 1000.0, 50.0])
+    check = SectionStrength.from_thin_walled(s, GLASS.strength, points_per_wall=3, points_per_ply=3, **taper)
+    rec = SaintVenantRecovery(s.analysis, {p: (dY, dX) for p, (dX, dY) in slopes.items()}, taper["ply_slopes"])
+    g = s.analysis.section
+    want = np.concatenate([
+        [[*p.stress_ply[:2], p.sigma_nn, p.tau_23, p.tau_13, p.stress_ply[2]] for p in rec.at(w, x, axes.to_engine(F)).plies]
+        for w in range(4) for x in np.linspace(0.0, g.length(g.wall(w)), 3)])
+    assert check.stresses(F) == pytest.approx(want, rel=1e-7, abs=1e-3)
+    with pytest.raises(ValueError, match="other plies"):
+        inboard.taper_to(box(0.98, .002, ((.001, 0),)), 0.5)
+    with pytest.warns(UserWarning, match="taper_to"):
+        inboard.slopes_to(box(0.98, .002, ((.001, 0),)), 0.5)
+
+
 def test_taper_and_pressure_add_up():
     an = ThinWalledSectionAnalysis(CELLS, SKINS)
     rec, r = SaintVenantRecovery(an, slopes_of(CELLS, depth(0.05))), an.pressure(1e5)
@@ -285,6 +391,19 @@ def test_refusals():
         TaperedWalls(ThinWalledSectionAnalysis(BOX, METAL, hoop="free"), still)
     with pytest.raises(ValueError, match="slopes are for points"):
         TaperedWalls(ThinWalledSectionAnalysis(BOX, METAL), {1: (0.0, 0.0)})
+    an = ThinWalledSectionAnalysis(BOX, METAL)
+    with pytest.raises(ValueError, match="for wall 9"):
+        TaperedWalls(an, still, {9: (0.0, 1e-3)})
+    with pytest.raises(ValueError, match="2 numbers"):
+        TaperedWalls(an, still, {1: (0.0, 1e-3, 0.0)})
+    with pytest.raises(ValueError, match="need slopes"):
+        SaintVenantRecovery(an, ply_slopes={1: (0.0, 1e-3)})
+    with pytest.raises(ValueError, match="need slopes"):
+        SectionStrength.from_thin_walled(an, GLASS.strength, ply_slopes={1: (0.0, 1e-3)})
+    with pytest.raises(ValueError, match="same walls"):
+        ply_slopes(an, ThinWalledSectionAnalysis(CELLS, SKINS), 1.0)
+    with pytest.raises(ValueError, match="distance"):
+        ply_slopes(an, an, 0.0)
     with pytest.raises(ValueError, match="distance"):
         wall_slopes(BOX, BOX, 0.0)
     with pytest.raises(ValueError, match="same points"):

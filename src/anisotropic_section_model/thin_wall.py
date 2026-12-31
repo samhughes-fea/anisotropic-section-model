@@ -1,10 +1,9 @@
 """Thin-walled section theory for blade cross-sections: Saint-Venant torsion and warping.
 
-A blade or spar cross-section is a network of thin laminate walls: skins, spar caps,
-shear webs and a trailing-edge web. ``ThinWalledSection`` describes it as straight
-walls between section points (curved skins are split into short walls) and gives the
-section properties of classical thin-walled beam theory, for open, closed and
-multi-cell sections:
+A blade or spar cross-section is a network of thin laminate walls: skins, spar caps, shear webs and a trailing-edge
+web. ``ThinWalledSection`` describes it as straight walls between section points (curved skins are split into short
+walls) and gives the section properties of classical thin-walled beam theory, for open, closed and multi-cell
+sections:
 
 - axial and bending stiffness about the modulus-weighted centroid
 - Saint-Venant torsion: the shear flow in every wall per unit twist rate (Bredt-Batho
@@ -20,39 +19,32 @@ multi-cell sections:
 These feed ``RestrainedTorsionBeam`` (non-uniform torsion with a bimoment) and
 ``GeneralizedBeam`` (GBT, which adds the cross-section's own distortion).
 
-Axes: the public frame is the geometry kernel's B (``axes``): Z along the beam, X
-flapwise towards the suction side, Y towards the trailing edge. ``points``, the centres,
-the reference points and every vector and matrix are in B; the solver itself works in
-the kernel's Cartesian (swapped) order, (x, y) = (Y, X), in which cuts and shell meshes
-are built, and the class converts at its edges. A wall runs from ``start`` to ``end``;
-its contour coordinate s points that way and its laminate normal is ``s x Z`` in B (the
-kernel's ``z x s`` in the swapped order: the same direction). Ply angles are measured
-from the beam axis about that normal, so a wall cut from a shell model with the beam
-axis as the material axis keeps its plies. A wall lies on its laminate's reference
-surface: a laminate with an ``offset`` has its mid-plane that far along the wall normal,
-and its ABD is taken about the wall (the reference surface), so the eccentricity is in
-the wall law. The classical closed-form values (``classical``) place each wall's
-membrane stiffness at its mid-plane instead.
+Axes: the public frame is the geometry kernel's B (``axes``): Z along the beam, X flapwise towards the suction side, Y
+towards the trailing edge. ``points``, the centres, the reference points and every vector and matrix are in B; the
+solver itself works in the kernel's Cartesian (swapped) order, (x, y) = (Y, X), in which cuts and shell meshes are
+built, and the class converts at its edges. A wall runs from ``start`` to ``end``; its contour coordinate s points
+that way and its laminate normal is ``s x Z`` in B (the kernel's ``z x s`` in the swapped order: the same direction).
+Ply angles are measured from the beam axis about that normal, so a wall cut from a shell model with the beam axis as
+the material axis keeps its plies. A wall lies on its laminate's reference surface: a laminate with an ``offset`` has
+its mid-plane that far along the wall normal, and its ABD is taken about the wall (the reference surface), so the
+eccentricity is in the wall law. The classical closed-form values (``classical``) place each wall's membrane stiffness
+at its mid-plane instead.
 
-Wall stiffness: membrane resultants act with no hoop stress (N_ss = 0) and no
-curvature of the wall itself, which gives the effective axial stiffness
-Et = 1 / (A^-1)_11 and membrane shear stiffness Gt = 1 / (A^-1)_66 used here
-(``wall_bending="free"`` lets the wall bend too: 1 / a11, 1 / a66 with a the inverse
-ABD), and the plate stiffnesses D11 = 1 / d11 (secondary warping) and D66 = 1 / d66
-(wall twisting). These classical values are kept in ``section.classical``.
+Wall stiffness: membrane resultants act with no hoop stress (N_ss = 0) and no curvature of the wall itself, which
+gives the effective axial stiffness Et = 1 / (A^-1)_11 and membrane shear stiffness Gt = 1 / (A^-1)_66 used here
+(``wall_bending="free"`` lets the wall bend too: 1 / a11, 1 / a66 with a the inverse ABD), and the plate stiffnesses
+D11 = 1 / d11 (secondary warping) and D66 = 1 / d66 (wall twisting). These classical values are kept in
+``section.classical``.
 
-One engine: the headline properties (``EA``, ``EI_*``, ``GJ``, the centroid and shear
-centre, ``EGamma``) and the stiffness matrices come from the coupled
-``thin_walled.ThinWalledSectionAnalysis`` of the same walls (``section.analysis``,
-1d-fem's Giavotto analysis on Kirchhoff walls), which keeps every coupling between
-extension, shear, bending and twist of unbalanced walls and lets the section move in its own
-plane (``wall_bending="deformable"``, the default). So do the torsional warping
-``omega``, the Benscoter warping shear stiffness ``S_warping`` (with ``Ip`` =
-``S_warping`` + the membrane part of ``GJ``) and the warping couplings of
-``vlasov_stiffness``. ``GJ_free`` is the torsional stiffness with every other section
-force zero, which an unbalanced wall makes lower than ``GJ``. The Saint-Venant
-``shear_flow`` stays classical: ``GeneralizedBeam`` uses it to make its distortional
-modes free of work with a torque, while its own energy takes the full wall stiffness.
+One engine: the headline properties (``EA``, ``EI_*``, ``GJ``, the centroid and shear centre, ``EGamma``) and the
+stiffness matrices come from the coupled ``thin_walled.ThinWalledSectionAnalysis`` of the same walls
+(``section.analysis``, 1d-fem's Giavotto analysis on Kirchhoff walls), which keeps every coupling between extension,
+shear, bending and twist of unbalanced walls and lets the section move in its own plane
+(``wall_bending="deformable"``, the default). So do the torsional warping ``omega``, the Benscoter warping shear
+stiffness ``S_warping`` (with ``Ip`` = ``S_warping`` + the membrane part of ``GJ``) and the warping couplings of
+``vlasov_stiffness``. ``GJ_free`` is the torsional stiffness with every other section force zero, which an unbalanced
+wall makes lower than ``GJ``. The Saint-Venant ``shear_flow`` stays classical: ``GeneralizedBeam`` uses it to make its
+distortional modes free of work with a torque, while its own energy takes the full wall stiffness.
 """
 
 from __future__ import annotations
@@ -983,10 +975,18 @@ class ThinWalledSection:
 
         ``{point: (dX/dZ, dY/dZ)}`` in B, for ``SectionStrength.from_thin_walled(slopes=)`` on a tapered beam. ``end``
         has the same points, walls and fixed axes. Two sections either side of the one that is checked give its slopes best.
+        Warns where the laminates differ, which the slopes leave out: ``taper_to`` takes them along.
         """
-        from anisotropic_section_model.thin_walled import wall_slopes
+        from anisotropic_section_model.thin_walled import TaperedWalls
 
-        return {p: (dz, dy) for p, (dy, dz) in wall_slopes(self.analysis.section, end.analysis.section, distance).items()}
+        return TaperedWalls._slopes_in_b(self.analysis, end.analysis, distance)
+
+    def taper_to(self, end: "ThinWalledSection", distance: float):
+        """``{"slopes": ..., "ply_slopes": ...}``: ``slopes_to`` and how the laminates get thinner or thicker
+        (``thin_walled.ply_slopes``), for ``SectionStrength.from_thin_walled(section, **inboard.taper_to(outboard, distance))``."""
+        from anisotropic_section_model.thin_walled import TaperedWalls
+
+        return TaperedWalls._taper_in_b(self.analysis, end.analysis, distance)
 
     def pressure(self, pressures, reference=(0.0, 0.0), fill=None):
         """The section under fluid pressure on its walls: hoop strains, beam strains and the load's resultant.
