@@ -123,9 +123,8 @@ class ThinWalledSection:
         face, a cap on one side of a core), whose GJ it reads low. The two are the same for symmetric walls. The classical values
         (``classical``) of a deformable section are those of ``"restrained"``.
     touching:
-        A ``thin_walled.skin_contact.TouchingSkins``, points and walls by index: the sharp edges
-        ahead of which two skins may touch, so that shear flow crosses from one to the other. The
-        constructors that read a cut give its trailing edge's. The classical values leave it out.
+        A ``thin_walled.TouchingSkins``, points and walls by index: the edges ahead of which two skins may touch, so that shear
+        flow crosses between them. Constructors that read a cut give its trailing edge's. The classical values leave it out.
 
     Notes
     -----
@@ -363,7 +362,6 @@ class ThinWalledSection:
         (``thin_walled.trailing_edge_bond.own_bond_laminate``). A cut with no bond warns
         that it is not used.
         """
-        from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of
         from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
         rule = bond_rule(trailing_edge_bond, bond_laminate)
@@ -396,12 +394,17 @@ class ThinWalledSection:
             walls.append(Wall(seg.start, seg.end, lam, seg.name))
         # the kernel's Cartesian order, with the trailing-edge bond's points after the mid-surface's;
         # trailing-edge skins pressed into their depth (thin_walled.trailing_edge_bond)
-        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate,
-                                  thickness_tol)
-        P = te.points
+        return cls._with_edge(cut, mid, walls, medial_trailing_edge(
+            cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate, thickness_tol), options)
+
+    @classmethod
+    def _with_edge(cls, cut, mid, walls, te, options) -> "ThinWalledSection":
+        """The section of a cut's ``walls`` with its trailing edge ``te`` (``medial_trailing_edge``)."""
+        from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of
+
         walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
-        section = cls(point_from_swapped(P), walls, touching=te.touching, **options)
+        section = cls(point_from_swapped(te.points), walls, touching=te.touching, **options)
         section.z = float(getattr(cut, "z", 0.0))
         section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
         return section
@@ -451,22 +454,15 @@ class ThinWalledSection:
         (``trailing_edge_bond``): the stacks it presses are the two segments' that meet it, or
         it has your own laminate (``bond_laminate``).
         """
-        from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of, segment_laminates
+        from anisotropic_section_model.thin_walled.from_geometry import segment_laminates
         from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
         rule = bond_rule(trailing_edge_bond, bond_laminate)
         mid = cut.mid_surface()
         stacks = segment_laminates(cut, layers, laminate_for, thickness_tol)
         walls = [Wall(seg.start, seg.end, lam, seg.name) for seg, (_keys, lam) in zip(mid.segments, stacks)]
-        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate,
-                                  thickness_tol)
-        P = te.points
-        walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
-        walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
-        section = cls(point_from_swapped(P), walls, touching=te.touching, **options)
-        section.z = float(getattr(cut, "z", 0.0))
-        section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
-        return section
+        return cls._with_edge(cut, mid, walls, medial_trailing_edge(
+            cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate, thickness_tol), options)
 
     @property
     def fixed_surfaces(self) -> Dict[int, str]:
