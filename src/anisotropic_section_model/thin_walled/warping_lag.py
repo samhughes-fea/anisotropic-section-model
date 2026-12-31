@@ -31,7 +31,7 @@ is the imaginary part over the step (``layup_sensitivity``).
 from __future__ import annotations
 
 from functools import cached_property
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -80,11 +80,16 @@ class WarpingLag:
         ``flexibility``, ``P0``, ``P1``, ``W0`` and ``W1`` in place of the section's.
     like : WarpingLag, optional
         Keep the force directions and the kept fields of this one, so that the two compare.
+    contacts : list, optional
+        The points across skins that touch in place of the section's (a layup derivative's).
     """
 
     def __init__(self, analysis, laws: Optional[Dict[int, _Array]] = None,
-                 solution: Optional[Dict[str, _Array]] = None, like: Optional["WarpingLag"] = None) -> None:
+                 solution: Optional[Dict[str, _Array]] = None, like: Optional["WarpingLag"] = None,
+                 contacts: Optional[List[Any]] = None) -> None:
         self.analysis = analysis
+        #: the points that hold strain energy, less the buried ends: the walls', and the lines across skins that touch, which only shear
+        self._points = analysis._gauss_points + (analysis._contact_points if contacts is None else contacts)
         self._laminate_of = {w.wall_id: w.laminate_id for w in analysis.section.walls}
         self._laws = laws or {}
         self.solution = sol = analysis._solution if solution is None else solution
@@ -180,7 +185,7 @@ class WarpingLag:
     def _layer_shears(self, Om: _Array) -> _Array:
         """The shear of the walls' layers in the lag of each field, times the root of its stiffness (n_points, p)."""
         rows = []
-        for g in self.analysis._gauss_points:
+        for g in self._points:
             K = self.law(g)
             l = self.lags(g, Om)[0]
             rows.append(np.sqrt(g.weight * K[1, 1]) * (l[1] + K[1, 3] / K[1, 1] * l[3]) if K[1, 1] else 0.0 * l[1])
@@ -200,7 +205,7 @@ class WarpingLag:
             V, self._idle = self._axes @ Y[:, keep], self._axes @ Y[:, ~keep]
             # the slowest to fade first; unit largest warping, positive
             stretch = np.zeros((V.shape[1],) * 2)
-            for g in self.analysis._gauss_points:
+            for g in self._points:
                 e = self.lags(g, self.fields @ V)[1]
                 stretch += g.weight * e.T @ g.K @ e
             S = shears @ V
@@ -236,7 +241,7 @@ class WarpingLag:
         k = np.arange(n, n + 6)
         held = np.zeros((3 + self.forces.shape[1], n), dtype=dtype)
         modes = self.modes
-        for g in an._gauss_points:
+        for g in self._points:
             K, d = self.law(g), np.concatenate([g.dofs, k])
             Z = self.answer_strains(g)
             l = np.hstack([g.B_local, Z])
@@ -331,7 +336,7 @@ class WarpingLag:
         Om = self.modes
         n = V.shape[1]
         Sv = np.zeros((n, n), dtype=np.result_type(Om, self.lag_shear))
-        for g in self.analysis._gauss_points:
+        for g in self._points:
             l = self.lags(g, Om)[0]
             Sv += g.weight * l.T @ self.law(g) @ l
         for g in self.analysis._foot_points:

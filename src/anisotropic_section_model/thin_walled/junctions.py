@@ -548,7 +548,7 @@ def _slid(walls: _Walls, slides: Mapping[_Run, Tuple[int, int]], ends, corners: 
         at = np.linalg.solve(np.array([r.normal for r in pair]), np.array([r.normal @ q for r, q in zip(pair, far)]))
         if float(np.linalg.norm(at - points[pid])) > 1e-12 * sum(walls.length(r.wall_id) for r in pair):
             points[pid] = at
-    return type(walls.section)(points, walls.section.walls, section_id=walls.section.section_id)
+    return type(walls.section)(points, walls.section.walls, section_id=walls.section.section_id, touching=walls.section.touching)
 
 
 def _footed(walls: _Walls, ends: Dict[int, Tuple[WallEnd, WallEnd]]) -> Dict[int, Tuple[WallEnd, WallEnd]]:

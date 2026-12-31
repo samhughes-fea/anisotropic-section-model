@@ -402,8 +402,9 @@ def curved_stiffness(analysis: "ThinWalledSectionAnalysis", rates: Tuple[float, 
     ring model from zero rates to ``rates`` (module docstring), or the ring model itself when
     the section is deformable, whose straight stiffness it gives at zero rates."""
     K1 = np.linalg.inv(_Model(analysis, rates).flexibility(_rate_map(rates)))
-    if analysis.deformable:
+    if analysis.deformable and not analysis._contacts:
         return 0.5 * (K1 + K1.T)
+    # the ring model has no contacts between skins: they are in the straight stiffness
     K0 = np.linalg.inv(_Model(analysis, (0.0, 0.0, 0.0)).flexibility(T_RATE))
     K = straight + (K1 - K0)
     return 0.5 * (K + K.T)
@@ -418,7 +419,7 @@ def curved_stiffness_derivative(analysis: "ThinWalledSectionAnalysis", rates: Tu
     section, which has no straight part)."""
     out = np.zeros((6, 6))
     parts = [(rates, _rate_map(rates), 1.0)]
-    if not analysis.deformable:
+    if not analysis.deformable or analysis._contacts:
         parts.append(((0.0, 0.0, 0.0), T_RATE, -1.0))
     for r, Tk, sign in parts:
         F, dF = _Model(analysis, r).flexibility_derivative(Tk, laminate_id, dK, dthick)

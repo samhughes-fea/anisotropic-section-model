@@ -437,6 +437,12 @@ falls by 2 % per metre, the shear flows in the webs are within 1.1 % of the 2D s
 Walls that run to the points have 3 to 12 % too little. At 10 % per metre the first order is too coarse on so wide a box: the walls and the 2D
 solve differ by up to 11 % in a web under a shear force and 33 % under a torque, with either joints, and which is nearer is not known.
 
+**Skins that touch.** The lines across the skins of a trailing edge ([R1](R1_thin_wall.md) section 3.10) only shear. Between the points $a$ and $b$ of the two walls, a
+distance $\ell$ apart along $\mathbf t$, with their mean slope $\mathbf r'$, (R9.15) becomes $\Delta\gamma = \mathbf t\cdot\mathbf u' + \mathbf r'\cdot(\mathbf u_b - \mathbf u_a)/\ell -
+2\,(\mathbf r'\cdot\mathbf t)\,\varepsilon_{xx}$, the last because the line is not square to walls that slope along it. Where the skins touch changes along the beam. So the strains are
+compared on the same line at both sides, and the force the skins hand over is taken from the lines each side has of its own. On two aerofoils with 9 mm skins whose chord
+falls by 5 % per metre the wall shear is 3 to 4 % from the tapered 2D section's, and 24 to 47 % without the lines.
+
 **Laminates that change.** Where a laminate gets thinner or thicker along the beam, its ply surfaces, at the heights $n_k$ above the wall's line, slope by $n_k'$ (`ply_slopes`). The
 sections to either side then have their own laminates, and nothing else in (R9.16) changes: a cap that thins sheds $N_x'$ into the shear flows beside it, with or without a slope of the section's
 points. For a load $\ell$ outboard that part grows with $\ell$, so it is not small beside $V$. A ply surface that slopes hands on

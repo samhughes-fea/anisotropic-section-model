@@ -57,12 +57,15 @@ The kernel is read by duck typing; this module imports nothing of it.
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 from laminate_constitutive_model import Laminate, Ply
+
+from anisotropic_section_model.thin_walled.skin_contact import Edge, TouchingSkins, blunt_edges, sharp_edges
+from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineWall
 
 __all__ = ["BOND_KIND", "TRAILING_EDGE_BOND_RULES", "BondSegment", "MedialTrailingEdge", "medial_trailing_edge",
            "own_bond_laminate", "pressed_bond_laminate", "pressed_skin_laminate"]
@@ -233,11 +236,15 @@ class MedialTrailingEdge:
         Mid-surface segment index to its stack pressed into its available depth, for
         the trailing-edge skin segments that have less depth than their stack.
     bond : list of BondSegment
+    touching : anisotropic_section_model.thin_walled.skin_contact.TouchingSkins, optional
+        The trailing edges, sharp or blunt, whose skins may touch ahead of them, pinched ones too, in the
+        indices of ``points`` and of the walls: the mid-surface's segments, then ``bond``.
     """
 
     points: np.ndarray
     pressed: Dict[int, Laminate]
     bond: List[BondSegment]
+    touching: Optional[TouchingSkins] = None
 
 
 def pressed_skin_laminate(laminate: Any, depth: float) -> Laminate:
@@ -319,10 +326,25 @@ def medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any],
     """
     bond_rule(rule, bond_laminate)
     out = _medial_trailing_edge(cut, points, segments, stack_of, rule, bond_laminate, thickness_tol)
+    if rule != "omit":
+        walls = [MidlineWall(k, int(seg.start), int(seg.end), 0) for k, seg in enumerate(segments)]
+        at = dict(enumerate(out.points))
+        edges: Tuple[Edge, ...] = (*sharp_edges(at, walls), *blunt_edges(at, walls))
+        if edges:
+            bond = tuple(range(len(walls), len(walls) + len(out.bond)))
+            out = replace(out, touching=TouchingSkins(edges, _spare(out, stack_of), bond))
     if bond_laminate is not None and not out.bond:
         warnings.warn(f"the section at z = {float(getattr(cut, 'z', float('nan'))):g} has no trailing-edge bond, so "
                       "bond_laminate is not used", UserWarning, stacklevel=3)
     return out
+
+
+def _spare(te: MedialTrailingEdge, stack_of: Callable[[int], Any]) -> Dict[int, float]:
+    """How much thinner each pressed segment's stack is than it was laid (``skin_contact.TouchingSkins``)."""
+    def inner(lam: Any) -> float:
+        return 0.5 * sum(float(p.thickness) for p in _lcm_plies(lam)) - float(getattr(lam, "offset", 0.0))
+
+    return {k: inner(stack_of(k)) - inner(lam) for k, lam in te.pressed.items()}
 
 
 def _medial_trailing_edge(cut, points: np.ndarray, segments: Sequence[Any], stack_of: Callable[[int], Any], rule: str,

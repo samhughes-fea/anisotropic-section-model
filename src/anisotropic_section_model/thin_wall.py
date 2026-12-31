@@ -122,6 +122,9 @@ class ThinWalledSection:
         which is too soft for an unsymmetric wall (a sandwich panel with one thick
         face, a cap on one side of a core), whose GJ it reads low. The two are the same for symmetric walls. The classical values
         (``classical``) of a deformable section are those of ``"restrained"``.
+    touching:
+        A ``thin_walled.TouchingSkins``, points and walls by index: the edges ahead of which two skins may touch, so that shear
+        flow crosses between them. Constructors that read a cut give its trailing edge's. The classical values leave it out.
 
     Notes
     -----
@@ -152,7 +155,7 @@ class ThinWalledSection:
     mesh_nodes: List[int]  # mesh node id of each section point
     z: float  # span position of the cut
 
-    def __init__(self, points, walls: Sequence, wall_bending: str = "deformable"):
+    def __init__(self, points, walls: Sequence, wall_bending: str = "deformable", touching: Any = None):
         # the solver works in the swapped order (the kernel's Cartesian x, y); the
         # public points, centres, vectors and matrices are in B (``axes``)
         self._points = point_to_swapped(np.asarray(points, dtype=float).reshape(-1, 2))
@@ -212,7 +215,7 @@ class ThinWalledSection:
         self.areal_density = np.array([sum(p.thickness * p.material.density for p in w.laminate.plies) for w in ws])
         self.eccentricity = np.array([float(getattr(w.laminate, "offset", 0.0)) for w in ws])
         self._solve()
-        self._couple()
+        self._couple(touching)
 
     # ------------------------------------------------------------ construction
     @classmethod
@@ -359,7 +362,6 @@ class ThinWalledSection:
         (``thin_walled.trailing_edge_bond.own_bond_laminate``). A cut with no bond warns
         that it is not used.
         """
-        from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of
         from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
         rule = bond_rule(trailing_edge_bond, bond_laminate)
@@ -392,12 +394,17 @@ class ThinWalledSection:
             walls.append(Wall(seg.start, seg.end, lam, seg.name))
         # the kernel's Cartesian order, with the trailing-edge bond's points after the mid-surface's;
         # trailing-edge skins pressed into their depth (thin_walled.trailing_edge_bond)
-        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate,
-                                  thickness_tol)
-        P = te.points
+        return cls._with_edge(cut, mid, walls, medial_trailing_edge(
+            cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate, thickness_tol), options)
+
+    @classmethod
+    def _with_edge(cls, cut, mid, walls, te, options) -> "ThinWalledSection":
+        """The section of a cut's ``walls`` with its trailing edge ``te`` (``medial_trailing_edge``)."""
+        from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of
+
         walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
         walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
-        section = cls(point_from_swapped(P), walls, **options)
+        section = cls(point_from_swapped(te.points), walls, touching=te.touching, **options)
         section.z = float(getattr(cut, "z", 0.0))
         section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
         return section
@@ -447,22 +454,15 @@ class ThinWalledSection:
         (``trailing_edge_bond``): the stacks it presses are the two segments' that meet it, or
         it has your own laminate (``bond_laminate``).
         """
-        from anisotropic_section_model.thin_walled.from_geometry import fixed_surface_of, segment_laminates
+        from anisotropic_section_model.thin_walled.from_geometry import segment_laminates
         from anisotropic_section_model.thin_walled.trailing_edge_bond import bond_rule, medial_trailing_edge
 
         rule = bond_rule(trailing_edge_bond, bond_laminate)
         mid = cut.mid_surface()
         stacks = segment_laminates(cut, layers, laminate_for, thickness_tol)
         walls = [Wall(seg.start, seg.end, lam, seg.name) for seg, (_keys, lam) in zip(mid.segments, stacks)]
-        te = medial_trailing_edge(cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate,
-                                  thickness_tol)
-        P = te.points
-        walls = [Wall(w.start, w.end, te.pressed.get(k, w.laminate), w.name) for k, w in enumerate(walls)]
-        walls += [Wall(b.start, b.end, b.laminate, b.name) for b in te.bond]
-        section = cls(point_from_swapped(P), walls, **options)
-        section.z = float(getattr(cut, "z", 0.0))
-        section._wall_surfaces = tuple(fixed_surface_of(cut.wall(seg.layers[-1])) for seg in mid.segments)
-        return section
+        return cls._with_edge(cut, mid, walls, medial_trailing_edge(
+            cut, mid.points, mid.segments, lambda k: walls[k].laminate, rule, bond_laminate, thickness_tol), options)
 
     @property
     def fixed_surfaces(self) -> Dict[int, str]:
@@ -552,7 +552,7 @@ class ThinWalledSection:
         self.Ip = float(np.sum(Gt * b * self._r_n**2))
         self.S_warping = max(self.Ip - self.J_membrane, 0.0)
 
-    def _couple(self) -> None:
+    def _couple(self, touching: Any = None) -> None:
         """Replace the headline properties with the coupled section analysis.
 
         ``_solve`` gives the classical thin-wall values (kept in ``classical``); the
@@ -561,10 +561,7 @@ class ThinWalledSection:
         one engine behind ``EA``, ``EI_*``, ``GJ``, the centres, ``EGamma`` and the
         stiffness matrices. The two agree for balanced, symmetric walls.
         """
-        from anisotropic_section_model.thin_walled import WallLaminate
-        from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
-        from anisotropic_section_model.thin_walled import MidlineGeometry
-        from anisotropic_section_model.thin_walled import MidlineWall
+        from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 
         self._classical = {
             "EA": self.EA, "EI_xx": self._EI_xx, "EI_yy": self._EI_yy, "EI_xy": self._EI_xy, "GJ": self.GJ,
@@ -578,7 +575,8 @@ class ThinWalledSection:
             if lid not in laminates:
                 laminates[lid] = WallLaminate.from_laminate(w.laminate)
             geometry_walls.append(MidlineWall(k, int(w.start), int(w.end), lid))
-        geometry = MidlineGeometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self._points)}, geometry_walls)
+        geometry = MidlineGeometry({k: (float(p[0]), float(p[1])) for k, p in enumerate(self._points)}, geometry_walls,
+                                   touching=touching)
         self.geometry = geometry
         self.analysis = ThinWalledSectionAnalysis(geometry, laminates, hoop=self.wall_bending)
         a = self.analysis

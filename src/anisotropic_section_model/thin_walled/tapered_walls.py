@@ -28,7 +28,7 @@ wall_slopes, ply_slopes, TaperedWalls (``SaintVenantRecovery(slopes=)``, ``Secti
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
@@ -156,7 +156,7 @@ class TaperedWalls:
             points = {p: (float(at[0] + x * self.slopes[p][0]), float(at[1] + x * self.slopes[p][1]))
                       for p, at in sec.points.items()}
             laminates = {i: _thinned(lam, rate, x) if rate.any() else lam for i, (lam, rate) in stacks.items()}
-            side = ThinWalledSectionAnalysis(MidlineGeometry(points, walls), laminates,
+            side = ThinWalledSectionAnalysis(MidlineGeometry(points, walls, touching=sec.touching), laminates,
                                              n_sub=analysis.n_sub, hoop=analysis.hoop, junctions=analysis.junctions)
             return side if joints is None else side._joined_as(joints, analysis)
 
@@ -164,7 +164,7 @@ class TaperedWalls:
         self._beam_rate = (self._sides[1]._solution["P0"] - self._sides[0]._solution["P0"]) / (2.0 * d)
         nd = analysis.n_law_dof
         rhs = np.zeros((analysis._system.shape[0], 6))
-        points = [[p.law for p in an._law_points] for an in (analysis, *self._sides)]
+        points = [[p.law for p in an._gauss_points + an._foot_points] for an in (analysis, *self._sides)]
         for g, before, after in zip(*points):
             e0, more, a, b, Zt = self._explicit(g, before, after)
             S0 = g.K @ e0
@@ -179,8 +179,39 @@ class TaperedWalls:
             np.add.at(rhs, g.dofs, g.U_local.T @ pull - 2.0 * np.outer(turn, couple)
                       - g.weight * (B.T @ S + drift.T @ S0))
             rhs[nd:nd + 6] -= g.weight * (g.Z.T @ S + Zt.T @ S0) - ends
+        for g, more, sheared in self._across():
+            S0, S = (g.K @ self._prismatic(analysis, g))[2], g.K[2, 2] * more
+            np.add.at(rhs, g.dofs, -g.weight * (np.outer(g.B_local[2], S) + np.outer(sheared[6:], S0)))
+            rhs[nd:nd + 6] -= g.weight * (np.outer(g.Z[2], S) + np.outer(sheared[:6], S0))
+        for side, sign in zip(self._sides, (-1.0, 1.0)):       # what the skins carry across, where they touch on that side
+            for g in (p.law for p in side._contact_points):
+                np.add.at(rhs, g.dofs, sign * g.weight / (2.0 * d) * (g.Nx_local.T @ g.K @ self._prismatic(side, g)))
         x = _solve(analysis._system, rhs)
         self._w, self._psi = x[:nd], x[nd:nd + 6]
+
+    def _across(self) -> Iterator[Tuple[Any, Array, Array]]:
+        """The lines across skins that touch (``skin_contact``): each with what the known fields add to its shear, and
+        the shear ``(6 + e,)`` that the slopes make of the beam strains and of the line's unknowns. A line whose ends
+        follow the slope ``r`` shears by ``r . (u_b - u_a) / l`` more, and by ``-2 (r . t) eps_xx`` as it is not square to them."""
+        an, sol = self.analysis, self.analysis._solution
+        lines = [q._lines_across(an._contacts) for q in (self._sides[0], an, self._sides[1])]
+        for before, line, after in zip(*lines):
+            p, q, r = (an_._across(*at).law for an_, at in zip((self._sides[0], an, self._sides[1]), (before, line, after)))
+            a, b = line[0].law, line[1].law
+            slope = (r.position - p.position) / (2.0 * self._step)
+            across = b.position - a.position
+            length = float(np.linalg.norm(across))
+            t = across / length
+            sheared = np.zeros(6 + len(q.dofs))
+            sheared[:6] = -(slope @ t) * (a.Z[0] + b.Z[0])
+            for end, sign in ((a, -1.0), (b, 1.0)):
+                np.add.at(sheared, 6 + np.searchsorted(q.dofs, end.dofs), sign / length * slope @ end.U_local[1:])
+            # of the skins' axial strain, what their warping's growth along the beam adds to ``Z``
+            stretch = sum(self._prismatic(an, end)[0] - end.Z[0] @ sol["P0"] for end in (a, b))
+            u, v = (g.U_local[1:] @ side._solution["W0"][g.dofs] for g, side in zip((p, r), self._sides))
+            more = (t @ (v - u) / (2.0 * self._step) + sheared[:6] @ sol["P0"] + sheared[6:] @ sol["W0"][q.dofs]
+                    - (slope @ t) * stretch)
+            yield q, more, sheared
 
     @staticmethod
     def _taper_in_b(start: "ThinWalledSectionAnalysis", end: "ThinWalledSectionAnalysis", distance: float) -> Dict[str, Dict]:

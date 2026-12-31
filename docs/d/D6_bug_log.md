@@ -31,7 +31,7 @@ requests.
 | [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returned round-off instead of an error | Fixed | #680 | Unreleased |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
-| [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
+| [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Fixed | #550 | Unreleased |
 | [TW-008](#tw-008) | thin-walled | Through-thickness stresses inside a very short wall, and their layup derivatives, were round-off | Fixed | #501 | 0.24.0 |
 | [TW-007](#tw-007) | thin-walled | One wall far shorter than the section gave the deformable section, and any curved one, a wrong stiffness and wrong strains | Fixed | #499 | 0.24.0 |
 | [TW-006](#tw-006) | thin-walled | A deformable section kept its matrices dense, so a detailed one took far too much memory | Fixed | #386 | 0.22.0 |
@@ -752,7 +752,7 @@ joints and in the comparison of a tapered beam's stations. All five read `corner
 
 ### TW-011
 
-**Status:** Open, found 2026-12-29 ([#542](https://github.com/samhughes-fea/anisotropic-section-model/issues/542)) by the check of the trailing edge against the solid section ([V16](../v/V16_trailing_edge.md)).
+**Status:** Fixed in #550 for thin-walled sections, open for `solid.WallMesh`. Found 2026-12-29 ([#542](https://github.com/samhughes-fea/anisotropic-section-model/issues/542)) by the check of the trailing edge against the solid section ([V16](../v/V16_trailing_edge.md)).
 
 **Affected versions.** 0.25.0 and main, both run. The walls of a pinched trailing edge, which have the fault too, are older; versions before 0.25.0 were not run.
 
@@ -768,6 +768,7 @@ flapwise shear, and put the shear centre too far forward, without a warning. EA,
 | NACA 0012, 3 mm skin | -1.1 % | -1.7 % | -10 mm |
 | NACA 0012, 9 mm skin | -3.4 % | -6.2 % | -28 mm |
 | NACA 0012, 9 mm skin, pinched | -2.3 % | -4.3 % | -20 mm |
+| 12 % thick, 9 mm skin, 10 mm blunt base | -2.2 % | -4.2 % | -20 mm |
 
 **How to reproduce.** The script in [#542](https://github.com/samhughes-fea/anisotropic-section-model/issues/542).
 
@@ -778,11 +779,17 @@ take the NACA 0012 with 9 mm skins to +0.5 % in GJ, +0.8 % in shear and +1 mm.
 **Why the tests missed it.** The bond's rule (#441) was checked against the solid section by how far it moves the stiffness (0.1 to 0.5 % in GJ),
 and R1 recorded that, not the whole difference. The shear centre was not compared.
 
-**Similar code.** `solid.WallMesh` takes the same walls and has the same fault (NACA 0012, 9 mm skin: GJ -3.8 %, shear centre -31 mm). The solid section does not have it.
+**Similar code.** `solid.WallMesh`, still open there, takes the same walls and has the same fault (NACA 0012, 9 mm skin: GJ -3.8 %, shear centre -31 mm). The solid section does not have it.
 
-**Fix.** Not known in full yet. Walls across the pressed part are the candidate. They change default results, so the maintainer decides first.
+**Fix.** Lines across between the two skins wherever they touch, stiff in shear only, with a stiffness that follows from the exact
+solution of a strip whose flow leaves through one face ([R1](../r/R1_thin_wall.md) section 3.10, `thin_walled.skin_contact`). The wall strains of a tapered
+section have the lines too ([R9](../r/R9_pretwist_taper.md) section 3.10), and the warping shear stiffness leaves them out as the 2D section does ([R4](../r/R4_restrained_torsion.md) section 3.1). It moves the default
+results of sections whose skins touch at a trailing edge, sharp or blunt, pressed or pinched. `trailing_edge_bond="omit"` is unchanged.
+On the sections above GJ is within 0.13 %, the shear stiffness within 0.3 % and the shear centre within 1.5 mm.
+The classical values and GBT's distortional modes keep the old path.
 
-**Check.** `tests/test_trailing_edge_thin_vs_solid.py::test_the_torsion_of_the_pressed_trailing_edge`, a strict expected failure until the fix.
+**Check.** `tests/test_trailing_edge_thin_vs_solid.py::test_the_torsion_and_shear_of_the_trailing_edge` against the solid section, medial and
+pinched and with a blunt base, which fails before the fix, and `tests/test_skin_contact.py`.
 
 ### TW-008
 
@@ -1744,6 +1751,7 @@ checked on EA, flapwise bending and GJ, not on the shear centre.
 (`SectionMesh.from_kernel(section_solid_mesh(...))`). No result moves.
 
 **Check.** `tests/test_solid_cut_touching_skins.py`: the warning, through all three ways into the mesher, and none where the skins stay apart.
+`tests/test_solid_section_from_geometry.py::test_the_shear_centre_of_both_solid_meshes` measures the fault, a strict expected failure.
 
 ### SM-040
 

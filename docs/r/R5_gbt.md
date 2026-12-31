@@ -575,6 +575,8 @@ $$
 \tag{R5.19}
 $$
 
+The integral takes in the lines across two skins that touch at a trailing edge (R1 section 3.10), which only shear. They have no layer, so they are not in (R5.17a).
+
 There is no cross term. $\mathbf v$ is one of the fields the section's warping equation is solved in, so by equilibrium
 $\int\Phi^\mathsf T\mathbf K\,\mathbf B\mathbf v = \mathbf T^\mathsf T\mathbf L_v$, and $\int\Phi^\mathsf T\mathbf K\tilde{\mathbf Z} = \mathbf I + \mathbf T^\mathsf T\mathbf L_r$: the
 uniform beam's stress does no work on a lag. A beam whose warping is free therefore has the $6 \times 6$, wherever the lines are drawn, and the stiffness cannot be negative.

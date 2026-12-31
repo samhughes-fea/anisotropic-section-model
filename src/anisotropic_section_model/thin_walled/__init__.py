@@ -58,6 +58,7 @@ from anisotropic_section_model.thin_walled.pressure import (
     end_thrust,
     outside_walls,
 )
+from anisotropic_section_model.thin_walled.skin_contact import TouchingSkins
 from anisotropic_section_model.thin_walled.stress_recovery import (
     SaintVenantRecovery,
     WallPointStress,
@@ -115,6 +116,7 @@ __all__ = [
     "trimmed_walls",
     "wall_ends",
     "webs_on_foam",
+    "TouchingSkins",
     "SaintVenantRecovery",
     "WallPointStress",
     "wall_point_stress",

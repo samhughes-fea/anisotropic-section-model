@@ -96,7 +96,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Set, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
@@ -124,6 +124,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.thin_walled.hygrothermal import HygrothermalSectionResponse
     from anisotropic_section_model.thin_walled.junctions import Joints
     from anisotropic_section_model.thin_walled.pressure import PressureResponse
+    from anisotropic_section_model.thin_walled.skin_contact import SkinContact
 
 #: ``hoop`` options: a section that deforms in its own plane, or one rigid in its plane whose
 #: walls are free of hoop resultants or held against hoop curvature (``wall_law``)
@@ -241,8 +242,14 @@ class _GaussPoint:
     U_local: npt.NDArray[np.float64]   # (1 or 3, e) displacement: warping, then u_y, u_z
     deformable: Optional["_GaussPoint"] = None
     rigid: Optional[npt.NDArray[np.float64]] = None   # (e, 3) unknowns when the wall moves with its first end
+    warping: int = 4                   # how many of the unknowns, the first ones, are warping
     #: (3,) membrane shear that the rigid arms of the element's ends make, per ``[gamma_xy, gamma_xz, phi]``: part of ``Z``
     arm_shear: Optional[npt.NDArray[np.float64]] = None
+
+    @property
+    def across(self) -> bool:
+        """Whether this is a point of a line across two skins that touch: no thickness, which the buried ends lack too, but arms."""
+        return not self.thickness and self.arm_shear is not None
 
     @property
     def law(self) -> "_GaussPoint":
@@ -410,6 +417,8 @@ class ThinWalledSectionAnalysis:
                                      "initial_curvature, or the straight section with SectionAnalysis.with_pretwist")
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
+        #: where two skins touch (``section.touching``, ``thin_walled.skin_contact``)
+        self._contacts = self._touching()
         used = {w.laminate_id for w in section.walls}
         #: the section moves in its own plane
         self.deformable = hoop == "deformable"
@@ -519,6 +528,10 @@ class ThinWalledSectionAnalysis:
                if pid in (w.start, w.end)]
         return len(out) == 2 and float(out[0] @ out[1]) <= -np.cos(np.radians(CARRY_ON))
 
+    def _touching(self) -> List["SkinContact"]:
+        touching = self.section.touching
+        return [] if touching is None else touching.contacts(self.section, self.laminates)
+
     def _joined_as(self, joints: "Joints", other: Optional["ThinWalledSectionAnalysis"] = None
                    ) -> "ThinWalledSectionAnalysis":
         """This section (``junctions="faces"``) with the ``joints`` it shares with its neighbours along a
@@ -531,6 +544,7 @@ class ThinWalledSectionAnalysis:
         c = type(self)(self._drawn, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
         c.section, c._ends, _ = trimmed_walls(self._drawn, self.laminates, joints)
         c._shared = joints
+        c._contacts = c._touching()
         sec = c.section
         if other is None:
             c._build_dofs()
@@ -788,8 +802,64 @@ class ThinWalledSectionAnalysis:
 
     @cached_property
     def _law_points(self) -> List[_GaussPoint]:
-        """Every point that holds strain energy: the walls' Gauss points and the buried ends."""
-        return self._gauss_points + self._foot_points
+        """Every point that holds strain energy: the walls' Gauss points, the buried ends and the
+        skins' contacts."""
+        return self._gauss_points + self._foot_points + self._contact_points
+
+    @cached_property
+    def _contact_points(self) -> List[_GaussPoint]:
+        return self._points_across(self._contacts)
+
+    def _points_across(self, contacts: Sequence["SkinContact"]) -> List[_GaussPoint]:
+        """Where two skins touch (``section.touching``, ``thin_walled.skin_contact``): lines across from
+        one reference line to the other, at Gauss points along each contact, that only shear."""
+        return [self._across(*line) for line in self._lines_across(contacts)]
+
+    def _lines_across(self, contacts: Sequence["SkinContact"]) -> List[Tuple[_GaussPoint, _GaussPoint, float, float]]:
+        """The lines' points on both walls, their weights and their stiffness."""
+        out: List[Tuple[_GaussPoint, _GaussPoint, float, float]] = []
+        for c in contacts:
+            ends = []
+            for wall_id, (first, last) in ((c.wall_a, c.along_a), (c.wall_b, c.along_b)):
+                L = self.section.length(self.section.wall(wall_id))
+                ends.append((wall_id, first * L, last * L, self.wall_span(wall_id)))
+            width = 0.5 * sum(abs(v - u) for _, u, v, _ in ends)
+            for x, wt in zip(_GAUSS_X, _GAUSS_W):
+                a, b = (self.point_at(k, float(np.clip(u + 0.5 * (1.0 + x) * (v - u), *span))) for k, u, v, span in ends)
+                out.append((a, b, 0.5 * wt * width, c.shear))
+        return out
+
+    def _across(self, a: _GaussPoint, b: _GaussPoint, weight: float, shear: float) -> _GaussPoint:
+        """The line from ``a`` to ``b``, points of two walls that touch, as a wall that only shears."""
+        d = b.position - a.position
+        ell = float(np.linalg.norm(d))
+        t = d / ell
+        nrm = np.array([-t[1], t[0]])
+        p = 0.5 * (a.position + b.position)
+        # each end's warping is its element's, less what an arm to a joint takes of the beam's shears (``_point``)
+        row = np.array([0.0, 0.0, 0.0, t[0], t[1], p[0] * t[1] - p[1] * t[0]]) + (b.Y[0] - a.Y[0]) / ell
+
+        def point(n: int, at: int, pa: _GaussPoint, pb: _GaussPoint, n_dof: int) -> _GaussPoint:
+            dofs, place = np.unique(np.concatenate([pa.dofs, pb.dofs]), return_inverse=True)
+            Z, B, Nx, K = np.zeros((n, 6)), np.zeros((n, len(dofs))), np.zeros((n, len(dofs))), np.zeros((n, n))
+            Z[at] = row
+            K[at, at] = shear * ell**2                # the slip is ``gamma l``
+            np.add.at(B[at], place, np.concatenate([-pa.U_local[0], pb.U_local[0]]) / ell)
+            U = np.zeros((3 if n == 6 else 1, len(dofs)))
+            if n == 6:
+                # the walls' mean movement, and along the line what an arm takes of its own wall's
+                moved = [(0.5 * np.eye(2) + sign * np.outer(t, q.Y[0, 3:5]) / ell) @ w.U_local[1:]
+                         for sign, q, w in ((-1.0, a, pa), (1.0, b, pb))]
+                np.add.at(U[1:].T, place, np.hstack(moved).T)
+                Nx[at] = t @ U[1:]
+            return _GaussPoint(Z, np.zeros((n, 6)), B, Nx, dofs, n_dof, K, weight, a.wall_id, p, nrm, 0.0, U, warping=int(np.sum(dofs < self.n_dof)),
+                               arm_shear=(b.Y[0, 3:] - a.Y[0, 3:]) / ell)
+
+        base = point(4, 1, a, b, self.n_dof)
+        if not self.deformable:
+            return base
+        assert a.deformable is not None and b.deformable is not None
+        return replace(base, deformable=point(6, 2, a.deformable, b.deformable, self.n_law_dof))
 
     @cached_property
     def _gauss_points(self) -> List[_GaussPoint]:
@@ -1166,7 +1236,7 @@ class ThinWalledSectionAnalysis:
         for g in self._law_points:
             law = g.law
             f = law.K[:, law.kept] @ field(g)
-            out[law.dofs[4:]] -= g.weight * law.B_local[:, 4:].T @ f
+            out[law.dofs[law.warping:]] -= g.weight * law.B_local[:, law.warping:].T @ f
         S, _ = self._in_plane
         out[nd:] = _solve(S, np.vstack([out[nd:], np.zeros((3, n))]))[:self.n_law_dof - nd]
         return out
@@ -1180,7 +1250,7 @@ class ThinWalledSectionAnalysis:
         if law is g:
             return field
         W = U[law.dofs]
-        W[:4] = 0.0   # the warping is in ``field``
+        W[:law.warping] = 0.0   # the warping is in ``field``
         out = law.warping_strains(W)
         out[law.kept] += field
         return out
@@ -1290,14 +1360,16 @@ class ThinWalledSectionAnalysis:
         """Torsional warping ``omega`` (about the shear centre, orthogonalised) and ``d omega / ds`` at a Gauss point.
 
         A wall end that hangs off its joint by a rigid arm warps by the arm's share more than the joint does (``_point``), and
-        ``omega`` holds that share. The plane taken off lies along the walls. A buried end (no ``thickness``) runs through none of them: its ``d omega / ds`` is a
-        slip, which a plane does not have (D6 GB-020)."""
+        ``omega`` holds that share. The plane taken off lies along the walls, and along the lines between skins that touch
+        (``_across``). A buried end runs through none of them: its ``d omega / ds`` is a slip, which a plane does not have
+        (D6 GB-020)."""
         omega, c = self._torsion_warping
         y, z = g.position
         t_y, t_z = g.normal[1], -g.normal[0]
         om = float(g.Nx_local[0] @ omega[g.dofs] + g.Y[0, 5]) - (c[0] + c[1] * z - c[2] * y)
+        buried = not g.thickness and not g.across
         arm = 0.0 if g.arm_shear is None else g.arm_shear[2]
-        om_s = float(g.B_local[1] @ omega[g.dofs] + arm) - (c[1] * t_z - c[2] * t_y if g.thickness else 0.0)
+        om_s = float(g.B_local[1] @ omega[g.dofs] + arm) - (0.0 if buried else c[1] * t_z - c[2] * t_y)
         return om, om_s
 
     def _omega_slope_at(self, g: _GaussPoint) -> float:
@@ -1319,7 +1391,9 @@ class ThinWalledSectionAnalysis:
     def _benscoter_field(self, g: _GaussPoint) -> npt.NDArray[np.float64]:
         """Wall strains (4, 2) of the warping deviation ``d`` and the amplitude gradient ``psi'``."""
         warp = np.zeros((4, 2))
-        warp[1, 0] = float(g.B_local[1] @ self._layer_warping[g.dofs])   # d = psi - phi shears the walls' layers
+        # d = psi - phi shears the walls' layers. Not the lines across skins that touch: they run through the walls'
+        # thickness, whose shear follows the twist rate (R4 section 3.1)
+        warp[1, 0] = float(g.B_local[1] @ self._layer_warping[g.dofs]) if not g.across else 0.0
         warp[0, 1] = self._omega_at(g)[0]                                # psi' stretches the walls
         warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp

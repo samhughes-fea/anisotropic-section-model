@@ -20,6 +20,9 @@ from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, 
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes
 from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
+from anisotropic_section_model.thin_walled.layup_sensitivity import (LayupParameter, _engine_gbt_section_derivative,
+                                                                    _engine_section_derivative)
+from anisotropic_section_model.thin_walled.skin_contact import TouchingSkins
 from anisotropic_section_model.thin_walled.warping_lag import WarpingLag, force_rates
 
 CARBON = card_from_constants(140e9, 10e9, 5e9, 0.3, 5e9, 3.8e9, 1600.0)
@@ -37,17 +40,20 @@ SHAPES = {
     "two cells": ([(-0.5, -0.15), (-0.1, -0.15), (0.5, -0.15), (0.5, 0.15), (-0.1, 0.15), (-0.5, 0.15)],
                   [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (1, 4)]),
     "box with a fin": ([(-0.5, -0.15), (0.5, -0.15), (0.5, 0.15), (-0.5, 0.15), (0.8, 0.15)], [(0, 1), (1, 2), (2, 3), (3, 0), (2, 4)]),
+    "wedge, touching": ([(-0.5, -0.15), (0.7, 0.0), (-0.5, 0.15)], [(0, 2), (2, 1), (1, 0)]),     # at the sharp edge, the second point
 }
 PLIES = {"isotropic": lambda rng: [0.0], "off-axis": lambda rng: [rng.choice([10.0, 25.0, 45.0, -30.0])],
          "unsymmetric": lambda rng: list(rng.choice([0.0, 20.0, 45.0, -60.0, 90.0], 2)), "balanced": lambda rng: [30.0, -30.0, -30.0, 30.0]}
 
 
-def _analysis(points, walls, stacks, offsets, junctions="points", n_sub=1):
-    """``walls`` as ``(start, end, laminate)`` and ``stacks`` as ``(card, thickness, angles)``, offsets in thicknesses."""
+def _analysis(points, walls, stacks, offsets, junctions="points", n_sub=1, edges=()):
+    """``walls`` as ``(start, end, laminate)`` and ``stacks`` as ``(card, thickness, angles)``, offsets in thicknesses. ``edges``: where skins
+    touch, a point or a pair of them."""
     laminates = {k + 1: WallLaminate([make_ply(card, t / len(plies), a) for a in plies], offset=f * t)
                  for k, ((card, t, plies), f) in enumerate(zip(stacks, offsets))}
     section = MidlineGeometry({i + 1: tuple(p) for i, p in enumerate(points)},
-                              [MidlineWall(i + 1, a + 1, b + 1, k + 1) for i, (a, b, k) in enumerate(walls)])
+                              [MidlineWall(i + 1, a + 1, b + 1, k + 1) for i, (a, b, k) in enumerate(walls)],
+                              touching=TouchingSkins(tuple((e[0] + 1, e[1] + 1) if isinstance(e, tuple) else e + 1 for e in edges)) if edges else None)
     return ThinWalledSectionAnalysis(section, laminates, junctions=junctions, hoop="restrained", n_sub=n_sub)
 
 
@@ -57,13 +63,17 @@ def _random(seed, shape, plies, junctions="points", offsets=(0.0, 0.0, 0.5, -0.5
     then not in equilibrium."""
     if junctions == "faces":
         offsets = (0.5, -0.5, 1.0, 0.25)
+    if "touching" in shape:                                       # laminates that reach into the wedge
+        offsets = [f for f in offsets if f < 0.5]
     rng = np.random.default_rng([seed, sorted(SHAPES).index(shape), sorted(PLIES).index(plies)])
     points, walls = SHAPES[shape]
     points = [np.array(p) + rng.uniform(-0.03, 0.03, 2) for p in points]
     stacks = [(ALUMINIUM if plies == "isotropic" else (CARBON, GLASS)[int(rng.integers(2))], rng.uniform(0.002, 0.03), PLIES[plies](rng))
               for _ in range(4)]
-    return _analysis(points, [(a, b, i % 4) for i, (a, b) in enumerate(walls)], stacks, rng.choice(offsets, 4), junctions,
-                     int(rng.integers(1, 3)))
+    an = _analysis(points, [(a, b, i % 4) for i, (a, b) in enumerate(walls)], stacks, rng.choice(offsets, 4), junctions,
+                   int(rng.integers(1, 3)), (1,) if "touching" in shape else ())
+    assert bool(an._contacts) == ("touching" in shape)
+    return an
 
 
 def _scaled(K, ref=None):
@@ -158,6 +168,21 @@ def test_the_energy_is_never_negative(shape, plies, junctions):
         assert np.linalg.eigvalsh(_scaled(modes.stiffness(*size)))[0] > -1e-9
 
 
+@every_section
+@every_ply
+@every_shape
+def test_the_shear_lag_fields_fade_by_themselves(shape, plies, junctions):
+    """They share no energy, and each fades at its eigenvalue: the modes and the section stiffness count the same points, those
+    where skins touch and the buried ends that slip among them."""
+    modes = CrossSectionModes(_random(1, shape, plies, junctions))
+    n, q = min(3, modes.n_shear_modes), modes.n_warping(0)
+    K, p = modes.stiffness(0, n), q + n
+    growth, lag = (K[i:i + p, i:i + p][q:, q:] for i in (6, 6 + p))
+    for block in (growth, lag):
+        np.testing.assert_allclose(_scaled(block), np.eye(n), atol=1e-6)
+    np.testing.assert_allclose(np.diag(lag), modes.warping_eigenvalues[q:p] * np.diag(growth), rtol=1e-6)
+
+
 @every_ply
 @every_shape
 def test_the_axes_do_not_matter(shape, plies):
@@ -165,7 +190,7 @@ def test_the_axes_do_not_matter(shape, plies):
     one = _random(3, shape, plies)
     R = np.array([[np.cos(1.1), -np.sin(1.1)], [np.sin(1.1), np.cos(1.1)]])
     moved = ThinWalledSectionAnalysis(MidlineGeometry({i: tuple(R @ np.array(p) + [2.0, -3.0]) for i, p in one.section.points.items()},
-                                                      one.section.walls), one.laminates, hoop="restrained", n_sub=one.n_sub)
+                                                      one.section.walls, touching=one.section.touching), one.laminates, hoop="restrained", n_sub=one.n_sub)
     here, there = (np.vstack([g.Z for g in an._gauss_points]) for an in (one, moved))
     turn = np.linalg.lstsq(there, here, rcond=None)[0]                                    # the beam strains about the other axes
     (K, p), (other, q) = ((m.stiffness(0, 0), m.n_warping(0)) for m in map(CrossSectionModes, (one, moved)))
@@ -336,12 +361,64 @@ def test_an_i_beam_twists_as_a_benscoter_beam(wall):
     assert _torque(CrossSectionModes(an).stiffness(0, 0), 0, 2.0, False)[0] == pytest.approx(benscoter, rel=0.12 * wall**2 + 1e-8)
 
 
+def _blunt_wedge(off, thickness, plies, size=1.0):
+    """A wedge whose skins touch ahead of its short base. ``off``: the skins' offset in thicknesses, the lines moved so that the body stays."""
+    walls, ends = [(0, 3, 1), (3, 2, 0), (2, 1, 1), (1, 0, 0)], []
+    points = size * np.array([(-0.5, -0.15), (0.7, -0.005), (0.7, 0.005), (-0.5, 0.15)])
+    for n, p in enumerate(points):                             # to where the lines of its walls meet
+        there = [((points[b] - points[a]) / np.linalg.norm(points[b] - points[a]), k) for a, b, k in walls if n in (a, b)]
+        ends.append(p + np.linalg.solve([[-t[1], t[0]] for t, _ in there], [-off * thickness if k == 0 else 0.0 for _, k in there]))
+    an = _analysis(ends, walls, [(CARBON, thickness, plies), (CARBON, 0.004, plies)], (off, 0.0), "faces" if off else "points", edges=((1, 2),))
+    assert an._contacts
+    return CrossSectionModes(an)
+
+
+@pytest.mark.parametrize("taper", [False, True])
+@pytest.mark.parametrize("plies", [(0.0,), (45.0, -20.0)])
+def test_skins_that_touch_lag_alike_on_any_lines(plies, taper):
+    """The tip of a short clamped wedge, 12 mm skins drawn on their middle and on their outer faces, straight or smaller by a fifth per
+    metre. Without the shear across the skins it moves 1 to 7 %. The line across runs between the skins' lines, not their faces: 3e-3."""
+    def section(off, x=0.0):
+        return _blunt_wedge(off, 0.012 * (1.0 - 0.5 * x), plies, 1.0 - 0.2 * x)
+
+    ref, tip = (_cantilever([TaperedCrossSectionModes([section(off, k * 0.02) for k in range(-2, 3)], 0.02).stiffness(0) if taper
+                             else section(off).stiffness(0)] * 40, 0.6) for off in (0.0, -0.5))
+    np.testing.assert_allclose(_scaled(tip, ref), _scaled(ref), rtol=0, atol=3e-3)
+
+
+@pytest.mark.parametrize("n_shear", [0, 2])
+@pytest.mark.parametrize("kind, h", [("thickness", 1e-6), ("angle", 0.01)])
+def test_the_layup_derivative_where_skins_touch(kind, h, n_shear):
+    """Numerics: against rebuilt sections, of what does not hang on the fields' basis: the stiffness with the warping free, and with
+    ``b'`` held at zero. A ply moves how far the skins touch, 7 mm here, which
+    the derivative takes by a difference of its own: 1e-6."""
+    parameter, base = LayupParameter(1, 1, kind), _blunt_wedge(0.0, 0.012, (45.0, -20.0))
+
+    def values(modes, dK=None):
+        K, p = modes.stiffness(0, n_shear), modes.n_warping(n_shear)
+        for kept in (np.arange(len(K)), np.r_[:6, 6 + p:6 + 2 * p]):
+            A = K[np.ix_(kept, kept)]
+            T = np.vstack([np.eye(6), -np.linalg.solve(A[6:, 6:], A[6:, :6])])
+            yield T.T @ (A if dK is None else dK[np.ix_(kept, kept)]) @ T
+
+    def rebuilt(step):
+        an = base.analysis
+        return CrossSectionModes(ThinWalledSectionAnalysis(an.section, {**an.laminates, 1: an.laminates[1].with_ply_change(1, kind, step)},
+                                                           junctions=an.junctions, hoop="restrained"))
+
+    dK = _engine_gbt_section_derivative(base, _engine_section_derivative(base.analysis, parameter), 0, n_shear)[0]
+    changed = [list(values(rebuilt(k * h))) for k in (-2, -1, 1, 2)]
+    for i, (got, ref) in enumerate(zip(values(base, dK), values(base))):
+        want = (changed[0][i] - 8.0 * changed[1][i] + 8.0 * changed[2][i] - changed[3][i]) / (12.0 * h)
+        np.testing.assert_allclose(_scaled(got, ref), _scaled(want, ref), rtol=0, atol=1e-6 * np.abs(_scaled(want, ref)).max())
+
+
 # ---------------------------------------------------------------------------- sections that change along the beam
 def _stations(one, move, step=0.05):
     """Five stations about ``one``, whose points go to ``move(point, x)``."""
     return TaperedCrossSectionModes([CrossSectionModes(ThinWalledSectionAnalysis(
-        MidlineGeometry({i: tuple(move(np.array(p), k * step)) for i, p in one.section.points.items()}, one.section.walls), one.laminates,
-        junctions=one.junctions, hoop="restrained", n_sub=one.n_sub)) for k in (-2, -1, 0, 1, 2)], step)
+        MidlineGeometry({i: tuple(move(np.array(p), k * step)) for i, p in one.section.points.items()}, one.section.walls, touching=one.section.touching),
+        one.laminates, junctions=one.junctions, hoop="restrained", n_sub=one.n_sub)) for k in (-2, -1, 0, 1, 2)], step)
 
 
 def _shrink(p, x):
@@ -350,7 +427,7 @@ def _shrink(p, x):
 
 @every_section
 @every_ply
-@pytest.mark.parametrize("shape", ["box", "L", "Z", "two cells"])
+@pytest.mark.parametrize("shape", ["box", "L", "Z", "two cells", "wedge, touching"])
 def test_equal_stations_and_steady_tapers(shape, plies, junctions):
     """Five equal stations are a straight beam, to round-off. A section that shrinks 0.2 per metre has no negative energy."""
     one = _random(5, shape, plies, junctions)
@@ -361,7 +438,7 @@ def test_equal_stations_and_steady_tapers(shape, plies, junctions):
 
 
 @pytest.mark.parametrize("plies", ["off-axis", "unsymmetric"])
-@pytest.mark.parametrize("shape", ["box", "L", "T", "I", "Z", "two cells"])
+@pytest.mark.parametrize("shape", ["box", "L", "T", "I", "Z", "two cells", "wedge, touching"])
 def test_a_tapered_section_does_not_hang_on_the_free_constant(monkeypatch, shape, plies):
     """What is left to the beam's shear strains is a field up to a constant. Where the change of its average is left out,
     the held stiffness moves by up to 1e-3 with that constant. The bound is the solves' round-off."""

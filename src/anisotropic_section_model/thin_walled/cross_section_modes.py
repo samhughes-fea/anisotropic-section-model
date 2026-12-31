@@ -627,10 +627,10 @@ class CrossSectionModes:
                 law, b = self._laws[e["wall"].laminate_id], H[:, 6 + p:]
                 K += g.weight * H.T @ (law @ H[:, some])
                 own += g.weight * np.sum(b * (law @ b), axis=0)
-            for g in self.analysis._foot_points:
-                slip = self._warping_lag.end_slip(g, Om)
-                K += g.weight * g.K[1, 1] * np.outer(slip, slip[some])
-                own += g.weight * g.K[1, 1] * slip[6 + p:]**2
+            slips = [(g.weight * g.K[1, 1], self._warping_lag.end_slip(g, Om)) for g in self.analysis._foot_points]
+            for w, h in slips + self._contact_rows(Om):
+                K += w * np.outer(h, h[some])
+                own += w * h[6 + p:]**2
             return K, own
 
         def condensed(K, C):
@@ -714,7 +714,14 @@ class CrossSectionModes:
         for g in self.analysis._foot_points:      # the buried ends that slip (thin_walled.junctions)
             slip = self._warping_lag.end_slip(g, Om)
             K[:o_b, :o_b] += g.weight * g.K[1, 1] * np.outer(slip, slip)
+        for w, h in self._contact_rows(Om):       # skins that touch (thin_walled.skin_contact)
+            K[:o_b, :o_b] += w * np.outer(h, h)
         return 0.5 * (K + K.T)
+
+    def _contact_rows(self, Om: npt.NDArray[np.float64]) -> List[Tuple[float, npt.NDArray[np.float64]]]:
+        """Where skins touch (``thin_walled.skin_contact``): ``(weight, h)`` per point, the shear across ``h`` (6 + 2p,) per
+        ``[psi6, b', b]``. The distortional modes slide there freely: their warping has no shear of its own to give."""
+        return [(float(g.weight * g.K[1, 1]), self._warping_lag.wall_strains(g, Om)[1]) for g in self.analysis._contact_points]
 
     def _strain_map(self, g, X, Om) -> Tuple[npt.NDArray[np.float64], Dict]:
         """``H`` (5, 6 + 2p + 3m): GBT wall strains per strain of ``stiffness`` at a section point."""

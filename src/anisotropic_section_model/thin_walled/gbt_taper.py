@@ -448,6 +448,10 @@ class TaperedCrossSectionModes:
                 if dof in slips:
                     row[o_a + 2 * m:] += g.B_local[1, j] * slips[dof]
             K += g.weight * g.K[1, 1] * np.outer(row, row)
+        for g in cm.analysis._contact_points:                       # skins that touch
+            row = lag.answer_strains(g)[1] @ moved
+            row[:o_a] += lag.wall_strains(g, Om)[1]
+            K += g.weight * g.K[1, 1] * np.outer(row, row)
         return 0.5 * (K + K.T)
 
     def _link_rates(self) -> Dict[int, List[Tuple[int, _Array, _Array]]]:

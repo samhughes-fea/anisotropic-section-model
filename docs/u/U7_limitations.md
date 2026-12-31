@@ -87,9 +87,9 @@
   on a 1.2 m x 0.4 m sandwich box with a 10 to 40 mm core, and alike on solid laminates of the same thickness. The laminates then do not
   meet at the corners. Draw the lines on the mid-planes, or use `junctions="faces"`: both are within 1 % of the 2D section
   (`tests/test_sandwich_box_torsion.py`, #591).
-- **Trailing edges of thin walls.** Where the two skins touch, thin walls are too soft in torsion and
-  flapwise shear, by 0.5 to 3.4 % and 0.9 to 6 % on sections of skins alone ([V16](../v/V16_trailing_edge.md),
-  D6 TW-011). Use the solid section where the shear centre matters. `bond_laminate=` is for the
+- **Trailing edges of thin walls.** Shear flow crosses between skins that touch in thin-walled sections (R1 section
+  3.10), but not yet in shear-deformable walls (`solid.WallMesh`), which are 4 % too soft in torsion on a section of
+  skins alone ([V16](../v/V16_trailing_edge.md), D6 TW-011). `bond_laminate=` is for the
   thin-walled section only: the kernel's mesh has the skins' plies in its bond.
 - **Where the thin-walled engine is good enough.** Measured against the solid section on
   the same walls ([example 40](../../examples/40_thin_walled_range_of_use/)), it is within

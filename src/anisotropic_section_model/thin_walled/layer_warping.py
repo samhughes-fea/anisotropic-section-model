@@ -31,6 +31,7 @@ def layer_shears(an, law: Optional[Callable[[Any], _Array]] = None) -> _Array:
     """``A`` (n_dof, 3), the warping that takes the lines to their walls' layers per ``[gamma_xy, gamma_xz, phi]``:
     ``min int A_66 (A_s - arm + (B_66 / A_66) [0, 0, 1])^2 ds``, with the slip of the buried ends.
 
+    The lines across skins that touch (``skin_contact``) have no layer to take the field to.
     ``law(g)`` gives the wall law (4, 4) at a wall point in place of ``g.K``. A complex one is an infinitesimal step.
     """
     from anisotropic_section_model.thin_walled.section_analysis import _scatter, _solve

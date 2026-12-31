@@ -134,7 +134,10 @@ def tapered(lams):
         z_owner = zs[max(i, 1) - 1]
         owned = BladeGeometry(stations, "2D-F-LE-0R", SKIN_T, float(cap_t(z_owner)), 0.004,
                               web_offsets=(0.3, 0.75), pitch_axis=0.3, trailing_edge="pinch")
-        direct = ThinWalledSection.from_geometry(owned.section_at(float(z)), by_kind(lams, cap=cap(z_owner)))
+        # A shell mesh does not say where its two skins touch, so its section has no shear flow
+        # across the trailing edge (R1 section 3.10): "omit" leaves it out of the direct one too.
+        direct = ThinWalledSection.from_geometry(owned.section_at(float(z)), by_kind(lams, cap=cap(z_owner)),
+                                                 trailing_edge_bond="omit")
         meshed = ThinWalledSection.from_blade_mesh(blade, z=float(z))
         for name, sec in (("geometry", direct), ("mesh", meshed)):
             for k, v in section_numbers(sec).items():

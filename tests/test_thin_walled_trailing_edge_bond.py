@@ -101,13 +101,16 @@ def test_a_medial_cut_gets_bond_walls_aft_of_the_trailing_edge_vertex(medial):
     assert np.min(np.linalg.norm(vertex - np.asarray(branch.points)[0, :2], axis=1)) < 1e-12
 
 
-def test_omit_is_the_section_without_the_rule_and_a_pinched_cut_is_unchanged(medial, pinch):
+def test_omit_is_the_section_without_the_rule_and_a_pinched_cut_keeps_its_walls(medial, pinch):
     lams = by_kind(LCM)
     omitted = ThinWalledSection.from_geometry(medial, lams, trailing_edge_bond="omit")
     assert all(w.name != BOND_KIND for w in omitted.walls)
-    assert _numbers(omitted) == pytest.approx(_numbers(ThinWalledSection.from_geometry(pinch, lams)), rel=1e-12)
-    assert _numbers(ThinWalledSection.from_geometry(pinch, lams, trailing_edge_bond="pressed")) == pytest.approx(
-        _numbers(ThinWalledSection.from_geometry(pinch, lams, trailing_edge_bond="omit")), rel=1e-12)
+    plain = ThinWalledSection.from_geometry(pinch, lams, trailing_edge_bond="omit")
+    assert _numbers(omitted) == pytest.approx(_numbers(plain), rel=1e-12)
+    # the rule gives a pinched cut no bond and no pressed skins, only shear flow across where its skins touch
+    pressed = ThinWalledSection.from_geometry(pinch, lams)
+    assert [w.laminate.thickness for w in pressed.walls] == [w.laminate.thickness for w in plain.walls]
+    assert pressed.geometry.touching is not None and plain.geometry.touching is None
     with pytest.raises(ValueError):
         ThinWalledSection.from_geometry(medial, lams, trailing_edge_bond="clipped")
 
