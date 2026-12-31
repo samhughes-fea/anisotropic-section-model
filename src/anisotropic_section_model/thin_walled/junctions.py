@@ -76,7 +76,7 @@ MIN_SINE = 0.3
 #: the least part of a wall's length that its ends leave
 ROOM = 0.2
 #: a web is named where its feet take more than this part of its shear stiffness (``webs_on_foam``)
-_LOST = 0.5
+_LOST = 0.3
 #: a ply is foam if another of the wall's is this many times stiffer in shear through the thickness; a ply that is stiffer
 #: than the foam by as much spreads a web's shear flow along the wall
 _SPREADS = 10.0
@@ -699,7 +699,7 @@ def webs_on_foam(section, laminates: Mapping[int, WallLaminate], lines: Optional
     """The webs that land on foam with most of the wall's glass beyond it, ``{wall id: part}`` (D6 TW-016).
 
     The shear flow of such a web crosses the foam under its feet and slips there. ``part`` is how much of the web's shear stiffness
-    that takes (R2 (R2.38)); webs that lose less than half are left out. ``ThinWalledSectionAnalysis``, and ``solid.WallMesh`` with rigid
+    that takes (R2 (R2.38)); webs that lose less than 30 % are left out. ``ThinWalledSectionAnalysis``, and ``solid.WallMesh`` with rigid
     corners, leave the slip out and are too stiff in torsion and in shear along the web.
 
     ``section`` is a ``MidlineGeometry`` and ``laminates`` its walls' laminates by id. ``lines`` and ``far`` are the curved

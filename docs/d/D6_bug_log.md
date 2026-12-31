@@ -23,8 +23,9 @@ requests.
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-018](#tw-018) | thin-walled | `pressure(fill=)` read the skin's stresses up to 62 % too low at the foot of a web thicker than the skin | Fixed | #674 | Unreleased |
+| [TW-019](#tw-019) | thin-walled | Foam in the cells is missing from the walls' stresses under section forces: up to 11 % too low beside a web, webs up to 27 % too high | Open, way round tested | #681 | – |
 | [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
-| [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
+| [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returned round-off instead of an error | Fixed | #680 | Unreleased |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
 | [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
@@ -403,6 +404,33 @@ each piece by nature, and the least element of the GBT frame is measured against
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
 
+### TW-019
+
+**Status:** Open, found 2026-12-30 ([#679](https://github.com/samhughes-fea/anisotropic-section-model/issues/679)). The way round is documented and tested (#681).
+
+**Affected versions.** Every version with thin walls; 280e862 and 1379b7b were run. The 2D mesh with the foam in it is right.
+
+**Symptom.** Thin walls leave out foam that fills the cells, and say nothing, since the section does not hold it. Largest ply exposure over the 2D section's,
+on a made-up aerofoil of 1 m chord with 8 mm glass skins, two webs, solid carbon caps and foam with a shear modulus of 50 MPa, and the same with the way round (strips 30 mm apart):
+
+| Load | Tail skin | with strips | Front web | with strips | Rear web | with strips |
+|---|---|---|---|---|---|---|
+| Torque | -10 % | +1 % | +7 % | +2 % | +27 % | +4 % |
+| Combined | -11 % | 0 % | +11 % | +2 % | +23 % | +3 % |
+
+Flapwise shear stiffness is 12.7 % too low and torsion 3.7 %.
+
+**Root cause.** The foam carries shear along the depth. It hands it to the skin near a web and takes it off the skin further away, so the skin's shear flow is not even along a cell.
+`pressure(fill=)` has the foam under pressure only.
+
+**Way round.** Walls of foam from skin to skin, as thick as they are apart (U9). They leave out the foam's shear along the chord. Peaks at the webs' feet stay outside the walls' theory.
+
+**Similar code.** GBT and Benscoter sections take the same walls and leave the foam out too; not run with strips.
+
+**Why the tests missed it.** The foam checks of #665 and #674 are under pressure.
+
+**Check.** `tests/test_foam_fill.py::test_foam_drawn_as_strips_carries_its_shear_under_section_forces`.
+
 ### TW-018
 
 **Status:** Fixed in #674, found 2026-12-30 ([#673](https://github.com/samhughes-fea/anisotropic-section-model/issues/673)) by comparing the foam fill of #665 with the 2D section.
@@ -496,7 +524,8 @@ section point, so its first piece is still a chord. It is now left at the point,
 
 ### TW-016
 
-**Status:** Open, found 2026-12-30 ([#643](https://github.com/samhughes-fea/anisotropic-section-model/issues/643)). A warning names such webs (#648).
+**Status:** Open, found 2026-12-30 ([#643](https://github.com/samhughes-fea/anisotropic-section-model/issues/643)). A warning names such webs (#648), since #682
+also where a thin layer of glass lies under the web: from 30 % of its shear stiffness lost, not 50 %. With 2 mm of the skin's 6 mm of glass under it, a box was 11 % too stiff in shear along the web and no web was named.
 
 **Affected versions.** 0.20.0, 0.22.0, 0.24.0 and 0.25.0, all run, the same number in each. `ThinWalledSectionAnalysis` with either `junctions=`, and `WallMesh` with rigid corners, its default. With `corners="straining"`
 0.24.0 and 0.25.0 had it too; the joints' law of #573 cures it. The 2D mesh is not affected.
@@ -533,7 +562,7 @@ caps' foam, thin walls are 83 % too stiff in torsion against the 2D mesh.
 
 ### TW-014
 
-**Status:** Open, found 2026-12-29 ([#630](https://github.com/samhughes-fea/anisotropic-section-model/issues/630)).
+**Status:** Fixed in #680, found 2026-12-29 ([#630](https://github.com/samhughes-fea/anisotropic-section-model/issues/630)).
 
 **Affected versions.** 0.21.0, the first release with `initial_curvature` on thin walls, to 0.25.0 and main.
 
@@ -549,6 +578,15 @@ agree with the 2D section within 2 %.
 **Root cause.** The check of the straight 6 × 6 (`_straight_stiffness`) is not made on the curved one.
 
 **Why the tests missed it.** The curved solve is tested on boxes, I-sections and tubes.
+
+**Fix.** `initial_curvature` refuses a section whose walls are all on one line, to 1e-6 rad, for either `hoop`. The straight section is as
+before. No other result changes.
+
+**Stored results.** None.
+
+**Similar code.** Shear-deformable walls (`WallMesh`) and the 2D mesh carry shear across the line.
+
+**Check.** `tests/test_thin_walled_initial_curvature.py::test_walls_on_one_line_are_refused`, which also solves a line bent by 1 mm.
 
 ### TW-013
 

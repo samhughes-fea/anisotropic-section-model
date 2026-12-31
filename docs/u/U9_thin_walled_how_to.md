@@ -216,6 +216,19 @@ for cell in section.pressure(5.0e2, fill=foam).response.fill_stresses():
 
 They are the pressure's alone. Section forces add `E_foam` times their axial strain along the beam. The largest shear is up to 11 % low.
 
+**The foam also carries shear** under section forces, and the walls do not know it (D6 TW-019). Add it as walls of foam from skin to skin, each as thick as
+they are apart, so that together they fill the cell:
+
+```python
+from laminate_constitutive_model import Laminate, Ply
+strips = [Wall(lower, upper, Laminate([Ply(FOAM_CARD, spacing, 0.0)]), f"foam {lower}") for lower, upper in pairs]   # section points above each other
+filled = ThinWalledSection(section.points, [*section.walls, *strips])
+check = SectionStrength.from_thin_walled(filled)       # for the section forces; leave the strips out of the result
+```
+
+On a made-up aerofoil with strips 30 to 60 mm apart the exposures of skins and webs are then within 6 % of the 2D section's, but for webs that carry next to nothing. Take pressure on the section
+without strips (`fill=`), or the foam counts twice.
+
 For stresses inside a corner or at a web's foot, and for the beam strains of
 unbalanced off-axis walls under pressure, use a 2D mesh and `SectionLoads`.
 
