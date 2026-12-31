@@ -72,18 +72,20 @@ class TaperedWalls:
     Parameters
     ----------
     analysis : ThinWalledSectionAnalysis
-        A straight section with ``hoop="deformable"`` and walls that end at the section points.
+        A straight section with ``hoop="deformable"``. With ``junctions="faces"`` the slopes are still those of the section
+        points as given; the walls' faces follow them.
     slopes : mapping int -> (float, float)
         ``(dy/dx, dz/dx)`` of every section point, from ``wall_slopes`` or by hand. They are linear along a wall.
     """
 
     def __init__(self, analysis: "ThinWalledSectionAnalysis", slopes: Mapping[int, Sequence[float]]) -> None:
+        from anisotropic_section_model.thin_walled.junctions import shared_joints
         from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis, _solve
 
         analysis._require_straight("the taper of the walls")
-        if not analysis.deformable or getattr(analysis, "junctions", "points") != "points":
-            raise NotImplementedError('the taper of the walls needs hoop="deformable" and junctions="points"')
-        sec = analysis.section
+        if not analysis.deformable:
+            raise NotImplementedError('the taper of the walls needs hoop="deformable"')
+        sec = analysis._drawn
         if set(slopes) != set(sec.points):
             raise ValueError(f"slopes are for points {sorted(slopes)}, the section has {sorted(sec.points)}")
         self.analysis = analysis
@@ -96,11 +98,16 @@ class TaperedWalls:
         size = float(np.ptp(np.array(list(sec.points.values())), axis=0).max())
         self._step = d = _STEP * size / fastest
 
+        joints = None
+        if analysis.junctions == "faces":                      # both sides keep this section's joints
+            joints = analysis._shared or shared_joints([(sec, analysis.laminates)], 0)
+
         def beside(x: float) -> "ThinWalledSectionAnalysis":
             points = {p: (float(at[0] + x * self.slopes[p][0]), float(at[1] + x * self.slopes[p][1]))
                       for p, at in sec.points.items()}
-            return ThinWalledSectionAnalysis(MidlineGeometry(points, sec.walls), analysis.laminates,
-                                             n_sub=analysis.n_sub, hoop=analysis.hoop)
+            side = ThinWalledSectionAnalysis(MidlineGeometry(points, sec.walls), analysis.laminates,
+                                             n_sub=analysis.n_sub, hoop=analysis.hoop, junctions=analysis.junctions)
+            return side if joints is None else side._joined_as(joints, analysis)
 
         self._sides = (beside(-d), beside(d))
         self._beam_rate = (self._sides[1]._solution["P0"] - self._sides[0]._solution["P0"]) / (2.0 * d)
@@ -172,12 +179,16 @@ class TaperedWalls:
             e0 = self._prismatic(an, g)
             self._cache[key] = (e0, e0 @ T_RATE)
             return self._cache[key]
-        w = an.section.wall(wall_id)
-        length = an.section.length(w)
-        before, after = (side.point_at(wall_id, s / length * side.section.length(w)).law for side in self._sides)
+        # the lines beside the section run through the same place in the same element: a wall that ends at a face
+        # does not grow in proportion to the distance between its section points
+        ends = [np.asarray(q.element_ends(wall_id)) for q in (self._sides[0], an, self._sides[1])]
+        before, after = (side.point_at(wall_id, float(np.interp(s, ends[1], at))).law
+                         for side, at in zip(self._sides, (ends[0], ends[2])))
         e0, more, a, _, _ = self._explicit(g, before, after)
         e = e0 + more + g.Z @ self._psi + g.warping_strains(self._w[g.dofs]) + a * _TURN @ e0
-        widening = float((self.slopes[w.end] - self.slopes[w.start]) @ an.section.tangent(w)) / length
+        k = int(np.clip(np.searchsorted(ends[1], s, side="right"), 1, len(ends[1]) - 1))
+        sizes = [at[k] - at[k - 1] for at in ends]
+        widening = float((sizes[2] - sizes[0]) / (2.0 * self._step * sizes[1]))
         rate = (self._prismatic(self._sides[1], after) - self._prismatic(self._sides[0], before)) / (2.0 * self._step)
         self._cache[key] = (e, e0 @ T_RATE + rate + widening * e0)
         return self._cache[key]

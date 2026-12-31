@@ -417,6 +417,13 @@ rates are central differences between the sections a small step to either side, 
 The strains are given on the lines that the points follow. The plies' interlaminar stresses need the rate of the strains along those lines,
 plus $a'_s\,\mathbf e_0$ where the lines close up or spread: $N_x' + a'_s N_x + \partial_s N_{xs} = 0$.
 
+**Webs in thick caps.** With `junctions="faces"` ([R2](R2_coupled_thin_walled.md) section 3.11) the slopes are those of the section points as
+given. The sections to either side keep the station's joints, and the rates are taken at the same place in the same element, because a wall that ends
+at a face does not grow in proportion to the distance between its points. On a 1.0 m x 0.25 m box with two webs in 50 mm caps, whose depth
+falls by 2 % per metre, the shear flows in the webs are within 1.1 % of the 2D section's under each shear force, moment and torque.
+Walls that run to the points have 3 to 12 % too little. At 10 % per metre the first order is too coarse on so wide a box: the walls and the 2D
+solve differ by up to 11 % in a web under a shear force and 33 % under a torque, with either joints, and which is nearer is not known.
+
 **Pretwist.** Slopes taken between cuts of a pretwisted beam, both in the same fixed axes, hold $k\,(-z, y)$ as well as the taper. For the wall strains that is
 right: the section forces are given, and the helical lines carry their part of them once. On uniform boxes that only turn, the shear
 stresses are within 0.4 to 1.4 % of the 2D section solved on its pretwisted beam at 0.1 rad/m for one cell, and within 0.5 % at 0.02 rad/m, and 6 % at 0.1, for
@@ -484,8 +491,8 @@ call is refused, since it would add the coupling again (D6 SA-002).
 - The solved taper needs the section to change slowly against its end effects, and warns where it does not
   (section 3.9). (R9.4) is up to 28 % off a shell on the steepest tubes that keep their shape; how much it
   changes the result says more about its error than the slope does.
-- The tapered walls (section 3.10) are first order in the slopes, for straight sections with `hoop="deformable"` and
-  `junctions="points"`, and have no layup derivatives. The walls' laminates do not change along the beam. They were compared with the 2D
+- The tapered walls (section 3.10) are first order in the slopes, for straight sections with `hoop="deformable"`,
+  and have no layup derivatives. Thick caps under webs need `junctions="faces"`. The walls' laminates do not change along the beam. They were compared with the 2D
   section up to 0.1 per metre; beyond that, on a thin section with nothing to hold its shape, section 3.9 applies to them
   too. The strains of a superposed pressure or temperature stay those of the uniform beam. The section's stiffness is not changed.
 - With `taper_order=2` the Benscoter data, the spectrum's rates (R13 section 6d) and the
@@ -524,7 +531,7 @@ an independent 3D hex8 model of the whole body.
 
 `tests/test_tapered_walls.py` checks the tapered walls (section 3.10): $V - M\,h'/h$ in the webs of a box, the balance of all six forces
 under any slopes and of each strip of wall, that lines sliding along the walls or winding round a tube change no stress, and the shear
-stresses against the 2D section.
+stresses against the 2D section, also of webs that stand in thick caps.
 
 `tests/test_taper_too_fast.py` checks the warning of section 3.9 at both orders, that a slow taper and a section that
 only turns and moves do not raise it, and the slowest decay rate against the section's spectrum.
