@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0021",
+  "module": "src/anisotropic_section_model/solid/compare.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.compare",
+          "anisotropic_section_model.solid.compare.StationComparison",
+          "anisotropic_section_model.solid.compare.StationComparison.as_dict",
+          "anisotropic_section_model.solid.compare.TermComparison",
+          "anisotropic_section_model.solid.compare.TermComparison.as_dict",
+          "anisotropic_section_model.solid.compare.compare_analyses",
+          "anisotropic_section_model.solid.compare.compare_thick_stations",
+          "anisotropic_section_model.solid.compare.named_stiffness",
+          "anisotropic_section_model.solid.compare.published_from_record"
+        ],
+        "coverage": 0.324,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/compare.py, max_tokens=8000)",
+    "bundle_hash": "sha256:3d5fa600c0614dc82ff2bbf79399b5c61c7293a738ba9c4ac970d90974c63b6c",
+    "tokens": 2432,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

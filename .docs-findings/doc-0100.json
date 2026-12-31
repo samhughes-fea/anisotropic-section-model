@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0100",
+  "module": "src/anisotropic_section_model/section_analysis.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R17_section_dynamics.md)",
+      "result": {
+        "doc": "docs/r/R17_section_dynamics.md",
+        "broken": [
+          {
+            "ref": "ModeBasis.geometric",
+            "line": 311
+          },
+          {
+            "ref": "solid.section_dynamics.prestress_stiffness",
+            "line": 341
+          },
+          {
+            "ref": "ModeBasis.geometric",
+            "line": 341
+          },
+          {
+            "ref": "solid.section_dynamics.mass_blocks",
+            "line": 342
+          },
+          {
+            "ref": "ModeBasis.mass_blocks",
+            "line": 342
+          },
+          {
+            "ref": "SpectralMode.propagating",
+            "line": 345
+          },
+          {
+            "ref": "ModeBasis.cut_on",
+            "line": 346
+          },
+          {
+            "ref": "solid.section_dynamics.prestress_operators",
+            "line": 347
+          },
+          {
+            "ref": "solid.section_dynamics.mode_stresses",
+            "line": 348
+          },
+          {
+            "ref": "ModeBasis.geometric_tensor",
+            "line": 348
+          },
+          {
+            "ref": "solid.section_dynamics.load_operator",
+            "line": 349
+          },
+          {
+            "ref": "WallMesh.with_thickening",
+            "line": 349
+          },
+          {
+            "ref": "mode_basis.geometric",
+            "line": 350
+          },
+          {
+            "ref": "mode_basis.cut_on",
+            "line": 350
+          },
+          {
+            "ref": "mode_basis.geometric_tensor",
+            "line": 350
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R17_section_dynamics.md#L311"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/section_analysis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:d545fb045b74c0189ed8fc110f15995778c8b74bce98d9206fcc95206d1525d8",
+    "tokens": 5923,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

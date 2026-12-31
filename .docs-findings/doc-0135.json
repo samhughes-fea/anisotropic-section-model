@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0135",
+  "module": "src/anisotropic_section_model/external/run_opensg.py",
+  "domain": "documentation",
+  "subclass": "opaque_name",
+  "detected_by": "detector:naming@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "summary_source(nodes)",
+      "result": {
+        "nodes": [
+          {
+            "id": "anisotropic_section_model.external.run_opensg.main",
+            "summary_source": "docstring"
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/external/run_opensg.py, max_tokens=8000)",
+    "bundle_hash": "sha256:32ad4f00d8a2bfb9c68e6ec704eeea395952c40884633fb9ddfc390c5472017d",
+    "tokens": 414,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "low"
+}

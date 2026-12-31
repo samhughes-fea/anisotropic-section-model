@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0118",
+  "module": "src/anisotropic_section_model/solid/__init__.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/u/U9_thin_walled_how_to.md)",
+      "result": {
+        "doc": "docs/u/U9_thin_walled_how_to.md",
+        "broken": [
+          {
+            "ref": "solid.WallMesh",
+            "line": 39
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/u/U9_thin_walled_how_to.md#L39"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/__init__.py, max_tokens=8000)",
+    "bundle_hash": "sha256:eeaa81e188caec0d1daae73d03c542f12ccf024651692d08f120bb50d6ee41a7",
+    "tokens": 6609,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

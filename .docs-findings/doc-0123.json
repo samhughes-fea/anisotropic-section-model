@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0123",
+  "module": "docs/v/V16_trailing_edge.md",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/v/V16_trailing_edge.md)",
+      "result": {
+        "doc": "docs/v/V16_trailing_edge.md",
+        "broken": [
+          {
+            "ref": "solid.WallMesh",
+            "line": 52
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/v/V16_trailing_edge.md#L52"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src, max_tokens=8000)",
+    "bundle_hash": "sha256:6634e2aa7cf4e46f20836cbd6e7b934ab24e1f08888b420879c2472614a8a6d9",
+    "tokens": 14687
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

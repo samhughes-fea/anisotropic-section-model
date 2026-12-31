@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0049",
+  "module": "src/anisotropic_section_model/solid/wall_joints.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.wall_joints",
+          "anisotropic_section_model.solid.wall_joints.WallJoints",
+          "anisotropic_section_model.solid.wall_joints.WallJoints.angle_stiffness_rates",
+          "anisotropic_section_model.solid.wall_joints.WallJoints.corner_free_strains",
+          "anisotropic_section_model.solid.wall_joints.WallJoints.corner_points",
+          "anisotropic_section_model.solid.wall_joints.WallJoints.loss_neighbours",
+          "anisotropic_section_model.solid.wall_joints.WallJoints.wall_rates",
+          "anisotropic_section_model.solid.wall_joints.WallJoints.with_tilt"
+        ],
+        "coverage": 0.324,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/wall_joints.py, max_tokens=8000)",
+    "bundle_hash": "sha256:1f69ac7fe9f999a5b904a35dcc02a4e25df09537585ee13988d113f7424543d1",
+    "tokens": 5456,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

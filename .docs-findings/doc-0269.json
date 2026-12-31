@@ -1,0 +1,1529 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0269",
+  "module": "src/anisotropic_section_model/thin_walled",
+  "domain": "documentation",
+  "subclass": "directory_cohesion",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "cohesion(src/anisotropic_section_model/thin_walled)",
+      "result": {
+        "cohesion": 0.023,
+        "threshold": 0.2,
+        "pairs": [
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/fields.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "jaccard": 0.14285714285714285
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "jaccard": 0.08333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "jaccard": 0.09090909090909091
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0.06666666666666667
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0.2857142857142857
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0.1
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.09090909090909091
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/cross_section_modes.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/fields.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 1
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.0625
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0.2
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/foam_fill.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0.5
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/from_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0.3333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0.07692307692307693
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.17647058823529413
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/gbt_taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "jaccard": 0.25
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "jaccard": 0.25
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0.1
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.13333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0.2
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0.25
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.14285714285714285
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/hygrothermal_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "jaccard": 0.5
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.14285714285714285
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0.25
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/in_plane.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.07142857142857142
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0.07692307692307693
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.3333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/junctions.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/laminate.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layer_warping.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.2222222222222222
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/layup_sensitivity.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/matched_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "jaccard": 0.0625
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0.2
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/pressure.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0.0625
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/section_analysis.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "jaccard": 0.3333333333333333
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_derivative.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "b": "src/anisotropic_section_model/thin_walled/taper.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/stress_recovery.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/taper.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/tapered_walls.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/thin_walled_geometry.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/trailing_edge_bond.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "b": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/wall_buckling.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          },
+          {
+            "a": "src/anisotropic_section_model/thin_walled/wall_stiffness.py",
+            "b": "src/anisotropic_section_model/thin_walled/warping_lag.py",
+            "jaccard": 0
+          }
+        ]
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/thin_walled, max_tokens=8000)",
+    "bundle_hash": "sha256:79a90544ded4261a9a7c2c99e798f542427931a7c44f7b6de82dc6bc690e6d35",
+    "tokens": 6972
+  },
+  "proposed_resolution": "design_note",
+  "status": "open",
+  "severity": "low"
+}

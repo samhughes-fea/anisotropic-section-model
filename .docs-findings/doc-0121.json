@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0121",
+  "module": "src/anisotropic_section_model/solid/wall_mesh.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/v/V14_shell_reference_cases.md)",
+      "result": {
+        "doc": "docs/v/V14_shell_reference_cases.md",
+        "broken": [
+          {
+            "ref": "solid.WallMesh",
+            "line": 17
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 71
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/v/V14_shell_reference_cases.md#L17"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/wall_mesh.py, max_tokens=8000)",
+    "bundle_hash": "sha256:053d525b19e0c4a4df5821f84a840de0e45354b71637d053e46c72e92f6635cd",
+    "tokens": 4535,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

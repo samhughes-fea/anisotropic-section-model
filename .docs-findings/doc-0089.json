@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0089",
+  "module": "docs/decisions/0011-shear-deformable-walls.md",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/decisions/0011-shear-deformable-walls.md)",
+      "result": {
+        "doc": "docs/decisions/0011-shear-deformable-walls.md",
+        "broken": [
+          {
+            "ref": "solid.WallMesh",
+            "line": 10
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/decisions/0011-shear-deformable-walls.md#L10"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src, max_tokens=8000)",
+    "bundle_hash": "sha256:6634e2aa7cf4e46f20836cbd6e7b934ab24e1f08888b420879c2472614a8a6d9",
+    "tokens": 14687
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

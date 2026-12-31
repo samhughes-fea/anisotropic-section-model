@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0053",
+  "module": "src/anisotropic_section_model/solid/wall_shape.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.wall_shape",
+          "anisotropic_section_model.solid.wall_shape.CornerPoint",
+          "anisotropic_section_model.solid.wall_shape.WallShape",
+          "anisotropic_section_model.solid.wall_shape.WallShape.alpha_at",
+          "anisotropic_section_model.solid.wall_shape.WallShape.axial_modulus",
+          "anisotropic_section_model.solid.wall_shape.WallShape.element_loss_stiffness",
+          "anisotropic_section_model.solid.wall_shape.WallShape.element_nodes",
+          "anisotropic_section_model.solid.wall_shape.WallShape.element_quadrature",
+          "anisotropic_section_model.solid.wall_shape.WallShape.element_shape",
+          "anisotropic_section_model.solid.wall_shape.WallShape.element_stiffness",
+          "anisotropic_section_model.solid.wall_shape.WallShape.hung",
+          "anisotropic_section_model.solid.wall_shape.WallShape.map_rate",
+          "anisotropic_section_model.solid.wall_shape.WallShape.node_map",
+          "anisotropic_section_model.solid.wall_shape.WallShape.normal_rows",
+          "anisotropic_section_model.solid.wall_shape.WallShape.outline",
+          "anisotropic_section_model.solid.wall_shape.WallShape.ply_coordinate",
+          "anisotropic_section_model.solid.wall_shape.WallShape.ply_point",
+          "anisotropic_section_model.solid.wall_shape.WallShape.require",
+          "anisotropic_section_model.solid.wall_shape.WallShape.size",
+          "anisotropic_section_model.solid.wall_shape.WallShape.taper_rates",
+          "anisotropic_section_model.solid.wall_shape.WallShape.taper_turns",
+          "anisotropic_section_model.solid.wall_shape.WallShape.translation"
+        ],
+        "coverage": 0.324,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/wall_shape.py, max_tokens=8000)",
+    "bundle_hash": "sha256:82e23ba00dbda6cbcffe1ca123b516f5717b479d14ec68028a10c99185ae4aa0",
+    "tokens": 6643,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

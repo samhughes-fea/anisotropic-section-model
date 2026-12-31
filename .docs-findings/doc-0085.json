@@ -1,0 +1,278 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0085",
+  "module": "src/anisotropic_section_model/_mode_sign.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/d/D6_bug_log.md)",
+      "result": {
+        "doc": "docs/d/D6_bug_log.md",
+        "broken": [
+          {
+            "ref": "external.becas.write_becas",
+            "line": 47
+          },
+          {
+            "ref": "external.precomp",
+            "line": 133
+          },
+          {
+            "ref": "junctions._joint",
+            "line": 366
+          },
+          {
+            "ref": "junctions._crowded",
+            "line": 405
+          },
+          {
+            "ref": "junctions.trimmed_walls",
+            "line": 411
+          },
+          {
+            "ref": "WallEnd.corner",
+            "line": 421
+          },
+          {
+            "ref": "solid.wall_mesh._folds",
+            "line": 431
+          },
+          {
+            "ref": "PressureResponse.traction",
+            "line": 452
+          },
+          {
+            "ref": "junctions._meeting",
+            "line": 603
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 701
+          },
+          {
+            "ref": "WallEnd.rise",
+            "line": 734
+          },
+          {
+            "ref": "WallEnd.corner",
+            "line": 738
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 781
+          },
+          {
+            "ref": "stress_recovery._field_rates",
+            "line": 802
+          },
+          {
+            "ref": "thin_walled.in_plane.FrameNodes",
+            "line": 824
+          },
+          {
+            "ref": "stress_recovery._field_rates",
+            "line": 866
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 1001
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 1038
+          },
+          {
+            "ref": "external.becas.write_becas",
+            "line": 1071
+          },
+          {
+            "ref": "mesh.ties",
+            "line": 1071
+          },
+          {
+            "ref": "mesh.ties",
+            "line": 1080
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 1087
+          },
+          {
+            "ref": "mode_basis._in_span",
+            "line": 1205
+          },
+          {
+            "ref": "mode_basis._eigenspace",
+            "line": 1207
+          },
+          {
+            "ref": "SectionMesh.ties",
+            "line": 1255
+          },
+          {
+            "ref": "section_strength._to_material",
+            "line": 1368
+          },
+          {
+            "ref": "PointStress.stress_material",
+            "line": 1370
+          },
+          {
+            "ref": "SectionMesh.theta",
+            "line": 1485
+          },
+          {
+            "ref": "ModeBasis.stiffness",
+            "line": 1533
+          },
+          {
+            "ref": "solid.mesh._wall_feet",
+            "line": 1569
+          },
+          {
+            "ref": "solid.drawn_pieces",
+            "line": 1573
+          },
+          {
+            "ref": "solid.wall_joint_cell",
+            "line": 1621
+          },
+          {
+            "ref": "SectionMesh.velocities",
+            "line": 1676
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 1696
+          },
+          {
+            "ref": "external.anba4.write_anba4",
+            "line": 1792
+          },
+          {
+            "ref": "external.opensg.write_opensg_section",
+            "line": 1792
+          },
+          {
+            "ref": "SectionMesh.tilt",
+            "line": 1793
+          },
+          {
+            "ref": "external.solid_beam",
+            "line": 1806
+          },
+          {
+            "ref": "solid.gbt_decay_rates",
+            "line": 1936
+          },
+          {
+            "ref": "solid.benscoter_decay_rates",
+            "line": 1936
+          },
+          {
+            "ref": "PointStress.stress_material",
+            "line": 1983
+          },
+          {
+            "ref": "AveragedStress.stress_material",
+            "line": 1989
+          },
+          {
+            "ref": "mesh._mitre_points",
+            "line": 2045
+          },
+          {
+            "ref": "drawn_pieces.short_of_room",
+            "line": 2182
+          },
+          {
+            "ref": "SectionMesh.stations",
+            "line": 2385
+          },
+          {
+            "ref": "cross_section_modes._refined",
+            "line": 2502
+          },
+          {
+            "ref": "CrossSectionModes._shear_reach",
+            "line": 2523
+          },
+          {
+            "ref": "junctions.shared_joints",
+            "line": 2543
+          },
+          {
+            "ref": "gbt_alignment.metric_turn",
+            "line": 2606
+          },
+          {
+            "ref": "SectionAnalysis.gbt_ends",
+            "line": 2608
+          },
+          {
+            "ref": "ThinWalledSection.S_warping",
+            "line": 2683
+          },
+          {
+            "ref": "solid.corner",
+            "line": 3040
+          },
+          {
+            "ref": "WarpingLag.carried",
+            "line": 3208
+          },
+          {
+            "ref": "external.precomp.PrecompResult",
+            "line": 3259
+          },
+          {
+            "ref": "precomp.properties",
+            "line": 3262
+          },
+          {
+            "ref": "external.precomp",
+            "line": 3275
+          },
+          {
+            "ref": "precomp.properties",
+            "line": 3278
+          },
+          {
+            "ref": "Path.read_text()",
+            "line": 3297
+          },
+          {
+            "ref": "cross_section_modes._orthonormal",
+            "line": 3390
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 3490
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 3512
+          },
+          {
+            "ref": "cross_section_modes._orthonormal",
+            "line": 3572
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/d/D6_bug_log.md#L47"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/_mode_sign.py, max_tokens=8000)",
+    "bundle_hash": "sha256:8fe0653322101517d1ee14b7df709ac105f1953fa37449203e355637c274ba1a",
+    "tokens": 1254,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

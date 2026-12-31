@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0014",
+  "module": "src/anisotropic_section_model/gbt_alignment.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.gbt_alignment.GBTFields",
+          "anisotropic_section_model.gbt_alignment.GBTFields.distance",
+          "anisotropic_section_model.gbt_alignment.GBTFields.same_points",
+          "anisotropic_section_model.gbt_alignment.GBTFields.turned",
+          "anisotropic_section_model.gbt_alignment.GBTFields.with_warping_fields",
+          "anisotropic_section_model.gbt_alignment.gbt_signature",
+          "anisotropic_section_model.gbt_alignment.metric_turn",
+          "anisotropic_section_model.gbt_alignment.rotate_gbt_basis"
+        ],
+        "coverage": 0.324,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/gbt_alignment.py, max_tokens=8000)",
+    "bundle_hash": "sha256:f567667e33225568f3d2811c3c987ad088487d3004338a535c3ced69a116ddc2",
+    "tokens": 2542,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

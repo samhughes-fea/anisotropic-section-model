@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0050",
+  "module": "src/anisotropic_section_model/solid/wall_layup_derivative.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.wall_layup_derivative",
+          "anisotropic_section_model.solid.wall_layup_derivative.WallEndZoneDerivative",
+          "anisotropic_section_model.solid.wall_layup_derivative.WallEndZoneDerivative.point_stresses",
+          "anisotropic_section_model.solid.wall_layup_derivative.load_response",
+          "anisotropic_section_model.solid.wall_layup_derivative.on_walls"
+        ],
+        "coverage": 0.324,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/wall_layup_derivative.py, max_tokens=8000)",
+    "bundle_hash": "sha256:62dea2c85c68914319c7a7896afcc5a08cf3bfc7658c2d5d77c4ae82ecff2e1d",
+    "tokens": 2540,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

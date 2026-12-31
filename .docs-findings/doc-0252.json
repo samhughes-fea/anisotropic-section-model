@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0252",
+  "module": "src/anisotropic_section_model/solid/wall_joint_cell.py",
+  "domain": "documentation",
+  "subclass": "boundary_leak",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "hierarchy_conformance() where leak",
+      "result": [
+        {
+          "from": "anisotropic_section_model.solid.wall_joint_cell",
+          "to": "anisotropic_section_model.solid.wall_corner",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.wall_corner._abd"
+        },
+        {
+          "from": "anisotropic_section_model.solid.wall_joint_cell",
+          "to": "anisotropic_section_model.solid.wall_corner",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.wall_corner._to_wall"
+        }
+      ],
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/wall_joint_cell.py, max_tokens=8000)",
+    "bundle_hash": "sha256:be0e244bc3c22c816653b915d81bbf47873427ca806eec45de8020451071034b",
+    "tokens": 2415,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

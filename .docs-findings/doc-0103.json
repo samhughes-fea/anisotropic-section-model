@@ -1,0 +1,142 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0103",
+  "module": "src/anisotropic_section_model/section_analysis.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R2_coupled_thin_walled.md)",
+      "result": {
+        "doc": "docs/r/R2_coupled_thin_walled.md",
+        "broken": [
+          {
+            "ref": "thin_walled.WallLaminate",
+            "line": 35
+          },
+          {
+            "ref": "thin_walled.in_plane.FrameNodes",
+            "line": 350
+          },
+          {
+            "ref": "thin_walled.junctions",
+            "line": 358
+          },
+          {
+            "ref": "solid.wall_mesh.SMOOTH",
+            "line": 523
+          },
+          {
+            "ref": "WallMesh.free_stretch",
+            "line": 796
+          },
+          {
+            "ref": "WallMesh.taper_rates",
+            "line": 832
+          },
+          {
+            "ref": "ModeBasis.load_geometric",
+            "line": 1074
+          },
+          {
+            "ref": "solid.LoadResponse",
+            "line": 1113
+          },
+          {
+            "ref": "thin_walled.in_plane",
+            "line": 1176
+          },
+          {
+            "ref": "thin_walled.ThinWalledSectionAnalysis",
+            "line": 1182
+          },
+          {
+            "ref": "thin_walled.wall_stiffness",
+            "line": 1184
+          },
+          {
+            "ref": "thin_walled.section_analysis.wall_law",
+            "line": 1186
+          },
+          {
+            "ref": "thin_walled.in_plane",
+            "line": 1186
+          },
+          {
+            "ref": "axes.mass_matrix",
+            "line": 1187
+          },
+          {
+            "ref": "thin_walled.pressure",
+            "line": 1193
+          },
+          {
+            "ref": "thin_walled.foam_fill",
+            "line": 1194
+          },
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 1198
+          },
+          {
+            "ref": "WallMesh.free_stretch",
+            "line": 1202
+          },
+          {
+            "ref": "solid.node_map.NodeMap",
+            "line": 1202
+          },
+          {
+            "ref": "solid.wall_corner",
+            "line": 1205
+          },
+          {
+            "ref": "solid.wall_joint_cell.matched_law",
+            "line": 1205
+          },
+          {
+            "ref": "solid.SectionSpectrum",
+            "line": 1206
+          },
+          {
+            "ref": "solid.mode_basis.solid_mode_basis",
+            "line": 1207
+          },
+          {
+            "ref": "solid.SectionLoads",
+            "line": 1208
+          },
+          {
+            "ref": "WallMesh.outline",
+            "line": 1208
+          },
+          {
+            "ref": "solid.hygrothermal.HygrothermalEndZone",
+            "line": 1209
+          },
+          {
+            "ref": "WallMesh.taper_rates",
+            "line": 1343
+          },
+          {
+            "ref": "WallMesh.taper_rates",
+            "line": 1347
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R2_coupled_thin_walled.md#L35"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/section_analysis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:d545fb045b74c0189ed8fc110f15995778c8b74bce98d9206fcc95206d1525d8",
+    "tokens": 5923,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0043",
+  "module": "src/anisotropic_section_model/solid/section_loads_derivative.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.section_loads_derivative.LoadResponseDerivative"
+        ],
+        "coverage": 0.324,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/section_loads_derivative.py, max_tokens=8000)",
+    "bundle_hash": "sha256:63b27f15c80fc20ac08bdb2199b59bdd3a40c8a329c30e52cb9ae6f903e52f0b",
+    "tokens": 2417,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

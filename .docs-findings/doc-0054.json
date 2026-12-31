@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0054",
+  "module": "src/anisotropic_section_model/solid/wall_thickening.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.wall_thickening",
+          "anisotropic_section_model.solid.wall_thickening.WallThickening",
+          "anisotropic_section_model.solid.wall_thickening.WallThickening.free_shear",
+          "anisotropic_section_model.solid.wall_thickening.WallThickening.free_stretch",
+          "anisotropic_section_model.solid.wall_thickening.WallThickening.thicken",
+          "anisotropic_section_model.solid.wall_thickening.WallThickening.with_thickening"
+        ],
+        "coverage": 0.324,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/wall_thickening.py, max_tokens=8000)",
+    "bundle_hash": "sha256:b7e181e648285395b953b02577dab1ac91d6e49da4361c15ffe41d7c14cb8eba",
+    "tokens": 4321,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

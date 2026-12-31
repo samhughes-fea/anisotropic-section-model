@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0109",
+  "module": "src/anisotropic_section_model/section_analysis.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R8_layup_derivatives.md)",
+      "result": {
+        "doc": "docs/r/R8_layup_derivatives.md",
+        "broken": [
+          {
+            "ref": "solid.layup_sensitivity.TiltParameter",
+            "line": 131
+          },
+          {
+            "ref": "SectionMesh.velocities",
+            "line": 139
+          },
+          {
+            "ref": "SectionMesh.fixed_surfaces",
+            "line": 140
+          },
+          {
+            "ref": "solid.operator_derivative",
+            "line": 236
+          },
+          {
+            "ref": "SectionAnalysis.hygrothermal",
+            "line": 469
+          },
+          {
+            "ref": "solid.WallMesh",
+            "line": 582
+          },
+          {
+            "ref": "thin_walled.layup_sensitivity",
+            "line": 634
+          },
+          {
+            "ref": "solid.layup_sensitivity",
+            "line": 636
+          },
+          {
+            "ref": "solid.operator_derivative",
+            "line": 637
+          },
+          {
+            "ref": "SectionDerivative.damping",
+            "line": 639
+          },
+          {
+            "ref": "solid.hygrothermal_derivative.hygrothermal_derivative",
+            "line": 639
+          },
+          {
+            "ref": "solid.mode_basis_derivative.mode_basis_derivative",
+            "line": 641
+          },
+          {
+            "ref": "solid.spectrum_derivative.spectrum_derivative",
+            "line": 642
+          },
+          {
+            "ref": "solid.section_loads_derivative.section_load_derivative",
+            "line": 643
+          },
+          {
+            "ref": "solid.end_zone_derivative.end_zone_derivative",
+            "line": 644
+          },
+          {
+            "ref": "SectionDerivative.mode_basis",
+            "line": 645
+          },
+          {
+            "ref": "thin_walled.stress_derivative.wall_point_stress_derivative",
+            "line": 646
+          },
+          {
+            "ref": "solid.layup_sensitivity.point_stress_derivative",
+            "line": 647
+          },
+          {
+            "ref": "thin_walled.initial_curvature.curved_stiffness_derivative",
+            "line": 648
+          },
+          {
+            "ref": "thin_walled.hygrothermal_derivative.hygrothermal_derivative",
+            "line": 649
+          },
+          {
+            "ref": "solid.wall_layup_derivative",
+            "line": 654
+          },
+          {
+            "ref": "thin_walled.trailing_edge_bond",
+            "line": 666
+          },
+          {
+            "ref": "ply_failure.GRADIENT_CRITERIA",
+            "line": 674
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R8_layup_derivatives.md#L131"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/section_analysis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:d545fb045b74c0189ed8fc110f15995778c8b74bce98d9206fcc95206d1525d8",
+    "tokens": 5923,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

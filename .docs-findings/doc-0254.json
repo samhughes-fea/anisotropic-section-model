@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0254",
+  "module": "src/anisotropic_section_model/solid/wall_mesh.py",
+  "domain": "documentation",
+  "subclass": "boundary_leak",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "hierarchy_conformance() where leak",
+      "result": [
+        {
+          "from": "anisotropic_section_model.solid.wall_mesh",
+          "to": "anisotropic_section_model.solid.wall_shape",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.wall_shape._line"
+        },
+        {
+          "from": "anisotropic_section_model.solid.wall_mesh",
+          "to": "anisotropic_section_model.solid.wall_shape",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.wall_shape._through"
+        },
+        {
+          "from": "anisotropic_section_model.solid.wall_mesh",
+          "to": "anisotropic_section_model.solid.wall_shape",
+          "distance": 0,
+          "up": 0,
+          "down": 0,
+          "leak": true,
+          "symbol": "anisotropic_section_model.solid.wall_shape._tilts"
+        }
+      ],
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/wall_mesh.py, max_tokens=8000)",
+    "bundle_hash": "sha256:053d525b19e0c4a4df5821f84a840de0e45354b71637d053e46c72e92f6635cd",
+    "tokens": 4535,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

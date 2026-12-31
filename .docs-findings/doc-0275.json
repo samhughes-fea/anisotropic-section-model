@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0275",
+  "module": "src/anisotropic_section_model/solid/section_analysis.py",
+  "domain": "documentation",
+  "subclass": "context_fragmentation",
+  "detected_by": "detector:layout@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "graphify(scope=src/anisotropic_section_model/solid/section_analysis.py) files",
+      "result": {
+        "files": [
+          "src/anisotropic_section_model/external/solid_beam.py",
+          "src/anisotropic_section_model/solid/__init__.py",
+          "src/anisotropic_section_model/solid/corner.py",
+          "src/anisotropic_section_model/solid/material.py",
+          "src/anisotropic_section_model/solid/mesh.py",
+          "src/anisotropic_section_model/solid/operator_derivative.py",
+          "src/anisotropic_section_model/solid/section_analysis.py",
+          "src/anisotropic_section_model/solid/section_dynamics.py",
+          "src/anisotropic_section_model/solid/section_loads.py",
+          "src/anisotropic_section_model/solid/spectrum.py",
+          "src/anisotropic_section_model/stage_log.py",
+          "src/anisotropic_section_model/thin_walled/initial_curvature.py",
+          "src/anisotropic_section_model/thin_walled/section_analysis.py"
+        ],
+        "limit": 12,
+        "fan_in": 8,
+        "fan_out": 4
+      },
+      "extractor": "python-deps@0.1.0",
+      "authoritative": true
+    },
+    "measurement": {
+      "metric": "files",
+      "value": 13,
+      "unit": "files",
+      "threshold": 12
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/section_analysis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:a11cdd8910edc743981a3ce3450cc3fef255ab86b0288e79520a0270b8f9ddea",
+    "tokens": 6831,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "code_fix",
+  "status": "open",
+  "severity": "medium"
+}

@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0115",
+  "module": "src/anisotropic_section_model/axes.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/u/U6_stability.md)",
+      "result": {
+        "doc": "docs/u/U6_stability.md",
+        "broken": [
+          {
+            "ref": "anisotropic_section_model.__all__",
+            "line": 7
+          },
+          {
+            "ref": "solid.SolidSectionAnalysis",
+            "line": 19
+          },
+          {
+            "ref": "thin_walled.ThinWalledSection",
+            "line": 46
+          },
+          {
+            "ref": "thin_walled.Wall",
+            "line": 46
+          },
+          {
+            "ref": "thin_walled.thin_walled_geometry",
+            "line": 46
+          },
+          {
+            "ref": "thin_walled.MidlineGeometry",
+            "line": 46
+          },
+          {
+            "ref": "thin_walled.MidlineWall",
+            "line": 46
+          },
+          {
+            "ref": "thin_wall.BEAMDYN_FROM_ONEDFEM",
+            "line": 47
+          },
+          {
+            "ref": "axes.FROM_ENGINE",
+            "line": 47
+          },
+          {
+            "ref": "axes.from_engine",
+            "line": 47
+          },
+          {
+            "ref": "axes.MIRROR",
+            "line": 49
+          },
+          {
+            "ref": "beamdyn.MIRROR",
+            "line": 49
+          },
+          {
+            "ref": "axes.SWAPPED_TO_B",
+            "line": 49
+          },
+          {
+            "ref": "solid.from_geometry.section_mesh_from_cut",
+            "line": 53
+          },
+          {
+            "ref": "solid.compare.compare_cut",
+            "line": 53
+          },
+          {
+            "ref": "thin_walled.laminate.card_from_constants",
+            "line": 61
+          },
+          {
+            "ref": "thin_walled.laminate.make_ply",
+            "line": 62
+          },
+          {
+            "ref": "axes.point_from_swapped",
+            "line": 76
+          },
+          {
+            "ref": "axes.STRAINS",
+            "line": 80
+          },
+          {
+            "ref": "axes.FORCES",
+            "line": 80
+          },
+          {
+            "ref": "section_analysis.SectionAnalysis",
+            "line": 88
+          },
+          {
+            "ref": "axes.STRAINS",
+            "line": 94
+          },
+          {
+            "ref": "axes.DISPLACEMENTS",
+            "line": 98
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/u/U6_stability.md#L7"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/axes.py, max_tokens=8000)",
+    "bundle_hash": "sha256:c01833dec08c77668cdf17aedbaa26737bc4493fce111c117c41bb13c045ecef",
+    "tokens": 5069,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

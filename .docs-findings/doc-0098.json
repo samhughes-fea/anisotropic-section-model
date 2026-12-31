@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0098",
+  "module": "src/anisotropic_section_model/solid/section_analysis.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R15_section_loads.md)",
+      "result": {
+        "doc": "docs/r/R15_section_loads.md",
+        "broken": [
+          {
+            "ref": "SectionLoad.from_taper",
+            "line": 198
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R15_section_loads.md#L198"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/section_analysis.py, max_tokens=8000)",
+    "bundle_hash": "sha256:a11cdd8910edc743981a3ce3450cc3fef255ab86b0288e79520a0270b8f9ddea",
+    "tokens": 6831,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

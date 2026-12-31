@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0051",
+  "module": "src/anisotropic_section_model/solid/wall_line.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:coverage@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "unmapped()",
+      "result": {
+        "undocumented": [
+          "anisotropic_section_model.solid.wall_line",
+          "anisotropic_section_model.solid.wall_line.WallLine",
+          "anisotropic_section_model.solid.wall_line.WallLine.at",
+          "anisotropic_section_model.solid.wall_line.WallLine.normal",
+          "anisotropic_section_model.solid.wall_line.WallLine.tangent"
+        ],
+        "coverage": 0.324,
+        "threshold": 1
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    }
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/solid/wall_line.py, max_tokens=8000)",
+    "bundle_hash": "sha256:8503fb5f83dfbe6437800b39716588ac4f784ebf384296814304a60e7863f9f0",
+    "tokens": 1279,
+    "summary_source": "name_only"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}

@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0.0",
+  "finding_id": "doc-0106",
+  "module": "src/anisotropic_section_model/gbt.py",
+  "domain": "documentation",
+  "subclass": "doc_stale",
+  "detected_by": "detector:xref@0.5.0",
+  "evidence": {
+    "graph_evidence": {
+      "query": "xref(docs/r/R5_gbt.md)",
+      "result": {
+        "doc": "docs/r/R5_gbt.md",
+        "broken": [
+          {
+            "ref": "solid.mode_basis.solid_mode_basis",
+            "line": 185
+          },
+          {
+            "ref": "ModeBasis.rates",
+            "line": 227
+          },
+          {
+            "ref": "solid.mode_basis._exact_translations",
+            "line": 249
+          },
+          {
+            "ref": "ModeBasis.rates",
+            "line": 255
+          },
+          {
+            "ref": "ModeBasis.moments",
+            "line": 388
+          },
+          {
+            "ref": "thin_walled.matched_walls.matched_sections",
+            "line": 459
+          },
+          {
+            "ref": "ModeBasis.fields_rate",
+            "line": 657
+          },
+          {
+            "ref": "SectionAnalysis.gbt_ends",
+            "line": 743
+          },
+          {
+            "ref": "solid.mode_basis",
+            "line": 835
+          },
+          {
+            "ref": "mode_basis_alignment.align_mode_basis",
+            "line": 837
+          },
+          {
+            "ref": "solid.mode_basis.mode_moments",
+            "line": 838
+          },
+          {
+            "ref": "thin_walled.gbt_taper.TaperedCrossSectionModes",
+            "line": 839
+          },
+          {
+            "ref": "thin_walled.warping_lag.WarpingLag",
+            "line": 841
+          },
+          {
+            "ref": "gbt_alignment.metric_turn",
+            "line": 841
+          },
+          {
+            "ref": "SectionAnalysis.gbt_ends",
+            "line": 842
+          },
+          {
+            "ref": "cross_section_modes.free_planes",
+            "line": 842
+          }
+        ]
+      },
+      "extractor": "python-symbols@0.1.0",
+      "authoritative": true
+    },
+    "artifact_ref": "docs/r/R5_gbt.md#L185"
+  },
+  "context_acquired": {
+    "query": "graphify(scope=src/anisotropic_section_model/gbt.py, max_tokens=8000)",
+    "bundle_hash": "sha256:30480ce89d54fd5e523044d341277d7cb6f3a98b78d93cf4c00e784f18b601a3",
+    "tokens": 4711,
+    "summary_source": "docstring"
+  },
+  "proposed_resolution": "doc_fix",
+  "status": "open",
+  "severity": "low"
+}
