@@ -108,6 +108,7 @@ release.
 | FD-102 | Foam in the cells of the default thin walls under pressure: `fill=` of `ThinWalledSection.pressure` and `ThinWalledSectionAnalysis.pressure` | [R2](../r/R2_coupled_thin_walled.md) §3.22 | `test_foam_fill.py` | #665 | Unreleased |
 | FD-104 | Stresses in the foam of cells under pressure: `PressureResponse.fill_stresses` | [R2](../r/R2_coupled_thin_walled.md) §3.22 | `test_foam_fill.py` | #676 | Unreleased |
 | FD-105 | Tapered walls whose webs stand in thick caps: `TaperedWalls`, `SaintVenantRecovery(slopes=)` and `SectionStrength.from_thin_walled(slopes=)` with `junctions="faces"` | [R9](../r/R9_pretwist_taper.md) §3.10 | `test_tapered_walls.py` | #678 | Unreleased |
+| FD-106 | Laminates that get thinner or thicker along the beam in the walls of a tapered section: `ply_slopes=` of `TaperedWalls`, `SaintVenantRecovery` and `SectionStrength.from_thin_walled`, `thin_walled.ply_slopes`, `ThinWalledSection.taper_to` | [R9](../r/R9_pretwist_taper.md) §3.10 | `test_tapered_walls.py` | #687 | Unreleased |
 
 Earlier features (the thin-walled and solid engines, GBT, restrained torsion, BeamDyn and
 windIO export, the worked examples and benchmarks) are in the

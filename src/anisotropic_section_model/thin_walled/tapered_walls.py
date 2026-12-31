@@ -17,26 +17,31 @@ with ``u`` the section's warping and movement in its plane, ``theta = du_n/ds`` 
 moves with the section. The section's own matrix gives the rest, from the change of the walls' forces along
 the beam. The rates are central differences between the sections a small step to either side.
 
+Laminates that get thinner or thicker along the beam (``ply_slopes``) shed axial force too, with or without a slope of the
+section's points: the sections to either side then have their own laminates.
+
 Public API
 ----------
-wall_slopes, TaperedWalls (``SaintVenantRecovery(slopes=)``, ``SectionStrength.from_thin_walled(slopes=)``).
+wall_slopes, ply_slopes, TaperedWalls (``SaintVenantRecovery(slopes=)``, ``SectionStrength.from_thin_walled(slopes=)``).
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, Mapping, Sequence, Tuple
+import warnings
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
-from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry
+from anisotropic_section_model.thin_walled.laminate import LcmPly, WallLaminate
+from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry, MidlineWall
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis
 
 Array = npt.NDArray[np.float64]
 
-__all__ = ["TaperedWalls", "wall_slopes"]
+__all__ = ["TaperedWalls", "ply_slopes", "wall_slopes"]
 
 #: how far the fastest section point moves between the station and the sections either side, over the section's size
 _STEP = 1e-4
@@ -48,7 +53,8 @@ def wall_slopes(start: MidlineGeometry, end: MidlineGeometry, distance: float) -
     """How far each section point moves sideways per metre along the beam: ``{point id: (dy/dx, dz/dx)}``.
 
     ``start`` and ``end`` are the section at two positions ``distance`` apart, ``end`` further along ``x``, with the
-    same point ids and walls, in the same fixed axes (as ``section_taper`` takes them).
+    same point ids and walls, in the same fixed axes (as ``section_taper`` takes them). Laminates that change
+    between the two are ``ply_slopes``' part.
     """
     if distance <= 0.0:
         raise ValueError("distance must be positive")
@@ -57,6 +63,39 @@ def wall_slopes(start: MidlineGeometry, end: MidlineGeometry, distance: float) -
         raise ValueError("the two sections must have the same points and walls")
     return {p: (float((end.points[p][0] - a[0]) / distance), float((end.points[p][1] - a[1]) / distance))
             for p, a in start.points.items()}
+
+
+def ply_slopes(start: "ThinWalledSectionAnalysis", end: "ThinWalledSectionAnalysis", distance: float) -> Dict[int, Array]:
+    """How far each ply surface moves along its wall's normal per metre along the beam: ``{wall id: (plies + 1,)}``,
+    bottom face first, for the walls whose laminates differ.
+
+    ``start`` and ``end`` are the section at two positions ``distance`` apart, ``end`` further along ``x``, with the same
+    walls. Each wall has the same plies at both, of the same materials and angles; their thicknesses and
+    the laminate's offset may differ. A ply that ends between the two is not a slope.
+    """
+    if distance <= 0.0:
+        raise ValueError("distance must be positive")
+    walls = [{w.wall_id: an.laminates[w.laminate_id] for w in an._drawn.walls} for an in (start, end)]
+    if set(walls[0]) != set(walls[1]):
+        raise ValueError("the two sections must have the same walls")
+    out = {}
+    for wall_id, a in walls[0].items():
+        b = walls[1][wall_id]
+        if len(a.lcm_plies) != len(b.lcm_plies) or any(
+                p.material != q.material or abs(p.angle - q.angle) > 1e-9 for p, q in zip(a.lcm_plies, b.lcm_plies)):
+            raise ValueError(f"wall {wall_id} has other plies at the two sections: only their thicknesses and the laminate's "
+                             "offset may differ. Where a ply ends, take both sections on the same side of its end")
+        rate = (b.interfaces - a.interfaces) / distance
+        if np.abs(rate).max() * distance > 1e-9 * max(a.thickness, b.thickness):
+            out[wall_id] = rate
+    return out
+
+
+def _thinned(laminate: WallLaminate, rate: Array, x: float) -> WallLaminate:
+    """The laminate with its ply surfaces moved by ``x rate``."""
+    z = laminate.interfaces + x * rate
+    return WallLaminate([LcmPly(p.material, float(h), p.angle) for p, h in zip(laminate.lcm_plies, np.diff(z))],
+                        laminate.shear_correction, 0.5 * float(z[0] + z[-1]))
 
 
 class TaperedWalls:
@@ -76,9 +115,14 @@ class TaperedWalls:
         points as given; the walls' faces follow them.
     slopes : mapping int -> (float, float)
         ``(dy/dx, dz/dx)`` of every section point, from ``wall_slopes`` or by hand. They are linear along a wall.
+    ply_slopes : mapping int -> sequence, optional
+        How far the ply surfaces of the walls whose laminates change move along the wall's normal per metre along
+        the beam, bottom face first, from ``ply_slopes`` or by hand. Without it the laminates are taken as constant, and the
+        webs beside a cap that gets thinner carry more shear than this says, or less.
     """
 
-    def __init__(self, analysis: "ThinWalledSectionAnalysis", slopes: Mapping[int, Sequence[float]]) -> None:
+    def __init__(self, analysis: "ThinWalledSectionAnalysis", slopes: Mapping[int, Sequence[float]],
+                 ply_slopes: Optional[Mapping[int, Sequence[float]]] = None) -> None:
         from anisotropic_section_model.thin_walled.junctions import shared_joints
         from anisotropic_section_model.thin_walled.section_analysis import ThinWalledSectionAnalysis, _solve
 
@@ -90,22 +134,29 @@ class TaperedWalls:
             raise ValueError(f"slopes are for points {sorted(slopes)}, the section has {sorted(sec.points)}")
         self.analysis = analysis
         self.slopes = {p: np.asarray(v, dtype=np.float64) for p, v in slopes.items()}
+        size = float(np.ptp(np.array(list(sec.points.values())), axis=0).max())
         fastest = max(float(np.abs(v).max()) for v in self.slopes.values())
+        self.ply_slopes = self._checked(sec, ply_slopes or {})
+        # a laminate changes by the same small part of its thickness as the section does of its size
+        fastest = max([fastest] + [size * float(np.abs(rate).max()) / analysis.laminates[sec.wall(k).laminate_id].thickness
+                                   for k, rate in self.ply_slopes.items()])
         self._zero = fastest == 0.0
         self._cache: Dict[Tuple[int, float], Tuple[Array, Array]] = {}
         if self._zero:
             return
-        size = float(np.ptp(np.array(list(sec.points.values())), axis=0).max())
         self._step = d = _STEP * size / fastest
 
         joints = None
         if analysis.junctions == "faces":                      # both sides keep this section's joints
             joints = analysis._shared or shared_joints([(sec, analysis.laminates)], 0)
 
+        walls, stacks = self._walls_that_change(sec)
+
         def beside(x: float) -> "ThinWalledSectionAnalysis":
             points = {p: (float(at[0] + x * self.slopes[p][0]), float(at[1] + x * self.slopes[p][1]))
                       for p, at in sec.points.items()}
-            side = ThinWalledSectionAnalysis(MidlineGeometry(points, sec.walls, touching=sec.touching), analysis.laminates,
+            laminates = {i: _thinned(lam, rate, x) if rate.any() else lam for i, (lam, rate) in stacks.items()}
+            side = ThinWalledSectionAnalysis(MidlineGeometry(points, walls, touching=sec.touching), laminates,
                                              n_sub=analysis.n_sub, hoop=analysis.hoop, junctions=analysis.junctions)
             return side if joints is None else side._joined_as(joints, analysis)
 
@@ -161,6 +212,65 @@ class TaperedWalls:
             more = (t @ (v - u) / (2.0 * self._step) + sheared[:6] @ sol["P0"] + sheared[6:] @ sol["W0"][q.dofs]
                     - (slope @ t) * stretch)
             yield q, more, sheared
+
+    @staticmethod
+    def _taper_in_b(start: "ThinWalledSectionAnalysis", end: "ThinWalledSectionAnalysis", distance: float) -> Dict[str, Dict]:
+        """Both kinds of slopes for a ``ThinWalledSection``: its points' in B, whose ``(X, Y)`` are the engine's ``(z, y)``."""
+        return {"slopes": {p: (dz, dy) for p, (dy, dz) in wall_slopes(start.section, end.section, distance).items()},
+                "ply_slopes": ply_slopes(start, end, distance)}
+
+    @staticmethod
+    def _slopes_in_b(start: "ThinWalledSectionAnalysis", end: "ThinWalledSectionAnalysis",
+                     distance: float) -> Dict[int, Tuple[float, float]]:
+        """``ThinWalledSection.slopes_to``: the points' slopes alone, with a warning where the laminates change."""
+        try:
+            changed = bool(ply_slopes(start, end, distance))
+        except ValueError:                                                                  # other plies
+            changed = True
+        if changed:
+            warnings.warn("the walls' laminates change between the two sections, which slopes= leaves out: a cap that gets "
+                          "thinner sheds axial force into the webs. taper_to gives slopes and ply_slopes", UserWarning, stacklevel=3)
+        return {p: (dz, dy) for p, (dy, dz) in wall_slopes(start.section, end.section, distance).items()}
+
+    def _checked(self, sec: MidlineGeometry, given: Mapping[int, Sequence[float]]) -> Dict[int, Array]:
+        """The ply slopes that are not zero, one for each ply surface of its wall."""
+        ids, out = {w.wall_id: w.laminate_id for w in sec.walls}, {}
+        for k, v in given.items():
+            rate = np.asarray(v, dtype=np.float64)
+            if k not in ids:
+                raise ValueError(f"ply_slopes are for wall {k}, the section has {sorted(ids)}")
+            n = len(self.analysis.laminates[ids[k]].lcm_plies) + 1
+            if rate.shape != (n,):
+                raise ValueError(f"ply_slopes of wall {k} must be {n} numbers, one for each ply surface, got shape {rate.shape}")
+            if rate.any():
+                out[k] = rate
+        return out
+
+    def _walls_that_change(self, sec: MidlineGeometry) -> Tuple[List[MidlineWall], Dict[int, Tuple[WallLaminate, Array]]]:
+        """The walls for the sections to either side, and ``{laminate id: (laminate, ply slopes)}`` of each.
+        Walls that share a laminate here and change alike go on sharing it, so a run of walls stays one."""
+        named: Dict[Tuple[int, bytes], int] = {}
+        taken, walls = set(self.analysis.laminates), []
+        stacks: Dict[int, Tuple[WallLaminate, Array]] = {}
+        for w in sec.walls:
+            rate = self.ply_slopes.get(w.wall_id)
+            key = (w.laminate_id, b"" if rate is None else rate.tobytes())
+            if key not in named:
+                first = all(k[0] != w.laminate_id for k in named)
+                named[key] = w.laminate_id if first else max(taken) + 1
+                taken.add(named[key])
+                lam = self.analysis.laminates[w.laminate_id]
+                stacks[named[key]] = (lam, np.zeros(len(lam.lcm_plies) + 1) if rate is None else rate)
+            walls.append(MidlineWall(w.wall_id, w.start, w.end, named[key]))
+        return walls, stacks
+
+    def ply_slopes_at(self, wall_id: int) -> Optional[Array]:
+        """How far the ply surfaces of a wall move along its normal per metre along the beam, ``None`` where they do not."""
+        if self._zero:
+            return None
+        before, after = (an.laminates[an.section.wall(wall_id).laminate_id].interfaces for an in self._sides)
+        rate = np.asarray(after - before, dtype=np.float64) / (2.0 * self._step)
+        return rate if self.ply_slopes and np.any(after != before) else None
 
     @staticmethod
     def _prismatic(an: "ThinWalledSectionAnalysis", g) -> Array:

@@ -32,6 +32,7 @@ from anisotropic_section_model.thin_walled.from_geometry import thin_walled_from
 from anisotropic_section_model.thin_walled.laminate import card_from_constants  # noqa: E402
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter  # noqa: E402
 from anisotropic_section_model.thin_walled.stress_recovery import SaintVenantRecovery  # noqa: E402
+from anisotropic_section_model.thin_walled.tapered_walls import TaperedWalls, wall_slopes  # noqa: E402
 from anisotropic_section_model.thin_walled.trailing_edge_bond import BOND_KIND, own_bond_laminate  # noqa: E402
 
 GLASS = card_from_constants(38.6e9, 8.27e9, 4.14e9, 0.26, 4.14e9, 3.063e9, 1800.0, "glass")
@@ -148,6 +149,54 @@ def test_the_torsion_and_shear_of_the_trailing_edge(trailing_edge, base):
     GA = [1.0 / np.linalg.inv(s.timoshenko_stiffness(s.shear_centre))[0, 0] for s in (walls, exact)]
     assert GA[0] == pytest.approx(GA[1], rel=0.01)
     assert walls.shear_centre == pytest.approx(exact.shear_centre, abs=5e-3)
+
+
+def test_the_restrained_warping_of_the_trailing_edge(mesh):
+    """Numerics: warping stiffness and warping shear stiffness against the solid section, which leaves the shear through the
+    walls out of the second (R4 section 3.1). Measured +0.8 % and -3.6 %; -41 % and -37 % if the skins do not touch in the
+    model, and 4.2 times the second if the lines across them count in it."""
+    exact, walls = SolidSection(mesh).analysis.benscoter_stiffness, pressed().analysis.benscoter_stiffness
+    assert walls[7, 7] == pytest.approx(exact[7, 7], rel=0.02)
+    assert walls[6, 6] == pytest.approx(exact[6, 6], rel=0.05)
+
+
+def test_the_wall_shear_of_a_tapered_trailing_edge():
+    """Numerics: a chord that falls by 5 % per metre, against the tapered solid section: the skins' mean shear stress under a moment, a
+    shear force and a torque, over its size. Measured 3 %; 13 % without the taper, 27 % if the skins do not touch in the model."""
+    blade = BladeGeometry([Station(z, 1.15 - 0.05 * z, Airfoil.naca4("0012"), pitch_axis=0.3) for z in (0.0, 6.0)],
+                          "0A-LC-0R", SKIN, pitch_axis=0.3)
+    metal, d, forces = card_from_constants(70e9, 70e9, 27e9, 0.3, 27e9, 27e9, 2700.0, "metal"), 1e-3, np.array([0.0, 30e3, 0.0, 0.0, 10e3, 1.5e3])
+    wall, lam = WallLaminate([Ply(metal, SKIN, 0.0)]), Laminate([Ply(metal, SKIN, 0.0)])
+    cuts = [blade.section_at(3.0 + x) for x in (-d, 0.0, d)]
+    a, b, c = (SectionMesh.from_kernel(section_solid_mesh(k, element_size=0.02, order=2, regions="walls", split=kernel_layer_split(k, lambda w: wall)),
+                                       lambda w: wall, origin=k.offset) for k in cuts)
+    exact = SolidSectionAnalysis(b, taper_rates=(c.nodes - a.nodes) / (2 * d))
+    before, an, after = (ThinWalledSection.from_geometry(k, lambda w: lam).analysis for k in cuts)
+    g, slopes = an.section, wall_slopes(before.section, after.section, 2 * d)
+    tapered, sums = TaperedWalls(an, slopes), {}
+    for p, q in zip(exact.point_stresses(forces), exact._points):
+        near = []
+        for w in g.walls:
+            t, r = g.tangent(w), np.array([p.y, p.z]) - g.points[w.start]
+            if 0.0 <= r @ t <= g.length(w):
+                near.append((abs(r @ g.normal(w)), w.wall_id))
+        if not near or min(near)[0] > 0.6 * an.laminates[g.wall(min(near)[1]).laminate_id].thickness:
+            continue
+        w = g.wall(min(near)[1])
+        t = g.tangent(w)
+        s = (np.array([p.y, p.z]) - g.points[w.start]) @ t
+        lean = ((1 - s / g.length(w)) * np.array(slopes[w.start]) + s / g.length(w) * np.array(slopes[w.end])) @ t
+        xx, yy, zz, yz, xz, xy = p.stress
+        hoop = t[0]**2 * yy + t[1]**2 * zz + 2 * t[0] * t[1] * yz
+        sums[w.wall_id] = sums.get(w.wall_id, 0.0) + q.weight * np.array([1.0, s, t[0] * xy + t[1] * xz - (xx - hoop) * lean])
+    rows = []
+    for k, (size, s, tau) in sums.items():
+        L = an.laminates[g.wall(k).laminate_id]
+        rows.append([tau / size] + [(L.ABD() @ e)[2] / L.thickness for e in (tapered.law_strains_at(k, s / size, forces), an.law_strains_at(k, s / size, forces))])
+    two, thin_walls, plain = np.array(rows).T
+    error, without = (np.sqrt(np.mean((v - two)**2) / np.mean(two**2)) for v in (thin_walls, plain))
+    assert error < 0.04
+    assert without > 0.1
 
 
 # ------------------------------------------------------------------------- the caller's own bond laminate

@@ -437,6 +437,24 @@ falls by 2 % per metre, the shear flows in the webs are within 1.1 % of the 2D s
 Walls that run to the points have 3 to 12 % too little. At 10 % per metre the first order is too coarse on so wide a box: the walls and the 2D
 solve differ by up to 11 % in a web under a shear force and 33 % under a torque, with either joints, and which is nearer is not known.
 
+**Skins that touch.** The lines across the skins of a trailing edge ([R1](R1_thin_wall.md) section 3.10) only shear. Between the points $a$ and $b$ of the two walls, a
+distance $\ell$ apart along $\mathbf t$, with their mean slope $\mathbf r'$, (R9.15) becomes $\Delta\gamma = \mathbf t\cdot\mathbf u' + \mathbf r'\cdot(\mathbf u_b - \mathbf u_a)/\ell -
+2\,(\mathbf r'\cdot\mathbf t)\,\varepsilon_{xx}$, the last because the line is not square to walls that slope along it. Where the skins touch changes along the beam. So the strains are
+compared on the same line at both sides, and the force the skins hand over is taken from the lines each side has of its own. On two aerofoils with 9 mm skins whose chord
+falls by 5 % per metre the wall shear is 3 to 4 % from the tapered 2D section's, and 24 to 47 % without the lines.
+
+**Laminates that change.** Where a laminate gets thinner or thicker along the beam, its ply surfaces, at the heights $n_k$ above the wall's line, slope by $n_k'$ (`ply_slopes`). The
+sections to either side then have their own laminates, and nothing else in (R9.16) changes: a cap that thins sheds $N_x'$ into the shear flows beside it, with or without a slope of the section's
+points. For a load $\ell$ outboard that part grows with $\ell$, so it is not small beside $V$. A ply surface that slopes hands on
+
+\begin{equation*}
+[\tau_{xn}]_k = n_k'\,[\sigma_{xx}]_k, \qquad [\tau_{sn}]_k = n_k'\,[\tau_{xs}]_k
+\tag{R9.17a}
+\end{equation*}
+
+to the ply above, with $[\,\cdot\,]_k$ the jump across it, so that a free face carries no traction in its own direction. $\sigma_{nn}$ leaves out what follows from that. On the box above with 30 mm caps that lose 2 mm per
+metre the webs are within 2 % of the 2D section's, where constant laminates have 3 to 17 % too little.
+
 **Pretwist.** Slopes taken between cuts of a pretwisted beam, both in the same fixed axes, hold $k\,(-z, y)$ as well as the taper. For the wall strains that is
 right: the section forces are given, and the helical lines carry their part of them once. On uniform boxes that only turn, the shear
 stresses are within 0.4 to 1.4 % of the 2D section solved on its pretwisted beam at 0.1 rad/m for one cell, and within 0.5 % at 0.02 rad/m, and 6 % at 0.1, for
@@ -475,7 +493,7 @@ the 2D mesh's difference with no taper. The axial stresses hardly change.
 `SolidSectionAnalysis(taper_order=2, taper_accelerations=)` and
 `SolidSection(node_rates=, node_accelerations=, taper_order=2)` (section 3.6; a geometry-kernel
 section jet gives both as `RunRates.shape` and `RunRates.shape_second`);
-`thin_walled.TaperedWalls`, `wall_slopes` and the `slopes=` of `SaintVenantRecovery` and
+`thin_walled.TaperedWalls`, `wall_slopes`, `ply_slopes` and the `slopes=` and `ply_slopes=` of `SaintVenantRecovery` and
 `SectionStrength.from_thin_walled` (section 3.10);
 `thin_walled.taper.SectionTaper`, `section_taper` (R9.4), `section_taper_from_geometry`
 (cuts either side of a station from a `BladeGeometry`) and `taper_derivative`;
@@ -505,7 +523,7 @@ call is refused, since it would add the coupling again (D6 SA-002).
   (section 3.9). (R9.4) is up to 28 % off a shell on the steepest tubes that keep their shape; how much it
   changes the result says more about its error than the slope does.
 - The tapered walls (section 3.10) are first order in the slopes, for straight sections with `hoop="deformable"`,
-  and have no layup derivatives. Thick caps under webs need `junctions="faces"`. The walls' laminates do not change along the beam. They were compared with the 2D
+  and have no layup derivatives. Thick caps under webs need `junctions="faces"`. Laminates that change along the beam need `ply_slopes=`, with the same plies either side: where a ply ends, the end's own stresses are not in it. They were compared with the 2D
   section up to 0.1 per metre; beyond that, on a thin section with nothing to hold its shape, section 3.9 applies to them
   too. The strains of a superposed pressure or temperature stay those of the uniform beam. The section's stiffness is not changed.
 - With `taper_order=2` the Benscoter data, the spectrum's rates (R13 section 6d) and the
@@ -544,7 +562,7 @@ an independent 3D hex8 model of the whole body.
 
 `tests/test_tapered_walls.py` checks the tapered walls (section 3.10): $V - M\,h'/h$ in the webs of a box, the balance of all six forces
 under any slopes and of each strip of wall, that lines sliding along the walls or winding round a tube change no stress, and the shear
-stresses against the 2D section, also of webs that stand in thick caps.
+stresses against the 2D section, also of webs that stand in thick caps and beside caps that thin.
 
 `tests/test_taper_too_fast.py` checks the warning of section 3.9 at both orders, that a slow taper and a section that
 only turns and moves do not raise it, and the slowest decay rate against the section's spectrum.

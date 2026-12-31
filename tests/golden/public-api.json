@@ -292,7 +292,7 @@
     "eigenstress": "property -> Dict[str, Array]",
     "evaluate": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', *, loads: 'Optional[Mapping[str, float]]' = None, modes: 'Optional[npt.ArrayLike]' = None) -> 'SectionStrengthResult'",
     "from_solid": "classmethod (cls, analysis, strengths: 'StrengthSpec', *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None, loads: 'Optional[Mapping[str, Any]]' = None, mode_basis: 'Any' = None) -> \"'SectionStrength'\"",
-    "from_thin_walled": "classmethod (cls, section, strengths: 'StrengthSpec' = None, points_per_wall: 'int' = 5, points_per_ply: 'int' = 3, walls: 'Optional[Sequence[int]]' = None, laminates: 'Optional[Mapping[int, object]]' = None, *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None, loads: 'Optional[Mapping[str, Any]]' = None, slopes: 'Optional[Mapping[int, Sequence[float]]]' = None) -> \"'SectionStrength'\"",
+    "from_thin_walled": "classmethod (cls, section, strengths: 'StrengthSpec' = None, points_per_wall: 'int' = 5, points_per_ply: 'int' = 3, walls: 'Optional[Sequence[int]]' = None, laminates: 'Optional[Mapping[int, object]]' = None, *, tsai_wu_interaction: 'Union[str, float, None]' = None, puck: 'Optional[PuckParameters]' = None, loads: 'Optional[Mapping[str, Any]]' = None, slopes: 'Optional[Mapping[int, Sequence[float]]]' = None, ply_slopes: 'Optional[Mapping[int, Sequence[float]]]' = None) -> \"'SectionStrength'\"",
     "gradients": "(self, forces: 'npt.ArrayLike', reference: 'Sequence[float]' = (0.0, 0.0), order: 'str' = 'beam', criteria: 'Sequence[str]' = ('max_stress', 'tsai_wu'), *, loads: 'Optional[Mapping[str, float]]' = None, modes: 'Optional[npt.ArrayLike]' = None) -> 'Tuple[Array, Dict[str, Array], Dict[str, Array], Dict[str, Array]]'",
     "influence": "property -> Array",
     "influence_derivative": "(self, param) -> 'Array'",
@@ -412,6 +412,7 @@
     "slopes_to": "(self, end: \"'ThinWalledSection'\", distance: 'float')",
     "summary": "(self) -> 'Dict[str, float]'",
     "tangent": "property -> np.ndarray",
+    "taper_to": "(self, end: \"'ThinWalledSection'\", distance: 'float')",
     "timoshenko_stiffness": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'",
     "vlasov_stiffness": "(self, reference=(0.0, 0.0)) -> 'np.ndarray'",
     "wall_warping_resultant": "(self, bimoment: 'float') -> 'Tuple[np.ndarray, np.ndarray]'",
@@ -1806,7 +1807,7 @@
   },
   "anisotropic_section_model.thin_walled.SaintVenantRecovery": {
    "kind": "class",
-   "signature": "(analysis, slopes=None) -> 'None'",
+   "signature": "(analysis, slopes=None, ply_slopes=None) -> 'None'",
    "members": {
     "along": "(self, wall_id: 'int', forces: 'npt.ArrayLike', n_points: 'int' = 11, points_per_ply: 'int' = 3, hygrothermal=None, pressure=None) -> 'List[WallPointStress]'",
     "at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike', points_per_ply: 'int' = 3, hygrothermal=None, pressure=None) -> 'WallPointStress'",
@@ -1894,15 +1895,17 @@
   },
   "anisotropic_section_model.thin_walled.TaperedWalls": {
    "kind": "class",
-   "signature": "(analysis: \"'ThinWalledSectionAnalysis'\", slopes: 'Mapping[int, Sequence[float]]') -> 'None'",
+   "signature": "(analysis: \"'ThinWalledSectionAnalysis'\", slopes: 'Mapping[int, Sequence[float]]', ply_slopes: 'Optional[Mapping[int, Sequence[float]]]' = None) -> 'None'",
    "members": {
     "law_strain_rates_at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike') -> 'Array'",
     "law_strains_at": "(self, wall_id: 'int', s: 'float', forces: 'npt.ArrayLike') -> 'Array'",
+    "ply_slopes_at": "(self, wall_id: 'int') -> 'Optional[Array]'",
     "strains_and_rates": "(self, wall_id: 'int', s: 'float') -> 'Tuple[Array, Array]'",
     "unit_field": "(self, wall_id: 'int', force: 'int') -> 'Callable[[float], Tuple[Array, Array]]'"
    },
    "attributes": [
     "analysis",
+    "ply_slopes",
     "slopes"
    ]
   },
@@ -2121,6 +2124,10 @@
    "kind": "function",
    "signature": "(section: 'MidlineGeometry') -> 'Dict[int, float]'"
   },
+  "anisotropic_section_model.thin_walled.ply_slopes": {
+   "kind": "function",
+   "signature": "(start: \"'ThinWalledSectionAnalysis'\", end: \"'ThinWalledSectionAnalysis'\", distance: 'float') -> 'Dict[int, Array]'"
+  },
   "anisotropic_section_model.thin_walled.section_analysis_derivative": {
    "kind": "function",
    "signature": "(sa, d: 'SectionDerivative') -> 'SectionAnalysisDerivative'"
@@ -2155,7 +2162,7 @@
   },
   "anisotropic_section_model.thin_walled.wall_point_stress": {
    "kind": "function",
-   "signature": "(laminate: 'WallLaminate', field: 'KeptField', wall_id: 'int', s: 'float', position: 'npt.ArrayLike', element_span: 'Tuple[float, float]', hoop: 'str' = 'free', points_per_ply: 'int' = 3, state_field: 'Optional[Callable[[float], Any]]' = None, pressure: 'float' = 0.0) -> 'WallPointStress'"
+   "signature": "(laminate: 'WallLaminate', field: 'KeptField', wall_id: 'int', s: 'float', position: 'npt.ArrayLike', element_span: 'Tuple[float, float]', hoop: 'str' = 'free', points_per_ply: 'int' = 3, state_field: 'Optional[Callable[[float], Any]]' = None, pressure: 'float' = 0.0, ply_slopes: 'Optional[npt.ArrayLike]' = None, sloped_strains: 'Optional[npt.ArrayLike]' = None) -> 'WallPointStress'"
   },
   "anisotropic_section_model.thin_walled.wall_point_stress_derivative": {
    "kind": "function",

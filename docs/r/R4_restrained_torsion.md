@@ -78,6 +78,10 @@ about their lines and the walls run to the section points. On a closed cell with
 In a box with thick caps inside their lines and centred webs it does: with the line's $\partial_s\omega$ in place of
 $\partial_s v$, $S$ was 25 % too small with 70 mm caps (D6 GB-015).
 
+Where two skins touch at a trailing edge, the lines across them (R1 section 3.10) take no part in $d$ either. They run through the thickness of the two
+walls, and the shear through a wall follows the twist rate like its secondary warping. They act through $\omega$ and the $6\times6$. Counted as a shear of $v$, they
+would make $S$ 1.5 to 4 times that of the 2D section, which leaves out the same shear. Without them $S$ is 1 to 19 % below it on four aerofoil sections, and 15 to 37 % below it if the skins do not touch in the model.
+
 With the wall strains per unit strain $\mathbf{G} = [\boldsymbol\Phi\mathbf{K},\ \partial_s v\,\mathbf{e}_{\gamma},\ \omega\,\mathbf{e}_{\varepsilon} + \omega_{,n}\,\mathbf{e}_{\kappa}]$
 for the eight strains $[\boldsymbol\psi, d, \varphi']$, the section stiffness is
 

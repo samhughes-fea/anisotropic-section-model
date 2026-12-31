@@ -817,7 +817,7 @@ class ThinWalledSectionAnalysis:
 
     def _lines_across(self, contacts: Sequence["SkinContact"]) -> List[Tuple[_GaussPoint, _GaussPoint, float, float]]:
         """The lines' points on both walls, their weights and their stiffness."""
-        out = []
+        out: List[Tuple[_GaussPoint, _GaussPoint, float, float]] = []
         for c in contacts:
             ends = []
             for wall_id, (first, last) in ((c.wall_a, c.along_a), (c.wall_b, c.along_b)):

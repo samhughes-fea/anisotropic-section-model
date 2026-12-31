@@ -238,10 +238,14 @@ Where the section shrinks along the beam, its sloping walls carry a part of the 
 ([R9](../r/R9_pretwist_taper.md) section 3.10). Give the check the slopes of the section's points, from the sections either side of it:
 
 ```python
-slopes = inboard.slopes_to(outboard, 0.5)            # two ThinWalledSections with the same walls, 0.5 m apart
-check = SectionStrength.from_thin_walled(section, slopes=slopes, loads={"water": water})
+taper = inboard.taper_to(outboard, 0.5)              # two ThinWalledSections with the same walls and plies, 0.5 m apart
+check = SectionStrength.from_thin_walled(section, **taper, loads={"water": water})
 check.evaluate(forces, loads={"water": 1.0}).critical()
 ```
+
+`taper_to` gives `slopes`, how the points move, and `ply_slopes`, how the laminates get thinner or thicker. A cap that thins sheds axial force into the webs: on a made-up
+box with 30 mm carbon caps that lose 2 mm per metre the webs carry 11 % more shear for it under a load 10 m outboard and 21 % more under one 20 m outboard. `slopes_to` gives the points' slopes alone, and warns where the laminates differ. Where a ply ends
+between the two sections, take both on the same side of its end.
 
 The forces are the beam's own, about the same axes: do not take the walls' share off them first. Give all sections in the same fixed axes: on a pretwisted
 blade the slopes then hold the pretwist, which belongs in the stresses. A stiffness solved with `taper_rates` would count it twice where the beam has its own
@@ -254,7 +258,7 @@ faces for the check. The analysis' axes are the engine's, `(y, z) = (Y, X)`:
 ```python
 from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
 faces = ThinWalledSectionAnalysis(section.geometry, section.analysis.laminates, junctions="faces")
-check = SectionStrength.from_thin_walled(faces, slopes={p: (dY, dX) for p, (dX, dY) in slopes.items()})
+check = SectionStrength.from_thin_walled(faces, slopes={p: (dY, dX) for p, (dX, dY) in taper["slopes"].items()}, ply_slopes=taper["ply_slopes"])
 ```
 
 ## Give a beam code the section's distortion

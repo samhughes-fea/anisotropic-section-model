@@ -193,6 +193,8 @@ def through_thickness(
     free_rate_s: Optional[List[Array]] = None,
     free_rate_ss: Optional[List[Array]] = None,
     face_pressure: float = 0.0,
+    ply_slopes: Optional[npt.ArrayLike] = None,
+    sloped_strains: Optional[npt.ArrayLike] = None,
 ) -> List[PlyPoint]:
     """Ply stresses at ``points_per_ply`` heights per ply (bottom, ..., top of each ply).
 
@@ -203,6 +205,9 @@ def through_thickness(
     ``thin_walled.hygrothermal.ply_free_strain_polys``) and its ``s`` rates
     ``free_rate_s``, ``free_rate_ss`` add a hygrothermal load, constant along the beam.
     ``face_pressure`` is the pressure on the bottom face, where ``sigma_nn`` starts at minus its value.
+    ``ply_slopes`` are the slopes along the beam of the ply surfaces (plies + 1,), bottom face first: a surface that slopes hands
+    on ``tau_xn - sigma_xx slope`` and ``tau_sn - tau_xs slope`` from ply to ply, with the in-plane stresses
+    of ``sloped_strains`` (default ``strains6``). ``sigma_nn`` leaves that out.
     """
     e = np.asarray(strains6, dtype=np.float64)
     z = laminate.interfaces
@@ -222,6 +227,14 @@ def through_thickness(
     fs = [sx[k][2] + ss_[k][1] for k in range(len(z) - 1)]
     txn = [-c for c in _cumulative(z, fx)]
     tsn = [-c for c in _cumulative(z, fs)]
+    if ply_slopes is not None:
+        loaded = sig if sloped_strains is None else _stress_polys(laminate, np.asarray(sloped_strains, dtype=np.float64))
+        step, below = np.zeros(2), np.zeros(2)
+        for k, slope in enumerate(np.asarray(ply_slopes, dtype=np.float64)[:-1]):
+            step = step + slope * (P.polyval(z[k], loaded[k].T)[[0, 2]] - below)
+            below = P.polyval(z[k + 1], loaded[k].T)[[0, 2]]
+            txn[k][0] += step[0]
+            tsn[k][0] += step[1]
     # d tau_xn/dx + d tau_sn/ds = -int (d2 tau_xs/dx ds) - int (d2 tau_xs/dx ds + d2 sigma_ss/ds2)
     g = [-(2.0 * sxs[k][2] + sss[k][1]) for k in range(len(z) - 1)]
     snn = [-c for c in _cumulative(z, _cumulative(z, g))]
@@ -343,6 +356,8 @@ def wall_point_stress(
     points_per_ply: int = 3,
     state_field: Optional[Callable[[float], Any]] = None,
     pressure: float = 0.0,
+    ply_slopes: Optional[npt.ArrayLike] = None,
+    sloped_strains: Optional[npt.ArrayLike] = None,
 ) -> WallPointStress:
     """Recover the state at ``s`` from a kept-strain field along the wall.
 
@@ -353,6 +368,7 @@ def wall_point_stress(
     resultants and ply stresses are then net of the free strains, and the kept
     strains from ``field`` must include those of the free beam. ``pressure`` is a pressure at ``s``
     along the wall's normal, whose strains ``field`` includes; it is taken to act on the face it pushes on.
+    ``ply_slopes`` and ``sloped_strains`` are for a laminate that changes along the beam (``through_thickness``).
     """
     from anisotropic_section_model.thin_walled.hygrothermal import ply_free_strain_polys, state_degree, wall_free_resultants
 
@@ -370,6 +386,13 @@ def wall_point_stress(
     ex0, exs = (mid_surface_strains(laminate, r, hoop, np.zeros(6)) for r in (x, xs))
     K = laminate.ABD()
     R, Rx, Rs = K @ e0 - c_h[0], K @ ex0, K @ es - c_h[1]
+    if ply_slopes is not None:                                    # the resultants change with the laminate too
+        z, dz = laminate.interfaces, np.asarray(ply_slopes, dtype=np.float64)
+        loaded = _stress_polys(laminate, e0 if sloped_strains is None else np.asarray(sloped_strains, dtype=np.float64))
+        for k, c in enumerate(loaded):
+            for face, sign in ((k + 1, 1.0), (k, -1.0)):
+                force = sign * dz[face] * P.polyval(z[face], c.T)
+                Rx = Rx + np.concatenate([force, z[face] * force])
     Q = np.array([Rx[3] + Rs[5], Rx[5] + Rs[4]])
     free = free_s = free_ss = None
     if state_field is not None:
@@ -378,7 +401,7 @@ def wall_point_stress(
         c_f = np.tensordot(Ci, np.array(polys), axes=(1, 0))
         free, free_s, free_ss = list(c_f[0]), list(c_f[1]), list(2.0 * c_f[2])
     plies = through_thickness(laminate, e0, ex0, es, exs, ess, points_per_ply, free, free_s, free_ss,
-                             max(float(pressure), 0.0))
+                             max(float(pressure), 0.0), ply_slopes, sloped_strains)
     return WallPointStress(int(wall_id), float(s), np.asarray(position, dtype=np.float64), e0, R, Q, plies)
 
 
@@ -390,16 +413,19 @@ class SaintVenantRecovery:
 
     On a tapered beam give ``slopes``, ``{point id: (dy/dx, dz/dx)}`` (``wall_slopes``): the wall strains are then
     those of ``tapered_walls.TaperedWalls`` (R9 section 3.10), in axes along the lines that the section points
-    follow. A superposed load's own strains stay the prismatic section's.
+    follow. A superposed load's own strains stay the prismatic section's. Give ``ply_slopes`` (``thin_walled.ply_slopes``) as
+    well where the laminates change along the beam.
     """
 
-    def __init__(self, analysis, slopes=None) -> None:
+    def __init__(self, analysis, slopes=None, ply_slopes=None) -> None:
         self.analysis = analysis
         self._tapered = None
+        if slopes is None and ply_slopes is not None:
+            raise ValueError("ply_slopes need slopes, the section points' own (zero where they do not move)")
         if slopes is not None:
             from anisotropic_section_model.thin_walled.tapered_walls import TaperedWalls
 
-            self._tapered = TaperedWalls(analysis, slopes)
+            self._tapered = TaperedWalls(analysis, slopes, ply_slopes)
 
     def kept_field(self, wall_id: int, forces: npt.ArrayLike, hygrothermal=None, pressure=None) -> KeptField:
         """Wall strains (``law_strains_at``) and their ``x`` rates along a wall, plus those of the free beam
@@ -469,9 +495,12 @@ class SaintVenantRecovery:
                 (e, ex), (p, px) = rest(si), pressed(si)
                 return e + p, ex + px
 
+        sloping = sloped = None
+        if self._tapered is not None:
+            sloping, sloped = self._tapered.ply_slopes_at(wall_id), self._tapered.law_strains_at(wall_id, s, forces)
         return wall_point_stress(lam, field, wall_id, s, pos,
                                  span, an.hoop, points_per_ply, state_field,
-                                 0.0 if pressure is None else pressure.pressure_at(wall_id, s))
+                                 0.0 if pressure is None else pressure.pressure_at(wall_id, s), sloping, sloped)
 
     def along(self, wall_id: int, forces: npt.ArrayLike, n_points: int = 11,
               points_per_ply: int = 3, hygrothermal=None, pressure=None) -> List[WallPointStress]:

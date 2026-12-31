@@ -13,7 +13,9 @@ import pytest
 from anisotropic_section_model.thin_walled import CrossSectionModes, MidlineGeometry, MidlineWall, WallLaminate
 from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis, section_derivative
 from anisotropic_section_model.thin_walled.layup_sensitivity import LayupParameter
+from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 from anisotropic_section_model.thin_walled.skin_contact import CROSSING, TouchingSkins, blunt_edges, sharp_edges
+from anisotropic_section_model.thin_walled.tapered_walls import TaperedWalls
 
 E, NU, T = 70e9, 0.3, 0.004
 G = E / (2.0 * (1.0 + NU))
@@ -356,3 +358,23 @@ def test_no_contact_at_a_blunt_corner_and_unknown_points_are_refused():
     assert an._contacts == []
     with pytest.raises(ValueError, match="unknown points"):
         MidlineGeometry(box, walls, touching=TouchingSkins((9,)))
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+def test_a_uniform_beam_seen_on_a_slope_keeps_its_stresses(axis):
+    """Equations: every point follows one slope, so this is a uniform beam on axes turned by it. The shear flows are those of the turned
+    section under the turned forces, to second order in the slope."""
+    c, an = 0.02, ThinWalledSectionAnalysis(wedge(), laminates())
+    tapered = TaperedWalls(an, {p: c * np.eye(2)[axis] for p in an.section.points})
+    turn, forces = np.eye(3), np.zeros((6, 6))
+    turn[0, 1 + axis], turn[1 + axis, 0] = c, -c
+    forces[np.ix_([0, 3, 4], [0, 3, 4])] = forces[np.ix_([5, 1, 2], [5, 1, 2])] = turn
+    got, want = [], []
+    for w in an.section.walls:
+        for u in (0.1, 0.5, 0.9):
+            s, K = u * an.section.length(w), an._full_laws[w.laminate_id]
+            x = c * (an.section.points[w.start] + s * an.section.tangent(w))[axis]       # where the turned section cuts the beam's axis
+            plain = K @ np.column_stack([an.law_strains_at(w.wall_id, s, f) for f in np.eye(6)])
+            got.append((K @ tapered.strains_and_rates(w.wall_id, s)[0])[2])
+            want.append((plain @ forces @ (np.eye(6) + x * T_RATE))[2])
+    assert np.all(np.abs(np.subtract(got, want)) < c**2 * np.abs(want).max(axis=0) + 2e-4)
