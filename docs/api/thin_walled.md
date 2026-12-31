@@ -132,6 +132,8 @@ The classes and functions of `thin_walled`, which work in the engine frame [U4].
 
 .. autofunction:: gbt_section_derivative
 
+.. autofunction:: missing_warping_fields
+
 .. autofunction:: hygrothermal_derivative
 
 .. autoclass:: anisotropic_section_model.thin_walled.hygrothermal_derivative.ThinHygrothermalDerivative

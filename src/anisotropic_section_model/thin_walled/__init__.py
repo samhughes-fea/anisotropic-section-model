@@ -47,6 +47,7 @@ from anisotropic_section_model.thin_walled.junctions import trimmed_walls, wall_
 from anisotropic_section_model.thin_walled.layup_sensitivity import (
     LayupParameter,
     gbt_section_derivative,
+    missing_warping_fields,
     section_analysis_derivative,
     section_derivative,
 )
@@ -103,6 +104,7 @@ __all__ = [
     "LinearSectionField",
     "LayupParameter",
     "gbt_section_derivative",
+    "missing_warping_fields",
     "section_analysis_derivative",
     "section_derivative",
     "matched_sections",

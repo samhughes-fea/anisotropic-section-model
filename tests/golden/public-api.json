@@ -2097,6 +2097,10 @@
    "kind": "function",
    "signature": "(sections: 'Sequence[GeometrySection]', n_around: 'Optional[int]' = None) -> 'List[GeometrySection]'"
   },
+  "anisotropic_section_model.thin_walled.missing_warping_fields": {
+   "kind": "function",
+   "signature": "(modes, d: 'SectionDerivative') -> 'int'"
+  },
   "anisotropic_section_model.thin_walled.outside_walls": {
    "kind": "function",
    "signature": "(section: 'MidlineGeometry') -> 'Dict[int, float]'"

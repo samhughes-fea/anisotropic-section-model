@@ -863,7 +863,7 @@ modes through the section contract (`gbt_*` fields, `gbt_alignment`).
   held one (0.98). A plain L with 20° and −10° gives 0.81 (1.40). It is an end effect: the missing twist is about the same at 1 m and at 8 m, where the ratio is 0.93. A tip without a torque hardly shows it.
 - An open section with a very small lip twists too much when it is clamped: 1.24 of the plates' with a 1 mm lip on an L of 0° plies (0.25.0: 1.12), 1.09 with 3 mm, 1.03 with 10 mm.
 - Beams that change fast along their length need short elements: with 24, 48 and 96 elements the twist of `benchmarks/gbt_changing_tube`'s transition, on 20 walls and four modes, is 0.953, 0.973 and 0.983 of the shell's.
-- A layer at exactly 0° or 90° has one field fewer than at a small angle, and its angle derivative misses a few per cent (D6 GB-027).
+- A layup with a symmetry, such as balanced walls or all plies at 0° or 90°, has a field fewer than after a small turn that breaks it. The angle derivative there lacks that field's part and warns (D6 GB-027).
 - With `junctions="faces"` (§3.13) the layup derivatives of the GBT matrices are refused for now.
 - The distortional modes are made free of work with the classical Saint-Venant shear
   flows, not with the coupled ones of R2; for strongly unbalanced walls the split
