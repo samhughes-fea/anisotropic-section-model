@@ -83,7 +83,7 @@ def test_ring_shares_the_pressure_with_its_foam():
     assert foam_share + wall_share == pytest.approx(P, rel=0.01)
 
 
-def _filled_mesh(t=0.008, a=0.4, b=0.2, w=0.05, t_web=None):
+def _filled_mesh(t=0.008, a=0.4, b=0.2, w=0.05, t_web=None, foam=FOAM):
     """The box of ``_box`` with its two cells full, in 2D."""
     f = (t_web or t) / 2
     ys = [np.linspace(-a / 2, -a / 2 + t, 3), None, np.linspace(w - f, w + f, 3 if t_web is None else 7), None, np.linspace(a / 2 - t, a / 2, 3)]
@@ -97,7 +97,7 @@ def _filled_mesh(t=0.008, a=0.4, b=0.2, w=0.05, t_web=None):
             at = lambda u, v, y=y, z=z: (np.interp(u * (len(y) - 1), range(len(y)), y),  # noqa: E731
                                          np.interp(v * (len(z) - 1), range(len(z)), z))
             patches.append(Patch(at, len(y) - 1, len(z) - 1, lambda u, v, m=m: (m, 0.0, 0.0)))
-    return structured_mesh(patches, {1: SolidMaterial.isotropic(E=E, nu=NU, rho=1.0), 2: FOAM}, kind="Q8")
+    return structured_mesh(patches, {1: SolidMaterial.isotropic(E=E, nu=NU, rho=1.0), 2: foam}, kind="Q8")
 
 
 @pytest.mark.parametrize("top_only", [False, True])
@@ -296,3 +296,43 @@ def test_public_section_and_strength_check():
     check = SectionStrength.from_thin_walled(s, loads={"foam": full, "hollow": s.pressure(P)})
     foam, hollow = (check.evaluate(None, loads={k: 1.0}).critical().exposure for k in ("foam", "hollow"))
     assert foam < 0.5 * hollow
+
+
+def test_foam_drawn_as_strips_carries_its_shear_under_section_forces():
+    """code to code (D6 TW-019): shear flows of a filled box under a shear force and a torque, and its stiffness in both. The
+    foam's strips run from skin to skin, as thick as they are apart. Without them the walls take the foam's share."""
+    m, G = 500e6, 500e6 / 2.6
+    foam, t, w = SolidMaterial.isotropic(E=m, nu=0.3, rho=1.0), 0.008, 0.05
+    y, z = 0.196, 0.096
+    left, right = np.linspace(-y, w, 9), np.linspace(w, y, 7)
+    x = np.concatenate([left, right[1:]])
+    n = len(x)
+    points = {i: (v, -z) for i, v in enumerate(x)} | {n + i: (v, z) for i, v in enumerate(x)}
+    ends = [(i, i + 1, 1) for i in range(n - 1)] + [(n + i, n + i + 1, 1) for i in range(n - 1)] + [(0, n, 1), (n - 1, 2 * n - 1, 1), (8, n + 8, 1)]
+    skin = {1: WallLaminate([make_ply(ALU, t, 0.0)])}
+    # odd nodes are in the middle of strips that fill the cell
+    strips = [(i, n + i, 10 + i) for i in range(1, n - 1, 2)]
+    core = {10 + i: WallLaminate([make_ply(card_from_constants(m, m, G, 0.3, G, G, 1.0, "foam"), x[i + 1] - x[i - 1], 0.0)]) for i, _, _ in strips}
+    make = lambda e: MidlineGeometry(points, [MidlineWall(k, *v) for k, v in enumerate(e)])  # noqa: E731
+    walls = {"hollow": ThinWalledSectionAnalysis(make(ends), skin), "strips": ThinWalledSectionAnalysis(make(ends + strips), skin | core)}
+    solid = SolidSectionAnalysis(_filled_mesh(foam=foam))
+    a = walls["hollow"].section
+    for i, hollow in ((4, 0.1), (5, 0.04)):                       # a shear force, a torque; what the walls are off by without the foam
+        F = np.eye(6)[i] * 1e4
+        off = {k: np.linalg.inv(b.stiffness)[i, i] / solid.flexibility[i, i] - 1.0 for k, b in walls.items()}
+        assert abs(off["strips"]) < 0.03 < hollow < abs(off["hollow"])
+        st = [(p, q.weight) for p, q in zip(solid.point_stresses(F), solid._points)]
+        flows = []
+        for k in (8, n - 3, 2 * n - 2, 2 * n):                    # the bottom wall by the web and far from it, the left wall, the web
+            wall = a.wall(k)
+            (y0, z0), L = a.points[wall.start], a.length(wall)
+            if abs(a.tangent(wall)[1]) > 0.5:
+                mine = [(p.stress[4], v) for p, v in st if abs(p.y - y0) < t / 2 and abs(p.z) < 0.05]
+            else:
+                mine = [(p.stress[5], v) for p, v in st if abs(p.z - z0) < t / 2 and y0 < p.y < y0 + L]
+            two = t * sum(q * v for q, v in mine) / sum(v for _, v in mine)
+            flows.append([two] + [np.mean([(b._full_laws[1] @ b.law_strains_at(k, u * L, F))[2] for u in (0.3, 0.5, 0.7)])
+                                  for b in walls.values()])
+        two, without, strips = np.array(flows).T / np.abs(flows).max(axis=0)[0]
+        assert np.abs(strips - two).max() < 0.05
+        assert np.abs(without - two).max() > hollow

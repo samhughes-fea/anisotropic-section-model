@@ -23,6 +23,7 @@ requests.
 | [TW-009](#tw-009) | thin-walled | `junctions="faces"` did nothing, without a warning, where a web is drawn in short pieces | Fixed | #534 | Unreleased |
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-018](#tw-018) | thin-walled | `pressure(fill=)` read the skin's stresses up to 62 % too low at the foot of a web thicker than the skin | Fixed | #674 | Unreleased |
+| [TW-019](#tw-019) | thin-walled | Foam in the cells is missing from the walls' stresses under section forces: up to 11 % too low beside a web, webs up to 27 % too high | Open, way round tested | #681 | – |
 | [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
 | [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returned round-off instead of an error | Fixed | #680 | Unreleased |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
@@ -401,6 +402,33 @@ each piece by nature, and the least element of the GBT frame is measured against
 
 **Regression tests.** `tests/test_walls_in_pieces.py`: 2 to 33 pieces per wall against one, for mass, stiffness, warping, stresses,
 layup derivatives, curved beams, GBT modes and shear-deformable walls. `::test_a_corner_with_no_room_is_left_whole_where_one_wall_is_centred` has the box above.
+
+### TW-019
+
+**Status:** Open, found 2026-12-30 ([#679](https://github.com/samhughes-fea/anisotropic-section-model/issues/679)). The way round is documented and tested (#681).
+
+**Affected versions.** Every version with thin walls; 280e862 and 1379b7b were run. The 2D mesh with the foam in it is right.
+
+**Symptom.** Thin walls leave out foam that fills the cells, and say nothing, since the section does not hold it. Largest ply exposure over the 2D section's,
+on a made-up aerofoil of 1 m chord with 8 mm glass skins, two webs, solid carbon caps and foam with a shear modulus of 50 MPa, and the same with the way round (strips 30 mm apart):
+
+| Load | Tail skin | with strips | Front web | with strips | Rear web | with strips |
+|---|---|---|---|---|---|---|
+| Torque | -10 % | +1 % | +7 % | +2 % | +27 % | +4 % |
+| Combined | -11 % | 0 % | +11 % | +2 % | +23 % | +3 % |
+
+Flapwise shear stiffness is 12.7 % too low and torsion 3.7 %.
+
+**Root cause.** The foam carries shear along the depth. It hands it to the skin near a web and takes it off the skin further away, so the skin's shear flow is not even along a cell.
+`pressure(fill=)` has the foam under pressure only.
+
+**Way round.** Walls of foam from skin to skin, as thick as they are apart (U9). They leave out the foam's shear along the chord. Peaks at the webs' feet stay outside the walls' theory.
+
+**Similar code.** GBT and Benscoter sections take the same walls and leave the foam out too; not run with strips.
+
+**Why the tests missed it.** The foam checks of #665 and #674 are under pressure.
+
+**Check.** `tests/test_foam_fill.py::test_foam_drawn_as_strips_carries_its_shear_under_section_forces`.
 
 ### TW-018
 
