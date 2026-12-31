@@ -34,6 +34,7 @@ outside_walls, end_thrust, PressureResponse (``ThinWalledSectionAnalysis.pressur
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Sequence, Tuple, Union
 
@@ -184,6 +185,42 @@ class PressureResponse:
         a, _ = self.analysis.section.endpoints(self.analysis.section.wall(wall_id))
         p = a + s * self.analysis.section.tangent(self.analysis.section.wall(wall_id))
         return _value(self.pressures.get(wall_id, 0.0), p)
+
+    def faces_at(self, wall_id: int, s: float) -> Tuple[Any, Any]:
+        """What is known of the stress on a wall's bottom and top face at distance ``s`` along it, ``(tau_sn, sigma_nn, d tau_sn/ds)``
+        or ``None`` each, for the plies' interlaminar stresses (``stress_recovery.through_thickness``).
+
+        A pressure acts on the face it pushes on. A wall with foam on one side starts at its other face, and one with foam on both sides
+        takes the foam's stress on each, no nearer to a corner of the foam than the wall is thick."""
+        p = self.pressure_at(wall_id, s)
+        free = (0.0, -max(p, 0.0), 0.0), (0.0, -max(-p, 0.0), 0.0)
+        foam = self._foam.get(wall_id, {})
+        if len(foam) < 2:
+            return (None, free[1]) if 0 in foam else (free[0], None)
+        at = self._clear(wall_id, s)
+        return tuple((float(np.interp(at, f[0], f[1])), float(np.interp(at, f[0], f[2])) + q[1], float(np.interp(at, f[0], f[3])))
+                     for f, q in zip((foam[0], foam[1]), free))  # type: ignore[return-value]
+
+    @functools.cached_property
+    def _foam(self) -> Dict[int, Dict[int, Tuple[Array, Array, Array, Array]]]:
+        """``{wall id: {0 for the bottom face, 1 for the top: (s, tau_sn, sigma_nn, d tau_sn/ds)}}`` of the walls beside foam."""
+        out: Dict[int, Dict[int, Tuple[Array, Array, Array, Array]]] = {}
+        section = self.analysis.section
+        for f in self.fill_stresses() if self._cells else []:
+            for k in np.unique(f.wall):
+                w = section.wall(int(k))
+                t, n = section.tangent(w), section.normal(w)
+                z = self.analysis.laminates[w.laminate_id].interfaces
+                on = np.flatnonzero(f.wall == k)
+                clear = on[f.to_corner[on] >= min(float(z[-1] - z[0]), 0.5 * float(f.to_corner[on].max()))]
+                s = (f.position[clear] - section.endpoints(w)[0]) @ t
+                clear, s = clear[np.argsort(s)], np.sort(s)
+                yy, zz, yz = f.stress[clear][:, 1:4].T
+                tau = t[0] * n[0] * yy + t[1] * n[1] * zz + (t[0] * n[1] + t[1] * n[0]) * yz
+                normal = n[0]**2 * yy + n[1]**2 * zz + 2.0 * n[0] * n[1] * yz
+                rate = np.gradient(tau, s) if len(s) > 1 else np.zeros(1)
+                out.setdefault(int(k), {})[0 if f.normal[on[0]] @ n > 0.0 else 1] = (s, tau, normal, rate)
+        return out
 
     def fill_stresses(self) -> List[FillStress]:
         """Stresses in the foam (``fill``) from the pressure, one ``foam_fill.FillStress`` for each filled cell, on the foam's edge.

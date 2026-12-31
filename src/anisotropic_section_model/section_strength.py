@@ -102,6 +102,7 @@ CriticalDerivative.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
@@ -582,6 +583,8 @@ class SectionStrength:
             Heights through each ply, bottom and top included.
         walls : sequence of int, optional
             Only these walls.
+        laminates : optional
+            Deprecated: it never had an effect, and warns. The laminates are the section's own.
         tsai_wu_interaction, puck : optional
             The Tsai-Wu interaction and Puck's ``PuckParameters`` for the
             laminate-constitutive-model strengths (LCM's defaults if not given); a
@@ -608,6 +611,9 @@ class SectionStrength:
         from anisotropic_section_model.thin_walled import TaperedWalls, wall_point_stress
         from anisotropic_section_model.thin_walled.section_analysis import T_RATE
 
+        if laminates is not None:
+            warnings.warn("SectionStrength.from_thin_walled(laminates=) has no effect and will be removed: the check takes the "
+                          "section's own laminates. Build the section with the laminates to check", DeprecationWarning, stacklevel=2)
         analysis = getattr(section, "analysis", section)
         cards: Dict[int, Sequence] = {}
         names: Dict[int, str] = {}
@@ -678,7 +684,7 @@ class SectionStrength:
                     if hasattr(resp, "pressure_at"):
                         pressed, on = resp._field_about(wid, float(s))
                         st = wall_point_stress(lam, pressed, wid, float(s), pos, on, analysis.hoop, points_per_ply,
-                                               pressure=resp.pressure_at(wid, float(s)))
+                                               faces=resp.faces_at(wid, float(s)))
                         load_blocks[key] = _ply_rows(st)
                         continue
 

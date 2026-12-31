@@ -187,6 +187,49 @@ def test_shear_through_the_skin_on_unsplit_walls():
             assert abs(a) == pytest.approx(1.5 * abs(Q) / t, rel=1e-3)
 
 
+def test_interlaminar_stresses_do_not_depend_on_the_walls_direction():
+    """A wall drawn the other way round is the same wall (D6 TW-021): foam on one side of it, or on both."""
+    skin, web = ([(GLASS, .002, 45), (GLASS, .003, 10), (GLASS, .001, -45)], [(GLASS, .002, 45), (GLASS, .004, -40)])
+    stacks = {i: WallLaminate([make_ply(*p) for p in v]) for i, v in ((1, skin), (2, web))}
+    turned = {i: WallLaminate([make_ply(m, t, -a) for m, t, a in v[::-1]]) for i, v in ((1, skin), (2, web))}
+    g = _box().section
+    back = MidlineGeometry(g.points, [MidlineWall(w.wall_id, w.end, w.start, w.laminate_id) for w in g.walls])
+    a, b = (SaintVenantRecovery(ThinWalledSectionAnalysis(*q)) for q in ((g, stacks), (back, turned)))
+    ra, rb = (rec.analysis.pressure(P, FOAM) for rec in (a, b))
+    for k in (4, 5, 6, 7):
+        L = g.length(g.wall(k))
+        for s in (0.1 * L, 0.3 * L, 0.45 * L):              # not where two elements meet: each way takes its own
+            p, q = a.at(k, s, np.zeros(6), pressure=ra).plies, b.at(k, L - s, np.zeros(6), pressure=rb).plies[::-1]
+            assert [x.sigma_nn for x in p] == pytest.approx([x.sigma_nn for x in q], abs=1e-6 * P)
+            assert [x.tau_sn for x in p] == pytest.approx([x.tau_sn for x in q], abs=1e-6 * P)
+
+
+def test_stress_across_the_walls_against_the_2d_section():
+    """code to code: ``sigma_nn`` on both faces of a web between two filled cells, and what the skin hands on to the foam."""
+    t, t_web = 0.004, 0.024
+    mesh = _filled_mesh(t=t, t_web=t_web)
+    edge = lambda y, z: abs(abs(y) - 0.2) < 1e-9 or abs(abs(z) - 0.1) < 1e-9  # noqa: E731
+    ref = SectionLoads(SolidSectionAnalysis(mesh)).response(SectionLoad.pressure(mesh, P, where=edge))
+    st = np.array([(y, z, *s) for _, y, z, s in ref.stresses])
+    an = _box(t=t, t_web=t_web)
+    rec, r = SaintVenantRecovery(an), an.pressure(P, FOAM)
+
+    def near(y, z, dy, dz, column):
+        return st[(np.abs(st[:, 0] - y) < dy) & (np.abs(st[:, 1] - z) < dz), column].mean()
+
+    n = an.section.normal(an.section.wall(7))[0]
+    for z in (-0.06, 0.0, 0.03):
+        plies = rec.at(7, z + 0.098, np.zeros(6), pressure=r).plies
+        for p in (plies[0], plies[-1]):
+            assert p.sigma_nn == pytest.approx(near(0.05 + n * p.n, z, 0.0045, 0.006, 3), abs=0.03 * P)
+    n = an.section.normal(an.section.wall(5))[1]
+    for y in (-0.12, -0.07):
+        plies = rec.at(5, 0.05 - y, np.zeros(6), pressure=r).plies
+        inner = min((plies[0], plies[-1]), key=lambda p: n * p.n)
+        assert max(plies, key=lambda p: n * p.n).sigma_nn == pytest.approx(-P)
+        assert inner.sigma_nn == pytest.approx(near(y, 0.0948, 0.012, 0.0012, 4), abs=0.04 * P)      # in the foam beside it
+
+
 def test_stresses_in_the_foam():
     """code to code: against the 2D section along the skins' and web's inner faces, half a wall thickness clear of the corners; and
     equations: the foam is in balance, and a free stretch of the beam alone puts only an axial stress in it."""
