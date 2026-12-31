@@ -26,9 +26,11 @@ differentiated exactly, with no finite differences:
 5. **Benscoter** (``benscoter=True``). The torsional warping ``omega`` is one more linear
    solve with the same wall-law matrices, and its rigid part is removed by a 3 x 3 solve in
    the walls' axial stiffness; both are differentiated. The 8 x 8 stiffness
-   ``sum w G^T K G`` (``G`` the wall strains of the beam strains, ``omega_s d`` and
-   of ``psi'``, which stretches the walls by ``omega`` and bends them by its slope through the
-   thickness) and the warping inertia ``int rho omega^2 dA`` then follow by the product rule.
+   ``sum w G^T K G`` (``G`` the wall strains of the beam strains, of ``d``, which shears the
+   walls' layers by ``v_s`` (``layer_warping``), and of ``psi'``, which stretches the walls by
+   ``omega`` and bends them by its slope through the thickness), the couplings of ``d`` with the
+   beam strains (``_benscoter_coupling``) and the warping inertia ``int rho omega^2 dA`` then
+   follow by the product rule.
 6. **Second-order terms** (``geometric=True``). ``geometric_terms`` sums the wall
    resultants of the Saint-Venant wall strains against the section geometry, linear in
    the wall law and in the strain fields, so ``dH`` takes the derivative law and fields.
@@ -57,6 +59,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import numpy as np
 import numpy.typing as npt
 
+from anisotropic_section_model.thin_walled.layer_warping import layer_shears_rate, layer_warping
 from anisotropic_section_model.thin_walled.laminate import OFFSET_RATE, WallLaminate, interface_derivative
 from anisotropic_section_model.thin_walled.wall_stiffness import WALL_RESULTANTS, WALL_STRAINS  # noqa: F401
 
@@ -459,7 +462,7 @@ def _section_derivative(an, param: LayupParameter, benscoter: bool, geometric: b
         dmass = {key: value + float(shift[i]) for i, (key, value) in enumerate(dmass.items())}
     dK8, dI = None, 0.0
     if benscoter:
-        dK8, dI = _benscoter_derivative(an, param.laminate_id, dlaw, dmx, dm, (P0, P1, W0, W1),
+        dK8, dI = _benscoter_derivative(an, param.laminate_id, dlaw, dwall, dmx, dm, (P0, P1, W0, W1),
                                         (dP0, dP1, dW0, dW1), dK)
     dH = None
     if geometric:
@@ -638,7 +641,7 @@ def _wall_points(an):
     return [(walls[g.wall_id], g) for g in an._gauss_points]
 
 
-def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
+def _benscoter_derivative(an, laminate_id, dlaw, dwall, dmx, dm, sol, dsol, dKs):
     """``(d benscoter_stiffness, d warping_inertia)``, right-handed (module docstring, step 5)."""
     from anisotropic_section_model.thin_walled.section_analysis import _bordered, _mass_moments, _solve
 
@@ -672,13 +675,14 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
             dG3 += g.weight * M.T @ dlaw @ M
             db += g.weight * (M.T @ dlaw @ a)[:, 0]
     dc = np.linalg.solve(G3, db - dG3 @ c)
+    # walls that run to the section points have no arms, so only the twist's column of the layers' shears moves
+    dlayer = layer_warping(an, domega, dc, np.zeros((nd, 3))) + layer_shears_rate(an, laminate_id, dwall)[:, 2]
 
     def dfield(g):
-        """``d`` of ``an._benscoter_field(g)``: ``omega`` and its slopes along and through the wall."""
-        t_y, t_z = g.normal[1], -g.normal[0]
+        """``d`` of ``an._benscoter_field(g)``: the layers' shear, ``omega`` and its slope through the wall."""
         y, z = g.position
         out = np.zeros((4, 2))
-        out[1, 0] = float(g.B_local[1] @ domega[g.dofs]) - (dc[1] * t_z - dc[2] * t_y)
+        out[1, 0] = float(g.B_local[1] @ dlayer[g.dofs])
         out[0, 1] = float(g.Nx_local[0] @ domega[g.dofs]) - (dc[0] + dc[1] * z - dc[2] * y)
         out[2, 1] = -float(an._rigid_axial_field(g)[2] @ dc)
         return out
@@ -690,7 +694,7 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
     P0, P1, W0, W1 = sol
     dP0, dP1, dW0, dW1 = dsol
     Ks = an._stiffness
-    dK8 = np.zeros((8, 8))
+    K8, dK8 = np.zeros((8, 8)), np.zeros((8, 8))
     dI = 0.0
     for w, g in points:
         law = g.law
@@ -699,6 +703,7 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
         Gm = np.hstack([Phi @ Ks, an._field_strains(g, an._benscoter_field(g), U)])
         dGm = np.hstack([law.strains(dP0, dP1, dW0, dW1) @ Ks + Phi @ dKs, an._field_strains(g, dfield(g), dU)])
         KdG = law.K @ dGm
+        K8 += g.weight * Gm.T @ law.K @ Gm
         dK8 += g.weight * (dGm.T @ law.K @ Gm + Gm.T @ KdG)
         # the warping and its slope through the wall, against the wall's mass moments
         om, dom = an._benscoter_field(g)[[0, 2], 1], dfield(g)[[0, 2], 1]
@@ -708,7 +713,9 @@ def _benscoter_derivative(an, laminate_id, dlaw, dmx, dm, sol, dsol, dKs):
             dK8 += g.weight * Gm.T @ dlaw @ Gm
             dI += g.weight * float(om @ np.array([[dm[0], dm[1]], [dm[1], dm[2]]]) @ om)
     dK8 = 0.5 * (dK8 + dK8.T)
-    dK8[:6, :6] = dKs
+    dK8[:6, :6], K8[:6, :6] = dKs, Ks
+    # the couplings of ``d`` are a smooth function of the walls' sum: a complex step
+    dK8[6, :6] = dK8[:6, 6] = an._benscoter_coupling(K8 + 1e-30j * dK8).imag / 1e-30
     return dK8, float(dI)
 
 
