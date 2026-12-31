@@ -6,7 +6,8 @@ How finely a wall is drawn does not change its material. A web that stands on an
 line of nodes at each of the web's rows. Either may reach past the piece of wall drawn at the joint. Pieces of one
 laminate that run on through mitred points, each within ``CARRY_ON`` of the one before, are one wall
 here: it is the whole wall that needs the room, and the points between its pieces slide along it, so that every
-piece keeps a strip of its own.
+piece keeps a strip of its own. On a curved wall the end piece turns as its points slide, so what its foot takes is worked out
+again and the points are slid again until it fits.
 
 A slide is a choice of mesh, not of the section: along a straight wall it moves no material. The nodes'
 velocities with a ply thickness hold the slid points where they are.
@@ -24,6 +25,8 @@ __all__: List[str] = []
 CARRY_ON = 30.0
 #: the least part of a wall's length that must stay between the lines of its feet
 ROOM = 0.2
+#: the least part of a slid piece that its foot must leave. Less, and the points are slid again by what the foot takes there
+LEAST = 0.01
 _COS = float(np.cos(np.radians(CARRY_ON)))
 
 
@@ -124,3 +127,22 @@ def slid_section(section, runs: List[List[Any]], strips: Callable[[Any], Tuple[n
     if crowded or all(points[pid] is p for pid, p in section.points.items()):
         return section, crowded                  # the caller tries again without the crowded feet
     return type(section)(points, section.walls, section_id=section.section_id, touching=section.touching), crowded
+
+
+def short_of_room(section, runs: List[List[Any]], cuts: Mapping[int, Tuple[np.ndarray, np.ndarray]], rows: Mapping[int, np.ndarray]) -> set:
+    """The section points whose foot takes all of the piece it is on, on a section whose points were slid: that piece may
+    have turned, and its foot with it. ``cuts``: how far each wall stops short of its two ends on every row; ``rows``: the
+    rows' offsets from its line."""
+    out = set()
+    for run in runs:
+        ids = [run[0].start, *(w.end for w in run)]
+        d = np.diff(np.array([section.points[pid] for pid in ids], dtype=float), axis=0)
+        length = np.linalg.norm(d, axis=1)
+        d /= length[:, None]
+        half = (d[:-1, 0] * d[1:, 1] - d[:-1, 1] * d[1:, 0]) / (1.0 + np.sum(d[:-1] * d[1:], axis=1))      # as in ``_folds``
+        first, last = cuts[run[0].wall_id][0], cuts[run[-1].wall_id][1]
+        for k, cut, other in ((0, first, last), (-1, last, first)):
+            taken = cut + (other if len(run) == 1 else half[k] * rows[run[0].wall_id])
+            if np.any(cut) and np.min(length[k] - taken) < LEAST * min(length[k], float(np.median(length))):
+                out.add(ids[k])
+    return out

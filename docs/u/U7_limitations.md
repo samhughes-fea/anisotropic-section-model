@@ -19,13 +19,12 @@
   solve the section with `taper_rates` instead ([R9](../r/R9_pretwist_taper.md) section 3.5).
   A mode basis of such a section has two descriptions: ask for `mode_basis_description="rebuilt"`
   when the beam takes one section per element ([R5](../r/R5_gbt.md) section 3.16).
+  `with_taper` has no coupling of bending with twist, so a bending moment twists a tapered section wrongly, on some far too
+  little, unless the section and its taper are symmetric about the bending axis (D6 SA-006). Solve it with `taper_rates` where the twist matters.
   `with_taper` keeps the section rigid, and leaves out how the warping changes along the beam: on an open thin
   section with GBT matrices it warns, and `gbt_neighbours` with `gbt=True` carries it (D6 GB-023). A thin section that changes shape along the beam also
   distorts; `from_thin_walled(gbt_modes=, gbt_neighbours=, gbt_step=)` carries that
   ([R5](../r/R5_gbt.md) section 3.12).
-- **GBT modes of walls off their reference lines** are too stiff: local buckling loads can come out up to 1.8 times too
-  high, on the unsafe side (D6 GB-025). The section warns. Draw the lines on the walls' mid-planes. Shear-lag modes are no cure: with
-  `gbt_shear_modes=4` a box is still 12 to 22 % too high, and a wing with offset spar caps 29 % (39 % without them).
 - **GBT sections without shear-lag modes** can be far too stiff in torsion near a clamp on open sections whose caps have angled plies only, by up to 47 % on a
   1.5 m I-beam with [30] caps (D6 GB-029). The section warns. Ask for all of them there: `gbt_shear_modes=CrossSectionModes(analysis).n_shear_modes`.
 - **Thin-walled sections** have straight Kirchhoff walls between section points: a
@@ -44,8 +43,7 @@
   a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
   box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates; on a sandwich
   box, whose corners give, they are up to 19 % high with rigid corners and within 7 % with straining ones. With straining corners the ply stresses of sandwich
-  walls near a joint are up to a third off: read them with rigid corners, or with short elements and four wall thicknesses away (R2 section 6). Tapered sections with
-  sandwich walls at sharp corners or joints are refused with them (D6 SM-045). On open sections
+  walls near a joint are up to a third off: read them with rigid corners, or with short elements and four wall thicknesses away (R2 section 6). On open sections
   they are 2 to 4 % soft in torsion. With rigid corners a sandwich web with its face laminate on one side of the core, or mostly on one side, loses up to half
   or more of its shear stiffness (between skins of ±45° plies only, the section is up to 50 % too stiff in shear instead), and a box drawn at its walls' faces with `junctions="points"` up to a quarter or more, with a `UserWarning` (R2 (R2.37), D6 SM-040): use straining corners, thin walls or a 2D mesh there. Rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
@@ -56,6 +54,13 @@
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
+- **Foam that fills the cells** is not in thin walls. Under section forces the skin beside a web came out 11 % too low and the webs up to 27 % too high on a
+  made-up aerofoil (D6 TW-019). Draw the foam as strips ([U9](U9_thin_walled_how_to.md)), or use a 2D mesh.
+- **Webs on foam.** Where a web stands on the foam of a skin whose glass, all or most of it, lies beyond, thin walls and shear-deformable walls with
+  rigid corners join it as if it stood on the glass: on a made-up box 22 % too stiff in torsion and on another 61 % in shear along the web. A `UserWarning` names such
+  webs (R2 section 3.11, D6 TW-016). Use a 2D mesh or `WallMesh` with `corners="straining"`. The same can happen at a corner of two walls with different laminates, where one may stand on the other's foam or run through it to the
+  glass. Thin walls take it as joined to the glass, and `SectionMesh.from_thin_walled` stands the later wall on the earlier one's face. No warning is given there, since the walls
+  do not say which is built.
 - **Kernel-meshed sections.** `SolidSection.from_kernel_mesh` reads the geometry
   kernel's own solid mesh and carries the ply tags, the wall stations and the
   ply-thickness velocities, so it gives ply-angle and ply-thickness derivatives and the

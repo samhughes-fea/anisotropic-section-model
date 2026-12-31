@@ -405,6 +405,22 @@ counts as what it is. The slip is one more unknown per foot, added to the node's
 shear stiffness $k\,d$ and no other. Nothing is fitted, and both $d$ and the slip vanish with the
 wall thickness.
 
+**A web on foam.** A skin may have its foam on the inside, and all or most of its glass beyond it. The web's shear flow then crosses the foam
+under the foot and slips there. Neither `points` nor (R2.13), which has the turn of the whole stack but not the shear of the foam under the foot, has that slip, so the
+section is too stiff in shear and torsion (bug log TW-016). Let $f$ be the share of the flow that goes on past a height $n$ in the
+wall, by the plies' in-plane shear stiffnesses $K$, and $G_{xn}$ the plies' shear stiffness through the thickness. Per unit flow the slip is about
+
+$$
+\frac{1}{k_f} = \frac{\int f^2\,dn/G_{xn}}{b + \frac{4\ln 2}{\pi}\,c + 2\sqrt{K_1 K_2 c/(K G_c)}}
+\tag{R2.38}
+$$
+
+with $c$ and $G_c$ the thickness and shear stiffness of the foam. The second term below is how far the field of a strip on a layer reaches past its edges. The third is
+the length over which plies of stiffness $K_1$ between web and foam hand the flow on to $K_2$ beyond it. This is within a quarter of the slip that the
+2D joint (R2.24e) has where the foam is most of it. It moves no result: where two feet take more than 30 % of a web's shear stiffness,
+$s/(s + h/K_{web})$ with $s$ the sum of their slips and $h$ the web's height, a `UserWarning` names the web and the share. On boxes with one web
+in the middle the shear stiffness along it was 23 to 71 % too high where the feet took more than half, and 11 % at most below that. On a box whose web stands off the middle it was 11 % where they took 38 %, and 4 % where they took 24 %. `corners="straining"` (3.17) has the slip and gives no warning.
+
 **A web that leans** stands to one side of its section point: its line leaves the wall under it
 at the face, a distance $a\cot\theta$ along that wall for a face at height $a$. Its shear flow
 enters the wall there, so that is where its end is tied: the wall under it has a node at the foot
@@ -419,10 +435,20 @@ carried (2.8 % with one element, 0.8 % with four).
 it is the whole wall that has to keep a fifth of its length between its ends, and a cut may be deeper than the first
 piece. The points between the pieces then slide along the wall: where the first piece would keep nothing, or less than a fifth of
 its length and of the next one's, the pieces up to twice the depth of the cut share the wall's own
-material evenly. Section points where other walls meet, corners, changes of laminate and all ids stay
+material in the proportions they are drawn in. Section points where other walls meet, changes of laminate and all ids stay
 (`trimmed_walls`; `analysis.section` is the section with the points moved). A leaning web's foot is found
 the same way along the pieces of the wall under it, round turns of less than 30°. The stiffness and mass of a straight wall are then those of the wall drawn whole, to
 round-off. A wall that turns by more than 30° over the pieces that share has no one direction there: its joint is left at the section point, with a warning. Before that, a web in short pieces was not trimmed at all (bug log TW-009).
+
+**A corner of two walls that curve**, such as the skins at a sharp trailing edge, is where the mid-planes of the pieces that
+are there meet, which can lie several pieces from the section point. With $\mathbf p_i$ a point of the piece of wall $i$ that has the
+meeting point beside it, $\mathbf n_i$ its normal and $m_i$ the height of its mid-plane, the meeting point $\mathbf q$ has
+$\mathbf n_i\cdot(\mathbf q-\mathbf p_i)=m_i$ for both. The search starts at the section point and goes on by a piece on each wall
+whose piece ends before $\mathbf q$. The first piece of each wall is then laid along the piece found, and the corner's section point moves
+to where the two lines cross. A piece drawn from the old corner instead would have the direction of a chord, and a kink where it joins the
+rest. Its cut, taken in that direction, could be longer than the piece itself (bug log TW-015). Two walls that come to lie less than 17° apart
+do not meet in a corner, drawn whole or in pieces; here the section point is left, with a warning. Ply-thickness derivatives move
+the points along with the ends. A wall that is still left without material raises an error that names it.
 
 **What it changes** (2D solid sections with the webs standing on the caps' faces as
 reference; a 1.4 m by 0.66 m box, carbon caps laid inside their reference line, $\pm45°$ glass webs;
@@ -821,7 +847,8 @@ beam, where the large parts cancel exactly. The result then does not depend on $
 
 A joint moves across the section as the beam tapers, by $\mathbf{V}$ per unit length. The law (R2.24a) is that of a straight beam, so it holds
 in the axes of the joint's own line, $\mathbf{x}' = \mathbf{x} + V_s\,\mathbf{t} + V_n\,\mathbf{n}$ with $V_s = \mathbf{V}\cdot\mathbf{t}$ and
-$V_n = \mathbf{V}\cdot\mathbf{n}$. The strains it reads at a wall's end are turned to them, to first order:
+$V_n = \mathbf{V}\cdot\mathbf{n}$. The strains it reads at a wall's end are turned to them by the smallest turn that takes the beam's
+axis to the line, the one a tapered section's plies have (R9 section 3.5). To first order that is
 
 \begin{equation*}
 \varepsilon_{x'x'} = \varepsilon_{xx} + V_s\gamma_{xs} + V_n\gamma_{xn}, \quad
@@ -831,8 +858,12 @@ $V_n = \mathbf{V}\cdot\mathbf{n}$. The strains it reads at a wall's end are turn
 \end{equation*}
 
 the turn of the walls is that about the joint's line, and what a short element spreads of the slip (R2.24b) is that of the
-straight beam. The transverse shear strains here are those of each ply under a shear stress that is uniform through the wall: a wall's mean
-$\gamma_{sn}$ is the core's, and in the stiff faces of a sandwich it would make a false flow.
+straight beam.
+
+A joint takes the stiffness of the walls' end elements against the slip out again (R2.24b), and in a sandwich what is left is a small part of either. So the
+joint has to read the strains just as the elements have them: the whole turn, the wall's own transverse shear strains, and tilted plies also in the
+station's operators without the drift, whose rates along the beam enter the tapered solution (R9 section 3.5). A difference of second order in the taper is enough
+to turn that small stiffness singular at a slope of about 0.01 (D6, SM-045).
 
 ### 3.16 Shear-deformable walls that end at each other's faces
 
@@ -1051,6 +1082,78 @@ it on a spring that gave a false resonance at 59 rad/s, beside the first true on
 - Stress round the contour peaks at corners, and a wall's end element spreads it over its length. The change of the cut-ons under a torque
   needs four elements along a wall (0.04 % of the frequency); with two it is up to 0.7 % off.
 
+### 3.22 Pressure on the walls
+
+A pressure $p$ along a wall's normal does the work $\int p\,\delta u_n\,ds$ on the movement of 3.10, so a section that
+deforms in its plane carries it as a frame of its walls. Its resultant per unit length about the origin is
+$\mathbf q = \int p\,[0, 0, 0, n_y, n_z, y n_z - z n_y]^T ds$ (order N, M_y, M_z, V_y, V_z, T). Even pressure all round a closed section
+has none. Any other is carried by section forces that change along the beam, $\mathbf F' = \mathbf T\mathbf F - \mathbf q$ with the
+$\mathbf T$ of 3.5. With no section force at $x = 0$,
+
+$$
+\mathbf F_0 = \mathbf 0,\qquad \mathbf F_1 = -\mathbf q,\qquad \mathbf F_2 = -\mathbf T\mathbf q,\qquad \mathbf F_3 = -\mathbf T^2\mathbf q = \mathbf 0,
+\tag{R2.38}
+$$
+
+$\mathbf F_k$ the $k$th derivative at $x = 0$. The strains and unknowns are then polynomials of degree two. Their
+derivatives $\boldsymbol\psi_k$, $\mathbf w_k$ follow from the last down, each on the matrix of 3.5 with the higher ones on the right:
+
+$$
+\begin{gathered}
+\mathbf e_k = \mathbf Z\boldsymbol\psi_k + \mathbf Y\boldsymbol\psi_{k+1} + \mathbf B\mathbf w_k + \mathbf N_x\mathbf w_{k+1} + \mathbf H\mathbf w_{k+2},\\
+\int\big(\mathbf B^T\mathbf K\mathbf e_k - \mathbf N_x^T\mathbf K\mathbf e_{k+1} + \mathbf H^T\mathbf K\mathbf e_{k+2}\big)ds = \mathbf f_k,\qquad
+\int\big(\mathbf Z^T\mathbf K\mathbf e_k - \mathbf Y^T\mathbf K\mathbf e_{k+1}\big)ds = \mathbf F_k,
+\end{gathered}
+\tag{R2.39}
+$$
+
+with $\mathbf f_0 = \int p\,\mathbf U_n^T ds$ and no other. $\mathbf H$ is new: the wall bends along the beam where its movement curves,
+$\kappa_{xx} = -\partial^2 u_n/\partial x^2$. Section forces that vary linearly never call on it. The beam strains with no section force are work-conjugate to the
+section forces, as in (R2.15): $\boldsymbol\psi_f = \int \boldsymbol\Phi^T\mathbf K\mathbf e_0\,ds$, so
+$\boldsymbol\psi = \mathbf S\mathbf F + \boldsymbol\psi_f$. They are what `solid.LoadResponse` gives for a 2D section ([R15](R15_section_loads.md)).
+
+**Closed ends.** Pressure on a closed end pushes the beam along its axis by $-pA$, with moments of the enclosed area $A$ about the
+section's axes. It is part of the beam's $N$, $M_y$ and $M_z$, so the response leaves it out and `end_thrust` gives it.
+
+**Foam in the cells.** A fill holds the walls apart, so the pressure goes through it and hardly bends them. A filled cell is an
+isotropic body in the section plane, bonded to the walls' inner faces, with the movement $\mathbf u$ and the forces
+$\mathbf t$ on its edge joined by Kelvin's solution in plane strain, $\mathbf G\mathbf t = \mathbf H\mathbf u$. The values are constant on each short piece of the
+edge and the integrals are exact. The edge moves with the walls, less the foam's free contraction $\mathbf C\boldsymbol\psi$ under the
+beam strains, which adds to the matrix of 3.5
+
+$$
+\begin{bmatrix}\mathbf T & -\mathbf C\end{bmatrix}^T \mathbf L\,\mathbf G^{-1}\mathbf H\,\begin{bmatrix}\mathbf T & -\mathbf C\end{bmatrix},
+\tag{R2.40}
+$$
+
+made symmetric and free of rigid movements, with $\mathbf L$ the pieces' lengths and $\mathbf T$ the walls' movement and turn at each piece. A wall
+bends on foam over about $(2D/E_f)^{1/3}$, so the walls round it are split to follow that. The foam's own axial stiffness is
+left out, as it is from the section's stiffness.
+
+*Joints beside foam.* The foam ends at the faces of a web, and the skin over the web's thickness stands on the web. It bends most where it leaves the web, so a skin
+held at the web's middle only has lost most of that where its bending length is shorter than the web is thick (D6 TW-018). Where two walls round a filled cell turn by
+45 to 135 degrees, the parts of them between that point and the foam's edge therefore do not bend round the section. At the foot of a web the skin still turns a little in the material
+under it. A linear bending stress of moment $M$ on the edge of an isotropic half plane turns its own strip of thickness $t$ by
+
+$$
+\theta = \frac{18}{\pi}\frac{(1-\nu^2) M}{E t^2} = \frac{M}{D}\,\frac{3t}{2\pi},
+\tag{R2.41}
+$$
+
+the mean that does the work of $M$, from $\iint_{-1/2}^{1/2} x\xi\ln|x-\xi|\,dx\,d\xi = -1/16$ in Flamant's solution. So the last $3t/2\pi$ before the foam bends as well. At a corner of two walls there is no such body, and nothing of
+the joint bends. Inside a joint the wall reads the strains at its face. Without `fill` nothing of this applies: a hollow section's moments are those of a frame on its mid-lines, which are larger.
+
+*Stresses in the foam.* The forces $\mathbf t = \mathbf G^{-1}\mathbf H\mathbf u$ on the edge are its normal and shear stress, $\sigma_n$ and $\tau$. The stress along the edge, and along the beam, follow from the
+stretch $\varepsilon_s = \partial u_s/\partial s$ of the edge less the free contraction, and from the beam's axial strain:
+
+$$
+\sigma_s = \frac{E_f}{1-\nu^2}\,\varepsilon_s + \frac{\nu}{1-\nu}\,\sigma_n,\qquad \sigma_x = \nu(\sigma_n + \sigma_s) + E_f\,(\psi_1 + z\psi_2 - y\psi_3).
+\tag{R2.42}
+$$
+
+**Limiting cases.** A ring has the hoop force $pR$. A rectangular box of one wall thickness has the corner moment $p(a^3+b^3)/12(a+b)$.
+Both come out to round-off.
+
 ## 4. Algorithm
 
 1. Take each laminate's full law, or for a rigid section condense it by (R2.2) with the chosen
@@ -1086,6 +1189,10 @@ frame element, (R2.17)); `axes.mass_matrix` (R2.16).
 section; `wall_strains_at` the four of (R2.5) for either.
 `ThinWalledSection` builds the analysis from its walls (`section.analysis`) and
 reports its results in B by (R0.6).
+
+`ThinWalledSectionAnalysis.pressure` and `ThinWalledSection.pressure` (frame B) solve 3.22; `thin_walled.pressure` has
+`PressureResponse`, `outside_walls` and `end_thrust`, and `thin_walled.foam_fill` the foam. `SaintVenantRecovery.at(pressure=)` and
+`SectionStrength.from_thin_walled(loads=)` add its strains to those of the section forces before the ply check.
 
 Shear-deformable walls (3.12) are opt-in: `solid.WallMesh.from_thin_walled(geometry, laminates)`
 is a mesh for `solid.SolidSectionAnalysis`, which gives the 6 x 6, the centres, the mass, the
@@ -1169,6 +1276,20 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
   the corners here: with elements three times the thickness its own twist is 20 to 80 % off.) Use
   `corners="straining"` (3.13) or the 2D mesh for pressure on such sections. Aluminium boxes are within 5 %, round tubes meet Lamé's membrane limit, and weight
   and centrifugal loads, which hardly bend the walls, agree on coupled boxes too.
+- **Pressure on thin walls (3.22).** It acts on the mid-lines, not on the outer faces, which are longer by about the walls' thickness:
+  hoop stresses are within 5 % of the 2D section's on a two-cell box with 4 and 6 mm walls and on a hollow blade-like section with 8 mm skins, away from the joints.
+  The corners are rigid as above, so on boxes with off-axis plies the **beam strains** under pressure are not usable where the angles are not balanced through the
+  thickness: with [45/−45]s walls the twist is zero against 2.6e-4 rad/m at 1 bar, with [0/45] it is 65 % too large. The hoop stresses on those boxes are
+  within 4 %. The cells are hollow unless `fill=` is given. With it, on a glass box of 0.6 m x 0.2 m with two webs, solid caps and 8 mm skins, the largest
+  ply exposure under pressure alone away from the joints is 0.056 where the 2D section has 0.050 (foam of 60 MPa; hollow: 0.49), 0.146 for 0.133 at 20 MPa and
+  0.016 for 0.013 at 150 MPa. At the face of a web the skin's bending stress is within
+  6 % of the 2D section's on boxes of one isotropic material, with skins of 2 to 8 mm and webs of 8 and 24 mm, and at the corners of the box up to 20 % high. Laminated skins turn more in the joint than (R2.41)
+  allows, so there the largest exposure is on the safe side: 0.23 for 0.16 with 4 mm glass skins on 50 MPa. On an aerofoil with two webs and solid caps
+  the largest at the webs' feet is 0.19 for 0.18 (4 mm skins) and 0.18 for 0.16 (2 mm skins on 16 mm webs), and in the webs 0.055 for 0.060 and 0.047 for 0.035. The very end of a
+  web is up to 13 % low, where the 2D section has the notch between web and skin; so are single points of a cap within half a millimetre of that notch. The stresses in the foam (`fill_stresses`), away from its corners by half a skin
+  thickness, are within 1 % of the 2D section's in crushing and up to 11 % low in the largest shear and von Mises stress on those boxes. Stresses inside a
+  corner or a web's foot need the 2D section. The response is linear: a flat wall that moves by more than about half its thickness also stretches, and is then stiffer than this. The walls stay where they are drawn: pressure that grows as they flatten under bending, and buckling, are left out. Not with
+  `junctions="faces"`, a rigid section, or a curved or twisted beam; no layup derivatives.
 - **Rigid corners do not spring in.** Where two walls of a 2D mesh meet, the material of one wall
   expands across the thickness of the other, and the corner's angle changes with temperature
   by about the difference between the walls' in-plane and through-thickness free strains,
@@ -1212,8 +1333,8 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
 - **Tapered beams (3.15).** Compared by the part of the 6 x 6 that is odd in the taper, plies turning with
   their walls, on 4 mm walls of a 0.4 m x 0.2 m box whose corners move by up to 10 mm per metre: within
   2 % of the largest such term of the 2D mesh for section points that move at will, 6 % for walls that turn
-  against each other (rigid corners: 20 %) and 1 % on a two-cell box. **With `corners="straining"` a tapered section with sandwich walls at sharp corners or joints is
-  refused** (D6 SM-045): what the taper changes there was up to 8 % of the compliance's diagonal off, and hung on the element length. With rigid corners it is within 1.3 %. At four times the rates the two differ
+  against each other (rigid corners: 20 %) and 1 % on a two-cell box. What a taper changes in the flexibility of sandwich boxes of one and two cells that slide or grow, with 45° or [20/−70] faces on a 10 mm core, is within 0.6 %
+  of its diagonal of the 2D mesh's at a slope of 10 mm per metre and 1.3 % at 25 mm (rigid corners: 0.8 and 3.5 %), on any element length. At four times the rates the two differ
   by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
   out, are as large.
 - **Curved walls (3.14).** One curved wall for each corner of the 0.4 m x 0.2 m box gives the twist under pressure within
@@ -1308,6 +1429,10 @@ outline's resultants, weight, spin and pressure on boxes against 2D meshes, stra
 the off-axis corner limit, the axial force in a wall of a cooled box from its free or clamped end
 (within 4 % of the far value from one wall depth on), and a strength check that adds pressure to an
 axial force.
+
+`tests/test_thin_walled_pressure.py`: equations, a ring and a closed frame against their closed forms (1e-9), the balance of an uneven
+pressure's resultant and its independence of the origin; numerics, the hoop stresses of a two-cell box and a hollow
+blade-like section against the 2D section (5 %); and the ply stresses, the frame B section and the strength check that take it.
 
 The measured errors are tabulated in [V1](../v/V1_closed_forms.md) and [V4](../v/V4_shell_models.md), and the comparison with PreComp on the same tubes in [V8](../v/V8_precomp_same_section.md).
 

@@ -44,13 +44,15 @@ A wall drawn in pieces
 How finely a wall is drawn does not change its material. Pieces of one laminate that run on the same way, each within
 ``CARRY_ON`` of the one before, are one wall (``_runs``): it is the whole wall that needs room, and
 its end may lie beyond the first piece. ``trimmed_walls`` then slides the points between the pieces along
-the wall, so that every piece has material of its own; ids and joints stay. A wall that turns by more than
-``CARRY_ON`` over the pieces that a cut reaches has no one direction there, and its joint is left as it is. The foot of a web that leans
+the wall, so that every piece has material of its own; the ids stay. A wall that turns by more than
+``CARRY_ON`` over the pieces that a cut reaches has no one direction there, and its joint is left as it is. Where walls that
+curve meet in a corner, their mid-planes meet beyond the first pieces: the cut is found on the pieces that are there, and
+the corner's point moves to where the lines of those pieces cross, so that each wall keeps its direction. The foot of a web that leans
 is found along the pieces of the wall under it the same way (``WallEnd.near``).
 
 Public API
 ----------
-CARRY_ON, Joints, Trimmed, WallEnd, shared_joints, trimmed_walls, wall_ends.
+CARRY_ON, Joints, Trimmed, WallEnd, shared_joints, trimmed_walls, wall_ends, webs_on_foam.
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ import numpy.typing as npt
 
 from anisotropic_section_model.thin_walled.laminate import WallLaminate
 
-__all__ = ["CARRY_ON", "Joints", "Trimmed", "WallEnd", "shared_joints", "trimmed_walls", "wall_ends"]
+__all__ = ["CARRY_ON", "Joints", "Trimmed", "WallEnd", "shared_joints", "trimmed_walls", "wall_ends", "webs_on_foam"]
 
 Array = npt.NDArray[Any]
 
@@ -73,6 +75,11 @@ CARRY_ON = 30.0
 MIN_SINE = 0.3
 #: the least part of a wall's length that its ends leave
 ROOM = 0.2
+#: a web is named where its feet take more than this part of its shear stiffness (``webs_on_foam``)
+_LOST = 0.3
+#: a ply is foam if another of the wall's is this many times stiffer in shear through the thickness; a ply that is stiffer
+#: than the foam by as much spreads a web's shear flow along the wall
+_SPREADS = 10.0
 _COS = float(np.cos(np.radians(CARRY_ON)))
 _GAUSS = np.polynomial.legendre.leggauss(4)
 #: the pieces of a wall in order, each with the section point it starts from: ``((wall id, point), ...)``
@@ -225,7 +232,7 @@ class _Walls:
 
     def __init__(self, section, laminates: Mapping[int, WallLaminate], lines: Optional[Sequence[Any]] = None,
                  far: Optional[Mapping[int, WallLaminate]] = None) -> None:
-        self.section = section
+        self.section, self.laminates, self.lines, self.far = section, laminates, lines, far
         self.walls = {w.wall_id: w for w in section.walls}
         self._lines = {} if lines is None else {
             w.wall_id: line for w, line in zip(section.walls, lines) if line.curve is not None}
@@ -250,6 +257,9 @@ class _Walls:
 
     def stack(self, w, pid: int) -> _Stack:
         return self._far_stacks[w.wall_id] if pid == w.end and w.wall_id in self._far else self._stacks[w.laminate_id]
+
+    def laminate(self, w, pid: int) -> WallLaminate:
+        return self._far[w.wall_id] if pid == w.end and w.wall_id in self._far else self.laminates[w.laminate_id]
 
     def length(self, wall_id: int) -> float:
         return float(self._lines[wall_id].length if wall_id in self._lines else self.section.length(self.walls[wall_id]))
@@ -309,6 +319,13 @@ class _Left(NamedTuple):
     turns: FrozenSet[int] = frozenset()
 
 
+def _on(walls: _Walls, section) -> _Walls:
+    """The walls on ``section``, the same with its points moved."""
+    if section is walls.section:
+        return walls
+    return _Walls(section, walls.laminates, walls.lines, walls.far)
+
+
 def _ends(walls: _Walls, left: _Left = _Left(), kinds: Optional[Mapping[int, Optional[_Kind]]] = None
           ) -> Dict[int, Tuple[WallEnd, WallEnd]]:
     found: Dict[Tuple[int, int], WallEnd] = {}
@@ -329,6 +346,99 @@ def _ends(walls: _Walls, left: _Left = _Left(), kinds: Optional[Mapping[int, Opt
 
 def _cut(end: WallEnd) -> float:
     return max(float(end.clear), 0.0)
+
+
+class _Reach:
+    """Along a run from its corner: how far the wall's own material starts, on which piece that is, and the piece's line."""
+
+    def __init__(self, walls: _Walls, run: _Run, side: int) -> None:
+        self.wall_id = run[-side][0]
+        self.point = _run_ends(walls, run)[side][0]
+        self._pieces = run[::-1] if side else run
+        self._walls, self._side = walls, side
+        self.k, self.start = 0, 0.0              # the piece, and the distance along the run at which it begins
+
+    @property
+    def _far(self) -> Any:
+        w = self._walls.walls[self._pieces[self.k][0]]
+        return self._walls.section.points[w.start if self._side else w.end]
+
+    @property
+    def length(self) -> float:
+        return self._walls.length(self._pieces[self.k][0])
+
+    @property
+    def out(self) -> Array:
+        i, pid = self._pieces[self.k]
+        w = self._walls.walls[i]
+        return self._walls.out(w, w.end if self._side else pid)
+
+    @property
+    def at(self) -> Array:
+        return np.asarray(self._far - self.length * self.out)
+
+    @property
+    def normal(self) -> Array:
+        i, pid = self._pieces[self.k]
+        return self._walls.normal(self._walls.walls[i], pid)
+
+    @property
+    def mid(self) -> float:
+        w = self._walls.walls[self.wall_id]
+        return float(self._walls.stack(w, self.point).mid)
+
+    def on(self) -> bool:
+        """On to the next piece, if there is one."""
+        if self.k + 1 == len(self._pieces):
+            return False
+        self.start += self.length
+        self.k += 1
+        return True
+
+
+def _meeting(a: _Reach, b: _Reach) -> Optional[Tuple[float, float]]:
+    """How far along two runs that turn a corner their own material starts: where the mid-planes of the pieces that
+    are there meet, not those of the pieces next to the corner. ``None`` where the pieces come to lie closer in
+    direction than ``MIN_SINE``, or the runs end first."""
+    while True:
+        if abs(float(a.out[0] * b.out[1] - a.out[1] * b.out[0])) < MIN_SINE:
+            return None
+        p = np.linalg.solve(np.array([a.normal, b.normal]), np.array([a.normal @ a.at + a.mid, b.normal @ b.at + b.mid]))
+        depth = [float(r.out @ (p - r.at)) for r in (a, b)]
+        past = [r for r, d in zip((a, b), depth) if d >= r.length]
+        if not past:
+            return a.start + max(depth[0], 0.0), b.start + max(depth[1], 0.0)
+        if not all([r.on() for r in past]):
+            return None
+
+
+def _reaches(walls: _Walls, runs: Sequence[_Run], ends: Dict[int, Tuple[WallEnd, WallEnd]]
+             ) -> Tuple[Dict[int, Tuple[WallEnd, WallEnd]], Dict[int, Tuple[_Reach, _Reach]], FrozenSet[int]]:
+    """``ends`` with ``clear`` at a corner the distance along the drawn run, where a cut goes beyond the first piece of a
+    wall; for each corner of walls in pieces the ones on which the two walls' material starts; and the corners where
+    the two walls do not meet so."""
+    tips: Dict[int, List[Tuple[_Run, int]]] = {}
+    for run in runs:
+        for side, (pid, i, _) in enumerate(_run_ends(walls, run)):
+            if ends[i][side].corner:
+                tips.setdefault(pid, []).append((run, side))
+    out, corners, lost = dict(ends), {}, set()
+    for pid, pair in tips.items():
+        if len(pair) != 2 or all(len(run) == 1 for run, _ in pair):
+            continue
+        a, b = (_Reach(walls, run, side) for run, side in pair)
+        found = _meeting(a, b)
+        if found is None:
+            lost.add(pid)
+            continue
+        corners[pid] = (a, b)
+        for r, (_, side), clear in zip((a, b), pair, found):
+            if a.k == b.k == 0:
+                continue
+            both = list(out[r.wall_id])
+            both[side] = both[side]._replace(clear=clear)
+            out[r.wall_id] = (both[0], both[1])
+    return out, corners, frozenset(lost)
 
 
 def _run_cuts(walls: _Walls, run: _Run, ends) -> Tuple[Array, float, float]:
@@ -369,8 +479,8 @@ def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, O
     the ones known to be. The wall is the whole run of pieces; where two pieces only turn into each other, on the
     bisector, each piece needs the room itself."""
     while True:
-        ends = _ends(walls, left, kinds)
-        joints, turns = set(left.joints), set(left.turns)
+        ends, corners, lost = _reaches(walls, runs, _ends(walls, left, kinds))
+        joints, turns = set(left.joints) | lost, set(left.turns)
 
         def leave(tips: Iterable[Tuple[int, WallEnd]]) -> None:
             for pid, e in tips:
@@ -391,8 +501,17 @@ def _crowded(walls: _Walls, runs: Sequence[_Run], kinds: Optional[Mapping[int, O
                 if walls.length(i) - sum(_cut(e) for _, e in bends) < ROOM * walls.length(i):
                     leave(bends)
         found = _Left(frozenset(joints), frozenset(turns))
-        if found == left:
-            return left
+        if found == left:                        # and on the walls as they are slid
+            slides = _slides(walls, runs, ends)
+            slid = _on(walls, _slid(walls, slides, ends, corners))
+            own = _ends(slid, left, kinds)
+            for run in slides:
+                small = [i for i, _ in run if slid.length(i) - sum(map(_cut, own[i])) < ROOM * walls.length(i)]
+                if small:
+                    leave((pid, ends[i][side]) for side, (pid, i, _) in enumerate(_run_ends(walls, run)) if slides[run][side])
+            found = _Left(frozenset(joints), frozenset(turns))
+            if found == left:
+                return left
         left = found
 
 
@@ -402,9 +521,10 @@ def _slides(walls: _Walls, runs: Sequence[_Run], ends) -> Dict[_Run, Tuple[int, 
     return {run: share for run, share in out.items() if any(share)}
 
 
-def _slid(walls: _Walls, slides: Mapping[_Run, Tuple[int, int]], ends):
+def _slid(walls: _Walls, slides: Mapping[_Run, Tuple[int, int]], ends, corners: Mapping[int, Tuple[_Reach, _Reach]]):
     """The section with the points between the pieces of ``slides`` moved along their walls: those pieces
-    share their wall's own material evenly."""
+    share their wall's own material in the proportions they are drawn in. The point of a corner in ``corners`` moves to
+    where the lines of the two pieces that end there now meet, so that both keep the direction of their wall."""
     if not slides:
         return walls.section
     points = dict(walls.section.points)
@@ -413,16 +533,21 @@ def _slid(walls: _Walls, slides: Mapping[_Run, Tuple[int, int]], ends):
         N = len(run)
         new = x.copy()
         if m + n >= N:                           # the two ends' pieces meet: all share alike
-            new[1:-1] = np.linspace(first, last, N + 1)[1:-1]
+            new = first + x * (last - first) / x[-1]
         else:
             if m:
-                new[1:m] = np.linspace(first, x[m], m + 1)[1:-1]
+                new[:m] = first + x[:m] * (x[m] - first) / x[m]
             if n:
-                new[N - n + 1:N] = np.linspace(x[N - n], last, n + 1)[1:-1]
+                new[N - n + 1:] = last - (x[-1] - x[N - n + 1:]) * (last - x[N - n]) / (x[-1] - x[N - n])
         at = np.array([walls.section.points[pid] for _, pid in run] + [walls.section.points[_run_ends(walls, run)[1][0]]])
         for (_, pid), s, was in zip(run[1:], new[1:-1], x[1:-1]):
             if s != was:
                 points[pid] = np.array([np.interp(s, x, at[:, 0]), np.interp(s, x, at[:, 1])])
+    for pid, pair in corners.items():
+        far = [points[w.end if w.start == pid else w.start] for w in (walls.walls[r.wall_id] for r in pair)]
+        at = np.linalg.solve(np.array([r.normal for r in pair]), np.array([r.normal @ q for r, q in zip(pair, far)]))
+        if float(np.linalg.norm(at - points[pid])) > 1e-12 * sum(walls.length(r.wall_id) for r in pair):
+            points[pid] = at
     return type(walls.section)(points, walls.section.walls, section_id=walls.section.section_id, touching=walls.section.touching)
 
 
@@ -474,7 +599,7 @@ def shared_joints(cuts: Sequence[Tuple[Any, Mapping[int, WallLaminate]]], of: in
             left = _crowded(walls, runs, kinds, left)
     slides: Dict[_Run, Tuple[int, int]] = {}
     for walls in every:
-        for run, (m, n) in _slides(walls, runs, _ends(walls, left, kinds)).items():
+        for run, (m, n) in _slides(walls, runs, _reaches(walls, runs, _ends(walls, left, kinds))[0]).items():
             a, b = slides.get(run, (0, 0))
             slides[run] = (max(a, m), max(b, n))
     return Joints(kinds, left.joints, tuple(runs), slides, left.turns)
@@ -494,8 +619,8 @@ class Trimmed(NamedTuple):
         if self.left:
             shown = ", ".join(map(str, self.left[:8])) + (f" and {len(self.left) - 8} more" if len(self.left) > 8 else "")
             warnings.warn(f'junctions="faces" leaves the walls at section points {shown} running to the point, as '
-                          f'"points" does: a wall there would keep less than {ROOM:g} of its length. Their material '
-                          "inside the other walls is counted twice", UserWarning, stacklevel=stacklevel + 1)
+                          f'"points" does: a wall there would keep less than {ROOM:g} of its length, or curves until the two are '
+                          "less than 17 degrees apart. Their material inside the other walls is counted twice", UserWarning, stacklevel=stacklevel + 1)
 
 
 def trimmed_walls(section, laminates: Mapping[int, WallLaminate], joints: Optional[Joints] = None,
@@ -504,7 +629,8 @@ def trimmed_walls(section, laminates: Mapping[int, WallLaminate], joints: Option
 
     Where a wall is drawn in pieces and its end lies beyond the first of them, the points between
     the pieces slide along the wall, so that each piece has material of its own. The points where
-    other walls meet or the laminate changes, and every id, stay. A section that needs none of this is
+    other walls meet or the laminate changes stay, but for a corner of two walls that curve within the depth of the cut
+    (``_slid``). Every id stays. A wall left without material raises ``ValueError``. A section that needs none of this is
     returned itself.
 
     ``joints``: take these, which the section shares with its neighbours along a beam (``shared_joints``, ``gbt_taper``), in
@@ -515,13 +641,19 @@ def trimmed_walls(section, laminates: Mapping[int, WallLaminate], joints: Option
     kinds = None if joints is None else joints.kinds
     runs = _runs(walls) if joints is None or joints.runs is None else joints.runs
     left = _crowded(walls, runs) if joints is None else _Left(joints.skip, joints.turns)
-    ends = _ends(walls, left, kinds)
+    drawn = _ends(walls, left, kinds)
+    ends, corners, _ = _reaches(walls, runs, drawn)
     slides = _slides(walls, runs, ends) if joints is None or joints.slides is None else joints.slides
-    slid = _slid(walls, slides, ends)
+    slid = _slid(walls, slides, ends, corners)
     if slid is not section:
         # a slid piece is straight, so the lines of the curved walls are still theirs
-        walls = _Walls(slid, laminates, lines, far)
-        ends = _ends(walls, left, kinds)
+        walls = _on(walls, slid)
+        drawn = _ends(walls, left, kinds)
+    ends = drawn
+    turned = [i for i in walls.walls if walls.length(i) <= sum(float(e.clear) for e in ends[i])]
+    if turned:
+        raise ValueError(f"walls {turned} have no material of their own: the walls they meet cut them back past their other "
+                         "end. Draw them longer, or take junctions=\"points\"")
     # where a web stands on a bend with no room, the web is cut and only the bend itself is left: not worth a warning
     bends = {pid for pid in left.turns if len(walls.at[pid]) == 2}
     return Trimmed(slid, _footed(walls, ends), tuple(sorted(left.joints | bends)))
@@ -537,3 +669,75 @@ def wall_ends(section, laminates: Mapping[int, WallLaminate], joints: Optional[J
     ``joints``: take these, which the section shares with its neighbours along a beam
     (``shared_joints``, ``gbt_taper``), in place of its own."""
     return trimmed_walls(section, laminates, joints).ends
+
+
+def foot_slip(lam: WallLaminate, above: bool, width: float) -> float:
+    """The slip along the beam [m^2/N] per unit shear flow of a web ``width`` wide that stands on the ``above`` (``+n``)
+    or the lower face of a wall of ``lam``: what the flow does on its way through soft plies to the stiffness beyond them (R2 (R2.38)).
+
+    Zero for a wall without foam. It is within a quarter of the 2D joint's where a core is most of it."""
+    z, Q, G = (np.real(v) for v in _heights(lam))
+    h, order = np.diff(z), slice(None, None, -1 if above else 1)
+    h, Q, G = h[order], Q[order], G[order]                    # from the web's face on
+    if G.min() * _SPREADS > G.max():
+        return 0.0
+    K = h * Q
+    beyond = 1.0 - (np.cumsum(K) - 0.5 * K) / K.sum()         # the share of the flow that goes on past the middle of each ply
+    energy = h / G * beyond ** 2
+    part = energy / energy.sum()
+    share = float(part @ beyond ** 2)
+    through, soft = float(energy.sum()) / share, float(part @ G)
+    # the plies before the soft ones spread the flow along the wall; the foam alone does so by 0.44 of its thickness on each side
+    near = np.cumsum(np.where(Q > _SPREADS * soft, K, 0.0)) - np.where(Q > _SPREADS * soft, K, 0.0)
+    before = float(part @ near)
+    spread = 2.0 * np.sqrt(before * (1.0 - before / K.sum()) * through)
+    return float(energy.sum() / (width + 4.0 / np.pi * np.log(2.0) * through * soft + spread))
+
+
+def webs_on_foam(section, laminates: Mapping[int, WallLaminate], lines: Optional[Sequence[Any]] = None,
+                 far: Optional[Mapping[int, WallLaminate]] = None, warn: bool = False) -> Dict[int, float]:
+    """The webs that land on foam with most of the wall's glass beyond it, ``{wall id: part}`` (D6 TW-016).
+
+    The shear flow of such a web crosses the foam under its feet and slips there. ``part`` is how much of the web's shear stiffness
+    that takes (R2 (R2.38)); webs that lose less than 30 % are left out. ``ThinWalledSectionAnalysis``, and ``solid.WallMesh`` with rigid
+    corners, leave the slip out and are too stiff in torsion and in shear along the web.
+
+    ``section`` is a ``MidlineGeometry`` and ``laminates`` its walls' laminates by id. ``lines`` and ``far`` are the curved
+    walls' lines and the laminates at the far ends of walls that change along them, as in ``trimmed_walls``.
+    ``warn`` names the webs in a ``UserWarning`` too."""
+    walls, found = _Walls(section, laminates, lines, far), {}
+    slip: Dict[Tuple[int, int], float] = {}
+    for pid, here in walls.at.items():
+        if len(here) < 3:
+            continue
+        kind = walls.kind(pid)
+        if kind is None or not kind.carry:
+            continue
+        for k, web in enumerate(here):
+            if k in kind.pair:
+                continue
+            feet = []
+            for host in (here[i] for i in kind.pair):
+                sine = float(walls.out(web, pid) @ walls.normal(host, pid))
+                if abs(sine) >= MIN_SINE:
+                    width = float(np.real(walls.stack(web, pid).thickness)) / abs(sine)
+                    feet.append(foot_slip(walls.laminate(host, pid), sine > 0.0, width))
+            if feet:
+                slip[web.wall_id, pid] = sum(feet) / len(feet)
+    for run in _runs(walls):
+        ends = _run_ends(walls, run)
+        lost = sum(slip.get((wall, pid), 0.0) for pid, wall, _ in ends)
+        if not lost:
+            continue
+        z, Q, _ = _heights(laminates[walls.walls[run[0][0]].laminate_id])
+        own = sum(walls.length(i) for i, _ in run) / float(np.real(Q @ np.diff(z)))
+        if lost > _LOST * (lost + own):
+            found.update({i: lost / (lost + own) for i, _ in run})
+    if warn and found:
+        named = ", ".join(f"{i} (about {round(100.0 * part)} %)" for i, part in list(found.items())[:8])
+        more = f" and {len(found) - 8} more" if len(found) > 8 else ""
+        warnings.warn(f"the webs {named}{more} land on foam with most of the wall's stiffness beyond it. Their shear flow has to cross the foam, which "
+                      "takes that part of their shear stiffness. The walls here are joined as if it did not, so the section is too stiff in "
+                      "shear and in torsion. Use a 2D mesh (SectionMesh.from_thin_walled), or WallMesh with corners='straining' (D6 TW-016)",
+                      UserWarning, stacklevel=3)
+    return found

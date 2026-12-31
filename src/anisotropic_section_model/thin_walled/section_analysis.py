@@ -104,6 +104,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from anisotropic_section_model.stage_log import stage
+from anisotropic_section_model.thin_walled.layer_warping import layer_shears, layer_warping
 from anisotropic_section_model.thin_walled.laminate import WallLaminate, ply_density
 from anisotropic_section_model.thin_walled.thin_walled_geometry import (
     MidlineGeometry,
@@ -122,6 +123,7 @@ GEOMETRIC_TERMS: Tuple[str, ...] = ("N", "S_y", "S_z", "W", "V_y", "V_z", "Q_r")
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from anisotropic_section_model.thin_walled.hygrothermal import HygrothermalSectionResponse
     from anisotropic_section_model.thin_walled.junctions import Joints
+    from anisotropic_section_model.thin_walled.pressure import PressureResponse
     from anisotropic_section_model.thin_walled.skin_contact import SkinContact
 
 #: ``hoop`` options: a section that deforms in its own plane, or one rigid in its plane whose
@@ -243,6 +245,11 @@ class _GaussPoint:
     warping: int = 4                   # how many of the unknowns, the first ones, are warping
     #: (3,) membrane shear that the rigid arms of the element's ends make, per ``[gamma_xy, gamma_xz, phi]``: part of ``Z``
     arm_shear: Optional[npt.NDArray[np.float64]] = None
+
+    @property
+    def across(self) -> bool:
+        """Whether this is a point of a line across two skins that touch: no thickness, which the buried ends lack too, but arms."""
+        return not self.thickness and self.arm_shear is not None
 
     @property
     def law(self) -> "_GaussPoint":
@@ -369,9 +376,14 @@ class ThinWalledSectionAnalysis:
         if junctions not in JUNCTION_OPTIONS:
             raise ValueError(f"junctions must be one of {JUNCTION_OPTIONS}, got {junctions!r}")
         self.junctions = junctions
+        from anisotropic_section_model.thin_walled.junctions import webs_on_foam
+
+        webs_on_foam(section, self.laminates, warn=True)
         #: the section as it was given; ``section`` has the pieces of a wall slid onto its own material
         #: (``junctions="faces"``, ``thin_walled.junctions.trimmed_walls``)
         self._drawn = section
+        #: the joints it shares with its neighbours along a beam (``_joined_as``)
+        self._shared: Optional["Joints"] = None
         #: the breaks, stands and foot nodes given by another station (``_joined_as``)
         self._joints_of: Optional[Tuple[Dict, Dict, Dict]] = None
         if junctions == "faces":
@@ -398,10 +410,15 @@ class ThinWalledSectionAnalysis:
                 if hoop == "restrained":
                     raise NotImplementedError('initial_curvature needs hoop="deformable" or "free": the walls of a '
                                               "curved or twisted beam bend round the section")
+                along = section.tangent(section.walls[0])
+                if all(abs(float(along[0] * t[1] - along[1] * t[0])) < 1e-6 for t in map(section.tangent, section.walls)):
+                    raise ValueError(f"section {section.section_id}: all walls are on one line and carry no shear across it, so its "
+                                     "6 x 6 on a curved or twisted beam is round-off. Use a 2D mesh (solid.SectionMesh) with "
+                                     "initial_curvature, or the straight section with SectionAnalysis.with_pretwist")
                 # engine (x, y, z) = B's (Z, Y, X), a reflection: the rates change sign
                 self._rates = (-kZ, -kY, -kX)
         #: where two skins touch (``section.touching``, ``thin_walled.skin_contact``)
-        self._contacts: List["SkinContact"] = [] if section.touching is None else section.touching.contacts(section, self.laminates)
+        self._contacts = self._touching()
         used = {w.laminate_id for w in section.walls}
         #: the section moves in its own plane
         self.deformable = hoop == "deformable"
@@ -511,6 +528,10 @@ class ThinWalledSectionAnalysis:
                if pid in (w.start, w.end)]
         return len(out) == 2 and float(out[0] @ out[1]) <= -np.cos(np.radians(CARRY_ON))
 
+    def _touching(self) -> List["SkinContact"]:
+        touching = self.section.touching
+        return [] if touching is None else touching.contacts(self.section, self.laminates)
+
     def _joined_as(self, joints: "Joints", other: Optional["ThinWalledSectionAnalysis"] = None
                    ) -> "ThinWalledSectionAnalysis":
         """This section (``junctions="faces"``) with the ``joints`` it shares with its neighbours along a
@@ -522,6 +543,8 @@ class ThinWalledSectionAnalysis:
 
         c = type(self)(self._drawn, self.laminates, hoop=self.hoop, n_sub=self.n_sub, junctions=self.junctions)
         c.section, c._ends, _ = trimmed_walls(self._drawn, self.laminates, joints)
+        c._shared = joints
+        c._contacts = c._touching()
         sec = c.section
         if other is None:
             c._build_dofs()
@@ -790,7 +813,11 @@ class ThinWalledSectionAnalysis:
     def _points_across(self, contacts: Sequence["SkinContact"]) -> List[_GaussPoint]:
         """Where two skins touch (``section.touching``, ``thin_walled.skin_contact``): lines across from
         one reference line to the other, at Gauss points along each contact, that only shear."""
-        out: List[_GaussPoint] = []
+        return [self._across(*line) for line in self._lines_across(contacts)]
+
+    def _lines_across(self, contacts: Sequence["SkinContact"]) -> List[Tuple[_GaussPoint, _GaussPoint, float, float]]:
+        """The lines' points on both walls, their weights and their stiffness."""
+        out = []
         for c in contacts:
             ends = []
             for wall_id, (first, last) in ((c.wall_a, c.along_a), (c.wall_b, c.along_b)):
@@ -799,7 +826,7 @@ class ThinWalledSectionAnalysis:
             width = 0.5 * sum(abs(v - u) for _, u, v, _ in ends)
             for x, wt in zip(_GAUSS_X, _GAUSS_W):
                 a, b = (self.point_at(k, float(np.clip(u + 0.5 * (1.0 + x) * (v - u), *span))) for k, u, v, span in ends)
-                out.append(self._across(a, b, 0.5 * wt * width, c.shear))
+                out.append((a, b, 0.5 * wt * width, c.shear))
         return out
 
     def _across(self, a: _GaussPoint, b: _GaussPoint, weight: float, shear: float) -> _GaussPoint:
@@ -818,12 +845,14 @@ class ThinWalledSectionAnalysis:
             Z[at] = row
             K[at, at] = shear * ell**2                # the slip is ``gamma l``
             np.add.at(B[at], place, np.concatenate([-pa.U_local[0], pb.U_local[0]]) / ell)
+            U = np.zeros((3 if n == 6 else 1, len(dofs)))
             if n == 6:
-                # the walls' mean movement along the line, and what an arm takes of its own wall's
-                moved = [(0.5 * t + sign * q.Y[0, 3:5] / ell) @ w.U_local[1:] for sign, q, w in ((-1.0, a, pa), (1.0, b, pb))]
-                np.add.at(Nx[at], place, np.concatenate(moved))
-            return _GaussPoint(Z, np.zeros((n, 6)), B, Nx, dofs, n_dof, K, weight, a.wall_id, p, nrm, 0.0,
-                               np.zeros((3 if n == 6 else 1, len(dofs))), warping=int(np.sum(dofs < self.n_dof)),
+                # the walls' mean movement, and along the line what an arm takes of its own wall's
+                moved = [(0.5 * np.eye(2) + sign * np.outer(t, q.Y[0, 3:5]) / ell) @ w.U_local[1:]
+                         for sign, q, w in ((-1.0, a, pa), (1.0, b, pb))]
+                np.add.at(U[1:].T, place, np.hstack(moved).T)
+                Nx[at] = t @ U[1:]
+            return _GaussPoint(Z, np.zeros((n, 6)), B, Nx, dofs, n_dof, K, weight, a.wall_id, p, nrm, 0.0, U, warping=int(np.sum(dofs < self.n_dof)),
                                arm_shear=(b.Y[0, 3:] - a.Y[0, 3:]) / ell)
 
         base = point(4, 1, a, b, self.n_dof)
@@ -879,6 +908,17 @@ class ThinWalledSectionAnalysis:
             for j, s in enumerate(self._wall_node_s[w.wall_id]):
                 p = a + s * t
                 modes[self._wall_dofs[w.wall_id][j]] = [1.0, p[0], p[1]]
+        return modes
+
+    @cached_property
+    def _rigid_warping(self) -> npt.NDArray[np.float64]:
+        """``_rigid_modes`` with a wall's end that hangs off a joint at the joint: the unknown there is the
+        joint's warping, the arm's own follows the beam's shear strains (``_point``)."""
+        modes = self._rigid_modes.copy()
+        for w in self.section.walls:
+            for j in (0, len(self._breaks[w.wall_id]) - 1):
+                if np.any(self._arm(w, int(j > 0))):
+                    modes[self._wall_dofs[w.wall_id][3 * j]] = [1.0, *self._frame_node(w, j)]
         return modes
 
     @cached_property
@@ -1071,6 +1111,48 @@ class ThinWalledSectionAnalysis:
         """
         self._require_straight("law_strains_at")
         return self._law_strains(self.point_at(wall_id, s), forces)
+
+    def pressure(self, pressures, fill=None) -> "PressureResponse":
+        """The section under fluid pressure on its walls, with no section force: hoop strains and curvatures
+        of the walls, the beam strains and the load's resultant (R2 section 3.22).
+
+        Parameters
+        ----------
+        pressures : float or mapping int -> float or callable
+            A number is a pressure [Pa] round the outside of the section, pushing inward. A mapping gives the
+            pressure on each wall by its ``wall_id``, positive along the wall's normal (``e_x`` cross the
+            direction from its first point to its second) and net of both its sides, as a number or as a function
+            of the position ``(y, z)``; ``thin_walled.outside_walls`` gives the sign that points inward.
+        fill : anisotropic_section_model.solid.SolidMaterial or mapping, optional
+            Isotropic foam in the section's cells, which holds the walls against the pressure
+            (``thin_walled.foam_fill``): one material for every closed cell, or ``{(y, z): material}`` with a point
+            inside each filled cell. Default: hollow cells.
+
+        Returns
+        -------
+        anisotropic_section_model.thin_walled.pressure.PressureResponse
+            ``law_strains_at(wall_id, s)`` adds to the same method of this analysis; ``SaintVenantRecovery``
+            and ``SectionStrength.from_thin_walled(loads=)`` take it for ply stresses. The thrust on a closed end is
+            not in it (``thin_walled.end_thrust``).
+
+        Notes
+        -----
+        The pressure acts on the walls' mid-lines. Only for a straight section that
+        deforms in its plane (``hoop="deformable"``) with ``junctions="points"``.
+        """
+        from collections.abc import Mapping as MappingABC
+
+        from anisotropic_section_model.thin_walled.pressure import outside_walls, solve
+
+        self._require_straight("pressure")
+        if not self.deformable:
+            raise NotImplementedError(f'pressure needs hoop="deformable", got {self.hoop!r}: a section rigid in its '
+                                      "plane has no hoop strains to carry it")
+        if self.junctions != "points":
+            raise NotImplementedError(f'pressure needs junctions="points", got {self.junctions!r}')
+        if not isinstance(pressures, MappingABC):
+            pressures = {k: sign * float(pressures) for k, sign in outside_walls(self.section).items()}
+        return solve(self, pressures, fill)
 
     def hygrothermal(self, load) -> "HygrothermalSectionResponse":
         """The free beam under a temperature and moisture change from the stress-free state.
@@ -1285,7 +1367,7 @@ class ThinWalledSectionAnalysis:
         y, z = g.position
         t_y, t_z = g.normal[1], -g.normal[0]
         om = float(g.Nx_local[0] @ omega[g.dofs] + g.Y[0, 5]) - (c[0] + c[1] * z - c[2] * y)
-        buried = not g.thickness and g.arm_shear is None
+        buried = not g.thickness and not g.across
         arm = 0.0 if g.arm_shear is None else g.arm_shear[2]
         om_s = float(g.B_local[1] @ omega[g.dofs] + arm) - (0.0 if buried else c[1] * t_z - c[2] * t_y)
         return om, om_s
@@ -1308,12 +1390,22 @@ class ThinWalledSectionAnalysis:
 
     def _benscoter_field(self, g: _GaussPoint) -> npt.NDArray[np.float64]:
         """Wall strains (4, 2) of the warping deviation ``d`` and the amplitude gradient ``psi'``."""
-        om, om_s = self._omega_at(g)
         warp = np.zeros((4, 2))
-        warp[1, 0] = om_s   # d = psi - phi shears the walls
-        warp[0, 1] = om     # psi' stretches them
+        # d = psi - phi shears the walls' layers. Not the lines across skins that touch: they run through the walls'
+        # thickness, whose shear follows the twist rate (R4 section 3.1)
+        warp[1, 0] = float(g.B_local[1] @ self._layer_warping[g.dofs]) if not g.across else 0.0
+        warp[0, 1] = self._omega_at(g)[0]                                # psi' stretches the walls
         warp[2, 1] = self._omega_slope_at(g)   # and bends them (secondary warping)
         return warp
+
+    @cached_property
+    def _layer_shears(self) -> npt.NDArray[np.float64]:
+        return layer_shears(self)
+
+    @cached_property
+    def _layer_warping(self) -> npt.NDArray[np.float64]:
+        """The torsional warping (n_dof,) of the walls' layers, constant through each wall (``layer_warping``)."""
+        return layer_warping(self, *self._torsion_warping, self._layer_shears)
 
     @cached_property
     def _benscoter_response(self) -> npt.NDArray[np.float64]:
@@ -1343,17 +1435,17 @@ class ThinWalledSectionAnalysis:
                 inertia += g.weight * float(w @ np.array([[m0, m1], [m1, m2]]) @ w)
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = K6
-        if self.junctions != "points":
-            K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
+        K8[6, :6] = K8[:6, 6] = self._benscoter_coupling(K8)
         return K8, float(inertia)
 
     @staticmethod
     def _benscoter_coupling(K8: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """``K[6, :6]``, the work of the beam strains' own stress on ``d`` (R4 section 3.1), from ``K8`` with the walls' sum in it.
 
-        The flow through the walls' rigid arms does part of that work, so it is not the walls' sum but follows from equilibrium:
-        the stress does work on a warping as fast as its axial part grows along the beam, which is that of the moments
-        ``My' = Vz`` and ``Mz' = -Vy``. On sections that hardly warp this can be more than the shear stiffness ``K[6, 6]`` allows.
+        The flow through the walls' rigid arms and the walls' bending do part of that work, so it is not the walls' sum but follows
+        from equilibrium, and a uniform beam that is free to warp has no ``d`` and the 6 x 6: the stress does work on a warping as
+        fast as its axial part grows along the beam, which is that of the moments ``My' = Vz`` and ``Mz' = -Vy``.
+        On sections that hardly warp this can be more than the shear stiffness ``K[6, 6]`` allows.
         The step from the sum to equilibrium then stops where half of the energy that the sum leaves to ``d`` is left, so
         the stiffness never turns negative. Takes a complex ``K8`` (a derivative is the imaginary part over the step)."""
         grown = np.zeros((6, 6))
@@ -1378,7 +1470,8 @@ class ThinWalledSectionAnalysis:
         warping is the Saint-Venant warping of ``psi[:6]`` plus ``omega * d`` with
         ``d = psi - phi`` (``psi`` the warping amplitude, ``omega`` the torsional warping
         about the shear centre). Then ``eps_xx += omega psi'``, ``kappa_xx += -r_n psi'`` (the
-        warping through the wall's thickness) and ``gamma_xs += omega_s d``.
+        warping through the wall's thickness) and ``gamma_xs += v_s d``, with ``v`` the warping of the
+        walls' layers (``layer_warping``; ``omega`` where laminates are symmetric about their lines).
         The leading 6 x 6 block is ``stiffness``; ``K[6, 6]`` is the warping shear stiffness
         (``G (I_p - J)``-like) and ``K[7, 7]`` is ``warping_constant``.
         """
