@@ -437,3 +437,14 @@ def test_a_tapered_channel_follows_a_solid_body(case):
         Q[6:6 + p, 6:6 + p] = Q[6 + p:, 6 + p:] = turn.T
         sections.append(Q.T @ tapered.stiffness(0) @ Q)
     np.testing.assert_allclose(np.diag(_cantilever(sections, length))[3:], body, rtol=0.04)
+
+
+@pytest.mark.parametrize("turn", [0.1, 0.2, 1.0])
+def test_a_field_that_hardly_lags_is_carried_to_round_off(turn):
+    """D6 GB-031. The forces of the fields carry their own field and no other. The fourth field of this cross-ply channel comes with the
+    turn of one ply and lags by next to nothing. Normal equations left up to 7e-5 there; the bound is the solves' round-off."""
+    points = [(0.1, -0.06), (0.0, -0.06), (0.0, 0.06), (0.1, 0.06)]
+    stacks = [(CARBON, 4e-3, [0.0, 90.0 + turn, 0.0]), (CARBON, 4e-3, [0.0, 90.0, 0.0])]
+    lag = CrossSectionModes(_analysis(points, [(0, 1, 0), (1, 2, 1), (2, 3, 0)], stacks, (0.0, 0.0)))._warping_lag
+    assert lag.forces.shape[1] == 4
+    np.testing.assert_allclose(lag.carried @ lag.forces, np.eye(4), rtol=0, atol=1e-9)

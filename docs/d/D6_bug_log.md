@@ -121,6 +121,7 @@ requests.
 | [GB-028](#gb-028) | GBT, 6 x 6 | With `junctions="faces"` a web whose reference line is off its middle is tied beside its own foot: modes and 6 x 6 move by about 1 % and 0.1 %, at worst 16 % and 3 % | Open | – | – |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
 | [GB-030](#gb-030) | GBT | A GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam | Open | – | – |
+| [GB-031](#gb-031) | GBT | Where a warping field hardly lags behind the beam, the GBT stiffness held round-off of up to 1e-4 of its scale that depends on the processor | Fixed | #601 | Unreleased |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -3080,6 +3081,30 @@ twist under bending there.
 **Fix.** Not done. Adding the missing shear alone is not enough: on aluminium boxes whose width falls it brings the twist from half the 2D section's to 1.1 times or more, but on
 glass boxes with off-axis plies it overshoots by up to 1.2e-9 rad/m per N m. The walls' whole first-order solution, the one that SA-006 needs, is within 0.3e-10 on the aluminium sections tried and 1.1e-10 on the
 glass ones (2D: -13e-10 to 0.4e-10), so one fix can serve both. Until then solve the section with its `taper_rates` where the twist under bending matters.
+
+### GB-031
+
+**Status:** Fixed in #601, not yet released, found 2026-12-31 by the full test run of that pull request.
+
+**Affected versions.** Main from #596 on; in no release.
+
+**Symptom.** The channel of `test_a_ply_whose_turn_brings_a_warping_field[cross-ply]` with one ply 0.1° off its 90° has a GBT stiffness that differs between processor types by up to 3e-5 of a column's largest entry, and the tip compliance
+of a 1.5 m beam of it by 2e-5 of its scale. The test takes a central difference over 0.2° and failed on some machines of the tests, not on others.
+
+**Effect on results.** Only where a field barely counts as one that lags, a ply a fraction of a degree off a symmetric layup. Of 60 random sections none moves by more than 2e-10 of its scale with the fix.
+
+**How to reproduce.** Run that test with `OPENBLAS_CORETYPE=Haswell` and with `SkylakeX`: the first failed, the second passed.
+
+**Root cause.** The amplitudes that a uniform beam carries per unit force (`WarpingLag.carried`) were solved from normal equations, which square the condition number. The force that goes with a field of unit warping grows as its lag gets
+smaller, so round-off of 1e-16 came out as 1e-4.
+
+**Fix.** The solve is done in the axes of the section forces, without the square. The amplitudes that the fields' own forces carry are 1 and 0 to 1e-12 (2e-5 to 7e-5 before).
+
+**Why the tests missed it.** #610, which brought the test, ran on one Python version, on a machine where it passes. No test looked at the amplitudes themselves.
+
+**Similar code.** The projection of the forces that bring no lag (`WarpingLag._kept`) also squares a condition number. Its error on this channel is 1e-18 of the forces.
+
+**Regression tests.** `tests/test_warping_lag.py::test_a_field_that_hardly_lags_is_carried_to_round_off`.
 
 ## Closed forms (CF)
 

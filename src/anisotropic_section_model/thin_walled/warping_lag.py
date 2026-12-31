@@ -219,7 +219,10 @@ class WarpingLag:
             S = shears @ V
             idle = idle - V @ np.linalg.solve(S.T @ S, S.T @ (shears @ idle))
         both = np.hstack([V, idle])
-        self.carried = np.linalg.solve(both.T @ self.flexibility @ both, both.T @ self.flexibility)[:V.shape[1]]
+        # Both span what the axes do. Solved in the axes and not by normal equations, which square the condition number:
+        # the force of a field that hardly lags is large (D6 GB-031).
+        in_axes = np.linalg.solve(self._axes.T @ self.flexibility @ self._axes, self._axes.T @ self.flexibility)
+        self.carried = np.linalg.solve(in_axes @ both, in_axes)[:V.shape[1]]
 
     def _lag_energies(self) -> Tuple[_Array, _Array, _Array]:
         """``(S, E, held)``: the energies (n_dof, n_dof) of the layers' shear in the lags of all warping fields and
