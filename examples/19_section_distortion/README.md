@@ -76,7 +76,7 @@ all eight boxes.
   infinite. Its distortional mode is the same shape as on the rectangle.
 
 **Blade section.** The lowest three distortional modes have λ = 2.13, 20.5 and 150 1/m⁴,
-and decay over 1.16, 0.65 and 0.40 chords. The Benscoter torsional warping decays over 0.22
+and decay over 1.16, 0.65 and 0.40 chords. The Benscoter torsional warping decays over 0.21
 chords, and the slowest shear-lag mode over 0.29 (example 18).
 - Mode 1 flattens the trailing-edge cell: its long, thin glass panels are the softest frame.
 - Mode 2 bends the aft panels the same way.

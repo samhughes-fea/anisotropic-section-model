@@ -38,6 +38,7 @@ import numpy.typing as npt
 from scipy.linalg import eigh, null_space
 
 from anisotropic_section_model._mode_sign import mode_signs
+from anisotropic_section_model.thin_walled.layer_warping import layer_shears
 
 __all__ = ["WarpingLag", "force_rates"]
 
@@ -110,24 +111,8 @@ class WarpingLag:
         return np.zeros(3) if g.arm_shear is None else g.arm_shear
 
     def _layer_fit(self) -> _Array:
-        """``A`` (n_dof, 3): ``min int A_66 (A_s - arm + (B_66 / A_66) [0, 0, 1])^2 ds``, with the slip of the buried ends."""
-        from anisotropic_section_model.thin_walled.section_analysis import _scatter, _solve
-
-        an, blocks = self.analysis, []
-        rhs = np.zeros((an.n_dof, 3), dtype=np.result_type(float, *self._laws.values()))
-        for g in an._gauss_points:
-            K, B = self.law(g), g.B_local[1]
-            blocks.append((g.dofs, g.weight * K[1, 1] * np.outer(B, B)))
-            rhs[g.dofs] += g.weight * np.outer(B, K[1, 1] * self._arm(g) - K[1, 3] * np.array([0.0, 0.0, 1.0]))
-        for g in an._foot_points:
-            blocks.append((g.dofs, g.weight * g.K[1, 1] * np.outer(g.B_local[1], g.B_local[1])))
-        A = np.zeros_like(rhs)
-        if np.any(rhs):                    # a constant shears no wall: one value is held
-            G = _scatter(an.n_dof, blocks)[1:, 1:]
-            A[1:] = _solve(G.real, rhs[1:].real)
-            if np.iscomplexobj(rhs):       # an infinitesimal step
-                A[1:] += 1j * _solve(G.real, rhs[1:].imag - G.imag @ A[1:].real)
-        return A
+        """``A`` (n_dof, 3), as the Benscoter section has it (``layer_warping``)."""
+        return layer_shears(self.analysis, self.law)
 
     def _average(self) -> None:
         """The fields, and the averages of the displacement that the uniform beam's stress takes."""
@@ -234,7 +219,10 @@ class WarpingLag:
             S = shears @ V
             idle = idle - V @ np.linalg.solve(S.T @ S, S.T @ (shears @ idle))
         both = np.hstack([V, idle])
-        self.carried = np.linalg.solve(both.T @ self.flexibility @ both, both.T @ self.flexibility)[:V.shape[1]]
+        # Both span what the axes do. Solved in the axes and not by normal equations, which square the condition number:
+        # the force of a field that hardly lags is large (D6 GB-031).
+        in_axes = np.linalg.solve(self._axes.T @ self.flexibility @ self._axes, self._axes.T @ self.flexibility)
+        self.carried = np.linalg.solve(in_axes @ both, in_axes)[:V.shape[1]]
 
     def _lag_energies(self) -> Tuple[_Array, _Array, _Array]:
         """``(S, E, held)``: the energies (n_dof, n_dof) of the layers' shear in the lags of all warping fields and

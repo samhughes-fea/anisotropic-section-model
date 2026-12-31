@@ -105,9 +105,9 @@ requests.
 | [GB-012](#gb-012) | GBT | `align_gbt_pair` turned a section's GBT modes by an orthogonal matrix, which is inexact for modes of unequal size | Fixed | #490 | 0.25.0 |
 | [GB-013](#gb-013) | GBT | Thin-walled GBT modes miss the slowest end effect of a section with several cells (the cells racking against each other), without a warning | Open | – | – |
 | [GB-014](#gb-014) | GBT, restrained torsion | With `junctions="faces"` the GBT shear stiffnesses and the Benscoter warping shear stiffness grew with the number of elements | Fixed | #596, #593 | – |
-| [GB-015](#gb-015) | GBT, restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed for GBT, open for Benscoter | #596 | – |
+| [GB-015](#gb-015) | GBT, restrained torsion | The warping shear stiffness is too small where a wall's laminate is offset from its line (25 % with 70 mm caps inside their lines) | Fixed | #596, #601 | – |
 | [GB-016](#gb-016) | GBT | Tapered GBT sections with `junctions="faces"` compared the arms of different walls where an arm vanishes at one station | Fixed | #557 | – |
-| [GB-017](#gb-017) | GBT, restrained torsion | The Benscoter couplings of the warping with the beam strains, and the GBT stiffness at held warping, depend on where a wall's line is drawn | Fixed for GBT, open for Benscoter | #596 | – |
+| [GB-017](#gb-017) | GBT, restrained torsion | The Benscoter couplings of the warping with the beam strains, and the GBT stiffness at held warping, depend on where a wall's line is drawn | Fixed | #596, #593, #601 | – |
 | [GB-018](#gb-018) | GBT | The number of thin-walled warping fields depends on where the axes are; a slit tube lacks one | Fixed | #596 | – |
 | [GB-019](#gb-019) | GBT | End effects of an L or a triangle with angled plies are up to hundreds of metres long and depend on the direction of the axes | Fixed | #596 | – |
 | [GB-020](#gb-020) | restrained torsion | With `junctions="faces"` and a web on a face, the warping shear stiffness depended on the section's axes and the number of elements | Fixed | #593 | – |
@@ -121,6 +121,7 @@ requests.
 | [GB-028](#gb-028) | GBT, 6 x 6 | With `junctions="faces"` a web whose reference line is off its middle is tied beside its own foot: modes and 6 x 6 move by about 1 % and 0.1 %, at worst 16 % and 3 % | Open | – | – |
 | [GB-029](#gb-029) | GBT | Without shear-lag modes, open sections with caps of angled plies only are up to 47 % too stiff in torsion near a clamp | Open (warned) | – | – |
 | [GB-030](#gb-030) | GBT | A GBT section on neighbouring sections (`gbt_neighbours`) twists wrongly under bending where its width changes along the beam | Open | – | – |
+| [GB-031](#gb-031) | GBT | Where a warping field hardly lags behind the beam, the GBT stiffness held round-off of up to 1e-4 of its scale that depends on the processor | Fixed | #601 | Unreleased |
 | [CF-001](#cf-001) | closed forms | `i_section_properties` and `channel_properties` mixed the axes; `rectangle_properties` J_t used max·min³ the wrong way round | Fixed | #59 | 0.9.0 |
 | [DS-001](#ds-001) | documentation site | The docs build failed on unresolved references in the thermal and moisture docstrings | Fixed | #222 | 0.21.0 |
 | [DC-001](#dc-001) | docs | `SectionAnalysisDerivative` said its angle derivatives were per radian; they are per degree | Fixed | this site | 0.11.0 |
@@ -2569,24 +2570,39 @@ the wall's first element, and the energy of a jump goes as one over the element'
 
 ### GB-015
 
-**Status:** Fixed for the GBT section in #596, open for `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping`. Found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected.
+**Status:** Fixed, not yet released: the GBT section in #596, `benscoter_stiffness[6, 6]` and `ThinWalledSection.S_warping` in #601. Found 2026-12-29 ([#539](https://github.com/samhughes-fea/anisotropic-section-model/issues/539)). The default is affected.
 
 **Affected versions.** 0.22.0 to 0.25.0, all run, with the same number. Earlier ones: not run.
 
-**Symptom.** The warping shear stiffness is too small where a laminate is offset from its reference line, and depends on where the line is drawn: 25 % for 70 mm caps inside their lines on a 1.4 m by 0.66 m box.
+**Symptom.** The warping shear stiffness is too small where a laminate is offset from its reference line and another is not, and depends on where the line is drawn.
 The GBT section lacked as much. A clamped 3 m carbon box, 1.0 m by 0.3 m with 30 mm caps drawn on their outer faces, twists 0.7 % less with the fix.
+`benscoter_stiffness[6, 6]` of a 1.4 m by 0.66 m box with two 20 mm webs, against the 2D section:
+
+| Caps | `"points"`, before | fixed | `"faces"`, before | fixed |
+|---|---|---|---|---|
+| 70 mm, inside their lines | -24.9 % | -1.0 % | -20.2 % | +2.7 % |
+| 70 mm, webs leaning 0.25 m | -24.4 % | +0.2 % | -21.2 % | +2.2 % |
+| 30 mm at 20°, inside their lines | -10.1 % | -0.2 % | -9.0 % | +1.2 % |
+| 70 mm, on their lines | -0.8 % | -0.8 % | +2.3 % | +2.4 % |
+| 10 mm, inside their lines | +1.3 % | +2.0 % | +0.2 % | +0.8 % |
+
+**Effect on results.** Restrained torsion near a clamp. The $6 \times 6$, the warping stiffness and the mass are not affected.
 
 **How to reproduce.** The script in #539.
 
-**Root cause.** The warping varies through a wall by $-n\,r_n$, and $r_n$ grows along the wall, so a lag of the warping also twists the walls. The sections had the shear of the walls' lines only.
+**Root cause.** The warping varies through a wall by $-n\,r_n$, and $r_n$ grows along the wall. That part turns with the twist rate and does not lag behind it. The sections gave a lag the slope of the warping of the walls' lines,
+which holds a piece of the turning normals wherever a line lies off its wall's layer.
 
-**Fix.** In the GBT section the fields slope as the walls' layers do and the strains of a lag are those of one displacement (R5 section 3.15). One section on two sets of lines now gives one result. The Benscoter section is not changed by this fix.
+**Fix.** A lag takes the warping that is constant through each wall and slopes as the walls' layers do (R4.1a, R4.1c, R5 section 3.15). Both sections take it from `thin_walled/layer_warping.py`. One section on two sets of lines now gives one result, to round-off.
 
-**Why the tests missed it.** No test drew one section on two sets of lines and compared more than the $6 \times 6$.
+**Stored results.** The made-up blade section of worked examples 02, 18 and 19 has a Benscoter decay length of 0.21 chords, 0.22 before. In 02 the Benscoter root bimoment goes from -6.83 to -7.14 N m² and the tip twist from 3.1433 to 3.1431 mrad. All checks pass at their tolerances.
+
+**Why the tests missed it.** The checks against the 2D section compared this entry for walls centred on their lines only. For caps off their lines they compared the warping stiffness and inertia ([GB-011](#gb-011)).
+No test drew one section on two sets of lines and compared more than the $6 \times 6$.
 
 **Similar code.** The solid engine has the strain in full.
 
-**Regression tests.** `tests/test_warping_lag.py::test_the_lines_of_the_section_do_not_matter`.
+**Regression tests.** `tests/test_warping_lag.py::test_the_lines_of_the_section_do_not_matter` and `tests/test_layer_warping.py`.
 
 ### GB-016
 
@@ -2632,24 +2648,31 @@ after the middle station, against caps bent there by 0.1 micrometre.
 
 ### GB-017
 
-**Status:** Fixed for the GBT section in #596, open for `benscoter_stiffness[6, :6]` (#593 for `junctions="faces"`). Found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)). The default is affected.
+**Status:** Fixed, not yet released: the GBT section in #596, `benscoter_stiffness[6, :6]` in #593 for `junctions="faces"` and in #601 for the default. Found 2026-12-29 ([#561](https://github.com/samhughes-fea/anisotropic-section-model/issues/561)). The default is affected.
 
 **Affected versions.** 0.22.0 and 0.25.0, both run, with the same numbers. Others: not run.
 
-**Symptom.** The couplings of the warping deviation with the beam strains are up to 0.13 off the 2D section's, over the root of the two diagonal entries, and depend on where a wall's line is drawn. The GBT stiffness at held
-warping depended on it as well.
+**Symptom.** The couplings of the warping deviation with the beam strains are wrong where a laminate is offset from its reference line, and depend on where the line is drawn. On a made-up box without symmetry, 1 m by 0.25 m with
+walls of 6 to 30 mm, they are up to 0.13 off the 2D section's, over the root of the two diagonal entries. The GBT stiffness at held warping depended on the lines as well.
+
+**Effect on results.** A uniform beam that is free to warp had a false deviation and was too soft, by about the square of that number, 1 to 2 %.
 
 **How to reproduce.** The table in #561.
 
 **Root cause.** The work of the uniform beam's stress on a lag was summed over the walls' lines. That leaves out what the walls' moments and the arms do.
 
-**Fix.** In the GBT section there is no such work to sum: by equilibrium it is zero on the fields of R5 section 3.15.
+**Fix.** In the GBT section there is no such work to sum: by equilibrium it is zero on the fields of R5 section 3.15. In the Benscoter section the couplings follow from equilibrium (R4.1b), and so do their layup derivatives.
+Taken in full they made the stiffness negative on 5 % of random sections of strips from one point with `hoop="free"` or `"restrained"`, which an independent review found before release.
+They now go as far towards equilibrium as leaves half of the energy that the walls' sum leaves (R4 section 3.1). Boxes, channels and all sections with the default `hoop` that were tried take them in full.
 
-**Why the tests missed it.** They used sections with symmetry, where most couplings are zero.
+**Stored results.** None hold a coupling that moves.
+
+**Why the tests missed it.** They compared the diagonal of the 8 x 8, or sections with symmetry, where most couplings are zero.
 
 **Similar code.** The 2D section has the couplings from its own fields.
 
-**Regression tests.** `tests/test_warping_lag.py`: `test_a_uniform_beam_has_the_6x6_and_leaves_the_warping_alone` and `test_the_lines_of_the_section_do_not_matter`.
+**Regression tests.** `tests/test_warping_lag.py`: `test_a_uniform_beam_has_the_6x6_and_leaves_the_warping_alone` and `test_the_lines_of_the_section_do_not_matter`. `tests/test_layer_warping.py`:
+`test_the_couplings_of_laminates_off_their_lines_are_the_2d_sections` and `test_a_section_does_not_depend_on_its_lines`.
 
 ### GB-018
 
@@ -3058,6 +3081,30 @@ twist under bending there.
 **Fix.** Not done. Adding the missing shear alone is not enough: on aluminium boxes whose width falls it brings the twist from half the 2D section's to 1.1 times or more, but on
 glass boxes with off-axis plies it overshoots by up to 1.2e-9 rad/m per N m. The walls' whole first-order solution, the one that SA-006 needs, is within 0.3e-10 on the aluminium sections tried and 1.1e-10 on the
 glass ones (2D: -13e-10 to 0.4e-10), so one fix can serve both. Until then solve the section with its `taper_rates` where the twist under bending matters.
+
+### GB-031
+
+**Status:** Fixed in #601, not yet released, found 2026-12-31 by the full test run of that pull request.
+
+**Affected versions.** Main from #596 on; in no release.
+
+**Symptom.** The channel of `test_a_ply_whose_turn_brings_a_warping_field[cross-ply]` with one ply 0.1° off its 90° has a GBT stiffness that differs between processor types by up to 3e-5 of a column's largest entry, and the tip compliance
+of a 1.5 m beam of it by 2e-5 of its scale. The test takes a central difference over 0.2° and failed on some machines of the tests, not on others.
+
+**Effect on results.** Only where a field barely counts as one that lags, a ply a fraction of a degree off a symmetric layup. Of 60 random sections none moves by more than 2e-10 of its scale with the fix.
+
+**How to reproduce.** Run that test with `OPENBLAS_CORETYPE=Haswell` and with `SkylakeX`: the first failed, the second passed.
+
+**Root cause.** The amplitudes that a uniform beam carries per unit force (`WarpingLag.carried`) were solved from normal equations, which square the condition number. The force that goes with a field of unit warping grows as its lag gets
+smaller, so round-off of 1e-16 came out as 1e-4.
+
+**Fix.** The solve is done in the axes of the section forces, without the square. The amplitudes that the fields' own forces carry are 1 and 0 to 1e-12 (2e-5 to 7e-5 before).
+
+**Why the tests missed it.** #610, which brought the test, ran on one Python version, on a machine where it passes. No test looked at the amplitudes themselves.
+
+**Similar code.** The projection of the forces that bring no lag (`WarpingLag._kept`) also squares a condition number. Its error on this channel is 1e-18 of the forces.
+
+**Regression tests.** `tests/test_warping_lag.py::test_a_field_that_hardly_lags_is_carried_to_round_off`.
 
 ## Closed forms (CF)
 
