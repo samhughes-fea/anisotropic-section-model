@@ -340,6 +340,14 @@ def _material_rate(p: "_Point", untilted: bool = False):
     return p.C0_x if untilted else p.C_x
 
 
+def _station_operators(p: Any, untilted: bool = False):
+    """``(B0, _taper_rates(p))``: the operator before the drift and the rates along the beam, for the plies as the taper tilts
+    them or ``untilted``. They differ at a joint only, whose strains are the tilted plies' (``WallJoints.corner_points``): it takes
+    the stiffness of the walls' ends out again, so it has to read them as they are."""
+    tilted = None if untilted else getattr(p, "tilted", None)
+    return (p.B0, _taper_rates(p)) if tilted is None else tilted
+
+
 def _taper_rates(p: Any):
     """``d/dx`` along the tapered beam of ``Z``, ``B`` (before the drift), ``N_x`` and the
     weight at a point, at fixed material point: ``Z`` follows the point (``Z`` at ``r'``
@@ -1118,8 +1126,8 @@ class SolidSectionAnalysis:
             d = pts[0].dofs
             blk = {k: np.zeros((d.size, d.size), dtype=self._dtype) for k in keys}
             for p in pts:
-                Z_x, B_x, Nx_x, w_x = _taper_rates(p)
-                w, C, Z, B, Nx = p.weight, p.C0 if untilted else p.C, p.Z, p.B0, p.Nx
+                B, (Z_x, B_x, Nx_x, w_x) = _station_operators(p, untilted)
+                w, C, Z, Nx = p.weight, p.C0 if untilted else p.C, p.Z, p.Nx
                 CB, CZ, CN = C @ B, C @ Z, C @ Nx
                 blk["E0"] += w * B.T @ CB
                 blk["Cx0"] += w * B.T @ CN
@@ -1213,9 +1221,9 @@ class SolidSectionAnalysis:
             return sp.hstack([sp.csr_matrix(a), sp.csr_matrix(Z), sp.csr_matrix((6, n_tot - nd - 6))], format="csr")
 
         for p in self._energy_points[len(self._points):]:
-            Z_x, B_x, N_x, _ = _taper_rates(p)
+            B0, (Z_x, B_x, N_x, _) = _station_operators(p)
             t = T[p.dofs]
-            b, b0, bx, n, nx = (sp.csr_matrix(op) @ t for op in (p.B, p.B0, B_x, p.Nx, N_x))
+            b, b0, bx, n, nx = (sp.csr_matrix(op) @ t for op in (p.B, B0, B_x, p.Nx, N_x))
             C, Cr = p.weight * p.C, p.weight * _material_rate(p)
             zero = np.zeros((6, 6))
             left, turn = (sp.vstack([a.T, sp.csr_matrix((n_tot - nd, 6))], format="csr") for a in (n, nx))
