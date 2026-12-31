@@ -21,6 +21,8 @@ with ``k`` the order of the derivative at ``x = 0``, solved from ``k = 2`` down 
 ``H`` is the wall's bending along the beam as its movement in the section plane curves there,
 ``kappa_xx = -d2 u_n / dx2``, which the section forces alone never call on.
 
+Foam in the cells (``fill``) holds the walls against the pressure: ``thin_walled.foam_fill`` adds it to the matrix.
+
 Pressure on a closed end pushes the section along the beam too. That thrust is part of the axial force and
 bending moments which the beam carries, so it is never added here: ``end_thrust`` gives it.
 
@@ -33,12 +35,16 @@ outside_walls, end_thrust, PressureResponse (``ThinWalledSectionAnalysis.pressur
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Sequence, Tuple, Union
 
 import numpy as np
 import numpy.typing as npt
+import scipy.sparse as sp
 
 from anisotropic_section_model.thin_walled.thin_walled_geometry import MidlineGeometry
+
+if TYPE_CHECKING:
+    from anisotropic_section_model.thin_walled.foam_fill import FillStress
 
 Array = npt.NDArray[np.float64]
 #: a pressure [Pa]: a number, or a function of the position ``(y, z)`` on the wall's mid-line
@@ -128,22 +134,68 @@ class PressureResponse:
     #: derivatives of the beam strains and of the section's unknowns along the beam at ``x = 0``
     _psi: List[Array] = field(repr=False)
     _w: List[Array] = field(repr=False)
+    #: the analysis that the unknowns are of: ``analysis``, or one with finer walls round a foam fill
+    _solved: Any = field(init=False, repr=False)
+    #: lengths at the start and end of a wall inside a joint at the edge of a foam fill (``foam_fill.buried_ends``)
+    _buried: Dict[int, Any] = field(init=False, repr=False)
+    #: the cells with foam in them (``foam_fill.FilledCell``)
+    _cells: List[Any] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_solved", self.analysis)
+        object.__setattr__(self, "_buried", {})
+        object.__setattr__(self, "_cells", [])
+
+    def _clear(self, wall_id: int, s: float) -> float:
+        """``s``, or inside a joint beside foam the distance of the joint's face, where the wall bends most."""
+        d0, d1 = self._buried.get(wall_id, (0.0, 0.0))[:2]
+        size = self.analysis.section.length(self.analysis.section.wall(wall_id))
+        if d0 + d1 < size and 0.0 <= s <= size:
+            # just clear of the face, for the element outside the joint
+            s = min(max(s, d0 + 1e-9 * size if d0 else 0.0), size - d1 - 1e-9 * size if d1 else size)
+        return s
+
+    def _field_about(self, wall_id: int, s: float) -> Tuple[Callable[[float], Tuple[Array, Array]], Tuple[float, float]]:
+        """The strains and their rates along the beam as one polynomial along the wall, and the interval round ``s``
+        where it holds: the element that they were solved on, moved on to ``s`` where that is inside a joint."""
+        on = self._clear(wall_id, s)
+        ends = self._solved._breaks[wall_id]
+        k, _ = self._solved._element_at(wall_id, on)
+
+        def field(at: float) -> Tuple[Array, Array]:
+            g = self._solved.point_at(wall_id, min(max(at + on - s, float(ends[k])), float(ends[k + 1]))).law
+            return _strains(g, self._psi, self._w, 0), _strains(g, self._psi, self._w, 1)
+
+        return field, (float(ends[k]) - on + s, float(ends[k + 1]) - on + s)
 
     def law_strains_at(self, wall_id: int, s: float) -> Array:
         """All six wall strains ``[eps_xx, eps_ss, gamma_xs, kappa_xx, kappa_ss, kappa_xs]`` (order
         ``stress_recovery.FULL_WALL_STRAINS``) at distance ``s`` along a wall. Add
-        ``ThinWalledSectionAnalysis.law_strains_at`` for the section forces."""
-        return _strains(self.analysis.point_at(wall_id, s).law, self._psi, self._w, 0)
+        ``ThinWalledSectionAnalysis.law_strains_at`` for the section forces. Inside a joint beside a foam fill they are
+        those at the joint's face."""
+        return _strains(self._solved.point_at(wall_id, self._clear(wall_id, s)).law, self._psi, self._w, 0)
 
     def law_strain_rates_at(self, wall_id: int, s: float) -> Array:
         """Rate of ``law_strains_at`` along the beam: zero where the pressure has no resultant."""
-        return _strains(self.analysis.point_at(wall_id, s).law, self._psi, self._w, 1)
+        return _strains(self._solved.point_at(wall_id, self._clear(wall_id, s)).law, self._psi, self._w, 1)
 
     def pressure_at(self, wall_id: int, s: float) -> float:
         """Pressure along the wall's normal at distance ``s`` along it."""
         a, _ = self.analysis.section.endpoints(self.analysis.section.wall(wall_id))
         p = a + s * self.analysis.section.tangent(self.analysis.section.wall(wall_id))
         return _value(self.pressures.get(wall_id, 0.0), p)
+
+    def fill_stresses(self) -> List[FillStress]:
+        """Stresses in the foam (``fill``) from the pressure, one ``foam_fill.FillStress`` for each filled cell, on the foam's edge.
+
+        They are those of the pressure alone at ``x = 0``. Section forces stretch the foam along the beam as well: add ``E_foam`` times
+        their axial strain to ``xx``. Within about half a wall thickness of a corner (``to_corner``) the stress grows
+        without limit as the points get closer, as in any sharp notch: leave those points out."""
+        from anisotropic_section_model.thin_walled.foam_fill import edge_stress
+
+        if not self._cells:
+            raise ValueError("no cell of this section has foam in it: give pressure(fill=)")
+        return [edge_stress(self._solved, cell, self._w[0], self._psi[0]) for cell in self._cells]
 
     def beam(self, reference: Sequence[float] = (0.0, 0.0)) -> "BeamPressure":
         """This response as the beam sees it, in the public frame B about ``reference`` (X, Y)."""
@@ -167,14 +219,20 @@ def _strains(g, psi: List[Array], w: List[Array], k: int) -> Array:
     return np.asarray(e, dtype=np.float64)
 
 
-def solve(analysis: Any, pressures: Mapping[int, WallPressure]) -> PressureResponse:
-    """The response of ``analysis`` to ``pressures`` (``ThinWalledSectionAnalysis.pressure``)."""
+def solve(analysis: Any, pressures: Mapping[int, WallPressure], fill: Any = None) -> PressureResponse:
+    """The response of ``analysis`` to ``pressures``, with foam in its cells or hollow (``ThinWalledSectionAnalysis.pressure``)."""
+    from anisotropic_section_model.thin_walled.foam_fill import buried_ends, fill_matrix, filled_cells, finer_walls
     from anisotropic_section_model.thin_walled.section_analysis import T_RATE, _solve
 
-    sec, nd = analysis.section, analysis.n_law_dof
+    asked, sec = analysis, analysis.section
     unknown = sorted(set(pressures) - {w.wall_id for w in sec.walls})
     if unknown:
         raise ValueError(f"no walls {unknown} in section {sec.section_id}")
+    cells = [] if fill is None else filled_cells(analysis, fill)
+    buried = buried_ends(analysis, cells) if cells else {}
+    if cells:
+        analysis = finer_walls(analysis, cells, buried)
+    nd = analysis.n_law_dof
     load, q = np.zeros(nd), np.zeros(6)
     for g in (p.law for p in analysis._gauss_points):
         if g.wall_id not in pressures:
@@ -187,6 +245,10 @@ def solve(analysis: Any, pressures: Mapping[int, WallPressure]) -> PressureRespo
     psi, w = [np.zeros(6) for _ in range(6)], [np.zeros(nd) for _ in range(6)]
     forces = [np.zeros(6), -q, -T_RATE @ q]
     system = analysis._system
+    if cells:
+        bed = np.zeros(system.shape)
+        bed[:nd + 6, :nd + 6] = fill_matrix(analysis, cells, buried)
+        system = system + bed if isinstance(system, np.ndarray) else (system + sp.csr_matrix(bed)).tocsr()
     for k in (2, 1, 0) if np.any(np.abs(q) > 1e-13 * np.abs(load).sum()) else (0,):
         rhs = np.zeros(system.shape[0])
         if k == 0:
@@ -211,7 +273,11 @@ def solve(analysis: Any, pressures: Mapping[int, WallPressure]) -> PressureRespo
     for g in points:
         unit = g.strains(sol["P0"], sol["P1"], sol["W0"], sol["W1"])
         offset += g.weight * unit.T @ g.K @ _strains(g, psi, w, 0)
-    return PressureResponse(analysis, dict(pressures), q, offset, psi, w)
+    out = PressureResponse(asked, dict(pressures), q, offset, psi, w)
+    object.__setattr__(out, "_solved", analysis)
+    object.__setattr__(out, "_buried", buried)
+    object.__setattr__(out, "_cells", cells)
+    return out
 
 
 @dataclass(frozen=True)

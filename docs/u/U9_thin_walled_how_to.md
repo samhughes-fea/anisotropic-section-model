@@ -194,7 +194,42 @@ check.evaluate(forces, loads={"water": 1.0}).critical()
 **The thrust on a closed end is yours to add.** The pressure on a blade's tip is part of the axial force and moments, and the response leaves it out.
 `axes.from_engine(end_thrust(section.geometry, 5.0e2))` (`from anisotropic_section_model import axes`) gives it for a cut whose whole outboard end is closed.
 
-The cells are hollow. For foam in them, for stresses inside a corner or at a web's foot, and for the beam strains of
+**Cells full of foam** bend their walls far less, so say so where they are: hollow cells overstate the stresses, on a glass box with 8 mm
+skins and foam of 60 MPa by ten times.
+
+```python
+foam = SolidMaterial.isotropic(E=60e6, nu=0.3, rho=100.0)      # from anisotropic_section_model.solid
+section.pressure(5.0e2, fill=foam)                             # every closed cell
+section.pressure(5.0e2, fill={(0.0, 0.3): foam})               # only the cell round this point (X, Y)
+```
+
+The fill acts in the pressure response only: the stiffness, the mass and the section forces' stresses stay those of the walls. Within a joint
+the walls read the strains at its face, where they bend most ([R2](../r/R2_coupled_thin_walled.md) section 6 says how close they come). The strength check
+is of the walls' plies. **Check the foam yourself**, from its stresses on the faces of the walls:
+
+```python
+for cell in section.pressure(5.0e2, fill=foam).response.fill_stresses():
+    clear = cell.to_corner > 0.004                             # half a skin's thickness: the corners are sharp notches
+    crushing, shear = cell.traction()                          # on the bond, tension positive; cell.stress has all six
+    print(crushing[clear].min(), shear[clear].max())
+```
+
+They are the pressure's alone. Section forces add `E_foam` times their axial strain along the beam. The largest shear is up to 11 % low.
+
+**The foam also carries shear** under section forces, and the walls do not know it (D6 TW-019). Add it as walls of foam from skin to skin, each as thick as
+they are apart, so that together they fill the cell:
+
+```python
+from laminate_constitutive_model import Laminate, Ply
+strips = [Wall(lower, upper, Laminate([Ply(FOAM_CARD, spacing, 0.0)]), f"foam {lower}") for lower, upper in pairs]   # section points above each other
+filled = ThinWalledSection(section.points, [*section.walls, *strips])
+check = SectionStrength.from_thin_walled(filled)       # for the section forces; leave the strips out of the result
+```
+
+On a made-up aerofoil with strips 30 to 60 mm apart the exposures of skins and webs are then within 6 % of the 2D section's, but for webs that carry next to nothing. Take pressure on the section
+without strips (`fill=`), or the foam counts twice.
+
+For stresses inside a corner or at a web's foot, and for the beam strains of
 unbalanced off-axis walls under pressure, use a 2D mesh and `SectionLoads`.
 
 ## Check the plies of a tapered section
@@ -212,6 +247,15 @@ The forces are the beam's own, about the same axes: do not take the walls' share
 blade the slopes then hold the pretwist, which belongs in the stresses. A stiffness solved with `taper_rates` would count it twice where the beam has its own
 pretwist term (`with_pretwist`): turn the neighbours back to the section's axes for that. Ply angles are measured from the lines that the points follow. This
 changes the stresses only: the taper's part of the section's stiffness is `with_taper` or a section solved with `taper_rates`.
+
+**Webs that stand in thick caps** carry more shear than the default walls say: 3 to 12 % more on a box 0.25 m deep with 50 mm caps. End the walls at
+faces for the check. The analysis' axes are the engine's, `(y, z) = (Y, X)`:
+
+```python
+from anisotropic_section_model.thin_walled import ThinWalledSectionAnalysis
+faces = ThinWalledSectionAnalysis(section.geometry, section.analysis.laminates, junctions="faces")
+check = SectionStrength.from_thin_walled(faces, slopes={p: (dY, dX) for p, (dX, dY) in slopes.items()})
+```
 
 ## Give a beam code the section's distortion
 

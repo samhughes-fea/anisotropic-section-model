@@ -46,8 +46,7 @@
   a 0.4 m x 0.2 m two-cell box with 20 to 50 mm caps or webs (R2 section 6). On a
   box with a web and ±45° walls rigid ones also lose 15 % of the shear stiffness. Decay rates are within 3 % of a 2D mesh's on solid laminates; on a sandwich
   box, whose corners give, they are up to 19 % high with rigid corners and within 7 % with straining ones. With straining corners the ply stresses of sandwich
-  walls near a joint are up to a third off: read them with rigid corners, or with short elements and four wall thicknesses away (R2 section 6). Tapered sections with
-  sandwich walls at sharp corners or joints are refused with them (D6 SM-045). On open sections
+  walls near a joint are up to a third off: read them with rigid corners, or with short elements and four wall thicknesses away (R2 section 6). On open sections
   they are 2 to 4 % soft in torsion. With rigid corners a sandwich web with its face laminate on one side of the core, or mostly on one side, loses up to half
   or more of its shear stiffness (between skins of ±45° plies only, the section is up to 50 % too stiff in shear instead), and a box drawn at its walls' faces with `junctions="points"` up to a quarter or more, with a `UserWarning` (R2 (R2.37), D6 SM-040): use straining corners, thin walls or a 2D mesh there. Rigid corners do not spring in with temperature as a
   solid corner does (`corners="straining"` ones do). Curved walls
@@ -58,6 +57,8 @@
   `section.classical` drop them and agree only for balanced, symmetric walls. For
   thick walls or solid sections use `SolidSection` ([example 08](../../examples/08_isotropic_sections/)
   shows where thin-wall theory stops).
+- **Foam that fills the cells** is not in thin walls. Under section forces the skin beside a web came out 11 % too low and the webs up to 27 % too high on a
+  made-up aerofoil (D6 TW-019). Draw the foam as strips ([U9](U9_thin_walled_how_to.md)), or use a 2D mesh.
 - **Webs on foam.** Where a web stands on the foam of a skin whose glass, all or most of it, lies beyond, thin walls and shear-deformable walls with
   rigid corners join it as if it stood on the glass: on a made-up box 22 % too stiff in torsion and on another 61 % in shear along the web. A `UserWarning` names such
   webs (R2 section 3.11, D6 TW-016). Use a 2D mesh or `WallMesh` with `corners="straining"`. The same can happen at a corner of two walls with different laminates, where one may stand on the other's foam or run through it to the

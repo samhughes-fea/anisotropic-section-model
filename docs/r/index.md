@@ -28,6 +28,7 @@ other manuals cite these documents by key, [R2], and their equations by number,
 | [R16](R16_section_damping.md) | Section damping from ply loss factors: the complex section, the mode basis, BeamDyn's coefficients | `solid.SolidSectionAnalysis.damping_matrix`, `ModeBasis.damping`, `beamdyn.stiffness_proportional_damping` | Written (2D meshes and `WallMesh`) |
 | [R17](R17_section_dynamics.md) | Section dynamics: prestress, spin softening and Coriolis terms, waves and frequency limits | `solid.section_dynamics`, `ModeBasis.geometric`, `load_geometric`, `mass_blocks`, `SectionAnalysis.mass_blocks`, `SectionSpectrum(omega=, spin=, prestress=)` | Written (2D meshes and `WallMesh`) |
 | [R18](R18_corners_and_jumps.md) | Singular fields at corners, free edges and jumps: exponents, intensities, averaged stress, matched spectra at a ply drop, material that changes along the span | `solid.corner`, `solid.jump` | Written (solid engine) |
+| [R19](R19_wall_buckling.md) | Local buckling of a section's walls by finite strips | `thin_walled.wall_buckling` | Draft: optional, waits for a decision on the package boundary (#657) |
 
 ## Thin-walled sections, in reading order
 
@@ -94,4 +95,5 @@ R15_section_loads
 R16_section_damping
 R17_section_dynamics
 R18_corners_and_jumps
+R19_wall_buckling
 ```

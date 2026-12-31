@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -387,6 +389,28 @@ def test_a_blunt_edge_shorter_than_its_stack_is_meshed(edge, t, plies, along):
     np.testing.assert_allclose(m.properties()["A"], _shoelace(P) - _shoelace(_inner(P, t)), rtol=1e-4)
     np.testing.assert_allclose(np.diag(K), np.diag(ref), rtol=5e-3)
     np.testing.assert_allclose(m.velocities[(1, 0)], _node_rates(g, lam, along), atol=1e-5)
+
+
+@pytest.mark.parametrize("edge, t, plies, along", [(0.03, 0.04, 2, 4), (0.03, 0.04, 8, 2), (0.01, 0.02, 6, 8), (0.02, 0.02, 3, 4)])
+def test_a_blunt_edge_leaves_no_element_inverted_at_a_corner(edge, t, plies, along):
+    """These meshes had elements in order at every integration point and turned inside out at a corner (SM-055)."""
+    g, lam, _ = _blunt_edge(edge, t, plies)
+    m = SectionMesh.from_thin_walled(g, {1: lam}, elements_along=along)
+    least = min(np.linalg.det(shape("Q8", a, b)[1] @ m.nodes[conn]) for conn in m.elements for a in (-1, 1) for b in (-1, 1))
+    assert least > 0.0
+
+
+def test_an_element_turned_inside_out_at_a_corner_is_named():
+    """A mesh of anyone's making, in order at every integration point and inside out at one corner."""
+    square = np.array([[0, 0], [1, 0], [1, 1], [0, 1], [.5, 0], [1, .5], [.5, 1], [0, .5]], dtype=float)
+    bent = square.copy()
+    bent[4] = [0.22, 0.0]                                    # a middle node nearer than a quarter of the side to the corner
+    steel = {1: SolidMaterial.isotropic(200e9, 0.3)}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        SectionMesh(square, [np.arange(8)], ["Q8"], [1], [0.0], [0.0], steel)
+    with pytest.warns(UserWarning, match="elements 0 are turned inside out at a corner"):
+        SectionMesh(bent, [np.arange(8)], ["Q8"], [1], [0.0], [0.0], steel)
 
 
 def _inner(P, d):

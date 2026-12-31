@@ -277,6 +277,14 @@ def _tilt_bond(rate: npt.NDArray[np.float64]) -> Optional[npt.NDArray[np.float64
     return bond_matrix_3d(R)
 
 
+def _stress_turn(p, axes: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """The bond matrix (6, 6) of the axes ``axes`` (3, 3, columns in the section's axes on a straight
+    beam) at the point ``p``: the stress in them is ``solve(_stress_turn(p, axes), stress)``. On a tapered
+    beam they lean with the fibre, as the material does in ``C = Tb C0 Tb^T`` (SM-047)."""
+    T = bond_matrix_3d(axes)
+    return T if p.Tb is None else p.Tb @ T
+
+
 def _tilt(C: npt.NDArray[np.float64], rate: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """``C`` turned so that its ``x`` axis follows the tapered fibre ``(1, y', z')``: the
     smallest rotation taking ``e_x`` to the fibre (Rodrigues), so a ply stays in its wall."""
@@ -330,6 +338,14 @@ def _material_rate(p: "_Point", untilted: bool = False):
     axes; ``untilted``: before the taper's fibre tilt, as ``C0``), or None when the material
     does not change along the beam (``SolidSectionAnalysis(stiffness_rates=)``)."""
     return p.C0_x if untilted else p.C_x
+
+
+def _station_operators(p: Any, untilted: bool = False):
+    """``(B0, _taper_rates(p))``: the operator before the drift and the rates along the beam, for the plies as the taper tilts
+    them or ``untilted``. They differ at a joint only, whose strains are the tilted plies' (``WallJoints.corner_points``): it takes
+    the stiffness of the walls' ends out again, so it has to read them as they are."""
+    tilted = None if untilted else getattr(p, "tilted", None)
+    return (p.B0, _taper_rates(p)) if tilted is None else tilted
 
 
 def _taper_rates(p: Any):
@@ -524,6 +540,9 @@ class PointStress:
       the interlaminar (through-thickness) stresses of a laminated wall. In a tilted
       element (``SectionMesh.tilt``) ``x`` and ``n`` turn with the ply's plane about ``s``,
       so they stay the ply's in-plane and normal directions.
+
+    On a section solved with ``taper_rates`` the material and wall axes lean with the fibre
+    ``(1, y', z')``, by the smallest rotation taking ``x`` to it, as the stiffness does.
     """
 
     element: int
@@ -1107,8 +1126,8 @@ class SolidSectionAnalysis:
             d = pts[0].dofs
             blk = {k: np.zeros((d.size, d.size), dtype=self._dtype) for k in keys}
             for p in pts:
-                Z_x, B_x, Nx_x, w_x = _taper_rates(p)
-                w, C, Z, B, Nx = p.weight, p.C0 if untilted else p.C, p.Z, p.B0, p.Nx
+                B, (Z_x, B_x, Nx_x, w_x) = _station_operators(p, untilted)
+                w, C, Z, Nx = p.weight, p.C0 if untilted else p.C, p.Z, p.Nx
                 CB, CZ, CN = C @ B, C @ Z, C @ Nx
                 blk["E0"] += w * B.T @ CB
                 blk["Cx0"] += w * B.T @ CN
@@ -1202,9 +1221,9 @@ class SolidSectionAnalysis:
             return sp.hstack([sp.csr_matrix(a), sp.csr_matrix(Z), sp.csr_matrix((6, n_tot - nd - 6))], format="csr")
 
         for p in self._energy_points[len(self._points):]:
-            Z_x, B_x, N_x, _ = _taper_rates(p)
+            B0, (Z_x, B_x, N_x, _) = _station_operators(p)
             t = T[p.dofs]
-            b, b0, bx, n, nx = (sp.csr_matrix(op) @ t for op in (p.B, p.B0, B_x, p.Nx, N_x))
+            b, b0, bx, n, nx = (sp.csr_matrix(op) @ t for op in (p.B, B0, B_x, p.Nx, N_x))
             C, Cr = p.weight * p.C, p.weight * _material_rate(p)
             zero = np.zeros((6, 6))
             left, turn = (sp.vstack([a.T, sp.csr_matrix((n_tot - nd, 6))], format="csr") for a in (n, nx))
@@ -1807,10 +1826,14 @@ class SolidSectionAnalysis:
             sig = C @ (eps - free_strain)
         else:
             sig = C @ eps
-        th, al, ph = self.mesh.theta[e], p.alpha, self.mesh.tilt_of(e)
-        s_mat = np.linalg.solve(bond_matrix_3d(material_axes(th, al, ph)), sig)
-        s_wall = np.linalg.solve(bond_matrix_3d(material_axes(0.0, al, ph)), sig)
-        return PointStress(e, float(p.y), float(p.z), eps, sig, s_mat, s_wall)
+        return PointStress(e, float(p.y), float(p.z), eps, sig, self._to_ply(p, sig), self._to_ply(p, sig, 0.0))
+
+    def _to_ply(self, p, stress: npt.NDArray[np.float64], theta: Optional[float] = None) -> npt.NDArray[np.float64]:
+        """A stress (6, ...) in section axes at the point ``p`` in the axes of its ply, or of a ply at ``theta``
+        (0: the wall's axes)."""
+        e = p.element
+        axes = material_axes(self.mesh.theta[e] if theta is None else theta, p.alpha, self.mesh.tilt_of(e))
+        return np.asarray(np.linalg.solve(_stress_turn(p, axes), stress))
 
     def point_stresses(self, forces: Optional[npt.ArrayLike] = None,
                        benscoter: Optional[npt.ArrayLike] = None, hygrothermal=None,
@@ -1851,13 +1874,18 @@ class SolidSectionAnalysis:
         On a ``SectionMesh.from_thin_walled`` mesh ``eta`` runs through the thickness, so a
         ply interface is at ``eta = +1`` of one row and ``eta = -1`` of the next.
         """
+        return self._state(self._point_at(element, xi, eta), forces, benscoter, hygrothermal, mode_basis=mode_basis,
+                           modes=modes)
+
+    def _point_at(self, element: int, xi: float, eta: float) -> "_Point":
+        """The point at natural coordinates ``(xi, eta)`` of a mesh element, with the beam's curvature and taper."""
         q = _NaturalPoint(self.mesh, element, xi, eta)
         dofs = (3 * q.nodes[:, None] + np.arange(3)[None, :]).ravel()
         p = self._point(q, dofs, self.mesh.element_stiffness(element))
         if self.taper_rates is not None:
             _taper_point(p, self.taper_rates[q.nodes], self._turns.get(element))
         self.mesh.thicken([p], self._rates, self.taper_rates, self._turns, self.angle_rates)
-        return self._state(p, forces, benscoter, hygrothermal, mode_basis=mode_basis, modes=modes)
+        return p
 
     def hygrothermal(self, load):
         """Free beam strains, thermal section forces and residual state under a temperature
