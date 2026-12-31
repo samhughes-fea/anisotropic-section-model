@@ -101,10 +101,20 @@ def test_solid_walls_drawn_at_their_faces():
     assert not parts and along_the_web(mesh) / thin == pytest.approx(1.0, abs=0.03)
 
 
+@pytest.mark.parametrize("offset", [None, -8e-3], ids=["mid-plane", "off its mid-plane"])
+def test_straining_corners_do_not_have_the_fault(offset):
+    """[numerics] The joints pass the twisting moment on, so no wall is named and the box is as stiff as its 2D mesh. Tolerance 3 %, as for
+    a web that loses nothing with rigid corners."""
+    lam = laminates(4e-3, 0.0)
+    if offset is not None:
+        lam[2] = WallLaminate(list(lam[2].lcm_plies), offset=offset)
+    parts, mesh = named(lam, corners="straining")
+    assert not parts
+    assert along_the_web(mesh) == pytest.approx(along_the_web(SectionMesh.from_thin_walled(box((0.03, 0.07)), lam, elements_along=6)), rel=0.03)
+
+
 def test_only_such_webs_are_named():
-    """With either kind of corner in this version."""
-    for corners in ("rigid", "straining"):
-        assert list(named(laminates(4e-3, 0.0), corners=corners)[0]) == [7]
+    assert list(named(laminates(4e-3, 0.0))[0]) == [7]
     assert not named(laminates(2e-3, 2e-3))[0]
     assert not named({k: WallLaminate(glass(9e-3)) for k in (1, 2, 3)})[0]
 

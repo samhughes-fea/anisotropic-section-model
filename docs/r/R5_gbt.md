@@ -318,6 +318,10 @@ values that follow the material points. `stiffness`, `mass`, `geometric_tensor` 
 `brazier_tensor` integrate them over the tapered station's points: the fibre tilt in
 $\mathbf C$ and the drift in $\tilde{\mathbf B}$, with the slaved strains ($\sigma_{nn} = 0$
 and each wall station's hoop force zero) condensed on the tapered stiffness.
+The freed hoop strain is uniform across the wall and linear along it, $c_0 + c_1 s$ over each station: beside a
+mitred corner a station's line leans, so a strain that varies along the wall varies across the
+station too, and $c_0$ alone would leave a false bending moment on the wall (D6 GB-024). $c_1$ is
+the part along $s$ of the least-energy fit in $1$, $s$ and $n$, and $c_0$ then makes the hoop force zero.
 
 `stiffness_rate` and `mass_rate` are their rates along the beam at fixed material point: the
 same integrals with each point's $\mathbf Z$, $\mathbf B$ (before the drift), $\mathbf N_x$,
@@ -339,7 +343,7 @@ matrices.
 
 On a section solved with `initial_curvature` the GBT matrices could be built the same way,
 with the curved operators (the frame's turning in $\mathbf B$, the metric in the weights),
-and `gbt_decay_rates(..., initial_curvature=)` gives the decay rates of a GBT beam whose
+and `gbt_decay_rates` gives the decay rates of a GBT beam with these matrices, whose
 beam strains turn with the frame ($\mathbf u' + \mathbf k\times\mathbf u + \mathbf e_1\times
 \boldsymbol\theta$, $\boldsymbol\theta' + \mathbf k\times\boldsymbol\theta$). Against the
 exact curved spectrum (R13) they fail. A 0.4 × 0.2 m aluminium box bent to $R = 10$ m

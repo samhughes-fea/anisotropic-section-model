@@ -860,15 +860,16 @@ class SolidSectionAnalysis:
         if nodes is None:
             nodes = self.mesh.nodes if self.taper_rates is None else self.mesh.nodes + x * self.taper_rates
         k = self.initial_curvature
-        mesh = replace(self.mesh, nodes=nodes)
+        moved: Dict[str, Any] = {"nodes": nodes}
         if self.wall_rates is not None:
-            mesh = replace(mesh, alpha=[a + x * r for a, r in zip(mesh.alpha, self.wall_rates)])
+            moved["alpha"] = [a + x * r for a, r in zip(self.mesh.alpha, self.wall_rates)]
         Ar = self.angle_rates
         if Ar is not None:
-            mesh = replace(mesh, theta=[t + x * r for t, r in zip(mesh.theta, Ar[:, 0])])
+            moved["theta"] = [t + x * r for t, r in zip(self.mesh.theta, Ar[:, 0])]
             if np.any(Ar[:, 1]):
-                tilt = [0.0] * len(mesh.elements) if mesh.tilt is None else mesh.tilt
-                mesh = replace(mesh, tilt=[t + x * r for t, r in zip(tilt, Ar[:, 1])])
+                tilt = [0.0] * len(self.mesh.elements) if self.mesh.tilt is None else self.mesh.tilt
+                moved["tilt"] = [t + x * r for t, r in zip(tilt, Ar[:, 1])]
+        mesh = self.mesh._with(**moved)                    # the laws of walls' corners move too
         an = SolidSectionAnalysis(mesh, initial_curvature=k if any(k) else None, taper_rates=V,
                                   angle_rates=Ar, wall_rates=self.wall_rates, stiffness_rates=self.stiffness_rates,
                                   loss_stiffness_rates=self.loss_stiffness_rates)
@@ -918,6 +919,17 @@ class SolidSectionAnalysis:
         st = SolidSectionAnalysis(self.mesh, initial_curvature=k if any(k) else None)
         st._stiffness_shift, st._loss_shift = self._stiffness_shift, self._loss_shift
         return st
+
+    @cached_property
+    def _held_angles(self) -> Optional["SolidSectionAnalysis"]:
+        """The same walls with joints that keep their angles, where the mesh has joints that do not. ``None`` otherwise."""
+        rigid = self.mesh._with_rigid_corners()
+        if rigid is self.mesh:
+            return None
+        k = self.initial_curvature
+        out = SolidSectionAnalysis(rigid, initial_curvature=k if any(k) else None)
+        out._stiffness_shift, out._loss_shift = self._stiffness_shift, self._loss_shift
+        return out
 
     @cached_property
     def _slight(self) -> "SolidSectionAnalysis":
@@ -1673,8 +1685,8 @@ class SolidSectionAnalysis:
         as in the thin-walled engine. Keeping ``gamma_xn = -r_t d`` adds ``G t int r_t^2 ds`` to
         ``S`` (GB-003, #143). Elements of no wall (``SectionMesh.stations`` ``None``) keep it all.
         """
-        if self.mesh.stations is None or self.mesh.stations[p.element] is None:
-            return strain
+        if self.mesh.stations is None or p.element >= len(self.mesh.elements) or self.mesh.stations[p.element] is None:
+            return strain                                     # the second: a joint's own strain
         es = np.array([np.cos(np.radians(p.alpha)), np.sin(np.radians(p.alpha))])
         out = strain.copy()
         g = strain[[_XY, _XZ]]                                # (gamma_xy, gamma_xz)
@@ -1704,9 +1716,17 @@ class SolidSectionAnalysis:
             X += self._geometric_rows(p, CG[:, 6:])
             om = p.N @ self._omega_tilde[p.dofs[0::3]]
             inertia += p.weight * mesh.density(p.element) * om * om
+        for p in self._energy_points[len(self._points):]:
+            if p.is_law or p.holds:                           # not a wall's foot (R2 section 3.16), which takes ``gamma_xn`` only
+                G = np.zeros((6, 8))
+                G[:, :6] = self._phi(p, self._solution["P0"], self._solution["W0"], self._solution["W1"]) @ self._stiffness
+                G[:, 7] = self._warping_columns(p)[:, 1]
+                K8 += p.weight * G.T @ p.C @ G
         K8 = 0.5 * (K8 + K8.T)
         K8[:6, :6] = self._stiffness
         K8[:6, 6] = K8[6, :6] = cross
+        if self._held_angles is not None:                     # else ``S`` is a small difference of large energies (R2 section 3.17)
+            K8[6] = K8[:, 6] = self._held_angles._benscoter[0][6]
         return K8, float(inertia), X
 
     @property

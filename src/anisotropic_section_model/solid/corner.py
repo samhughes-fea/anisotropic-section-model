@@ -43,6 +43,7 @@ import numpy as np
 import numpy.typing as npt
 import scipy.linalg as sla
 
+from anisotropic_section_model._mode_sign import leading_entry
 from anisotropic_section_model.solid.material import material_axes
 from anisotropic_section_model.solid.section_analysis import _stress_turn
 
@@ -255,11 +256,11 @@ class CornerSpectrum:
             for t in np.linspace(-1.0, 1.0, 5):
                 phi = a + 0.5 * (b - a) * (t + 1.0)
                 S = self._stress_in(x, lam, k, a, b, first, phi)
-                i = int(np.argmax(np.abs(S)))
+                i = leading_entry(np.abs(S))
                 phis.append(phi)
                 comps.append(i)
                 values.append(S[i])
-        j = int(np.argmax(np.abs(values)))
+        j = leading_entry(np.abs(values))
         x = x / values[j]
         return CornerMode(lam, (comps[j], float(phis[j])), self, x)
 

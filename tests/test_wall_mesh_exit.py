@@ -127,9 +127,7 @@ SECTIONS = {
 }
 #: section -> why it misses its limits, and the terms that do (V15)
 MISSES = {
-    "two cells, 6 mm caps and 3 mm webs": ("the web's and the caps' share of a thick corner", {"GA_flap"}),
-    "two cells, sandwich": ("D6 SM-035: the law of a joint of sandwich walls",
-                            {"GA_edge", "decay"}),
+    "two cells, sandwich": ("4.7 % on one of the six slowest: the 12 mm of the walls over the 150 mm of the smaller cell", {"decay"}),
 }
 
 
