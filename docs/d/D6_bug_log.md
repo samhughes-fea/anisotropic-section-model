@@ -80,6 +80,7 @@ requests.
 | [SM-044](#sm-044) | solid engine | A taper's effect on sandwich walls with `corners="straining"` hangs on the element length | Fixed | #573 | Unreleased |
 | [SM-045](#sm-045) | solid engine | A tapered section with sharp corners or joints of sandwich walls comes out wrong with `corners="straining"` | Fixed | #636 | Unreleased |
 | [SM-046](#sm-046) | solid engine | `gbt_decay_rates` and `benscoter_decay_rates` return false slow rates that move with `scale`, and can miss true ones at a small `scale` | Fixed | #616 | Unreleased |
+| [SM-047](#sm-047) | solid engine | Ply and wall stresses, ply failure and interface stresses of a section solved on its tapered beam are read in axes that do not lean with the fibre, without a warning | Fixed | #620 | – |
 | [SM-048](#sm-048) | solid mesh | `SectionMesh.from_thin_walled` left a corner open, without a warning, where two walls have different laminate offsets: far too soft in torsion | Fixed | #624 (refused since #623) | Unreleased |
 | [SM-049](#sm-049) | solid mesh | `SectionMesh.from_thin_walled` counts material twice, without a warning, where walls lie inside each other away from their joints: too stiff and too heavy | Fixed, warns or refuses | #634 | Unreleased |
 | [SM-050](#sm-050) | solid engine | A tapered section with solid walls comes out up to 7 % too soft with `corners="straining"`, without a warning | Fixed | #636 | never released |
@@ -1881,6 +1882,42 @@ no difference to the rates of a given stiffness and is accepted as before.
 **Check.** `tests/test_beam_decay_rates.py::test_no_rate_comes_from_the_rigid_motions` (numerics: the number of rates, no dependence on `scale`, and
 each rate put into the full equation), `test_no_true_rate_is_missing` (at `scale` from a hundredth to
 twenty times the section's width) and `test_benscoter_has_one_rate`.
+
+### SM-047
+
+**Status:** Fixed (#620), found 2026-12-29 ([#619](https://github.com/samhughes-fea/anisotropic-section-model/issues/619)).
+
+**Affected versions.** 0.16.0, the first with `taper_rates`, to 0.25.0, all run. In 0.16.0 to 0.19.0 the section-axis stresses
+were wrong as well, by more (SM-002).
+
+**Symptom.** `PointStress.stress_material` and `stress_wall` of a section solved with `taper_rates`, `SolidSection(node_rates=)` or
+`SolidSectionAnalysis.between`, which solves with taper without being given rates, are in the axes of a ply that runs along $x$. No warning.
+
+**Effect on results.** Each is off by about the fibre's lean times the largest stress. On a made-up 0.8 m x 0.4 m carbon box, 12 mm
+walls of [45/-45/0/0/-45/45], shrinking by 5 % per metre, the in-plane ply shear is off by 11 % (axial force) to 18 % (torque), rms, and the
+largest exposure is 2 to 5 % too high; at single points the exposure is 0.89 to 1.14 of the right one. Also wrong: `interface_stresses`,
+`SectionStrength.from_solid` with its loads and exposures, `AveragedStress.stress_material`, and the layup derivatives of the ply stresses.
+Not affected: `stress` and `strain` in section axes, every section matrix, and straight, curved and twisted sections.
+
+**How to reproduce.** The script in [#619](https://github.com/samhughes-fea/anisotropic-section-model/issues/619).
+
+**Root cause.** The taper turns each point's stiffness to its leaning fibre, $\mathbf{C} = \mathbf{T}_b\mathbf{C}_0\mathbf{T}_b^\top$. The
+recovery turned the stress back by the ply's axes in the section only, not by $\mathbf{T}_b$.
+
+**Why the tests missed it.** The taper tests compared energies, section matrices and section-axis stresses. The derivative tests
+compared ply stresses with differences of the same wrong values. No test compared the ply stresses of a tapered section with a reference.
+
+**Similar code.** The same turn was missing in the superposed loads of `SectionStrength`, the corner's averaged stress and four
+derivatives (ply stresses, thermal, distributed loads, `WallMesh`); all are fixed here. Second-order taper shares the code. `SectionJump`
+refuses tapered sections. The end zones and the ANBA4 comparison use section axes. Thin walls and GBT are not affected: they
+have no fibre tilt in their stiffness, and their stresses are in each wall's own axes.
+
+**Fix.** One function, `_stress_turn`, gives the turn wherever stresses go to ply or wall axes, and one, `material_stress_rate`, its
+derivative, with the change of the lean. R9 section 3.5.
+
+**Check.** `tests/test_tapered_ply_axes.py`: a straight laminated bar cut obliquely against the same bar cut square, in every component and on
+the interfaces (equations); the turn on a box and on `WallMesh` against a tensor turned by hand (equations); derivatives against
+differences (numerics). No comparison with a separate code yet.
 
 ### SM-048
 

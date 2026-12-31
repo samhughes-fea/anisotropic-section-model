@@ -23,6 +23,7 @@
 
 ### Fixed
 
+- Ply stresses, wall stresses, interface stresses and ply failure of a solid section solved on its tapered beam (`taper_rates`, `node_rates`, `SolidSectionAnalysis.between`) are read in axes that lean with the fibre, as its stiffness always was (D6 SM-047, R9 section 3.5, #619). **These results move on tapered solid sections**, by about the lean times the largest stress: on a made-up carbon box shrinking by 5 % per metre the in-plane ply shear was 11 to 18 % off and the largest exposure 2 to 5 % too high. Their layup derivatives move with them. Section matrices, section-axis stresses, thin walls and prismatic sections do not (#620).
 - The 2D meshes of thick blunt trailing edges no longer have elements inverted at a corner, but for a few extreme sections, and `SectionMesh` warns of any element that is (D6 SM-055). **The meshes of such edges change**: on 268 made-up thick sections axial stiffness by at most 0.07 %, bending and torsion 0.37 %, shear 0.51 %, and peak stresses right at the inner corner of the edge mostly by up to about 35 % (#660) (#671).
 - A curved or twisted thin-walled section (`initial_curvature`) whose walls are all on one line is refused with an error (D6 TW-014). It returned round-off without a warning, because such walls carry no shear across their line. No other result changes (#630) (#680).
 - D6 bug log: TW-019, foam in the cells is missing from the thin walls' stresses under section forces (#679), open. U9 shows how to draw the foam as strips, and a test holds it against the 2D section. No result changes (#681).
