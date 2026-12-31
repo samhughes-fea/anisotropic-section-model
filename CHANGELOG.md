@@ -78,6 +78,7 @@
 
 ### Changed
 
+- GBT sections of thin walls that change along the beam (`from_thin_walled(gbt_neighbours=, gbt_modes=)`) are built in less than half the time: what a wall's point needs is worked out once. The matrices are the same to the last bit (#617) (#618).
 - The bug log gives the cause of GB-030, the wrong twist of a GBT section whose width changes along the beam: how the section contracts sideways under bending is left out (#653, #667).
 - `SectionStrength.from_thin_walled` on the default thin walls works out each wall point's strains once instead of once for each ply sample, so building the strength check is several times faster. The results agree to round-off (#662, #663).
 - CI: a full test run (`main`, nightly, `full-ci`) splits each Python version's tests over three jobs, balanced by the times in `tests/shard_weights.json`. As one job the Python 3.12 run reached its 90-minute limit. Every test still runs once per version. Coverage on Python 3.12 is measured the faster way, and a push to `main` no longer cancels a waiting nightly run (#563) (#564).

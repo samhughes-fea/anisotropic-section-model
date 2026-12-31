@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
+from anisotropic_section_model.thin_walled import gbt_taper, MidlineGeometry, MidlineWall, ThinWalledSectionAnalysis, WallLaminate
 from anisotropic_section_model.thin_walled.cross_section_modes import CrossSectionModes, free_planes
 from anisotropic_section_model.thin_walled.gbt_taper import TaperedCrossSectionModes
 from anisotropic_section_model.thin_walled.laminate import card_from_constants, make_ply
@@ -95,6 +95,31 @@ def test_modes_of_a_tapered_section_do_not_depend_on_the_lines(shape, thinner, n
         slow, fast = (_mode_energy(K, p, m, rate) for rate in (3.0, 15.0))
         found.append(np.r_[np.abs(slow[np.triu_indices(m)]), np.abs(fast[np.triu_indices(m)])])
     np.testing.assert_allclose(found[0], found[1], rtol=close, atol=close * found[1].max())
+
+
+def test_a_tapered_section_keeps_what_it_worked_out(monkeypatch):
+    """Asking again for a point's fields changes no bit of the matrices and used to take most of the time (#617)."""
+    five = [_drawn("box", 0.5, skin=SKIN * (1.0 - 0.025 * k), size=1.0 - 0.005 * k) for k in range(-2, 3)]
+    for s in five:
+        s.stiffness(2)                      # what a station keeps of its own section is not counted
+    calls = []
+
+    def counted(self, e, xi, fields=CrossSectionModes._fields):
+        calls.append(xi)
+        return fields(self, e, xi)
+
+    monkeypatch.setattr(CrossSectionModes, "_fields", counted)
+    kept, n = TaperedCrossSectionModes(five, 0.05).stiffness(2), len(calls)
+
+    class Forgets(dict):
+        def __contains__(self, key):
+            return False
+
+    for cls, store in ((gbt_taper._Station, "_known"), (gbt_taper._Change, "_tilts")):
+        monkeypatch.setattr(cls, "__setattr__", lambda self, name, value, store=store: object.__setattr__(
+            self, name, Forgets() if name == store else value))
+    np.testing.assert_array_equal(TaperedCrossSectionModes(five, 0.05).stiffness(2), kept)
+    assert n < 0.2 * (len(calls) - n)
 
 
 @pytest.mark.parametrize("theory", ["kirchhoff", "mindlin"])
