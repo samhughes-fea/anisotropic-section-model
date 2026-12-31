@@ -847,7 +847,8 @@ beam, where the large parts cancel exactly. The result then does not depend on $
 
 A joint moves across the section as the beam tapers, by $\mathbf{V}$ per unit length. The law (R2.24a) is that of a straight beam, so it holds
 in the axes of the joint's own line, $\mathbf{x}' = \mathbf{x} + V_s\,\mathbf{t} + V_n\,\mathbf{n}$ with $V_s = \mathbf{V}\cdot\mathbf{t}$ and
-$V_n = \mathbf{V}\cdot\mathbf{n}$. The strains it reads at a wall's end are turned to them, to first order:
+$V_n = \mathbf{V}\cdot\mathbf{n}$. The strains it reads at a wall's end are turned to them by the smallest turn that takes the beam's
+axis to the line, the one a tapered section's plies have (R9 section 3.5). To first order that is
 
 \begin{equation*}
 \varepsilon_{x'x'} = \varepsilon_{xx} + V_s\gamma_{xs} + V_n\gamma_{xn}, \quad
@@ -857,8 +858,12 @@ $V_n = \mathbf{V}\cdot\mathbf{n}$. The strains it reads at a wall's end are turn
 \end{equation*}
 
 the turn of the walls is that about the joint's line, and what a short element spreads of the slip (R2.24b) is that of the
-straight beam. The transverse shear strains here are those of each ply under a shear stress that is uniform through the wall: a wall's mean
-$\gamma_{sn}$ is the core's, and in the stiff faces of a sandwich it would make a false flow.
+straight beam.
+
+A joint takes the stiffness of the walls' end elements against the slip out again (R2.24b), and in a sandwich what is left is a small part of either. So the
+joint has to read the strains just as the elements have them: the whole turn, the wall's own transverse shear strains, and tilted plies also in the
+station's operators without the drift, whose rates along the beam enter the tapered solution (R9 section 3.5). A difference of second order in the taper is enough
+to turn that small stiffness singular at a slope of about 0.01 (D6, SM-045).
 
 ### 3.16 Shear-deformable walls that end at each other's faces
 
@@ -1328,8 +1333,8 @@ prestress and a basis' geometric terms follow 3.21, layup derivatives [R8](R8_la
 - **Tapered beams (3.15).** Compared by the part of the 6 x 6 that is odd in the taper, plies turning with
   their walls, on 4 mm walls of a 0.4 m x 0.2 m box whose corners move by up to 10 mm per metre: within
   2 % of the largest such term of the 2D mesh for section points that move at will, 6 % for walls that turn
-  against each other (rigid corners: 20 %) and 1 % on a two-cell box. **With `corners="straining"` a tapered section with sandwich walls at sharp corners or joints is
-  refused** (D6 SM-045): what the taper changes there was up to 8 % of the compliance's diagonal off, and hung on the element length. With rigid corners it is within 1.3 %. At four times the rates the two differ
+  against each other (rigid corners: 20 %) and 1 % on a two-cell box. What a taper changes in the flexibility of sandwich boxes of one and two cells that slide or grow, with 45° or [20/−70] faces on a 10 mm core, is within 0.6 %
+  of its diagonal of the 2D mesh's at a slope of 10 mm per metre and 1.3 % at 25 mm (rigid corners: 0.8 and 3.5 %), on any element length. At four times the rates the two differ
   by 10 to 30 % in single terms, in aluminium up to 12 %: there the terms of second order in the taper, which both leave
   out, are as large.
 - **Curved walls (3.14).** One curved wall for each corner of the 0.4 m x 0.2 m box gives the twist under pressure within
