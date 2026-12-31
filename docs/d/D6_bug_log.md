@@ -24,7 +24,7 @@ requests.
 | [TW-001](#tw-001) | thin-walled | `from_blade_mesh` refused in-plane elements and named walls by layer labels | Fixed | #50 | 0.8.1 |
 | [TW-018](#tw-018) | thin-walled | `pressure(fill=)` read the skin's stresses up to 62 % too low at the foot of a web thicker than the skin | Fixed | #674 | Unreleased |
 | [TW-016](#tw-016) | thin-walled | A web that lands on foam with the glass beyond it is joined too stiffly, without a warning | Open, warns | #648 | – |
-| [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returns round-off instead of an error | Open | – | – |
+| [TW-014](#tw-014) | thin-walled | A curved or twisted section with all walls on one line returned round-off instead of an error | Fixed | #680 | Unreleased |
 | [TW-013](#tw-013) | thin-walled | With the fix of TW-011, skins that part and touch again ahead of the trailing edge are joined over the first stretch only | Open | – | – |
 | [TW-012](#tw-012) | thin-walled | With `junctions="faces"` a corner of a wall on its mid-line and one off it hung from two points | Fixed | #587 | – |
 | [TW-011](#tw-011) | thin-walled | Too soft in torsion and flapwise shear at a trailing edge whose skins touch, with the shear centre too far forward | Open | – | – |
@@ -532,7 +532,7 @@ caps' foam, thin walls are 83 % too stiff in torsion against the 2D mesh.
 
 ### TW-014
 
-**Status:** Open, found 2026-12-29 ([#630](https://github.com/samhughes-fea/anisotropic-section-model/issues/630)).
+**Status:** Fixed in #680, found 2026-12-29 ([#630](https://github.com/samhughes-fea/anisotropic-section-model/issues/630)).
 
 **Affected versions.** 0.21.0, the first release with `initial_curvature` on thin walls, to 0.25.0 and main.
 
@@ -548,6 +548,15 @@ agree with the 2D section within 2 %.
 **Root cause.** The check of the straight 6 × 6 (`_straight_stiffness`) is not made on the curved one.
 
 **Why the tests missed it.** The curved solve is tested on boxes, I-sections and tubes.
+
+**Fix.** `initial_curvature` refuses a section whose walls are all on one line, to 1e-6 rad, for either `hoop`. The straight section is as
+before. No other result changes.
+
+**Stored results.** None.
+
+**Similar code.** Shear-deformable walls (`WallMesh`) and the 2D mesh carry shear across the line.
+
+**Check.** `tests/test_thin_walled_initial_curvature.py::test_walls_on_one_line_are_refused`, which also solves a line bent by 1 mm.
 
 ### TW-013
 
