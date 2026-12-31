@@ -523,7 +523,8 @@ section point, so its first piece is still a chord. It is now left at the point,
 
 ### TW-016
 
-**Status:** Open, found 2026-12-30 ([#643](https://github.com/samhughes-fea/anisotropic-section-model/issues/643)). A warning names such webs (#648).
+**Status:** Open, found 2026-12-30 ([#643](https://github.com/samhughes-fea/anisotropic-section-model/issues/643)). A warning names such webs (#648), since #682
+also where a thin layer of glass lies under the web: from 30 % of its shear stiffness lost, not 50 %. With 2 mm of the skin's 6 mm of glass under it, a box was 11 % too stiff in shear along the web and no web was named.
 
 **Affected versions.** 0.20.0, 0.22.0, 0.24.0 and 0.25.0, all run, the same number in each. `ThinWalledSectionAnalysis` with either `junctions=`, and `WallMesh` with rigid corners, its default. With `corners="straining"`
 0.24.0 and 0.25.0 had it too; the joints' law of #573 cures it. The 2D mesh is not affected.
