@@ -340,14 +340,14 @@ def section_load_derivative(analysis, load, param, dload=None) -> LoadResponseDe
     dg, dgd = T @ dz0[:n], T @ dz0[n:] / L
     if dT is not None:
         dg, dgd = dg + dT @ z0[:n], dgd + dT @ z0[n:] / L
-    from anisotropic_section_model.solid.hygrothermal_derivative import _material_rate
+    from anisotropic_section_model.solid.layup_sensitivity import material_stress_rate
 
     stresses = np.zeros((npts, 6))
     material = np.zeros((npts, 6))
     for k, (p, q) in enumerate(zip(an._points, rates)):
         sig, dsig = _stress_rate(p, q, g, gd, dg, dgd)
         stresses[k] = np.real(dsig)
-        material[k] = _material_rate(an, param, dC, k, p, np.real(sig), np.real(dsig))
+        material[k] = material_stress_rate(an, param, dC, p, q, np.real(sig), np.real(dsig))
     # the displacement less its mass-weighted rigid fit (SectionLoads._rigid_fit)
     D = an._matrices["D_modes"]
     dD, _ = constraint_rate(an, rates, V, dT)

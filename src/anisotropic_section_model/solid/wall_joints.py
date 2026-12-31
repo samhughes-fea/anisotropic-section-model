@@ -23,7 +23,7 @@ from anisotropic_section_model.solid.material import GeneralSolidMaterial
 from anisotropic_section_model.solid.mesh import SectionMesh
 from anisotropic_section_model.solid.wall_corner import (FREE, SHALLOW, CellWall, CornerLaw, JointLaw, WallPly,
                                                          _to_wall, corner_law, shares)
-from anisotropic_section_model.solid.wall_shape import _IN_LINE, _SHEAR, Array, CornerPoint, WallShape, _condensed, _line
+from anisotropic_section_model.solid.wall_shape import _IN_LINE, Array, CornerPoint, WallShape, _line
 
 __all__ = ["WallJoints"]
 
@@ -39,8 +39,6 @@ _HOLD_TURN, _HOLD_NORMALS = 5.0, 100.0
 _STILL = (0.0, 0.0)
 #: the compliance a joint has at least, as a part of ``1 / (C t^2)`` of its walls
 _LEAST_GIVE = 1e-3
-#: a wall is a sandwich where the transverse shear modulus of a ply is below this part of its stiffest ply's
-_SOFT_CORE = 0.1
 #: how many of a wall's elements from a joint on the joint's law looks at, and how many thicknesses of the thickest
 #: wall it looks along them. Longer walls would bring only round-off into the law
 _PIECES, _REACH = 3, 15.0
@@ -48,10 +46,12 @@ _PIECES, _REACH = 3, 15.0
 _TWO = (-1.0 / np.sqrt(3.0), 1.0 / np.sqrt(3.0))
 
 
-def _joint_mesh(joint: Sequence[CellWall], inward: Sequence[bool], leg: float, laminates) -> SectionMesh:
+def _joint_mesh(joint: Sequence[CellWall], inward: Sequence[bool], leg: float, laminates) -> Optional[SectionMesh]:
     """The 2D joint of walls ``leg`` long that leave the origin, with the shapes of their ``laminates`` and
     the stiffness of the plies of ``joint``, each wall drawn the way it runs. The elements are smallest
-    near the joint; the first cut is far enough out for a wall to stand on another's face."""
+    near the joint; the first cut is far enough out for a wall to stand on another's face. ``None`` where the walls
+    do not mesh without ties or lie inside each other: the mesh's own warnings name points and walls of this small section
+    that the user does not have, so the caller says it."""
     from anisotropic_section_model.thin_walled import MidlineGeometry, MidlineWall
 
     cut = 2.0 * max(float(np.abs(lam.interfaces).max()) for lam in laminates)
@@ -65,8 +65,16 @@ def _joint_mesh(joint: Sequence[CellWall], inward: Sequence[bool], leg: float, l
             ids.append(len(points))
         for a, b in zip(ids, ids[1:]):
             walls.append(MidlineWall(len(walls) + 1, *((b, a) if into else (a, b)), k + 1))
-    mesh = SectionMesh.from_thin_walled(MidlineGeometry(points, walls), {k + 1: lam for k, lam in enumerate(laminates)},
-                                        elements_along=_LEG_ELEMENTS)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="the walls at section points .* are tied there", category=UserWarning)
+        warnings.filterwarnings("error", message="walls lie inside each other", category=UserWarning)
+        try:
+            mesh = SectionMesh.from_thin_walled(MidlineGeometry(points, walls), {k + 1: lam for k, lam in enumerate(laminates)},
+                                                elements_along=_LEG_ELEMENTS)
+        except UserWarning:
+            return None
+    if mesh.ties:
+        return None
     return replace(mesh, **_ply_materials(mesh, joint, inward))
 
 
@@ -127,12 +135,12 @@ def _joint_stiffness(law: JointLaw, jumps: Array, bend: float) -> Array:
 
 def _along(drift: Tuple[float, float]) -> Array:
     """What takes strains in wall axes to the axes of a joint that moves by ``drift`` along the wall and across it per unit length
-    of the beam (6, 6), to first order (R2 (R2.25a))."""
-    s, n = drift
-    T = np.eye(6)
-    T[0, 5], T[1, 5], T[5, 0], T[5, 1], T[4, 3], T[3, 4] = s, -s, -2.0 * s, 2.0 * s, s, -s
-    T[0, 4], T[2, 4], T[4, 0], T[4, 2], T[5, 3], T[3, 5] = n, -n, -2.0 * n, 2.0 * n, n, -n
-    return T
+    of the beam (6, 6), R2 (R2.25a): the turn that the plies of a tapered section have (``_taper_point``), whole and not to
+    first order, because a joint takes the stiffness of the walls' end elements out again."""
+    from anisotropic_section_model.solid.section_analysis import _tilt_bond
+
+    bond = _tilt_bond(np.asarray(drift, dtype=np.float64))
+    return np.eye(6) if bond is None else np.asarray(bond.T, dtype=np.float64)
 
 
 @lru_cache(maxsize=None)
@@ -281,19 +289,6 @@ class WallJoints(WallShape):
             out.joint_laws[point] = law
         return out
 
-    def _refuse_tapered_sandwich_joints(self) -> None:
-        """What a taper does at a sharp corner or a joint with a law is wrong where a wall is a sandwich (D6 SM-045)."""
-        def soft(stack: Sequence[int]) -> bool:
-            shear = [self._ply_stiffness(e)[4, 4] for e in stack]
-            return bool(min(shear) < _SOFT_CORE * max(shear))
-
-        ends = self._wall_ends()
-        points = [point for point, law in self._held() if isinstance(law, JointLaw) and any(soft(stack) for _, stack, _ in ends[point])]
-        if points:
-            raise NotImplementedError(f"section {self.section_id}: corners='straining' does not give a tapered section with sandwich walls at "
-                                      f"sharp corners or joints, as at the points {points}: what the taper changes comes out wrong "
-                                      "there (D6 SM-045). Use corners='rigid' or a 2D mesh, SectionMesh.from_thin_walled")
-
     def _with_rigid_corners(self) -> "SectionMesh":
         if not (self.corner_laws or self.joint_laws):
             return self
@@ -334,17 +329,6 @@ class WallJoints(WallShape):
         Z, B, Nx = (sum(rows[1:], rows[0]) for rows in zip(*parts))
         return Z, B, Nx
 
-    def _own_shear(self, stack: Sequence[int], e: int) -> Array:
-        """What takes the strains of the wall ``stack`` to those of its ply ``e`` (6, 6): its transverse shear strains are those
-        of a transverse shear stress that is uniform through the wall, small in the faces of a sandwich."""
-        block = np.ix_(_SHEAR, _SHEAR)
-        thick = [float(np.ptp(self.heights[k])) for k in stack]
-        stress = sum(t * self._wall_stiffness(k)[block] for t, k in zip(thick, stack)) / sum(thick)
-        ply = _condensed(WallPly(self._ply_stiffness(e), *self.heights[e]), np.eye(2))[block]
-        out = np.eye(6)
-        out[block] = np.linalg.solve(ply, stress)
-        return out
-
     def _drift(self, stack: Sequence[int], xi: float, taper: Optional[Array]) -> Tuple[float, float]:
         """How fast a joint moves along and across the wall that ends there, going down a tapered beam. The joint's law holds
         along its own line (R2 (R2.25a))."""
@@ -364,7 +348,7 @@ class WallJoints(WallShape):
             C = self._wall_stiffness(e) if flow else np.eye(6)
             read = np.vstack([np.eye(6)[0], C[1], C[5]])
             if drift != _STILL:
-                read = read @ _along(drift) @ self._own_shear(stack, e)
+                read = read @ _along(drift)
             out += [(e, eta, w * read) for eta in _TWO]
             height += 2.0 * w
         scale = np.array([1.0, *(2 * [height if flow else 1.0])])[:, None] / height
@@ -433,16 +417,22 @@ class WallJoints(WallShape):
         plies have turned by their rates ``angles``."""
         if taper is not None and self.offsets.any():
             self.require("a tapered section whose walls end at each other's faces")
-        if taper is not None:
-            self._refuse_tapered_sandwich_joints()
         out = self._corners(rates, taper)
         if taper is None:
             return out + self._feet(rates, len(self.elements) + len(out))
         if not out:
             return out
         step = self._step(taper, angles)
-        ahead, behind = (self._moved(taper, s * step, angles)._corners(rates) for s in (1.0, -1.0))
-        for p, station, q, r in zip(out, self._corners(rates), ahead, behind):
+        ahead, behind = (self._moved(taper, s * step, angles) for s in (1.0, -1.0))
+        # the station's own prismatic operators and their rates along the beam: with the plies as they lie there, and tilted
+        plain, tilted = ([mesh._corners(rates, tilt=tilt) for mesh in (self, ahead, behind)] for tilt in (None, taper))
+
+        def along(p: "CornerPoint", station: "CornerPoint", q: "CornerPoint", r: "CornerPoint"):
+            assert p.S is not None
+            Z_x, B_x, N_x, C_x = ((getattr(q, k) - getattr(r, k)) / (2.0 * step) for k in ("Z", "B", "Nx", "C"))
+            return station.B, (Z_x, B_x + station.B @ p.S, N_x + p.Nx @ p.S, 0.0), C_x
+
+        for p, still, leaning in zip(out, zip(*plain), zip(*tilted)):
             p.S = np.zeros((p.dofs.size, p.dofs.size))
             at = 0
             for e in p.stacks:
@@ -451,10 +441,9 @@ class WallJoints(WallShape):
                 if block is not None:
                     p.S[at:at + n, at:at + n] = block
                 at += n
-            p.B0 = station.B
+            p.B0, p.own_rates, C_x = along(p, *still)
+            p.tilted = along(p, *leaning)[:2]
             p.B = p.B + p.Nx @ p.S
-            Z_x, B_x, N_x, C_x = ((getattr(q, k) - getattr(r, k)) / (2.0 * step) for k in ("Z", "B", "Nx", "C"))
-            p.own_rates = (Z_x, B_x + p.B0 @ p.S, N_x + p.Nx @ p.S, 0.0)
             p.C_x = p.C0_x = C_x
         return out
 
@@ -463,15 +452,16 @@ class WallJoints(WallShape):
         points of the strain energy."""
         return [*self.corner_laws.items(), *self.joint_laws.items()]
 
-    def _corners(self, rates=None, taper=None) -> List["CornerPoint"]:
+    def _corners(self, rates=None, taper=None, tilt=None) -> List["CornerPoint"]:
         """The corners and joints as points of the strain energy (R2 section 3.13): the turn at the
-        corner less what the walls' strains give it, on the corner's own compliance."""
+        corner less what the walls' strains give it, on the corner's own compliance. ``tilt``: node rates that tilt the plies
+        and the joints' lines without the points' drift along the beam, as in the operators that a taper's rates are taken of."""
         ends = self._wall_ends()
         out: List[CornerPoint] = []
         for point, law in self._held():
             first = len(self.elements) + len(out)
             if isinstance(law, JointLaw):
-                out += self._joint_points(ends[point], law, first, rates, taper)
+                out += self._joint_points(ends[point], law, first, rates, taper, taper if tilt is None else tilt)
             else:
                 out.append(self._shallow_point(ends[point], law, first, rates, taper))
         return out
@@ -517,7 +507,7 @@ class WallJoints(WallShape):
         out.reads, out.turns, out.normals, out.holds = reads, [1, 5], normals, True
         return out
 
-    def _joint_points(self, ends, law: JointLaw, first: int, rates, taper) -> List["CornerPoint"]:
+    def _joint_points(self, ends, law: JointLaw, first: int, rates, taper, tilt) -> List["CornerPoint"]:
         """A sharp corner, or a joint of three or more walls, as points of the strain energy (R2
         (R2.24a)): the turn of each wall against the first less what the strain along the beam and the walls'
         shear flows give it, on the springs of the joint's own compliance; the slip under the walls'
@@ -539,8 +529,8 @@ class WallJoints(WallShape):
             ny, nz = self.nodes[2 * j + 1]
             B[turns, at + 1:at + 3] += np.outer(side, [-nz, ny])
             axial = law.axial / n
-            drift = self._drift(stack, xi, taper)
-            if taper is not None:                             # the turn about the joint's own line
+            drift = self._drift(stack, xi, tilt)
+            if tilt is not None:                              # the turn about the joint's own line
                 B[turns, at] += side * drift[0]
                 to = 3 * (base[k] + (self._own(stack[0]) - 2 if xi > 0.0 else 0))
                 Nx[turns, to + 1:to + 3] += drift[1] * np.outer(side, [nz, -ny])
@@ -564,7 +554,7 @@ class WallJoints(WallShape):
             reads.append(own)
             normals += [at, at + 1, at + 2]
             # along the joint's own line the walls are those of a straight beam
-            still = ops[1] if taper is None else self._end_strains(stack, xi, rates, None, True)[1]
+            still = ops[1] if tilt is None else self._end_strains(stack, xi, rates, None, True)[1]
             G = np.vstack([np.outer(to_flow[:, k] * away, still[2]), np.outer(law.slips[:, k], still[1])])
             jumps += G @ np.linalg.pinv(self._wall_part(stack)[0], rcond=1e-11, hermitian=True) @ G.T
             t = self._thickness(stack, xi)
@@ -592,13 +582,13 @@ class WallJoints(WallShape):
             stiffness[5, 5] = _HOLD_NORMALS * shear
             point(np.zeros((6, 6)), B, np.zeros((6, dofs.size)), stiffness)
             out[-1].turns, out[-1].holds = [5], True
-        Z, B, Nx, reads, count = self._bonds(ends, law, base, rates, taper)
+        Z, B, Nx, reads, count = self._bonds(ends, law, base, rates, taper, tilt)
         point(Z, B, Nx, np.diag(np.where(np.arange(6) < count, _HOLD_NORMALS * shear, 0.0)))
         out[-1].reads, out[-1].turns, out[-1].normals = reads, list(range(count)), normals
         out[-1].bonds = out[-1].holds = True
         return out
 
-    def _bonds(self, ends, law: JointLaw, base: Array, rates, taper):
+    def _bonds(self, ends, law: JointLaw, base: Array, rates, taper, tilt):
         """What keeps the normals of the walls that end at a joint with the walls they are bonded to (R2 (R2.24g)): the
         strains ``(Z, B, N_x)``, the ``reads`` they come from, and how many there are. A normal lies along the walls
         beside it, so its turn along the beam is the slope of the axial displacement there, which the strain
@@ -628,7 +618,7 @@ class WallJoints(WallShape):
                 at = [(xi, 1.0, 0.0), *((x * float(np.sign(xi)), 0.0, w) for x, w in _past_jumps(self._own(e) // 2 - 1))]
                 for eta in _TWO:
                     for x, across, share_xs in at:
-                        H = weight * take * [0.0, 0.0, 0.0, 0.0, across, share_xs] @ _along(self._drift(stack, xi, taper))
+                        H = weight * take * [0.0, 0.0, 0.0, 0.0, across, share_xs] @ _along(self._drift(stack, xi, tilt))
                         for to, op in zip((Z, B[:, part], Nx[:, part]), self._ply_strains(e, x, eta, rates, taper)):
                             to += H @ op
                         own.append((e, x, eta, H @ _to_wall(self._angle(e, x))))
