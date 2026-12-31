@@ -90,13 +90,14 @@ def test_webs_of_a_box_of_falling_depth_carry_v_less_m_dh_over_h():
         assert webs == pytest.approx(V + M * rate, rel=(0.01 / 0.2)**2)          # h'/h = -rate
 
 
+@pytest.mark.parametrize("junctions", ["points", "faces"])
 @pytest.mark.parametrize("g, lams", [(BOX, METAL), (BOX, ANGLED), (CELLS, SKINS)])
-def test_the_walls_balance_the_section_forces(g, lams):
+def test_the_walls_balance_the_section_forces(g, lams, junctions):
     """Under any slopes: each wall's force along its lines, and its shear flow, against the six section forces. What
     is left is the force across a wall as its bending along the beam changes, ``(t/h)^2`` of the rest."""
     rng = np.random.default_rng(3)
     slopes = {p: 1e-4 * rng.standard_normal(2) for p in g.points}
-    an = ThinWalledSectionAnalysis(g, lams)
+    an = ThinWalledSectionAnalysis(g, lams, junctions=junctions)
     tapered = TaperedWalls(an, slopes)
     total, plain = np.zeros((6, 6)), np.zeros((6, 6))
     for w in g.walls:
@@ -114,9 +115,11 @@ def test_the_walls_balance_the_section_forces(g, lams):
     assert np.abs(total[3:, :3]).max() < 4e-3 * change
 
 
-def test_strips_of_a_wall_balance_along_the_beam():
-    """``N_x' + N_x da/ds + dN_xs/ds = 0``: what the interlaminar stresses are integrated from."""
-    an = ThinWalledSectionAnalysis(CELLS, SKINS)
+@pytest.mark.parametrize("junctions", ["points", "faces"])
+def test_strips_of_a_wall_balance_along_the_beam(junctions):
+    """``N_x' + N_x da/ds + dN_xs/ds = 0``: what the interlaminar stresses are integrated from. A wall that ends at a
+    face does not grow in proportion to the distance between its section points."""
+    an = ThinWalledSectionAnalysis(CELLS, SKINS, junctions=junctions)
     tapered = TaperedWalls(an, slopes_of(CELLS, one_side(0.05)))
     for k in (1, 7):
         w = CELLS.wall(k)
@@ -211,6 +214,35 @@ def test_the_slopes_of_a_pretwisted_beam_are_its_helical_lines(g, lams, along, k
     error, plain = shear_error(g, lams, slopes_of(g, lambda y, z: (-k * z, k * y)), along, twist=-k)
     assert error < 0.015
     assert plain > without
+
+
+CAPPED = section({1: (-.5, -.125), 2: (-.2, -.125), 3: (-.1, -.125), 4: (.2, -.125), 5: (.3, -.125), 6: (.5, -.125),
+                  7: (.5, .125), 8: (.3, .125), 9: (.2, .125), 10: (-.1, .125), 11: (-.2, .125), 12: (-.5, .125)},
+                 [(1, 2, 1), (2, 3, 2), (3, 4, 2), (4, 5, 2), (5, 6, 1), (6, 7, 1), (7, 8, 1), (8, 9, 2), (9, 10, 2),
+                  (10, 11, 2), (11, 12, 1), (12, 1, 1), (3, 10, 3), (4, 9, 3)])
+
+
+@pytest.mark.parametrize("rate", [depth(0.02), one_side(0.02)])
+def test_webs_through_thick_caps_against_the_2d_tapered_section(rate):
+    """code to code: the shear flow in the middle of two webs that stand in 50 mm caps, under each shear force, bending
+    moment and torque. Walls that run to the section points have 3 to 13 % too little. The 2D mesh's error is 0.3 %."""
+    lams, slopes, d = {1: lam((ALU, .005, 0)), 2: lam((ALU, .05, 0)), 3: lam((ALU, .006, 0))}, slopes_of(CAPPED, rate), 1e-4
+    a, b, c = (SectionMesh.from_thin_walled(moved(CAPPED, slopes, x), lams, elements_along=5) for x in (-d, 0.0, d))
+    solid = SolidSectionAnalysis(b, taper_rates=(c.nodes - a.nodes) / (2 * d))
+    walls = {j: TaperedWalls(ThinWalledSectionAnalysis(CAPPED, lams, junctions=j), slopes) for j in ("points", "faces")}
+    for i in (1, 4, 5):
+        F = np.eye(6)[i] * 1e4
+        errors = {j: [] for j in walls}
+        for web, y in ((13, -0.1), (14, 0.2)):                  # both upright: the lines do not lean along them
+            mine = [(p.stress[4], q.weight) for p, q in zip(solid.point_stresses(F), solid._points)
+                    if abs(p.y - y) < 0.0031 and abs(p.z) < 0.04]
+            two = 0.006 * sum(v * w for v, w in mine) / sum(w for _, w in mine)
+            for j, t in walls.items():
+                length = t.analysis.section.length(t.analysis.section.wall(web))
+                mid = [(t.analysis._full_laws[3] @ t.law_strains_at(web, u * length, F))[2] for u in np.linspace(0.36, 0.64, 7)]
+                errors[j].append(np.mean(mid) / two - 1.0)
+        assert np.abs(errors["faces"]).max() < 0.02
+        assert max(errors["points"]) < -0.025
 
 
 # ------------------------------------------------------------------------------------------------ frame B, strength

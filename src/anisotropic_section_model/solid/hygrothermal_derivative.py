@@ -36,10 +36,7 @@ import numpy as np
 import numpy.typing as npt
 import scipy.sparse as sp
 
-from laminate_constitutive_model import bond_matrix_3d
-
 from anisotropic_section_model.solid.hygrothermal import _coords, free_strain_at, point_state_function
-from anisotropic_section_model.solid.material import material_axes
 
 Array = npt.NDArray[np.float64]
 
@@ -120,10 +117,9 @@ def hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
     """Exact derivative of ``an.hygrothermal(load)`` for a ply angle, tilt or thickness
     ``param`` (``LayupParameter``, ``TiltParameter``), engine frame, the load held (module
     docstring). ``an`` is straight, curved or twisted."""
-    from anisotropic_section_model.solid.layup_sensitivity import (_TURNS, _assemble, _axes_rate, _fields_rate,
-                                                                   _parameter_rates, _reduce, _stiffness_rate)
-    from anisotropic_section_model.solid.operator_derivative import (_bond_pair, _gauge, _ops, constraint_rate,
-                                                                     matrices_rate)
+    from anisotropic_section_model.solid.layup_sensitivity import (_assemble, _fields_rate, _parameter_rates, _reduce,
+                                                                   _stiffness_rate, material_stress_rate)
+    from anisotropic_section_model.solid.operator_derivative import _gauge, _ops, constraint_rate, matrices_rate
 
     from anisotropic_section_model.solid import wall_layup_derivative as walls
 
@@ -190,11 +186,9 @@ def hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
     dK = _stiffness_rate(an, rates, fields, dfields)[1]
     dforces = dK @ psi + an.stiffness @ dpsi
 
-    mesh = an.mesh
     dsig = np.empty((n_pts, 6))
     dmat = np.empty((n_pts, 6))
     for k, (p, q) in enumerate(zip(an._points, rates)):
-        e = p.element
         eps = p.Z @ psi + p.B @ g[p.dofs]
         deps = p.Z @ dpsi + p.B @ dg[p.dofs]
         if q.dZ is not None:
@@ -206,28 +200,8 @@ def hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
         if q.dC is not None:
             ds = ds + q.dC @ (eps - eps0[k])
         dsig[k] = ds
-        Rm = material_axes(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e))
-        Tm = bond_matrix_3d(Rm)
-        s_mat = np.linalg.solve(Tm, sig)
-        if e in dC and param.kind in _TURNS:
-            ds = ds - _bond_pair(Rm, _axes_rate(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e), param.kind)) @ s_mat
-        dmat[k] = np.linalg.solve(Tm, ds)
+        dmat[k] = material_stress_rate(an, param, dC, p, q, sig, ds)
     return HygrothermalDerivative(dpsi, dforces, dg, deps0, dsig, dmat)
-
-
-def _material_rate(an, param, dC, k, p, sig, ds):
-    """``d`` of the material-axis stress ``Tm^-1 sigma`` at point ``k`` (the axes turn with an angle or tilt)."""
-    from anisotropic_section_model.solid.layup_sensitivity import _TURNS, _axes_rate
-    from anisotropic_section_model.solid.operator_derivative import _bond_pair
-
-    mesh = an.mesh
-    e = p.element
-    Rm = material_axes(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e))
-    Tm = bond_matrix_3d(Rm)
-    if e in dC and param.kind in _TURNS:
-        s_mat = np.linalg.solve(Tm, sig)
-        ds = ds - _bond_pair(Rm, _axes_rate(mesh.theta[e], mesh.alpha[e], mesh.tilt_of(e), param.kind)) @ s_mat
-    return np.linalg.solve(Tm, ds)
 
 
 def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
@@ -237,8 +211,8 @@ def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
     solver's tangent (``section_loads_derivative``) and the load's own derivative
     (``mode_basis_derivative._load_rate``)."""
     from anisotropic_section_model.solid.hygrothermal import _loads, _tapered_load, _tilted
-    from anisotropic_section_model.solid.layup_sensitivity import (_fields_rate, _parameter_rates,
-                                                                   _stiffness_rate)
+    from anisotropic_section_model.solid.layup_sensitivity import (_fields_rate, _parameter_rates, _stiffness_rate,
+                                                                   material_stress_rate)
     from anisotropic_section_model.solid.mode_basis_derivative import _eigenstress_rate, _load_rate, _work_rate
     from anisotropic_section_model.solid.operator_derivative import constraint_rate
     from anisotropic_section_model.solid.section_loads import _SLIGHT, SectionLoad, SectionLoads
@@ -340,7 +314,7 @@ def _tapered_hygrothermal_derivative(an, load, param) -> HygrothermalDerivative:
         if q.dC is not None:
             ds = ds + q.dC @ (eps - eps_T[k])
         dsig[k] = np.real(ds)
-        dmat[k] = np.real(_material_rate(an, param, dC, k, p, np.real(sig), np.real(ds)))
+        dmat[k] = np.real(material_stress_rate(an, param, dC, p, q, np.real(sig), np.real(ds)))
     return HygrothermalDerivative(dpsi, dforces, np.real(dg), deps_T, dsig, dmat)
 
 
