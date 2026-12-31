@@ -30,6 +30,9 @@ material fibres in fixed axes, so a section that turns along the beam (pretwist 
 ``r' = k (-z, y)``: the helical fibres' share of the same coupling. Their stretch under a twist
 rate is ``SectionAnalysis.with_pretwist``.
 
+The coupling moves the section sideways only. It leaves out how a taper couples bending with twist, on
+sections or tapers that are not symmetric (D6 SA-006): ``SectionAnalysis.with_taper`` warns there.
+
 The section keeps its shape. On steep thin tubes whose sections do (ribs), the deflections are from
 1 to 28 % off a shell model's. The slope alone does not say which: compare the result with the one without the
 taper terms. Where they change a deflection by less than a tenth it was within 7 % of the shell's, and
@@ -83,6 +86,9 @@ class SectionTaper:
     source: Optional[tuple] = field(default=None, compare=False, repr=False)
     ply_rates: Optional[Dict[Tuple[int, int, str], npt.NDArray[np.float64]]] = field(
         default=None, compare=False, repr=False)
+    #: (3,) ``int A f (y z' - z y') ds``: the torque that the sloping walls' forces make under the axial and bending
+    #: strains. Not in ``matrix()`` (D6 SA-006): it says how far a moment should twist the section.
+    _torque: Optional[npt.NDArray[np.float64]] = field(default=None, init=False, compare=False, repr=False)
 
     @staticmethod
     def zero() -> "SectionTaper":
@@ -150,6 +156,7 @@ def section_taper(
     xg, wg = np.polynomial.legendre.leggauss(n_gauss)
     C = np.zeros((3, 2))
     Q = np.zeros((2, 2))
+    torque = np.zeros(3)
     parts: Dict[int, npt.NDArray[np.float64]] = {}
     for wa, wb in zip(start.walls, end.walls):
         if (wa.start, wa.end) != (wb.start, wb.end):
@@ -168,11 +175,14 @@ def section_taper(
             rp = (1.0 - t) * d0 + t * d1
             Cw += w * half * np.outer((1.0, z, -y), rp)
             Qw += w * half * np.outer(rp, rp)
+            torque += w * half * A * (y * rp[1] - z * rp[0]) * np.array([1.0, z, -y])
         C += A * Cw
         Q += A * Qw
         row = np.concatenate([Cw.ravel(), [Qw[0, 0], 0.5 * (Qw[0, 1] + Qw[1, 0]), Qw[1, 1]]])
         parts[wa.laminate_id] = parts.get(wa.laminate_id, 0.0) + row
-    return SectionTaper(C, 0.5 * (Q + Q.T), parts)
+    taper = SectionTaper(C, 0.5 * (Q + Q.T), parts)
+    object.__setattr__(taper, "_torque", torque)
+    return taper
 
 
 def section_taper_from_geometry(
