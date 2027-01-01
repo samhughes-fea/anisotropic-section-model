@@ -22,7 +22,7 @@ jobs:
   api:
     # A label the check does not read starts no new run.
     if: ${{ !endsWith(github.event.action, 'labeled') || endsWith(github.event.label.name, 'breaking') }}
-    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-api.yml@b823667b778d742f70b7d4df4bf680e1006a6ffb # pinned by the sync
+    uses: samhughes-fea/repository-guidelines/.github/workflows/reusable-api.yml@943846d59b05ec3b3f13f93a80833884a3fc6e85 # pinned by the sync
     with:
       guidelines-ref: "b823667b778d742f70b7d4df4bf680e1006a6ffb"
       package: "anisotropic_section_model"
